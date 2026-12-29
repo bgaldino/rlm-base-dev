@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from scripts.build_harness.isolated import completed, launcher, live, live_auth, spec
-from tests.build_harness.isolated.test_spec import checkout, prepare
+from tests.build_harness.isolated.test_spec import prepare
 
 
 def _build(checkout, monkeypatch, *, include_local=False):

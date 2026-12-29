@@ -2,11 +2,9 @@
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import select
 import subprocess
 import sys
@@ -14,11 +12,15 @@ import threading
 import time
 from contextlib import ExitStack
 
-from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME, read_stop_request
+from ..harness.step_control import STOP_REQUEST_FILENAME, read_stop_request
 
+from .statuses import RECOVERY, VISIBLE
 from .live_auth import SIGNUP_ID
+from .sf_cli import NAME
 from . import admission, lifecycle, live, telemetry, verification
-from .spec import runner_path
+from .spec import attempt_marker, supports_step_control
+from .fsutil import RUN_ID, atomic_write_json, builds_base, digest, jobs_root, load_json, regular
+from .live_docker import MAX_WORKERS, WORKER_CPUS, WORKER_MIB
 from .timeline import read_timeline
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -41,7 +43,7 @@ def doctor(context, image, dev_hub):
     docker = Docker(context)
     image_id = docker.image(image)
     cpus, memory = docker.capacity()
-    total = min(4, cpus // 2, memory // 4096)
+    total = min(MAX_WORKERS, cpus // WORKER_CPUS, memory // WORKER_MIB)
     occupied = docker.occupied()
     available = max(0, total - occupied)
     return {"context": context, "image_id": image_id, "worker_slots": available,
@@ -55,24 +57,19 @@ def doctor(context, image, dev_hub):
     ]}
 
 
-def jobs_root():
-    return Path.home() / ".rlm-builds" / "runs"
-
-
 def _read_job(directory):
-    if (not telemetry._RUN.fullmatch(directory.name) or directory.resolve() != directory
+    if (not RUN_ID.fullmatch(directory.name) or directory.resolve() != directory
             or directory.stat().st_mode & 0o077 or directory.stat().st_uid != os.getuid()):
         raise ValueError("Select a private isolated job directory")
-    job = telemetry._load_json(directory / "job.json") or {}
-    if job.get("run_id") != directory.name or not re.fullmatch(
-            r"[a-zA-Z0-9][a-zA-Z0-9_.@+-]*", str(job.get("sf_alias") or "")):
+    job = load_json(directory / "job.json") or {}
+    if job.get("run_id") != directory.name or not NAME.fullmatch(str(job.get("sf_alias") or "")):
         raise ValueError("Invalid job identity")
     return job
 
 
 def _owned(path):
     """An exclusive file lock survives terminal exit but disappears on process death."""
-    if not path.is_file() or not telemetry._regular(path):
+    if not path.is_file() or not regular(path):
         return False
     with path.open("rb") as handle:
         try:
@@ -86,19 +83,35 @@ def timeline(directory):
     """Read validated task observations on demand. Older snapshots may have none."""
     directory = Path(directory).absolute()
     job = _read_job(directory)
-    state = telemetry._load_json(directory / "live.json") or {}
+    state = load_json(directory / "live.json") or {}
     monitor = telemetry.Monitor(directory, job, lambda _: None, summary_only=True)
     return read_timeline(monitor, state)
 
 
-def _next_action(status, actions, disposed):
+def _next_action(status, actions, state, timing, capacity):
+    if timing["reason"] == "hub_full" and capacity:
+        return ("Wait for daily signups to replenish. Deleting orgs will not restore them."
+                if "daily" in capacity["limiting"] else "Wait for active scratch slots to become available.")
+    if "recover" in actions and state.get("host_create") and not state.get("dispatched"):
+        signup_id = state.get("signup_id")
+        if isinstance(signup_id, str) and SIGNUP_ID.fullmatch(signup_id):
+            return (f"If login is incomplete, run sf org resume scratch --job-id {signup_id} --wait 60 "
+                    "on the host. Verify the original scratch ID before recovery.")
+        return ("Verify the original org. Recover with --continue-signup ORG_ID to start the build "
+                "or recover without it to release the worker. Do not retry signup.")
+    if state.get("org_deleted_at"):
+        return "Scratch org deleted. Build evidence retained."
+    if status == "starting" and timing["phase"] == "signup":
+        return "Waiting for Salesforce to provision the scratch org. Large templates can take longer."
+    if status == "starting" and timing["phase"] == "signup_queue":
+        return "Waiting for a host signup slot."
     if "recover" in actions:
         return "Recover this worker before starting another attempt."
     if "resume" in actions:
         if status == "paused":
             return "Resume from the saved checkpoint when ready."
         return "Check the failure and fix prerequisites before resuming."
-    if status == "failed" and disposed:
+    if status == "failed" and state.get("disposed_at"):
         return "Check the failure and prepare a new job."
     return {
         "submission_failed": "Check admission and review the job again.",
@@ -115,8 +128,8 @@ def _next_action(status, actions, disposed):
 def status(directory):
     directory = Path(directory).absolute()
     job = _read_job(directory)
-    state = telemetry._load_json(directory / "live.json") or {}
-    submission = telemetry._load_json(directory / "submission.json") or {}
+    state = load_json(directory / "live.json") or {}
+    submission = load_json(directory / "submission.json") or {}
     if state and (state.get("run_id") != directory.name or state.get("host_alias") != job["sf_alias"]):
         raise ValueError("Live state belongs to a different job")
     monitor = telemetry.Monitor(directory, job, lambda _: None, summary_only=True)
@@ -125,13 +138,13 @@ def status(directory):
     active = _owned(directory / "job.json")
     pending = None
     if not state and active:
-        pending = admission.reservation(Path.home() / ".rlm-builds", directory)
+        pending = admission.reservation(builds_base(), directory)
     queued = not state and (pending or (submission.get("status") == "submitted"
                                         and _owned(directory / ".submission.lock")))
     phase = state.get("status", "prepared")
     # A detached reconnect acknowledges before taking the job lease. Its
     # receipt supersedes the old terminal state only until the next live write.
-    reconnect = telemetry._load_json(directory / "reconnect.json") or {}
+    reconnect = load_json(directory / "reconnect.json") or {}
     reconnect_error = None
     if state and reconnect and reconnect.get("previous_update") == state.get("updated_at"):
         if reconnect.get("status") == "submitted":
@@ -143,23 +156,22 @@ def status(directory):
     if queued:
         phase = "queued"
     elif not state and submission:
-        phase = submission.get("status", "not_started") if not queued else "queued"
+        phase = submission.get("status", "not_started")
         if phase == "submitted":
             phase = "interrupted"
     elif phase in ("starting", "running", "verifying") and not active:
         phase = "detached"
-    if phase not in telemetry._STATUSES | {"prepared", "not_started", "detached", "interrupted", "queued",
-                                          "submission_failed", "paused", "cancelled"}:
+    if phase not in VISIBLE:
         phase = "unknown"
     last = max((p.stat().st_mtime for p in (monitor.events_path, monitor.metrics_path,
                                          directory / "live.json", directory / "submission.json",
                                          directory / "reconnect.json")
-                if telemetry._regular(p) and p.is_file()), default=directory.stat().st_mtime)
+                if regular(p) and p.is_file()), default=directory.stat().st_mtime)
     age = max(0, int(time.time() - last))
-    checkpoint = telemetry._load_json(monitor.scenario_dir / "checkpoint.json") or {}
+    checkpoint = load_json(monitor.scenario_dir / "checkpoint.json") or {}
     stop = state.get("stop_after_step", job.get("stop_after_step"))
     request_path = monitor.scenario_dir / STOP_REQUEST_FILENAME
-    if phase == "running" and telemetry._regular(request_path):
+    if phase == "running" and regular(request_path):
         request = read_stop_request(request_path, run_id=directory.name, scenario_id=job["scenario_id"],
                                     attempt=state.get("attempt"))
         if request:
@@ -169,17 +181,18 @@ def status(directory):
     if verified:
         actions.append("open")
     if not state.get("disposed_at"):
-        if phase == "running" and (runner_path(directory, job) / "harness/step_control.py").is_file():
+        if phase == "running" and supports_step_control(directory, job):
             actions.append("stop")
         if not active and not queued:
-            if phase in ("recoverable", "cleanup_failed", "detached") and (
+            if phase in RECOVERY and (
                     state.get("dispatched") or state.get("cleanup_pending") or state.get("host_create")):
                 actions.append("recover")
             if (phase in ("failed", "paused") and verified and checkpoint
                     and state.get("exit_code")):
                 actions.append("resume")
             unstarted = (phase == "recoverable" and state.get("exclusive_start")
-                         and not (directory / f"work/.harness/attempt-{state.get('attempt')}.started").exists())
+                         and type(state.get("attempt")) is int and state["attempt"] > 0
+                         and not attempt_marker(directory, state["attempt"], "started").exists())
             if verified and phase in ("failed", "paused", "recoverable") and ("exit_code" in state or unstarted):
                 actions.append("cleanup")
     # Keep the previous worker's valid recovery actions when admission failed.
@@ -189,25 +202,9 @@ def status(directory):
     if not timing["reason"] and (not state or reconnect_error):
         timing["reason"] = lifecycle.safe_reason((reconnect if reconnect_error else submission).get("reason"))
     capacity = submission.get("capacity") if phase == "submission_failed" else None
-    next_action = _next_action(phase, actions, bool(state.get("disposed_at")))
-    if phase == "starting" and timing["phase"] == "signup":
-        next_action = "Waiting for Salesforce to provision the scratch org. Large templates can take longer."
-    elif phase == "starting" and timing["phase"] == "signup_queue":
-        next_action = "Waiting for a host signup slot."
-    if state.get("org_deleted_at"):
-        next_action = "Scratch org deleted. Build evidence retained."
-    if "recover" in actions and state.get("host_create") and not state.get("dispatched"):
-        signup_id = state.get("signup_id")
-        if isinstance(signup_id, str) and SIGNUP_ID.fullmatch(signup_id):
-            next_action = (f"If login is incomplete, run sf org resume scratch --job-id {signup_id} --wait 60 "
-                           "on the host. Verify the original scratch ID before recovery.")
-        else:
-            next_action = ("Verify the original org. Recover with --continue-signup ORG_ID to start the build "
-                           "or recover without it to release the worker. Do not retry signup.")
     if isinstance(capacity, dict) and isinstance(capacity.get("limiting"), list):
         timing["reason"] = "hub_full"
-        next_action = ("Wait for daily signups to replenish. Deleting orgs will not restore them."
-                       if "daily" in capacity["limiting"] else "Wait for active scratch slots to become available.")
+    next_action = _next_action(phase, actions, state, timing, capacity)
     heartbeat = timing["heartbeat_age_seconds"]
     failed_task = None
     if phase == "failed":
@@ -245,7 +242,7 @@ def cancel(directory, *, context):
     """Withdraw one admitted job before checkout. Never stop a running worker."""
     directory = Path(directory).resolve(strict=True)
     job = _read_job(directory)
-    base = Path.home() / ".rlm-builds"
+    base = builds_base()
     with admission.registry_lock(base):
         if (directory / "live.json").exists():
             raise ValueError("Checkout has started. Use stop at a step boundary instead.")
@@ -259,12 +256,12 @@ def cancel(directory, *, context):
 
 def _discover(root, depth=2):
     """Include grouped batches without traversing job snapshots or linked directories."""
-    if not telemetry._regular(root) or not root.is_dir():
+    if not regular(root) or not root.is_dir():
         return
     for child in root.iterdir():
         if child.name.startswith(".") or child.is_symlink() or not child.is_dir():
             continue
-        if telemetry._RUN.fullmatch(child.name):
+        if RUN_ID.fullmatch(child.name):
             yield child
         elif depth and child.stat().st_uid == os.getuid() and not (child / "job.json").exists():
             yield from _discover(child, depth - 1)
@@ -283,8 +280,20 @@ def statuses(directories=(), jobs_dir=None):
     return sorted(rows, key=lambda row: row["updated"], reverse=True)
 
 
-def digest(directory):
-    return hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
+def open_org(directory):
+    """Revalidate the saved org identity immediately before opening its host alias."""
+    directory = Path(directory).absolute()
+    row = status(directory)
+    state = load_json(directory / "live.json") or {}
+    if "open" not in row["actions"] or not state.get("identity"):
+        raise ValueError("A verified host login is required")
+    host = live.host_sf()
+    alias = row["host_alias"]
+    live.Salesforce(host).verify(alias, state["identity"])
+    result = subprocess.run([*host, "org", "open", "--target-org", alias],
+                            cwd="/", env={}, capture_output=True, timeout=90)
+    if result.returncode:
+        raise ValueError("Could not open the verified host alias")
 
 
 def submit(directories, *, reviewed=None, **options):
@@ -322,11 +331,8 @@ def submit(directories, *, reviewed=None, **options):
 def _record(directory, status, reason=None, *, capacity=None, previous=None):
     # The original batch can still write submission.json while a sibling runs.
     path = directory / ("reconnect.json" if previous else "submission.json")
-    tmp = directory / f".{path.stem}-{os.getpid()}.tmp"
-    with tmp.open("x") as stream:
-        json.dump(dict(status=status, updated_at=live.stamp(), reason=reason, capacity=capacity,
-                       previous_update=previous.get("updated_at") if previous else None), stream)
-    tmp.replace(path)
+    atomic_write_json(path, dict(status=status, updated_at=live.stamp(), reason=reason, capacity=capacity,
+                                 previous_update=previous.get("updated_at") if previous else None))
 
 
 def _coordinate(request, ack):
@@ -345,7 +351,7 @@ def _coordinate(request, ack):
             if options["action"] == "run" and (directory / "live.json").exists():
                 raise ValueError("Already started")
             if options["action"] != "run":
-                previous[directory] = telemetry._load_json(directory / "live.json")
+                previous[directory] = load_json(directory / "live.json")
                 if not previous[directory]:
                     raise ValueError("No live job to manage")
         if [digest(d) for d in directories] != request["reviewed"]:
@@ -363,7 +369,8 @@ def _coordinate(request, ack):
                 if isinstance(exc, live.HubCapacityError):
                     _record(directory, "submission_failed", "hub_full", capacity=exc.capacity)
                 else:
-                    _record(directory, "submission_failed", type(exc).__name__, previous=previous.get(directory))
+                    _record(directory, "submission_failed", lifecycle.safe_reason(f"admission.{type(exc).__name__}"),
+                            previous=previous.get(directory))
             return
         for directory, result in zip(directories, results, strict=True):
             _record(directory, result["status"], result.get("reason"), previous=previous.get(directory))

@@ -24,7 +24,7 @@ def test_local_editor_search_reset_and_start_returns_only_runtime_overrides():
         manager = _manager()
         results = []
         async with manager.run_test(size=(120, 32)) as pilot:
-            manager.push_screen(FlagOverridesScreen(), results.append)
+            manager.push_screen(FlagOverridesScreen(manager), results.append)
             await pilot.pause()
             screen = manager.screen
             assert screen.query_one("#flag-start").label == "Start Build"
@@ -53,7 +53,7 @@ def test_local_back_does_not_submit_or_change_saved_overrides():
         manager = _manager()
         results = []
         async with manager.run_test(size=(100, 28)) as pilot:
-            manager.push_screen(FlagOverridesScreen(), results.append)
+            manager.push_screen(FlagOverridesScreen(manager), results.append)
             await pilot.pause()
             await pilot.click("#flag-state-billing_portal_deploy")
             await pilot.click("#flag-back")

@@ -3,28 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
-import uuid
 from pathlib import Path
 
-from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME
-
-from ..harness.step_control import validate_stop_after_step
-from .spec import runner_path, step_names, validate_job
-
-
-def _atomic_json(path: Path, value: dict) -> None:
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(value, stream, sort_keys=True, separators=(",", ":"))
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+from ..harness.step_control import STOP_REQUEST_FILENAME, validate_stop_after_step
+from .fsutil import atomic_write_json
+from .spec import attempt_marker, step_names, supports_step_control, validate_job
 
 
 def request_stop(directory: Path, *, after_step: int | str = "current", clear: bool = False,
@@ -36,8 +19,7 @@ def request_stop(directory: Path, *, after_step: int | str = "current", clear: b
     """
     directory = Path(directory).resolve(strict=True)
     job = validate_job(directory)
-    hook = runner_path(directory, job) / "harness/step_control.py"
-    if not hook.is_file() or hook.is_symlink():
+    if not supports_step_control(directory, job):
         raise ValueError("Captured revision does not support cooperative boundary stops")
     if type(clear) is not bool or (clear and after_step != "current"):
         raise ValueError("Use either clear or one after-step value")
@@ -59,7 +41,7 @@ def request_stop(directory: Path, *, after_step: int | str = "current", clear: b
         raise ValueError("Stop requests require a running isolated attempt")
     if context is not None and state.get("context") != context:
         raise ValueError("Docker context does not match this isolated job")
-    exit_marker = directory / "work/.harness" / f"attempt-{attempt}.exit"
+    exit_marker = attempt_marker(directory, attempt, "exit")
     if exit_marker.exists() or exit_marker.is_symlink():
         raise ValueError("Worker attempt has already exited")
     scenario_dir = directory / "work/.harness/runs" / job["run_id"] / "scenarios" / job["scenario_id"]
@@ -79,6 +61,6 @@ def request_stop(directory: Path, *, after_step: int | str = "current", clear: b
             raise ValueError(f"Step {target} has already passed")
     request = {"run_id": job["run_id"], "scenario_id": job["scenario_id"],
                "attempt": attempt, "after_step": target}
-    _atomic_json(scenario_dir / STOP_REQUEST_FILENAME, request)
+    atomic_write_json(scenario_dir / STOP_REQUEST_FILENAME, request)
     return {"run_id": job["run_id"], "attempt": attempt, "status": "stop_requested",
             "after_step": target}

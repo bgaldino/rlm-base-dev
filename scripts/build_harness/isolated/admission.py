@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import fcntl
 import json
-import os
-import uuid
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
+
+from .fsutil import atomic_write_json
 
 
 @contextmanager
@@ -36,12 +36,9 @@ def reserve(base, directory, job, state):
     target = root / (job["run_id"] + ".json")
     if target.is_symlink() or target.exists():
         raise ValueError("Scratch signup already reserved")
-    temp = root / (uuid.uuid4().hex + ".tmp")
-    with temp.open("x") as stream:
-        json.dump(dict(directory=str(directory), owner=state["owner"],
-                       hub_id=state["hub_id"], context=state.get("context"),
-                       host_alias=job.get("sf_alias")), stream)
-    os.replace(temp, target)
+    atomic_write_json(target, dict(directory=str(directory), owner=state["owner"],
+                                   hub_id=state["hub_id"], context=state.get("context"),
+                                   host_alias=job.get("sf_alias")))
 
 
 def reservation(base, directory):
@@ -92,13 +89,20 @@ def pending_hubs(base, hubs, *, locked_unused=(), aliases=()):
             done = True
         elif not state.get("dispatched") and not state.get("signup_started_at"):
             # A coordinator that died before launch no longer holds this job.
-            with (directory / "job.json").open("rb") as handle:
-                try:
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    pass
-                else:
-                    done = True
+            try:
+                job_file = (directory / "job.json").open("rb")
+            except FileNotFoundError:
+                # Keep claims for incomplete directories. Only a missing
+                # directory with no live state can be treated as abandoned.
+                done = done or (not state and not directory.exists())
+            else:
+                with job_file:
+                    try:
+                        fcntl.flock(job_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        pass
+                    else:
+                        done = True
         elif state.get("signup_completed_at") and claim["hub_id"] in limits:
             previous = state["capacity_at_admission"]
             current = limits[claim["hub_id"]]

@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import ExitStack
 import json
 import math
 from pathlib import Path
-import subprocess
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -16,6 +16,7 @@ from textual.widgets import Button, DataTable, Footer, Header, Input, Static
 from scripts.build_harness.isolated import launcher, live, spec
 from . import local_history
 from scripts.build_harness.isolated.live_docker import Docker
+from scripts.build_harness.isolated.prune_jobs import discard_draft
 from scripts.build_harness.isolated.verification import CHECKS
 
 
@@ -26,9 +27,9 @@ def _verification_details(plan):
     return f"Verify on · {plan['profile']}\nAdditional checks · {labels}"
 
 
-def prepare_review(drafts, options):
+def prepare_review(drafts, options, cleanup):
     """Freeze once. The final button submits these exact jobs, never the drafts."""
-    paths, summaries, flags = [], [], []
+    paths, digests, summaries, flags = [], [], [], []
     for draft in drafts:
         args = dict(draft)
         args["source"] = Path(args["source"]).expanduser()
@@ -36,6 +37,8 @@ def prepare_review(drafts, options):
             args.pop("stop_after_step", None)
         directory = spec.prepare_job(jobs_dir=launcher.jobs_root(), **args)
         paths.append(directory)
+        digests.append(launcher.digest(directory))
+        cleanup.callback(discard_draft, directory, directory.lstat(), digests[-1])
         job = json.loads((directory / "job.json").read_text())
         source = job["source"]
         step = job.get("stop_after_step")
@@ -56,7 +59,6 @@ def prepare_review(drafts, options):
         if job.get("runner_digest"):
             summaries[-1] += f"\nOlder revision · using the launcher’s harness ({job['runner_digest'][:12]})"
         flags.append(f"Job {len(paths)} · final settings\n" + (directory / 'effective-flags.yml').read_text().strip())
-    digests = [launcher.digest(d) for d in paths]
     checks = live.coordinate(paths, action="check", **options)
     if len(checks) != len(paths) or any(row.get("status") != "ready" for row in checks):
         raise ValueError("Admission did not confirm every job")
@@ -79,6 +81,8 @@ class ReviewScreen(Screen):
         self.options = dict(context=context, image=image, workers=workers, verification=verification)
         self.paths = []
         self.digests = []
+        self._draft_cleanup = ExitStack()
+        self._capture = None
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -89,7 +93,7 @@ class ReviewScreen(Screen):
                              id="review-details", markup=False)
             yield Static("The host creates each scratch org. Only its scratch login goes to the worker.")
             with Horizontal(id="review-actions"):
-                yield Button("Back", id="review-back")
+                yield Button("Back", id="review-back", disabled=True)
                 count = len(self.drafts)
                 yield Button(f"Create {count} scratch org{'s' if count != 1 else ''}", id="create-jobs",
                              variant="success", disabled=True)
@@ -107,10 +111,16 @@ class ReviewScreen(Screen):
             if not header.is_attached:
                 return
             self.options.update(context=context, image=image)
-            paths, digests, review = await asyncio.to_thread(prepare_review, self.drafts, self.options)
+            # A cancelled Textual worker does not stop the underlying thread.
+            self._capture = asyncio.create_task(asyncio.to_thread(
+                prepare_review, self.drafts, self.options, self._draft_cleanup
+            ))
+            paths, digests, review = await asyncio.shield(self._capture)
         except Exception as exc:
+            await asyncio.to_thread(self._draft_cleanup.close)
             if not header.is_attached:
                 return
+            self.query_one("#review-back", Button).disabled = False
             header.update("Check failed · no orgs created")
             self.query_one("#review-details", Static).update(str(exc))
             return
@@ -122,13 +132,21 @@ class ReviewScreen(Screen):
             f"Ready  ·  {opts['context']}  ·  {opts['workers']} max running\nImage   {opts['image']}"))
         self.query_one("#review-details", Static).update(_verification_details(opts["verification"]) + "\n\n" + review)
         self.query_one("#create-jobs", Button).disabled = False
+        self.query_one("#review-back", Button).disabled = False
+
+    async def on_unmount(self):
+        if self._capture is not None:
+            await asyncio.gather(self._capture, return_exceptions=True)
+        await asyncio.to_thread(self._draft_cleanup.close)
 
     async def on_button_pressed(self, event: Button.Pressed):
-        if event.button.id == "review-back":
+        if event.button.id == "review-back" and not event.button.disabled:
             self.app.pop_screen()
         elif event.button.id == "create-jobs" and self.paths and not event.button.disabled:
             event.button.disabled = True
             self.query_one("#review-back", Button).disabled = True
+            # Even an unconfirmed submission may have reached the coordinator.
+            self._draft_cleanup.pop_all()
             try:
                 await asyncio.to_thread(launcher.submit, self.paths, action="run",
                                         reviewed=self.digests, **self.options)
@@ -142,7 +160,8 @@ class ReviewScreen(Screen):
 def _action(row, operation, step=""):
     path = Path(row["job_dir"])
     current = launcher.status(path)
-    if (operation not in current["actions"] or current["attempt"] != row["attempt"]
+    required = "stop" if operation == "clear" else operation
+    if (required not in current["actions"] or current["attempt"] != row["attempt"]
             or current["host_alias"] != row["host_alias"] or current["run_id"] != row["run_id"]
             or current["status"] != row["status"]):
         raise ValueError("Job changed. Refresh its status before acting.")
@@ -150,24 +169,17 @@ def _action(row, operation, step=""):
     if operation in ("resume", "recover"):
         launcher.submit([path], action=operation, context=context, workers=1)
     elif operation == "open":
-        state = json.loads((path / "live.json").read_text())
-        host = live.host_sf()
-        live.Salesforce(host).verify(row["host_alias"], state["identity"])
-        result = subprocess.run([*host, "org", "open", "--target-org", row["host_alias"]],
-                                cwd="/", env={}, capture_output=True, timeout=90)
-        if result.returncode:
-            raise ValueError("Could not open the verified host alias")
+        launcher.open_org(path)
     elif operation == "cleanup":
         result = live.coordinate([path], action="cleanup", context=context, workers=1)
         if not result[0].get("disposed_at"):
             raise ValueError("Cleanup could not be confirmed. Check worker status.")
     elif operation == "cancel":
         launcher.cancel(path, context=context)
-    elif operation == "stop":
+    elif operation in ("stop", "clear"):
         from scripts.build_harness.isolated.stop import request_stop
-        if step not in ("", "clear") and (not step.isdecimal() or int(step) < 1):
-            raise ValueError("Choose a positive step number or leave blank for current")
-        request_stop(path, after_step=int(step) if step.isdecimal() else "current", clear=step == "clear")
+        target = int(step) if step.isdecimal() else step or "current"
+        request_stop(path, after_step=target, clear=operation == "clear", context=context)
 
 
 def _duration(seconds):
@@ -358,15 +370,12 @@ class JobsScreen(Screen):
 
     BINDINGS = [
         ("escape", "back", "Back"),
-        ("ctrl+d", "details", "Details"),
+        ("ctrl+d", "open_row", "Details"),
         ("ctrl+r", "refresh_jobs", "Refresh"),
     ]
 
     def action_back(self):
         self.query_one("#jobs-back", Button).press()
-
-    def action_details(self):
-        self.query_one("#job-details", Button).press()
 
     async def action_refresh_jobs(self):
         await self._refresh_jobs()
@@ -393,6 +402,9 @@ class JobsScreen(Screen):
         self.refreshing = False
         self.confirming = None
         self.generation = 0
+
+    def action_open_row(self):
+        self.query_one("#job-details", Button).press()
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -520,17 +532,15 @@ class JobsScreen(Screen):
         if row.get("source") in _LOCAL:
             return
         step = self.query_one("#stop-step", Input).value.strip() if action == "stop" else ""
-        if action == "clear":
-            action, step = "stop", "clear"
         note = self.query_one("#jobs-note", Static)
         key = (row["run_id"], row["attempt"], action, step)
-        if action in ("cleanup", "stop", "resume", "cancel") and self.confirming != key:
+        if action in ("cleanup", "stop", "clear", "resume", "cancel") and self.confirming != key:
             self.confirming = key
             message = {"cancel": "Cancel this queued job before scratch creation.",
                        "cleanup": "Release worker and lose resume capability. The org stays available.",
                        "resume": "Resume writes on this same scratch org.",
-                       "stop": "Clear pending stop." if step == "clear" else
-                               f"Pause after {('step ' + step) if step else 'the current step'}. Keep the org."}
+                       "clear": "Clear pending stop.",
+                       "stop": f"Pause after {('step ' + step) if step else 'the current step'}. Keep the org."}
             note.update(f"{row['host_alias']} · {message[action]} Press again to confirm.")
             return
         self.confirming = None
@@ -540,7 +550,7 @@ class JobsScreen(Screen):
         note.update("Working…")
         try:
             await asyncio.to_thread(_action, row, action, step)
-            note.update("Request sent. Wait for the harness to confirm." if action == "stop" else "Action submitted.")
+            note.update("Request sent. Wait for the harness to confirm." if action in ("stop", "clear") else "Action submitted.")
         except Exception as exc:
             note.update(str(exc))
         finally:

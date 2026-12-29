@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 
 import pytest
@@ -50,6 +51,65 @@ def test_preflight_returns_only_remaining_capacity(monkeypatch):
     assert Salesforce(["sf"]).preflight("hub-a") == {"hub_id": HUB, "active": 18, "daily": 900}
 
 
+@pytest.mark.parametrize("active", [None, "invalid", -1, 0.5, True])
+def test_preflight_rejects_invalid_remaining_limits(monkeypatch, active):
+    rows = [{"name": "ActiveScratchOrgs", "remaining": active},
+            {"name": "DailyScratchOrgs", "remaining": 10}]
+    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: HUB)
+    monkeypatch.setattr(live_auth, "_run", lambda *a, **kw: {"result": rows})
+    with pytest.raises(SalesforceError, match="limits are unavailable"):
+        Salesforce(["sf"]).preflight("hub-a")
+
+
+@pytest.mark.parametrize("copies", [0, 1, 2])
+def test_preflight_requires_one_of_each_limit_and_accepts_zero(monkeypatch, copies):
+    rows = [{"name": "ActiveScratchOrgs", "remaining": "0"}]
+    rows += [{"name": "DailyScratchOrgs", "remaining": 0}] * copies
+    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: HUB)
+    monkeypatch.setattr(live_auth, "_run", lambda *a, **kw: {"result": rows})
+    if copies == 1:
+        assert Salesforce(["sf"]).preflight("hub-a") == {"hub_id": HUB, "active": 0, "daily": 0}
+    else:
+        with pytest.raises(SalesforceError, match="limits are unavailable"):
+            Salesforce(["sf"]).preflight("hub-a")
+
+
+def test_preflight_cli_unavailable_is_not_zero_capacity(monkeypatch):
+    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: HUB)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a, 1, "private"))
+    with pytest.raises(SalesforceError, match="Dev Hub limits check failed"):
+        Salesforce(["sf"]).preflight("hub-a")
+
+
+def test_worker_import_failure_does_not_log_private_cli_output(monkeypatch, capsys):
+    secret = "canary-private-scratch-token"
+    url = f"force://simulator::{secret}@offline.invalid"
+    calls = []
+
+    def run(command, **kwargs):
+        assert kwargs["cwd"] == "/" and kwargs["env"] == {} and secret not in str(command)
+        calls.append(command)
+        if command[0] == "worker":
+            assert kwargs["input"] == url + "\n"
+            return subprocess.CompletedProcess(command, 1, url, secret)
+        assert kwargs["stdin"] == subprocess.DEVNULL
+        if command[1:3] == ["org", "display"]:
+            result = dict(id=ORG, username=IDENTITY["username"], expirationDate=EXPIRATION, accessToken=secret)
+        elif command[1:3] == ["data", "query"]:
+            result = {"records": [{"Id": ORG}]}
+        else:
+            assert command[1:4] == ["org", "auth", "show-sfdx-auth-url"]
+            assert command[command.index("--target-org") + 1] == IDENTITY["username"]
+            result = {"sfdxAuthUrl": url}
+        return subprocess.CompletedProcess(command, 0, json.dumps({"status": 0, "result": result}), secret)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(SalesforceError, match="authorization transfer failed") as error:
+        Salesforce(["host"], ["worker"]).provision_worker(JOB, IDENTITY, HUB)
+    assert calls[-1][0] == "worker"
+    assert secret not in str(error.value) + str(capsys.readouterr())
+
+
 def test_identify_requires_matching_active_hub_record(monkeypatch):
     monkeypatch.setattr(live_auth, "_one_org", lambda prefix, alias, **kw: HUB if alias == "hub-a" else ORG)
     monkeypatch.setattr(live_auth, "_display", lambda prefix, alias: {"id": ORG, "username": IDENTITY["username"]})
@@ -61,12 +121,16 @@ def test_identify_requires_matching_active_hub_record(monkeypatch):
     assert sf.identify({**JOB, "days": 7}, HUB) == IDENTITY
 
 
-def test_identify_rejects_inactive_or_different_scratch_record(monkeypatch):
+@pytest.mark.parametrize("override", [
+    {"Status": "Deleted"}, {"ScratchOrg": HUB}, {"SignupUsername": "other"},
+    {"DurationDays": 30}, {"ExpirationDate": None},
+])
+def test_identify_rejects_inactive_or_different_scratch_record(monkeypatch, override):
     monkeypatch.setattr(live_auth, "_one_org", lambda prefix, alias, **kw: HUB if alias == "hub-a" else ORG)
     monkeypatch.setattr(live_auth, "_display", lambda prefix, alias: {"id": ORG, "username": IDENTITY["username"]})
     monkeypatch.setattr(live_auth, "_scratch_record", lambda *args: {
-        "ScratchOrg": ORG, "SignupUsername": IDENTITY["username"], "Status": "Deleted",
-        "DurationDays": 7, "ExpirationDate": EXPIRATION, "Edition": "Developer",
+        "ScratchOrg": ORG, "SignupUsername": IDENTITY["username"], "Status": "Active",
+        "DurationDays": 7, "ExpirationDate": EXPIRATION, "Edition": "Developer", **override,
     })
     with pytest.raises(SalesforceError, match="does not match"):
         Salesforce(["sf"], ["worker-sf"]).identify(JOB, HUB)
@@ -104,8 +168,6 @@ def test_persona_login_allowed_only_after_adoption_and_only_for_same_org(monkeyp
     ("2SR123456789012AAAA", None),
 ])
 def test_timeout_preserves_only_unambiguous_signup_id(monkeypatch, message, expected):
-    import json
-
     def timed_out(command, **kwargs):
         payload = dict(status=69, message=message + " secret")
         return subprocess.CompletedProcess(command, 69, stdout=json.dumps(payload), stderr="secret")

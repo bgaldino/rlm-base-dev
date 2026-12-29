@@ -9,10 +9,10 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .telemetry import _RUN, _load_json, _regular
+from .statuses import FINISHED
+from .fsutil import RUN_ID, load_json, regular
 
-_TERMINAL = {"passed", "failed", "paused", "recoverable", "cleanup_failed",
-             "not_started", "cancelled", "admission_failed"}
+_TERMINAL = FINISHED | {"not_started", "cancelled", "admission_failed"}
 _PHASES = _TERMINAL | {
     "admission", "queued", "checkout", "container_start", "hub_login", "harness_launch",
     "monitor", "signup", "build", "missing_launch_marker", "worker_connection",
@@ -49,7 +49,7 @@ def _timestamp(text):
 
 def _history(directory):
     path = directory / "lifecycle.jsonl"
-    if not _regular(path) or not path.is_file():
+    if not regular(path) or not path.is_file():
         return
     try:
         with path.open("rb") as stream:
@@ -81,7 +81,7 @@ class Timeline:
         self.started = None
 
     def enter(self, phase, reason=None):
-        if phase == self.phase or phase not in _PHASES or not _RUN.fullmatch(self.directory.name):
+        if phase == self.phase or phase not in _PHASES or not RUN_ID.fullmatch(self.directory.name):
             return
         now = time.monotonic()
         self.sequence += 1
@@ -92,7 +92,7 @@ class Timeline:
             row.update(previous=self.phase, previous_seconds=round(max(0, now - self.started), 3))
         self.phase, self.started = phase, now
         path = self.directory / "lifecycle.jsonl"
-        if not _regular(path):
+        if not regular(path):
             return
         try:
             # A failed observer must not interrupt a signup, handoff or worker cleanup.
@@ -117,7 +117,7 @@ def summary(directory: Path, state: dict, *, coordinator_active: bool = False) -
     """Report wall time and measured coordinator time. Detached gaps stay unassigned."""
     directory = Path(directory)
     now = time.time()
-    pulse = _load_json(directory / ".telemetry_state.json") or {}
+    pulse = load_json(directory / ".telemetry_state.json") or {}
     if pulse.get("run_id") != directory.name:
         pulse = {}
 

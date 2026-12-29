@@ -8,13 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from . import live_auth
+from .sf_cli import NAME
 
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@+-]*\Z")
 _INSTANCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{1,31}\Z")
 
 
 def shape_definition(directory: str | Path, shape: str) -> tuple[Path, dict[str, Any]]:
-    if not isinstance(shape, str) or not _NAME.fullmatch(shape):
+    if not isinstance(shape, str) or not NAME.fullmatch(shape):
         raise ValueError("Invalid org shape name")
     root = Path(directory).resolve()
     source = root / "source"
@@ -66,7 +66,7 @@ def check_hub_compatibility(host: list[str], directory: str | Path, job: dict,
     if not isinstance(instance, str) or not _INSTANCE.fullmatch(instance):
         raise ValueError("Pinned org shape has an invalid instance")
     hub = job.get("dev_hub")
-    if not isinstance(hub, str) or not _NAME.fullmatch(hub):
+    if not isinstance(hub, str) or not NAME.fullmatch(hub):
         raise ValueError("Invalid Dev Hub alias")
 
     try:

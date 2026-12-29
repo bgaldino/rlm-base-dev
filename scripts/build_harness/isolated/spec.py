@@ -14,7 +14,8 @@ from pathlib import Path
 import yaml
 
 from scripts.build_harness.harness import config
-from scripts.build_harness.harness.step_control import validate_stop_after_step
+from ..harness.step_control import validate_stop_after_step
+from .fsutil import RUN_ID
 from scripts.build_harness.harness.task_events import declared_names
 from tasks import flag_rules
 
@@ -149,6 +150,17 @@ def _apply_host_alias(settings: dict, alias: str | None) -> None:
         settings["host_alias_override"] = alias
 
 
+def supports_step_control(directory, job):
+    path = runner_path(directory, job) / "harness/step_control.py"
+    return not path.is_symlink() and path.is_file()
+
+
+def attempt_marker(directory, attempt, kind):
+    if type(attempt) is not int or attempt < 1 or kind not in ("started", "exit"):
+        raise ValueError("Invalid attempt marker")
+    return directory / "work/.harness" / f"attempt-{attempt}.{kind}"
+
+
 def runner_path(directory: Path, job: dict) -> Path:
     """Find the sealed runner, including jobs prepared before runner snapshots."""
     return directory / ("runner" if "runner_digest" in job else "source/scripts/build_harness")
@@ -224,7 +236,7 @@ def prepare_job(
                                               stop_after_step, no_stop_after_step)
         _apply_host_alias(settings, host_alias)
         runner = _capture_runner(stage)
-        if scenario.get("stop_after_step") is not None and not (runner_path(stage, runner) / "harness/step_control.py").is_file():
+        if scenario.get("stop_after_step") is not None and not supports_step_control(stage, runner):
             raise ValueError("Captured revision does not support cooperative boundary stops")
         job = {
             "version": 1, "run_id": run_id, "source": captured,
@@ -252,7 +264,7 @@ def validate_job(directory: Path) -> dict:
         raise ValueError("Missing independent source clone")
     job = json.loads(_file(directory, "job.json").read_text(encoding="utf-8"))
     if (job["version"] != 1 or job["run_id"] != directory.name
-            or not re.fullmatch(r"run-[0-9a-f]{32}", directory.name)):
+            or not RUN_ID.fullmatch(directory.name)):
         raise ValueError("Job identity mismatch")
     _token(job["dev_hub"], "Dev Hub alias or username")
     if "runner_digest" in job:
@@ -310,16 +322,14 @@ def validate_released_inputs(directory: Path, state: dict) -> dict:
 
 def validate_scratch_steps(directory: Path, job: dict) -> list[str]:
     cci = config.load_cci(_file(directory / "source", "cumulusci.yml"))
-    return check_scratch_steps(cci, job["effective_flags"], job["org_alias"], scratch=True)
+    return check_scratch_steps(cci, job["effective_flags"], job["org_alias"])
 
 
-def check_scratch_steps(cci: dict, flags: dict, alias: str, *, scratch: bool) -> list[str]:
+def check_scratch_steps(cci: dict, flags: dict, alias: str) -> list[str]:
     """Return enabled scratch-only task/flow names, validating critical auth gates.
 
     This is config analysis only; it does not inspect or contact an org.
     """
-    if scratch is not True:
-        raise ValueError("scratch must be exactly True")
     flows = cci.get("flows", {})
     if not isinstance(flows, dict) or "prepare_rlm_org" not in flows:
         raise ValueError("Missing prepare_rlm_org flow")
@@ -357,9 +367,9 @@ def check_scratch_steps(cci: dict, flags: dict, alias: str, *, scratch: bool) ->
                     continue
                 target = str(step[target_type])
                 if target_type == "task":
-                    if target in required and guarded and selected:
+                    if target in required and guarded:
                         seen_required.add(target)
-                    if guarded and selected and target not in enabled:
+                    if guarded and target not in enabled:
                         enabled.append(target)
                 elif target_type == "flow":
                     if guarded and target not in enabled:

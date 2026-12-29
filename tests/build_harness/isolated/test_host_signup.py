@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -10,6 +10,7 @@ from scripts.build_harness.isolated import host_signup, live_auth
 ORG = "00D123456789012AAA"
 HUB = "00D987654321098AAA"
 USERNAME = "fresh@example.invalid"
+JOB = {"dev_hub": "hub", "org_shape": "ent", "days": 7, "sf_alias": "host-trial"}
 
 
 def _job_dir(tmp_path):
@@ -30,7 +31,7 @@ def _record(**overrides):
     }
 
 
-def _patch_live(monkeypatch, *, record=None):
+def _patch_live(monkeypatch, *, record=None, login=USERNAME):
     monkeypatch.setattr(live_auth, "_one_org", lambda prefix, alias, **kw: HUB if alias == "hub" else ORG)
     monkeypatch.setattr(live_auth, "_display", lambda *a: {
         "id": ORG, "username": USERNAME, "expirationDate": "2027-01-04",
@@ -38,31 +39,30 @@ def _patch_live(monkeypatch, *, record=None):
     monkeypatch.setattr(live_auth.Salesforce, "ensure_free", lambda self, alias: None)
     monkeypatch.setattr(live_auth, "_query", lambda *a, **kw: [record or _record()])
 
+    creates = []
+
+    def run(host, args, *, label, timeout=None):
+        if args[:3] == ["org", "list", "auth"]:
+            return {"result": {"scratchOrgs": [{"username": login}]}}
+        assert args[:3] == ["org", "create", "scratch"]
+        creates.append((args, timeout))
+        return {"result": {"username": USERNAME}}
+
+    monkeypatch.setattr(live_auth, "_run", run)
+    return creates
+
 
 @pytest.mark.parametrize("template, wait", [(False, 10), (True, 60)])
 def test_create_uses_explicit_job_inputs_and_checks_host_and_hub(tmp_path, monkeypatch, template, wait):
     directory = _job_dir(tmp_path)
     if template:
         (directory / "source/definitions/ent.json").write_text('{"template":"0TTexample"}')
-    _patch_live(monkeypatch)
-    calls = []
-
-    def run(host, args, *, label, timeout=None):
-        calls.append((host, args, label))
-        if args[:2] == ["alias", "list"]:
-            return {"result": []}
-        if args[:3] == ["org", "list", "auth"]:
-            return {"result": {"scratchOrgs": [{"alias": "host-trial", "username": USERNAME}]}}
-        assert args[:3] == ["org", "create", "scratch"]
-        assert timeout == (wait + 1) * 60
-        return {"result": {"username": USERNAME}}
-
-    monkeypatch.setattr(live_auth, "_run", run)
-    job = {"dev_hub": "hub", "org_shape": "ent", "days": 7, "sf_alias": "host-trial"}
-    identity = host_signup.create_scratch(["host-sf"], directory, job, HUB)
+    creates = _patch_live(monkeypatch)
+    identity = host_signup.create_scratch(["host-sf"], directory, JOB, HUB)
     assert identity == {"org_id": ORG, "username": USERNAME,
                         "expiration": "2027-01-04", "edition": "Enterprise"}
-    create = next(args for _, args, _ in calls if args[:3] == ["org", "create", "scratch"])
+    (create, timeout), = creates
+    assert timeout == (wait + 1) * 60
     assert create[create.index("--target-dev-hub") + 1] == "hub"
     assert create[create.index("--duration-days") + 1] == "7"
     assert create[create.index("--alias") + 1] == "host-trial"
@@ -73,44 +73,43 @@ def test_create_uses_explicit_job_inputs_and_checks_host_and_hub(tmp_path, monke
 
 def test_create_rejects_alias_that_is_an_existing_username_before_dispatch(tmp_path, monkeypatch):
     directory = _job_dir(tmp_path)
-    _patch_live(monkeypatch)
-    created = []
-
-    def run(host, args, *, label, timeout=None):
-        if args[:2] == ["alias", "list"]:
-            return {"result": []}
-        if args[:3] == ["org", "list", "auth"]:
-            return {"result": {"nonScratchOrgs": [{"alias": "old-login", "username": "host-trial"}]}}
-        if args[:3] == ["org", "create", "scratch"]:
-            created.append(True)
-        return {"result": {}}
-
-    monkeypatch.setattr(live_auth, "_run", run)
+    creates = _patch_live(monkeypatch, login=JOB["sf_alias"])
     with pytest.raises(live_auth.SalesforceError, match="collides"):
-        host_signup.create_scratch(["sf"], directory,
-                                   {"dev_hub": "hub", "org_shape": "ent", "days": 7, "sf_alias": "host-trial"}, HUB)
-    assert created == []
+        host_signup.create_scratch(["sf"], directory, JOB, HUB)
+    assert not creates
 
 
-def test_create_never_retries_and_rejects_mismatched_duration(tmp_path, monkeypatch):
+def test_symlinked_job_directory_rejected_before_signup(tmp_path, monkeypatch):
+    job = _job_dir(tmp_path / "actual")
+    link = tmp_path / "link"
+    link.symlink_to(job, target_is_directory=True)
+    creates = _patch_live(monkeypatch)
+    with pytest.raises(live_auth.SalesforceError, match="Job directory"):
+        host_signup.create_scratch(["sf"], link, JOB, HUB)
+    assert not creates
+
+
+@pytest.mark.parametrize("mismatch", [
+    {"DurationDays": 30}, {"ScratchOrg": HUB}, {"ExpirationDate": "2027-01-10"},
+    {"CreatedDate": None}, {"Status": "Deleted"},
+])
+def test_create_never_retries_mismatched_registration(tmp_path, monkeypatch, mismatch):
     directory = _job_dir(tmp_path)
-    _patch_live(monkeypatch, record=_record(DurationDays=30))
-    creates = []
-
-    def run(host, args, *, label, timeout=None):
-        if args[:2] == ["alias", "list"]:
-            return {"result": []}
-        if args[:3] == ["org", "list", "auth"]:
-            return {"result": {}}
-        if args[:3] == ["org", "create", "scratch"]:
-            creates.append(args)
-        return {"result": {}}
-
-    monkeypatch.setattr(live_auth, "_run", run)
+    creates = _patch_live(monkeypatch, record=_record(**mismatch))
     with pytest.raises(live_auth.SalesforceError, match="does not match"):
-        host_signup.create_scratch(["sf"], directory,
-                                   {"dev_hub": "hub", "org_shape": "ent", "days": 7, "sf_alias": "host-trial"}, HUB)
+        host_signup.create_scratch(["sf"], directory, JOB, HUB)
     assert len(creates) == 1
+
+
+def test_recovery_checks_registration_window_against_original_request(monkeypatch):
+    started = datetime.now(timezone.utc) - timedelta(hours=1)
+    record = _record(CreatedDate=(started + timedelta(minutes=1)).isoformat())
+    creates = _patch_live(monkeypatch, record=record)
+    assert host_signup.confirm_signup(["sf"], JOB, HUB, started)["org_id"] == ORG
+    record["CreatedDate"] = (started + timedelta(minutes=20)).isoformat()
+    with pytest.raises(live_auth.SalesforceError, match="does not match"):
+        host_signup.confirm_signup(["sf"], JOB, HUB, started)
+    assert not creates
 
 
 @pytest.mark.parametrize("returned_id, edition", [

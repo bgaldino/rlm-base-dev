@@ -3,13 +3,16 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import re
 import time
 from typing import Callable, Any
 
-_RUN = re.compile(r"^run-[0-9a-f]{32}$")
+from ..harness.config import load_cci
+from ..harness.task_events import declared_names
+from .statuses import LIVE
+from .fsutil import RUN_ID, atomic_write_json, load_json, regular
+
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,79}$")
 _SCENARIO = re.compile(r"^[a-z][a-z0-9_-]{0,79}$")
 _TASK_PATTERNS = (
@@ -17,7 +20,6 @@ _TASK_PATTERNS = (
     re.compile(r"COMMAND:\s*cci\s+task\s+run\s+([a-z][a-z0-9_]{0,79})\b"),
     re.compile(r"COMMAND:\s*cci\s+flow\s+run\s+([a-z][a-z0-9_]{0,79})\b"),
 )
-_STATUSES = {"queued", "starting", "running", "verifying", "recoverable", "failed", "paused", "passed", "cleanup_failed"}
 _MAX_READ = 256 * 1024
 
 
@@ -25,27 +27,39 @@ def _utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _regular(path: Path) -> bool:
-    """Require every existing component to be a non-symlink; never follow links."""
-    try:
-        absolute = path.absolute()
-        current = Path(absolute.anchor)
-        for part in absolute.parts[1:]:
-            current = current / part
-            if current.is_symlink():
-                return False
-        return True
-    except OSError:
-        return False
-
-
 def _number(value):
     # Keep corrupt or untrusted artifacts out of displays, including NaN/Infinity.
     return type(value) in (float, int) and 0 <= value < 1e15
 
 
+def _rows(path: Path, after=0):
+    """Tail complete mappings only. Retry a partial final line on the next poll."""
+    if not regular(path):
+        return
+    try:
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for index, line in enumerate(stream, 1):
+                if index <= after:
+                    continue
+                try:
+                    row = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(row, dict):
+                    yield index, row
+    except OSError:
+        return
+
+
+def _step(row):
+    step = row.get("step_number")
+    if type(step) is int and step > 0 and row.get("status") in ("success", "failed", "skipped"):
+        return step
+    return None
+
+
 def _append(path: Path, row: dict[str, Any]) -> None:
-    if not _regular(path):
+    if not regular(path):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as stream:
@@ -60,7 +74,7 @@ class Monitor:
         self.job = dict(job)
         self.emit = emit
         self.run_id = self.job.get("run_id")
-        if not isinstance(self.run_id, str) or not _RUN.fullmatch(self.run_id):
+        if not isinstance(self.run_id, str) or not RUN_ID.fullmatch(self.run_id):
             raise ValueError("job.run_id must be a run-<32 hex> identifier")
         self.scenario_id = self.job.get("scenario_id")
         if not isinstance(self.scenario_id, str) or not _SCENARIO.fullmatch(self.scenario_id):
@@ -88,27 +102,16 @@ class Monitor:
         candidates = (self.directory / "source" / "cumulusci.yml",
                       self.directory / "work" / "cumulusci.yml",
                       self.scenario_dir / "cci_project" / "cumulusci.yml")
-        names: set[str] = set()
         for path in candidates:
-            if not _regular(path):
-                continue
-            try:
-                in_declarations = False
-                for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-                    if re.match(r"^(tasks|flows):\s*$", line):
-                        in_declarations = True
-                        continue
-                    if line and not line.startswith("#") and not line[0].isspace():
-                        in_declarations = False
-                    match = re.match(r"^  ([a-z][a-z0-9_]{0,79}):\s*$", line) if in_declarations else None
-                    if match:
-                        names.add(match.group(1))
-            except OSError:
-                continue
-        return names
+            if regular(path) and path.is_file():
+                try:
+                    return declared_names(load_cci(path))
+                except (OSError, ValueError, RecursionError):
+                    continue
+        return set()
 
     def _restore(self) -> None:
-        if not _regular(self.state_path):
+        if not regular(self.state_path):
             return
         try:
             data = json.loads(self.state_path.read_text(encoding="utf-8"))
@@ -132,31 +135,25 @@ class Monitor:
             pass
 
     def _save(self) -> None:
-        if not _regular(self.state_path):
+        if not regular(self.state_path):
             return
-        temporary = self.state_path.with_name(self.state_path.name + ".tmp")
+        # Re-read partial lines on reconnect. Never save raw log fragments.
+        offset = self._offset - len(self._partial)
         try:
-            # If a line is incomplete, reread it after reattach. Never persist raw
-            # log fragments because they can contain credentials or personal data.
-            persisted_offset = self._offset - len(self._partial)
-            state = json.dumps({"run_id": self.run_id, "offset": max(0, persisted_offset),
-                                "step_line": self._last_step_line, "status": self._last_status,
-                                "activity": self._last_activity, "heartbeat_at": _utc(),
-                                "sampled_at": self._sampled_at, "activity_at": self._activity_at,
-                                "device": self._log_identity[0] if self._log_identity else None,
-                                "inode": self._log_identity[1] if self._log_identity else None})
-            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                stream.write(state)
-            os.replace(temporary, self.state_path)
+            atomic_write_json(self.state_path, {
+                "run_id": self.run_id, "offset": max(0, offset),
+                "step_line": self._last_step_line, "status": self._last_status,
+                "activity": self._last_activity, "heartbeat_at": _utc(),
+                "sampled_at": self._sampled_at, "activity_at": self._activity_at,
+                "device": self._log_identity[0] if self._log_identity else None,
+                "inode": self._log_identity[1] if self._log_identity else None,
+            })
         except OSError:
-            try:
-                temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
+            pass  # A missing heartbeat must not halt a build.
+
 
     def _read_log(self) -> None:
-        if not _regular(self.log_path):
+        if not regular(self.log_path):
             return
         try:
             stat = self.log_path.stat()
@@ -190,46 +187,34 @@ class Monitor:
                     break
 
     def _read_steps(self) -> None:
-        if not _regular(self.steps_path):
-            return
-        try:
-            with self.steps_path.open("r", encoding="utf-8", errors="replace") as stream:
-                for index, line in enumerate(stream, 1):
-                    if index <= self._last_step_line:
-                        continue
-                    try:
-                        row = json.loads(line)
-                    except (ValueError, TypeError):
-                        break
-                    self._last_step_line = index
-                    step = row.get("step_number")
-                    status = row.get("status")
-                    target = row.get("target_name")
-                    if not isinstance(target, str) or not _NAME.fullmatch(target):
-                        target = None
-                    if status not in {"success", "failed", "skipped"} or not isinstance(step, int) or step <= 0:
-                        continue
-                    event = {"time": _utc(), "event": "step_result", "step": step if isinstance(step, int) else None,
-                             "status": status, "target": target,
-                             "duration_seconds": round(float(row.get("duration_seconds", 0)), 2)
-                             if isinstance(row.get("duration_seconds", 0), (int, float)) else None,
-                             "retries": int(row.get("retries_used", 0)) if isinstance(row.get("retries_used", 0), int) else 0}
-                    self._activity_at = event["time"]
-                    _append(self.events_path, event)
-                    self.emit(f"Step {step}: {status}" + (f" ({target})" if target else ""))
-        except OSError:
-            return
+        for index, row in _rows(self.steps_path, self._last_step_line):
+            self._last_step_line = index
+            step = _step(row)
+            if step is None:
+                continue
+            target = row.get("target_name")
+            if not isinstance(target, str) or not _NAME.fullmatch(target):
+                target = None
+            duration = row.get("duration_seconds", 0)
+            retries = row.get("retries_used", 0)
+            event = {"time": _utc(), "event": "step_result", "step": step,
+                     "status": row["status"], "target": target,
+                     "duration_seconds": round(duration, 2) if _number(duration) else None,
+                     "retries": retries if type(retries) is int and retries > 0 else 0}
+            self._activity_at = event["time"]
+            _append(self.events_path, event)
+            self.emit(f"Step {step}: {row['status']}" + (f" ({target})" if target else ""))
 
     def poll(self, metrics: dict | None = None) -> None:
         """Read bounded progress and append sanitized metric samples."""
         self._read_log()
         self._read_steps()
         live_path = self.directory / "live.json"
-        if _regular(live_path):
+        if regular(live_path):
             try:
                 live = json.loads(live_path.read_text(encoding="utf-8"))
                 status = live.get("status")
-                if status in _STATUSES and status != self._last_status:
+                if status in LIVE and status != self._last_status:
                     self._last_status = status
                     _append(self.events_path, {"time": _utc(), "event": "status", "status": status})
                     self.emit(f"Status: {status}")
@@ -252,7 +237,7 @@ class Monitor:
 
     def drain(self) -> None:
         """Replay any backlog from a detached build after its exit marker."""
-        if not _regular(self.log_path) or not self.log_path.is_file():
+        if not regular(self.log_path) or not self.log_path.is_file():
             return
         end = self.log_path.stat().st_size
         while self._offset < end:
@@ -265,7 +250,7 @@ class Monitor:
     def _warn_if_stale(self) -> None:
         now = time.time()
         try:
-            log_age = int(now - self.log_path.stat().st_mtime) if _regular(self.log_path) else None
+            log_age = int(now - self.log_path.stat().st_mtime) if regular(self.log_path) else None
         except OSError:
             log_age = None
         metric_age = None
@@ -290,67 +275,40 @@ class Monitor:
         superseded = []
         retries = 0
         duration = 0.0
-        if _regular(self.steps_path):
-            try:
-                with self.steps_path.open(encoding="utf-8", errors="replace") as stream:
-                    for line in stream:
-                        try:
-                            row = json.loads(line)
-                        except ValueError:
-                            continue
-                        if not isinstance(row, dict):
-                            continue
-                        step = row.get("step_number")
-                        seconds = row.get("duration_seconds")
-                        if row.get("phase") in ("org_create", "org_materialize"):
-                            signup.append(seconds)
-                        if row.get("status") not in ("success", "failed", "skipped") or type(step) is not int or step <= 0:
-                            continue
-                        last_step = step
-                        outcomes[step] = row["status"]
-                        count = row.get("retries_used", 0)
-                        retries += count if type(count) is int and count > 0 else 0
-                        duration += seconds if _number(seconds) else 0
-                        # A resumed step supersedes *all* tries of its previous
-                        # row. Only its latest row needs a separate retry split.
-                        if step in last_durations:
-                            superseded.append(last_durations[step][0])
-                        retry_seconds = row.get("retry_seconds") if count else 0
-                        if not _number(seconds) or not _number(retry_seconds) or retry_seconds > seconds:
-                            retry_seconds = None
-                        last_durations[step] = (seconds, retry_seconds)
-            except OSError:
-                pass
+        for _, row in _rows(self.steps_path):
+            seconds = row.get("duration_seconds")
+            if row.get("phase") in ("org_create", "org_materialize"):
+                signup.append(seconds)
+            step = _step(row)
+            if step is None:
+                continue
+            last_step = step
+            outcomes[step] = row["status"]
+            count = row.get("retries_used", 0)
+            retries += count if type(count) is int and count > 0 else 0
+            duration += seconds if _number(seconds) else 0
+            # A resumed step supersedes *all* tries of its previous
+            # row. Only its latest row needs a separate retry split.
+            if step in last_durations:
+                superseded.append(last_durations[step][0])
+            retry_seconds = row.get("retry_seconds") if count else 0
+            if not _number(seconds) or not _number(retry_seconds) or retry_seconds > seconds:
+                retry_seconds = None
+            last_durations[step] = (seconds, retry_seconds)
         sample = {}
-        if _regular(self.metrics_path):
-            try:
-                with self.metrics_path.open(encoding="utf-8", errors="replace") as stream:
-                    for line in stream:
-                        try:
-                            data = json.loads(line)
-                            if not isinstance(data, dict):
-                                continue
-                            sample = {k: data[k] for k in ("ram_mib", "peak_mib", "oom_kills", "cpu_seconds")
-                                      if _number(data.get(k))}
-                            if isinstance(data.get("time"), str):
-                                sample["time"] = datetime.fromisoformat(data["time"]).isoformat()
-                        except ValueError:
-                            continue
-            except OSError:
-                sample = {}
-        if _regular(self.events_path):
-            try:
-                with self.events_path.open(encoding="utf-8", errors="replace") as stream:
-                    for line in stream:
-                        try:
-                            event = json.loads(line)
-                        except ValueError:
-                            continue
-                        if (isinstance(event, dict) and event.get("event") == "task_started"
-                                and isinstance(event.get("task"), str) and _NAME.fullmatch(event["task"])):
-                            self._last_activity = event["task"]
-            except OSError:
-                pass
+        for _, data in _rows(self.metrics_path):
+            sample = {k: data[k] for k in ("ram_mib", "peak_mib", "oom_kills", "cpu_seconds")
+                      if _number(data.get(k))}
+            if isinstance(data.get("time"), str):
+                try:
+                    sample["time"] = datetime.fromisoformat(data["time"]).isoformat()
+                except ValueError:
+                    pass
+        last_activity = self._last_activity
+        for _, event in _rows(self.events_path):
+            if (event.get("event") == "task_started" and isinstance(event.get("task"), str)
+                    and _NAME.fullmatch(event["task"])):
+                last_activity = event["task"]
         superseded.extend(prior for _, prior in last_durations.values())
         total = len(outcomes)
         passed, failed, skipped = (list(outcomes.values()).count(s) for s in ("success", "failed", "skipped"))
@@ -359,25 +317,15 @@ class Monitor:
                 "retries": retries, "step_seconds": round(duration, 2),
                 "retry_seconds": round(sum(superseded), 3) if total and all(map(_number, superseded)) else None,
                 "signup_seconds": round(sum(signup), 3) if signup and all(map(_number, signup)) else None,
-                "last_activity": self._last_activity, "metrics": sample}
-
-
-def _load_json(path: Path) -> dict | None:
-    if not _regular(path):
-        return None
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-        return value if isinstance(value, dict) else None
-    except (OSError, ValueError):
-        return None
+                "last_activity": last_activity, "metrics": sample}
 
 
 def _display_status(directory: Path, state: dict) -> str:
     """Use the launcher's lease-aware state for current, queued and detached jobs."""
-    if _RUN.fullmatch(directory.name) and (directory / "job.json").is_file():
+    if RUN_ID.fullmatch(directory.name) and (directory / "job.json").is_file():
         from .launcher import status
         return status(directory)["status"]
-    return state.get("status") if state.get("status") in _STATUSES else "unknown"
+    return state.get("status") if state.get("status") in LIVE else "unknown"
 
 
 def watch(directories: list[Path], follow: bool, steps: bool) -> None:
@@ -389,8 +337,8 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
         print(datetime.now(timezone.utc).strftime("%H:%M:%S UTC   Isolated build status"))
         for directory in directories:
             directory = Path(directory).absolute()
-            live = _load_json(directory / "live.json") or {}
-            job = _load_json(directory / "job.json") or {}
+            live = load_json(directory / "live.json") or {}
+            job = load_json(directory / "job.json") or {}
             if not job:
                 job = {"run_id": live.get("run_id"), "scenario_id": live.get("scenario_id")}
             status = _display_status(directory, live)
@@ -421,7 +369,7 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
                 if sample:
                     print("  Resources: RAM %s/%s MiB; CPU %s s; OOM kills %s" %
                           tuple(sample.get(key, "-") for key in ("ram_mib", "peak_mib", "cpu_seconds", "oom_kills")))
-                if status == "running" and _regular(monitor.log_path) and monitor.log_path.is_file():
+                if status == "running" and regular(monitor.log_path) and monitor.log_path.is_file():
                     log_age = max(0, int(time.time() - monitor.log_path.stat().st_mtime))
                     print(f"  Log idle: {log_age}s" + ("  WARNING: no log writes for over 3 minutes" if log_age > 180 else ""))
                 if status == "running" and sample.get("time"):
@@ -431,18 +379,13 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
                             print(f"  WARNING: resource sample is {age}s old")
                     except (ValueError, TypeError):
                         pass
-                if steps and _regular(monitor.steps_path) and monitor.steps_path.is_file():
-                    for line in monitor.steps_path.read_text(encoding="utf-8", errors="replace").splitlines():
-                        try:
-                            row = json.loads(line)
-                        except ValueError:
-                            continue
-                        target = row.get("target_name")
-                        target = target if isinstance(target, str) and _NAME.fullmatch(target) else "-"
-                        step = row.get("step_number")
-                        status = row.get("status")
-                        if isinstance(step, int) and step > 0 and status in {"success", "failed", "skipped"}:
-                            print(f"  {step}: {status} {target}")
+                if steps:
+                    for _, row in _rows(monitor.steps_path):
+                        step = _step(row)
+                        if step is not None:
+                            target = row.get("target_name")
+                            target = target if isinstance(target, str) and _NAME.fullmatch(target) else "-"
+                            print(f"  {step}: {row['status']} {target}")
             except (ValueError, OSError):
                 print("  No readable run summary yet")
         print(flush=True)
@@ -454,7 +397,7 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
 def _event_text(row, known):
     """Reconstruct only recognized fields. Never copy an arbitrary log message."""
     kind = row.get("event")
-    if kind == "status" and row.get("status") in _STATUSES:
+    if kind == "status" and row.get("status") in LIVE:
         return row["status"]
     if kind == "warning" and row.get("kind") in ("log_stale", "metrics_stale"):
         return row["kind"]
@@ -477,7 +420,7 @@ def logs(directories: list[Path], follow: bool) -> None:
     monitors = []
     for directory in directories:
         root = directory.resolve(strict=True)
-        job = _load_json(root / "job.json")
+        job = load_json(root / "job.json")
         if not job:
             raise ValueError("Missing prepared job")
         monitors.append(Monitor(root, job, lambda _: None))
@@ -487,9 +430,9 @@ def logs(directories: list[Path], follow: bool) -> None:
         active = False
         for monitor in monitors:
             path = monitor.events_path
-            state = _load_json(monitor.directory / "live.json") or {}
+            state = load_json(monitor.directory / "live.json") or {}
             active |= _display_status(monitor.directory, state) in {"queued", "starting", "running", "verifying"}
-            if not _regular(path) or not path.is_file():
+            if not regular(path) or not path.is_file():
                 continue
             with path.open("rb") as fp:
                 fp.seek(positions.get(path, 0))

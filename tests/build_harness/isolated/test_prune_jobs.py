@@ -309,6 +309,42 @@ def test_force_protects_locked_jobs_active_workers_and_unknown_docker_state(monk
     assert {row["job_key"] for row in result["skipped"]} == {busy.name, offline.name, locked.name}
 
 
+@pytest.mark.parametrize("options", [{}, {"apply": True}, {"force": True}, {"force": True, "apply": True}])
+def test_confirmation_requires_force_apply_and_current_token(monkeypatch, tmp_path, options):
+    job = _job(_root(monkeypatch, tmp_path), "a")
+    with pytest.raises(ValueError, match="confirm"):
+        prune_jobs.prune_jobs(confirm="wrong", **options)
+    assert job.exists()
+
+
+@pytest.mark.parametrize("lock", ["job.json", ".submission.lock", ".reconnect.lock"])
+def test_force_rechecks_locks_during_apply_and_reports_partial_cleanup(monkeypatch, tmp_path, lock):
+    root = _root(monkeypatch, tmp_path)
+    first = _retained_job(root, "a", "paused")
+    second = _job(root, "b")
+    # Another process starts using the second job after eligibility was checked,
+    # while the first worker is being removed. No sleeps or thread races needed.
+    with (second / lock).open("ab") as handle:
+        class Worker:
+            def __init__(self, context):
+                assert context == "test"
+
+            def idle_worker(self, job, owner):
+                assert job["run_id"] == first.name
+                return "idle"
+
+            def remove(self, job, owner, *, idle_id):
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        monkeypatch.setattr(prune_jobs, "Docker", Worker)
+        preview = prune_jobs.prune_jobs(force=True)
+        result = prune_jobs.prune_jobs(force=True, apply=True, confirm=preview["confirmation"])
+        assert result["eligible"] == [first.name, second.name]
+        assert result["removed"] == [first.name]
+        assert result["skipped"] == [{"job_key": second.name, "reason": "changed_or_cleanup_failed"}]
+        assert not first.exists() and second.exists()
+
+
 def test_force_confirmation_expires_on_receipt_change(monkeypatch, tmp_path):
     job = _job(_root(monkeypatch, tmp_path), "a")
     preview = prune_jobs.prune_jobs(force=True)

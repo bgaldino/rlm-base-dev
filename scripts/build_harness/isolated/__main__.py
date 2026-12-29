@@ -6,7 +6,6 @@ import argparse
 import json
 import shlex
 import signal
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -17,7 +16,16 @@ from scripts.build_harness.harness.config import ROOT
 
 from . import verification
 from .source import DEFAULT_EXCLUDES
-from .spec import prepare_job, validate_job
+from .spec import prepare_job
+from .statuses import RECOVERY, TERMINAL, VISIBLE
+from .fsutil import jobs_root
+from .live_docker import MAX_WORKERS
+
+
+def _stop_options(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--stop-after-step", type=int)
+    group.add_argument("--no-stop-after-step", action="store_true")
 
 
 def _verification_options(parser):
@@ -79,7 +87,7 @@ def _emit(args, result, code=0, error_type=None, message=None, *, job_key=None, 
 
 def _result_code(command, result):
     statuses = [row.get("status") for row in result if isinstance(row, dict)] if isinstance(result, list) else []
-    if any(status in {"recoverable", "detached", "cleanup_failed", "recovery_needed", "recovery-required"}
+    if any(status in RECOVERY | {"recovery_needed"}
            for status in statuses):
         return 50, "recovery_needed", "Worker recovery or cleanup is required."
     if any(status == "resume_blocked" for status in statuses):
@@ -117,9 +125,7 @@ def _error_code(command, exc):
 
 
 def _wait_for_status(rows, target):
-    terminal = {"recoverable", "failed", "paused", "passed", "cleanup_failed", "detached",
-                "interrupted", "cancelled", "not_started", "submission_failed", "prepared"}
-    return bool(rows) and all(row.get("status") in terminal if target == "terminal"
+    return bool(rows) and all(row.get("status") in TERMINAL if target == "terminal"
                               else row.get("status") == target for row in rows)
 
 
@@ -171,7 +177,6 @@ def main(argv=None) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="Capture one local revision and its settings")
-    prepare.add_argument("--format", choices=("legacy", "json"), default="legacy")
     prepare.add_argument("--source", type=Path, default=ROOT, help="Root of a clone or linked worktree")
     prepare.add_argument("--ref", help="Local branch, tag or commit (defaults to HEAD)")
     prepare.add_argument("--include-local", action="store_true", help="Include current worktree edits")
@@ -180,23 +185,16 @@ def main(argv=None) -> int:
                          help="Replace the default list of omitted directories")
     capture.add_argument("--full-source", action="store_const", const=None, dest="exclude_file",
                          help="Include all tracked directories, keeping privacy checks")
-    prepare.add_argument("--jobs-dir", type=Path, default=Path.home() / ".rlm-builds" / "runs")
+    prepare.add_argument("--jobs-dir", type=Path, default=jobs_root())
     prepare.add_argument("--scenario", required=True, help="Profile from the captured scenarios.json")
     prepare.add_argument("--host-alias", help="Exact host Salesforce CLI alias (default: generated per job)")
     prepare.add_argument("--dev-hub", required=True, help="Intended hub alias or username (recorded only)")
     prepare.add_argument("--shape", help="Use another scratch shape with the profile’s settings")
     prepare.add_argument("--days", type=int, default=7)
-    stop_choice = prepare.add_mutually_exclusive_group()
-    stop_choice.add_argument("--stop-after-step", type=int)
-    stop_choice.add_argument("--no-stop-after-step", action="store_true")
+    _stop_options(prepare)
     prepare.add_argument("--flag", action="append", default=[], metavar="NAME=VALUE",
                          help="Override a project.custom value, e.g. analytics=false. Repeat as needed.")
-    def add_format(command_parser):
-        command_parser.add_argument("--format", choices=("legacy", "json"), default="legacy",
-                                    help="Output format (legacy keeps existing output; json uses a stable envelope)")
-
     doctor = commands.add_parser("doctor", help="Read-only preflight of Salesforce, Dev Hub and Docker")
-    add_format(doctor)
     doctor.add_argument("--context", default="", help="Local Docker context")
     doctor.add_argument("--image", default="", help="Local RLM worker name:tag, digest or image ID")
     doctor.add_argument("--dev-hub", required=True, help="Connected Dev Hub alias or username")
@@ -209,16 +207,13 @@ def main(argv=None) -> int:
         ("cleanup", "Release a stopped worker after verifying retained host access"),
     ):
         live = commands.add_parser(name, help=help_text)
-        add_format(live)
         live.add_argument("job", type=Path, nargs="+")
         live.add_argument("--context", required=True, help="Local Docker context")
-        live.add_argument("--workers", type=int, choices=range(1, 5), default=2)
+        live.add_argument("--workers", type=int, choices=range(1, MAX_WORKERS + 1), default=2)
         live.add_argument("--timeout", type=int, default=10800,
                           help="Detach after this many seconds per harness invocation")
         if name in {"check", "run", "resume"}:
-            stop_choice = live.add_mutually_exclusive_group()
-            stop_choice.add_argument("--stop-after-step", type=int)
-            stop_choice.add_argument("--no-stop-after-step", action="store_true")
+            _stop_options(live)
         if name in {"run", "resume", "recover"}:
             live.add_argument("--detach", action="store_true", help="Return after submitting the host coordinator")
         if name == "recover":
@@ -255,13 +250,9 @@ def main(argv=None) -> int:
     timeline.add_argument("--attempt", type=int, help="Attempt number")
     timeline.add_argument("--task", help="Exact task name")
     status = commands.add_parser("status", help="Read safe status for prepared isolated jobs")
-    status.add_argument("--format", choices=("legacy", "json", "table"), default="legacy")
     status.add_argument("job", type=Path, nargs="*")
     status.add_argument("--jobs-dir", type=Path)
-    status.add_argument("--wait-for", choices=("terminal", "prepared", "queued", "starting", "running",
-                                                "verifying", "recoverable", "failed", "paused", "passed",
-                                                "cleanup_failed", "detached", "interrupted", "cancelled",
-                                                "not_started", "submission_failed"))
+    status.add_argument("--wait-for", choices=["terminal", *sorted(VISIBLE)])
     status.add_argument("--timeout", type=int, choices=range(1, 3601), metavar="SECONDS", default=300,
                         help="Maximum seconds to wait for --wait-for (1-3600)")
     cancel = commands.add_parser("cancel", help="Cancel one job that has not started worker creation")
@@ -269,7 +260,8 @@ def main(argv=None) -> int:
     cancel.add_argument("--context", required=True, help="Docker context recorded for the job")
     prune = commands.add_parser("prune", allow_abbrev=False,
                                 help="Preview local job artifacts. Deletion requires --apply")
-    prune.add_argument("--format", choices=("legacy", "json"), default="legacy")
+    prune.add_argument("--verification", action="store_true",
+                       help="Prune only completed stand-alone verify-org receipts, minimum age 30 days")
     prune.add_argument("--job", action="append", type=Path, metavar="JOB",
                        help="Limit to an exact job directory or path from eligible. Repeat for more jobs.")
     prune.add_argument("--older-than-days", type=int, metavar="DAYS",
@@ -279,22 +271,21 @@ def main(argv=None) -> int:
     prune.add_argument("--confirm", metavar="TOKEN",
                        help="Confirm the exact --force preview for non-interactive --apply")
     prune.add_argument("--apply", action="store_true", help="Delete only eligible job artifacts")
-    for parser_with_json in (stop, timeline, cancel):
-        add_format(parser_with_json)
     verify = commands.add_parser("verify", help="Validate completed build receipts and current host access")
     verify.add_argument("job", type=Path, nargs="+")
-    add_format(verify)
     profiles = commands.add_parser("verification-profiles", help="List verification profiles and check IDs")
-    add_format(profiles)
     existing = commands.add_parser("verify-org", help="Run read-only feature checks on an existing org")
     existing.add_argument("--target-org", required=True, help="Salesforce CLI alias or username")
     existing.add_argument("--flags", required=True, type=Path, help="Effective flags YAML or scenario manifest JSON")
     _verification_options(existing)
-    add_format(existing)
     delete = commands.add_parser("delete-org", help="Preview retiring one released scratch org")
     delete.add_argument("job", type=Path)
     delete.add_argument("--confirm-alias", help="Permanently delete only the matching scratch org")
-    add_format(delete)
+    for name, command in commands.choices.items():
+        if name not in {"logs", "watch"}:
+            formats = ("legacy", "json", "table") if name == "status" else ("legacy", "json")
+            command.add_argument("--format", choices=formats, default="legacy",
+                                 help="Use json for a stable machine-readable envelope")
     args = None
     try:
         args = parser.parse_args(argv)
@@ -344,6 +335,8 @@ def main(argv=None) -> int:
         elif args.command == "prune":
             from .prune_jobs import prune_jobs
             options = dict(older_than_days=args.older_than_days, force=args.force, jobs=args.job)
+            if args.verification:
+                options["verification"] = True
             if args.force and args.apply and args.confirm is None:
                 preview = prune_jobs(**options)
                 if args.format == "json" or not sys.stdin.isatty():
@@ -354,7 +347,7 @@ def main(argv=None) -> int:
                 args.confirm = sys.stdin.readline().strip()
             result = prune_jobs(**options, apply=args.apply, confirm=args.confirm)
             if args.apply and result["eligible"] != result["removed"]:
-                return _emit(args, result, 10, "cleanup_failed", "Some selected jobs could not be removed.")
+                return _emit(args, result, 10, "cleanup_failed", "Some selected artifacts could not be removed.")
         elif args.command == "logs":
             from .telemetry import logs
             logs(args.job, args.follow)

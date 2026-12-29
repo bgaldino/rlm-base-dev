@@ -1,6 +1,4 @@
 import json
-import subprocess
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -9,54 +7,6 @@ import yaml
 
 from scripts.build_harness.isolated import spec
 from scripts.build_harness.isolated.__main__ import main, parse_flags
-
-
-@pytest.fixture
-def checkout(tmp_path):
-    source = tmp_path / "checkout"
-    source.mkdir()
-    (source / "config").mkdir()
-    (source / "scripts/build_harness").mkdir(parents=True)
-    (source / "cumulusci.yml").write_text(
-        """project:
-  name: sandbox
-  custom: {pricing: true, data: true, analytics: true, label: default}
-orgs:
-  scratch: {dev: {}}
-flows:
-  prepare_rlm_org:
-    steps:
-      1: {task: validate_setup}
-"""
-    )
-    (source / "config/flag_rules.yml").write_text(
-        """version: 1
-rules:
-  - id: pricing-needs-data
-    severity: error
-    when: {pricing: true}
-    needs: {data: true}
-    fails_at: load
-    basis: measured
-    message: Pricing needs data.
-"""
-    )
-    (source / "scripts/build_harness/scenarios.json").write_text(json.dumps({
-        "scenarios": [{
-            "scenario_id": "small", "org_shape": "dev", "days": 1,
-            "org_alias_prefix": "x" * 80, "flag_overrides": {"analytics": False},
-        }],
-    }))
-    (source / "scripts/build_harness/harness").mkdir(parents=True)
-    (source / "scripts/build_harness/harness/step_control.py").write_text("# cooperative stop hook fixture\n")
-    for args in [
-        ["init", "-q"], ["add", "."],
-        ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-         "commit", "-qm", "fixture"],
-    ]:
-        subprocess.run(["git", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", *args],
-                       check=True, cwd=source)
-    return source
 
 
 def prepare(checkout, **kwargs):
@@ -122,33 +72,26 @@ def test_reject_changed_snapshot_before_docker(checkout, name):
         spec.validate_job(folder)
 
 
-def test_concurrent_captures_survive_moved_branch_and_removed_worktree(checkout):
-    def git(*args):
-        return subprocess.check_output(
-            ["git", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null",
-             "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
-            cwd=checkout, text=True,
-        )
-
+def test_concurrent_captures_survive_moved_branch_and_removed_worktree(checkout, git):
     linked = checkout.parent / "linked"
-    git("worktree", "add", "-b", "pricing", str(linked))
+    git(checkout, "worktree", "add", "-b", "pricing", str(linked))
     assert (linked / ".git").is_file()
-    first = git("rev-parse", "pricing").strip()
+    first = git(checkout, "rev-parse", "pricing")
     local = linked / "pricing.txt"
     local.write_text("staged")
-    git("-C", str(linked), "add", "pricing.txt")
+    git(linked, "add", "pricing.txt")
     local.write_text("at submission")
-    index = git("-C", str(linked), "ls-files", "--stage")
+    index = git(linked, "ls-files", "--stage")
     with ThreadPoolExecutor(max_workers=2) as pool:
         committed = pool.submit(prepare, checkout, ref="pricing")
         edited = pool.submit(prepare, linked, include_local=True)
         clean_job, dirty_job = committed.result(), edited.result()
-    assert git("-C", str(linked), "ls-files", "--stage") == index
+    assert git(linked, "ls-files", "--stage") == index
     assert local.read_text() == "at submission"
     local.write_text("after submission")
-    git("-C", str(linked), "commit", "-am", "advance pricing")
-    git("worktree", "remove", str(linked))
-    assert git("rev-parse", "pricing").strip() != first
+    git(linked, "commit", "-am", "advance pricing")
+    git(checkout, "worktree", "remove", str(linked))
+    assert git(checkout, "rev-parse", "pricing") != first
     a, b = spec.validate_job(clean_job), spec.validate_job(dirty_job)
     assert a["source"]["commit"] == b["source"]["commit"] == first
     assert a["source"]["branch"] == b["source"]["branch"] == "pricing"
@@ -183,12 +126,11 @@ def test_shape_override_is_independent_of_profile_flags(checkout):
         prepare(checkout, shape="unknown")
 
 
-def test_cli_full_source_and_changed_list_do_not_change_a_prepared_job(checkout, capsys):
+def test_cli_full_source_and_changed_list_do_not_change_a_prepared_job(checkout, git, capsys):
     (checkout / "docs").mkdir()
     (checkout / "docs/example.md").write_text("example")
-    subprocess.run(["git", "add", "docs"], cwd=checkout, check=True)
-    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                    "-c", "commit.gpgSign=false", "commit", "-qm", "docs"], cwd=checkout, check=True)
+    git(checkout, "add", "docs")
+    git(checkout, "commit", "-qm", "docs")
     args = ["prepare", "--source", str(checkout), "--jobs-dir", str(checkout.parent / "jobs"),
             "--dev-hub", "hub", "--scenario", "small"]
     source_list = checkout.parent / "list"

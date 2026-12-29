@@ -13,16 +13,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import admission
+from . import admission, spec
+from .fsutil import RUN_ID, builds_base, digest, jobs_root, load_json
 from .live_docker import Docker, DockerError
 
-
-_RUN = re.compile(r"^run-[0-9a-f]{32}$")
 _MIN_AGE_DAYS = 30
-
-
-def _jobs_root() -> Path:
-    return Path.home() / ".rlm-builds" / "runs"
 
 
 def _private_owned(path: Path) -> bool:
@@ -74,7 +69,7 @@ def _pending_claim(base: Path, run_id: str) -> bool:
 
 def _eligible(directory: Path, cutoff: datetime, base: Path) -> tuple[bool, str | None]:
     try:
-        if not _RUN.fullmatch(directory.name) or not directory.is_dir() or not _private_owned(directory):
+        if not RUN_ID.fullmatch(directory.name) or not directory.is_dir() or not _private_owned(directory):
             return False, "not_a_private_owned_job"
         if _pending_claim(base, directory.name):
             return False, "pending_signup_claim"
@@ -230,7 +225,60 @@ def _discard(directory, base, plan: _Plan):
     shutil.rmtree(directory)
 
 
-def prune_jobs(*, older_than_days: int | None = None, apply: bool = False,
+def discard_draft(directory: Path, original: os.stat_result, reviewed: str) -> bool:
+    """Discard only an untouched, never submitted draft created by this review."""
+    root = jobs_root()
+    try:
+        if (not shutil.rmtree.avoids_symlink_attacks or directory.parent != root
+                or directory.resolve() != directory or not _private_owned(root)
+                or not os.path.samestat(directory.lstat(), original)):
+            return False
+        with ExitStack() as stack:
+            _lock_files(directory, stack)
+            if _eligible(directory, datetime.now(timezone.utc), root.parent) != (True, "prepared"):
+                return False
+            if digest(directory) != reviewed:
+                return False
+            job = spec.validate_job(directory)
+            expected = {"source", "job.json", "scenario.json", "effective-flags.yml"}
+            if job.get("runner_digest"):
+                expected.add("runner")
+            if {path.name for path in directory.iterdir()} != expected:
+                return False
+            shutil.rmtree(directory)
+            return True
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+        return False
+
+
+def _prune_verification(cutoff, older_than_days, apply):
+    """Select only completed stand-alone verify-org receipts under the private root."""
+    root = builds_base() / "verification"
+    if root.resolve() != root or (root.exists() and (not root.is_dir() or not _private_owned(root))):
+        raise ValueError("Unsafe verification receipt root")
+    eligible, skipped, removed = [], [], []
+    for directory in sorted(root.glob("verify-*")):
+        try:
+            receipt = directory / ".readback/features.json"
+            if (not _private_owned(directory) or not directory.is_dir()
+                    or not re.fullmatch(r"verify-[a-z0-9_]{8}", directory.name)
+                    or (load_json(receipt) or {}).get("status") not in ("passed", "failed")):
+                skipped.append({"job_key": directory.name, "reason": "missing_or_unsafe_state"})
+                continue
+            if receipt.stat().st_mtime >= cutoff.timestamp():
+                skipped.append({"job_key": directory.name, "reason": "too_recent"})
+                continue
+            eligible.append(directory.name)
+            if apply:
+                shutil.rmtree(directory)
+                removed.append(directory.name)
+        except OSError:
+            skipped.append({"job_key": directory.name, "reason": "unavailable"})
+    return dict(root=str(root), older_than_days=older_than_days, apply=apply,
+                eligible=eligible, skipped=skipped, removed=removed)
+
+
+def prune_jobs(*, verification: bool = False, older_than_days: int | None = None, apply: bool = False,
                force: bool = False, jobs: list[Path] | None = None, confirm: str | None = None) -> dict:
     """Force can discard inactive jobs only after confirmation of a specific preview."""
     if confirm is not None and not (force and apply):
@@ -248,10 +296,11 @@ def prune_jobs(*, older_than_days: int | None = None, apply: bool = False,
     # relative deletion, which unlinks those entries without following targets.
     if apply and not shutil.rmtree.avoids_symlink_attacks:
         raise ValueError("Safe artifact removal is unsupported on this system")
-    root = _jobs_root()
-    expected = Path.home() / ".rlm-builds" / "runs"
-    if root != expected:
-        raise ValueError("Pruning is restricted to ~/.rlm-builds/runs")
+    if verification:
+        if force or jobs is not None:
+            raise ValueError("Use --verification separately from --force and --job")
+        return _prune_verification(cutoff, older_than_days, apply)
+    root = jobs_root()
     parent = root.parent
     if parent.is_symlink() or (parent.exists() and not _private_owned(parent)):
         raise ValueError("Unsafe isolated-build artifact root")
@@ -335,7 +384,7 @@ def _discover(root: Path, depth: int = 2):
                 continue
         except OSError:
             continue
-        if _RUN.fullmatch(child.name):
+        if RUN_ID.fullmatch(child.name):
             yield child
         elif depth and not (child / "job.json").exists():
             yield from _discover(child, depth - 1)

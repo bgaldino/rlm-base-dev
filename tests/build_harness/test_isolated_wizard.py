@@ -17,12 +17,12 @@ def test_shared_verification_picker_and_custom_checks(monkeypatch):
     from scripts.build_harness.tui import isolated_dashboard
     from scripts.build_harness.tui.app import BuildManagerApp
 
-    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(hubs, "default_hub", lambda: "test-hub")
     monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
     monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults", lambda *_: ("vm", "image"))
     reviewed = []
 
-    def review(drafts, options):
+    def review(drafts, options, cleanup):
         reviewed.append((len(drafts), options["verification"]))
         return [], [], "Offline"
 
@@ -82,7 +82,7 @@ def test_invalid_verification_configuration_only_blocks_opt_in(monkeypatch, tmp_
     from scripts.build_harness.tui.app import BuildManagerApp
 
     monkeypatch.setattr(isolated_wizard.verification, "PROFILES", tmp_path / "missing.yml")
-    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(hubs, "default_hub", lambda: "test-hub")
 
     async def scenario():
         manager = BuildManagerApp()
@@ -112,16 +112,16 @@ def test_hubs_use_default_and_only_authenticated_hub_labels(monkeypatch):
                 {"isDevHub": True, "alias": "expired", "isExpired": True},
                 {"isDevHub": True, "username": "other@example.test", "isExpired": "unknown"}]
     monkeypatch.setattr(hubs, "_sf_rows", rows)
-    assert isolated_wizard.default_hub() == "first"
-    assert isolated_wizard.authorized_hubs() == ["first", "other@example.test"]
+    assert hubs.default_hub() == "first"
+    assert hubs.authorized_hubs() == ["first", "other@example.test"]
 
 
 def test_hub_picker_defaults_to_cli_and_allows_manual_input(monkeypatch):
     import asyncio
     from scripts.build_harness.tui.app import BuildManagerApp
     from textual.widgets import Input, Select
-    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "default-hub")
-    monkeypatch.setattr(isolated_wizard, "authorized_hubs", lambda: ["default-hub", "other-hub"])
+    monkeypatch.setattr(hubs, "default_hub", lambda: "default-hub")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: ["default-hub", "other-hub"])
     async def scenario():
         manager = BuildManagerApp()
         async with manager.run_test(size=(155, 21)) as pilot:
@@ -290,7 +290,7 @@ def test_required_fields_and_automatic_worker_count(monkeypatch, count, limit, e
     from scripts.build_harness.tui import isolated_dashboard
     from scripts.build_harness.tui.app import BuildManagerApp
 
-    monkeypatch.setattr(isolated_dashboard, "prepare_review", lambda drafts, options: ([], [], "Offline"))
+    monkeypatch.setattr(isolated_dashboard, "prepare_review", lambda drafts, options, cleanup: ([], [], "Offline"))
     monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
 
     async def scenario():
@@ -337,12 +337,12 @@ def test_automatic_docker_is_pinned_in_review_and_can_be_overridden(monkeypatch)
 
     image_id = "sha256:" + "a" * 64
     checked = []
-    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(hubs, "default_hub", lambda: "test-hub")
     monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
     monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults",
                         lambda context, image: (context or "auto-vm", image or image_id))
     monkeypatch.setattr(isolated_dashboard, "prepare_review",
-                        lambda drafts, options: (checked.append(options) or ([], [], "Offline")))
+                        lambda drafts, options, cleanup: (checked.append(options) or ([], [], "Offline")))
 
     async def scenario():
         manager = BuildManagerApp()
@@ -404,7 +404,7 @@ def test_flag_editor_keeps_changes_local_to_selected_job(monkeypatch):
             return b"project:\n  custom:\n    billing_portal_deploy: true  # Deploy the bundle\n"
         return b'{"scenarios":[{"scenario_id":"ent-default"}]}'
 
-    monkeypatch.setattr(isolated_wizard, "read_source_file", read)
+    monkeypatch.setattr("scripts.build_harness.tui.flag_editor.read_source_file", read)
 
     async def scenario():
         manager = BuildManagerApp()

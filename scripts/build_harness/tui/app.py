@@ -24,15 +24,15 @@ from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Select, Static
+from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Static
 
 from scripts.build_harness.harness.config import compose_flags
 from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
-from scripts.build_harness.tui.hubs import authorized_hubs, default_hub
-from scripts.build_harness.tui.isolated_flags import IsolatedFlagsScreen
+from scripts.build_harness.tui.pickers import HubField
+from scripts.build_harness.tui.flag_editor import FlagEditorScreen
 from scripts.build_harness.tui.state import BuildConfig, OrgShape, PrepareStepView, RunEvent, RunEventKind
 from scripts.build_harness.tui.widgets.progress_format import format_step_label
 
@@ -255,6 +255,9 @@ class OrgSelectionScreen(Screen[None]):
                 yield Button("Exit", id="exit-button", variant="error")
         yield Footer()
 
+    def action_open_row(self):
+        self.query_one("#next-button", Button).press()
+
     def on_mount(self) -> None:
         table = self.query_one("#shape-table", DataTable)
         table.cursor_type = "row"
@@ -358,9 +361,7 @@ class AliasDaysScreen(Screen[None]):
                 yield Label("Scratch org days")
                 yield Input(id="days-input")
                 yield Label("Dev Hub")
-                with Horizontal(id="local-hub-field"):
-                    yield Input(id="hub-input", placeholder="Enter authenticated Dev Hub alias")
-                    yield Select([], id="hub-list", prompt="Loading…", compact=True, disabled=True)
+                yield HubField(self.app.dev_hub, id="local-hub-field")
                 yield Static("", id="alias-days-error")
             with Horizontal(id="wizard-actions"):
                 yield Button("Back", id="back-button")
@@ -373,28 +374,7 @@ class AliasDaysScreen(Screen[None]):
     def on_mount(self) -> None:
         self.query_one("#alias-input", Input).value = self.app.alias
         self.query_one("#days-input", Input).value = str(self.app.days)
-        self.query_one("#hub-input", Input).value = self.app.dev_hub
         self._apply_responsive_layout()
-        self.run_worker(self._load_hubs())
-
-    async def _load_hubs(self) -> None:
-        field = self.query_one("#hub-input", Input)
-        picker = self.query_one("#hub-list", Select)
-        preferred = self.app.dev_hub or await asyncio.to_thread(default_hub)
-        if not field.is_attached:
-            return
-        if preferred:
-            self.app.dev_hub = preferred
-            if not field.value:
-                field.value = preferred
-        options = await asyncio.to_thread(authorized_hubs)
-        from .pickers import set_picker_options
-        set_picker_options(picker, options, "Choose Hub" if options else "Enter alias")
-
-    def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select.id == "hub-list" and isinstance(event.value, str):
-            self.query_one("#hub-input", Input).value = event.value
-            event.select.clear()
 
     def on_resize(self, _: events.Resize) -> None:
         self._apply_responsive_layout()
@@ -432,7 +412,7 @@ class AliasDaysScreen(Screen[None]):
         self.app.alias = alias
         self.app.days = int(days_raw)
         self.app.dev_hub = dev_hub
-        self.app.push_screen(FlagOverridesScreen(), self._flags_done)
+        self.app.push_screen(FlagOverridesScreen(self.app), self._flags_done)
 
     def _flags_done(self, overrides: Dict[str, bool] | None) -> None:
         if overrides is None:
@@ -441,24 +421,23 @@ class AliasDaysScreen(Screen[None]):
         self.app.start_build_and_show_output()
 
 
-class FlagOverridesScreen(IsolatedFlagsScreen):
+class FlagOverridesScreen(FlagEditorScreen):
     """Local wizard adapter for the shared searchable flag editor."""
 
-    def __init__(self) -> None:
-        super().__init__(local=True)
-
-    def on_mount(self) -> None:
-        groups = self.app.flag_groups
-        baseline = dict(self.app.bool_flags)
-        values = {name: self.app.flag_overrides.get(name, default) for name, default in baseline.items()}
-        self._provided_data = {
-            "baseline": baseline,
-            "values": values,
-            "non_boolean": {},
-            "groups": groups,
-            "descriptions": dict(self.app.flag_comments),
-        }
-        super().on_mount()
+    def __init__(self, manager) -> None:
+        baseline = dict(manager.bool_flags)
+        super().__init__(
+            heading="Step 3 of 4: Runtime Flag Overrides",
+            cancel=("Back", "flag-back"),
+            submit=("Start Build", "flag-start"),
+            data={
+                "baseline": baseline,
+                "values": {**baseline, **manager.flag_overrides},
+                "non_boolean": {},
+                "groups": manager.flag_groups,
+                "descriptions": dict(manager.flag_comments),
+            },
+        )
 
 
 class OutputScreen(Screen[None]):
@@ -917,9 +896,7 @@ class BuildManagerApp(App[None]):
             return False
         key, = parameters
         if key == "enter":
-            return isinstance(focus, DataTable) and focus.row_count > 0 and focus.id in (
-                "isolated-jobs", "jobs-table", "shape-table"
-            )
+            return isinstance(focus, DataTable) and focus.row_count > 0 and hasattr(self.screen, "action_open_row")
         if key in ("left", "right"):
             return isinstance(focus, Button) and isinstance(focus.parent, Horizontal)
         if key == "space":
@@ -930,11 +907,7 @@ class BuildManagerApp(App[None]):
         """Move among controls without overriding text editing, menus or table selection."""
         focus = self.focused
         if key == "enter":
-            if focus.id == "isolated-jobs":
-                self.screen.query_one("#source-input", Input).focus()
-            else:
-                button = "#job-details" if focus.id == "jobs-table" else "#next-button"
-                self.screen.query_one(button, Button).press()
+            self.screen.action_open_row()
         elif key == "space":
             if isinstance(focus, Button):
                 focus.press()

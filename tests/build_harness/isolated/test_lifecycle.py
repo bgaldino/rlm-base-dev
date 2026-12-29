@@ -100,29 +100,30 @@ def test_failed_admission_records_no_sensitive_details(jobdir, monkeypatch):
     assert not (jobdir / "live.json").exists()
 
 
-def test_paused_resume_clears_consumed_target(jobdir, monkeypatch):
+@pytest.mark.parametrize("target,expected", [(1, None), (2, 2)])
+def test_paused_resume_clears_only_consumed_target(jobdir, monkeypatch, target, expected):
     monkeypatch.setenv("HOME", str(jobdir.parent))
     job = dict(run_id=jobdir.name, sf_alias="demo", scenario_id="small", stop_after_step=1)
     state = dict(job_digest=hashlib.sha256(b"{}").hexdigest(), run_id=jobdir.name, host_alias="demo",
                  context="vm", status="paused", attempt=1, host_verified=True, exit_code=4,
-                 owner="demo", dispatched=True, stop_after_step=1)
+                 owner="demo", dispatched=True, stop_after_step=target, stop_origin="command")
     (jobdir / "job.json").write_text("{}")
     (jobdir / "live.json").write_text(json.dumps(state))
     scenario = jobdir / "work/.harness/runs" / jobdir.name / "scenarios/small"
     scenario.mkdir(parents=True)
-    (scenario / "checkpoint.json").write_text('{"paused":true,"resume_from_step":2}')
+    (scenario / "checkpoint.json").write_text('{"paused":true,"resume_from_step":2,"consumed_stop_after_step":true}')
     hook = jobdir / "source/scripts/build_harness/harness/step_control.py"
     hook.parent.mkdir(parents=True)
     hook.touch()
     monkeypatch.setattr(live, "host_sf", lambda: ["fake"])
     monkeypatch.setattr(live, "validate_job", lambda _: job)
-    monkeypatch.setattr(live, "step_names", lambda _: {1: "first", 2: "last"})
+    monkeypatch.setattr(live, "step_names", lambda _: {1: "first", 2: "next", 3: "last"})
     monkeypatch.setattr(live, "Docker", lambda _: None)
     def execute(self, *args):
         return {"status": "passed", "stop": self.state["stop_after_step"], "origin": self.state["stop_origin"]}
     monkeypatch.setattr(live.Build, "execute", execute)
     result, = live.coordinate([jobdir], action="resume", context="vm")
-    assert result == {"status": "passed", "stop": None, "origin": "cleared"}
+    assert result == {"status": "passed", "stop": expected, "origin": "cleared" if expected is None else "command"}
 
 
 def test_superseded_attempts_are_counted_once_and_missing_splits_are_unknown(jobdir):

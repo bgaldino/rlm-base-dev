@@ -64,7 +64,9 @@ def test_detached_child_acknowledges_then_records_admission_failure(job):
     until = time.monotonic() + 10
     while time.monotonic() < until and launcher.status(job)["status"] == "queued":
         time.sleep(0.05)
-    assert launcher.status(job)["status"] == "submission_failed"
+    row = launcher.status(job)
+    assert row["status"] == "submission_failed"
+    assert row["reason"] == json.loads((job / "submission.json").read_text())["reason"] == "admission.ValueError"
     assert not (job / "live.json").exists()
 
 
@@ -187,7 +189,8 @@ def test_review_keeps_default_exclusions(job, monkeypatch):
         return job
     monkeypatch.setattr(ui.spec, "prepare_job", prepare)
     monkeypatch.setattr(ui.live, "coordinate", lambda paths, **kw: [{"status": "ready"}])
-    paths, _, _ = ui.prepare_review([{"source": "."}], {})
+    with ExitStack() as cleanup:
+        paths, _, _ = ui.prepare_review([{"source": "."}], {}, cleanup)
     assert paths == [job]
 
 

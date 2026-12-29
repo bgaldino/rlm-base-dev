@@ -5,7 +5,7 @@ import pytest
 from textual.widgets import Input
 
 from scripts.build_harness.isolated import launcher
-from scripts.build_harness.tui import app, setup_screen
+from scripts.build_harness.tui import hubs, app
 
 
 def result(slots, active, daily):
@@ -17,8 +17,8 @@ def result(slots, active, daily):
 
 def test_setup_page_and_recheck(monkeypatch):
     calls = []
-    monkeypatch.setattr(setup_screen, "default_hub", lambda: "test-hub")
-    monkeypatch.setattr(setup_screen, "authorized_hubs", lambda: ["test-hub", "other-hub"])
+    monkeypatch.setattr(hubs, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: ["test-hub", "other-hub"])
     def doctor(context, image, hub):
         calls.append((context, image, hub))
         return result(2, 4, 7)
@@ -48,8 +48,8 @@ def test_setup_page_and_recheck(monkeypatch):
 
 @pytest.mark.parametrize("slots,active,daily", [(0, 3, 8), (3, 0, 8), (3, 4, 0)])
 def test_zero_capacity_is_not_reported_ready(monkeypatch, slots, active, daily):
-    monkeypatch.setattr(setup_screen, "default_hub", lambda: "hub")
-    monkeypatch.setattr(setup_screen, "authorized_hubs", lambda: [])
+    monkeypatch.setattr(hubs, "default_hub", lambda: "hub")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: [])
     monkeypatch.setattr(launcher, "doctor", lambda *_: result(slots, active, daily))
     async def scenario():
         manager = app.BuildManagerApp()
@@ -67,8 +67,8 @@ def test_zero_capacity_is_not_reported_ready(monkeypatch, slots, active, daily):
 
 
 def test_missing_hub_and_error_are_safe(monkeypatch):
-    monkeypatch.setattr(setup_screen, "default_hub", lambda: "")
-    monkeypatch.setattr(setup_screen, "authorized_hubs", lambda: [])
+    monkeypatch.setattr(hubs, "default_hub", lambda: "")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: [])
     def fail(*_):
         raise ValueError("secret")
     monkeypatch.setattr(launcher, "doctor", fail)

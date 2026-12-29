@@ -129,3 +129,24 @@ def test_drain_detached_log_backlog_in_bounded_chunks(tmp_path, monkeypatch):
     assert len(output) == 10
     assert json.loads(monitor.metrics_path.read_text())["activity"] == "valid_task"
     assert not any("Running task:" in line for line in output)
+
+
+def test_poll_handles_untrusted_rows_and_unusual_yaml_indentation(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "cumulusci.yml").write_text("tasks:\n    my_custom_task: {}\n")
+    monitor = Monitor(tmp_path, dict(run_id="run-" + "a"*32, scenario_id="demo"), lambda _: None)
+    monitor.scenario_dir.mkdir(parents=True)
+    monitor.log_path.write_text("Beginning task: my_custom_task\n")
+    monitor.steps_path.write_text(
+        'null\n[]\n{"status":[],"step_number":2}\n{"status":"failed","step_number":true}\n'
+        '{"status":"success","step_number":3}\n{"status":"failed",'
+    )
+    monitor.poll()
+    first = monitor.summary()
+    assert first["steps"] == 1 and first["last_activity"] == "my_custom_task"
+    with monitor.steps_path.open("a") as out:
+        out.write('"step_number":4}\n')
+    monitor.poll()
+    assert monitor.summary()["steps"] == 2
+    assert monitor.events_path.read_text().count("step_result") == 2

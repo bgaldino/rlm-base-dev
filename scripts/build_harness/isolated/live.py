@@ -15,7 +15,7 @@ import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from .admission import pending_hubs, registry_lock, release, reservation, reserve
@@ -25,12 +25,16 @@ from .verification import require_flags, validate as validate_verification
 from .hub_compat import check_hub_compatibility
 from .host_signup import confirm_signup, create_scratch
 from .live_auth import Salesforce, SalesforceError, register_worker_scratch
-from .live_docker import Docker, DockerError
+from .live_docker import Docker, DockerError, MAX_WORKERS, WORKER_CPUS, WORKER_MIB
+from .fsutil import atomic_write_json, builds_base, digest
 from .readiness import read_back
-from .spec import (materialize_work, runner_path, step_names, validate_job,
+from .spec import (attempt_marker, materialize_work, runner_path, step_names, supports_step_control, validate_job,
                    validate_released_inputs, validate_scratch_steps)
+from ..harness.io import now_utc as stamp
 from ..harness.step_control import validate_stop_after_step
 from .telemetry import Monitor
+
+CREATES = {"check", "run"}
 
 
 def host_sf() -> list[str]:
@@ -45,18 +49,8 @@ def host_sf() -> list[str]:
             "SF_DISABLE_TELEMETRY=true", "SF_DISABLE_AUTOUPDATE=true", str(Path(sf).absolute())]
 
 
-def stamp():
-    return datetime.now(timezone.utc).isoformat()
-
-
 def write_state(directory, state):
-    temp = directory / f".live-{uuid.uuid4().hex}.tmp"
-    with temp.open("x") as out:
-        json.dump(state, out, indent=2, sort_keys=True)
-        out.write("\n")
-        out.flush()
-        os.fsync(out.fileno())
-    os.replace(temp, directory / "live.json")
+    atomic_write_json(directory / "live.json", state)
 
 
 def _lock(stack, path, mode):
@@ -182,7 +176,8 @@ class Build:
     def wait(self):
         self.phase = "monitor"
         self.timeline.enter("build" if self.state.get("signup_completed_at") else "monitor")
-        marker = f"work/.harness/attempt-{self.state['attempt']}.exit"
+        marker = attempt_marker(self.directory, self.state["attempt"], "exit")
+        launch = attempt_marker(self.directory, self.state["attempt"], "started")
         started = time.monotonic()
         deadline = started + self.timeout
         sample_at = 0
@@ -208,7 +203,7 @@ class Build:
             if finished:
                 self.monitor.drain()
                 return int(_inside(self.directory, marker).read_text().strip())
-            if now - started > 90 and not _inside(self.directory, marker[:-4] + "started").is_file():
+            if now - started > 90 and not _inside(self.directory, launch).is_file():
                 self.set_phase("missing_launch_marker")
                 raise TimeoutError("Could not confirm harness startup")
             if self.stop.is_set():
@@ -272,11 +267,11 @@ class Build:
                 # Compete atomically with the worker shell for this attempt's
                 # start marker. A delayed docker exec must never start after
                 # cleanup was authorized, and a running attempt always wins.
-                prefix = f"work/.harness/attempt-{self.state['attempt']}"
-                if _inside(self.directory, prefix + ".exit").exists():
+                attempt = self.state["attempt"]
+                if _inside(self.directory, attempt_marker(self.directory, attempt, "exit")).exists():
                     raise ValueError("Collect the worker result with recover")
                 try:
-                    with _inside(self.directory, prefix + ".started").open("x") as marker:
+                    with _inside(self.directory, attempt_marker(self.directory, attempt, "started")).open("x") as marker:
                         marker.write("cancelled\n")
                 except FileExistsError:
                     raise ValueError("Worker has started. Use recover before cleanup.") from None
@@ -387,10 +382,10 @@ def _result(state):
 def _capacity(docker, requested):
     cpu, memory = docker.capacity()
     slots = requested + docker.occupied()
-    if slots > 4:
+    if slots > MAX_WORKERS:
         raise ValueError("At most four live workers per Docker daemon")
-    if cpu < 2 * slots or memory < 4096 * slots:
-        raise ValueError(f"Need {2 * slots} CPUs and at least {4096 * slots} MiB for these workers")
+    if cpu < WORKER_CPUS * slots or memory < WORKER_MIB * slots:
+        raise ValueError(f"Need {WORKER_CPUS * slots} CPUs and at least {WORKER_MIB * slots} MiB for these workers")
 
 
 class ResumeBlockedError(ValueError):
@@ -440,13 +435,181 @@ def _preflight(items, host, docker, workers, base):
     return hubs
 
 
+def _load_job(path, lease, *, base, action, context, verification, continue_signup,
+              stop_after_step, no_stop_after_step):
+    directory = path.resolve(strict=True)
+    if directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
+        raise ValueError("Job directories must be private (0700)")
+    _lock(lease, directory / "job.json", "rb")
+    state_path = _inside(directory, "live.json")
+    state = None
+    if state_path.exists():
+        state = json.loads(state_path.read_text())
+        if not isinstance(state, dict):
+            raise ValueError("Invalid job lifecycle")
+    released = state is not None and state.get("source_released")
+    job = validate_released_inputs(directory, state) if released else validate_job(directory)
+    if (not released and action in CREATES
+            and not (runner_path(directory, job) / "isolated/host_adoption.py").is_file()):
+        raise ValueError("Captured revision does not support host creation")
+    resolved_stop = None if no_stop_after_step else (
+        stop_after_step if stop_after_step is not None else job.get("stop_after_step")
+    )
+    stop_origin = ("cleared" if no_stop_after_step else "command" if stop_after_step is not None
+                   else "scenario" if resolved_stop is not None else "none")
+    alias_key = hashlib.sha256(job["sf_alias"].casefold().encode()).hexdigest()
+    _lock(lease, base / f"alias-{alias_key}.lock", "a")
+    job_digest = digest(directory)
+    if state is not None:
+        if (state.get("job_digest") != job_digest or state["run_id"] != job["run_id"]
+                or state["host_alias"] != job["sf_alias"] or state["context"] != context):
+            raise ValueError("Job identity, context or lifecycle mismatch")
+        if state.get("disposed_at"):
+            # Return the original receipt without changing the lifecycle or
+            # touching Salesforce. A new build requires a fresh job.
+            if action == "cleanup" or (
+                action == "run" and state["status"] == "passed" and state.get("verified")
+                and not state.get("org_deleted_at")
+                and state.get("host_verified") and (verification is None or state.get("verification") == verification)
+            ):
+                return directory, job, state
+            raise ValueError("Job already used and worker disposed")
+        if action in CREATES:
+            raise ValueError("Job already used. Recover or resume it instead.")
+    elif action in CREATES:
+        if _inside(directory, "work").exists():
+            raise ValueError("Job already used. Inspect the existing checkout.")
+        state = dict(version=2, feature_checks=verification is not None, verification=verification,
+                     job_digest=job_digest, run_id=job["run_id"],
+                     host_alias=job["sf_alias"], context=context,
+                     owner=uuid.uuid4().hex, status="queued", created_at=stamp(), host_create=True,
+                     source_commit=job.get("source", {}).get("commit"))
+    else:
+        raise ValueError("No live job to manage")
+    if action not in CREATES:
+        if continue_signup and (not state.get("host_create") or not state.get("signup_started_at")
+                                or state.get("host_verified") or state.get("dispatched")
+                                or state.get("cleanup_pending")):
+            raise ValueError("Only an unresolved host signup can be continued")
+        if action == "resume":
+            checkpoint = _inside(directory, f"work/.harness/runs/{job['run_id']}/scenarios/"
+                                            f"{job['scenario_id']}/checkpoint.json")
+            if (state["status"] not in {"failed", "paused"} or not state.get("host_verified")
+                    or not state.get("exit_code") or not checkpoint.is_file()):
+                raise ResumeBlockedError("Resume requires a failed or paused build, verified login and checkpoint")
+            checkpoint_data = json.loads(checkpoint.read_text())
+            if state["status"] == "paused" and checkpoint_data.get("paused") is not True:
+                raise ResumeBlockedError("Paused checkpoint is no longer resumable")
+            if stop_after_step is None and not no_stop_after_step:
+                # A manual pause can precede a scheduled stop. Old checkpoints
+                # marked every pause consumed, so prefer the actual boundary.
+                resolved_stop = state.get("stop_after_step", resolved_stop)
+                stop_origin = state.get("stop_origin", stop_origin)
+                boundary = checkpoint_data.get("resume_from_step") or 1
+                if (stop_origin == "cleared" or checkpoint_data.get("stop_after_step", resolved_stop) is None
+                        or (resolved_stop is not None and resolved_stop < boundary)):
+                    resolved_stop, stop_origin = None, "cleared"
+            if resolved_stop is not None and resolved_stop < (checkpoint_data.get("resume_from_step") or 1):
+                raise ResumeBlockedError(f"Step {resolved_stop} is before the resume boundary")
+        if (action == "cleanup" and state.get("host_create") and state.get("signup_started_at")
+                and not state.get("host_verified")):
+            raise ValueError("Recover the host signup before cleanup")
+        if action == "recover" and not (state.get("dispatched") or state.get("cleanup_pending")
+                                         or state.get("host_create")):
+            raise ValueError("No launched worker to recover")
+        if (action == "cleanup" and state.get("dispatched") and not state.get("no_creation")
+                and not state.get("host_verified")):
+            raise ValueError("Recover the scratch login before cleanup")
+    stop_name = None
+    if resolved_stop is not None and action in {"check", "run", "resume"}:
+        if not supports_step_control(directory, job):
+            raise ValueError("Captured revision does not support cooperative boundary stops")
+        names = step_names(directory / "source")
+        validate_stop_after_step(resolved_stop, set(names))
+        stop_name = names[resolved_stop]
+    if action in {"check", "run", "resume"}:
+        state.update(stop_after_step=resolved_stop, stop_after_step_name=stop_name, stop_origin=stop_origin)
+    state["planned_steps"] = job.get("planned_steps")
+    return directory, job, state
+
+
+def _admit(items, *, host, docker, workers, base, action, image, verification, allow_unverified):
+    image_id = docker.image(image)
+    for directory, job, state in items:
+        if verification is not None:
+            require_flags(verification, job["effective_flags"])
+        state["scratch_steps"] = validate_scratch_steps(directory, job)
+        state["compatibility"] = check_hub_compatibility(
+            host, directory, job, allow_unverified=allow_unverified)
+        if action == "run" and verification is not None:
+            stage_features(directory, job, verification)
+    with registry_lock(base):
+        hubs = _preflight(items, host, docker, workers, base)
+        if action == "check":
+            return [dict(run_id=job["run_id"], host_alias=job["sf_alias"], status="ready",
+                         compatibility=state["compatibility"], scratch_steps=state["scratch_steps"],
+                         verification=verification,
+                         capacity=hubs[job["dev_hub"]])
+                    for _, job, state in items]
+        with ExitStack() as rollback:
+            for directory, job, state in items:
+                info = hubs[job["dev_hub"]]
+                state.update(image_id=image_id, hub_id=info["hub_id"], capacity_at_admission=info)
+                reserve(base, directory, job, state)
+                rollback.callback(release, base, job, state)
+            rollback.pop_all()
+
+
+def _run_pool(builds, locks, stop, *, base, workers, action, stop_after_step, no_stop_after_step,
+              continue_signup):
+    if action == "run":
+        for build in builds:
+            build.timeline.enter("queued")
+    # A detached or failed worker retains its memory allocation. Stop
+    # admitting queued jobs instead of silently exceeding the VM budget.
+    paused = threading.Event()
+
+    def dispatch(build):
+        with locks[build.directory]:
+            try:
+                if stop.is_set() or (action == "run" and paused.is_set()):
+                    build.timeline.enter("not_started", "retained_worker" if paused.is_set() else None)
+                    return {"run_id": build.job["run_id"], "status": "not_started"}
+                if action != "run":
+                    build.timeline.enter(action)
+                clear = no_stop_after_step or build.state.get("stop_origin") == "cleared"
+                target = build.state.get("stop_after_step") if action == "resume" else stop_after_step
+                result = build.execute(action, target, clear, continue_signup)
+                if result.get("status") in {"cancelled", "not_started"}:
+                    build.timeline.enter(result["status"])
+                if not result.get("disposed_at") and result.get("status") != "cancelled":
+                    paused.set()
+                return result
+            finally:
+                state = build.state
+                if (state.get("host_verified") or state.get("no_creation")
+                        or not (state.get("dispatched") or state.get("signup_started_at"))):
+                    with registry_lock(base):
+                        release(base, build.job, state)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(dispatch, build) for build in builds]
+        try:
+            return [f.result() for f in futures]
+        except BaseException:
+            # Let queued dispatches release their signup reservations in
+            # finally. Cancelling their futures would skip that cleanup.
+            stop.set()
+            raise
+
+
 def coordinate(directories: list[Path], *, action: str, context: str, image: str | None = None,
                workers: int = 2, timeout: int = 10800, allow_unverified: bool = False,
                verification: dict | None = None, stop_after_step: int | None = None,
                no_stop_after_step: bool = False,
                signup_workers: int = 4, continue_signup: str | None = None) -> list[dict]:
     if verification is not None:
-        if action not in {"run", "check"}:
+        if action not in CREATES:
             raise ValueError("Recovery and resume use the original verification selection")
         verification = validate_verification(verification)
     if continue_signup is not None and (action != "recover" or len(directories) != 1
@@ -455,7 +618,7 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
         raise ValueError("Continue one signup with its full 18-character scratch org ID")
     if type(signup_workers) is not int or not 1 <= signup_workers <= 4:
         raise ValueError("Choose 1–4 signup workers")
-    if not directories or not 1 <= workers <= 4 or timeout < 1:
+    if not directories or not 1 <= workers <= MAX_WORKERS or timeout < 1:
         raise ValueError("Choose 1–4 workers, at least one job and a positive timeout")
     if action not in {"check", "run", "recover", "resume", "cleanup"}:
         raise ValueError("Unknown live command")
@@ -463,109 +626,29 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
         raise ValueError("stop_after_step must be a positive integer")
     if no_stop_after_step and stop_after_step is not None:
         raise ValueError("Choose either stop_after_step or no_stop_after_step")
-    if action in {"check", "run"} and not image:
+    if action in CREATES and not image:
         raise ValueError("An installed image is required")
     host = host_sf()
     stop = threading.Event()
     with ExitStack() as stack:
         # Each job releases its own lock as soon as its worker finishes.
-        base = Path.home() / ".rlm-builds"
+        base = builds_base()
         base.mkdir(mode=0o700, exist_ok=True)
         locks = {}
         items = []
         completed = []
         for path in directories:
-            directory = path.resolve(strict=True)
-            if directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
-                raise ValueError("Job directories must be private (0700)")
             lease = stack.enter_context(ExitStack())
-            _lock(lease, directory / "job.json", "rb")
-            locks[directory] = lease
-            state_path = _inside(directory, "live.json")
-            state = None
-            if state_path.exists():
-                state = json.loads(state_path.read_text())
-                if not isinstance(state, dict):
-                    raise ValueError("Invalid job lifecycle")
-            released = state is not None and state.get("source_released")
-            job = validate_released_inputs(directory, state) if released else validate_job(directory)
-            if (not released and action in {"check", "run"}
-                    and not (runner_path(directory, job) / "isolated/host_adoption.py").is_file()):
-                raise ValueError("Captured revision does not support host creation")
-            resolved_stop = None if no_stop_after_step else (
-                stop_after_step if stop_after_step is not None else job.get("stop_after_step")
+            directory, job, state = _load_job(
+                path, lease, base=base, action=action, context=context, verification=verification,
+                continue_signup=continue_signup, stop_after_step=stop_after_step,
+                no_stop_after_step=no_stop_after_step,
             )
-            stop_origin = ("cleared" if no_stop_after_step else "command" if stop_after_step is not None
-                           else "scenario" if resolved_stop is not None else "none")
-            alias_key = hashlib.sha256(job["sf_alias"].casefold().encode()).hexdigest()
-            _lock(lease, base / f"alias-{alias_key}.lock", "a")
-            digest = hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
-            if state is not None:
-                if (state.get("job_digest") != digest or state["run_id"] != job["run_id"]
-                        or state["host_alias"] != job["sf_alias"] or state["context"] != context):
-                    raise ValueError("Job identity, context or lifecycle mismatch")
-                if state.get("disposed_at"):
-                    # Return the original receipt without changing the lifecycle or
-                    # touching Salesforce. A new build requires a fresh job.
-                    if action == "cleanup" or (
-                        action == "run" and state["status"] == "passed" and state.get("verified")
-                        and not state.get("org_deleted_at")
-                        and state.get("host_verified") and (verification is None or state.get("verification") == verification)
-                    ):
-                        completed.append(_result(state))
-                        continue
-                    raise ValueError("Job already used and worker disposed")
-                if action in {"check", "run"}:
-                    raise ValueError("Job already used. Recover or resume it instead.")
-            elif action in {"check", "run"}:
-                if _inside(directory, "work").exists():
-                    raise ValueError("Job already used. Inspect the existing checkout.")
-                state = dict(version=2, feature_checks=verification is not None, verification=verification,
-                             job_digest=digest, run_id=job["run_id"],
-                             host_alias=job["sf_alias"], context=context,
-                             owner=uuid.uuid4().hex, status="queued", created_at=stamp(), host_create=True,
-                             source_commit=job.get("source", {}).get("commit"))
+            locks[directory] = lease
+            if state.get("disposed_at"):
+                completed.append(_result(state))
             else:
-                raise ValueError("No live job to manage")
-            if action not in {"run", "check"}:
-                if continue_signup and (not state.get("host_create") or not state.get("signup_started_at")
-                                        or state.get("host_verified") or state.get("dispatched")
-                                        or state.get("cleanup_pending")):
-                    raise ValueError("Only an unresolved host signup can be continued")
-                if action == "resume":
-                    checkpoint = _inside(directory, f"work/.harness/runs/{job['run_id']}/scenarios/"
-                                                    f"{job['scenario_id']}/checkpoint.json")
-                    if (state["status"] not in {"failed", "paused"} or not state.get("host_verified")
-                            or not state.get("exit_code") or not checkpoint.is_file()):
-                        raise ResumeBlockedError("Resume requires a failed or paused build, verified login and checkpoint")
-                    checkpoint_data = json.loads(checkpoint.read_text())
-                    if state["status"] == "paused" and checkpoint_data.get("paused") is not True:
-                        raise ResumeBlockedError("Paused checkpoint is no longer resumable")
-                    if stop_after_step is None and (checkpoint_data.get("paused") or state.get("stop_origin") == "cleared"):
-                        resolved_stop, stop_origin = None, "cleared"
-                    if resolved_stop is not None and resolved_stop < (checkpoint_data.get("resume_from_step") or 1):
-                        raise ResumeBlockedError(f"Step {resolved_stop} is before the resume boundary")
-                if (action == "cleanup" and state.get("host_create") and state.get("signup_started_at")
-                        and not state.get("host_verified")):
-                    raise ValueError("Recover the host signup before cleanup")
-                if action == "recover" and not (state.get("dispatched") or state.get("cleanup_pending")
-                                                 or state.get("host_create")):
-                    raise ValueError("No launched worker to recover")
-                if (action == "cleanup" and state.get("dispatched") and not state.get("no_creation")
-                        and not state.get("host_verified")):
-                    raise ValueError("Recover the scratch login before cleanup")
-            stop_name = None
-            if resolved_stop is not None and action in {"check", "run", "resume"}:
-                hook = runner_path(directory, job) / "harness/step_control.py"
-                if hook.is_symlink() or not hook.is_file():
-                    raise ValueError("Captured revision does not support cooperative boundary stops")
-                names = step_names(directory / "source")
-                validate_stop_after_step(resolved_stop, set(names))
-                stop_name = names[resolved_stop]
-            if action in {"check", "run", "resume"}:
-                state.update(stop_after_step=resolved_stop, stop_after_step_name=stop_name, stop_origin=stop_origin)
-            state["planned_steps"] = job.get("planned_steps")
-            items.append((directory, job, state))
+                items.append((directory, job, state))
         if completed:
             if items:
                 raise ValueError("Submit completed jobs separately from unfinished jobs")
@@ -581,71 +664,14 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                     timeline.enter("admission")
                     locks[directory].callback(timeline.close_pending)
         docker = Docker(context)
-        if action in {"check", "run"}:
-            image_id = docker.image(image)
-            for directory, job, state in items:
-                if verification is not None:
-                    require_flags(verification, job["effective_flags"])
-                state["scratch_steps"] = validate_scratch_steps(directory, job)
-                state["compatibility"] = check_hub_compatibility(
-                    host, directory, job, allow_unverified=allow_unverified)
-                if not state["compatibility"].get("compatible", True):
-                    raise ValueError("Dev Hub does not support this pinned instance. Choose an unpinned shape.")
-                if action == "run" and verification is not None:
-                    stage_features(directory, job, verification)
-            with registry_lock(base):
-                hubs = _preflight(items, host, docker, workers, base)
-                if action == "check":
-                    return [dict(run_id=job["run_id"], host_alias=job["sf_alias"], status="ready",
-                                 compatibility=state["compatibility"], scratch_steps=state["scratch_steps"],
-                                 verification=verification,
-                                 capacity=hubs[job["dev_hub"]])
-                            for _, job, state in items]
-                with ExitStack() as rollback:
-                    for directory, job, state in items:
-                        info = hubs[job["dev_hub"]]
-                        state.update(image_id=image_id, hub_id=info["hub_id"], capacity_at_admission=info)
-                        reserve(base, directory, job, state)
-                        rollback.callback(release, base, job, state)
-                    rollback.pop_all()
+        if action in CREATES:
+            ready = _admit(items, host=host, docker=docker, workers=workers, base=base, action=action,
+                           image=image, verification=verification, allow_unverified=allow_unverified)
+            if action == "check":
+                return ready
         signup_slots = threading.BoundedSemaphore(signup_workers)
         builds = [Build(d, j, docker, host, s, base, stop, timeout, timelines[d], signup_slots)
                   for d, j, s in items]
-        if action == "run":
-            for build in builds:
-                build.timeline.enter("queued")
-        # A detached or failed worker retains its memory allocation. Stop
-        # admitting queued jobs instead of silently exceeding the VM budget.
-        paused = threading.Event()
-
-        def dispatch(build):
-            with locks[build.directory]:
-                try:
-                    if stop.is_set() or (action == "run" and paused.is_set()):
-                        build.timeline.enter("not_started", "retained_worker" if paused.is_set() else None)
-                        return {"run_id": build.job["run_id"], "status": "not_started"}
-                    if action != "run":
-                        build.timeline.enter(action)
-                    clear = no_stop_after_step or build.state.get("stop_origin") == "cleared"
-                    result = build.execute(action, stop_after_step, clear, continue_signup)
-                    if result.get("status") in {"cancelled", "not_started"}:
-                        build.timeline.enter(result["status"])
-                    if not result.get("disposed_at") and result.get("status") != "cancelled":
-                        paused.set()
-                    return result
-                finally:
-                    state = build.state
-                    if (state.get("host_verified") or state.get("no_creation")
-                            or not (state.get("dispatched") or state.get("signup_started_at"))):
-                        with registry_lock(base):
-                            release(base, build.job, state)
-
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(dispatch, build) for build in builds]
-            try:
-                return [f.result() for f in futures]
-            except BaseException:
-                # Let queued dispatches release their signup reservations in
-                # finally. Cancelling their futures would skip that cleanup.
-                stop.set()
-                raise
+        return _run_pool(builds, locks, stop, base=base, workers=workers, action=action,
+                         stop_after_step=stop_after_step, no_stop_after_step=no_stop_after_step,
+                         continue_signup=continue_signup)

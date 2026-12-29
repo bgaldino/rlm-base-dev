@@ -683,3 +683,62 @@ def test_verification_inputs_checked_before_creation(batch):
             run(paths, action, verification=verification)
     assert not fake.launches
     assert all(not (path / "live.json").exists() for path in paths)
+
+
+def test_missing_reservation_directory_does_not_block_admission(tmp_path):
+    from scripts.build_harness.isolated import admission
+
+    directory = tmp_path / ("run-" + "3" * 32)
+    job = {"run_id": directory.name, "sf_alias": "example"}
+    admission.reserve(tmp_path, directory, job, {"owner": "demo", "hub_id": "hub"})
+    directory.mkdir()
+    assert admission.pending_hubs(tmp_path, {})["hub"] == 1  # incomplete, still reserved
+    directory.rmdir()
+    assert not admission.pending_hubs(tmp_path, {})
+    assert admission.reservation(tmp_path, directory) is None
+
+
+def test_signup_error_does_not_leak_to_evidence_or_json(batch, monkeypatch, capsys):
+    from scripts.build_harness.isolated import __main__ as cli
+
+    path = batch[0][0]
+    secret = "stub-do-not-print-token"
+
+    def fail(*args, before_request):
+        before_request()
+        raise RuntimeError(f"force://client:secret:{secret}@example.invalid")
+
+    monkeypatch.setattr(live, "create_scratch", fail)
+    result = run([path])
+    assert result[0]["status"] == "recoverable"
+    cli._emit(cli.argparse.Namespace(format="json"), result, *cli._result_code("run", result))
+    out, err = capsys.readouterr()
+    assert json.loads(out)["error"]["code"] == 50
+    assert secret not in out + err
+    for file in path.rglob("*"):
+        if file.is_file():
+            assert secret.encode() not in file.read_bytes(), file
+
+
+@pytest.mark.parametrize("failure", ["post_cleanup", "checkout"])
+def test_cleanup_failure_is_recoverable_and_preserves_evidence(batch, monkeypatch, failure):
+    paths, fake = batch
+    original = fake.verify
+
+    def verify(self, alias, identity):
+        if self.removed:
+            raise RuntimeError("host verification unavailable")
+        original(self, alias, identity)
+
+    def fail_drop(directory):
+        raise OSError("simulated disk failure")
+
+    with monkeypatch.context() as patch:
+        if failure == "checkout":
+            patch.setattr(live, "_drop_checkout", fail_drop)
+        else:
+            patch.setattr(fake, "verify", verify)
+        assert run(paths[:1])[0]["status"] == "cleanup_failed"
+    assert (paths[0] / "work/.harness/attempt-1.exit").exists()
+    assert run(paths[:1], "recover")[0]["status"] == "passed"
+    assert fake.launches == [1]

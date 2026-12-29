@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
-import time
+import threading
 from pathlib import Path
 import pytest
 
@@ -25,7 +25,7 @@ def _profile_json(*ids: str) -> str:
 
 
 def test_profile_choices_follow_ref_and_only_use_checked_local_edits(tmp_path) -> None:
-    from scripts.build_harness.tui.isolated_wizard import load_profiles
+    from scripts.build_harness.isolated.source import load_profiles
 
     source = tmp_path / "checkout"
     source.mkdir()
@@ -78,10 +78,16 @@ def test_profile_dropdown_updates_manual_field_and_missing_profile_is_reported(m
 
 
 def test_profile_dropdown_discards_stale_source_load(monkeypatch) -> None:
+    started, newer, release = threading.Event(), threading.Event(), threading.Event()
+    monkeypatch.setattr(isolated_wizard, "PROFILE_REFRESH_DELAY", 0.01)
+
     def profiles(_source, ref, _local):
         if ref == "older":
-            time.sleep(0.55)
+            started.set()
+            assert release.wait(5)
             return ["stale-profile"]
+        if ref == "newer":
+            newer.set()
         return [f"profile-{ref or 'head'}"]
 
     monkeypatch.setattr(isolated_wizard, "load_profiles", profiles)
@@ -90,13 +96,16 @@ def test_profile_dropdown_discards_stale_source_load(monkeypatch) -> None:
         manager = BuildManagerApp()
         async with manager.run_test(size=(140, 32)) as pilot:
             await pilot.click("#isolated-runner")
-            await pilot.pause(0.5)
             screen = manager.screen
             ref = screen.query_one("#ref-input")
-            ref.value = "older"
-            await pilot.pause(0.4)
-            ref.value = "newer"
-            await pilot.pause(0.8)
+            try:
+                ref.value = "older"
+                assert await asyncio.to_thread(started.wait, 5)
+                ref.value = "newer"
+                assert await asyncio.to_thread(newer.wait, 5)
+            finally:
+                release.set()
+            await manager.workers.wait_for_complete()
             picker = screen.query_one("#profile-list")
             assert [label for label, _value in picker._options if label] == ["profile-newer"]
 
@@ -109,8 +118,8 @@ def isolated_cli_reads_are_offline(monkeypatch):
 
 
 def test_job_editor_keyboard_switch_keeps_text_and_routes_validation(monkeypatch) -> None:
-    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "hub-main")
-    monkeypatch.setattr(isolated_wizard, "authorized_hubs", lambda: ["hub-main", "hub-alt"])
+    monkeypatch.setattr(hubs, "default_hub", lambda: "hub-main")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: ["hub-main", "hub-alt"])
 
     async def scenario() -> None:
         manager = BuildManagerApp()
@@ -208,7 +217,7 @@ def test_review_requires_successful_check_and_explicit_create(monkeypatch, tmp_p
     submitted = []
     path = tmp_path / "run-test"
     monkeypatch.setattr(isolated_dashboard, "prepare_review",
-                        lambda drafts, options: (checked.append((drafts, options)) or ([path], ["digest"], "Review details")))
+                        lambda drafts, options, cleanup: (checked.append((drafts, options)) or ([path], ["digest"], "Review details")))
     monkeypatch.setattr(isolated_dashboard.launcher, "submit",
                         lambda paths, **options: submitted.append((paths, options)))
     monkeypatch.setattr(isolated_dashboard.launcher, "statuses", lambda paths: [])

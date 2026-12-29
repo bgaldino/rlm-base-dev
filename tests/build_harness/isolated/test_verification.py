@@ -95,6 +95,9 @@ def test_existing_org_verification(tmp_path, monkeypatch, capsys, mismatch):
     result = json.loads(output)
     assert result["ok"] is not mismatch
     receipt, = tmp_path.rglob("features.json")
+    assert str(receipt) == (result["error"]["results"] if mismatch else result["result"])["receipt"]
+    assert not list(tmp_path.rglob("*-expected.json"))
+    assert not list(tmp_path.rglob(".pending-*"))
     assert "sensitive-token-canary" not in receipt.read_text()
     assert json.loads(receipt.read_text())["status"] == ("failed" if mismatch else "passed")
     path.write_text("tax: 'false'")
@@ -145,3 +148,32 @@ def test_new_check_is_discovered_and_composes_without_dispatch_changes(tmp_path,
     assert result["features"]["estimated_tax"]["enabled"] is False
     with pytest.raises(ValueError, match="Duplicate"):
         verification._catalog({"example": check}, {"example": check})
+
+
+def test_prune_verification_requires_completed_old_private_receipts(tmp_path, monkeypatch, capsys):
+    import os
+    import time
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / ".rlm-builds/verification"
+    root.parent.mkdir(mode=0o700)
+    root.mkdir(mode=0o700)
+    for name in ("verify-old12345", "verify-new12345", ".pending-abcdefgh", "verify-bad12345"):
+        folder = root / name
+        folder.mkdir(mode=0o700, parents=True)
+        receipt = folder / ".readback/features.json"
+        receipt.parent.mkdir()
+        receipt.write_text("{}" if "bad" in name else '{"status":"passed"}')
+        if "new" not in name:
+            old = time.time() - 31 * 86400
+            os.utime(receipt, (old, old))
+    (root / "verify-link1234").symlink_to(root / "verify-old12345")
+    args = ["prune", "--verification", "--format", "json"]
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["eligible"] == ["verify-old12345"]
+    assert (root / "verify-old12345").exists()
+    assert cli.main([*args, "--apply"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["removed"] == ["verify-old12345"]
+    assert len(list(root.iterdir())) == 4
+    assert cli.main([*args, "--force"]) == 20
+    assert cli.main([*args, "--older-than-days", "0"]) == 20

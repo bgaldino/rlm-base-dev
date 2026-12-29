@@ -10,9 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from . import LEGACY_WORKER_LABEL, WORKER_LABEL
+from .fsutil import RUN_ID
 
-
-_RUN_ID_RE = re.compile(r"^run-[0-9a-f]{32}$")
+MAX_WORKERS = 4
+WORKER_CPUS = 2
+WORKER_GIB = 4
+WORKER_MIB = WORKER_GIB * 1024
 _IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _OWNER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$")
 _PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY")
@@ -91,7 +94,7 @@ class Docker:
         return self._call(*self._base(), *args, timeout=timeout)
 
     def _job(self, job: dict[str, Any], owner: str) -> tuple[str, str]:
-        if not isinstance(job, dict) or not isinstance(job.get("run_id"), str) or not _RUN_ID_RE.fullmatch(job["run_id"]):
+        if not isinstance(job, dict) or not isinstance(job.get("run_id"), str) or not RUN_ID.fullmatch(job["run_id"]):
             raise DockerError("Invalid job run_id")
         if not isinstance(owner, str) or not _OWNER_RE.fullmatch(owner):
             raise DockerError("Invalid worker owner")
@@ -194,7 +197,7 @@ class Docker:
             raise DockerError("Refusing to replace a pre-existing worker container")
         args = ["run", "--detach", "--pull", "never", "--name", container,
                 "--label", f"{WORKER_LABEL}.owner={owner}", "--label", f"{WORKER_LABEL}.run-id={run_id}",
-                "--network", "bridge", "--cpus", "2", "--memory", "4g", "--shm-size", "1g",
+                "--network", "bridge", "--cpus", str(WORKER_CPUS), "--memory", f"{WORKER_GIB}g", "--shm-size", "1g",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--log-driver", "none",
                 "--workdir", "/work", "--mount", f"type=bind,src={work},dst=/work",
                 "--mount", f"type=bind,src={scenario},dst=/scenario.json,readonly",

@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from datetime import date
 from typing import Any
 
 from .auth_pipe import HandoffError, transfer
+from .sf_cli import NAME, run_cli
 
-_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@+-]*\Z")
 _ORG_ID = re.compile(r"00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\Z")
 SIGNUP_ID = re.compile(r"\b2SR[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\b")
 _USERNAME = re.compile(r"[^\s'\"\\]{1,255}\Z")
@@ -28,7 +27,7 @@ class SalesforceError(RuntimeError):
 
 
 def _token(value: Any, label: str) -> str:
-    if not isinstance(value, str) or not _TOKEN.fullmatch(value):
+    if not isinstance(value, str) or not NAME.fullmatch(value):
         raise SalesforceError(f"Invalid {label}")
     return value
 
@@ -37,18 +36,13 @@ def _run(prefix: list[str], args: list[str], *, label: str, timeout: int = _TIME
     if (not isinstance(prefix, list) or not prefix or
             any(not isinstance(part, str) or not part for part in prefix)):
         raise SalesforceError("Invalid Salesforce CLI command prefix")
+    completed = run_cli([*prefix, *args], label=label, error=SalesforceError, timeout=timeout)
     try:
-        completed = subprocess.run(
-            [*prefix, *args], cwd="/", env={}, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            timeout=timeout, check=False,
-        )
         payload = json.loads(completed.stdout or "")
-    except subprocess.TimeoutExpired:
-        raise SalesforceError(f"{label} timed out") from None
-    except (OSError, ValueError, TypeError):
+    except (ValueError, TypeError):
         raise SalesforceError(f"{label} failed") from None
-    if completed.returncode or not isinstance(payload, dict) or payload.get("status") != 0:
+    if (completed.returncode or not isinstance(payload, dict)
+            or type(payload.get("status")) is not int or payload["status"] != 0):
         error = SalesforceError(f"{label} failed")
         # sf reports a timed-out signup in the JSON error message. Retain
         # only its unique request ID, never the message or raw output.
@@ -92,7 +86,7 @@ def _scratch_record(prefix: list[str], hub: str, username: str) -> dict:
     literal = username.replace("\\", "\\\\").replace("'", "\\'")
     records = _query(
         prefix, hub,
-        "SELECT ScratchOrg, SignupUsername, Status, DurationDays, ExpirationDate, Edition "
+        "SELECT ScratchOrg, SignupUsername, Status, DurationDays, ExpirationDate, Edition, CreatedDate "
         f"FROM ScratchOrgInfo WHERE SignupUsername = '{literal}'",
         label="Scratch record check",
     )
@@ -129,20 +123,38 @@ class Salesforce:
         self.host = host
         self.worker = worker
 
+    def assert_hub(self, hub: str, hub_id: str) -> None:
+        if _one_org(self.host, hub, label="Dev Hub identity check") != hub_id:
+            raise SalesforceError("Dev Hub identity changed")
+
+    def active_scratch_record(self, hub: str, username: str, org_id: str, days: int) -> tuple[dict, str]:
+        """Match the live org to one active signup in the original Dev Hub."""
+        record = _scratch_record(self.host, hub, username)
+        expiration = _date(record.get("ExpirationDate"))
+        duration = record.get("DurationDays")
+        record_id = record.get("ScratchOrg")
+        if (record.get("SignupUsername") != username or str(record.get("Status", "")).casefold() != "active"
+                or expiration is None or type(duration) is not int or duration != days
+                or not isinstance(record_id, str) or not _ORG_ID.fullmatch(record_id)
+                or record_id[:15] != org_id[:15]):
+            raise SalesforceError("Scratch record does not match the live org")
+        return record, expiration
+
     def preflight(self, hub: str) -> dict:
         hub = _token(hub, "Dev Hub alias")
         hub_id = _one_org(self.host, hub, label="Dev Hub identity check")
         limits = _run(self.host, ["org", "list", "limits", "--target-org", hub, "--json"], label="Dev Hub limits check")
         rows = limits.get("result")
-        by_name = {row.get("name"): row for row in rows if isinstance(row, dict)} if isinstance(rows, list) else {}
-        try:
-            remaining = int(by_name["ActiveScratchOrgs"]["remaining"])
-            daily = int(by_name["DailyScratchOrgs"]["remaining"])
-        except (KeyError, TypeError, ValueError):
-            raise SalesforceError("Dev Hub limits are unavailable") from None
-        if daily < 0 or remaining < 0:
+        if not isinstance(rows, list):
             raise SalesforceError("Dev Hub limits are unavailable")
-        return {"hub_id": hub_id, "active": remaining, "daily": daily}
+
+        def remaining(name):
+            values = [r.get("remaining") for r in rows if isinstance(r, dict) and r.get("name") == name]
+            if len(values) != 1 or not re.fullmatch(r"[0-9]+", str(values[0])):
+                raise SalesforceError("Dev Hub limits are unavailable")
+            return int(values[0])
+
+        return {"hub_id": hub_id, "active": remaining("ActiveScratchOrgs"), "daily": remaining("DailyScratchOrgs")}
 
     def ensure_free(self, alias: str) -> None:
         alias = _token(alias, "Salesforce alias")
@@ -188,8 +200,7 @@ class Salesforce:
             raise SalesforceError("Scratch identity inputs are invalid")
         alias = _token(job.get("worker_sf_alias", job.get("sf_alias")), "worker scratch alias")
         hub = _token(job.get("dev_hub"), "Dev Hub alias")
-        if _one_org(self.host, hub, label="Dev Hub identity check") != hub_id:
-            raise SalesforceError("Dev Hub identity changed")
+        self.assert_hub(hub, hub_id)
         worker_id = _one_org(self.worker, alias)
         if worker_id[:15] == hub_id[:15]:
             raise SalesforceError("Worker org is the Dev Hub")
@@ -198,16 +209,7 @@ class Salesforce:
         if (not isinstance(username, str) or not _USERNAME.fullmatch(username)
                 or display.get("id") != worker_id):
             raise SalesforceError("Worker scratch username or org ID is invalid")
-        record = _scratch_record(self.host, hub, username)
-        expiration = _date(record.get("ExpirationDate"))
-        duration = record.get("DurationDays")
-        record_id = record.get("ScratchOrg")
-        if (record.get("SignupUsername") != username or str(record.get("Status", "")).casefold() != "active"
-                or expiration is None or type(duration) is not int
-                or duration != job.get("days") or not isinstance(record_id, str) or not _ORG_ID.fullmatch(record_id)):
-            raise SalesforceError("Scratch record does not match the live worker org")
-        if record["ScratchOrg"][:15] != worker_id[:15]:
-            raise SalesforceError("Scratch org identity mismatch")
+        record, expiration = self.active_scratch_record(hub, username, worker_id, job.get("days"))
         edition = scratch_edition(self.worker, alias, worker_id, record)
         return {"org_id": worker_id, "username": username, "expiration": expiration, "edition": edition}
 

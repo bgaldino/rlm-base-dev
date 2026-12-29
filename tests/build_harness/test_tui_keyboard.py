@@ -5,16 +5,14 @@ import asyncio
 import pytest
 from textual.widgets import Button, DataTable, Input, Select
 
-from scripts.build_harness.tui import app, isolated_dashboard, isolated_wizard
+from scripts.build_harness.tui import hubs, app, isolated_dashboard, isolated_wizard
 from scripts.build_harness.tui.state import OrgShape
 
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
-    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
-    monkeypatch.setattr(isolated_wizard, "authorized_hubs", lambda: ["test-hub", "other"])
-    monkeypatch.setattr(app, "default_hub", lambda: "test-hub")
-    monkeypatch.setattr(app, "authorized_hubs", lambda: ["test-hub", "other"])
+    monkeypatch.setattr(hubs, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: ["test-hub", "other"])
     monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
     monkeypatch.setattr(app, "load_tui_config", lambda: (
         [OrgShape(name=name, config_file=f"{name}.json", days=7) for name in ("ent", "dev")],

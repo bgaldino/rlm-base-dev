@@ -1,4 +1,4 @@
-"""Per-job feature flag editor for isolated builds."""
+"""Searchable feature flag editor for local and isolated builds."""
 
 from __future__ import annotations
 
@@ -14,14 +14,12 @@ from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Input, Label, Static
 
 from scripts.build_harness.harness.config import load_default_flags
+from scripts.build_harness.isolated.source import read_source_file
 from .runner import parse_flag_comments
 
 
 def load_flag_context(draft: dict[str, Any]) -> dict[str, Any]:
     """Resolve inherited flags from the selected source using trusted host parsers."""
-    # Import the narrow data reader lazily to keep this screen independent of wizard startup.
-    from .isolated_wizard import read_source_file
-
     source, ref, local = draft["source"], draft.get("ref"), bool(draft.get("include_local"))
     cci_bytes = read_source_file(source, ref, local, "cumulusci.yml")
     scenarios_bytes = read_source_file(source, ref, local, "scripts/build_harness/scenarios.json")
@@ -70,51 +68,53 @@ def load_flag_context(draft: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
+class FlagEditorScreen(Screen[dict[str, Any] | None]):
     """Shared searchable flag editor; local mode keeps wizard Back/Start actions."""
 
     DEFAULT_CSS = """
-    IsolatedFlagsScreen #flags-panel { height: 1fr; border: heavy $primary; padding: 1; }
-    IsolatedFlagsScreen #flag-search { height: 3; }
-    IsolatedFlagsScreen #flag-list { height: 1fr; border: round $primary; padding: 0 1; }
-    IsolatedFlagsScreen .flag-group { height: auto; text-style: bold; color: $accent; margin-top: 1; }
-    IsolatedFlagsScreen .flag-row { height: auto; min-height: 2; }
-    IsolatedFlagsScreen .flag-state { width: 12; min-width: 12; }
-    IsolatedFlagsScreen .flag-name { width: 24; min-width: 18; }
-    IsolatedFlagsScreen .flag-description { width: 1fr; color: $text-muted; }
-    IsolatedFlagsScreen #flag-summary { height: auto; max-height: 3; }
-    IsolatedFlagsScreen #flag-actions { height: auto; margin-top: 1; }
-    IsolatedFlagsScreen #flag-actions Button { width: 1fr; min-width: 10; }
-    IsolatedFlagsScreen .flag-state.flag-on { background: $primary; color: $text; text-style: bold; }
-    IsolatedFlagsScreen.compact #flags-panel { padding: 0 1; }
-    IsolatedFlagsScreen.compact #flag-actions { margin-top: 0; }
-    IsolatedFlagsScreen.compact #flag-search { height: 1; border: none; }
-    IsolatedFlagsScreen.compact .flag-row { min-height: 1; margin-bottom: 0; }
-    IsolatedFlagsScreen.compact .flag-state { height: 1; border: none; }
-    IsolatedFlagsScreen.compact .flag-group { margin-top: 0; }
-    IsolatedFlagsScreen.small .flag-name { width: 1fr; min-width: 0; }
-    IsolatedFlagsScreen.small .flag-state { width: 10; min-width: 10; }
-    IsolatedFlagsScreen #flag-content { height: auto; }
-    IsolatedFlagsScreen.narrow .flag-description { display: none; }
-    IsolatedFlagsScreen.narrow .flag-name { width: 1fr; min-width: 0; }
-    IsolatedFlagsScreen.small #flags-panel { padding: 0; }
-    IsolatedFlagsScreen.small #flag-search { height: 1; }
-    IsolatedFlagsScreen.small #flag-summary { height: 1; }
-    IsolatedFlagsScreen.small .flag-group { display: none; }
-    IsolatedFlagsScreen.small .flag-row { min-height: 1; }
-    IsolatedFlagsScreen.small #flag-actions { height: 3; }
-    IsolatedFlagsScreen.small #flag-actions Button { min-width: 8; padding: 0; }
+    FlagEditorScreen #flags-panel { height: 1fr; border: heavy $primary; padding: 1; }
+    FlagEditorScreen #flag-search { height: 3; }
+    FlagEditorScreen #flag-list { height: 1fr; border: round $primary; padding: 0 1; }
+    FlagEditorScreen .flag-group { height: auto; text-style: bold; color: $accent; margin-top: 1; }
+    FlagEditorScreen .flag-row { height: auto; min-height: 2; }
+    FlagEditorScreen .flag-state { width: 12; min-width: 12; }
+    FlagEditorScreen .flag-name { width: 24; min-width: 18; }
+    FlagEditorScreen .flag-description { width: 1fr; color: $text-muted; }
+    FlagEditorScreen #flag-summary { height: auto; max-height: 3; }
+    FlagEditorScreen #flag-actions { height: auto; margin-top: 1; }
+    FlagEditorScreen #flag-actions Button { width: 1fr; min-width: 10; }
+    FlagEditorScreen .flag-state.flag-on { background: $primary; color: $text; text-style: bold; }
+    FlagEditorScreen.compact #flags-panel { padding: 0 1; }
+    FlagEditorScreen.compact #flag-actions { margin-top: 0; }
+    FlagEditorScreen.compact #flag-search { height: 1; border: none; }
+    FlagEditorScreen.compact .flag-row { min-height: 1; margin-bottom: 0; }
+    FlagEditorScreen.compact .flag-state { height: 1; border: none; }
+    FlagEditorScreen.compact .flag-group { margin-top: 0; }
+    FlagEditorScreen.small .flag-name { width: 1fr; min-width: 0; }
+    FlagEditorScreen.small .flag-state { width: 10; min-width: 10; }
+    FlagEditorScreen #flag-content { height: auto; }
+    FlagEditorScreen.narrow .flag-description { display: none; }
+    FlagEditorScreen.narrow .flag-name { width: 1fr; min-width: 0; }
+    FlagEditorScreen.small #flags-panel { padding: 0; }
+    FlagEditorScreen.small #flag-search { height: 1; }
+    FlagEditorScreen.small #flag-summary { height: 1; }
+    FlagEditorScreen.small .flag-group { display: none; }
+    FlagEditorScreen.small .flag-row { min-height: 1; }
+    FlagEditorScreen.small #flag-actions { height: 3; }
+    FlagEditorScreen.small #flag-actions Button { min-width: 8; padding: 0; }
     """
 
     BINDINGS = [("escape", "cancel", "Cancel")]
 
     def __init__(self, draft: dict[str, Any] | None = None, *,
-                 data: dict[str, Any] | None = None, local: bool = False) -> None:
+                 data: dict[str, Any] | None = None, heading=None, cancel=("Cancel", "flag-cancel"),
+                 submit=("Apply", "flag-apply")) -> None:
         super().__init__()
         self.draft = dict(draft or {})
-        self.local = local
-        self._provided_data = data
-        self.data: dict[str, Any] | None = None
+        self.heading = heading or f"Feature flags · {self.draft.get('scenario_id', '')}"
+        self.cancel_label, self.cancel_id = cancel
+        self.submit_label, self.submit_id = submit
+        self.data = data
         self.values: dict[str, bool] = {}
         self._flag_widgets: dict[str, tuple[Horizontal, Button]] = {}
         self._group_widgets: dict[str, tuple[Static, list[str]]] = {}
@@ -122,38 +122,28 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="flags-panel"):
-            title = "Step 3 of 4: Runtime Flag Overrides" if self.local else f"Feature flags · {self.draft.get('scenario_id', '')}"
-            yield Static(title, classes="section-title")
+            yield Static(self.heading, classes="section-title")
             yield Static("Loading the selected profile and project defaults…", id="flag-summary")
             yield Input(placeholder="Search flags", id="flag-search")
             with VerticalScroll(id="flag-list"):
                 yield Vertical(id="flag-content")
             with Horizontal(id="flag-actions"):
-                if self.local:
-                    yield Button("Back", id="flag-back")
-                else:
-                    yield Button("Cancel", id="flag-cancel")
+                yield Button(self.cancel_label, id=self.cancel_id)
                 yield Button("Reset overrides", id="flag-reset", disabled=True)
-                yield Button("Start Build" if self.local else "Apply",
-                             id="flag-start" if self.local else "flag-apply",
-                             variant="success", disabled=True)
+                yield Button(self.submit_label, id=self.submit_id, variant="success", disabled=True)
         yield Footer()
 
     def on_mount(self) -> None:
-        self.set_class(self.size.width < 95 or self.size.height < 27, "compact")
-        self.set_class(self.size.width < 62, "small")
-        self.set_class(self.size.width < 95, "narrow")
-        if self._provided_data is not None:
-            self.data = self._provided_data
-            self.values = dict(self.data["values"])
-            self.query_one("#flag-summary", Static).update("Toggle flags to set runtime-only overrides.")
-            self.query_one("#flag-reset", Button).disabled = False
-            self.query_one("#flag-start" if self.local else "#flag-apply", Button).disabled = False
-            self._render_flags()
+        self._adapt_layout()
+        if self.data is not None:
+            self._show_flags(self.data, "Toggle flags to set runtime-only overrides.")
         else:
             self.run_worker(self._load())
 
     def on_resize(self) -> None:
+        self._adapt_layout()
+
+    def _adapt_layout(self) -> None:
         self.set_class(self.size.width < 95 or self.size.height < 27, "compact")
         self.set_class(self.size.width < 62, "small")
         self.set_class(self.size.width < 95, "narrow")
@@ -168,14 +158,15 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
             return
         if not summary.is_attached:
             return
+        retained = ", ".join(data["non_boolean"]) or "none"
+        self._show_flags(data, f"Inherited profile flags and project defaults. Other overrides retained: {retained}.")
+
+    def _show_flags(self, data, summary):
         self.data = data
         self.values = dict(data["values"])
-        summary.update(
-            f"Inherited profile flags and project defaults. Other overrides retained: "
-            f"{', '.join(data['non_boolean']) if data['non_boolean'] else 'none'}."
-        )
+        self.query_one("#flag-summary", Static).update(summary)
         self.query_one("#flag-reset", Button).disabled = False
-        self.query_one("#flag-apply", Button).disabled = False
+        self.query_one(f"#{self.submit_id}", Button).disabled = False
         self._render_flags()
 
     def _render_flags(self) -> None:
@@ -224,18 +215,16 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         button_id = event.button.id or ""
-        if button_id == "flag-cancel":
+        if button_id == self.cancel_id:
             self.dismiss(None)
         elif button_id == "flag-reset" and self.data is not None:
             self.values = dict(self.data["baseline"])
             self._render_flags()
-        elif button_id in {"flag-apply", "flag-start"} and self.data is not None:
+        elif button_id == self.submit_id and self.data is not None:
             result = dict(self.data["non_boolean"])
             baseline = self.data["baseline"]
             result.update({name: value for name, value in self.values.items() if value != baseline.get(name, False)})
             self.dismiss(result)
-        elif button_id == "flag-back":
-            self.dismiss(None)
         elif button_id.startswith("flag-state-"):
             name = button_id.removeprefix("flag-state-")
             if name in self.values:

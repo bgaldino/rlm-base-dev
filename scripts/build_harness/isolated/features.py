@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from . import verification
+import yaml
+
+from . import live_auth, verification
+from .fsutil import atomic_write_json, builds_base
 from .check import Context
 from .live_auth import SalesforceError, _one_org, _run
 
@@ -41,10 +43,7 @@ def _expectations(job, selection=None):
 def _write(path, value):
     if path.resolve() != path:
         raise ValueError("Unsafe feature receipt path")
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
-        json.dump(value, out, indent=2, sort_keys=True)
-        out.write("\n")
-    os.replace(out.name, path)
+    atomic_write_json(path, value)
 
 
 def stage_features(directory, job, selection=None):
@@ -137,30 +136,39 @@ def verify_features(directory, job, host, identity, selection=None):
 
 def verify_org(host, alias, path, selection):
     """Apply a profile to an existing login without touching the original job."""
-    import yaml
-    from .live_auth import _display, _token
-
-    _token(alias, "target org")
+    live_auth._token(alias, "target org")
     flags = yaml.safe_load(path.read_text(encoding="utf-8"))
     if isinstance(flags, dict):
         flags = flags.get("effective_flags", flags)
     if not isinstance(flags, dict):
         raise ValueError("Expected an effective flag mapping or a scenario manifest")
     verification.require_flags(selection, flags)
-    display = _display(host, alias)
+    display = live_auth._display(host, alias)
     identity = {"org_id": display.get("id"), "username": display.get("username")}
     if not all(isinstance(value, str) and value for value in identity.values()):
         raise SalesforceError("Cannot confirm target org identity")
-    root = Path.home() / ".rlm-builds" / "verification"
-    root.mkdir(parents=True, mode=0o700, exist_ok=True)
-    directory = Path(tempfile.mkdtemp(dir=root, prefix="verify-")).resolve()
-    job = dict(effective_flags=flags, sf_alias=alias)
-    stage_features(directory, job, selection)
-    receipt = directory / ".readback" / "features.json"
-    try:
-        result = verify_features(directory, job, host, identity, selection)
-    except SalesforceError:
-        result = json.loads(receipt.read_text())
+    base = builds_base()
+    root = base / "verification"
+    if root.resolve() != root:
+        raise ValueError("Unsafe verification receipt root")
+    base.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, exist_ok=True)
+    # Never publish incomplete checks or leave temporary staging files behind.
+    # Each invocation owns a unique path even for concurrent checks of one alias.
+    with tempfile.TemporaryDirectory(dir=root, prefix=".pending-") as staging:
+        directory = Path(staging).resolve()
+        job = dict(effective_flags=flags, sf_alias=alias)
+        stage_features(directory, job, selection)
+        try:
+            result = verify_features(directory, job, host, identity, selection)
+        except SalesforceError:
+            result = json.loads((directory / ".readback/features.json").read_text())
+        # Keep the read-back and any equality receipts, not the input flag map.
+        (directory / ".readback/features-expected.json").unlink()
+        (directory / ".readback/grants-expected.json").unlink(missing_ok=True)
+        published = directory.with_name("verify-" + directory.name.removeprefix(".pending-"))
+        directory.rename(published)
+    receipt = published / ".readback/features.json"
     return dict(status=result["status"], check=result.get("check"), verification=selection,
                 skipped=[key for key, row in result["features"].items() if row.get("status") == "skipped"],
                 receipt=str(receipt))

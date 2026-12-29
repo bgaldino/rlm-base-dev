@@ -8,7 +8,7 @@ from functools import lru_cache
 from scripts.build_harness.harness.config import load_cci
 from scripts.build_harness.harness.task_events import declared_names
 
-from . import telemetry
+from .fsutil import regular
 from .spec import validate_released_inputs
 
 _OUTCOMES = {
@@ -64,14 +64,14 @@ def _read(row, monitor, names):
 def read_timeline(monitor, state):
     """Fold start and end events per invocation. Missing outcomes stay unknown."""
     path = monitor.scenario_dir / "task-events.jsonl"
-    if not telemetry._regular(path) or not path.is_file():
+    if not regular(path) or not path.is_file():
         return []
     if state.get("source_released"):
         job = validate_released_inputs(monitor.directory, state)
         names = set(job["build_inputs"]["names"])
     else:
         config = monitor.directory / "source/cumulusci.yml"
-        if not telemetry._regular(config) or not config.is_file():
+        if not regular(config) or not config.is_file():
             return []
         stat = config.stat()
         names = _names(config, stat.st_size, stat.st_mtime_ns)

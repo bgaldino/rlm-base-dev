@@ -6,10 +6,10 @@ from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Collapsible, Footer, Header, Input, Label, Select, Static
+from textual.widgets import Button, Collapsible, Footer, Header, Input, Label, Static
 
-from .hubs import authorized_hubs, default_hub
-from .pickers import set_picker_options
+from ..isolated.live_docker import WORKER_CPUS, WORKER_MIB
+from .pickers import HubField
 
 
 def _setup_summary(result, hub):
@@ -20,7 +20,7 @@ def _setup_summary(result, hub):
     active, daily = result["active_remaining"], result["daily_remaining"]
     limits = []
     if not total:
-        limits.append("Docker needs at least 2 CPUs and 4 GiB of memory")
+        limits.append(f"Docker needs at least {WORKER_CPUS} CPUs and {WORKER_MIB / 1024:g} GiB of memory")
     elif not free:
         limits.append("All workers occupied")
     if not active:
@@ -50,9 +50,7 @@ class SetupScreen(Screen[None]):
             with VerticalScroll(id="setup-fields"):
                 yield Static("Read-only checks for Docker and Dev Hub capacity.")
                 yield Label("Dev Hub alias")
-                with Horizontal(id="setup-hub-row"):
-                    yield Input(id="setup-hub", placeholder="Enter alias")
-                    yield Select([], id="setup-hubs", prompt="Loading…", compact=True, disabled=True)
+                yield HubField(id="setup-hub-row", field_id="setup-hub", picker_id="setup-hubs")
                 with Collapsible(title="Advanced Docker settings"):
                     yield Label("Docker context")
                     yield Input(id="setup-context", placeholder="Auto · local Docker")
@@ -68,28 +66,11 @@ class SetupScreen(Screen[None]):
         for key in ("context", "image"):
             self.query_one(f"#setup-{key}", Input).value = str(self.app.settings.get(f"isolated_{key}", ""))
         self.query_one("#setup-hub", Input).focus()
-        self.run_worker(self._load_hubs())
-
-    async def _load_hubs(self):
-        field = self.query_one("#setup-hub", Input)
-        picker = self.query_one("#setup-hubs", Select)
-        hub = await asyncio.to_thread(default_hub)
-        if not field.is_attached:
-            return
-        if hub and not field.value:
-            field.value = hub
-        hubs = await asyncio.to_thread(authorized_hubs)
-        set_picker_options(picker, hubs, "Choose Hub" if hubs else "Enter alias")
 
     def on_input_changed(self, event: Input.Changed) -> None:
         status = self.query_one_optional("#setup-status", Static)
         if status is not None:
             status.update("Select Check to verify these settings.")
-
-    def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select.id == "setup-hubs" and isinstance(event.value, str):
-            self.query_one("#setup-hub", Input).value = event.value
-            event.select.clear()
 
     async def _check(self, context: str, image: str, hub: str) -> None:
         status = self.query_one("#setup-status", Static)

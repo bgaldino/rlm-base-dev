@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -109,6 +110,62 @@ def _resolve_commit(source: Path, ref: str | None) -> tuple[str, str | None]:
         candidate = _git(source, "show-ref", "--verify", "--hash", f"refs/heads/{name}", check=False)
         branch = name if candidate.stdout.decode().strip() == commit else None
     return commit.lower(), branch or None
+
+
+_PROFILE_PATH = "scripts/build_harness/scenarios.json"
+
+
+def read_source_file(source: str | Path, ref: str | None, include_local: bool, relative_path: str) -> bytes:
+    """Read one known data file without executing code from the selected checkout."""
+    if relative_path not in {_PROFILE_PATH, "cumulusci.yml"}:
+        raise ValueError("Unexpected build configuration path.")
+    root = Path(source).expanduser().resolve(strict=True)
+    commit, _branch = _resolve_commit(root, ref or None)
+    tree_entry = _git(root, "ls-tree", commit, "--", relative_path).stdout.decode("utf-8", "replace").strip()
+    if not tree_entry:
+        raise ValueError("Selected source has no configuration file.")
+    mode = tree_entry.split(maxsplit=1)[0]
+    if mode not in {"100644", "100755"}:
+        raise ValueError("Configuration file must be a regular file, not a symlink.")
+    payload = _git(root, "show", f"{commit}:{relative_path}").stdout
+
+    if include_local:
+        local_path = root / relative_path
+        cursor = root
+        for part in relative_path.split("/"):
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError("Local configuration path contains a symlink.")
+        diff_status = _git(root, "diff", "--quiet", "HEAD", "--", relative_path, check=False).returncode
+        if diff_status not in {0, 1}:
+            raise ValueError("Could not check local build profile edits.")
+        changed = diff_status == 1
+        untracked = bool(_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", relative_path).stdout)
+        if changed or untracked:
+            if not local_path.is_file():
+                raise ValueError("Local configuration file is missing or is not a regular file.")
+            payload = local_path.read_bytes()
+
+    return payload
+
+
+def load_profiles(source: str | Path, ref: str | None = None, include_local: bool = False) -> list[str]:
+    """Read scenario names from a selected commit without importing source code."""
+    payload = read_source_file(source, ref, include_local, _PROFILE_PATH)
+    try:
+        document = json.loads(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"Could not read build profiles: {exc}") from exc
+    rows = document.get("scenarios") if isinstance(document, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("Build profile file must contain a scenarios list.")
+    names = []
+    for row in rows:
+        if isinstance(row, dict) and isinstance(row.get("scenario_id"), str):
+            name = row["scenario_id"]
+            if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@+-]*", name):
+                names.append(name)
+    return sorted(set(names), key=str.casefold)
 
 
 DEFAULT_EXCLUDES = Path(__file__).resolve().parents[3] / "config/isolated-build-excludes.txt"

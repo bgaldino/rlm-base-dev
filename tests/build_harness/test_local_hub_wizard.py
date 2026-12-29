@@ -7,13 +7,13 @@ import asyncio
 import pytest
 from textual.widgets import Input, Select
 
-from scripts.build_harness.tui import app
+from scripts.build_harness.tui import hubs, app
 
 
 @pytest.mark.parametrize("size", [(155, 36), (90, 18)])
 def test_local_step_two_hub_defaults_selection_and_manual_entry(monkeypatch, size):
-    monkeypatch.setattr(app, "default_hub", lambda: "hub-default")
-    monkeypatch.setattr(app, "authorized_hubs", lambda: ["hub-default", "hub-secondary"])
+    monkeypatch.setattr(hubs, "default_hub", lambda: "hub-default")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: ["hub-default", "hub-secondary"])
 
     async def scenario():
         manager = app.BuildManagerApp()

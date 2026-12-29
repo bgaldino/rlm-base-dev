@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import secrets
 import subprocess
-from pathlib import Path
 from typing import Any
 
 from textual.app import ComposeResult
@@ -19,67 +17,15 @@ from textual import on
 from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, Select, Static
 
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
-from scripts.build_harness.tui.hubs import authorized_hubs, default_hub
-from scripts.build_harness.tui.pickers import set_picker_options
+from scripts.build_harness.tui.pickers import HubField, PickerField, set_picker_options
 from scripts.build_harness.isolated import verification
+from scripts.build_harness.isolated.live_docker import MAX_WORKERS
 from scripts.build_harness.isolated.spec import check_host_alias
-from scripts.build_harness.isolated.source import _git, _resolve_commit
+from scripts.build_harness.isolated.source import load_profiles
+from .flag_editor import FlagEditorScreen
 
 
-_PROFILE_PATH = "scripts/build_harness/scenarios.json"
-
-
-def read_source_file(source: str | Path, ref: str | None, include_local: bool, relative_path: str) -> bytes:
-    """Read one known data file without executing code from the selected checkout."""
-    if relative_path not in {_PROFILE_PATH, "cumulusci.yml"}:
-        raise ValueError("Unexpected build configuration path.")
-    root = Path(source).expanduser().resolve(strict=True)
-    commit, _branch = _resolve_commit(root, ref or None)
-    tree_entry = _git(root, "ls-tree", commit, "--", relative_path).stdout.decode("utf-8", "replace").strip()
-    if not tree_entry:
-        raise ValueError("Selected source has no configuration file.")
-    mode = tree_entry.split(maxsplit=1)[0]
-    if mode not in {"100644", "100755"}:
-        raise ValueError("Configuration file must be a regular file, not a symlink.")
-    payload = _git(root, "show", f"{commit}:{relative_path}").stdout
-
-    if include_local:
-        local_path = root / relative_path
-        cursor = root
-        for part in relative_path.split("/"):
-            cursor = cursor / part
-            if cursor.is_symlink():
-                raise ValueError("Local configuration path contains a symlink.")
-        diff_status = _git(root, "diff", "--quiet", "HEAD", "--", relative_path, check=False).returncode
-        if diff_status not in {0, 1}:
-            raise ValueError("Could not check local build profile edits.")
-        changed = diff_status == 1
-        untracked = bool(_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", relative_path).stdout)
-        if changed or untracked:
-            if not local_path.is_file():
-                raise ValueError("Local configuration file is missing or is not a regular file.")
-            payload = local_path.read_bytes()
-
-    return payload
-
-
-def load_profiles(source: str | Path, ref: str | None = None, include_local: bool = False) -> list[str]:
-    """Read scenario names from a selected commit without importing source code."""
-    payload = read_source_file(source, ref, include_local, _PROFILE_PATH)
-    try:
-        document = json.loads(payload)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise ValueError(f"Could not read build profiles: {exc}") from exc
-    rows = document.get("scenarios") if isinstance(document, dict) else None
-    if not isinstance(rows, list):
-        raise ValueError("Build profile file must contain a scenarios list.")
-    names = []
-    for row in rows:
-        if isinstance(row, dict) and isinstance(row.get("scenario_id"), str):
-            name = row["scenario_id"]
-            if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@+-]*", name):
-                names.append(name)
-    return sorted(set(names), key=str.casefold)
+PROFILE_REFRESH_DELAY = 0.35
 
 
 class StateToggle(Checkbox):
@@ -142,7 +88,7 @@ class IsolatedWizardScreen(Screen[None]):
                     yield Static("Jobs", classes="column-title")
                     yield DataTable(id="isolated-jobs", cursor_type="row", show_header=False)
                     with Horizontal(id="parallel-options"):
-                        yield Label("Max running (1–4)", id="workers-label")
+                        yield Label(f"Max running (1–{MAX_WORKERS})", id="workers-label")
                         yield Input(id="workers-input", type="integer")
                     with Horizontal(id="job-tools"):
                         yield Button("Add", id="add-button")
@@ -156,14 +102,9 @@ class IsolatedWizardScreen(Screen[None]):
                         yield self._field("Project folder", "source-input", placeholder=str(REPO_ROOT))
                         yield self._field("Branch or commit", "ref-input", placeholder="Current branch")
                         yield StateToggle("Include uncommitted edits", id="include-local")
-                        with Horizontal(classes="job-field"):
-                            yield Label("Dev Hub *")
-                            yield Input(id="hub-input", placeholder="Enter alias")
-                            yield Select([], id="hub-list", prompt="Loading…", compact=True, disabled=True)
-                        with Horizontal(classes="job-field"):
-                            yield Label("Build profile *")
-                            yield Input("ent-default", id="scenario-input")
-                            yield Select([], id="profile-list", prompt="Load profiles", compact=True, disabled=True)
+                        yield HubField(label="Dev Hub *", on_default=self._apply_hub_default, classes="job-field")
+                        yield PickerField(Input("ent-default", id="scenario-input"), "profile-list",
+                                          label="Build profile *", classes="job-field")
                         yield self._field("Org alias", "alias-input", placeholder="Generate at review")
                         yield self._field("Org shape", "shape-input", placeholder="Use profile default")
                         yield self._field("Days *", "days-input", value="7", numeric=True)
@@ -212,33 +153,17 @@ class IsolatedWizardScreen(Screen[None]):
         self._load_row()
         self._adapt_layout()
         self.query_one("#hub-input", Input).focus()
-        self.run_worker(self._load_hubs())
 
-    async def _load_hubs(self):
-        field = self.query_one("#hub-input", Input)
-        picker = self.query_one("#hub-list", Select)
-        self.default_hub = await asyncio.to_thread(default_hub)
-        if not field.is_attached:
-            return
-        if self.default_hub:
-            for draft in self.drafts:
-                if not draft["dev_hub"]:
-                    draft["dev_hub"] = self.default_hub
-            if not field.value:
-                field.value = self.default_hub
+    def _apply_hub_default(self, preferred: str):
+        self.default_hub = preferred
+        for draft in self.drafts:
+            if not draft["dev_hub"]:
+                draft["dev_hub"] = preferred
+        if self.is_mounted:
             self._refresh_rows()
-        options = await asyncio.to_thread(authorized_hubs)
-        set_picker_options(picker, options, "Choose Hub" if options else "Enter alias")
 
-    def on_select_changed(self, event: Select.Changed):
-        if event.select.id == "hub-list" and isinstance(event.value, str):
-            self.query_one("#hub-input", Input).value = event.value
-            event.select.clear()
-            self._error("")
-        elif event.select.id == "profile-list" and isinstance(event.value, str):
-            self.query_one("#scenario-input", Input).value = event.value
-            event.select.clear()
-            self._error("")
+    def action_open_row(self):
+        self.query_one("#source-input", Input).focus()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "overrides-input" and self.is_mounted:
@@ -250,6 +175,7 @@ class IsolatedWizardScreen(Screen[None]):
         if event.input.id in {"source-input", "ref-input"} and self.is_mounted:
             self._schedule_profile_refresh()
         if event.input.id in {"scenario-input", "hub-input", "shape-input"} and self.is_mounted:
+            self._error("")
             table = self.query_one(DataTable)
             if table.row_count:
                 self._save_row()
@@ -303,7 +229,7 @@ class IsolatedWizardScreen(Screen[None]):
             picker.prompt = "Loading…"
         if self._profile_timer is not None:
             self._profile_timer.stop()
-        self._profile_timer = self.set_timer(0.35, lambda: self.run_worker(self._load_profiles(generation)))
+        self._profile_timer = self.set_timer(PROFILE_REFRESH_DELAY, lambda: self.run_worker(self._load_profiles(generation)))
 
     async def _load_profiles(self, generation: int) -> None:
         # A screen can still be mounted while its children are being removed.
@@ -340,7 +266,7 @@ class IsolatedWizardScreen(Screen[None]):
     def _refresh_rows(self) -> None:
         self.query_one("#parallel-options").display = len(self.drafts) > 1
         workers = self.query_one("#workers-input", Input)
-        workers.placeholder = f"Auto ({min(len(self.drafts), 4)})"
+        workers.placeholder = f"Auto ({min(len(self.drafts), MAX_WORKERS)})"
         if len(self.drafts) == 1:
             workers.value = ""
         table = self.query_one(DataTable)
@@ -443,9 +369,9 @@ class IsolatedWizardScreen(Screen[None]):
                     self._error(f"Job {index + 1} · {message}", field)
                     return
             prepared.append(dict(draft, days=int(days), stop_after_step=int(step) if step else None, overrides=overrides))
-        workers = self.query_one("#workers-input", Input).value or str(min(len(prepared), 4))
-        if not workers.isdecimal() or not 1 <= int(workers) <= 4:
-            self._error("Choose between 1 and 4 workers.", "workers")
+        workers = self.query_one("#workers-input", Input).value or str(min(len(prepared), MAX_WORKERS))
+        if not workers.isdecimal() or not 1 <= int(workers) <= MAX_WORKERS:
+            self._error(f"Choose between 1 and {MAX_WORKERS} workers.", "workers")
             return
         context = self.query_one("#context-input", Input).value.strip()
         image = self.query_one("#image-input", Input).value.strip()
@@ -465,7 +391,6 @@ class IsolatedWizardScreen(Screen[None]):
         if button == "back-button":
             self.app.pop_screen()
         elif button == "edit-flags":
-            from .isolated_flags import IsolatedFlagsScreen
             self._save_row()
             draft = self.drafts[self.selected]
 
@@ -475,7 +400,7 @@ class IsolatedWizardScreen(Screen[None]):
                     self.query_one("#overrides-input", Input).value = json.dumps(result, sort_keys=True)
                     self._error("")
 
-            self.app.push_screen(IsolatedFlagsScreen(draft.copy()), apply_flags)
+            self.app.push_screen(FlagEditorScreen(draft), apply_flags)
         elif button == "recent-button":
             from .isolated_dashboard import JobsScreen
             self.app.push_screen(JobsScreen(include_local=True))
