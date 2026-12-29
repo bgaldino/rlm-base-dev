@@ -496,7 +496,7 @@ private class RLM_PSTCreatePayloadAndRunTest {
 
         assertRefused(
             sampledRequest(true, null),
-            'No one-time product is left to sample. Product discovery listed none of this kind for the quote.'
+            'No one-time product is left to sample. Product discovery listed none of this kind for the quote, or the Standard Price Book lists no entry for it.'
         );
     }
 

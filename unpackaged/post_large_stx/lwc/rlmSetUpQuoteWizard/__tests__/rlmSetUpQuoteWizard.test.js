@@ -9,6 +9,7 @@ import getRepeatBuyLines from "@salesforce/apex/RLM_SetUpQuoteInvocable.getRepea
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
 import previewQuoteLineCounts from "@salesforce/apex/RLM_SetUpQuoteLinePreview.previewQuoteLineCounts";
+import getActiveFavorites from "@salesforce/apex/RLM_FavoriteService.getActiveFavorites";
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
 import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun";
 import getAsyncRunStatus from "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus";
@@ -43,6 +44,11 @@ jest.mock(
   { virtual: true }
 );
 jest.mock(
+  "@salesforce/apex/RLM_FavoriteService.getActiveFavorites",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun",
   () => ({ default: jest.fn() }),
   { virtual: true }
@@ -68,7 +74,6 @@ jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
   "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getSetUpQuoteUiConfig",
-  "RLM_FavoriteService.getActiveFavorites",
   "RLM_FavoriteService.getActiveProductSets",
   "RLM_FavoriteService.prepareNewFavoriteQuote",
   "RLM_FavoriteService.prepareNewProductSetQuote",
@@ -2711,5 +2716,19 @@ describe("the choice warning on Confirm belongs to the file being run", () => {
     await wiz.refreshQuoteLinePreview();
     expect(wiz.quoteLinePreview).not.toBe(first);
     expect(wiz.quoteLinePreview.projectedTotal).toBe(5);
+  });
+});
+
+describe("a Favorite whose configuration needs a choice shows its warning", () => {
+  test("the warning the list carries is the one shown for the selected Favorite", async () => {
+    const wiz = makeWizard({ createMode: "FAVORITE", favoriteDeveloperName: "FAV_B" });
+    getActiveFavorites.mockResolvedValueOnce([
+      { value: "FAV_A", label: "A", configurationWarning: null },
+      { value: "FAV_B", label: "B", configurationWarning: "B names a product that needs a choice" }
+    ]);
+    await wiz.loadActiveFavorites();
+    expect(wiz.selectedRecipeConfigurationWarning).toBe("B names a product that needs a choice");
+    wiz.favoriteDeveloperName = "FAV_A";
+    expect(wiz.selectedRecipeConfigurationWarning).toBeNull();
   });
 });

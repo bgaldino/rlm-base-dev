@@ -219,7 +219,7 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
                 : !lastExcluded.isEmpty()
                     ? ' Left out because they need a choice with no default: ' + lastExcluded.size() + '.'
                     : (discoveryProductIds != null
-                        ? ' Product discovery listed none of this kind for the quote.'
+                        ? ' Product discovery listed none of this kind for the quote, or the Standard Price Book lists no entry for it.'
                         : ' The Standard Price Book is not readable or lists no entry for this kind.');
             throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
                 'No ' + role + ' product is left to sample.' + why

@@ -1145,8 +1145,8 @@ private class RLM_FavoriteServiceTest {
         Integer queriesUsed = Limits.getQueries() - queriesBefore;
 
         System.assertEquals(favoriteCount, options.size());
-        // Three for the list and at most five for the configuration check; with no required
-        // attribute in this data the check stops after two. None grows with the number of Favorites.
+        // Three for the list and, with no required attribute in this data, two for the configuration
+        // check (up to five when one exists). None grows with the number of Favorites.
         System.assert(queriesUsed <= 6, 'Expected at most 6 queries for the list and its configuration check, used ' + queriesUsed);
         Set<String> values = new Set<String>();
         for (Object option : options) {
