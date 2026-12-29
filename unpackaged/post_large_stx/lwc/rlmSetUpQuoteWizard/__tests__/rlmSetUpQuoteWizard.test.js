@@ -2999,6 +2999,21 @@ describe("a file is refused before any group is removed or any quote is created 
     }
   );
 
+  test("an eight-column blank level is skipped, so a gapped path names the same group as the path without the gap", async () => {
+    const wiz = await read(`${LEGACY_HEADER}\nA,B,,,,,P1,1\nA,,B,,,,P2,1`);
+    expect(wiz.csvFileError).toBeNull();
+    const rows = JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
+    expect(rows.map((row) => row.path)).toEqual(["0-0", "0-0"]);
+    const [root] = JSON.parse(wiz.csvImportData.hierarchyJson).parents;
+    expect(root.children.map((child) => child.name)).toEqual(["B"]);
+  });
+
+  test("an eight-column product row at a group that a gapped deeper path passes through is refused", async () => {
+    const wiz = await read(`${LEGACY_HEADER}\nA,B,,,,,P1,1\nA,,B,C,,,P2,1`);
+    expect(wiz.csvFileError).toMatch(/group that also has child groups/);
+    expect(wiz.csvImportData).toBeFalsy();
+  });
+
   test("a plan of no rows removes no group", async () => {
     getSetUpQuoteStatus.mockResolvedValue(status(3));
     const wiz = makeWizard({

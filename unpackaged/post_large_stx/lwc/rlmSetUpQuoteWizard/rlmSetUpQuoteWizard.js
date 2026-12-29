@@ -2959,7 +2959,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       "Pricing Term Unit",
       "Quantity",
     ];
-    // The export adds each line's length as a twelfth column; eleven-column files still import.
+    // The export adds each line's stored Pricing Term Count as a twelfth column; eleven-column files still import.
     const lengthCols = portableCols.concat("Pricing Term Count");
     const rawFirstLine = lines[0];
     let headerCells = parseRow(rawFirstLine).map((c) => (c || "").trim());
@@ -3092,6 +3092,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     // A JSON array keeps each level's bounds, so a "|" inside a group name joins no two levels.
     const pathKeyNorm = (g1, g2, g3, g4, g5) =>
       JSON.stringify([norm(g1), norm(g2), norm(g3), norm(g4), norm(g5)]);
+    // A row's five group levels. An expanded file with a blank level between named ones is
+    // refused above; an eight-column file skips the blank level under Group 1, as the tree
+    // links the levels, so "A,,B" and "A,B" name the same group B.
+    const groupLevels = (cells) => {
+      const levels = cells.slice(0, 5).map((cell) => (cell || "").trim());
+      if (isPortable || !levels[0]) return levels;
+      const named = levels.filter(Boolean);
+      return named.concat(["", "", "", "", ""]).slice(0, 5);
+    };
     const pathOrder = [];
     const pathToPathIndex = new Map();
     /** First spelling seen for each normalized Group 1 — keeps one root label when CSV varies spacing (e.g. Fire Bizz Case vs FireBizz Case). */
@@ -3103,11 +3112,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (normalizeNineCols && cells.length === 9)
         cells = cells.slice(0, 6).concat(cells.slice(7));
       if (cells.length < (isPortable ? 11 : 8)) continue;
-      const g1 = (cells[0] || "").trim();
-      const g2 = (cells[1] || "").trim();
-      const g3 = (cells[2] || "").trim();
-      const g4 = (cells[3] || "").trim();
-      const g5 = (cells[4] || "").trim();
+      const [g1, g2, g3, g4, g5] = groupLevels(cells);
       const bundleProduct = (cells[5] || "").trim();
       const product = (cells[6] || "").trim();
       if (bundleProduct && product) continue;
@@ -3212,16 +3217,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (bundleProduct && product) continue;
       let productIdentifier = bundleProduct || product;
       if (!productIdentifier) continue;
-      const g1 = (cells[0] || "").trim();
+      const levels = groupLevels(cells);
       let path = null;
-      if (g1) {
-        const key = pathKeyNorm(
-          g1,
-          (cells[1] || "").trim(),
-          (cells[2] || "").trim(),
-          (cells[3] || "").trim(),
-          (cells[4] || "").trim(),
-        );
+      if (levels[0]) {
+        const key = pathKeyNorm(...levels);
         path = keyToPath.get(key);
         if (path === undefined) {
           invalidPlacementCount++;
