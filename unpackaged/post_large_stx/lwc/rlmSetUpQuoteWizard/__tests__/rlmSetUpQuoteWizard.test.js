@@ -2560,6 +2560,29 @@ describe("a Run that removes groups does nothing else", () => {
     );
   });
 
+  test("a new subgroup under a group being removed goes with it", () => {
+    const wiz = markingAGroup({
+      groupsToDelete: [],
+      newSubgroupsUnderExisting: [
+        { tempId: "tmp-1", name: "New", parentGroupId: GROUP_ID },
+        { tempId: "tmp-2", name: "Under new", parentGroupId: "tmp-1" },
+        { tempId: "tmp-3", name: "Kept", parentGroupId: OTHER_ID }
+      ],
+      _existingGroupCounts: { "tmp-1": 3, "tmp-2": 2, "tmp-3": 1 }
+    });
+    wiz.handleExistingTreeGroupDelete({ detail: { sfId: GROUP_ID } });
+    expect(wiz.groupsToDelete).toEqual([GROUP_ID]);
+    expect(wiz.newSubgroupsUnderExisting.map((p) => p.tempId)).toEqual([
+      "tmp-3"
+    ]);
+    expect(wiz._existingGroupCounts).toEqual({ "tmp-3": 1 });
+    // The kept subgroup is still other work.
+    expect(wiz.removalRunRefusal).not.toBeNull();
+    wiz.handleExistingTreeGroupDelete({ detail: { tempId: "tmp-3" } });
+    expect(wiz._existingGroupCounts).toEqual({});
+    expect(wiz.removalRunRefusal).toBeNull();
+  });
+
   test("a rename or count on a group being removed is not other work", () => {
     const wiz = markingAGroup({
       groupRenames: { [GROUP_ID]: "Gone anyway" },
@@ -2609,7 +2632,7 @@ describe("a Run that removes groups does nothing else", () => {
       success: true,
       errorMessage: null,
       warningMessage:
-        "The selected groups were removed. The quote is not marked Large Deal yet: the next Run marks it."
+        "The selected groups were removed. The removal does not change the quote's Large Deal mark. To mark it Large Deal, choose Large Deal on a later Run."
     });
     expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
     expect(JSON.parse(csvPayloads()[0].groupsToDeleteJson)).toEqual([GROUP_ID]);

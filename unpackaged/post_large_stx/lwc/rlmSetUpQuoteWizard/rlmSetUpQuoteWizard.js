@@ -95,7 +95,7 @@ const REMOVAL_RUNS_ALONE_MESSAGE =
   "A Run that removes groups does nothing else. Run the removal on its own first, then run the rest.";
 // A removal Run writes only the removal, so the Large Deal mark waits for the next Run.
 const REMOVAL_LEAVES_LARGE_DEAL_MESSAGE =
-  "The quote is not marked Large Deal yet: the next Run marks it.";
+  "The removal does not change the quote's Large Deal mark. To mark it Large Deal, choose Large Deal on a later Run.";
 // Word for word the run store's refusal of a second run on a quote.
 const ACTIVE_RUN_MESSAGE =
   "Another run on this quote is still in progress. Wait for it to finish, then start again.";
@@ -247,7 +247,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _stepFocusTimer;
   _exportSessionId = 0;
   _runSession = 0;
-  /** True once the selected groups were deleted ahead of a background run. */
   /** Current quote lines read for a CSV run that skips Product counts. */
   _csvCurrentLineCount = 0;
   /** Raised when the seller moves on, so a pending status answer is dropped. */
@@ -3630,6 +3629,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.newSubgroupsUnderExisting = pending.filter(
       (p) => !toRemove.has(p.tempId),
     );
+    const counts = { ...(this._existingGroupCounts || {}) };
+    toRemove.forEach((key) => delete counts[key]);
+    this._existingGroupCounts = counts;
   }
 
   extractPendingSubgroupsFromTree(nodes) {
@@ -3697,6 +3699,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (!(this.groupsToDelete || []).includes(id)) {
         this.groupsToDelete = [...(this.groupsToDelete || []), id];
       }
+      // A new subgroup under a removed group goes with it, so it is not other work.
+      const removed = this.removedGroupIds;
+      (this.newSubgroupsUnderExisting || [])
+        .filter((p) => removed.has(p.parentGroupId))
+        .forEach((p) => this.removePendingSubgroupBranch(p.tempId));
     } else if (d.tempId) {
       this.removePendingSubgroupBranch(d.tempId);
     }
