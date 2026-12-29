@@ -634,6 +634,29 @@ class CreateFlowTest:
                 self.assertTrue(org.active)
                 self.assertIn("context-node-mappings", str(org.writes[before:]))
 
+    def test_an_entry_with_node_mappings_and_an_edit_is_refused_on_an_active_definition(self):
+        # The platform would take the node mappings and then refuse the edit.
+        for edit in ({"description": "edited"}, {"isDefault": False}):
+            for new in (False, True):
+                with self.subTest(edit=edit, new=new):
+                    org = Org(known=False)
+                    self.assertIsNone(self.apply(org, NEW)[1])
+                    nodes = self.quote_node(org)
+                    if new:
+                        org.mappings["QuoteMap"]["nodes"].pop(nodes[0].pop("contextNodeMappingId"))
+                    before = len(org.writes)
+                    log, error = self.apply(org, {
+                        "developerName": "Ctx", "contextTagsByName": [{"nodeName": "Line", "name": "Later"}],
+                        "contextMappingUpdates": {"contextMappings": [
+                            {"name": "QuoteMap", "contextNodeMappings": nodes, **edit}]}})
+                    self.assertIsNotNone(error, log)
+                    self.assertEqual(org.writes[before:], [], log)
+                    self.assertIn("Deactivate it first", log)
+                    self.assertIn("QuoteMap", log)
+        log, error = self.apply(org, {"developerName": "Ctx", "deactivateBefore": True, "contextMappingUpdates": {
+            "contextMappings": [{"name": "QuoteMap", "contextNodeMappings": nodes, "description": "edited"}]}}, dry_run=True)
+        self.assertIsNone(error, log)  # a preview of a run that deactivates it first
+
     def test_a_lookup_that_fails_is_not_read_as_no_such_definition(self):
         for status, code in ((401, "INVALID_SESSION_ID"), (403, "INSUFFICIENT_ACCESS"), (500, "UNKNOWN_EXCEPTION")):
             with self.subTest(status=status):

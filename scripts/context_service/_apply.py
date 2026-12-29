@@ -315,6 +315,8 @@ class ContextApplier:
             return
         stored = with_stored_bindings(detail, self.t.soql, _node_mapping_ids(mappings)) if detail else None
         _refuse_unsafe_rows(mappings, stored)
+        if not self._deactivate_first:
+            _refuse_nodes_with_an_edit(mappings, detail)
         existing_children = _existing_node_mapping_children(stored)
         remaining = []
         for mapping in mappings:
@@ -663,20 +665,7 @@ class ContextApplier:
                      f"{_client.active_query(context_id)}")
 
     def _is_active(self, detail: Dict[str, Any]) -> bool:
-        # ``isActive`` comes back from the API as a real bool OR the strings
-        # "true"/"false"; a raw ``bool("false")`` is ``True``, so an inactive
-        # definition would read as active and misfire the delete/mutate guards.
-        # Normalize through ``_payload.as_bool`` (the package's bool-or-string
-        # coercion) at every read.
-        if not isinstance(detail, dict):
-            return False
-        if detail.get("isActive") is not None or detail.get("active") is not None:
-            return _payload.as_bool(detail.get("isActive")) or \
-                _payload.as_bool(detail.get("active"))
-        versions = detail.get("contextDefinitionVersionList", [])
-        if versions and isinstance(versions[0], dict):
-            return _payload.as_bool(versions[0].get("isActive"))
-        return False
+        return _definition_is_active(detail)
 
     def _guard_active_for_patch(self, context_id: str, detail: Dict[str, Any],
                                 op_label: str) -> Dict[str, Any]:
@@ -1093,6 +1082,38 @@ def _keep_default(updates: List[Any], detail: Optional[Dict[str, Any]]) -> List[
                 default = None
         kept.append(update)
     return kept
+
+
+def _definition_is_active(detail: Any) -> bool:
+    # ``isActive`` comes back from the API as a real bool OR the strings
+    # "true"/"false"; a raw ``bool("false")`` is ``True``, so an inactive
+    # definition would read as active and misfire the delete/mutate guards.
+    # Normalize through ``_payload.as_bool`` (the package's bool-or-string
+    # coercion) at every read.
+    if not isinstance(detail, dict):
+        return False
+    if detail.get("isActive") is not None or detail.get("active") is not None:
+        return _payload.as_bool(detail.get("isActive")) or \
+            _payload.as_bool(detail.get("active"))
+    versions = detail.get("contextDefinitionVersionList", [])
+    if versions and isinstance(versions[0], dict):
+        return _payload.as_bool(versions[0].get("isActive"))
+    return False
+
+
+def _refuse_nodes_with_an_edit(mappings: List[Any], detail: Any) -> None:
+    """Raise for an entry on an active definition that has node mappings and an edit of the mapping itself.
+
+    The platform takes the first and refuses the second, so half of the entry would be stored.
+    """
+    for mapping in mappings if _definition_is_active(detail) else []:
+        own = _own_fields(mapping) if _node_maps(mapping) else None
+        if own and not _is_the_default_already(own, detail):
+            raise _client.ContextClientError(
+                f"The entry for {mapping.get('name') or mapping.get('contextMappingId')} in contextMappingUpdates has "
+                f"node mappings and also edits {', '.join(sorted(set(own) - {'name', 'contextMappingId'}))}, which the "
+                f"platform refuses on an active definition. None of these mapping updates was sent. Deactivate it first "
+                f"(task: deactivate_before, script: --deactivate-before), or take the edit out into a plan of its own.")
 
 
 def _is_the_default_already(update: Any, detail: Optional[Dict[str, Any]]) -> bool:

@@ -39,6 +39,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _order_nodes_parent_first,
     _keep_default,
     _own_fields,
+    _refuse_nodes_with_an_edit,
     _refuse_unknown_parents,
     _refuse_unsafe_rows,
     _record_id,
@@ -87,6 +88,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
     # For the message of a run that fails: the definitions it deactivated and has not activated again
     # (one whose deactivation got no answer too), and the writes it made.
     _deactivated_ids: tuple = ()
+    _deactivate_first = False  # what the current plan asks
     _written: tuple = ()
 
     task_options = {
@@ -243,6 +245,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         activate = self._flag_or_plan("activate", plan.get("activate"))
         verify = self._flag("verify")
         deactivate_before = self._flag_or_plan("deactivate_before", plan.get("deactivateBefore", "false"))
+        self._deactivate_first = deactivate_before
         translate_plan = self._flag("translate_plan", True)
         context_id = self.options.get("context_definition_id") or plan.get("contextDefinitionId")
         developer_name = self.options.get("developer_name") or plan.get("developerName")
@@ -862,6 +865,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if detail:
             detail = self._stored(with_stored_bindings, detail, self._soql, _node_mapping_ids(mappings))
         self._stored(_refuse_unsafe_rows, mappings, detail)
+        if not self._deactivate_first:
+            self._stored(_refuse_nodes_with_an_edit, mappings, detail)
         existing_children = _existing_node_mapping_children(detail)
 
         # Split mapping updates: node mappings handled via context-node-mappings endpoint.
