@@ -1881,7 +1881,8 @@ private class RLM_SetUpQuoteInvocableTest {
         });
         RLM_SetUpQuoteInvocable.Output o = runOne(in0);
         System.assertEquals(false, o.success, 'a line that cannot be priced refuses the run');
-        System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT') && o.errorMessage.contains('nothing was saved'), o.errorMessage);
+        System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT') && o.errorMessage.contains('Remove that line from Assign and repeat'), o.errorMessage);
+        System.assert(!o.errorMessage.contains('nothing was saved'), 'the call cannot promise that of a run split in two: ' + o.errorMessage);
         System.assert(!o.errorMessage.contains('ALSO-GONE'), 'a line the user removed is not named: ' + o.errorMessage);
         System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :alpha.Id], 'the group to delete is still there');
     }
@@ -1932,6 +1933,85 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(false, o.success, 'a delete under an active run is refused');
         System.assert(o.errorMessage.contains(RLM_SetUpQuoteRunStore.ACTIVE_RUN_MESSAGE), o.errorMessage);
         System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
+    }
+
+    // ---- a plan is checked before a removal ----
+
+    @IsTest
+    static void testGroupRemoval_ARowThePlanCannotAddRefusesTheRemovalFirst() {
+        Map<String, PricebookEntry> catalog = insertDemoCatalog();
+        Quote q = insertTestQuote('Removal Plan');
+        QuoteLineGroup doomed = insertGroup(q.Id, 'Doomed', null, 1);
+        insertLine(q.Id, doomed.Id, catalog.get('QB-SRV-IMP'), 1);
+
+        RLM_SetUpQuoteInvocable.Input unpriced = makeModifyInput(q.Id, '{"parents":[]}');
+        unpriced.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
+        unpriced.planCsvImportLineItemsJson = '[{"path":"0","productIdentifier":"GONE-1","quantity":1}]';
+        RLM_SetUpQuoteInvocable.Output o = runOne(unpriced);
+        System.assertEquals(false, o.success, 'a plan with an unpriceable product refuses the removal');
+        System.assert(o.errorMessage.contains('GONE-1'), o.errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :doomed.Id], 'the group is still there');
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'and so is its line');
+
+        RLM_SetUpQuoteInvocable.Input unreadable = makeModifyInput(q.Id, '{"parents":[]}');
+        unreadable.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
+        unreadable.planCsvImportLineItemsJson = 'oops';
+        System.assertEquals(false, runOne(unreadable).success, 'a plan that cannot be read refuses the removal');
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :doomed.Id], 'the group is still there');
+
+        RLM_SetUpQuoteInvocable.Input priced = makeModifyInput(q.Id, '{"parents":[]}');
+        priced.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
+        priced.planCsvImportLineItemsJson = '[{"path":"0","productIdentifier":"QB-SRV-IMP","quantity":1}]';
+        System.assertEquals(true, runOne(priced).success, 'a plan every row of which has an entry lets the removal go ahead');
+        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :doomed.Id], 'the group is removed');
+        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'and the plan\'s rows are checked, not added');
+    }
+
+    @IsTest
+    static void testCreateWithRepeatBuyPlan_AnUnpriceableLineRefusesBeforeTheQuoteExists() {
+        insertDemoCatalog();
+        RLM_SetUpQuoteInvocable.Input in0 = makeCreateInput('Plan Shell', '{"parents":[]}');
+        in0.planRepeatBuyAssignmentsJson = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-PRODUCT', 'targetPath' => '0', 'quantity' => 1 }
+        });
+        Integer quotesBefore = countQuotes();
+        RLM_SetUpQuoteInvocable.Output o = runOne(in0);
+        System.assertEquals(false, o.success, 'the line is refused');
+        System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT'), o.errorMessage);
+        System.assertEquals(quotesBefore, countQuotes(), 'no quote was created');
+    }
+
+    @IsTest
+    static void testValidatePortableCsvImport_RefusesWhatIsNotAListOfRows() {
+        insertPortableProduct('PORT-6');
+        for (String bad : new List<String>{ 'oops', '[5]', '{"a":1}', '[]', '[{"productIdentifier":"PORT-6"}, 7]', null }) {
+            Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(
+                RLM_SetUpQuoteInvocable.validatePortableCsvImport(bad, null, null, null));
+            System.assertEquals(false, res.get('success'), 'refused: ' + bad);
+            System.assert(String.isNotBlank(String.valueOf(res.get('errorMessage'))), 'with a message: ' + bad);
+        }
+    }
+
+    @IsTest
+    static void testValidatePortableCsvImport_AFileOfTheEarlierLayoutIsResolvedOnce() {
+        Map<String, PricebookEntry> catalog = insertDemoCatalog();
+        List<Object> rows = new List<Object>();
+        List<String> codes = new List<String>(catalog.keySet());
+        for (String code : codes) rows.add(new Map<String, Object>{ 'productIdentifier' => code, 'quantity' => 1 });
+        List<String> distinct = new List<String>(codes);
+        Id pricebookId = Test.getStandardPricebookId();
+
+        Integer before = Limits.getQueryRows();
+        RLM_ProductCatalogPbeService.resolveProductsToPBEMap(distinct, pricebookId);
+        Integer oneResolution = Limits.getQueryRows() - before;
+
+        before = Limits.getQueryRows();
+        Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(JSON.serialize(rows), null, null, null));
+        Integer validation = Limits.getQueryRows() - before;
+        System.assertEquals(true, res.get('success'), 'every row has an entry');
+        System.assert(oneResolution >= codes.size(), 'the lookup reads rows: ' + oneResolution);
+        System.assert(validation < 2 * oneResolution, 'the rows are looked up once, not twice: ' + validation + ' rows against ' + oneResolution + ' for one lookup');
     }
 
     @IsTest

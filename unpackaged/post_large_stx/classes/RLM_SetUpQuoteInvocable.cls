@@ -40,9 +40,16 @@ public with sharing class RLM_SetUpQuoteInvocable {
         /** A certified Favorite whose price book and currency a new quote takes. */
         @InvocableVariable(label='Favorite Developer Name for certified quote context')
         public String favoriteDeveloperName;
-        /** CSV import: JSON array of { "path": "0-0", "productIdentifier": "QB-NETSECURE-10G", "quantity": 2 }. When set, used instead of productCountsJson (resolve by ProductCode then Name; PBE order OneTime→Evergreen→TermDefined; skip row if not found). Rows that carry "portableVersion": 2 and the selling model columns are resolved exactly and refused when they do not match (see the bundle README). */
+        /** CSV import: JSON array of { "path": "0-0", "productIdentifier": "QB-NETSECURE-10G", "quantity": 2 }. When set, used instead of productCountsJson (resolve by ProductCode then Name; PBE order OneTime→Evergreen→TermDefined; a row whose product has no active entry in the standard price book is refused). Rows that carry "portableVersion": 2 and the selling model columns are resolved exactly and refused when they do not match (see the bundle README). */
         @InvocableVariable(label='CSV import line items JSON (array of path, productIdentifier, quantity)')
         public String csvImportLineItemsJson;
+        /**
+         * Rows a caller adds in a later call, after this one removes groups. Checked before anything is
+         * removed, by the rules that add applies, and never added by this call. Not a Flow input.
+         */
+        public String planCsvImportLineItemsJson;
+        /** Repeat-buy lines a caller adds in a later call, after this one creates the quote. Checked first, never added here. Not a Flow input. */
+        public String planRepeatBuyAssignmentsJson;
         /** When modifying: JSON array of QuoteLineGroup Ids to delete (group + descendants + line items). */
         @InvocableVariable(label='Group IDs to delete (modify only; JSON array of QuoteLineGroup Ids)')
         public String groupsToDeleteJson;
@@ -91,7 +98,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         public Boolean success;
         @InvocableVariable(label='Error message')
         public String errorMessage;
-        /** When CSV import was used and 0 line items were added (e.g. products not found). */
+        /** When CSV import was used and 0 line items were added (e.g. every row names a group the hierarchy does not have). */
         @InvocableVariable(label='Warning message')
         public String warningMessage;
     }
@@ -464,6 +471,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
         // A background run adds lines to this quote after the page has gone; deleting groups under it
         // would remove what it has just added. Lock the quote, as creating a run does, and refuse.
         // Background batches never carry a delete, so this only ever stops a direct one.
+        // System mode: the lock must hold whatever the user's field access, and it reads only the Id. The
+        // quote's groups are read in user mode below.
         List<Quote> lockedQuote = [SELECT Id FROM Quote WHERE Id = :qId WITH SYSTEM_MODE LIMIT 1 FOR UPDATE];
         if (RLM_SetUpQuoteRunStore.hasActiveRun(qId)) {
             throw new RLM_SetUpQuoteException(RLM_SetUpQuoteRunStore.ACTIVE_RUN_MESSAGE);
@@ -742,6 +751,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
         in0.newSubgroupsJson = (String) m.get('newSubgroupsJson');
         in0.existingGroupCountsJson = (String) m.get('existingGroupCountsJson');
         in0.repeatBuyAssignmentsJson = (String) m.get('repeatBuyAssignmentsJson');
+        in0.planCsvImportLineItemsJson = (String) m.get('planCsvImportLineItemsJson');
+        in0.planRepeatBuyAssignmentsJson = (String) m.get('planRepeatBuyAssignmentsJson');
         in0.repeatBuyAccountId = (String) m.get('repeatBuyAccountId');
         in0.quoteAccountId = (String) m.get('quoteAccountId');
         in0.parentGroupNames = listOfStrings(m.get('parentGroupNames'));
@@ -876,26 +887,54 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return text;
     }
 
-    private static List<String> legacyRowIdentifiers(CsvImportResolution resolution) {
-        List<String> out = new List<String>();
-        for (Object itemObj : resolution.items) {
-            Map<String, Object> item = csvRow(itemObj);
-            if (item != null && item.get('productIdentifier') != null) out.add(String.valueOf(item.get('productIdentifier')));
-        }
-        return out;
-    }
-
     /**
      * An expanded file is checked row by row when it is resolved. Any other file is resolved against
-     * the standard price book and a row with no entry there would be dropped, so refuse it.
+     * the standard price book and a row with no entry there would be dropped, so refuse it. The rows
+     * are not looked up again: a row the resolution has no entry for is one with none.
      */
-    private static void refuseUnpricedLegacyRows(CsvImportResolution resolution, Id pricebook2Id) {
+    private static void refuseUnpricedLegacyRows(CsvImportResolution resolution) {
         if (resolution.strictPortable) return;
-        List<String> missing = identifiersWithoutEntry(legacyRowIdentifiers(resolution), pricebook2Id);
+        List<String> missing = new List<String>();
+        Set<String> seen = new Set<String>();
+        for (Integer rowIndex = 0; rowIndex < resolution.items.size(); rowIndex++) {
+            Map<String, Object> item = csvRow(resolution.items[rowIndex]);
+            if (item == null || item.get('productIdentifier') == null || resolution.pbeByRowIndex.containsKey(rowIndex)) continue;
+            String identifier = String.valueOf(item.get('productIdentifier')).trim();
+            if (String.isNotBlank(identifier) && seen.add(identifier)) missing.add(identifier);
+        }
         if (missing.isEmpty()) return;
         throw new RLM_SetUpQuoteException('The CSV cannot be imported: ' + namesWithCount(missing)
             + ' ' + (missing.size() == 1 ? 'has' : 'have') + ' no active product or price book entry in the standard price book. Remove '
             + (missing.size() == 1 ? 'its row' : 'their rows') + ' or add the products to the price book, then import again.');
+    }
+
+    /** Rows that are not a non-empty JSON array of objects cannot be checked, and would pass as nothing to add. */
+    private static void refuseUnreadableRows(String csvImportLineItemsJson) {
+        List<Object> rows;
+        try {
+            rows = (List<Object>) JSON.deserializeUntyped(String.isBlank(csvImportLineItemsJson) ? 'null' : csvImportLineItemsJson);
+        } catch (Exception e) {
+            rows = null;
+        }
+        if (rows == null || rows.isEmpty()) {
+            throw new RLM_SetUpQuoteException('The CSV rows could not be read, or there are none to import.');
+        }
+        for (Object row : rows) {
+            if (csvRow(row) == null) throw new RLM_SetUpQuoteException('The CSV rows could not be read: each row must be a JSON object.');
+        }
+    }
+
+    /**
+     * Resolve the rows of a CSV that a call adds now or a later call adds, against the price book that
+     * add uses, and refuse the ones it would refuse or drop. Changes nothing.
+     */
+    private static CsvImportResolution checkCsvRows(Input p) {
+        refuseUnreadableRows(p.csvImportLineItemsJson);
+        Id pricebook2Id = getRequestedPricebookId(p);
+        CsvImportResolution resolution = resolveCsvImportRows(
+            p.csvImportLineItemsJson, pricebook2Id, hasStrictPortableRows(p.csvImportLineItemsJson) ? requestedCurrency(p) : null);
+        refuseUnpricedLegacyRows(resolution);
+        return resolution;
     }
 
     /** Previous-quote lines whose product has no entry would be dropped, so refuse them before any edit. */
@@ -920,7 +959,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (missing.isEmpty()) return;
         throw new RLM_SetUpQuoteException('Lines from the previous quotes cannot be added: ' + namesWithCount(missing)
             + ' ' + (missing.size() == 1 ? 'has' : 'have') + ' no active product or entry in the price book the new lines use. Remove '
-            + (missing.size() == 1 ? 'that line' : 'those lines') + ' from Assign and repeat; nothing was saved.');
+            + (missing.size() == 1 ? 'that line' : 'those lines') + ' from Assign and repeat.');
     }
 
     /** True when any row carries the expanded CSV marker (portableVersion 2). */
@@ -1221,6 +1260,25 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Boolean isCreate = (in0.isCreate == true);
         Boolean largeDeal = (in0.largeDeal == true);
         String productSetMode = RLM_SetUpQuoteProductSets.normalizeProductSetMode(in0.productSetMode);
+        if (!isCreate && String.isBlank(in0.quoteId)
+            && (String.isNotBlank(in0.csvImportLineItemsJson) || String.isNotBlank(in0.planCsvImportLineItemsJson))) {
+            throw new RLM_SetUpQuoteException('Quote Id required when modifying.');
+        }
+        // A caller that adds in a later call checks that plan here, before anything is removed or
+        // created, by the rules that add applies to what the quote holds now.
+        if (String.isBlank(in0.csvImportLineItemsJson) && String.isNotBlank(in0.planCsvImportLineItemsJson)) {
+            Input planned = new Input();
+            planned.isCreate = in0.isCreate;
+            planned.quoteId = in0.quoteId;
+            planned.quoteAccountId = in0.quoteAccountId;
+            planned.favoriteDeveloperName = in0.favoriteDeveloperName;
+            planned.csvImportLineItemsJson = in0.planCsvImportLineItemsJson;
+            checkCsvRows(planned);
+        }
+        if (String.isNotBlank(in0.planRepeatBuyAssignmentsJson)) {
+            // The later call is a modify, which prices against the standard price book.
+            refuseUnpricedRepeatBuyRows(in0.planRepeatBuyAssignmentsJson, getStandardPricebookId(), in0);
+        }
         // Resolve every CSV row before the first delete or rename, so a file the quote cannot take
         // changes nothing.
         // The price book and currency are worked out once and handed down.
@@ -1231,7 +1289,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             csvPricebook2Id = getRequestedPricebookId(in0);
             csvCurrency = hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null;
             csvResolution = resolveCsvImportRows(in0.csvImportLineItemsJson, csvPricebook2Id, csvCurrency);
-            refuseUnpricedLegacyRows(csvResolution, csvPricebook2Id);
+            refuseUnpricedLegacyRows(csvResolution);
         }
         if (String.isNotBlank(in0.repeatBuyAssignmentsJson)) {
             refuseUnpricedRepeatBuyRows(in0.repeatBuyAssignmentsJson, csvPricebook2Id, in0);
@@ -2136,9 +2194,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             in0.quoteAccountId = accountId;
             in0.favoriteDeveloperName = favoriteDeveloperName;
             in0.csvImportLineItemsJson = csvImportLineItemsJson;
-            Id pricebook2Id = getRequestedPricebookId(in0);
-            CsvImportResolution resolution = resolveCsvImportRows(csvImportLineItemsJson, pricebook2Id, hasStrictPortableRows(csvImportLineItemsJson) ? requestedCurrency(in0) : null);
-            refuseUnpricedLegacyRows(resolution, pricebook2Id);
+            CsvImportResolution resolution = checkCsvRows(in0);
             return JSON.serialize(new Map<String, Object>{ 'success' => true, 'lineItemCount' => resolution.pbeByRowIndex.size() });
         } catch (RLM_SetUpQuoteException e) {
             return JSON.serialize(new Map<String, Object>{ 'success' => false, 'errorMessage' => e.getMessage() });

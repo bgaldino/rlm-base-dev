@@ -2739,3 +2739,176 @@ describe("a CSV in the original 8-column format is checked when it is picked", (
     expect(wiz.csvImportData.formatVersion).toBe(1);
   });
 });
+
+describe("groups are removed only once the server has checked the plan that follows", () => {
+  const status = (qliCount) => ({
+    success: true,
+    qliCount,
+    groupCount: 1,
+    calculationStatus: "Completed",
+    pendingAsyncCount: 0
+  });
+  const rows = JSON.stringify([
+    { path: "0", productIdentifier: "GONE-1", quantity: 1 }
+  ]);
+  const wizardMarkingAGroup = (state = {}) =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      groupsToDelete: [GROUP_ID],
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }]
+      },
+      largeDeal: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: rows },
+      ...state
+    });
+
+  test("the removal call carries the rows the run will add, so the server can refuse them first", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(40));
+    // The server refuses the plan: its entry was deactivated after the file was picked.
+    runSetUpQuoteFromLWC.mockResolvedValue({
+      quoteId: null,
+      success: false,
+      errorMessage: "The CSV cannot be imported: GONE-1 has no active product"
+    });
+    const wiz = wizardMarkingAGroup();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    const removal = csvPayloads().filter((p) => p.groupsToDeleteJson);
+    expect(removal).toHaveLength(1);
+    // Not added by this call; only checked by it.
+    expect(removal[0].csvImportLineItemsJson).toBeNull();
+    expect(removal[0].planCsvImportLineItemsJson).toBe(rows);
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toContain("GONE-1");
+    expect(wiz.result.errorMessage).not.toMatch(/already removed/);
+  });
+
+  test("a file with no rows is refused before the removal", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(40));
+    const wiz = wizardMarkingAGroup({
+      csvImportData: { csvImportLineItemsJson: "[]" }
+    });
+    await wiz.handleSubmit();
+    expect(csvPayloads().filter((p) => p.groupsToDeleteJson)).toHaveLength(0);
+    expect(startAsyncRun).not.toHaveBeenCalled();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/No valid CSV rows/);
+  });
+
+  test("a removal with no CSV sends no plan", async () => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () =>
+      status(removed ? 0 : 40)
+    );
+    const wiz = wizardMarkingAGroup({
+      importMethod: "manual",
+      csvImportData: null,
+      _existingGroupCounts: { other: 5 }
+    });
+    wiz.runLargeDealAtomic = jest.fn(async () => ({
+      quoteId: QUOTE_ID,
+      success: true
+    }));
+    await wiz.handleSubmit();
+    const removal = csvPayloads().filter((p) => p.groupsToDeleteJson);
+    expect(removal).toHaveLength(1);
+    expect(removal[0].planCsvImportLineItemsJson || null).toBeNull();
+  });
+});
+
+describe("an old-layout CSV row that cannot be placed is refused, not dropped", () => {
+  const LEGACY = `${LEGACY_HEADER}\n`;
+
+  test("a row whose group cannot be placed in the tree is refused", () => {
+    const wiz = makeWizard({});
+    const result = wiz.parseCsvToImportData(
+      `${LEGACY}West,Team,Desk,,,,GONE,1`
+    );
+    expect(result.error).toMatch(/group that also has child groups|cannot be placed/);
+    expect(result.csvImportLineItemsJson).toBeNull();
+  });
+
+  test("a file with one placeable and one unplaceable row is refused as a whole", () => {
+    const wiz = makeWizard({});
+    const result = wiz.parseCsvToImportData(
+      `${LEGACY}West,Team,Desk,,,,GONE,1\nEast,,,,,,OK,1`
+    );
+    expect(result.error).toBeTruthy();
+    expect(result.csvImportLineItemsJson).toBeNull();
+  });
+
+  test("a file whose rows are all placeable is read", () => {
+    const wiz = makeWizard({});
+    const result = wiz.parseCsvToImportData(`${LEGACY}East,,,,,,OK,1`);
+    expect(result.error).toBeFalsy();
+    expect(JSON.parse(result.csvImportLineItemsJson)).toHaveLength(1);
+  });
+});
+
+describe("a previous line is named so that two of one name can be told apart", () => {
+  test("two lines named alike are named with their codes", () => {
+    const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 4 });
+    wiz.seedHierarchyAndAssignmentsFromRepeatPayload([
+      {
+        quoteId: "q0",
+        quoteLabel: "Q0",
+        lines: [
+          { productName: "Support", productCode: "AA", groupPath: ["G"], historicalQuantity: 1, canBePriced: true },
+          { productName: "Support", productCode: "BB", groupPath: ["G"], historicalQuantity: 1, canBePriced: false }
+        ]
+      }
+    ]);
+    expect(wiz.repeatBuyUnpricedMessage).toContain("BB");
+    expect(wiz.repeatBuyUnpricedMessage).not.toContain("AA");
+  });
+});
+
+describe("a warning about the lines of an earlier source does not outlive them", () => {
+  test("seeding the tree from a new source clears the hierarchy warning", () => {
+    const wiz = makeWizard({
+      createMode: "PREVIOUS_QUOTES",
+      step: 4,
+      hierarchyValidationError: "The run did not start: OLD has no group on this step."
+    });
+    wiz.seedHierarchyAndAssignmentsFromRepeatPayload([
+      { quoteId: "q1", quoteLabel: "Q1", lines: [{ productCode: "NEW", groupPath: ["G"], historicalQuantity: 1 }] }
+    ]);
+    expect(wiz.hierarchyValidationError).toBeNull();
+  });
+});
+
+describe("a Large Deal repeat-buy run has its lines checked before the quote is created", () => {
+  test("the first call carries the lines to check and none to add", async () => {
+    const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 4 });
+    runSetUpQuoteFromLWC.mockResolvedValueOnce({
+      quoteId: null,
+      success: false,
+      errorMessage: "Lines from the previous quotes cannot be added: GONE-1"
+    });
+    const lines = JSON.stringify([
+      { productIdentifier: "GONE-1", targetPath: "0", quantity: 1 }
+    ]);
+    const result = await wiz.runLargeDealTwoStep({
+      isCreate: true,
+      quoteId: null,
+      newQuoteName: "N",
+      largeDeal: true,
+      hierarchyJson: '{"parents":[{"name":"G","path":"0"}]}',
+      productCountsJson: "{}",
+      ungroupedProductCount: 0,
+      repeatBuyAssignmentsJson: lines
+    });
+    expect(result.success).toBe(false);
+    const first = csvPayloads()[0];
+    expect(first.repeatBuyAssignmentsJson).toBeNull();
+    expect(first.planRepeatBuyAssignmentsJson).toBe(lines);
+  });
+});

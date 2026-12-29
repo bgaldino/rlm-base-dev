@@ -1000,7 +1000,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     if (!this.isCreatePreviousMode) return [];
     return (this.repeatBuyAssignments || [])
       .filter((r) => r.removed !== true && r.canBePriced === false)
-      .map((r) => r.productName || r.productCode);
+      .map((r) =>
+        r.productName && r.productCode && r.productName !== r.productCode
+          ? `${r.productName} (${r.productCode})`
+          : r.productName || r.productCode,
+      );
   }
 
   get repeatBuyUnpricedMessage() {
@@ -2575,6 +2579,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   seedHierarchyAndAssignmentsFromRepeatPayload(payload) {
     // A bulk target names a group of the tree this seeds; the tree it named is gone.
     this.repeatBuyBulkTargetPath = "";
+    // So is a warning about the tree the earlier source seeded.
+    this.hierarchyValidationError = null;
     const parents = [];
     const assignments = [];
     (payload || []).forEach((q, qi) => {
@@ -3226,7 +3232,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         );
         path = keyToPath.get(key);
         if (path === undefined) {
-          if (isPortable) invalidPortablePlacementCount++;
+          invalidPortablePlacementCount++;
           continue;
         }
       }
@@ -3261,9 +3267,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       }
       lineItemsWithPath.push(lineItem);
     }
-    if (isPortable && invalidPortablePlacementCount > 0) {
+    if (invalidPortablePlacementCount > 0) {
+      // A row left out would be dropped from the quote without a word.
       out.error =
-        "Portable CSV validation failed: A product row targets a group that also has child groups. " +
+        `${isPortable ? "Portable CSV validation failed: " : "The CSV cannot be imported: "}` +
+        "A product row targets a group that also has child groups. " +
         `(${invalidPortablePlacementCount} row${
           invalidPortablePlacementCount === 1 ? "" : "s"
         })`;
@@ -5359,12 +5367,20 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (batchLimit - existingGroupLines <= 0) {
         return refuse(EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE);
       }
-      if (
-        this.splitCsvRowsIntoBatches(
+      let csvBatches;
+      try {
+        csvBatches = this.splitCsvRowsIntoBatches(
           payload.csvImportLineItemsJson,
           batchLimit - existingGroupLines,
-        ).length > ASYNC_RUN_MAX_BATCHES
-      ) {
+        );
+      } catch (e) {
+        return refuse("Invalid CSV import data: " + (e.message || String(e)));
+      }
+      // The run refuses a file with no rows too, but only after the removal.
+      if (!csvBatches.length) {
+        return refuse("No valid CSV rows found for background processing.");
+      }
+      if (csvBatches.length > ASYNC_RUN_MAX_BATCHES) {
         return refuse(CSV_BATCH_COUNT_MESSAGE);
       }
       total = current + csvLines + existingGroupLines;
@@ -5436,6 +5452,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       productCountsJson: "{}",
       ungroupedProductCount: 0,
       csvImportLineItemsJson: null,
+      // The rows the run adds next: the server checks them first and removes
+      // nothing when it would refuse them; it does not add them.
+      planCsvImportLineItemsJson: payload.csvImportLineItemsJson || null,
       repeatBuyAssignmentsJson: null,
       groupRenamesJson: null,
       newSubgroupsJson: null,
@@ -5492,6 +5511,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       ungroupedProductCount: 0,
       csvImportLineItemsJson: null,
       repeatBuyAssignmentsJson: null,
+      // Checked by this call, added by the next: a line the server would refuse
+      // is refused before the quote exists.
+      planRepeatBuyAssignmentsJson: payload.repeatBuyAssignmentsJson || null,
       transactionType: TRANSACTION_TYPE_SKIP_PRICE_AND_TAX,
       groupsToDeleteJson: null,
       groupRenamesJson: null,
