@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -22,7 +23,7 @@ from .lifecycle import Timeline, safe_reason
 from .features import stage_features, verify_features
 from .hub_compat import check_hub_compatibility
 from .host_signup import confirm_signup, create_scratch
-from .live_auth import Salesforce, register_worker_scratch
+from .live_auth import Salesforce, SalesforceError, register_worker_scratch
 from .live_docker import Docker, DockerError
 from .readiness import read_back
 from .spec import (materialize_work, runner_path, step_names, validate_job,
@@ -144,6 +145,9 @@ class Build:
                 before_request=lambda: self.record("starting", signup_started_at=stamp()),
             )
             self.record("starting", identity=identity, host_verified=True, signup_completed_at=stamp())
+        return self.adopt()
+
+    def adopt(self):
         self.set_phase("scratch_adoption")
         sf = self.sf()
         sf.provision_worker(self.job, self.state["identity"], self.state["hub_id"])
@@ -311,17 +315,29 @@ class Build:
         except (OSError, ValueError, KeyError, TypeError, RuntimeError):
             self.emit("Warning: source cleanup incomplete. Inspect retained artifacts before pruning.")
 
-    def execute(self, action, stop_after_step=None, no_stop_after_step=False):
+    def recover_signup(self, continue_signup):
+        """Reconcile an existing request. Only an exact opt-in starts the build."""
+        if self.state.get("signup_started_at") and not self.state.get("host_verified"):
+            self.set_phase("signup_reconciliation")
+            identity = confirm_signup(self.host, self.job, self.state["hub_id"],
+                                      datetime.fromisoformat(self.state["signup_started_at"]))
+            if continue_signup:
+                if identity["org_id"] != continue_signup:
+                    raise ValueError("Recovered org ID differs from requested signup")
+                self.state.pop("reason", None)
+                self.record("starting", identity=identity, host_verified=True,
+                            reconciled=True, signup_completed_at=stamp())
+                self.adopt()
+                self.launch(1, self.state.get("stop_after_step"), self.state.get("stop_origin") == "cleared")
+                self.finish(self.wait())
+                return
+            self.record("failed", identity=identity, host_verified=True, reconciled=True)
+        self.cleanup()
+
+    def execute(self, action, stop_after_step=None, no_stop_after_step=False, continue_signup=None):
         try:
             if action == "recover" and not self.state.get("dispatched") and not self.state.get("cleanup_pending"):
-                # The coordinator disappeared before dispatch. Reconcile the host
-                # alias and release any partial worker without requesting a signup.
-                if self.state.get("signup_started_at") and not self.state.get("host_verified"):
-                    self.set_phase("signup_reconciliation")
-                    identity = confirm_signup(self.host, self.job, self.state["hub_id"],
-                                              datetime.fromisoformat(self.state["signup_started_at"]))
-                    self.record("failed", identity=identity, host_verified=True, reconciled=True)
-                self.cleanup()
+                self.recover_signup(continue_signup)
             elif action == "cleanup" or self.state.get("cleanup_pending"):
                 self.cleanup()
             else:
@@ -346,6 +362,8 @@ class Build:
                 self.record("cleanup_failed", reason=reason)
             elif (self.state.get("signup_started_at") and not self.state.get("host_verified")
                   and not self.state.get("dispatched")):
+                if isinstance(exc, SalesforceError) and exc.signup_id:
+                    self.state["signup_id"] = exc.signup_id
                 self.record("recoverable", reason=reason, retained=True)
             elif not self.state.get("dispatched"):
                 self.record("failed", reason=reason)
@@ -424,7 +442,11 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                workers: int = 2, timeout: int = 10800, allow_unverified: bool = False,
                verify_rlm: bool = False, stop_after_step: int | None = None,
                no_stop_after_step: bool = False,
-               signup_workers: int = 4) -> list[dict]:
+               signup_workers: int = 4, continue_signup: str | None = None) -> list[dict]:
+    if continue_signup is not None and (action != "recover" or len(directories) != 1
+                                        or not isinstance(continue_signup, str)
+                                        or not re.fullmatch(r"00D[A-Za-z0-9]{15}", continue_signup)):
+        raise ValueError("Continue one signup with its full 18-character scratch org ID")
     if type(signup_workers) is not int or not 1 <= signup_workers <= 4:
         raise ValueError("Choose 1–4 signup workers")
     if not directories or not 1 <= workers <= 4 or timeout < 1:
@@ -499,6 +521,10 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             else:
                 raise ValueError("No live job to manage")
             if action not in {"run", "check"}:
+                if continue_signup and (not state.get("host_create") or not state.get("signup_started_at")
+                                        or state.get("host_verified") or state.get("dispatched")
+                                        or state.get("cleanup_pending")):
+                    raise ValueError("Only an unresolved host signup can be continued")
                 if action == "resume":
                     checkpoint = _inside(directory, f"work/.harness/runs/{job['run_id']}/scenarios/"
                                                     f"{job['scenario_id']}/checkpoint.json")
@@ -591,7 +617,7 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                     if action != "run":
                         build.timeline.enter(action)
                     clear = no_stop_after_step or build.state.get("stop_origin") == "cleared"
-                    result = build.execute(action, stop_after_step, clear)
+                    result = build.execute(action, stop_after_step, clear, continue_signup)
                     if result.get("status") in {"cancelled", "not_started"}:
                         build.timeline.enter(result["status"])
                     if not result.get("disposed_at") and result.get("status") != "cancelled":

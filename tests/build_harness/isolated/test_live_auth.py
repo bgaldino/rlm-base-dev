@@ -96,3 +96,22 @@ def test_persona_login_allowed_only_after_adoption_and_only_for_same_org(monkeyp
     rows[-1]["orgId"] = "00D999999999999AAA"
     with pytest.raises(live_auth.SalesforceError):
         worker.verify_worker_login(job, IDENTITY, allow_personas=True)
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("Resume with --job-id 2SR123456789012AAA", "2SR123456789012AAA"),
+    ("2SR123456789012AAA 2SR000000000000AAA", None),
+    ("2SR123456789012AAAA", None),
+])
+def test_timeout_preserves_only_unambiguous_signup_id(monkeypatch, message, expected):
+    import json
+
+    def timed_out(command, **kwargs):
+        payload = dict(status=69, message=message + " secret")
+        return subprocess.CompletedProcess(command, 69, stdout=json.dumps(payload), stderr="secret")
+
+    monkeypatch.setattr(subprocess, "run", timed_out)
+    with pytest.raises(SalesforceError) as error:
+        live_auth._run(["sf"], ["org", "create", "scratch"], label="Create")
+    assert error.value.signup_id == expected
+    assert "secret" not in str(error.value)

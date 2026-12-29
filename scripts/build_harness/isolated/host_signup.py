@@ -67,9 +67,12 @@ def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, 
     if root.is_symlink() or not root.is_dir():
         raise live_auth.SalesforceError("Job directory is invalid")
     try:
-        config_file, _ = hub_compat.shape_definition(root, shape)
+        config_file, definition = hub_compat.shape_definition(root, shape)
     except (OSError, ValueError, TypeError):
         raise live_auth.SalesforceError("Scratch definition is invalid") from None
+    # Trialforce snapshots can take much longer to provision. Use the
+    # definition, since custom shape names need not start with "tfid-".
+    wait_minutes = 60 if definition.get("template") else 10
     if live_auth._one_org(host, hub, label="Dev Hub identity check") != hub_id:
         raise live_auth.SalesforceError("Dev Hub identity changed")
     live_auth.Salesforce(host).ensure_free(alias)
@@ -80,8 +83,8 @@ def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, 
     created_payload = live_auth._run(host, [
         "org", "create", "scratch", "--definition-file", str(config_file),
         "--no-namespace", "--target-dev-hub", hub, "--duration-days", str(days),
-        "--alias", alias, "--wait", "10", "--json",
-    ], label="Host scratch creation", timeout=660)
+        "--alias", alias, "--wait", str(wait_minutes), "--json",
+    ], label="Host scratch creation", timeout=(wait_minutes + 1) * 60)
 
     return confirm_signup(host, job, hub_id, started, created_payload)
 
@@ -121,7 +124,6 @@ def confirm_signup(host, job, hub_id, started, created_payload=None):
     if (record.get("SignupUsername") != username
             or str(record.get("Status", "")).casefold() != "active"
             or type(duration) is not int or duration != days
-            or not isinstance(record.get("Edition"), str) or not record["Edition"]
             or expiration is None or not isinstance(record_id, str)
             or not live_auth._ORG_ID.fullmatch(record_id)
             or record_id[:15] != org_id[:15]
@@ -130,4 +132,5 @@ def confirm_signup(host, job, hub_id, started, created_payload=None):
         raise live_auth.SalesforceError("Created scratch record does not match the host org")
     if live_auth._date(display.get("expirationDate")) != expiration:
         raise live_auth.SalesforceError("Created scratch expiration does not match the hub record")
-    return {"org_id": org_id, "username": username, "expiration": expiration, "edition": record["Edition"]}
+    edition = live_auth.scratch_edition(host, alias, org_id, record)
+    return {"org_id": org_id, "username": username, "expiration": expiration, "edition": edition}

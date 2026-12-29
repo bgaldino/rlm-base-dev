@@ -507,14 +507,31 @@ share its quota. To monitor multiple jobs, pass all their paths to `watch` or `l
 
 ## Resolve failures
 
-If signup times out, the Hub might already have accepted it. Run `status` first.
-For a recoverable signup, use `recover` with the same job and Docker context.
-It checks the original alias, Hub registration, creation time and duration, then
-releases the unused worker without replaying creation. If it cannot establish
-identity, the job stays recoverable. Its alias and signup slot stay reserved
-until reconciliation. Reusing the alias for a new job could confuse recovery.
-Check the Hub before issuing another request. A recovered signup without a
-checkpoint has no build to resume. Its org requires manual review.
+The host waits up to 60 minutes for a scratch definition with a `template`
+(including `tfid-pde`) and 10 minutes otherwise. This is separate from the
+build timeout. During `signup`, the CLI and dashboard show elapsed signup time.
+If the Hub leaves the edition blank, the harness checks the scratch org's own
+`OrganizationType` and verifies the org ID again.
+
+If signup times out, check `status` and the original Hub before requesting
+another org. For an unresolved signup with a retained worker, choose one path
+**before** running recovery. Both paths check the original alias, Hub record,
+creation time, duration and expiration. Neither submits a second signup.
+
+- To start the original build, confirm the scratch org matches your request.
+  Get its 18-character ID with `sf data query --target-org "$ALIAS" --query "SELECT Id, OrganizationType FROM Organization"`.
+  Run `isolated_build recover --context "$CTX" --continue-signup "$ORG_ID" "$JOB"`
+  using that ID. This works only before the first build attempt and preserves
+  the planned pause. A mismatch leaves the signup unresolved.
+- To retain the host login and release the unused worker, run
+  `isolated_build recover --context "$CTX" "$JOB"`. Once released, a job
+  without a checkpoint cannot start or resume.
+
+If the original alias is unavailable, the signup stays reserved pending
+reconciliation. If Salesforce CLI provided an incomplete signup ID, use
+`sf org resume scratch --job-id "$SIGNUP_ID" --wait 60` on the host first.
+Use only the ID belonging to this request. The most recent signup may belong
+to another parallel job.
 
 
 | What you see | Next action |

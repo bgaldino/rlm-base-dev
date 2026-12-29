@@ -646,3 +646,29 @@ def test_cleanup_after_uncertain_docker_launch_never_stops_started_work(batch, m
     else:
         assert result["disposed_at"] and fake.removed == ["alias-1"]
         assert marker.read_text().strip() == "cancelled"
+
+
+def test_continue_verified_signup_requires_exact_org_without_recreating(batch, monkeypatch):
+    paths, fake = batch
+    path = paths[0]
+    calls = []
+    org_id = "00D123456789012AAA"
+
+    def uncertain(*args, before_request):
+        before_request()
+        calls.append(True)
+        raise TimeoutError
+
+    monkeypatch.setattr(live, "create_scratch", uncertain)
+    assert run([path])[0]["status"] == "recoverable"
+    monkeypatch.setattr(live, "confirm_signup", lambda *args: dict(org_id=org_id, username="user"))
+    assert run([path], "recover", continue_signup="00D000000000000AAA")[0]["status"] == "recoverable"
+    assert not fake.launches and not fake.removed
+    monkeypatch.setattr(fake, "exec", lambda self, job, owner, command, data: None)
+    monkeypatch.setattr(fake, "identify", lambda *args: dict(org_id=org_id, username="user"))
+    monkeypatch.setattr(fake, "verify", lambda *args: None)
+    fake.code = 10
+    assert run([path], "recover", continue_signup=org_id)[0]["status"] == "failed"
+    assert fake.launches == [1] and calls == [True]
+    with pytest.raises(ValueError, match="unresolved"):
+        run([path], "recover", continue_signup=org_id)

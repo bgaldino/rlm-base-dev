@@ -233,6 +233,9 @@ def main(argv=None) -> int:
             stop_choice.add_argument("--no-stop-after-step", action="store_true")
         if name in {"run", "resume", "recover"}:
             live.add_argument("--detach", action="store_true", help="Return after submitting the host coordinator")
+        if name == "recover":
+            live.add_argument("--continue-signup", metavar="ORG_ID",
+                              help="Start the original build after verifying this exact 18-character scratch org ID")
         if name in {"check", "run"}:
             live.add_argument("--signup-workers", type=int, choices=range(1, 5), default=4,
                               help="Maximum concurrent isolated scratch signups within this batch (also bounded by --workers)")
@@ -398,6 +401,8 @@ def main(argv=None) -> int:
                            no_stop_after_step=getattr(args, "no_stop_after_step", False))
             if hasattr(args, "signup_workers"):
                 options.update(signup_workers=args.signup_workers)
+            if getattr(args, "continue_signup", None) is not None:
+                options.update(continue_signup=args.continue_signup)
             if getattr(args, "detach", False):
                 from .launcher import submit
                 result = submit(args.job, **options)

@@ -39,8 +39,11 @@ def _patch_live(monkeypatch, *, record=None):
     monkeypatch.setattr(live_auth, "_query", lambda *a, **kw: [record or _record()])
 
 
-def test_create_uses_explicit_job_inputs_and_checks_host_and_hub(tmp_path, monkeypatch):
+@pytest.mark.parametrize("template, wait", [(False, 10), (True, 60)])
+def test_create_uses_explicit_job_inputs_and_checks_host_and_hub(tmp_path, monkeypatch, template, wait):
     directory = _job_dir(tmp_path)
+    if template:
+        (directory / "source/definitions/ent.json").write_text('{"template":"0TTexample"}')
     _patch_live(monkeypatch)
     calls = []
 
@@ -51,6 +54,7 @@ def test_create_uses_explicit_job_inputs_and_checks_host_and_hub(tmp_path, monke
         if args[:3] == ["org", "list", "auth"]:
             return {"result": {"scratchOrgs": [{"alias": "host-trial", "username": USERNAME}]}}
         assert args[:3] == ["org", "create", "scratch"]
+        assert timeout == (wait + 1) * 60
         return {"result": {"username": USERNAME}}
 
     monkeypatch.setattr(live_auth, "_run", run)
@@ -64,7 +68,7 @@ def test_create_uses_explicit_job_inputs_and_checks_host_and_hub(tmp_path, monke
     assert create[create.index("--alias") + 1] == "host-trial"
     assert create[create.index("--definition-file") + 1].endswith("definitions/ent.json")
     assert "--no-namespace" in create and "--json" in create
-    assert create[create.index("--wait") + 1] == "10"
+    assert create[create.index("--wait") + 1] == str(wait)
 
 
 def test_create_rejects_alias_that_is_an_existing_username_before_dispatch(tmp_path, monkeypatch):
@@ -107,3 +111,20 @@ def test_create_never_retries_and_rejects_mismatched_duration(tmp_path, monkeypa
         host_signup.create_scratch(["sf"], directory,
                                    {"dev_hub": "hub", "org_shape": "ent", "days": 7, "sf_alias": "host-trial"}, HUB)
     assert len(creates) == 1
+
+
+@pytest.mark.parametrize("returned_id, edition", [
+    (ORG, "Developer Edition"), (HUB, "Developer Edition"), (ORG, None),
+])
+def test_null_template_edition_requires_matching_live_org(monkeypatch, returned_id, edition):
+    def query(prefix, alias, soql, **kwargs):
+        assert prefix == ["sf"] and alias == "scratch"
+        assert "OrganizationType FROM Organization" in soql
+        return [{"Id": returned_id, "OrganizationType": edition}]
+
+    monkeypatch.setattr(live_auth, "_query", query)
+    if returned_id == ORG and edition:
+        assert live_auth.scratch_edition(["sf"], "scratch", ORG, {"Edition": None}) == edition
+    else:
+        with pytest.raises(live_auth.SalesforceError):
+            live_auth.scratch_edition(["sf"], "scratch", ORG, {"Edition": None})

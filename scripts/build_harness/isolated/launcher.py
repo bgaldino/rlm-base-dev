@@ -16,6 +16,7 @@ from contextlib import ExitStack
 
 from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME, read_stop_request
 
+from .live_auth import SIGNUP_ID
 from . import admission, lifecycle, live, telemetry
 from .spec import runner_path
 from .timeline import read_timeline
@@ -154,15 +155,25 @@ def status(directory):
     # Keep the previous worker's valid recovery actions when admission failed.
     if reconnect_error:
         phase = reconnect_error
-    timing = lifecycle.summary(directory, state)
-    if not timing["reason"]:
-        timing["reason"] = lifecycle.safe_reason(submission.get("reason"))
+    timing = lifecycle.summary(directory, state, coordinator_active=active)
+    if not timing["reason"] and (not state or reconnect_error):
+        timing["reason"] = lifecycle.safe_reason((reconnect if reconnect_error else submission).get("reason"))
     capacity = submission.get("capacity") if phase == "submission_failed" else None
     next_action = _next_action(phase, actions, bool(state.get("disposed_at")))
+    if phase == "starting" and timing["phase"] == "signup":
+        next_action = "Waiting for Salesforce to provision the scratch org. Large templates can take longer."
+    elif phase == "starting" and timing["phase"] == "signup_queue":
+        next_action = "Waiting for a host signup slot."
     if state.get("org_deleted_at"):
         next_action = "Scratch org deleted. Build evidence retained."
     if "recover" in actions and state.get("host_create") and not state.get("dispatched"):
-        next_action = "Recover to check the original host signup and release any partial worker. Do not retry signup."
+        signup_id = state.get("signup_id")
+        if isinstance(signup_id, str) and SIGNUP_ID.fullmatch(signup_id):
+            next_action = (f"If login is incomplete, run sf org resume scratch --job-id {signup_id} --wait 60 "
+                           "on the host. Verify the original scratch ID before recovery.")
+        else:
+            next_action = ("Verify the original org. Recover with --continue-signup ORG_ID to start the build "
+                           "or recover without it to release the worker. Do not retry signup.")
     if isinstance(capacity, dict) and isinstance(capacity.get("limiting"), list):
         timing["reason"] = "hub_full"
         next_action = ("Wait for daily signups to replenish. Deleting orgs will not restore them."

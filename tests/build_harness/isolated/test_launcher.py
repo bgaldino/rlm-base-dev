@@ -260,3 +260,34 @@ def test_follow_stops_on_detachment_and_observes_queue(job, monkeypatch, capsys)
     telemetry.logs([job], follow=True)
     telemetry.watch([job], follow=True, steps=False)
     assert "detached" in capsys.readouterr().out
+
+
+def test_template_signup_timer_only_advances_while_owned(job, monkeypatch):
+    state(job, status="starting", host_create=True, dispatched=False)
+    timeline = launcher.lifecycle.Timeline(job, 1)
+    timeline.enter("admission")
+    timeline.enter("signup")
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 1500)
+    monkeypatch.setattr(launcher, "_owned", lambda _: True)
+    row = launcher.status(job)
+    assert row["signup_seconds"] == pytest.approx(1500, abs=1)
+    assert "Salesforce" in row["next_action"] and not row["stale"]
+    monkeypatch.setattr(launcher, "_owned", lambda _: False)
+    row = launcher.status(job)
+    assert row["status"] == "detached" and row["signup_seconds"] == 0
+
+
+def test_original_signup_error_does_not_follow_recovered_build(job, monkeypatch):
+    (job / "submission.json").write_text(json.dumps({"reason": "signup.SalesforceError"}))
+    state(job, status="running", host_verified=True, reconciled=True)
+    monkeypatch.setattr(launcher, "_owned", lambda _: True)
+    assert launcher.status(job)["reason"] is None
+
+
+def test_recoverable_timeout_identifies_only_the_original_signup(job):
+    request = "2SR123456789012AAA"
+    state(job, status="recoverable", host_create=True, dispatched=False, signup_id=request)
+    assert f"--job-id {request}" in launcher.status(job)["next_action"]
+    state(job, status="recoverable", host_create=True, dispatched=False, signup_id=request + " secret")
+    assert "secret" not in launcher.status(job)["next_action"]

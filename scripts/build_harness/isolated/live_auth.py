@@ -16,12 +16,15 @@ from .auth_pipe import HandoffError, transfer
 
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@+-]*\Z")
 _ORG_ID = re.compile(r"00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\Z")
+SIGNUP_ID = re.compile(r"\b2SR[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\b")
 _USERNAME = re.compile(r"[^\s'\"\\]{1,255}\Z")
 _TIMEOUT = 120
 
 
 class SalesforceError(RuntimeError):
     """A sanitized live Salesforce operation failure."""
+
+    signup_id: str | None = None
 
 
 def _token(value: Any, label: str) -> str:
@@ -46,7 +49,15 @@ def _run(prefix: list[str], args: list[str], *, label: str, timeout: int = _TIME
     except (OSError, ValueError, TypeError):
         raise SalesforceError(f"{label} failed") from None
     if completed.returncode or not isinstance(payload, dict) or payload.get("status") != 0:
-        raise SalesforceError(f"{label} failed")
+        error = SalesforceError(f"{label} failed")
+        # sf reports a timed-out signup in the JSON error message. Retain
+        # only its unique request ID, never the message or raw output.
+        if (args[:3] == ["org", "create", "scratch"] and completed.returncode == 69
+                and isinstance(payload, dict) and isinstance(payload.get("message"), str)):
+            ids = set(SIGNUP_ID.findall(payload["message"]))
+            if len(ids) == 1:
+                error.signup_id = ids.pop()
+        raise error
     return payload
 
 
@@ -88,6 +99,20 @@ def _scratch_record(prefix: list[str], hub: str, username: str) -> dict:
     if len(records) != 1:
         raise SalesforceError("Scratch record is missing or ambiguous")
     return records[0]
+
+
+def scratch_edition(prefix, alias, org_id, record):
+    """Trialforce signups can leave ScratchOrgInfo.Edition null."""
+    edition = record.get("Edition")
+    if edition is None or edition == "":
+        rows = _query(prefix, alias, "SELECT Id, OrganizationType FROM Organization",
+                      label="Scratch edition check")
+        if len(rows) != 1 or rows[0].get("Id") != org_id:
+            raise SalesforceError("Scratch edition identity mismatch")
+        edition = rows[0].get("OrganizationType")
+    if not isinstance(edition, str) or not edition.strip():
+        raise SalesforceError("Scratch edition is unavailable")
+    return edition
 
 
 def _date(value: Any) -> str | None:
@@ -175,15 +200,15 @@ class Salesforce:
             raise SalesforceError("Worker scratch username or org ID is invalid")
         record = _scratch_record(self.host, hub, username)
         expiration = _date(record.get("ExpirationDate"))
-        edition = record.get("Edition")
         duration = record.get("DurationDays")
         record_id = record.get("ScratchOrg")
         if (record.get("SignupUsername") != username or str(record.get("Status", "")).casefold() != "active"
-                or expiration is None or not isinstance(edition, str) or type(duration) is not int
+                or expiration is None or type(duration) is not int
                 or duration != job.get("days") or not isinstance(record_id, str) or not _ORG_ID.fullmatch(record_id)):
             raise SalesforceError("Scratch record does not match the live worker org")
         if record["ScratchOrg"][:15] != worker_id[:15]:
             raise SalesforceError("Scratch org identity mismatch")
+        edition = scratch_edition(self.worker, alias, worker_id, record)
         return {"org_id": worker_id, "username": username, "expiration": expiration, "edition": edition}
 
     def verify(self, alias: str, identity: dict) -> None:

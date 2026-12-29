@@ -113,7 +113,7 @@ class Timeline:
             self.enter("admission_failed", "admission_failed")
 
 
-def summary(directory: Path, state: dict) -> dict:
+def summary(directory: Path, state: dict, *, coordinator_active: bool = False) -> dict:
     """Report wall time and measured coordinator time. Detached gaps stay unassigned."""
     directory = Path(directory)
     now = time.time()
@@ -166,7 +166,10 @@ def summary(directory: Path, state: dict) -> dict:
     # active time indefinitely. A deliberate pause continues until resume.
     if phase not in _TERMINAL or phase == "paused":
         pulse_at = _timestamp(pulse.get("heartbeat_at")) or finish
-        end = now if phase in {"paused", "queued"} else max(finish, min(now, pulse_at))
+        # The coordinator holds the job lock while blocked in the Salesforce CLI.
+        # Its last log heartbeat can predate a long template signup.
+        waiting = coordinator_active and phase in {"signup_queue", "signup", "signup_reconciliation"}
+        end = now if waiting or phase in {"paused", "queued"} else max(finish, min(now, pulse_at))
         seconds = max(0, end - finish)
         phases[phase] += seconds
         if phase not in {"admission", "queued", "paused"}:
