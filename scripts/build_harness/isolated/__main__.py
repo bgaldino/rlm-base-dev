@@ -82,6 +82,7 @@ def main(argv=None) -> int:
                          help="Include all tracked directories, keeping privacy checks")
     prepare.add_argument("--jobs-dir", type=Path, default=Path.home() / ".rlm-builds" / "runs")
     prepare.add_argument("--scenario", required=True, help="Profile from the captured scenarios.json")
+    prepare.add_argument("--host-alias", help="Exact host Salesforce CLI alias (default: generated per job)")
     prepare.add_argument("--dev-hub", required=True, help="Intended hub alias or username (recorded only)")
     prepare.add_argument("--shape", help="Use another scratch shape with the profile’s settings")
     prepare.add_argument("--days", type=int, default=7)
@@ -149,7 +150,7 @@ def main(argv=None) -> int:
         if args.command == "prepare":
             directory = prepare_job(
                 args.source, args.jobs_dir, ref=args.ref, include_local=args.include_local,
-                scenario_id=args.scenario, dev_hub=args.dev_hub, days=args.days,
+                scenario_id=args.scenario, dev_hub=args.dev_hub, days=args.days, host_alias=args.host_alias,
                 overrides=parse_flags(args.flag), shape=args.shape, exclude_file=args.exclude_file,
                 stop_after_step=args.stop_after_step, no_stop_after_step=args.no_stop_after_step,
             )

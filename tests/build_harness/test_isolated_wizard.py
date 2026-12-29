@@ -53,6 +53,7 @@ def test_hub_picker_defaults_to_cli_and_allows_manual_input(monkeypatch):
 def test_isolated_draft_is_one_job_on_current_checkout_with_seven_days(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(isolated_wizard, "REPO_ROOT", tmp_path)
     draft = isolated_wizard.new_draft()
+    assert draft.pop("host_alias").startswith("iso-")
     assert draft == {
         "source": str(tmp_path), "ref": None, "include_local": False,
         "scenario_id": "ent-default", "dev_hub": "", "days": 7,
@@ -98,14 +99,14 @@ def test_isolated_screen_keeps_controls_inside_terminal(size, monkeypatch) -> No
             assert "Dev Hub" in str(screen.query_one("#isolated-error", Static).content)
             assert manager.focused.id == "hub-input"
             screen.query_one("#hub-input", Input).value = "first"
-            screen.query_one("#context-input", Input).value = "selected"
+            screen.query_one("#days-input", Input).value = "0"
             assert await pilot.click("#review-button")
             await pilot.pause()
-            assert "image" in str(screen.query_one("#isolated-error", Static).content)
-            assert manager.focused.id == "image-input"
-            field = screen.query_one("#image-input")
+            assert "days" in str(screen.query_one("#isolated-error", Static).content)
+            assert manager.focused.id == "days-input"
+            field = screen.query_one("#days-input")
             assert field.region.y >= editor.y and field.region.bottom <= screen.query_one("#review-button").region.y
-            assert await pilot.click("#image-input", offset=(1, 0))
+            assert await pilot.click("#days-input", offset=(1, 0))
 
     import asyncio
     asyncio.run(scenario())
@@ -170,6 +171,18 @@ def test_local_runner_loads_configuration_after_selection(monkeypatch) -> None:
             await pilot.pause()
             assert isinstance(manager.screen, app.OrgSelectionScreen)
             assert manager.org_shapes == [OrgShape(name="ent", config_file="ent.json", days=7)]
+            await pilot.click("#next-button")
+            await pilot.pause()
+            assert isinstance(manager.screen, app.AliasDaysScreen)
+            manager.start_new_build_flow()
+            await pilot.pause()
+            assert isinstance(manager.screen, app.OrgSelectionScreen)
+            assert await pilot.click("#back-button")
+            await pilot.pause()
+            assert isinstance(manager.screen, app.RunnerChoiceScreen)
+            assert await pilot.click("#isolated-runner")
+            await pilot.pause()
+            assert isinstance(manager.screen, isolated_wizard.IsolatedWizardScreen)
 
     monkeypatch.setattr(app, "load_tui_config", lambda: (
         [OrgShape(name="ent", config_file="ent.json", days=7)], {}, {}, [], {}
@@ -197,7 +210,7 @@ def test_required_fields_and_automatic_worker_count(monkeypatch, count, limit, e
             assert "* Required" in str(screen.query_one("#settings-title").content)
             labels = [str(label.content) for label in screen.query(Label)]
             assert [name for name in labels if name.endswith(" *")] == [
-                "Dev Hub *", "Build profile *", "Days *", "Docker context *", "Image ID *",
+                "Dev Hub *", "Build profile *", "Days *",
             ]
             toggle = screen.query_one("#include-local")
             assert "OFF" in toggle.render().plain
@@ -218,6 +231,114 @@ def test_required_fields_and_automatic_worker_count(monkeypatch, count, limit, e
             assert isinstance(manager.screen, isolated_dashboard.ReviewScreen)
             assert manager.screen.options["workers"] == expected
             assert len(manager.screen.drafts) == count
+            assert len({row["host_alias"] for row in manager.screen.drafts}) == count
             assert all("exclude_file" not in job for job in manager.screen.drafts)
+
+    asyncio.run(scenario())
+
+
+def test_automatic_docker_is_pinned_in_review_and_can_be_overridden(monkeypatch):
+    import asyncio
+    from scripts.build_harness.tui import isolated_dashboard
+    from scripts.build_harness.tui.app import BuildManagerApp
+
+    image_id = "sha256:" + "a" * 64
+    checked = []
+    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
+    monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults",
+                        lambda context, image: (context or "auto-vm", image or image_id))
+    monkeypatch.setattr(isolated_dashboard, "prepare_review",
+                        lambda drafts, options: (checked.append(options) or ([], [], "Offline")))
+
+    async def scenario():
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(155, 21)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            options = screen.query_one("#docker-options")
+            assert options.collapsed
+            await pilot.click("#review-button")
+            await pilot.pause()
+            assert checked[0]["context"] == "auto-vm" and checked[0]["image"] == image_id
+            assert image_id in str(manager.screen.query_one("#review-header").content)
+            await pilot.click("#review-back")
+            await pilot.pause()
+            options.collapsed = False
+            screen.query_one("#context-input").value = "other-vm"
+            await pilot.click("#review-button")
+            await pilot.pause()
+            assert checked[1]["context"] == "other-vm" and checked[1]["image"] == image_id
+
+    asyncio.run(scenario())
+
+
+def test_alias_is_per_job_and_duplicate_names_block_review():
+    import asyncio
+    from scripts.build_harness.tui.app import BuildManagerApp
+
+    async def scenario():
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(155, 21)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            alias = screen.query_one("#alias-input")
+            assert alias.value.startswith("iso-")
+            alias.value = "portal-test"
+            screen.query_one("#hub-input").value = "test-hub"
+            await pilot.click("#duplicate-button")
+            await pilot.pause()
+            assert alias.value.startswith("iso-")
+            alias.value = "Portal-Test"
+            await pilot.click("#review-button")
+            await pilot.pause()
+            assert "different org alias" in str(screen.query_one("#isolated-error").content)
+            assert manager.focused.id == "alias-input"
+            assert screen.drafts[0]["host_alias"] == "portal-test"
+
+    asyncio.run(scenario())
+
+
+def test_flag_editor_keeps_changes_local_to_selected_job(monkeypatch):
+    import asyncio
+    import json
+    from scripts.build_harness.tui.app import BuildManagerApp
+
+    def read(source, ref, local, filename):
+        if filename == "cumulusci.yml":
+            return b"project:\n  custom:\n    billing_portal_deploy: true  # Deploy the bundle\n"
+        return b'{"scenarios":[{"scenario_id":"ent-default"}]}'
+
+    monkeypatch.setattr(isolated_wizard, "read_source_file", read)
+
+    async def scenario():
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(155, 21)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            for initial in ("ON", "OFF"):
+                screen.query_one("#edit-flags").scroll_visible(animate=False)
+                await pilot.pause()
+                assert await pilot.click("#edit-flags")
+                await pilot.pause()
+                manager.screen.query_one("#flag-search").value = "billing"
+                await pilot.pause()
+                button = manager.screen.query_one("#flag-state-billing_portal_deploy")
+                assert initial in str(button.label)
+                assert await pilot.click(button)
+                await pilot.pause()
+                assert await pilot.click("#flag-apply")
+                await pilot.pause()
+                if initial == "ON":
+                    assert await pilot.click("#duplicate-button")
+                    await pilot.pause()
+            field = screen.query_one("#overrides-input")
+            assert json.loads(field.value) == {}
+            await pilot.click("#isolated-jobs", offset=(2, 0))
+            await pilot.pause()
+            assert json.loads(field.value) == {"billing_portal_deploy": False}
 
     asyncio.run(scenario())

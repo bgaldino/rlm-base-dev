@@ -156,7 +156,7 @@ class Salesforce:
     def identify(self, job: dict, hub_id: str) -> dict:
         if not isinstance(job, dict) or self.worker is None:
             raise SalesforceError("Scratch identity inputs are invalid")
-        alias = _token(job.get("sf_alias"), "worker scratch alias")
+        alias = _token(job.get("worker_sf_alias", job.get("sf_alias")), "worker scratch alias")
         hub = _token(job.get("dev_hub"), "Dev Hub alias")
         if _one_org(self.host, hub, label="Dev Hub identity check") != hub_id:
             raise SalesforceError("Dev Hub identity changed")
@@ -185,7 +185,7 @@ class Salesforce:
         if self.worker is None or not isinstance(identity, dict) or not isinstance(job, dict):
             raise SalesforceError("Scratch handoff inputs are invalid")
         alias = _token(alias, "host scratch alias")
-        source = _token(job.get("sf_alias"), "worker scratch alias")
+        source = _token(job.get("worker_sf_alias", job.get("sf_alias")), "worker scratch alias")
         expected_id = identity.get("org_id")
         username = identity.get("username")
         if (not isinstance(expected_id, str) or not _ORG_ID.fullmatch(expected_id)

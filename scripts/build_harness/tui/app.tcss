@@ -41,6 +41,8 @@
 #isolated-panel .job-field Input { width: 1fr; }
 #hub-list { width: 42%; min-width: 14; height: 1; }
 #profile-list { width: 42%; min-width: 14; height: 1; }
+#edit-flags { width: 100%; height: 1; border: none; }
+#flag-json, #docker-options { padding: 0; border: none; margin: 0; }
 #isolated-fields StateToggle { width: 100%; }
 #workers-label { width: 1fr; height: 3; content-align: left middle; }
 #workers-input { width: 14; }

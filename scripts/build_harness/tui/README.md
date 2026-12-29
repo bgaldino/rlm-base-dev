@@ -37,10 +37,14 @@ and `CHROMEDRIVER_PATH` reach Robot when the direnv hook has not exported them.
 
 ## Optional isolated runs
 
-The default runner is **Local**. Select **Isolated** for a disposable Docker
+The default runner is **Local**. Use **Back** on the shape screen to return to
+the runner choice. Select **Isolated** for a disposable Docker
 worker and a private source snapshot. Use **Add** or **Duplicate** for more jobs. They run in parallel by
 default, up to four at a time. The [isolated build guide](../../../docs/guides/isolated-docker-builds.md)
 covers setup, review, scheduled pauses, recovery and opening a verified org.
+Edit the generated **Org alias** to choose the name you will use with the host
+Salesforce CLI. **Edit flag overrides** applies to the selected job. **Advanced
+flag JSON** lets you edit those same values directly.
 Closing the isolated view leaves a submitted coordinator running. The local
 logging and delete-on-failure settings below do not control isolated workers.
 
@@ -49,7 +53,10 @@ logging and delete-on-failure settings below do not control isolated workers.
 The TUI reads `scripts/build_harness/tui/settings.json` on startup for defaults,
 then overlays `scripts/build_harness/tui/settings.local.json` if present.
 
-For **Isolated**, you can prefill the two shared Docker fields by setting
+**Isolated** detects the dedicated `colima-rlm-builds` context when present,
+otherwise the current local Docker context, and pins the installed
+`rlm-base:latest` image at review. You can override either under **Advanced Docker settings**.
+To save overrides across sessions, set
 `isolated_context` to your local Docker context name and `isolated_image` to
 the full `sha256:` image ID in `settings.local.json`. An asterisk marks
 required fields. The Dev Hub defaults to the Salesforce CLI selection.

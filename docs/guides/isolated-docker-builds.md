@@ -113,17 +113,43 @@ printf '%s\n' "$IMAGE"
 Launch `./tui-cci` from the clone root. **Local** stays selected by default.
 Choose **Isolated** to use Docker. Start with one job. An asterisk (\*) marks
 required fields. Each job needs a Dev Hub, build profile and number of days.
-Docker context and image ID are required once for the whole batch. All other
-fields are optional. Build Manager uses the [standard exclusion list](../../config/isolated-build-excludes.txt).
+All other fields are optional. Build Manager uses the [standard exclusion list](../../config/isolated-build-excludes.txt).
 Use the command line for a custom list.
 
 The project folder defaults to this checkout. Keep the branch blank to build its
 latest commit or choose another branch or worktree. Pick a build profile from
 that revision. The Dev Hub field starts with the current Salesforce CLI default
 when available. Pick a saved Hub or enter an alias manually. Your CLI defaults
-stay unchanged. Enter the Docker context and pinned image ID from setup.
+stay unchanged.
+
+**Check and review** uses the dedicated `colima-rlm-builds` context if installed,
+otherwise your current Docker context. Only local Unix sockets are accepted.
+It resolves the installed `rlm-base:latest` image to its immutable ID for the
+whole batch. Check the context and ID on the review screen. If the selected
+engine is stopped or the image is missing, start it or follow the setup above.
+Build Manager never switches contexts, starts a VM or pulls an image.
+Use **Advanced Docker settings** only to choose another local engine or pin
+a specific worker version. You can [save these overrides](../../scripts/build_harness/tui/README.md#settings).
+
 The default is a committed checkout for seven days. Include local changes explicitly.
-Supply flag overrides as a JSON object such as `{"large_stx": true}`.
+Each job starts with its own **Org alias**. Edit it to choose the exact alias for
+`sf org open --target-org` on your computer. **Duplicate** always generates a fresh
+alias. Use a unique name. Review rejects aliases that are already in use.
+The worker keeps its generated CumulusCI alias internally.
+
+Choose **Edit flag overrides** to see the selected job’s flags and descriptions.
+Apply changes to that job or cancel to keep its previous settings.
+**Advanced flag JSON** edits the same overrides as a JSON object such as
+`{"billing_portal": true, "billing_portal_deploy": false}`. In a billing build
+this creates and publishes the template while skipping the project site bundle.
+Check the final flags in review before starting the job.
+
+For the [PRM site bundle](../../unpackaged/post_prm/README.md#feature-flags),
+`prm`, `prm_exp_bundle` and `tso` enable the deployment step. The shape also
+needs the entities referenced by the site. In an Enterprise scratch build,
+the bundle failed validation on the Referral component because the org did
+not expose Referral or Voucher. Setting the flags alone cannot grant those
+capabilities. Check site publication and member access separately.
 
 For multiple orgs, use **Add** or **Duplicate** in the Jobs panel. Select a row to edit it. Review
 each source, Hub, shape, lifetime and flags separately. Jobs run concurrently by default, up to four at a time. Lower **Max running**
@@ -131,14 +157,16 @@ to limit resource use or set it to one for a sequential batch. All rows use the 
 and image. Leave feature verification off for an ordinary build.
 
 Check and review the frozen jobs, especially the Hub, commit, local edits, flags
-and generated Salesforce aliases. Only the final creation button authorizes
+and Salesforce aliases. Only the final creation button authorizes
 scratch creation. Closing the screen after submission leaves the coordinator
 running. Return to recent jobs to see progress, open an org with a verified
 host login or act on a single row. Local cleanup preferences apply only to Local.
 
 ## Build one org from the command line
 
-Prepare the current commit with default flags and a seven-day lifetime. Run the
+Prepare the current commit with default flags and a seven-day lifetime.
+Optionally add `--host-alias billing-test` to `prepare` to choose a host CLI alias.
+By default the CLI generates one from the project, profile and run ID. Run the
 checks separately so you can review the plan before using any scratch capacity.
 
 ```bash

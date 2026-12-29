@@ -442,7 +442,14 @@ def _extract_flag_groups_and_comments(
     if not CCI_FILE.exists():
         return [("Flags", list(bool_flags.keys()))], {}
 
-    lines = CCI_FILE.read_text(encoding="utf-8").splitlines()
+    return parse_flag_comments(CCI_FILE.read_text(encoding="utf-8"), bool_flags)
+
+
+def parse_flag_comments(
+    text: str, bool_flags: Dict[str, bool]
+) -> Tuple[List[Tuple[str, List[str]]], Dict[str, str]]:
+    """Group flags and descriptions consistently across local and isolated sources."""
+    lines = text.splitlines()
     in_project = False
     in_custom = False
     project_indent = 0

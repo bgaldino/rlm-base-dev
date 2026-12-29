@@ -65,7 +65,8 @@ def test_handoff_checks_identity_and_verifies_after_transfer(monkeypatch):
 
     monkeypatch.setattr(live_auth, "transfer", pipe)
     monkeypatch.setattr(live_auth, "_display", lambda prefix, alias: {"id": ORG, "username": IDENTITY["username"], "expirationDate": EXPIRATION})
-    sf.handoff(JOB, IDENTITY, "host-trial")
+    job = {**JOB, "worker_sf_alias": JOB["sf_alias"], "sf_alias": "host-trial"}
+    sf.handoff(job, IDENTITY, job["sf_alias"])
     assert seen == [(["worker-sf"], ["host-sf"], "RLM__trial", "host-trial", 120)]
 
 

@@ -13,6 +13,7 @@ from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Static
 
 from scripts.build_harness.isolated import launcher, live, spec
+from scripts.build_harness.isolated.live_docker import Docker
 
 
 def prepare_review(drafts, options):
@@ -87,6 +88,10 @@ class ReviewScreen(Screen):
 
     async def _check(self):
         try:
+            context, image = await asyncio.to_thread(
+                Docker.review_defaults, self.options["context"], self.options["image"]
+            )
+            self.options.update(context=context, image=image)
             paths, digests, review = await asyncio.to_thread(prepare_review, self.drafts, self.options)
         except Exception as exc:
             self.query_one("#review-header", Static).update("Check failed · no orgs created")

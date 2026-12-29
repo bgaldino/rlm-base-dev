@@ -245,6 +245,7 @@ class OrgSelectionScreen(Screen[None]):
             yield Static("Step 1 of 4: Select Scratch Org Shape", classes="section-title")
             yield DataTable(id="shape-table")
             with Horizontal(id="wizard-actions"):
+                yield Button("Back", id="back-button")
                 yield Button("Next", id="next-button", variant="success")
                 yield Static("", id="layout-indicator")
                 yield Static("", id="actions-spacer")
@@ -280,6 +281,9 @@ class OrgSelectionScreen(Screen[None]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit-button":
             self.app.exit()
+            return
+        if event.button.id == "back-button":
+            self.app.switch_screen(RunnerChoiceScreen())
             return
         if event.button.id != "next-button":
             return
@@ -1162,8 +1166,9 @@ class BuildManagerApp(App[None]):
         self.alias = ""
         self._unexpected_runner_exit_reported = False
 
-        if self._output_screen is not None:
-            self.switch_screen(OrgSelectionScreen())
+        # Discard the completed local wizard down to its shape selection.
+        while len(self.screen_stack) > 1 and not isinstance(self.screen, (OrgSelectionScreen, RunnerChoiceScreen)):
+            self.pop_screen()
 
     def update_progress(self, completed_steps: int) -> None:
         self._completed_steps = completed_steps

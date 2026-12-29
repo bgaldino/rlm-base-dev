@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import secrets
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -15,44 +16,53 @@ from textual.coordinate import Coordinate
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual import on
-from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, Label, Select, Static
+from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, Select, Static
 
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
+from scripts.build_harness.isolated.spec import check_host_alias
 from scripts.build_harness.isolated.source import _git, _resolve_commit
 
 
 _PROFILE_PATH = "scripts/build_harness/scenarios.json"
 
 
-def load_profiles(source: str | Path, ref: str | None = None, include_local: bool = False) -> list[str]:
-    """Read scenario names from a selected commit without importing source code."""
+def read_source_file(source: str | Path, ref: str | None, include_local: bool, relative_path: str) -> bytes:
+    """Read one known data file without executing code from the selected checkout."""
+    if relative_path not in {_PROFILE_PATH, "cumulusci.yml"}:
+        raise ValueError("Unexpected build configuration path.")
     root = Path(source).expanduser().resolve(strict=True)
     commit, _branch = _resolve_commit(root, ref or None)
-    tree_entry = _git(root, "ls-tree", commit, "--", _PROFILE_PATH).stdout.decode("utf-8", "replace").strip()
+    tree_entry = _git(root, "ls-tree", commit, "--", relative_path).stdout.decode("utf-8", "replace").strip()
     if not tree_entry:
-        raise ValueError("Selected source has no build profile file.")
+        raise ValueError("Selected source has no configuration file.")
     mode = tree_entry.split(maxsplit=1)[0]
     if mode not in {"100644", "100755"}:
-        raise ValueError("Build profile file must be a regular file, not a symlink.")
-    payload = _git(root, "show", f"{commit}:{_PROFILE_PATH}").stdout
+        raise ValueError("Configuration file must be a regular file, not a symlink.")
+    payload = _git(root, "show", f"{commit}:{relative_path}").stdout
 
     if include_local:
-        local_path = root / _PROFILE_PATH
+        local_path = root / relative_path
         cursor = root
-        for part in _PROFILE_PATH.split("/"):
+        for part in relative_path.split("/"):
             cursor = cursor / part
             if cursor.is_symlink():
-                raise ValueError("Local build profile path contains a symlink.")
-        diff_status = _git(root, "diff", "--quiet", "HEAD", "--", _PROFILE_PATH, check=False).returncode
+                raise ValueError("Local configuration path contains a symlink.")
+        diff_status = _git(root, "diff", "--quiet", "HEAD", "--", relative_path, check=False).returncode
         if diff_status not in {0, 1}:
             raise ValueError("Could not check local build profile edits.")
         changed = diff_status == 1
-        untracked = bool(_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", _PROFILE_PATH).stdout)
+        untracked = bool(_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", relative_path).stdout)
         if changed or untracked:
             if not local_path.is_file():
-                raise ValueError("Local build profile file is missing or is not a regular file.")
+                raise ValueError("Local configuration file is missing or is not a regular file.")
             payload = local_path.read_bytes()
 
+    return payload
+
+
+def load_profiles(source: str | Path, ref: str | None = None, include_local: bool = False) -> list[str]:
+    """Read scenario names from a selected commit without importing source code."""
+    payload = read_source_file(source, ref, include_local, _PROFILE_PATH)
     try:
         document = json.loads(payload)
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -107,10 +117,14 @@ def authorized_hubs():
     return sorted(hubs - {""}, key=str.casefold)
 
 
+def _new_alias() -> str:
+    return f"iso-{secrets.token_hex(6)}"
+
+
 def new_draft() -> dict[str, Any]:
     """Return the conservative single-job default used by the isolated wizard."""
     return {
-        "source": str(REPO_ROOT), "ref": None, "include_local": False,
+        "host_alias": _new_alias(), "source": str(REPO_ROOT), "ref": None, "include_local": False,
         "scenario_id": "ent-default", "dev_hub": "", "days": 7,
         "shape": None, "overrides": {}, "stop_after_step": None,
     }
@@ -169,15 +183,19 @@ class IsolatedWizardScreen(Screen[None]):
                             yield Label("Build profile *")
                             yield Input("ent-default", id="scenario-input")
                             yield Select([], id="profile-list", prompt="Load profiles", compact=True, disabled=True)
+                        yield self._field("Org alias", "alias-input", placeholder="Generate at review")
                         yield self._field("Org shape", "shape-input", placeholder="Use profile default")
                         yield self._field("Days *", "days-input", value="7", numeric=True)
                         yield self._field("Stop after step", "stop-input", placeholder="Use profile default", numeric=True)
-                        yield self._field("Flag overrides", "overrides-input", value="{}",
-                                          placeholder='{"large_stx": true}')
-                        yield Static("Docker settings · shared by all jobs", classes="column-title")
-                        yield self._field("Docker context *", "context-input", placeholder="Local Docker context name")
-                        yield self._field("Image ID *", "image-input", placeholder="sha256:…")
+                        yield Button("Edit flag overrides", id="edit-flags", compact=True)
+                        with Collapsible(title="Advanced flag JSON", id="flag-json"):
+                            yield self._field("Overrides", "overrides-input", value="{}",
+                                              placeholder='{"large_stx": true}')
+                        yield Static("Shared by all jobs", classes="column-title")
                         yield StateToggle("Verify RLM features", id="verify-features")
+                        with Collapsible(title="Advanced Docker settings", id="docker-options"):
+                            yield self._field("Docker context", "context-input", placeholder="Auto · local Docker")
+                            yield self._field("Image ID", "image-input", placeholder="Auto · rlm-base:latest")
             yield Static("", id="isolated-error", markup=False)
             with Horizontal(id="isolated-actions"):
                 yield Button("Back", id="back-button")
@@ -233,6 +251,12 @@ class IsolatedWizardScreen(Screen[None]):
             self._error("")
 
     def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "overrides-input" and self.is_mounted:
+            try:
+                count = str(len(parse_overrides(event.value)))
+            except ValueError:
+                count = "invalid JSON"
+            self.query_one("#edit-flags", Button).label = f"Edit flag overrides ({count})"
         if event.input.id in {"source-input", "ref-input"} and self.is_mounted:
             self._schedule_profile_refresh()
         if event.input.id in {"scenario-input", "hub-input", "shape-input"} and self.is_mounted:
@@ -313,7 +337,7 @@ class IsolatedWizardScreen(Screen[None]):
         self.drafts[self.selected].update(
             source=value("source") or str(REPO_ROOT), ref=value("ref") or None,
             include_local=self.query_one("#include-local", Checkbox).value,
-            scenario_id=value("scenario"), dev_hub=value("hub"),
+            scenario_id=value("scenario"), dev_hub=value("hub"), host_alias=value("alias") or None,
             days=value("days"), shape=value("shape") or None, overrides=value("overrides"),
             stop_after_step=value("stop") or None,
         )
@@ -324,7 +348,7 @@ class IsolatedWizardScreen(Screen[None]):
             f"Job {self.selected + 1} settings   ·   * Required, others optional"
         )
         for name, key in (("source", "source"), ("ref", "ref"), ("scenario", "scenario_id"),
-                          ("hub", "dev_hub"), ("days", "days"), ("shape", "shape"),
+                          ("hub", "dev_hub"), ("alias", "host_alias"), ("days", "days"), ("shape", "shape"),
                           ("overrides", "overrides"), ("stop", "stop_after_step")):
             value = draft[key]
             field = self.query_one(f"#{name}-input", Input)
@@ -347,6 +371,8 @@ class IsolatedWizardScreen(Screen[None]):
     def _error(self, message, field=None):
         self.query_one("#isolated-error", Static).update(message)
         if field:
+            if field == "overrides":
+                self.query_one("#flag-json", Collapsible).collapsed = False
             widget = self.query_one(f"#{field}-input", Input)
             widget.focus()
             widget.scroll_visible(animate=False)
@@ -354,6 +380,7 @@ class IsolatedWizardScreen(Screen[None]):
     def action_review(self):
         self._save_row()
         prepared = []
+        aliases = set()
         for index, draft in enumerate(self.drafts):
             days = draft["days"]
             step = draft["stop_after_step"]
@@ -361,10 +388,21 @@ class IsolatedWizardScreen(Screen[None]):
                 overrides = parse_overrides(draft["overrides"]) if isinstance(draft["overrides"], str) else draft["overrides"]
             except ValueError:
                 overrides = None
+            alias = draft["host_alias"]
+            alias_error = ""
+            if alias:
+                try:
+                    check_host_alias(alias)
+                except ValueError as exc:
+                    alias_error = str(exc)
+                if alias.casefold() in aliases:
+                    alias_error = "Choose a different org alias for each job."
+                aliases.add(alias.casefold())
             profile_key = (draft["source"], draft["ref"], draft["include_local"])
             known_profiles = self._profiles_by_source.get(profile_key)
             for invalid, field, message in (
                 (not draft["dev_hub"], "hub", "Enter the Dev Hub alias used by your Salesforce CLI."),
+                (bool(alias_error), "alias", alias_error),
                 (not draft["scenario_id"], "scenario", "Enter a build profile such as ent-default."),
                 (known_profiles is not None and draft["scenario_id"] not in known_profiles,
                  "scenario", f"Profile {draft['scenario_id']} is missing from the selected source. Choose a listed profile."),
@@ -385,12 +423,6 @@ class IsolatedWizardScreen(Screen[None]):
             return
         context = self.query_one("#context-input", Input).value.strip()
         image = self.query_one("#image-input", Input).value.strip()
-        if not context:
-            self._error("Enter a Docker context. See docker context ls.", "context")
-            return
-        if not image:
-            self._error("Enter a pinned worker image ID. See docker image ls --no-trunc.", "image")
-            return
         self._error("")
         from .isolated_dashboard import ReviewScreen
         self.app.push_screen(ReviewScreen(prepared, context=context, image=image, workers=min(int(workers), len(prepared)),
@@ -400,6 +432,18 @@ class IsolatedWizardScreen(Screen[None]):
         button = event.button.id
         if button == "back-button":
             self.app.pop_screen()
+        elif button == "edit-flags":
+            from .isolated_flags import IsolatedFlagsScreen
+            self._save_row()
+            draft = self.drafts[self.selected]
+
+            def apply_flags(result):
+                if result is not None:
+                    draft["overrides"] = result
+                    self.query_one("#overrides-input", Input).value = json.dumps(result, sort_keys=True)
+                    self._error("")
+
+            self.app.push_screen(IsolatedFlagsScreen(draft.copy()), apply_flags)
         elif button == "recent-button":
             from .isolated_dashboard import JobsScreen
             self.app.push_screen(JobsScreen())
@@ -411,7 +455,7 @@ class IsolatedWizardScreen(Screen[None]):
                 self.drafts.append(dict(new_draft(), dev_hub=self.default_hub))
                 self.selected = len(self.drafts) - 1
             elif button == "duplicate-button":
-                self.drafts.insert(self.selected + 1, self.drafts[self.selected].copy())
+                self.drafts.insert(self.selected + 1, dict(self.drafts[self.selected], host_alias=_new_alias()))
                 self.selected += 1
             elif len(self.drafts) > 1:
                 self.drafts.pop(self.selected)

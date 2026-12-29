@@ -90,7 +90,7 @@ def read_back(docker, directory, job, owner, identity):
         deadline = time.monotonic() + 600
         while True:
             response = json.loads(docker.exec(job, owner, [
-                "sf", "data", "query", "--target-org", job["sf_alias"], "-q", soql, "--json"]))
+                "sf", "data", "query", "--target-org", job.get("worker_sf_alias", job["sf_alias"]), "-q", soql, "--json"]))
             if check_tables(names, response["result"]["records"], start):
                 break
             if time.monotonic() >= deadline:

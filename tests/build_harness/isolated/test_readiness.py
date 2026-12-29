@@ -34,7 +34,7 @@ class Worker:
             assert command[-1].endswith("scenario_manifest.json")
             return json.dumps({"tables": ["One"], "username": "test@example.invalid"})
         if command[0] == "sf":
-            assert command[command.index("--target-org") + 1] == job["sf_alias"]
+            assert command[command.index("--target-org") + 1] == "rlm-base__dev"
             assert "IN ('One')" in command[command.index("-q") + 1]
             self.queries += 1
             row = dict(DeveloperName="One", Status="Active", RefreshFailureReason=None,
@@ -49,6 +49,7 @@ class Worker:
 
 def test_readback_waits_for_tables_then_checks_index(tmp_path, built, monkeypatch):
     job, _ = built
+    job.update(worker_sf_alias=job["sf_alias"], sf_alias="portal-test")
     worker = Worker()
     monkeypatch.setattr(readiness.time, "sleep", lambda duration: None)
     result = readiness.read_back(worker, tmp_path, job, "owner", {"username": "test@example.invalid"})

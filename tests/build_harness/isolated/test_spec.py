@@ -231,3 +231,21 @@ def test_cli_full_source_and_changed_list_do_not_change_a_prepared_job(checkout,
     full = Path(json.loads(capsys.readouterr().out)["job_dir"])
     assert spec.validate_job(full)["source"]["excluded_directories"] == []
     assert (full / "source/docs/example.md").is_file()
+
+
+def test_host_alias_preserves_worker_identity(checkout):
+    directory = prepare(checkout, host_alias="billing-test")
+    job = spec.validate_job(directory)
+    assert job["sf_alias"] == "billing-test"
+    assert job["worker_sf_alias"] == "sandbox__" + job["org_alias"]
+    job["worker_sf_alias"] = "build-hub"
+    (directory / "job.json").write_text(json.dumps(job))
+    with pytest.raises(ValueError, match="Worker alias"):
+        spec.validate_job(directory)
+
+
+@pytest.mark.parametrize("alias", ["", "--help", "two words", "user@example.org", "a" * 61])
+def test_host_alias_rejected_before_snapshot(checkout, alias):
+    with pytest.raises(ValueError, match="letters"):
+        prepare(checkout, host_alias=alias)
+    assert not (checkout.parent / "jobs").exists()

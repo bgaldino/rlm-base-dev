@@ -124,15 +124,32 @@ def _json(data: dict) -> str:
     return json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n"
 
 
+def check_host_alias(alias: str) -> str:
+    """Allow simple Salesforce CLI aliases, distinct from login usernames."""
+    if not isinstance(alias, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}", alias):
+        raise ValueError("Use 1–60 letters, digits, dots, underscores or hyphens. Start with a letter or digit.")
+    return alias
+
+
+def _apply_host_alias(settings: dict, alias: str | None) -> None:
+    # CCI owns the generated worker alias, including on older captured revisions.
+    if alias is not None:
+        settings["worker_sf_alias"] = settings["sf_alias"]
+        settings["sf_alias"] = check_host_alias(alias)
+        settings["host_alias_override"] = alias
+
+
 def prepare_job(
     source: Path, jobs_dir: Path, *, scenario_id: str, dev_hub: str,
     ref: str | None = None, include_local: bool = False, days: int = 7,
     overrides: dict | None = None, shape: str | None = None,
     stop_after_step: int | None = None, no_stop_after_step: bool = False,
-    exclude_file: Path | None = DEFAULT_EXCLUDES,
+    exclude_file: Path | None = DEFAULT_EXCLUDES, host_alias: str | None = None,
 ) -> Path:
     """Publish only complete jobs. A failed capture never leaves a runnable job."""
     _token(dev_hub, "Dev Hub alias or username")
+    if host_alias is not None:
+        check_host_alias(host_alias)
     source, jobs_dir = source.resolve(strict=True), jobs_dir.resolve()
     if jobs_dir.is_relative_to(source) or any(
         (p / ".git").exists() for p in (jobs_dir, *jobs_dir.parents)
@@ -147,6 +164,7 @@ def prepare_job(
         captured = capture_source(source, root, ref=ref, include_local=include_local, exclude_file=exclude_file)
         scenario, settings = resolve_scenario(root, scenario_id, overrides or {}, days, run_id, shape,
                                               stop_after_step, no_stop_after_step)
+        _apply_host_alias(settings, host_alias)
         if scenario.get("stop_after_step") is not None and not (root / "scripts/build_harness/harness/step_control.py").is_file():
             raise ValueError("Captured revision does not support cooperative boundary stops")
         job = {
@@ -185,6 +203,9 @@ def validate_job(directory: Path) -> dict:
         job.get("shape_override"), job.get("stop_after_step"),
         "stop_after_step" in job and job.get("stop_after_step") is None,
     )
+    _apply_host_alias(settings, job.get("host_alias_override"))
+    if job.get("worker_sf_alias") != settings.get("worker_sf_alias"):
+        raise ValueError("Worker alias differs from the captured configuration")
     if any(job[key] != value for key, value in settings.items()
            if key != "planned_steps" or key in job):
         raise ValueError("Job settings differ from the captured configuration")

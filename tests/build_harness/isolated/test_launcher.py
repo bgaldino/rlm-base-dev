@@ -159,3 +159,37 @@ def test_status_shows_only_current_attempt_stop(job, monkeypatch):
         path.write_text(json.dumps(dict(run_id=job.name, scenario_id="ent-default",
                                         attempt=attempt, after_step=target)))
         assert launcher.status(job)["stop_after_step"] == expected
+
+
+@pytest.mark.parametrize("contexts,expected", [("default\ncolima-rlm-builds", "colima-rlm-builds"),
+                                               ("default\ndesktop-linux", "desktop-linux")])
+def test_docker_defaults_only_inspect_local_context_and_pin_tag(monkeypatch, contexts, expected):
+    docker = ui.Docker
+    pinned = "sha256:" + "1" * 64
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/docker")
+
+    def call(executable, *args, **kwargs):
+        if args[:2] == ("context", "ls"):
+            return contexts
+        if args == ("context", "show"):
+            return "desktop-linux"
+        if args[:3] == ("context", "inspect", expected):
+            return '"unix:///var/run/docker.sock"'
+        assert args == ("--host", "unix:///var/run/docker.sock", "image", "inspect",
+                        "rlm-base:latest", "--format", "{{.Id}}")
+        return pinned
+
+    monkeypatch.setattr(docker, "_call", staticmethod(call))
+    assert docker.review_defaults("", "") == (expected, pinned)
+    assert docker.review_defaults("my-vm", pinned) == ("my-vm", pinned)
+
+
+def test_docker_defaults_refuse_remote_and_unpinned_results(monkeypatch):
+    from scripts.build_harness.isolated.live_docker import DockerError
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/docker")
+    monkeypatch.setattr(ui.Docker, "_call", staticmethod(lambda *args, **kwargs: '"ssh://remote"'))
+    with pytest.raises(DockerError, match="local Unix socket"):
+        ui.Docker.review_defaults("remote", "")
+    monkeypatch.setattr(ui.Docker, "_call", staticmethod(lambda *args, **kwargs: '"unix:///tmp/docker.sock"'))
+    with pytest.raises(DockerError, match="pinned image ID"):
+        ui.Docker.review_defaults("vm", "")

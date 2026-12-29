@@ -43,6 +43,30 @@ class Docker:
             raise DockerError("Docker context must resolve to a local Unix socket")
         self.endpoint = endpoint
 
+    @classmethod
+    def review_defaults(cls, context: str, image: str) -> tuple[str, str]:
+        """Resolve blank Build Manager inputs locally, then freeze the selection for review."""
+        if not context:
+            executable = shutil.which("docker")
+            if not executable:
+                raise DockerError("Install Docker and start a local engine. See docs/guides/isolated-docker-builds.md.")
+            contexts = cls._call(executable, "context", "ls", "--format", "{{.Name}}").splitlines()
+            dedicated = "colima-rlm-builds"
+            context = dedicated if dedicated in contexts else cls._call(executable, "context", "show")
+        if not image:
+            docker = cls(context)  # Reject remote endpoints before inspecting an image.
+            try:
+                image = docker._run("image", "inspect", "rlm-base:latest", "--format", "{{.Id}}")
+            except DockerError as exc:
+                raise DockerError(
+                    f"Could not find rlm-base:latest on {context}. Start that Docker engine and install "
+                    "the RLM image, or choose Advanced Docker settings. See docs/guides/isolated-docker-builds.md."
+                ) from exc
+            if not _IMAGE_ID_RE.fullmatch(image):
+                raise DockerError("Docker did not return a pinned image ID for rlm-base:latest.")
+        # The coordinator checks image compatibility and capacity again at check and launch.
+        return context, image
+
     def _base(self) -> list[str]:
         return [self.executable, "--host", self.endpoint]
 

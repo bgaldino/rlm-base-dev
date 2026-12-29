@@ -94,7 +94,7 @@ class Trial:
         self.worker = lab / f"worker-{mode}-{job['run_id']}"
         self.hub = _hub_id(job["dev_hub"])
         self.host_alias = f"trial-{mode}-{job['run_id'][-12:]}"
-        self.worker_alias = job["sf_alias"]
+        self.worker_alias = job.get("worker_sf_alias", job["sf_alias"])
         self.source, self.destination = ((self.host, self.worker) if mode == "host"
                                          else (self.worker, self.host))
         self.src_alias, self.dst_alias = ((self.host_alias, self.worker_alias) if mode == "host"
