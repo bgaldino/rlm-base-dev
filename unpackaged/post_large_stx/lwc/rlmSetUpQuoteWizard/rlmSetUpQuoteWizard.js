@@ -5436,7 +5436,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       productCountsJson: "{}",
       ungroupedProductCount: 0,
       csvImportLineItemsJson: null,
-      // The server checks these rows, as the later add will, before it removes anything.
+      // The rows the run adds next: the server checks them first and removes
+      // nothing when it would refuse them; it does not add them.
       planCsvImportLineItemsJson: payload.csvImportLineItemsJson || null,
       repeatBuyAssignmentsJson: null,
       groupRenamesJson: null,

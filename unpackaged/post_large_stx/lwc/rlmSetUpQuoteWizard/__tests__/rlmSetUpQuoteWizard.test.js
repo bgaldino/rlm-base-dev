@@ -2842,7 +2842,7 @@ describe("a leaf group three to five levels deep is placed by its whole path", (
     expect(node.children).toHaveLength(0);
   });
 
-  test("a file with a group row and a deeper leaf under it keeps one chain", async () => {
+  test("a leaf row at a group that a deeper row also passes through is refused as a group with child groups", async () => {
     const wiz = await read(
       `${LENGTH_HEADER}\nA,B,C,,,,PROD-1,OneTime,,,1,\nA,B,,,,,PROD-2,OneTime,,,1,`
     );
