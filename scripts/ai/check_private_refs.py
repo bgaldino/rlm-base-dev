@@ -15,6 +15,9 @@ Keeping the tree itself out of commits is `.gitignore`'s job, and the always-run
     path MOVED.tsv rewrites must be cited at its new path. With the clone absent, the count of
     shape-checked citations is printed: never a silent skip.
 
+Explicitly optional, site-owned inputs may be absent even with the private clone present.
+Their absence is reported; shape errors and known moves still fail.
+
 Both gate (todo 358 PR-B rewrote every citation and switched them on). A resolution failure on a
 clone that is behind can be a stale clone rather than a stale citation, so it says to pull first.
 
@@ -49,6 +52,13 @@ PLACEHOLDER = re.compile(r"\{[^}]*\}|\$\{?\w+\}?|\*+")
 # Files whose citations are deliberate examples of a wrong path, with the reason.
 EXEMPT = {
     ".cursor/rules/analysis-artifacts.mdc": "shows a top-level path as the ❌ example",
+}
+
+# These integrations explicitly support running without the site-owned input.
+# Only absence is optional: the citation must still have the right shape and
+# cannot point at an old path that MOVED.tsv says has moved.
+OPTIONAL_INPUTS = {
+    "tools/mirror-safety-denylist.txt": "optional maintainer denylist; structural mirror checks still run",
 }
 
 # A path ends at whitespace, quoting or bracketing punctuation (typographic dashes and quotes
@@ -164,6 +174,7 @@ def main(argv: list[str]) -> int:
 def _check() -> int:
     errors: list[str] = []
     warnings: list[str] = []
+    optional_absent: set[str] = set()
 
     tree = REPO / ROOT
     present = clone_present(tree)
@@ -183,6 +194,10 @@ def _check() -> int:
             new = resolve_moved(tree, rest, rows)
             if new:
                 msg = f"{rel}:{n}: {lit} moved; rewrite to {ROOT}/{new}"
+            elif rest in OPTIONAL_INPUTS and not any(
+                    rest == old or rest.startswith(old + "/") for old, _ in rows):
+                optional_absent.add(rest)
+                continue
             else:
                 msg = (f"{rel}:{n}: {lit} is not at that path and MOVED.tsv has no row for it; "
                        f"pull the private clone, then find it with python {ROOT}/tools/where.py {rest}")
@@ -192,7 +207,10 @@ def _check() -> int:
         print(f"  [WARN ] {w}")
     for e in errors:
         print(f"  [ERROR] {e}")
-    where = ("resolved against the private tree" if present
+    for rest in sorted(optional_absent):
+        print(f"  [NOTE ] Optional private input absent: {ROOT}/{rest} ({OPTIONAL_INPUTS[rest]})")
+    where = ("checked against the private tree (optional inputs absent)" if optional_absent else
+             "resolved against the private tree" if present
              else "shape-checked, not resolved (private tree absent)")
     print(f"check_private_refs: {shaped} citation(s) {where}; "
           f"{len(errors)} error(s), {len(warnings)} warning(s)")

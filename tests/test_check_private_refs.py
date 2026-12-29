@@ -205,6 +205,53 @@ class Resolution(Fixture):
         self.assertNotIn("a.md:2", proc.stdout)
         self.assertIn("resolved against the private tree", proc.stdout)
 
+    def test_optional_site_input_absence_is_reported_without_becoming_required(self):
+        self.write("docs/a.md", ".agents/artifacts/tools/mirror-safety-denylist.txt\n"
+                   ".agents/artifacts/tools/mirror-safety-denylist.txt\n")
+        proc = self.run_check()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stdout.count("[NOTE ] Optional private input absent:"), 1)
+        self.assertIn("structural mirror checks still run", proc.stdout)
+        self.assertIn("2 citation(s) checked against the private tree", proc.stdout)
+        self.assertIn("0 error(s), 0 warning(s)", proc.stdout)
+
+    def test_optional_input_does_not_exempt_other_missing_paths(self):
+        self.write("docs/a.md", ".agents/artifacts/tools/mirror-safety-denylist.txt\n"
+                   ".agents/artifacts/tools/required.txt\n"
+                   ".agents/artifacts/tools/mirror-safety-denylist.txz\n")
+        proc = self.run_check()
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("tools/required.txt is not at that path", proc.stdout)
+        self.assertIn("tools/mirror-safety-denylist.txz is not at that path", proc.stdout)
+        self.assertIn("2 error(s)", proc.stdout)
+
+    def test_present_optional_input_resolves_normally(self):
+        self.write("docs/a.md", ".agents/artifacts/tools/mirror-safety-denylist.txt\n")
+        self.write(".agents/artifacts/tools/mirror-safety-denylist.txt", "# fixture\n")
+        proc = self.run_check()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertNotIn("[NOTE", proc.stdout)
+        self.assertIn("resolved against the private tree", proc.stdout)
+
+    def test_optional_input_still_enforces_known_moves(self):
+        self.write("docs/a.md", ".agents/artifacts/tools/mirror-safety-denylist.txt\n")
+        self.write(".agents/artifacts/tools/new-denylist.txt", "# fixture\n")
+        moved = self.tree / "MOVED.tsv"
+        with moved.open("a") as stream:
+            stream.write("tools/mirror-safety-denylist.txt\ttools/new-denylist.txt\tfixture\t2026-12-29\n")
+        proc = self.run_check()
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("moved; rewrite to .agents/artifacts/tools/new-denylist.txt", proc.stdout)
+        self.assertNotIn("[NOTE", proc.stdout)
+
+    def test_optional_input_with_a_broken_move_is_not_silently_exempted(self):
+        self.write("docs/a.md", ".agents/artifacts/tools/mirror-safety-denylist.txt\n")
+        with (self.tree / "MOVED.tsv").open("a") as stream:
+            stream.write("tools/mirror-safety-denylist.txt\ttools/missing.txt\tfixture\t2026-12-29\n")
+        proc = self.run_check()
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertNotIn("[NOTE", proc.stdout)
+
     def test_an_overlong_or_unreadable_citation_does_not_crash(self):
         self.write("docs/a.md", ".agents/artifacts/topics/" + "n" * 300 + ".md\n")
         (self.tree / "MOVED.tsv").write_bytes(

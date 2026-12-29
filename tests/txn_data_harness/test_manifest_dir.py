@@ -129,8 +129,18 @@ def test_deleted_current_folder_stops_in_one_line(tmp_path: Path) -> None:
 def test_plugin_cache_copy_stops_in_one_line(tmp_path: Path) -> None:
     import shutil
     copy = tmp_path / "plugins" / "cache" / "m" / "p" / "v1"
-    shutil.copytree(REPO_ROOT / "scripts", copy / "scripts",
-                    ignore=shutil.ignore_patterns("__pycache__", "out"))
+    scripts = REPO_ROOT / "scripts"
+    package = scripts / "txn_data_harness"
+    # The CLI and its shared helpers are enough to exercise a plugin install.
+    # Avoid traversing unrelated tools, their environments and runtime output.
+    files = [scripts / name for name in ("_output_root.py", "usage_tools_check.py",
+                                        "sf_errors.py", "soql_literal.py")]
+    files.extend(package.glob("*.py"))
+    files.extend((package / "handlers").glob("*.py"))
+    for source in files:
+        target = copy / "scripts" / source.relative_to(scripts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
     run = _run(["scripts.txn_data_harness.cli", "prune", "--older-than", "1d"], copy,
                PYTHONPATH=str(copy))
     _one_line_stop(run)
