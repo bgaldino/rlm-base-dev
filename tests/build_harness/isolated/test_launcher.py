@@ -315,3 +315,27 @@ def test_review_pins_custom_local_tag_before_launch(monkeypatch):
     with pytest.raises(DockerError):
         Docker.review_defaults("engine", "--help")
     assert len(calls) == 2
+
+
+def test_detached_batch_reports_capacity_only_on_limiting_job(job, monkeypatch):
+    other = job.parent / ("run-" + "2" * 32)
+    other.mkdir(mode=0o700)
+    data = dict(launcher._read_job(job), run_id=other.name, sf_alias="other", dev_hub="full-hub")
+    (other / "job.json").write_text(json.dumps(data))
+    capacity = dict(active_remaining=0, daily_remaining=4, requested=1, pending=0, limiting=["active"])
+
+    def reject(*args, **kwargs):
+        raise launcher.live.HubCapacityError("no slots", capacity=capacity, job_key=other.name)
+
+    monkeypatch.setattr(launcher.live, "coordinate", reject)
+    read_fd, ack = os.pipe()
+    try:
+        launcher._coordinate(dict(paths=[str(job), str(other)], options=dict(action="run"),
+                                  reviewed=[launcher.digest(job), launcher.digest(other)]), ack)
+        assert os.read(read_fd, 1) == b"1"
+    finally:
+        os.close(read_fd)
+    blocked, full = launcher.status(job), launcher.status(other)
+    assert full["reason"] == "hub_full" and full["capacity"] == capacity
+    assert blocked["reason"] == "batch_blocked" and blocked["capacity"] is None
+    assert blocked["blocked_by"] == other.name and other.name in blocked["next_action"]

@@ -88,7 +88,9 @@ def timeline(directory):
     return read_timeline(monitor, state)
 
 
-def _next_action(status, actions, state, timing, capacity):
+def _next_action(status, actions, state, timing, capacity, blocked_by):
+    if blocked_by:
+        return f"Batch blocked by Dev Hub capacity for {blocked_by}. Review that job or submit separately."
     if timing["reason"] == "hub_full" and capacity:
         return ("Wait for daily signups to replenish. Deleting orgs will not restore them."
                 if "daily" in capacity["limiting"] else "Wait for active scratch slots to become available.")
@@ -204,7 +206,13 @@ def status(directory):
     capacity = submission.get("capacity") if phase == "submission_failed" else None
     if isinstance(capacity, dict) and isinstance(capacity.get("limiting"), list):
         timing["reason"] = "hub_full"
-    next_action = _next_action(phase, actions, state, timing, capacity)
+    blocked_by = submission.get("blocked_by") if phase == "submission_failed" and not state else None
+    if isinstance(blocked_by, str) and RUN_ID.fullmatch(blocked_by) and blocked_by != directory.name:
+        timing["reason"] = "batch_blocked"
+        capacity = None
+    else:
+        blocked_by = None
+    next_action = _next_action(phase, actions, state, timing, capacity, blocked_by)
     heartbeat = timing["heartbeat_age_seconds"]
     failed_task = None
     if phase == "failed":
@@ -221,7 +229,7 @@ def status(directory):
     return dict(run_id=directory.name, job_dir=str(directory), host_alias=job["sf_alias"],
                 context=(pending or state).get("context"), status=phase, host_verified=verified,
                 verified=state.get("verified") is True, failed_task=failed_task,
-                capacity=capacity, org_deleted_at=state.get("org_deleted_at"),
+                capacity=capacity, blocked_by=blocked_by, org_deleted_at=state.get("org_deleted_at"),
                 next_action=next_action, verification=selected,
                 expiration=(state.get("identity") or {}).get("expiration"),
                 last_step=summary.get("last_step"), host_created=bool(state.get("host_create")),
@@ -328,11 +336,11 @@ def submit(directories, *, reviewed=None, **options):
     return [dict(run_id=p.name, job_dir=str(p), status="submitted") for p in paths]
 
 
-def _record(directory, status, reason=None, *, capacity=None, previous=None):
+def _record(directory, status, reason=None, *, capacity=None, previous=None, blocked_by=None):
     # The original batch can still write submission.json while a sibling runs.
     path = directory / ("reconnect.json" if previous else "submission.json")
     atomic_write_json(path, dict(status=status, updated_at=live.stamp(), reason=reason, capacity=capacity,
-                                 previous_update=previous.get("updated_at") if previous else None))
+                                 blocked_by=blocked_by, previous_update=previous.get("updated_at") if previous else None))
 
 
 def _coordinate(request, ack):
@@ -367,7 +375,10 @@ def _coordinate(request, ack):
             # command can explain an admission refusal without exposing auth.
             for directory in directories:
                 if isinstance(exc, live.HubCapacityError):
-                    _record(directory, "submission_failed", "hub_full", capacity=exc.capacity)
+                    if exc.job_key == directory.name or len(directories) == 1:
+                        _record(directory, "submission_failed", "hub_full", capacity=exc.capacity)
+                    else:
+                        _record(directory, "submission_failed", "batch_blocked", blocked_by=exc.job_key)
                 else:
                     _record(directory, "submission_failed", lifecycle.safe_reason(f"admission.{type(exc).__name__}"),
                             previous=previous.get(directory))
