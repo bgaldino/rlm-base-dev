@@ -94,13 +94,13 @@ def _next_action(status, actions, state, timing, capacity, blocked_by):
     if timing["reason"] == "hub_full" and capacity:
         return ("Wait for daily signups to replenish. Deleting orgs will not restore them."
                 if "daily" in capacity["limiting"] else "Wait for active scratch slots to become available.")
-    if "recover" in actions and state.get("host_create") and not state.get("dispatched"):
+    if "recover_signup" in actions:
         signup_id = state.get("signup_id")
+        hint = ""
         if isinstance(signup_id, str) and SIGNUP_ID.fullmatch(signup_id):
-            return (f"If login is incomplete, run sf org resume scratch --job-id {signup_id} --wait 60 "
-                    "on the host. Verify the original scratch ID before recovery.")
-        return ("Verify the original org. Recover with --continue-signup ORG_ID to start the build "
-                "or recover without it to release the worker. Do not retry signup.")
+            hint = f"If login is incomplete, run sf org resume scratch --job-id {signup_id} --wait 60 on the host. "
+        return (hint + "Verify the original org ID. Use recover --continue-signup ORG_ID to start the build. "
+                "Plain recover releases the worker and ends the build. Do not retry signup.")
     if state.get("org_deleted_at"):
         return "Scratch org deleted. Build evidence retained."
     if status == "starting" and timing["phase"] == "signup":
@@ -188,7 +188,7 @@ def status(directory):
         if not active and not queued:
             if phase in RECOVERY and (
                     state.get("dispatched") or state.get("cleanup_pending") or state.get("host_create")):
-                actions.append("recover")
+                actions.append("recover_signup" if live.unresolved_signup(state) else "recover")
             if (phase in ("failed", "paused") and verified and checkpoint
                     and state.get("exit_code")):
                 actions.append("resume")

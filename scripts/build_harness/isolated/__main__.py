@@ -147,7 +147,7 @@ def _status_table(rows):
     return "\n".join([line, separator, *(body or ["(no jobs found)"])])
 
 
-def _next_command(command, code, args):
+def _next_command(command, code, args, *, affected=None):
     jobs = getattr(args, "job", [])
     if isinstance(jobs, Path):
         jobs = [jobs]
@@ -161,7 +161,7 @@ def _next_command(command, code, args):
                            "--workers", str(args.workers), "--format", "json"])
     if context:
         context = shlex.quote(context)
-    if code == 50 and context:
+    if code == 50 and context and not (affected or {}).get("unresolved_signup"):
         return f"python -m scripts.build_harness.isolated recover {job} --context {context}"
     if code == 4 and context:
         return f"python -m scripts.build_harness.isolated resume {job} --context {context}"
@@ -416,7 +416,7 @@ def main(argv=None) -> int:
                 args.job = matches or [args.job[result.index(affected)]]
             return _emit(args, result, code, error_type, message,
                          job_key=(affected or {}).get("run_id"),
-                         next_command=_next_command(args.command, code, args) if code else None)
+                         next_command=_next_command(args.command, code, args, affected=affected) if code else None)
         else:
             result = None
         return _emit(args, result)

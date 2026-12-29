@@ -374,9 +374,19 @@ class Build:
         return _result(self.state)
 
 
+def unresolved_signup(state):
+    """A host request needs an explicit choice between starting and releasing."""
+    return bool(state.get("host_create") and state.get("signup_started_at")
+                and not state.get("host_verified") and not state.get("dispatched")
+                and not state.get("cleanup_pending"))
+
+
 def _result(state):
     fields = ("run_id", "host_alias", "status", "reason", "summary", "readiness", "features", "verification", "disposed_at")
-    return {key: state[key] for key in fields if key in state}
+    result = {key: state[key] for key in fields if key in state}
+    if unresolved_signup(state):
+        result["unresolved_signup"] = True
+    return result
 
 
 def _capacity(docker, requested):
@@ -487,9 +497,7 @@ def _load_job(path, lease, *, base, action, context, verification, continue_sign
     else:
         raise ValueError("No live job to manage")
     if action not in CREATES:
-        if continue_signup and (not state.get("host_create") or not state.get("signup_started_at")
-                                or state.get("host_verified") or state.get("dispatched")
-                                or state.get("cleanup_pending")):
+        if continue_signup and not unresolved_signup(state):
             raise ValueError("Only an unresolved host signup can be continued")
         if action == "resume":
             checkpoint = _inside(directory, f"work/.harness/runs/{job['run_id']}/scenarios/"

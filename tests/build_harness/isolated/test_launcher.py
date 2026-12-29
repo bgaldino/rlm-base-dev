@@ -294,9 +294,15 @@ def test_original_signup_error_does_not_follow_recovered_build(job, monkeypatch)
 
 def test_recoverable_timeout_identifies_only_the_original_signup(job):
     request = "2SR123456789012AAA"
-    state(job, status="recoverable", host_create=True, dispatched=False, signup_id=request)
-    assert f"--job-id {request}" in launcher.status(job)["next_action"]
-    state(job, status="recoverable", host_create=True, dispatched=False, signup_id=request + " secret")
+    state(job, status="recoverable", host_create=True, dispatched=False, signup_started_at="2026-01-01T00:00:00Z",
+          signup_id=request)
+    row = launcher.status(job)
+    assert row["actions"] == ["recover_signup"]
+    assert f"--job-id {request}" in row["next_action"]
+    assert "--continue-signup ORG_ID" in row["next_action"]
+    assert "Plain recover releases" in row["next_action"]
+    state(job, status="recoverable", host_create=True, dispatched=False, signup_started_at="2026-01-01T00:00:00Z",
+          signup_id=request + " secret")
     assert "secret" not in launcher.status(job)["next_action"]
 
 

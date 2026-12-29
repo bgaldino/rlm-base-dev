@@ -129,6 +129,17 @@ def test_recoverable_result_uses_code_50(monkeypatch, capsys):
     assert "recover job-a" in error["next_command"]
 
 
+def test_unresolved_signup_recommends_inspection_before_recovery(monkeypatch, capsys):
+    import scripts.build_harness.isolated.live as live
+    result = live._result(dict(run_id="run-a", status="recoverable", host_create=True,
+                               signup_started_at="2026-01-01T00:00:00Z"))
+    monkeypatch.setattr(live, "coordinate", lambda *args, **kwargs: [result])
+    code = cli.main(["recover", "job-a", "--context", "ctx", "--format", "json"])
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert code == 50
+    assert "status job-a" in error["next_command"]
+
+
 def test_status_table_shows_expiration(monkeypatch, capsys):
     import scripts.build_harness.isolated.launcher as launcher
     monkeypatch.setattr(launcher, "statuses", lambda *args: [{
