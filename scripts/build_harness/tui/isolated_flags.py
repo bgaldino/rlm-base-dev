@@ -141,16 +141,18 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
         self.set_class(self.size.width < 95, "narrow")
 
     async def _load(self) -> None:
+        summary = self.query_one("#flag-summary", Static)
         try:
             data = await asyncio.to_thread(load_flag_context, self.draft)
         except Exception as exc:
-            self.query_one("#flag-summary", Static).update(str(exc))
+            if summary.is_attached:
+                summary.update(str(exc))
             return
-        if not self.is_mounted:
+        if not summary.is_attached:
             return
         self.data = data
         self.values = dict(data["values"])
-        self.query_one("#flag-summary", Static).update(
+        summary.update(
             f"Inherited profile flags and project defaults. Non-boolean overrides retained: "
             f"{', '.join(data['non_boolean']) if data['non_boolean'] else 'none'}."
         )

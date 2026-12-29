@@ -90,19 +90,26 @@ class ReviewScreen(Screen):
         self.run_worker(self._check())
 
     async def _check(self):
+        header = self.query_one("#review-header", Static)
         try:
             context, image = await asyncio.to_thread(
                 Docker.review_defaults, self.options["context"], self.options["image"]
             )
+            if not header.is_attached:
+                return
             self.options.update(context=context, image=image)
             paths, digests, review = await asyncio.to_thread(prepare_review, self.drafts, self.options)
         except Exception as exc:
-            self.query_one("#review-header", Static).update("Check failed · no orgs created")
+            if not header.is_attached:
+                return
+            header.update("Check failed · no orgs created")
             self.query_one("#review-details", Static).update(str(exc))
+            return
+        if not header.is_attached:
             return
         self.paths, self.digests = paths, digests
         opts = self.options
-        self.query_one("#review-header", Static).update(Text(
+        header.update(Text(
             f"Ready  ·  {opts['context']}  ·  {opts['workers']} max running  ·  "
             f"Feature checks {'on' if opts['verify_rlm'] else 'off'}\nImage   {opts['image']}"))
         self.query_one("#review-details", Static).update(review)
@@ -259,7 +266,7 @@ class JobDetailsScreen(Screen):
         button.disabled = True
         try:
             row, timeline = await asyncio.to_thread(self._read)
-            if not self.is_mounted:
+            if not table.is_attached:
                 return
             self.query_one("#detail-summary", Static).update(_timing_details(row))
             table.clear()
@@ -371,13 +378,15 @@ class JobsScreen(Screen):
     async def _refresh_jobs(self):
         if self.refreshing or self.busy or self.app.screen is not self:
             return
+        table = self.query_one_optional(DataTable)
+        if table is None or not table.is_attached:
+            return
         self.refreshing = True
         generation = self.generation
         try:
             rows = await asyncio.to_thread(launcher.statuses, self.paths)
-            if not self.is_mounted or generation != self.generation:
+            if not table.is_attached or generation != self.generation:
                 return
-            table = self.query_one(DataTable)
             previous = self.rows.get(self.selection)
             self.rows = {r["run_id"]: r for r in rows}
             if self.selection not in self.rows:
@@ -398,16 +407,16 @@ class JobsScreen(Screen):
                 table.move_cursor(row=list(self.rows).index(self.selection))
             self._buttons()
         except (OSError, ValueError) as exc:
-            if not self.is_mounted or generation != self.generation:
+            if not table.is_attached or generation != self.generation:
                 return
             self.rows.clear()
             self._reset_confirmation()
-            self.query_one(DataTable).clear()
+            table.clear()
             self._buttons()
             self.query_one("#jobs-note", Static).update(str(exc))
         finally:
             self.refreshing = False
-            if generation != self.generation and not self.busy and self.is_mounted:
+            if generation != self.generation and not self.busy and table.is_attached:
                 self.run_worker(self._refresh_jobs())
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted):

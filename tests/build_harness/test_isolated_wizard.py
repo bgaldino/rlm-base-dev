@@ -342,3 +342,30 @@ def test_flag_editor_keeps_changes_local_to_selected_job(monkeypatch):
             assert json.loads(field.value) == {"billing_portal_deploy": False}
 
     asyncio.run(scenario())
+
+
+def test_late_profile_result_after_picker_removal_is_ignored(monkeypatch):
+    import asyncio
+    from scripts.build_harness.tui.app import BuildManagerApp
+
+    async def scenario():
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(100, 30)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            screen._profile_timer.stop()
+            screen._profile_generation += 1
+            picker = screen.query_one("#profile-list")
+
+            async def finish_after_removal(*args):
+                await picker.remove()
+                return ["late-profile"]
+
+            with monkeypatch.context() as patch:
+                patch.setattr(isolated_wizard.asyncio, "to_thread", finish_after_removal)
+                await screen._load_profiles(screen._profile_generation)
+            assert not picker.is_attached
+            assert ["late-profile"] not in screen._profiles_by_source.values()
+
+    asyncio.run(scenario())

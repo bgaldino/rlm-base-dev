@@ -221,10 +221,11 @@ class IsolatedWizardScreen(Screen[None]):
         self.run_worker(self._load_hubs())
 
     async def _load_hubs(self):
-        self.default_hub = await asyncio.to_thread(default_hub)
-        if not self.is_mounted:
-            return
         field = self.query_one("#hub-input", Input)
+        picker = self.query_one("#hub-list", Select)
+        self.default_hub = await asyncio.to_thread(default_hub)
+        if not field.is_attached:
+            return
         if self.default_hub:
             for draft in self.drafts:
                 if not draft["dev_hub"]:
@@ -233,9 +234,8 @@ class IsolatedWizardScreen(Screen[None]):
                 field.value = self.default_hub
             self._refresh_rows()
         options = await asyncio.to_thread(authorized_hubs)
-        if not self.is_mounted:
+        if not picker.is_attached:
             return
-        picker = self.query_one("#hub-list", Select)
         picker.set_options([(name, name) for name in options])
         picker.prompt = "Choose Hub" if options else "Enter alias"
         picker.disabled = not options
@@ -283,6 +283,10 @@ class IsolatedWizardScreen(Screen[None]):
         self._profile_timer = self.set_timer(0.35, lambda: self.run_worker(self._load_profiles(generation)))
 
     async def _load_profiles(self, generation: int) -> None:
+        # A screen can still be mounted while its children are being removed.
+        picker = self.query_one_optional("#profile-list", Select)
+        if picker is None or not picker.is_attached or generation != self._profile_generation:
+            return
         source = self.query_one("#source-input", Input).value.strip() or str(REPO_ROOT)
         ref = self.query_one("#ref-input", Input).value.strip() or None
         include_local = self.query_one("#include-local", Checkbox).value
@@ -293,13 +297,12 @@ class IsolatedWizardScreen(Screen[None]):
             options, error = [], True
         else:
             error = False
-        if not self.is_mounted or generation != self._profile_generation:
+        if not picker.is_attached or generation != self._profile_generation:
             return
         if error:
             self._profiles_by_source.pop(key, None)
         else:
             self._profiles_by_source[key] = options
-        picker = self.query_one("#profile-list", Select)
         picker.set_options([(name, name) for name in options])
         picker.prompt = "Choose profile" if options else ("Profiles unavailable" if error else "No profiles found")
         picker.disabled = not options
@@ -374,7 +377,8 @@ class IsolatedWizardScreen(Screen[None]):
             if field == "overrides":
                 self.query_one("#flag-json", Collapsible).collapsed = False
             widget = self.query_one(f"#{field}-input", Input)
-            widget.focus()
+            # Do one scroll after layout, without competing with animated focus.
+            widget.focus(scroll_visible=False)
             widget.scroll_visible(animate=False)
 
     def action_review(self):
@@ -411,9 +415,10 @@ class IsolatedWizardScreen(Screen[None]):
                 (overrides is None, "overrides", 'Enter JSON flags such as {"large_stx": true}.'),
             ):
                 if invalid:
-                    self.selected = index
-                    self.query_one(DataTable).move_cursor(row=index)
-                    self._load_row()
+                    if self.selected != index:
+                        self.selected = index
+                        self.query_one(DataTable).move_cursor(row=index)
+                        self._load_row()
                     self._error(f"Job {index + 1} · {message}", field)
                     return
             prepared.append(dict(draft, days=int(days), stop_after_step=int(step) if step else None, overrides=overrides))
