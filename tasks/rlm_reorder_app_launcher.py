@@ -117,14 +117,14 @@ class ReorderAppLauncher(BaseSalesforceTask):
             "WHERE IsVisible=true "
             "ORDER BY SortOrder"
         )
-        resp = requests.get(
-            f"{instance_url}/services/data/v{api_version}/query",
-            params={"q": soql},
-            headers={"Authorization": f"Bearer {access_token}"},
-            timeout=30,
-        )
-        resp.raise_for_status()
-        records = resp.json().get("records", [])
+        url, params, records = f"{instance_url}/services/data/v{api_version}/query", {"q": soql}, []
+        while url:  # every page: an app on a later one must not count as missing
+            resp = requests.get(url, params=params, headers={"Authorization": f"Bearer {access_token}"}, timeout=30)
+            resp.raise_for_status()
+            body = resp.json()
+            records += body.get("records", [])
+            next_path = None if body.get("done", True) else body.get("nextRecordsUrl")
+            url, params = (f"{instance_url}{next_path}" if next_path else None), None
 
         # A listed label the org does not have falls back to its alternative, unless the list places that one itself.
         org_labels = {rec["Label"] for rec in records if rec.get("ApplicationId") and rec.get("Label")}

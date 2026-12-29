@@ -1631,17 +1631,24 @@ check("reorder_app_launcher: a whitespace suite falls back to the default suite 
 print("reorder_app_launcher: the Collections app is matched under the platform's label or the repo's")
 
 
-def app_order(priority, labels, flags=None):
+def app_order(priority, labels, flags=None, page_size=None):
     """The labels in the order _build_ordered_app_ids puts them, for an org whose menu holds `labels`, and the warnings;
-    or the error's text and the warnings."""
+    or the error's text and the warnings. With `page_size` the query answers in two pages."""
     warnings = []
     task = object.__new__(_reorder.ReorderAppLauncher)
     task.org_config = types.SimpleNamespace(instance_url="https://example.invalid", access_token="x")
     task.project_config = types.SimpleNamespace(project__custom=flags or {})
     task.logger = types.SimpleNamespace(warning=lambda msg, *a: warnings.append(msg % a))
     records = [{"ApplicationId": f"app{i}", "Label": label, "SortOrder": i} for i, label in enumerate(labels)]
-    response = types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"records": records})
-    real_get, _reorder.requests.get = _reorder.requests.get, lambda *a, **k: response
+    next_url = "/services/data/v68.0/query/next-2000"
+    first = {"records": records} if page_size is None else \
+        {"records": records[:page_size], "done": False, "nextRecordsUrl": next_url}
+    pages = {"https://example.invalid/services/data/v68.0/query": first,
+             "https://example.invalid" + next_url: {"records": records[page_size or 0:], "done": True}}
+
+    def get(url, **k):
+        return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: pages[url])
+    real_get, _reorder.requests.get = _reorder.requests.get, get
     try:
         ids = task._build_ordered_app_ids(priority, "68.0")
     except _reorder.CumulusCIException as exc:
@@ -1689,6 +1696,9 @@ for _label, _paths in {"Revenue Cloud": ["base/RLM_Revenue_Cloud", "quantumbit/R
               for p in _paths))
 _looked_for = {"Revenue Cloud": "Revenue Cloud", "Billing": "Billing", "Collections": f"{_repo_label} or Collections"}
 _on = {"ux": True, "billing": True, "billing_ui": True, "collections": True}
+_rest = [name for name in _defaults if name != "Billing"]
+got, warned = app_order(_defaults, [*_rest, "Billing"], _on, page_size=len(_rest))
+check("a shipped app that is alone on the query's second page is found", got == _defaults and not warned, repr((got, warned)))
 for _missing, _flags, _fails in (
         ("Revenue Cloud", {"ux": "true"}, True), ("Revenue Cloud", {**_on, "ux": False}, False), ("Revenue Cloud", {}, False),
         ("Billing", {"ux": True, "billing": True}, True), ("Billing", {"ux": True, "billing_ui": True}, True),
