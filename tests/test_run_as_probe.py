@@ -200,6 +200,17 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("no authorization", err.getvalue())
 
+    def test_sf_json_failure_for_an_unknown_org_carries_the_cli_message(self):
+        err = io.StringIO()
+        failed = {"status": 1, "name": "NamedOrgNotFoundError", "message": "No authorization information found for no-such-org"}
+        with mock.patch.object(probe, "sf_json", return_value=failed), \
+                mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
+                mock.patch.object(probe, "repo_api_version", return_value=None), \
+                mock.patch("sys.stderr", err):
+            code = probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL])
+        self.assertEqual(code, 2)
+        self.assertIn("No authorization information found", err.getvalue())
+
     def test_malformed_api_version_exits_2(self):
         with mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
                 mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as ctx:

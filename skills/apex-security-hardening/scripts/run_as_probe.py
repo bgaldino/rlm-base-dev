@@ -114,12 +114,17 @@ def repo_api_version(here: Path = HERE) -> Optional[str]:
 def org_api_version(org: str) -> str:
     """The API version `sf org display` reports for the org."""
     try:
-        version = (sf_json(org_display_cmd(org)).get("result") or {}).get("apiVersion")
+        out = sf_json(org_display_cmd(org))
     except ProbeError as exc:
         raise SetupError(f"could not read the API version of {org}: {exc}; "
                          "sign in to it or pass --api-version") from None
+    version = (out.get("result") or {}).get("apiVersion")
     if not version:
-        raise SetupError(f"could not read the API version of {org}; pass --api-version")
+        # sf --json reports a failure (unknown alias, no sign-in) as JSON on stdout, not as an exit
+        # the caller sees; carry its own message through.
+        reason = out.get("message") or "no apiVersion in the answer"
+        raise SetupError(f"could not read the API version of {org}: {reason}; "
+                         "sign in to it or pass --api-version")
     return str(version)
 
 
