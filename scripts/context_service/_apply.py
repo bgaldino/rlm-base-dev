@@ -831,6 +831,9 @@ class ContextApplier:
         detail = self.fetch_detail(context_id)
 
         if plan.get("contextNodeDefinitions"):
+            if not self.dry_run:
+                # Before the existing nodes are filtered out: a bad parent on one stops the new ones too.
+                _refuse_unknown_parents(plan["contextNodeDefinitions"], _payload.collect_node_names(detail))
             new_defs = _payload.filter_new_nodes(plan["contextNodeDefinitions"], detail)
             if new_defs:
                 self._create_nodes_hierarchical(context_id, new_defs, existing_detail=detail)

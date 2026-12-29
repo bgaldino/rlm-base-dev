@@ -363,6 +363,15 @@ class CreateFlowTest:
         self.assertIsNone(error, log)
         self.assertEqual(org.content()["nodes"]["Third"][0], "Quote")
 
+    def test_a_bad_parent_on_an_existing_node_is_refused_before_a_new_node_is_written(self):
+        org = self.created()
+        org.writes.clear()
+        log, error = self.apply(org, {"developerName": "Ctx", "contextNodeDefinitions": [
+            {"name": "Line", "parentNodeName": "Mistyped"}, {"name": "Third"}]})
+        self.assertIsNotNone(error)
+        self.assertIn("neither in the definition nor in the plan: Line under Mistyped", log)
+        self.assertEqual(org.writes, [])
+
     def test_a_node_that_is_under_another_parent_fails_the_run(self):
         org = self.created()
         misplaced = {"developerName": "Ctx", "contextNodeDefinitions": [

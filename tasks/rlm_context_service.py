@@ -285,6 +285,12 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         # Filter out nodes that already exist so re-runs are idempotent.
         if plan.get("contextNodeDefinitions"):
             existing_names = self._collect_node_names(detail)
+            if not dry_run:
+                # Before the existing nodes are filtered out: a bad parent on one stops the new ones too.
+                try:
+                    _refuse_unknown_parents(plan["contextNodeDefinitions"], existing_names)
+                except ValueError as error:
+                    raise TaskOptionsError(str(error)) from error
             new_node_defs = [
                 nd for nd in plan["contextNodeDefinitions"]
                 if isinstance(nd, dict) and nd.get("name") not in existing_names
