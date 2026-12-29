@@ -1,18 +1,16 @@
-"""Configure Product Discovery Settings page via Robot Framework.
+"""Set the Default Catalog in Product Discovery Settings, and turn on optional toggles there.
 
-Sets the Default Catalog to the specified catalog name (default: "QuantumBit Software").
-Must run after the product data that holds that catalog has been loaded, so the record exists.
+The Default Catalog is a settings field that holds the catalog's record id. The task finds the catalog
+by name, deploys a settings file with only that field, and reads the settings back: the field must hold
+the id, and no other field may have changed. A deploy keeps the fields a settings file does not name,
+and it accepts an id or a name that does not exist, so the read-back is the check. Must run after the
+product data that holds the catalog has been loaded.
 
-Optionally turns on four toggles that no Settings metadata type exposes (todo 250):
-Partial Search, Price Book Filtering, Product Catalog Management Cache and List Price
-from Cache. Each is off unless its option is true, and the task never turns one off.
-index_and_search (todo 519) turns on Index and Search, and Partial Search with it.
-
-The page also holds the discover-products flow, which this task must not change. It reads that
-flow from the org's settings before and after the suite, a failed one included, because the page can show the field
-empty while a flow is stored, and fails when the two differ.
-
-Follows the same pattern as rlm_configure_revenue_settings.py.
+No Settings metadata type exposes the toggles (todo 250), so a Robot suite turns them on, and runs only
+when one is asked for: Partial Search, Price Book Filtering, Product Catalog Management Cache and List
+Price from Cache. Each is off unless its option is true, and the task never turns one off.
+index_and_search (todo 519) turns on Index and Search, and Partial Search with it. The settings are read
+before and after the suite too, and none may have changed.
 """
 
 import subprocess
@@ -23,9 +21,9 @@ from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci (see tasks/rlm_configure_search_index.py).
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
-from tasks.soql_utils import option_flag
+from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from sf_errors import sf_error_detail  # noqa: E402
+from sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -47,40 +45,118 @@ OPTIONAL_TOGGLES = {
     "list_price_from_cache": "LIST_PRICE_FROM_CACHE",
 }
 
-FLOW_FIELD = "discoverProductsFlowNameOrgValue"
-# The last line of the error when the flow is lost or not known. The build harness classes a failure by its last
-# line with a word such as "error", and retries by itself one that reads like a timeout (or holds "429", as a path
-# can). A retry would take the lost flow as the one to keep, so this line stays short, to survive wrapping.
-FLOW_NOT_KEPT = "Error: discover-products flow lost or unknown. Restore it, then rerun."
+CATALOG_FIELD = "prodDiscDefaultCatalogOrgValue"
+METADATA_NS = "http://soap.sforce.com/2006/04/metadata"
+# The last line of any error once a change has started and the settings are not confirmed. The build harness
+# classes a failure by its last line with a word such as "error", and retries by itself one that reads like a
+# timeout (or holds "429", as a path can). A retry would find the catalog set and pass, so this line stays
+# short, to survive wrapping.
+SETTINGS_NOT_KEPT = "Error: Product Discovery settings changed or unknown. Check them, then rerun."
+SETTINGS_PAGE = "skills/product-catalog-loading/references/browsing-setup.md"
+COMPARE_FIRST = ("A rerun may find the catalog set and pass without comparing the other fields, so compare them first: "
+                 f"the settings from before the change are in the log above, and {SETTINGS_PAGE}, "
+                 "After any of these changes, says how to read them now.")
 
 
-def discover_products_flow(username: str, cwd: str, when: str) -> str:
-    """The discover-products flow in the org's Product Discovery settings, or "" when none is set."""
+def _sf(args: list, username: str, cwd: str, doing: str) -> dict:
+    """The JSON result of one sf command, or an error that says what was being done."""
+    result = subprocess.run(["sf", *args, "--target-org", username, "--json"], cwd=cwd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise CommandException(f"{doing} failed: {sf_error_detail(result)}")
+    payload = (parse_sf_json(result.stdout) or {}).get("result")
+    if not isinstance(payload, dict):
+        raise CommandException(f"{doing} returned no readable result.")
+    return payload
+
+
+def read_settings(username: str, cwd: str) -> dict:
+    """The org's Product Discovery settings, field name to value."""
     with tempfile.TemporaryDirectory(prefix="product-discovery-") as tmp:
-        result = subprocess.run(
-            ["sf", "project", "retrieve", "start", "--metadata", "Settings:ProductDiscovery",
-             "--target-org", username, "--target-metadata-dir", tmp, "--unzip", "--wait", "10", "--json"],
-            cwd=cwd, capture_output=True, text=True)
-        if result.returncode != 0:
-            raise CommandException(f"Reading the Product Discovery settings {when} the suite failed: {sf_error_detail(result)}")
+        _sf(["project", "retrieve", "start", "--metadata", "Settings:ProductDiscovery",
+             "--target-metadata-dir", tmp, "--unzip", "--wait", "10"],
+            username, cwd, "Reading the Product Discovery settings")
         # sf exits 0 for a component it cannot find and writes no file for it.
         files = list(Path(tmp).rglob("ProductDiscovery.settings"))
         if len(files) != 1:
-            raise CommandException(f"Expected one ProductDiscovery.settings in the retrieve {when} the suite, found {len(files)}.")
-        return (ET.parse(files[0]).getroot().findtext(f"{{*}}{FLOW_FIELD}") or "").strip()
+            raise CommandException(f"Expected one ProductDiscovery.settings in the retrieve, found {len(files)}.")
+        return {field.tag.rpartition("}")[2]: (field.text or "").strip() for field in ET.parse(files[0]).getroot()}
+
+
+def find_catalog(name: str, stored: str, username: str, cwd: str) -> str:
+    """The id of the catalog called ``name``. When several share it, the stored one if it is among them."""
+    # SOQL compares text without case; the names are compared again so another catalog is never taken.
+    records = _sf(["data", "query", "--query", f"SELECT Id, Name FROM ProductCatalog WHERE Name = {soql_quote(name)}"],
+                  username, cwd, f"Finding the catalog '{name}'")["records"]
+    ids = [record["Id"] for record in records if record["Name"] == name]
+    if stored in ids:
+        return stored
+    if not ids:
+        raise CommandException(f"No catalog is called '{name}'. Load the product data that holds it, or pass "
+                               "default_catalog with the exact name.")
+    if len(ids) > 1:
+        raise CommandException(f"{len(ids)} catalogs are called '{name}', so which one to use is not known.")
+    return ids[0]
+
+
+def deploy_catalog(catalog_id: str, username: str, cwd: str, api_version: str) -> None:
+    """Deploy a settings file with only the Default Catalog."""
+    with tempfile.TemporaryDirectory(prefix="product-discovery-") as tmp:
+        folder = Path(tmp) / "settings"
+        folder.mkdir()
+        (Path(tmp) / "package.xml").write_text(
+            f'<?xml version="1.0" encoding="UTF-8"?>\n<Package xmlns="{METADATA_NS}"><types>'
+            f"<members>ProductDiscovery</members><name>Settings</name></types><version>{api_version}</version>"
+            "</Package>\n", encoding="utf-8")
+        (folder / "ProductDiscovery.settings").write_text(
+            f'<?xml version="1.0" encoding="UTF-8"?>\n<ProductDiscoverySettings xmlns="{METADATA_NS}">'
+            f"<{CATALOG_FIELD}>{catalog_id}</{CATALOG_FIELD}></ProductDiscoverySettings>\n", encoding="utf-8")
+        result = _sf(["project", "deploy", "start", "--metadata-dir", tmp, "--wait", "10"],
+                     username, cwd, "Deploying the Default Catalog")
+        if result.get("status") != "Succeeded":
+            raise CommandException(f"Deploying the Default Catalog ended as {result.get('status')}.")
+
+
+def _not_kept(problem: str) -> RuntimeError:
+    return RuntimeError(f"{problem}\n{COMPARE_FIRST}\n{SETTINGS_NOT_KEPT}")
+
+
+def check_settings(wanted: dict, done: str, username: str, cwd: str) -> None:
+    """Read the settings after ``done`` and require every field to be as in ``wanted``, and no other to be set."""
+    try:
+        after = read_settings(username, cwd)
+    except Exception as exc:
+        raise _not_kept(f"{done}, but the Product Discovery settings could not be read back: {exc}") from None
+    wrong = [f"{field} is {after.get(field) or 'empty'}, expected {wanted.get(field) or 'empty'}"
+             for field in sorted({*wanted, *after}) if after.get(field, "") != wanted.get(field, "")]
+    if wrong:
+        raise _not_kept(f"{done}, but the Product Discovery settings are not as expected: {'; '.join(wrong)}. "
+                        "To set a field back, deploy a settings file with it: "
+                        f"{SETTINGS_PAGE}, Select the flow and the procedure.")
+
+
+def set_default_catalog(name: str, username: str, cwd: str, api_version: str, logger) -> bool:
+    """Make the catalog called ``name`` the default. False when it already was."""
+    before = read_settings(username, cwd)
+    catalog_id = find_catalog(name, before.get(CATALOG_FIELD, ""), username, cwd)
+    if before.get(CATALOG_FIELD) == catalog_id:
+        return False
+    # In the log before the deploy, so that a run that fails or is stopped here leaves the values to compare with.
+    logger.info("Product Discovery settings before the deploy: %s", before)
+    try:
+        deploy_catalog(catalog_id, username, cwd, api_version)
+    except Exception as exc:
+        # A deploy that sf gave up on can still land, so its failure is not known to have changed nothing.
+        raise _not_kept(f"Setting the Default Catalog to '{name}' was not confirmed: {exc}") from None
+    check_settings({**before, CATALOG_FIELD: catalog_id}, f"The Default Catalog was set to '{name}'", username, cwd)
+    return True
 
 
 class ConfigureProductDiscoverySettings(BaseSalesforceTask):
-    """Run the Robot test that sets the Default Catalog on Product Discovery Settings.
-
-    Navigates to /lightning/setup/ProductDiscoverySettings/home and sets the
-    "Select Default Catalog" combobox to the configured catalog name. The page
-    auto-saves on selection (no explicit Save button needed).
-    """
+    """Set the Default Catalog by a settings deploy, then run the Robot suite for the toggles asked for."""
 
     task_options = {
         "suite": {
-            "description": "Path to the Robot test suite.",
+            "description": "Path to the Robot suite that turns on the toggles. Not run when none is asked for.",
             "required": False,
         },
         "outputdir": {
@@ -88,7 +164,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             "required": False,
         },
         "default_catalog": {
-            "description": "Name of the Default Catalog to select in ProductDiscoverySettings.",
+            "description": "Exact name of the catalog to make the Default Catalog.",
             "required": False,
         },
         "index_and_search": {
@@ -120,7 +196,6 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
     }
 
     def _run_task(self):
-        check_urllib3_for_robot(task_name="ConfigureProductDiscoverySettings")
         org_name = getattr(self.org_config, "username", None)
         if not org_name:
             org_name = getattr(self.org_config, "name", None) or getattr(
@@ -133,73 +208,42 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             )
 
         repo_root = Path(self.project_config.repo_root)
-        suite = self.options.get("suite") or DEFAULT_SUITE
-        suite_path = repo_root / suite
+        catalog = option_text(self.options.get("default_catalog"), "default_catalog", TaskOptionsError) or DEFAULT_CATALOG
+        toggles = {variable: option_flag(self.options.get(option), option, TaskOptionsError)
+                   for option, variable in OPTIONAL_TOGGLES.items()}
+
+        changed = set_default_catalog(catalog, org_name, str(repo_root),
+                                      project_api_version(self.project_config, TaskOptionsError), self.logger)
+        self.logger.info("Default Catalog %s '%s'.", "set to" if changed else "is already", catalog)
+        if any(toggles.values()):
+            self._turn_on_toggles(org_name, repo_root, toggles)
+
+    def _turn_on_toggles(self, org_name, repo_root, toggles):
+        check_urllib3_for_robot(task_name="ConfigureProductDiscoverySettings")
+        suite_path = repo_root / (self.options.get("suite") or DEFAULT_SUITE)
         if not suite_path.exists():
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
+        out_path = robot_results_dir(repo_root / (self.options.get("outputdir") or DEFAULT_OUTPUT_DIR), suite_path)
+        cmd = [sys.executable, "-m", "robot", "--variable", f"ORG_ALIAS:{org_name}"]
+        for variable, on in toggles.items():
+            cmd += ["--variable", f"{variable}:{'true' if on else 'false'}"]
+        cmd += ["--outputdir", str(out_path), str(suite_path)]
 
-        outputdir = self.options.get("outputdir") or DEFAULT_OUTPUT_DIR
-        catalog = self.options.get("default_catalog") or DEFAULT_CATALOG
-        toggle_vars = []
-        for option, variable in OPTIONAL_TOGGLES.items():
-            on = option_flag(self.options.get(option), option, TaskOptionsError)
-            toggle_vars += ["--variable", f"{variable}:{'true' if on else 'false'}"]
-
-        flow_before = discover_products_flow(org_name, str(repo_root), "before")
-        # After every option and the flow are read, so a failure there leaves no empty folder.
-        out_path = robot_results_dir(repo_root / outputdir, suite_path)
-        cmd = [
-            sys.executable,
-            "-m",
-            "robot",
-            "--variable",
-            f"ORG_ALIAS:{org_name}",
-            "--variable",
-            f"DEFAULT_CATALOG:{catalog}",
-            *toggle_vars,
-            "--outputdir",
-            str(out_path),
-            str(suite_path),
-        ]
-
-        self.logger.info(
-            "Running configure product discovery settings test for org %s: %s",
-            org_name,
-            " ".join(cmd),
-        )
-        result = subprocess.run(
-            cmd,
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-        )
-        failures = []
+        before = read_settings(org_name, str(repo_root))
+        self.logger.info("Product Discovery settings before the toggles: %s", before)
+        self.logger.info("Turning on Product Discovery toggles for org %s: %s", org_name, " ".join(cmd))
+        result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
         if result.returncode != 0:
             self.logger.error("Robot stdout: %s", result.stdout)
             self.logger.error("Robot stderr: %s", result.stderr)
-            failures.append(
+        # No toggle is a settings field, so none of the fields may differ. Compared before a failed suite is
+        # reported too: a rerun would start from the settings as they are then.
+        check_settings(before, f"The Robot suite for the toggles ended with exit code {result.returncode} ({out_path / 'log.html'})",
+                       org_name, str(repo_root))
+        if result.returncode != 0:
+            raise RuntimeError(
                 f"Configure product discovery settings test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."
             )
-        # After a failed suite too: a retry would take a flow this run lost as the one to keep.
-        flow_after, kept = None, False
-        try:
-            flow_after = discover_products_flow(org_name, str(repo_root), "after")
-        except Exception as exc:
-            failures.append(f"Whether the discover-products flow is still {flow_before or 'empty'} is not known: {exc}")
-        else:
-            kept = flow_after == flow_before
-        if flow_after is not None and not kept:
-            failures.append(
-                "The discover-products flow in Product Discovery Settings changed while the Default Catalog was "
-                f"set: it was {flow_before or 'empty'} and is now {flow_after or 'empty'}. Before running "
-                "this task again, deploy a settings file with the flow you want: "
-                "skills/product-catalog-loading/references/browsing-setup.md, Select the flow and the procedure.")
-        if not kept:
-            failures.append(FLOW_NOT_KEPT)
-        if failures:
-            raise RuntimeError("\n".join(failures))
-        self.logger.info(
-            "Product Discovery Settings configured: Default Catalog set to '%s'; discover-products flow "
-            "still %s.", catalog, flow_after or "empty"
-        )
+        self.logger.info("Product Discovery toggles are on: %s.",
+                         ", ".join(variable for variable, on in toggles.items() if on))
