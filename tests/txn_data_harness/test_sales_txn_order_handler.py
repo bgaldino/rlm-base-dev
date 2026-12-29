@@ -104,17 +104,11 @@ def test_stage_sequence_ignores_with_opportunity_flag() -> None:
     assert handler.stage_sequence("invoice_posted", with_opportunity=True) == expected
 
 
-def test_effective_stage_caps_non_billing_account_at_order_draft(pipeline_account) -> None:
-    """Same rule as the quote path: activation generates BillingSchedules
-    + Assets, which require a BillingAccount on the Account. Without one
-    the order-path scenario caps at ``order_draft`` (which is where the
-    direct-PST place + AppUsageAssignment happen). The cap math is shared
-    on the base handler, but this test pins it for the order path's
-    smaller STAGES list so an off-by-one in STAGES_ORDER would surface
-    here."""
+def test_effective_stage_allows_eligible_no_profile_account_through_posted(pipeline_account) -> None:
+    """The direct-order stage list supports the verified no-profile path."""
     handler = SalesTxnOrderHandler()
-    assert handler.effective_stage("invoice_posted", pipeline_account) == "order_draft"
-    assert handler.effective_stage("order_activated", pipeline_account) == "order_draft"
+    assert handler.effective_stage("invoice_posted", pipeline_account) == "invoice_posted"
+    assert handler.effective_stage("order_activated", pipeline_account) == "order_activated"
     assert handler.effective_stage("order_draft", pipeline_account) == "order_draft"
 
 

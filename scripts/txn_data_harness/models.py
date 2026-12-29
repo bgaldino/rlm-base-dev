@@ -77,6 +77,7 @@ __all__ = [
     "ResolvedInvoiceOverrides",
     "ResolvedOption",
     "ResolvedSpec",
+    "PlannedRow",
     "ResolvedUsageSpec",
     "ResolvedUsageTarget",
     "Term",
@@ -134,6 +135,11 @@ class Manifest:
     account_id: Optional[str] = None
     account_name: Optional[str] = None
     opportunity_id: Optional[str] = None
+    # Concrete inputs for the optional Opportunity head. Stage/date are saved
+    # before the create call so a resumed manifest cannot silently pick a new
+    # open stage or move CloseDate as the calendar advances.
+    opportunity_stage: Optional[str] = None
+    opportunity_close_date: Optional[str] = None  # ISO date
     quote_id: Optional[str] = None
     order_id: Optional[str] = None
     order_number: Optional[str] = None
@@ -175,6 +181,18 @@ class Manifest:
     # "timeout_partial". None when the scenario hasn't reached activate.
     asset_poll_status: Optional[str] = None
     error: Optional[str] = None
+    # Stable source row in a frozen plan, when this manifest was plan-driven.
+    planned_row_key: Optional[str] = None
+    # Canonical frozen-plan digest binds resumed manifests to the exact file.
+    plan_hash: Optional[str] = None
+    allocation_original_account_id: Optional[str] = None
+    allocation_replacement_account_id: Optional[str] = None
+    allocation_reason: Optional[str] = None
+    allocation_pinned: Optional[bool] = None
+    # None means an older manifest cannot prove whether quote conversion was
+    # attempted; False is a known not-submitted state; True means intent was
+    # checkpointed and a resume may reconcile but must not submit again.
+    order_conversion_submitted: Optional[bool] = None
     # Number of attempts spent on this scenario (1 = succeeded or failed on the
     # first try; >1 means transient failures were retried). See runner.py.
     attempts: int = 1
@@ -397,6 +415,22 @@ class ResolvedSpec:
     @property
     def start_date_range(self) -> Optional[tuple[date, date]]:
         return self.spec.start_date
+
+
+@dataclass
+class PlannedRow:
+    """Frozen per-transaction inputs supplied by the plan runner."""
+
+    row_key: str
+    resolved: ResolvedSpec | "ResolvedInvoiceIngestionSpec"
+    lines: Optional[list[LineItem]] = None
+    start_date: Optional[date] = None
+    scenario_index: int = 0
+    row_index: int = 0
+    original_account_id: Optional[str] = None
+    allocation_reason: Optional[str] = None
+    pinned: bool = False
+    replacement_reason: Optional[str] = None
 
 
 @dataclass

@@ -58,7 +58,9 @@ field is not a missing setup record.
 
 **Invoices.** An invoice run takes the schedules that are ready on a target date and
 creates one invoice per billing account and date. A *Draft* invoice shows estimated tax and
-can be regenerated; a *Posted* invoice carries actual tax and cannot be deleted. A
+can be regenerated; a *Posted* invoice carries actual tax. Standard invoice-delete
+access covers Draft and Canceled invoices; deleting other statuses requires **Delete
+Invoice and Invoice Lines**. A
 scheduled bill run is a batch scheduler record; this build ships them **Inactive**, so
 nothing bills on its own.
 

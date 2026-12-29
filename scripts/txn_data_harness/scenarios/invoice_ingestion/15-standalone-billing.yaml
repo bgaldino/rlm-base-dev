@@ -15,9 +15,9 @@
 # Activate, no BillingSchedule. Each transaction is a single POST to
 # /commerce/invoicing/.../actions/ingest that creates a Posted invoice plus
 # its lines in one composite-graph call. `Invoice.CreationMode = External` is
-# the contractual marker; PST-emitted invoices stay `Salesforce`. Posted
-# ingested invoices are not deletable -- same constraint as the PST Posted
-# path.
+# the contractual marker; PST-emitted invoices stay `Salesforce`. The harness
+# cleanup procedure leaves invoices behind. Manual deletion outside Draft or Canceled requires
+# `Delete Invoice and Invoice Lines`.
 #
 # Tax-on Posted ingestion (lines with `taxable: true`) is live-verified in
 # a companion scenario (`15-standalone-billing-taxable.yaml`) and ships

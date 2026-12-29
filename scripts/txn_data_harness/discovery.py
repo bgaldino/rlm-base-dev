@@ -98,7 +98,7 @@ class PostalAddress:
 class Account:
     id: str
     name: str
-    billing_account_id: Optional[str] = None  # None => cannot reach invoice/post
+    billing_account_id: Optional[str] = None  # None means no BillingAccount profile is attached.
     # First Contact discovered on the account, used as the default
     # ``Invoice.BillToContactId`` on the ingestion path. The dev guide marks
     # this field Required on the Invoice graph record and the live ingest API
@@ -124,7 +124,23 @@ class Account:
 
     @property
     def is_billing_ready(self) -> bool:
+        """Legacy profile-presence check retained for existing callers."""
         return self.billing_account_id is not None
+
+    @property
+    def has_billing_profile(self) -> bool:
+        """Whether a BillingAccount/profile record is attached to this Account."""
+        return self.billing_account_id is not None
+
+    @property
+    def activation_prerequisites_met(self) -> bool:
+        """Whether an order can activate without a BillingAccount profile."""
+        return (
+            self.bill_to_contact_id is not None
+            and self.billing_address is not None and self.billing_address.is_complete
+            and self.shipping_address is not None and self.shipping_address.is_complete
+        )
+
 
 
 @dataclass
@@ -256,8 +272,8 @@ def _query_id_batches(client: SfRestClient, template: str, ids: list[str]) -> li
 def discover_accounts(client: SfRestClient, account_name: Optional[str] = None) -> list[Account]:
     """Return billing-ready accounts (those with a BillingAccount).
 
-    If ``account_name`` is given, restrict to that account and surface whether
-    it is billing-ready (so the caller can warn / cap the stage).
+    If ``account_name`` is given, restrict to that account and report profile
+    presence; stage eligibility also checks contact and address prerequisites.
     """
     soql = "SELECT Id, Name, AccountId, Account.Name FROM BillingAccount"
     if account_name:
@@ -550,11 +566,11 @@ def resolve_account(
 
     Unlike :func:`discover_accounts` (which lists only accounts that *have* a
     BillingAccount), this resolves an account the user pinned in config even
-    when it has no BillingAccount -- a quote-only "pipeline" account (example:
-    ``Global Media`` in the bundled QB demo dataset). We look up the Account,
-    then check for a BillingAccount so the returned ``Account.is_billing_ready``
-    correctly caps the stage downstream. The default ``bill_to_contact_id`` is
-    populated for downstream ingestion calls.
+    when it has no BillingAccount -- a pipeline account (example: ``Global
+    Media`` in the bundled QB demo dataset). We look up the Account, then check
+    for a BillingAccount and populate the account's contact and address data so
+    downstream stage eligibility can evaluate the activation prerequisites.
+    The default ``bill_to_contact_id`` is also used by invoice ingestion.
     """
     where = (
         f"Id = '{_sql_escape(account_id)}'" if account_id
@@ -737,7 +753,8 @@ class InvoiceLineProduct:
 
 
 def discover_any_accounts(
-    client: SfRestClient, limit: int = 25
+    client: SfRestClient, limit: Optional[int] = 25,
+    account_names: Optional[list[str]] = None,
 ) -> list[Account]:
     """Return any accounts in the org (billing-ready or not).
 
@@ -751,9 +768,18 @@ def discover_any_accounts(
     when an ``Account`` happens to have one (so callers can still inspect
     it), via a second query keyed on the discovered Account ids.
     """
-    rows = client.query(
-        f"SELECT Id, Name FROM Account ORDER BY Name LIMIT {int(limit)}"
-    )
+    where = ""
+    if account_names is not None:
+        if not account_names:
+            return []
+        quoted = ", ".join(f"'{_sql_escape(name)}'" for name in account_names)
+        where = f" WHERE Name IN ({quoted})"
+    query = f"SELECT Id, Name FROM Account{where} ORDER BY Name, Id"
+    if limit is not None:
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise DiscoveryError("account discovery limit must be a positive integer or None")
+        query += f" LIMIT {limit}"
+    rows = client.query(query)
     if not rows:
         return []
     account_ids = [r["Id"] for r in rows]
@@ -913,6 +939,11 @@ def _discover_open_stage(client: SfRestClient, pinned: Optional[str] = None) -> 
             f"Valid open stages: {', '.join(open_stages)}"
         )
     return open_stages[0] if open_stages else None
+
+
+def resolve_opportunity_stage(client: SfRestClient, pinned: Optional[str] = None) -> Optional[str]:
+    """Return an active open Opportunity StageName, validating an explicit pin."""
+    return _discover_open_stage(client, pinned)
 
 
 def discover(

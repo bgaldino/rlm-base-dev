@@ -7,7 +7,8 @@
 from the repo root with CumulusCI's own interpreter: one transaction from quote
 to an applied payment, then the read-only balance checks. The task fails when
 that command exits non-zero. It is opt-in and in no flow: it writes records,
-and Posted invoices cannot be deleted.
+and leaves invoices for manual cleanup. Deleting an invoice outside Draft or Canceled
+requires the Salesforce Delete Invoice and Invoice Lines permission.
 """
 
 import subprocess

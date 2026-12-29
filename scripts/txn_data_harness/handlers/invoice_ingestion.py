@@ -263,18 +263,20 @@ def _resolve_invoice_line_tax(
 def _resolve_invoice_overrides(
     spec: InvoiceIngestionScenarioSpec,
 ) -> Optional[ResolvedInvoiceOverrides]:
-    """Map an :class:`InvoiceOverrides` config block to its resolved form."""
-    if spec.invoice is None:
-        return None
+    """Map overrides and freeze default dates against the scenario's as_of."""
     ov = spec.invoice
+    invoice_date = ov.invoice_date if ov and ov.invoice_date else spec.as_of
+    posted_date = ov.posted_date if ov and ov.posted_date else None
+    if spec.target_stage in POSTED_STAGES and posted_date is None:
+        posted_date = spec.as_of
     return ResolvedInvoiceOverrides(
-        invoice_date=ov.invoice_date,
-        due_date=ov.due_date,
-        posted_date=ov.posted_date,
-        currency=ov.currency,
-        description=ov.description,
-        should_calculate_tax=ov.should_calculate_tax,
-        tax_calculation_status=ov.tax_calculation_status,
+        invoice_date=invoice_date,
+        due_date=ov.due_date if ov else None,
+        posted_date=posted_date,
+        currency=ov.currency if ov else None,
+        description=ov.description if ov else None,
+        should_calculate_tax=ov.should_calculate_tax if ov else False,
+        tax_calculation_status=ov.tax_calculation_status if ov else None,
     )
 
 
@@ -314,8 +316,8 @@ class InvoiceIngestionHandler:
     def effective_stage(self, target_stage: str, account: Account) -> str:
         """Ingestion has no PST cap.
 
-        PST's :func:`runner.effective_stage` caps non-billing-ready accounts
-        at ``order`` because activation requires a BillingAccount. The
+        PST's :func:`runner.effective_stage` checks the BillingAccount profile
+        or the account contact and address prerequisites before activation. The
         ingestion path uses ``Account.Id`` directly as
         ``Invoice.BillingAccountId``, so even a pipeline-only account (no
         ``BillingAccount`` row) can ingest. Whatever the spec asks for is
@@ -387,6 +389,7 @@ class InvoiceIngestionHandler:
         client: SfRestClient,
         ctx: OrgContext,
         spec: InvoiceIngestionScenarioSpec,
+        account_override: Optional[Account] = None,
     ) -> ResolvedInvoiceIngestionSpec:
         """Bind the spec's account + invoice lines to org records.
 
@@ -407,7 +410,9 @@ class InvoiceIngestionHandler:
         prerequisites surface here with seed instructions rather than from
         the lifecycle.
         """
-        if spec.account:
+        if account_override is not None:
+            account = account_override
+        elif spec.account:
             account = resolve_account(client, spec.account)
         else:
             account = _default_account(ctx, client)
@@ -420,7 +425,7 @@ class InvoiceIngestionHandler:
         invoice_date = (
             spec.invoice.invoice_date
             if spec.invoice and spec.invoice.invoice_date
-            else date.today()
+            else spec.as_of
         )
         resolved_lines = [
             _resolve_invoice_line(
@@ -484,6 +489,12 @@ class InvoiceIngestionHandler:
         resolved: ResolvedInvoiceIngestionSpec,
         poll_timeout: int,
         max_retries: int,
+        planned_row_key: Optional[str] = None,
+        plan_hash: Optional[str] = None,
+        allocation_original_account_id: Optional[str] = None,
+        allocation_replacement_account_id: Optional[str] = None,
+        allocation_reason: Optional[str] = None,
+        allocation_pinned: Optional[bool] = None,
     ) -> Manifest:
         """Drive one ingestion scenario through ``ingest_invoice`` (+ optional
         ``promote_to_posted``).
@@ -502,9 +513,17 @@ class InvoiceIngestionHandler:
         manifest = Manifest(
             run_id=run_id,
             kind=self.kind,
+            planned_row_key=planned_row_key,
+            plan_hash=plan_hash,
+            allocation_original_account_id=allocation_original_account_id,
+            allocation_replacement_account_id=allocation_replacement_account_id,
+            allocation_reason=allocation_reason,
+            allocation_pinned=allocation_pinned,
             account_id=resolved.account.id,
             account_name=resolved.account.name,
         )
+        if planned_row_key is not None:
+            write_manifest(manifest)
         step_ctx = StepContext(
             client=client,
             org_context=ctx,

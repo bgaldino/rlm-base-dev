@@ -64,20 +64,10 @@ class SalesTransactionBaseHandler:
     # -- stage math ----------------------------------------------------------
 
     def effective_stage(self, target_stage: str, account: Account) -> str:
-        """Resolve the stage a scenario will actually reach.
+        """Resolve lifecycle eligibility through the shared runner rule."""
+        from ..runner import effective_stage
 
-        Caps the requested stage to whatever the harness implements, then
-        further caps at ``order_draft`` for non-billing-ready accounts
-        (activation generates BillingSchedules and Assets, which require a
-        BillingAccount on the Account).
-        """
-        stages = self.STAGES
-        stage = target_stage
-        if stages.index(stage) > stages.index(IMPLEMENTED_MAX_STAGE):
-            stage = IMPLEMENTED_MAX_STAGE
-        if not account.is_billing_ready and stages.index(stage) > stages.index("order_draft"):
-            stage = "order_draft"
-        return stage
+        return effective_stage(target_stage, account, kind=self.kind, stages=self.STAGES)
 
     def stage_sequence(
         self, target_stage: str, with_opportunity: bool
@@ -141,14 +131,15 @@ class SalesTransactionBaseHandler:
     # -- resolve / run -------------------------------------------------------
 
     def resolve(
-        self, client: SfRestClient, ctx: OrgContext, spec: ScenarioSpec
+        self, client: SfRestClient, ctx: OrgContext, spec: ScenarioSpec,
+        account_override=None,
     ) -> ResolvedSpec:
         # PST resolve is shared across quote-path and order-path: both bind
         # the same Account + product pool + term/end_date overrides. Live in
         # runner.resolve_spec until the order-path probe shows divergence.
         from .. import runner
 
-        resolved = runner.resolve_spec(client, ctx, spec)
+        resolved = runner.resolve_spec(client, ctx, spec, account_override=account_override)
         # ResolvedSpec.effective_stage is computed by runner.resolve_spec
         # against the quote-path stage list. Re-stamp it through *this*
         # handler so an order-path subclass with a different STAGES set
@@ -165,6 +156,14 @@ class SalesTransactionBaseHandler:
         poll_timeout: int,
         max_retries: int,
         sleep=time.sleep,
+        lines=None,
+        start_date=None,
+        planned_row_key=None,
+        plan_hash=None,
+        allocation_original_account_id=None,
+        allocation_replacement_account_id=None,
+        allocation_reason=None,
+        allocation_pinned=None,
     ) -> Manifest:
         """Drive one scenario end-to-end with checkpointed retries.
 
@@ -175,23 +174,53 @@ class SalesTransactionBaseHandler:
         (e.g. ``order_from_quote`` vs ``order_direct``) independent of public
         stage naming.
         """
-        from ..runner import current_run_id, draw_lines, draw_start_date
+        from ..runner import current_run_id, draw_exact_lines, draw_lines, draw_start_date
 
         current_run_id.set(run_id)
 
-        lines = draw_lines(resolved.options)
-        start_date = draw_start_date(resolved.start_date_range)
+        if lines is None:
+            lines = (
+                draw_exact_lines(resolved.options)
+                if resolved.spec.selection == "exact"
+                else (
+                    draw_lines(resolved.options)
+                    if resolved.spec.min_lines is None and resolved.spec.max_lines is None
+                    else draw_lines(
+                    resolved.options,
+                    min_lines=resolved.spec.min_lines,
+                    max_lines=resolved.spec.max_lines,
+                    )
+                )
+            )
+        start_date = (
+            draw_start_date(resolved.start_date_range)
+            if start_date is None else start_date
+        )
         target_stage = resolved.spec.target_stage
         with_opportunity = resolved.spec.with_opportunity
 
         manifest = Manifest(
             run_id=run_id,
             kind=self.kind,
+            planned_row_key=planned_row_key,
+            plan_hash=plan_hash,
+            allocation_original_account_id=allocation_original_account_id,
+            allocation_replacement_account_id=allocation_replacement_account_id,
+            allocation_reason=allocation_reason,
+            allocation_pinned=allocation_pinned,
+            order_conversion_submitted=False,
             account_id=resolved.account.id,
             account_name=resolved.account.name,
+            opportunity_stage=resolved.spec.opportunity_stage,
+            opportunity_close_date=(
+                resolved.spec.opportunity_close_date.isoformat()
+                if resolved.spec.opportunity_close_date else None
+            ),
             start_date=start_date.isoformat() if start_date is not None else None,
             lines=[line.to_manifest_record() for line in lines],
         )
+        if planned_row_key is not None:
+            write_manifest(manifest)
 
         step_ctx = StepContext(
             client=client,
@@ -205,6 +234,8 @@ class SalesTransactionBaseHandler:
             checkpoint=write_manifest,
             target_stage=target_stage,
             settlement=getattr(resolved.spec, "settlement", None),
+            opportunity_stage=resolved.spec.opportunity_stage,
+            opportunity_close_date=resolved.spec.opportunity_close_date,
         )
 
         effective = self.effective_stage(target_stage, resolved.account)

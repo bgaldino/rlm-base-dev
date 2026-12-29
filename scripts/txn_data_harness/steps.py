@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Optional
 
 from . import lifecycle
@@ -48,6 +48,10 @@ class StepContext:
     lines: list[LineItem]
     with_opportunity: bool
     poll_timeout: int
+    # Per-scenario concrete values from a frozen plan. ``None`` on legacy
+    # manual resumes falls back to OrgContext's discovered open stage and +30d.
+    opportunity_stage: Optional[str] = None
+    opportunity_close_date: Optional[date] = None
     start_date: Optional[date] = None
     checkpoint: Optional[Callable[[Manifest], None]] = None
     target_stage: Optional[str] = None
@@ -81,11 +85,39 @@ def _checkpoint(ctx: StepContext, manifest: Manifest) -> None:
 
 
 def run_opportunity(ctx: StepContext, manifest: Manifest) -> Manifest:
-    if ctx.org_context.opportunity_stage:
-        manifest.opportunity_id = lifecycle.create_opportunity(
-            ctx.client, ctx.account, ctx.org_context.opportunity_stage, ctx.run_id
+    stage_name = (
+        manifest.opportunity_stage
+        or ctx.opportunity_stage
+        or ctx.org_context.opportunity_stage
+    )
+    if not stage_name:
+        return manifest
+    try:
+        close_date = (
+            date.fromisoformat(manifest.opportunity_close_date)
+            if manifest.opportunity_close_date
+            else (ctx.opportunity_close_date or (date.today() + timedelta(days=30)))
         )
-        manifest.reached_stage = "opportunity_created"
+    except ValueError as exc:
+        raise LifecycleError(
+            "opportunity_created",
+            f"manifest opportunity_close_date is not a valid ISO date: "
+            f"{manifest.opportunity_close_date!r}",
+            failure_class="deterministic",
+        ) from exc
+    # Persist the exact inputs before creating the Opportunity. A resume uses
+    # these manifest values even if discovery or the current date has changed.
+    manifest.opportunity_stage = stage_name
+    manifest.opportunity_close_date = close_date.isoformat()
+    _checkpoint(ctx, manifest)
+    manifest.opportunity_id = lifecycle.create_opportunity(
+        ctx.client,
+        ctx.account,
+        stage_name,
+        ctx.run_id,
+        close_date=close_date,
+    )
+    manifest.reached_stage = "opportunity_created"
     return manifest
 
 
@@ -117,9 +149,42 @@ def run_quote(ctx: StepContext, manifest: Manifest) -> Manifest:
 def run_order(ctx: StepContext, manifest: Manifest) -> Manifest:
     if not manifest.quote_id:
         raise LifecycleError("order", "quote_id is required before order")
-    manifest.order_id, manifest.order_number = lifecycle.create_order_from_quote(
-        ctx.client, manifest.quote_id
-    )
+    intent = manifest.order_conversion_submitted
+    if intent is None and manifest.error:
+        # Legacy manifests with a recorded failure may have lost the response.
+        # Reconcile only; never infer that no request reached Salesforce.
+        submit_if_absent = False
+    elif intent is True:
+        submit_if_absent = False
+    else:
+        if manifest.error and not manifest.error.startswith(
+            "[order] createOrderFromQuote explicitly rejected:"
+        ):
+            raise LifecycleError(
+                "order",
+                "conversion intent is not safely retryable; inspect the quote and Orders",
+                failure_class="deterministic",
+            )
+        submit_if_absent = True
+
+    def checkpoint_conversion_intent() -> None:
+        manifest.order_conversion_submitted = True
+        _checkpoint(ctx, manifest)
+
+    try:
+        manifest.order_id, manifest.order_number = lifecycle.create_order_from_quote(
+            ctx.client,
+            manifest.quote_id,
+            expected_account_id=ctx.account.id,
+            submit_if_absent=submit_if_absent,
+            on_submit_intent=(checkpoint_conversion_intent if submit_if_absent else None),
+        )
+    except LifecycleError as exc:
+        if exc.detail.startswith("createOrderFromQuote explicitly rejected:"):
+            manifest.order_conversion_submitted = False
+            _checkpoint(ctx, manifest)
+        raise
+    manifest.order_conversion_submitted = True
     manifest.reached_stage = "order_draft"
     return manifest
 
@@ -127,6 +192,10 @@ def run_order(ctx: StepContext, manifest: Manifest) -> Manifest:
 def run_activate(ctx: StepContext, manifest: Manifest) -> Manifest:
     if not manifest.order_id:
         raise LifecycleError("activate", "order_id is required before activation")
+    if manifest.kind == "sales_txn_order" and not ctx.account.has_billing_profile:
+        lifecycle.ensure_direct_order_billing_fields(
+            ctx.client, manifest.order_id, ctx.account
+        )
     lifecycle.set_shipping_address(ctx.client, manifest.order_id, ctx.account)
     # OrderItem rows are the materialized line set after server-side bundle
     # expansion -- one input line carrying a bundle SKU produces many

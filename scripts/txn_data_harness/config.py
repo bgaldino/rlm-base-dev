@@ -29,8 +29,8 @@ import logging
 import math
 import os
 import re
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any, Optional
 
 from .term import END_DATE_UNITS, VALID_TERM_UNITS, EndDateOverride, Term
@@ -50,6 +50,200 @@ _MAX_TERM_COUNT = 120
 # AFTER defaults merge -- the canonical ingestion scenario puts ``kind:`` in
 # its ``defaults:`` block, so reading ``raw_row.get("kind")`` would misroute.
 _DEFAULT_KIND = "sales_txn_quote"
+_VALID_SELECTIONS = {"random", "exact"}
+_PUBLIC_CONFIG_KEYS = {
+    "kind", "target_stage", "with_opportunity", "opportunity_stage",
+    "opportunity_close_date", "account", "accounts",
+    "product", "products", "quantity", "count", "discount", "start_date",
+    "term", "end_date", "settlement", "selection", "min_lines", "max_lines",
+    "invoice_lines", "invoice",
+    "tax",
+    "selling_model", "currency", "period_boundary", "billing_frequency",
+}
+
+
+@dataclass(frozen=True)
+class AccountAllocationSpec:
+    """Account pool and per-account quotas for one planned scenario."""
+
+    source: str = "existing"
+    include_required: tuple[str, ...] = ()
+    allowlist: Optional[tuple[str, ...]] = None
+    distinct: int = 1
+    per_account: int = 1
+
+
+@dataclass(frozen=True)
+class RunPlanConfig:
+    """Deterministic multi-scenario plan controls."""
+
+    seed: int = 0
+    as_of: date = field(default_factory=date.today)
+    max_transactions: Optional[int] = None
+    on_eligibility_change: str = "strict"
+
+
+def load_plan_config(
+    data: Optional[dict[str, Any]] = None, *, as_of: Optional[date] = None
+) -> RunPlanConfig:
+    """Parse the top-level ``plan`` block, rejecting unsupported controls."""
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        raise ConfigError("config must be a mapping")
+    raw = data.get("plan", {})
+    if not isinstance(raw, dict):
+        raise ConfigError("config 'plan' must be a mapping")
+    allowed = {"seed", "as_of", "max_transactions", "on_eligibility_change"}
+    unknown = sorted(set(raw) - allowed)
+    if unknown:
+        raise ConfigError(f"config 'plan' has unsupported field(s): {', '.join(unknown)}")
+    seed = raw.get("seed", 0)
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ConfigError("plan.seed must be a non-negative integer")
+    max_transactions = raw.get("max_transactions")
+    if max_transactions is not None and (
+        isinstance(max_transactions, bool)
+        or not isinstance(max_transactions, int)
+        or max_transactions < 1
+    ):
+        raise ConfigError("plan.max_transactions must be a positive integer")
+    mode = raw.get("on_eligibility_change", "strict")
+    if not isinstance(mode, str) or mode not in {"strict", "automatic"}:
+        raise ConfigError("plan.on_eligibility_change must be 'strict' or 'automatic'")
+    anchor = as_of or date.today()
+    plan_as_of = _parse_date_token(raw.get("as_of", anchor), "plan.as_of", anchor)
+    return RunPlanConfig(
+        seed=seed, as_of=plan_as_of, max_transactions=max_transactions,
+        on_eligibility_change=mode,
+    )
+
+
+def _coerce_account_allocation(value: Any, where: str) -> Optional[AccountAllocationSpec]:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where}.accounts must be a mapping")
+    allowed = {"source", "include_required", "allowlist", "distinct", "per_account"}
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise ConfigError(f"{where}.accounts has unsupported field(s): {', '.join(unknown)}")
+    source = value.get("source", "existing")
+    if source != "existing":
+        raise ConfigError(f"{where}.accounts.source must be 'existing'")
+
+    def names(key: str, *, required: bool) -> Optional[tuple[str, ...]]:
+        raw_names = value.get(key)
+        if raw_names is None and not required:
+            return None
+        if not isinstance(raw_names, list) or (required and not raw_names):
+            raise ConfigError(f"{where}.accounts.{key} must be a non-empty list of account names")
+        result: list[str] = []
+        seen: set[str] = set()
+        for i, name in enumerate(raw_names):
+            if not isinstance(name, str) or not name.strip():
+                raise ConfigError(f"{where}.accounts.{key}[{i}] must be a non-empty string")
+            normalized = name.strip()
+            folded = normalized.casefold()
+            if folded in seen:
+                raise ConfigError(f"{where}.accounts.{key} contains duplicate account name {normalized!r}")
+            seen.add(folded)
+            result.append(normalized)
+        return tuple(result)
+
+    required = names("include_required", required=False) or ()
+    allowlist = names("allowlist", required=False)
+    if allowlist is not None and any(name.casefold() not in {n.casefold() for n in allowlist} for name in required):
+        raise ConfigError(f"{where}.accounts.include_required must be contained in allowlist")
+
+    def positive_int(key: str, default: int) -> int:
+        raw_int = value.get(key, default)
+        if isinstance(raw_int, bool) or not isinstance(raw_int, int) or raw_int < 1:
+            raise ConfigError(f"{where}.accounts.{key} must be a positive integer")
+        return raw_int
+
+    distinct = positive_int("distinct", 1)
+    per_account = positive_int("per_account", 1)
+    if len(required) > distinct:
+        raise ConfigError(f"{where}.accounts.include_required has more names than distinct")
+    if allowlist is not None and distinct > len(allowlist):
+        raise ConfigError(f"{where}.accounts.distinct exceeds the bounded allowlist size")
+    return AccountAllocationSpec(source, required, allowlist, distinct, per_account)
+
+
+def _public_source_config(merged: dict[str, Any]) -> dict[str, Any]:
+    """Return only recognized user-facing fields for a frozen plan snapshot."""
+    kind = merged.get("kind") or _DEFAULT_KIND
+    ingestion_keys = {
+        "kind", "target_stage", "account", "accounts", "count", "settlement", "invoice_lines",
+        "invoice", "tax",
+    }
+    allowed = ingestion_keys if kind == "invoice_ingestion" else _PUBLIC_CONFIG_KEYS
+    source = {key: value for key, value in merged.items() if key in allowed}
+    if isinstance(source.get("accounts"), dict):
+        account_keys = {"source", "include_required", "allowlist", "distinct", "per_account"}
+        source["accounts"] = {
+            key: value for key, value in source["accounts"].items() if key in account_keys
+        }
+    if not merged.get("_target_stage_explicit", False):
+        source.pop("target_stage", None)
+    if isinstance(source.get("products"), list):
+        product_keys = {
+            "sku", "quantity", "discount", "period_boundary", "billing_frequency",
+            "usage", "term", "selling_model", "end_date", "currency",
+        }
+        source["products"] = [
+            {key: value for key, value in row.items() if key in product_keys}
+            if isinstance(row, dict) else row
+            for row in source["products"]
+        ]
+    if isinstance(source.get("invoice_lines"), list):
+        line_keys = {
+            "name", "sku", "quantity", "unit_price", "charge_amount", "taxable",
+            "description", "line_start_date", "line_end_date", "tax",
+        }
+        source["invoice_lines"] = [
+            {key: value for key, value in row.items() if key in line_keys}
+            if isinstance(row, dict) else row
+            for row in source["invoice_lines"]
+        ]
+        tax_keys = {
+            "rate", "amount", "name", "code", "effective_date", "transaction_number",
+            "document_number", "exempt_amount", "description",
+        }
+        for row in source["invoice_lines"]:
+            if isinstance(row, dict) and isinstance(row.get("tax"), dict):
+                row["tax"] = {key: value for key, value in row["tax"].items()
+                              if key in tax_keys}
+    if isinstance(source.get("invoice"), dict):
+        invoice_keys = {
+            "invoice_date", "due_date", "posted_date", "currency", "description",
+            "should_calculate_tax", "tax_calculation_status", "taxable_tax_treatment_name",
+        }
+        source["invoice"] = {key: value for key, value in source["invoice"].items()
+                             if key in invoice_keys}
+    if isinstance(source.get("tax"), dict):
+        tax_keys = {
+            "rate", "amount", "name", "code", "effective_date", "transaction_number",
+            "document_number", "exempt_amount", "description",
+        }
+        source["tax"] = {key: value for key, value in source["tax"].items()
+                         if key in tax_keys}
+    if isinstance(source.get("settlement"), dict):
+        settlement = source["settlement"]
+        allowed_settlement = {"application_level", "credit", "payment"}
+        source["settlement"] = {key: value for key, value in settlement.items()
+                                if key in allowed_settlement}
+        for part, fields in {
+            "credit": {"amount", "percent", "lines", "tax_strategy"},
+            "payment": {"amount", "percent", "lines"},
+        }.items():
+            value = source["settlement"].get(part)
+            if isinstance(value, dict):
+                source["settlement"][part] = {
+                    key: item for key, item in value.items() if key in fields
+                }
+    return source
 
 # Known scenario kinds. The handler registry is the source of truth; this
 # mirror exists so config validation can reject typos without importing the
@@ -220,6 +414,7 @@ class ScenarioSpec:
     opportunity_stage: Optional[str]
     count: int
     kind: str = "sales_txn_quote"
+    opportunity_close_date: Optional[date] = None
     # Inclusive ``(lo, hi)`` range the quote's line StartDate is drawn from, per
     # transaction -- the knob for spreading quotes over time. ``None`` => the
     # lifecycle defaults each line StartDate to today. A single date is drawn once
@@ -237,6 +432,20 @@ class ScenarioSpec:
     # payment_applied). ``None`` when the scenario stops at or before
     # ``invoice_posted``.
     settlement: Optional["SettlementSpec"] = None
+    # ``random`` preserves the historical behavior: each transaction draws a
+    # random non-empty subset of the product pool. ``exact`` places every
+    # declared product entry in order, including duplicate SKUs.
+    selection: str = "random"
+    # Optional line-count bounds. With random selection they constrain the
+    # chosen subset size; exact selection must place the whole declared pool
+    # inside the requested bounds.
+    min_lines: Optional[int] = None
+    max_lines: Optional[int] = None
+    account_allocation: Optional[AccountAllocationSpec] = None
+    # Public configuration snapshot retained for frozen-plan serialization.
+    # The parser fills this from an allowlist; internal sentinels are omitted.
+    source_config: dict[str, Any] = field(default_factory=dict)
+    as_of: date = field(default_factory=date.today)
 
 
 # Invoice-ingestion config types. They stay separate from PST specs because
@@ -378,7 +587,10 @@ class InvoiceIngestionScenarioSpec:
     # PST-shape fields kept for protocol symmetry with :class:`ScenarioSpec`
     # so the handler dispatcher / batch driver can read them uniformly.
     with_opportunity: bool = False
+    account_allocation: Optional[AccountAllocationSpec] = None
     settlement: Optional["SettlementSpec"] = None
+    source_config: dict[str, Any] = field(default_factory=dict)
+    as_of: date = field(default_factory=date.today)
 
 
 @dataclass
@@ -670,8 +882,11 @@ def check_settlement_stage(
 def _load_file(path: str) -> dict:
     if not os.path.exists(path):
         raise ConfigError(f"config file not found: {path}")
-    with open(path) as f:
-        text = f.read()
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeError) as exc:
+        raise ConfigError(f"the config cannot be used: could not read config {path}: {exc}") from exc
     # JSON is a YAML subset; PyYAML parses both, but only import it when needed.
     try:
         import yaml
@@ -688,6 +903,17 @@ def _load_file(path: str) -> dict:
     if not isinstance(data, dict):
         raise ConfigError(f"config {path} must be a mapping at the top level")
     return data
+
+
+def load_config_data(path: Any) -> dict[str, Any]:
+    """Load one config mapping for planning and replay without dropping `plan`."""
+    try:
+        path = os.fspath(path)
+    except TypeError as exc:
+        raise ConfigError("config path must be a non-empty string or path") from exc
+    if not isinstance(path, str) or not path.strip():
+        raise ConfigError("config path must be a non-empty string")
+    return _load_file(path)
 
 
 def _cli_overrides(args: Any) -> dict[str, Any]:
@@ -1022,7 +1248,7 @@ def _coerce_usage(raw: Any, where: str) -> Optional[UsageSpec]:
     )
 
 
-def _parse_date_token(value: Any, where: str) -> date:
+def _parse_date_token(value: Any, where: str, as_of: Optional[date] = None) -> date:
     """Resolve one date token to a concrete ``date``.
 
     Accepts ``today``, a relative day offset (``+30`` / ``-15`` / ``+30d`` ==
@@ -1034,8 +1260,9 @@ def _parse_date_token(value: Any, where: str) -> date:
     if not isinstance(value, str):
         raise ConfigError(f"{where}: date must be a string (got {value!r})")
     tok = value.strip()
+    anchor = as_of or date.today()
     if tok.lower() == "today":
-        return date.today()
+        return anchor
     if tok and tok[0] in "+-":
         digits = tok[1:-1] if tok.lower().endswith("d") else tok[1:]
         try:
@@ -1045,7 +1272,7 @@ def _parse_date_token(value: Any, where: str) -> date:
                 f"{where}: relative date must be +N / -N / +Nd (got {value!r})"
             ) from exc
         from datetime import timedelta
-        return date.today() + timedelta(days=(-days if tok[0] == "-" else days))
+        return anchor + timedelta(days=(-days if tok[0] == "-" else days))
     try:
         return date.fromisoformat(tok)
     except ValueError as exc:
@@ -1054,7 +1281,9 @@ def _parse_date_token(value: Any, where: str) -> date:
         ) from exc
 
 
-def _coerce_start_date(value: Any, where: str) -> Optional[tuple[date, date]]:
+def _coerce_start_date(
+    value: Any, where: str, as_of: Optional[date] = None
+) -> Optional[tuple[date, date]]:
     """Normalize a ``start_date`` spec into an inclusive ``(lo, hi)`` date range.
 
     A concrete date is drawn uniformly from ``[lo, hi]`` per transaction (so a
@@ -1072,7 +1301,7 @@ def _coerce_start_date(value: Any, where: str) -> Optional[tuple[date, date]]:
     if isinstance(value, dict):
         if "around" in value or "anchor" in value:
             anchor = _parse_date_token(
-                value.get("around", value.get("anchor", "today")), where)
+                value.get("around", value.get("anchor", "today")), where, as_of)
             pm_raw = value.get("plus_or_minus", value.get("pm", 0))
             try:
                 pm = int(pm_raw)
@@ -1085,8 +1314,8 @@ def _coerce_start_date(value: Any, where: str) -> Optional[tuple[date, date]]:
             from datetime import timedelta
             return (anchor - timedelta(days=pm), anchor + timedelta(days=pm))
         if "from" in value or "to" in value:
-            lo = _parse_date_token(value["from"], where) if "from" in value else date.today()
-            hi = _parse_date_token(value["to"], where) if "to" in value else lo
+            lo = _parse_date_token(value["from"], where, as_of) if "from" in value else (as_of or date.today())
+            hi = _parse_date_token(value["to"], where, as_of) if "to" in value else lo
         else:
             raise ConfigError(
                 f"{where}: start_date map needs 'around'/'anchor' or 'from'/'to'"
@@ -1096,10 +1325,10 @@ def _coerce_start_date(value: Any, where: str) -> Optional[tuple[date, date]]:
             raise ConfigError(
                 f"{where}: start_date range must have exactly 2 values [from, to]"
             )
-        lo = _parse_date_token(value[0], where)
-        hi = _parse_date_token(value[1], where)
+        lo = _parse_date_token(value[0], where, as_of)
+        hi = _parse_date_token(value[1], where, as_of)
     else:
-        d = _parse_date_token(value, where)
+        d = _parse_date_token(value, where, as_of)
         return (d, d)
     if lo > hi:
         raise ConfigError(
@@ -1173,13 +1402,22 @@ def _coerce_product_option(
 
 def _coerce_count(merged: dict[str, Any], where: str) -> int:
     """Common count parsing shared by every kind's coercer."""
-    try:
-        count = int(merged.get("count", 1))
-    except (TypeError, ValueError) as exc:
-        raise ConfigError(f"{where}: count must be an integer") from exc
+    count = merged.get("count", 1)
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise ConfigError(f"{where}: count must be an integer")
     if count < 1:
         raise ConfigError(f"{where}: count must be >= 1 (got {count})")
     return count
+
+
+def _enforce_plan_transaction_limit(specs: list[Any], plan: Optional[RunPlanConfig]) -> list[Any]:
+    if plan and plan.max_transactions is not None:
+        total = sum(spec.count for spec in specs)
+        if total > plan.max_transactions:
+            raise ConfigError(
+                f"plan.max_transactions is {plan.max_transactions}, but scenarios request {total} transactions"
+            )
+    return specs
 
 
 def _coerce_target_stage(merged: dict[str, Any], kind: str, where: str) -> str:
@@ -1221,6 +1459,29 @@ def _coerce_sales_transaction_spec(
 ) -> ScenarioSpec:
     stage = _coerce_target_stage(merged, kind, where)
     count = _coerce_count(merged, where)
+    account_allocation = _coerce_account_allocation(merged.get("accounts"), where)
+    if account_allocation is not None and merged.get("account") is not None:
+        raise ConfigError(f"{where}: use either account or accounts, not both")
+    if account_allocation is not None and count != account_allocation.distinct * account_allocation.per_account:
+        raise ConfigError(
+            f"{where}: count {count} must equal accounts.distinct * accounts.per_account "
+            f"({account_allocation.distinct * account_allocation.per_account})"
+        )
+    selection = merged.get("selection", "random")
+    if not isinstance(selection, str) or selection not in _VALID_SELECTIONS:
+        raise ConfigError(
+            f"{where}: selection must be one of {', '.join(sorted(_VALID_SELECTIONS))} "
+            f"(got {selection!r})"
+        )
+    min_lines = merged.get("min_lines")
+    max_lines = merged.get("max_lines")
+    for key, value in (("min_lines", min_lines), ("max_lines", max_lines)):
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value < 1
+        ):
+            raise ConfigError(f"{where}: {key} must be a positive integer")
+    if min_lines is not None and max_lines is not None and min_lines > max_lines:
+        raise ConfigError(f"{where}: min_lines cannot exceed max_lines")
 
     # Reject Opportunity-linked knobs on the direct-Order kind. The R262
     # Order sobject has no ``OpportunityId`` field (live-verified via describe
@@ -1234,6 +1495,10 @@ def _coerce_sales_transaction_spec(
                 f"{where}: 'with_opportunity' is not valid for kind "
                 f"'sales_txn_order' (R262 Order has no OpportunityId field; "
                 f"use kind 'sales_txn_quote' to link a Quote to an Opportunity)"
+            )
+        if merged.get("opportunity_close_date") is not None:
+            raise ConfigError(
+                f"{where}: 'opportunity_close_date' is not valid for kind 'sales_txn_order'"
             )
         if merged.get("opportunity_stage") is not None:
             raise ConfigError(
@@ -1252,6 +1517,8 @@ def _coerce_sales_transaction_spec(
     if default_selling_model is not None and not isinstance(default_selling_model, str):
         raise ConfigError(f"{where}: selling_model must be a string")
     products_raw = merged.get("products")
+    if selection == "exact" and products_raw == []:
+        raise ConfigError(f"{where}: selection 'exact' requires at least one product")
     if products_raw:
         if not isinstance(products_raw, list):
             raise ConfigError(f"{where}: 'products' must be a list")
@@ -1286,23 +1553,65 @@ def _coerce_sales_transaction_spec(
         ]
 
     settlement = _resolve_settlement(merged, stage, where)
+    line_count = len(products)
+    if min_lines is not None and min_lines > line_count:
+        raise ConfigError(
+            f"{where}: min_lines {min_lines} exceeds the {line_count} declared product line(s)"
+        )
+    if max_lines is not None and max_lines > line_count:
+        raise ConfigError(
+            f"{where}: max_lines {max_lines} exceeds the {line_count} declared product line(s)"
+        )
+    if selection == "exact" and (
+        (min_lines is not None and min_lines > line_count)
+        or (max_lines is not None and max_lines < line_count)
+    ):
+        raise ConfigError(
+            f"{where}: exact selection places all {line_count} declared lines, "
+            "outside the requested min_lines/max_lines bounds"
+        )
 
+    as_of = merged.get("_as_of") or date.today()
+    opportunity_stage = merged.get("opportunity_stage")
+    if opportunity_stage is not None and (
+        not isinstance(opportunity_stage, str) or not opportunity_stage.strip()
+    ):
+        raise ConfigError(f"{where}: opportunity_stage must be a non-empty string")
+    close_date_raw = merged.get("opportunity_close_date")
+    opportunity_close_date = (
+        _parse_date_token(close_date_raw, f"{where}.opportunity_close_date", as_of)
+        if close_date_raw is not None else as_of + timedelta(days=30)
+    ) if kind == "sales_txn_quote" else None
+    source_config = dict(merged.get("_source_config", {}))
+    if opportunity_close_date is not None:
+        source_config["opportunity_close_date"] = opportunity_close_date.isoformat()
     return ScenarioSpec(
         account=merged.get("account"),
         products=products,
         target_stage=stage,
         with_opportunity=bool(merged.get("with_opportunity", False)),
-        opportunity_stage=merged.get("opportunity_stage"),
+        opportunity_stage=opportunity_stage,
         count=count,
         kind=kind,
-        start_date=_coerce_start_date(merged.get("start_date"), where),
+        opportunity_close_date=opportunity_close_date,
+        selection=selection,
+        min_lines=min_lines,
+        max_lines=max_lines,
+        account_allocation=account_allocation,
+        start_date=_coerce_start_date(
+            merged.get("start_date"), where, merged.get("_as_of")
+        ),
         term=_coerce_term(merged.get("term"), where),
         end_date=_coerce_end_date(merged.get("end_date"), where),
         settlement=settlement,
+        source_config=source_config,
+        as_of=as_of,
     )
 
 
-def _coerce_invoice_line(raw: Any, where: str) -> InvoiceLineSpec:
+def _coerce_invoice_line(
+    raw: Any, where: str, as_of: Optional[date] = None
+) -> InvoiceLineSpec:
     """Build one :class:`InvoiceLineSpec` from an ``invoice_lines[]`` entry."""
     if not isinstance(raw, dict):
         raise ConfigError(f"{where}: each invoice_line entry must be a mapping")
@@ -1347,9 +1656,9 @@ def _coerce_invoice_line(raw: Any, where: str) -> InvoiceLineSpec:
     line_start = raw.get("line_start_date")
     line_end = raw.get("line_end_date")
     if line_start is not None:
-        line_start = _parse_date_token(line_start, where)
+        line_start = _parse_date_token(line_start, where, as_of)
     if line_end is not None:
-        line_end = _parse_date_token(line_end, where)
+        line_end = _parse_date_token(line_end, where, as_of)
     if line_start and line_end and line_start > line_end:
         raise ConfigError(
             f"{where}: line_start_date ({line_start}) is after "
@@ -1358,7 +1667,7 @@ def _coerce_invoice_line(raw: Any, where: str) -> InvoiceLineSpec:
 
     taxable = bool(raw.get("taxable", False))
 
-    tax = _coerce_line_tax(raw.get("tax"), where)
+    tax = _coerce_line_tax(raw.get("tax"), where, as_of)
 
     return InvoiceLineSpec(
         name=name,
@@ -1397,7 +1706,9 @@ def _coerce_tax_string(raw: Any, where: str, field: str) -> Optional[str]:
     return raw
 
 
-def _coerce_line_tax(raw: Any, where: str) -> Optional[LineTaxSpec]:
+def _coerce_line_tax(
+    raw: Any, where: str, as_of: Optional[date] = None
+) -> Optional[LineTaxSpec]:
     """Parse a per-line ``tax:`` override block into a :class:`LineTaxSpec`."""
     if raw is None:
         return None
@@ -1406,7 +1717,7 @@ def _coerce_line_tax(raw: Any, where: str) -> Optional[LineTaxSpec]:
     sub = f"{where}.tax"
     effective_date = raw.get("effective_date")
     if effective_date is not None:
-        effective_date = _parse_date_token(effective_date, sub)
+        effective_date = _parse_date_token(effective_date, sub, as_of)
     return LineTaxSpec(
         rate=_coerce_tax_amount(raw.get("rate"), sub, "rate"),
         amount=_coerce_tax_amount(raw.get("amount"), sub, "amount"),
@@ -1429,7 +1740,7 @@ def _coerce_line_tax(raw: Any, where: str) -> Optional[LineTaxSpec]:
 
 
 def _coerce_scenario_tax_defaults(
-    raw: Any, where: str
+    raw: Any, where: str, as_of: Optional[date] = None
 ) -> Optional[ScenarioTaxDefaults]:
     """Parse a scenario-level ``tax:`` defaults block."""
     if raw is None:
@@ -1439,7 +1750,7 @@ def _coerce_scenario_tax_defaults(
     sub = f"{where}.tax"
     effective_date = raw.get("effective_date")
     if effective_date is not None:
-        effective_date = _parse_date_token(effective_date, sub)
+        effective_date = _parse_date_token(effective_date, sub, as_of)
     return ScenarioTaxDefaults(
         rate=_coerce_tax_amount(raw.get("rate"), sub, "rate"),
         amount=_coerce_tax_amount(raw.get("amount"), sub, "amount"),
@@ -1458,7 +1769,9 @@ def _coerce_scenario_tax_defaults(
     )
 
 
-def _coerce_invoice_overrides(raw: Any, where: str) -> Optional[InvoiceOverrides]:
+def _coerce_invoice_overrides(
+    raw: Any, where: str, as_of: Optional[date] = None
+) -> Optional[InvoiceOverrides]:
     """Build :class:`InvoiceOverrides` from a scenario's ``invoice:`` block.
 
     Tax invariant enforced here: ``should_calculate_tax: true`` is rejected
@@ -1474,7 +1787,7 @@ def _coerce_invoice_overrides(raw: Any, where: str) -> Optional[InvoiceOverrides
 
     def date_or_none(key: str) -> Optional[date]:
         v = raw.get(key)
-        return _parse_date_token(v, where) if v is not None else None
+        return _parse_date_token(v, where, as_of) if v is not None else None
 
     currency = raw.get("currency")
     if currency is not None and not isinstance(currency, str):
@@ -1527,6 +1840,14 @@ def _coerce_invoice_ingestion_spec(
     """
     stage = _coerce_target_stage(merged, kind, where)
     count = _coerce_count(merged, where)
+    account_allocation = _coerce_account_allocation(merged.get("accounts"), where)
+    if account_allocation is not None and merged.get("account") is not None:
+        raise ConfigError(f"{where}: use either account or accounts, not both")
+    if account_allocation is not None and count != account_allocation.distinct * account_allocation.per_account:
+        raise ConfigError(
+            f"{where}: count {count} must equal accounts.distinct * accounts.per_account "
+            f"({account_allocation.distinct * account_allocation.per_account})"
+        )
 
     # Reject PST-only fields on ingestion specs. Only flag fields the user set
     # *explicitly* on this scenario (or via CLI) -- ``_explicit_keys`` excludes
@@ -1538,13 +1859,15 @@ def _coerce_invoice_ingestion_spec(
     explicit_keys = merged.get("_explicit_keys", set(merged))
     pst_only = (
         "products", "product", "quantity", "discount",
-        "opportunity_stage", "start_date", "term", "end_date",
-        "period_boundary", "billing_frequency", "currency",
+        "opportunity_stage", "opportunity_close_date", "start_date", "term", "end_date",
+        "period_boundary", "billing_frequency", "currency", "selection",
     )
     for key in pst_only:
         if key not in explicit_keys:
             continue
         value = merged[key]
+        if key == "opportunity_close_date" and value is not None:
+            raise ConfigError(f"{where}: 'opportunity_close_date' is not valid for kind 'invoice_ingestion'")
         if key == "currency":
             # Only null is a no-op; false, zero and empty containers are
             # invalid explicit currency settings, not inherited defaults.
@@ -1574,12 +1897,13 @@ def _coerce_invoice_ingestion_spec(
     if not isinstance(lines_raw, list):
         raise ConfigError(f"{where}: 'invoice_lines' must be a list")
     invoice_lines = [
-        _coerce_invoice_line(ln, f"{where}.invoice_lines[{i}]")
+        _coerce_invoice_line(ln, f"{where}.invoice_lines[{i}]", merged.get("_as_of"))
         for i, ln in enumerate(lines_raw)
     ]
 
-    overrides = _coerce_invoice_overrides(merged.get("invoice"), where)
-    tax_defaults = _coerce_scenario_tax_defaults(merged.get("tax"), where)
+    as_of = merged.get("_as_of") or date.today()
+    overrides = _coerce_invoice_overrides(merged.get("invoice"), where, as_of)
+    tax_defaults = _coerce_scenario_tax_defaults(merged.get("tax"), where, as_of)
 
     # Tax-on ingestion is only meaningful on Posted invoices. The dev guide
     # (Graph Record for Invoice Ingestion, R262/v67.0) is explicit:
@@ -1632,7 +1956,10 @@ def _coerce_invoice_ingestion_spec(
         invoice=overrides,
         tax=tax_defaults,
         kind=kind,
+        account_allocation=account_allocation,
         settlement=settlement,
+        source_config=dict(merged.get("_source_config", {})),
+        as_of=as_of,
     )
 
 
@@ -1675,17 +2002,33 @@ def _coerce_spec(merged: dict[str, Any], where: str):
     return _KIND_COERCERS[kind](merged, kind, where)
 
 
-def load_scenarios(args: Any, settlement_stage: Optional[str] = None):
+def load_scenarios(
+    args: Any, settlement_stage: Optional[str] = None, as_of: Optional[date] = None
+):
     """The scenarios of the run; ``ConfigError`` for any file they cannot be read from."""
     try:
-        return _load_scenarios(args, settlement_stage)
+        return _load_scenarios(args, settlement_stage, as_of=as_of)
     except ConfigError:
         raise
     except Exception as exc:  # noqa: BLE001 - a folder, no permission, a list where a name belongs
         raise ConfigError(f"the config cannot be used: {type(exc).__name__}: {exc}") from exc
 
 
-def _load_scenarios(args: Any, settlement_stage: Optional[str]):
+def load_scenarios_from_data(
+    data: dict[str, Any], args: Any = None, as_of: Optional[date] = None,
+    settlement_stage: Optional[str] = None,
+):
+    """Parse an already-loaded public config mapping, useful for plan replay."""
+    class _Args:
+        config = None
+
+    return _load_scenarios(args or _Args(), settlement_stage, as_of=as_of, data=data)
+
+
+def _load_scenarios(
+    args: Any, settlement_stage: Optional[str], as_of: Optional[date] = None,
+    data: Optional[dict[str, Any]] = None,
+):
     """Resolve the run into a list of un-resolved scenario specs.
 
     No ``--config`` -> one spec from CLI flags + built-ins. With ``--config``,
@@ -1703,18 +2046,28 @@ def _load_scenarios(args: Any, settlement_stage: Optional[str]):
     ``target_stage``.
     """
     cli = _cli_overrides(args)
-    extra = {"_settlement_stage": settlement_stage} if settlement_stage else {}
     config_path = getattr(args, "config", None)
+    if data is None and config_path:
+        data = _load_file(config_path)
+    if data is not None and not isinstance(data, dict):
+        raise ConfigError("config must be a mapping at the top level")
+    plan_config = load_plan_config(data, as_of=as_of) if data is not None else None
+    if as_of is None and plan_config is not None:
+        as_of = plan_config.as_of
+    extra = {"_settlement_stage": settlement_stage} if settlement_stage else {}
+    if as_of is not None:
+        extra["_as_of"] = as_of
 
-    if not config_path:
+    if not config_path and data is None:
         merged = {**_BUILTIN_DEFAULTS, **cli}
         merged["_target_stage_explicit"] = "target_stage" in cli
         # No config file: every non-builtin value came from a CLI flag, so the
         # CLI keys are the explicitly-set set (see ``_coerce_invoice_ingestion_spec``).
         merged["_explicit_keys"] = set(cli)
+        merged["_source_config"] = _public_source_config(merged)
         return [_coerce_spec({**merged, **extra}, "cli")]
 
-    data = _load_file(config_path)
+    data = data if data is not None else _load_file(config_path)
     config_defaults = data.get("defaults") or {}
     if not isinstance(config_defaults, dict):
         raise ConfigError("config 'defaults' must be a mapping")
@@ -1732,7 +2085,10 @@ def _load_scenarios(args: Any, settlement_stage: Optional[str]):
         )
         # No per-scenario block: the explicitly-set set is config defaults + CLI.
         base["_explicit_keys"] = set(config_defaults) | set(cli)
-        return [_coerce_spec({**base, **extra}, "defaults")]
+        base["_source_config"] = _public_source_config(base)
+        return _enforce_plan_transaction_limit(
+            [_coerce_spec({**base, **extra}, "defaults")], plan_config
+        )
 
     if not isinstance(scenarios, list) or not scenarios:
         raise ConfigError("config 'scenarios' must be a non-empty list")
@@ -1755,5 +2111,6 @@ def _load_scenarios(args: Any, settlement_stage: Optional[str]):
         # defaults (e.g. ``defaults: {term: 12}``) don't break a mixed config
         # that also contains an ``invoice_ingestion`` scenario.
         merged["_explicit_keys"] = set(raw) | set(cli)
+        merged["_source_config"] = _public_source_config(merged)
         specs.append(_coerce_spec({**merged, **extra}, f"scenarios[{i}]"))
-    return specs
+    return _enforce_plan_transaction_limit(specs, plan_config)

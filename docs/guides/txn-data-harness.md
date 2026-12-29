@@ -61,10 +61,13 @@ before changing `lifecycle.py`.
 
 - **Pass an `sf` alias, not a CCI alias.** If a CCI alias maps to a differently
   named sf alias, use the sf alias or username. (See CLAUDE.md → *Org Identity*.)
-- A billing-ready account (one with a `BillingAccount`) to reach
-  `activate`/`invoice`/`post`. The bundled QB examples use **Infinitech** for
-  this role and **Global Media** as a pipeline-only account; substitute equivalent
-  account names for another dataset.
+- An account with a bill-to contact and complete billing and shipping addresses
+  for activation. A `BillingAccount` profile may be absent when those
+  prerequisites are satisfied. The standard harness guard checks both profile
+  state and activation prerequisites, and a cap is not proof that a profile is a
+  platform requirement. For a controlled comparison, follow the
+  [billing profile diagnostic](../../scripts/txn_data_harness/docs/billing-profile-diagnostic.md).
+  The bundled QB examples use **Infinitech** for ordinary full-chain runs.
 - PyYAML (already in the repo's Python env) if you use `--config`.
 
 ## Step-by-step
@@ -93,6 +96,101 @@ python -m scripts.txn_data_harness.cli run --target-org <sf-alias> --count 1 --t
 Watch the log walk the chain. On success the manifest at
 `scripts/txn_data_harness/out/<run_id>.json` carries `reached_stage:
 "invoice_posted"` and a populated `invoice_number`.
+
+For quote runs with `with_opportunity: true`, each scenario may choose an
+`opportunity_stage` and `opportunity_close_date`. Stage names must be active and
+open in the org; an invalid or closed explicit stage fails before writes. Close
+dates accept `YYYY-MM-DD`, `today`, or signed day offsets such as `+30` and
+`-15`, all anchored to the plan's frozen `as_of`. Omitted dates resolve to
+`as_of + 30 days`; the saved plan and manifest retain the resolved date for
+continuation.
+
+### 2a. Existing-account pools and safe replay
+
+Use an account pool when a scenario needs a fixed mix of existing customers.
+This example pins Infinitech, then allocates one row to a second eligible
+account. It stops at `order_draft` so no activation or invoice work starts:
+
+```yaml
+plan:
+  seed: 42
+  as_of: '2026-12-15'
+  max_transactions: 2
+  on_eligibility_change: strict
+scenarios:
+  - kind: sales_txn_quote
+    target_stage: order_draft
+    product: QB-API-FLEX
+    currency: USD
+    count: 2
+    accounts:
+      source: existing
+      include_required: [Infinitech]
+      distinct: 2
+      per_account: 1
+```
+
+Save and inspect the resolved plan before starting records. The plan path must
+not already exist:
+
+```bash
+python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> \
+  --config /path/to/pool.yaml --save-plan /path/to/pool-plan.json
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
+  --plan /path/to/pool-plan.json --dry-run
+```
+
+`strict` is the default replay policy. If a saved account is no longer eligible,
+strict replay stops and prints compatible replacement proposals. Review the
+proposal, then preview `automatic` before any actual replay:
+
+```bash
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
+  --plan /path/to/pool-plan.json --on-eligibility-change automatic --dry-run
+```
+
+Automatic replay can replace only unstarted, unpinned rows, and it records the
+old and new account plus the reason. It preserves the saved product, PBE,
+currency, quantity, Opportunity choices, and lifecycle stage. Required account
+pins and rows already started remain fixed; if no compatible replacement can
+preserve the pool quota, replay stops. Run without `--dry-run` only after
+reviewing the preview:
+
+```bash
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
+  --plan /path/to/pool-plan.json --on-eligibility-change automatic
+```
+
+If a batch stops after one or more rows have checkpointed manifests, keep every
+manifest in place. A missing manifest is treated as a row that never started;
+removing a partial manifest can cause that row to be dispatched again. Before
+resuming the batch, use `cli step` on each partial manifest to finish its
+recorded row through the plan's target stage. Use the exact batch base reported
+by the run with the same saved plan to dispatch rows that have no manifest.
+Preview the continuation first:
+
+```bash
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
+  --plan /path/to/pool-plan.json --resume-batch DEMO-20261229T210907Z \
+  --on-eligibility-change automatic --dry-run
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
+  --plan /path/to/pool-plan.json --resume-batch DEMO-20261229T210907Z \
+  --on-eligibility-change automatic
+```
+
+For each partial row, advance its manifest first. `cli step` starts from that
+manifest's last completed `reached_stage`; pass `--account` for older manifests
+without an account name. It can also continue one known partial manifest outside
+a saved allocation batch.
+
+```bash
+python -m scripts.txn_data_harness.cli step --target-org <sf-alias> \
+  --manifest scripts/txn_data_harness/out/<run-id>.json \
+  --account "<account-name>" --to-stage order_draft
+```
+
+See [deterministic account allocation](../../scripts/txn_data_harness/scenarios/README.md#deterministic-account-allocation-plan)
+for `allowlist`, `include_required`, quota rules, and replay examples.
 
 ### 3. Stage stops
 
@@ -135,10 +233,12 @@ high values are untested against API limits and billing-engine async contention.
 python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> --config scripts/txn_data_harness/config.example.yaml
 ```
 
-The bundled example mixes a billable-account `invoice_posted` spec with a
-pipeline-only account. The latter auto-caps at `order_draft` when it lacks a
-`BillingAccount`, but still leaves behind quotes and orders. To execute, use
-`cli run` with the same options.
+The bundled example mixes an `invoice_posted` spec with an account whose
+`order_draft` target is explicit to preserve the example's pipeline-data intent.
+The standard harness checks profile and contact/address prerequisites; a
+no-profile account with complete prerequisites may proceed through the billing
+stages. See the [scratch-only billing profile diagnostic](../../scripts/txn_data_harness/docs/billing-profile-diagnostic.md)
+for a controlled account comparison.
 
 ### Usage products
 
@@ -376,9 +476,16 @@ sf data delete record --sobject Order --record-id "$OID" --target-org <sf-alias>
 **What you cannot delete** (platform-managed — left behind; plan demo orgs as
 disposable scratch/sandbox, not something you scrub clean repeatedly):
 
-- **Posted Invoices** — "you can only delete an invoice if its status is Draft or
-  Canceled," and `Invoice.Status` is not directly writable to `Canceled`. A *Draft*
-  invoice (a `--target-stage invoice_draft` run) **is** deletable.
+- **Invoices** — the manifest-id recipe above handles the transaction records;
+  invoice deletion is a separate operation. Standard invoice-delete
+  access covers Draft and Canceled invoices; deleting an invoice in another status
+  requires **Delete Invoice and Invoice Lines**. One known grant source is
+  `RLM_DeleteInvoices` in `RLM_RCB`; check the effective permission with
+  `SELECT PermissionsBillingInvoiceSuperUser FROM UserPermissionAccess`.
+  That permission also removes the
+  related invoice lines and billing period items. `Invoice.Status` is not directly
+  writable to `Canceled`, so cleanup cannot make a Posted invoice eligible by
+  changing its status. See Salesforce Help, [Delete Invoices](https://help.salesforce.com/s/articleView?id=ind.billing_invoice_delete.htm&language=en_US&type=5).
 - **BillingSchedules** — "insufficient access rights on object id"; system-managed.
 - **Settlement records** — payments, credit memos and their application records
   from `credit_applied` / `payment_applied`. `cli unapply` reverses a run's
@@ -401,9 +508,9 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
 | Symptom | Likely cause / fix |
 | ------- | ------------------ |
 | `ERROR: could not authenticate` (exit 2) | `sf` can't resolve `--target-org`. Confirm the **sf** alias (not CCI) with `sf org display --target-org <alias>`. |
-| `discovery failed` / `could not resolve … account/product` (exit 3) | No billing-ready account, or the pinned `--account`/`--product` name/SKU doesn't exist. Run `cli plan` to see what discovery found. |
+| `discovery failed` / `could not resolve … account/product` (exit 3) | No account with the required billing and activation prerequisites, or the pinned `--account`/`--product` name/SKU doesn't exist. Run `cli plan` to see what discovery found. |
 | `bad config` (exit 4) | Malformed YAML or an invalid `target_stage`/`count`. The message names the offending scenario index. |
-| Scenario capped to `order_draft` unexpectedly | The account has no `BillingAccount` — it can't be activated/invoiced. Pin a billing-ready account or accept the cap (quotes + orders still land). |
+| Scenario capped to `order_draft` unexpectedly | Check the plan's activation prerequisites, including a bill-to contact and complete billing and shipping addresses. A missing profile alone does not block a complete account. Settlement still requires a profile. |
 | Product won't place (PST fails) | A clean `PricebookEntry` isn't sufficient for every product. Default-configured bundles can place because PST expands the component graph server-side. Bundles whose mandatory slots need user choice will fail; pin a known-good simple SKU for your dataset. |
 | Invoice step times out | Billing async lag exceeded `--poll-timeout`. Raise it (default 180s) or check `RevenueTransactionErrorLog` in the org. |
 | `INVALID_AUTH_HEADER` from CCI (not this tool) | CumulusCI older than 4.10.1 cannot read the token `sf` redacts: upgrade it ([setup guide](dev-environment-setup.md#invalid_auth_header--expired-session-on-cci-org-info-or-scratch-creation)). This tool uses `sf` directly and is unaffected. |

@@ -13,9 +13,10 @@
 # exactly what is left, applied (payment_applied). The invoice ends at a zero
 # balance.
 #
-# Writes records. Posted invoices and billing schedules cannot be deleted,
-# and no delete, void or cancel path was tried for the credit memo and
-# payment (`cli unapply` reverses their applications), so run this on scratch
+# Writes records. The harness cleanup procedure leaves invoices and billing schedules behind;
+# manual invoice deletion outside Draft or Canceled requires `Delete Invoice
+# and Invoice Lines`. No delete, void or cancel path was tried for the credit memo
+# and payment (`cli unapply` reverses their applications), so run this on scratch
 # or demo orgs only. Each run adds a
 # new transaction; nothing is reused.
 #

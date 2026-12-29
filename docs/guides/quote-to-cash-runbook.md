@@ -38,9 +38,12 @@ skill: [`verification.md`](../../skills/billing-operations/references/verificati
   Header Level the verifier checks the invoice, payment and credit memo
   balances and skips
   the line balances, which that level does not roll up.
-- **A scratch or demo org.** Every run adds a new transaction. Posted
-  invoices and billing schedules cannot be deleted, and no delete, void or
-  cancel path was tried for the settlement records (see
+- **A scratch or demo org.** Every run adds a new transaction. The harness cleanup
+  recipe leaves invoices and billing schedules behind. Manual deletion outside Draft
+  or Canceled requires **Delete Invoice and Invoice Lines**. One source is
+  `RLM_DeleteInvoices` through `RLM_RCB`; check effective access with
+  `SELECT PermissionsBillingInvoiceSuperUser FROM UserPermissionAccess`. No
+  delete, void or cancel path was tried for settlement records (see
   [Cleanup limits](#cleanup-limits)).
 - **One run at a time per account**: posting an invoice applies the account's
   open payment balance to it, so parallel runs on one account can take each
@@ -325,8 +328,10 @@ Details: [`contracts-billing-settlement.md` → Payment schedules](../../scripts
 Drive any cleanup from the manifest ids
 ([harness guide → Cleanup](txn-data-harness.md#cleanup)). What stays behind:
 
-- **Posted invoices**: only Draft or Canceled invoices can be deleted, and
-  `Status` cannot be set to Canceled.
+- **Invoices**: standard invoice-delete access covers Draft and Canceled
+  invoices. Deleting an invoice in another status requires **Delete Invoice
+  and Invoice Lines**. `Status` cannot be set to Canceled. See Salesforce Help,
+  [Delete Invoices](https://help.salesforce.com/s/articleView?id=ind.billing_invoice_delete.htm&language=en_US&type=5).
 - **Billing schedules**: system-managed.
 - **Credit memos, payments and their applications**: no delete, void or
   cancel path was tried; the applications can be reversed

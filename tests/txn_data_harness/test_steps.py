@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
+from scripts.txn_data_harness import lifecycle
+from scripts.txn_data_harness.discovery import PostalAddress
 from scripts.txn_data_harness.lifecycle import AssetPollResult, LifecycleError
 from scripts.txn_data_harness.models import LineItem, Manifest
 from scripts.txn_data_harness.steps import (
     StepContext,
     execute_step,
     run_activate,
+    run_opportunity,
     run_post,
     run_quote,
 )
@@ -58,6 +63,58 @@ def test_run_quote_checkpoints_partial_quote_id_on_failure(
         )
     assert manifest.quote_id == "0Q0PARTIAL"
     assert checkpoints and checkpoints[0].quote_id == "0Q0PARTIAL"
+
+
+def test_run_opportunity_uses_and_checkpoints_scenario_stage_and_date(
+    monkeypatch, fake_client, org_context, billable_account, term_product
+) -> None:
+    checkpoints: list[Manifest] = []
+    ctx = _ctx(fake_client, org_context, billable_account, term_product, checkpoints.append)
+    ctx.opportunity_stage = "Qualification"
+    ctx.opportunity_close_date = date(2027, 2, 12)
+    calls = []
+
+    def fake_create(_client, _account, stage_name, run_id, *, close_date):
+        assert checkpoints
+        assert checkpoints[-1].opportunity_stage == "Qualification"
+        assert checkpoints[-1].opportunity_close_date == "2027-02-12"
+        calls.append((stage_name, run_id, close_date))
+        return "006OPPORTUNITY"
+
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.create_opportunity", fake_create
+    )
+    manifest = run_opportunity(ctx, Manifest(run_id="DEMO-1"))
+
+    assert calls == [("Qualification", "DEMO-1", date(2027, 2, 12))]
+    assert manifest.opportunity_id == "006OPPORTUNITY"
+    assert manifest.opportunity_stage == "Qualification"
+    assert manifest.opportunity_close_date == "2027-02-12"
+    assert manifest.reached_stage == "opportunity_created"
+
+
+def test_run_opportunity_resume_uses_manifest_stage_and_date(
+    monkeypatch, fake_client, org_context, billable_account, term_product
+) -> None:
+    ctx = _ctx(fake_client, org_context, billable_account, term_product)
+    ctx.opportunity_stage = "Prospecting"
+    ctx.opportunity_close_date = date(2028, 1, 1)
+    calls = []
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.create_opportunity",
+        lambda _client, _account, stage_name, _run_id, *, close_date: (
+            calls.append((stage_name, close_date)) or "006RESUMED"
+        ),
+    )
+    manifest = Manifest(
+        run_id="DEMO-1",
+        opportunity_stage="Needs Analysis",
+        opportunity_close_date="2027-02-12",
+    )
+
+    run_opportunity(ctx, manifest)
+
+    assert calls == [("Needs Analysis", date(2027, 2, 12))]
 
 
 def test_execute_step_rejects_unknown_step(fake_client, org_context, billable_account, term_product) -> None:
@@ -211,6 +268,176 @@ def test_run_activate_uses_order_item_count_for_bs_and_order_id_for_assets(
     assert len(manifest.billing_schedule_ids) == 7
     assert len(manifest.asset_ids) == 5
     assert manifest.reached_stage == "order_activated"
+
+
+def test_direct_order_activation_fills_only_missing_billing_fields(
+    monkeypatch, fake_client, org_context, billable_account, term_product
+) -> None:
+    captured: dict[str, object] = {}
+    billable_account.billing_account_id = None
+    billable_account.bill_to_contact_id = "003CONTACT"
+    billable_account.billing_address = PostalAddress(
+        "1 Main St", "Boston", "MA", "02110", "US"
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.set_shipping_address",
+        lambda *_a, **_kw: None,
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.count_order_items", lambda *_a: 1
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.activate_order", lambda *_a: None
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.poll_billing_schedules",
+        lambda *_a, **_kw: ["BS1"],
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.poll_assets",
+        lambda *_a, **_kw: AssetPollResult(["AS1"], "converged"),
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.ensure_direct_order_billing_fields",
+        lambda _client, _order_id, account: captured.update(account=account.id),
+    )
+
+    ctx = _ctx(fake_client, org_context, billable_account, term_product)
+    run_activate(ctx, Manifest(run_id="DEMO-1", kind="sales_txn_order", order_id="802ORDER"))
+    assert captured == {"account": billable_account.id}
+
+
+def test_quote_activation_does_not_use_direct_order_billing_fallback(
+    monkeypatch, fake_client, org_context, billable_account, term_product
+) -> None:
+    called = []
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.set_shipping_address",
+        lambda *_a, **_kw: None,
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.ensure_direct_order_billing_fields",
+        lambda *_a, **_kw: called.append(True),
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.count_order_items", lambda *_a: 1
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.activate_order", lambda *_a: None
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.poll_billing_schedules",
+        lambda *_a, **_kw: ["BS1"],
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.poll_assets",
+        lambda *_a, **_kw: AssetPollResult(["AS1"], "converged"),
+    )
+    run_activate(
+        _ctx(fake_client, org_context, billable_account, term_product),
+        Manifest(run_id="DEMO-1", kind="sales_txn_quote", order_id="802ORDER"),
+    )
+    assert called == []
+
+
+def test_profile_backed_direct_order_skips_billing_fallback(
+    monkeypatch, fake_client, org_context, billable_account, term_product
+) -> None:
+    called = []
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.set_shipping_address",
+        lambda *_a, **_kw: None,
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.ensure_direct_order_billing_fields",
+        lambda *_a, **_kw: called.append(True),
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.count_order_items", lambda *_a: 1
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.activate_order", lambda *_a: None
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.poll_billing_schedules",
+        lambda *_a, **_kw: ["BS1"],
+    )
+    monkeypatch.setattr(
+        "scripts.txn_data_harness.steps.lifecycle.poll_assets",
+        lambda *_a, **_kw: AssetPollResult(["AS1"], "converged"),
+    )
+    run_activate(
+        _ctx(fake_client, org_context, billable_account, term_product),
+        Manifest(run_id="DEMO-1", kind="sales_txn_order", order_id="802ORDER"),
+    )
+    assert called == []
+
+
+def test_direct_order_billing_fallback_preserves_existing_fields(
+    fake_client, billable_account
+) -> None:
+    billable_account.bill_to_contact_id = "003CONTACT"
+    billable_account.billing_address = PostalAddress(
+        "1 Main St", "Boston", "MA", "02110", "US"
+    )
+    fake_client.query_responses = [
+        [{"AccountId": billable_account.id, "Status": "Draft", "BillingCity": "Boston"}],
+        [{"Id": "003CONTACT"}],
+        [{
+            "BillToContactId": "003CONTACT", "BillingStreet": "1 Main St",
+            "BillingCity": "Boston", "BillingState": "MA",
+            "BillingPostalCode": "02110", "BillingCountry": "US",
+        }],
+    ]
+
+    lifecycle.ensure_direct_order_billing_fields(
+        fake_client, "802ORDER", billable_account
+    )
+
+    assert fake_client.patches == [(
+        "/services/data/v67.0/sobjects/Order/802ORDER",
+        {
+            "BillToContactId": "003CONTACT", "BillingStreet": "1 Main St",
+            "BillingState": "MA", "BillingPostalCode": "02110",
+            "BillingCountry": "US",
+        },
+    )]
+
+
+def test_direct_order_fallback_keeps_complete_custom_billing_address(
+    fake_client, billable_account
+) -> None:
+    billable_account.bill_to_contact_id = None
+    billable_account.billing_address = PostalAddress(
+        "1 Main St", "Boston", "MA", "02110", "US"
+    )
+    fake_client.query_responses = [[{
+        "AccountId": billable_account.id, "Status": "Draft",
+        "BillingStreet": "99 Custom Ave", "BillingCity": "New York",
+        "BillingState": "NY", "BillingPostalCode": "10001", "BillingCountry": "US",
+    }]]
+
+    lifecycle.ensure_direct_order_billing_fields(
+        fake_client, "802ORDER", billable_account
+    )
+
+    assert fake_client.patches == []
+
+
+def test_direct_order_fallback_refuses_mixed_partial_address(fake_client, billable_account) -> None:
+    billable_account.billing_address = PostalAddress(
+        "1 Main St", "Boston", "MA", "02110", "US"
+    )
+    fake_client.query_responses = [[{
+        "AccountId": billable_account.id, "Status": "Draft",
+        "BillingStreet": "99 Custom Ave", "BillingCity": None,
+    }]]
+
+    with pytest.raises(LifecycleError, match="partial and differs"):
+        lifecycle.ensure_direct_order_billing_fields(
+            fake_client, "802ORDER", billable_account
+        )
+    assert fake_client.patches == []
 
 
 def test_run_activate_does_not_mark_stage_when_billing_poll_fails(

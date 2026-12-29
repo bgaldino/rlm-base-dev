@@ -16,6 +16,16 @@
 > version appearing inside a captured *response* is what the server returned and is
 > left as recorded. Re-verification on a fresh 264 org is tracked in
 > [`followups.md`](followups.md#release-264-re-verification).
+> Partial fresh-264 re-exercise: profile and no-profile direct-order controls
+> reached Posted invoices. An initial no-profile probe needed its existing
+> contact and Account billing fields copied onto the test Order before
+> activation; a later ordinary one-line no-profile smoke passed with current
+> harness auto-fill. Both paired
+> Posted invoices read 450 pre-tax plus 45 tax, with `TotalAmountWithTax` and
+> `Balance` 495, null `BillingProfileId`, and the Account in `BillingAccountId`.
+> Each had one InvoiceLine linked to its manifested schedule and product, and
+> both invoices linked to their Orders. These results do not validate every
+> direct-order request/response shape.
 >
 > The order-path lifecycle drives `opportunity_created → order_draft →
 > order_activated → usage_upload → invoice_draft → invoice_posted`. Shared
@@ -215,7 +225,18 @@ The PATCH body, response (204 No Content), and fields are identical.
   `AppUsageAssignment` and activated as plain orders, so this does not test the RLM
   activation gate or billing schedules
   [Measured: 2026-11-30, 264, fresh default scratch build]. The harness's guard already
-  refuses an account with no shipping address.
+  refuses an account with no shipping address. A separate API v68 fresh
+  Enterprise scratch probe compared existing US/USD accounts with and without a
+  `BillingAccount` row. The no-profile direct Order first failed activation
+  without `BillToContactId` or billing address fields; adding only the existing
+  contact still failed. Populating the Order's `BillToContactId` and copying the
+  Account's existing Billing* fields allowed activation; the Order also had the
+  required shipping fields. With the `AppUsageAssignment`, activation produced
+  a schedule and asset. This shows the profile row alone does not explain
+  activation; the Order's bill-to/contact/address inputs also matter. Both
+  profile controls reached Posted invoices, with one line tied to the manifested
+  BillingSchedule. See
+  [`contracts-shared.md`](contracts-shared.md#billing-profile-schema-and-probe-preflight).
 - **Effect:** identical to the quote-path activation — fires
   `AssetizationAsyncJob` (`AsyncOperationTracker.ReferenceEntityId =
   <orderId>` reaches `Status=Completed`), creates one `BillingSchedule`

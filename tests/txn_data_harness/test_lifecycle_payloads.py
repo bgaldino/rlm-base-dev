@@ -9,6 +9,7 @@ import pytest
 from scripts.txn_data_harness.lifecycle import (
     BundleLink,
     LifecycleError,
+    create_opportunity,
     count_order_items,
     generate_invoice,
     place_order_transaction,
@@ -19,6 +20,26 @@ from scripts.txn_data_harness.lifecycle import (
     resolve_bundle_links,
 )
 from scripts.txn_data_harness.models import EndDateOverride, LineItem, Term
+
+
+def test_create_opportunity_uses_explicit_open_stage_and_frozen_close_date(
+    fake_client, billable_account
+) -> None:
+    fake_client.post_responses.append({"success": True, "id": "006OPP"})
+
+    opportunity_id = create_opportunity(
+        fake_client,
+        billable_account,
+        "Qualification",
+        "DEMO-FROZEN",
+        close_date=date(2027, 2, 12),
+    )
+
+    assert opportunity_id == "006OPP"
+    path, body = fake_client.posts[0]
+    assert path.endswith("/sobjects/Opportunity")
+    assert body["StageName"] == "Qualification"
+    assert body["CloseDate"] == "2027-02-12"
 
 
 @pytest.fixture

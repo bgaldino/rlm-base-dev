@@ -103,6 +103,150 @@ scenarios:
 
 
 class TestProductsAndPrecedence:
+    def test_exact_selection_is_opt_in_and_inherited(self, tmp_path) -> None:
+        config = _write_yaml(
+            tmp_path,
+            """
+defaults:
+  selection: exact
+scenarios:
+  - products:
+      - sku: QB-API-FLEX
+      - sku: QB-API-FLEX
+""",
+        )
+        spec = load_scenarios(_args(config=config))[0]
+        assert spec.selection == "exact"
+        assert [item.sku for item in spec.products] == ["QB-API-FLEX", "QB-API-FLEX"]
+
+    @pytest.mark.parametrize("value", ["all", [], {}, 1])
+    def test_rejects_invalid_selection(self, tmp_path, value) -> None:
+        config = _write_yaml(tmp_path, f"scenarios:\n  - selection: {value!r}\n")
+        with pytest.raises(ConfigError, match="selection must be one of"):
+            load_scenarios(_args(config=config))
+
+    def test_exact_selection_rejects_line_bounds_outside_declared_lines(self, tmp_path) -> None:
+        config = _write_yaml(
+            tmp_path,
+            """
+scenarios:
+  - selection: exact
+    min_lines: 3
+    products:
+      - sku: QB-API-FLEX
+      - sku: QB-API-FLEX
+""",
+        )
+        with pytest.raises(ConfigError, match="min_lines 3 exceeds the 2 declared product line"):
+            load_scenarios(_args(config=config))
+
+    def test_exact_selection_accepts_bounds_that_include_all_lines(self, tmp_path) -> None:
+        config = _write_yaml(
+            tmp_path,
+            """
+scenarios:
+  - selection: exact
+    min_lines: 1
+    max_lines: 2
+    products:
+      - sku: QB-API-FLEX
+      - sku: QB-API-FLEX
+""",
+        )
+        spec = load_scenarios(_args(config=config))[0]
+        assert (spec.min_lines, spec.max_lines) == (1, 2)
+
+    def test_rejects_invalid_line_bounds(self, tmp_path) -> None:
+        config = _write_yaml(tmp_path, "scenarios:\n  - min_lines: 2\n    max_lines: 1\n")
+        with pytest.raises(ConfigError, match="min_lines cannot exceed max_lines"):
+            load_scenarios(_args(config=config))
+
+    def test_rejects_selection_for_invoice_ingestion(self, tmp_path) -> None:
+        config = _write_yaml(
+            tmp_path,
+            """
+scenarios:
+  - kind: invoice_ingestion
+    selection: exact
+    invoice_lines:
+      - name: Single line
+        quantity: 1
+        unit_price: 10
+""",
+        )
+        with pytest.raises(ConfigError, match="'selection' is not valid"):
+            load_scenarios(_args(config=config))
+
+    def test_exact_rejects_explicit_empty_product_list(self, tmp_path) -> None:
+        config = _write_yaml(
+            tmp_path,
+            "scenarios:\n  - selection: exact\n    products: []\n",
+        )
+        with pytest.raises(ConfigError, match="exact.*requires at least one product"):
+            load_scenarios(_args(config=config))
+
+    def test_source_config_drops_irrelevant_defaults_for_ingestion(self, tmp_path) -> None:
+        config = _write_yaml(
+            tmp_path,
+            """
+defaults:
+  term: 12
+  selection: exact
+  quantity: 20
+  currency: USD
+scenarios:
+  - kind: invoice_ingestion
+    invoice_lines:
+      - name: Ingested
+        quantity: 1
+        unit_price: 10
+        secret: should-not-survive
+""",
+        )
+        spec = load_scenarios(_args(config=config))[0]
+        assert spec.source_config == {
+            "account": None,
+            "count": 1,
+            "kind": "invoice_ingestion",
+            "invoice_lines": [{"name": "Ingested", "quantity": 1, "unit_price": 10}],
+        }
+
+    def test_as_of_anchors_relative_start_date(self) -> None:
+        from scripts.txn_data_harness.config import load_scenarios_from_data
+
+        spec = load_scenarios_from_data(
+            {"scenarios": [{"start_date": "+2"}]}, as_of=date(2026, 4, 10)
+        )[0]
+        assert spec.start_date == (date(2026, 4, 12), date(2026, 4, 12))
+
+    def test_as_of_anchors_invoice_and_tax_dates_and_snapshot_filters_unknown_keys(self) -> None:
+        from scripts.txn_data_harness.config import load_scenarios_from_data
+
+        spec = load_scenarios_from_data(
+            {"scenarios": [{
+                "kind": "invoice_ingestion",
+                "target_stage": "invoice_posted",
+                "invoice": {"invoice_date": "today", "hidden": "secret"},
+                "tax": {"effective_date": "+1", "secret": "secret"},
+                "invoice_lines": [{
+                    "name": "Taxed", "quantity": 1, "unit_price": 10,
+                    "taxable": True, "line_start_date": "-1",
+                    "tax": {"effective_date": "today", "hidden": "secret"},
+                    "hidden": "secret",
+                }],
+            }]},
+            as_of=date(2026, 4, 10),
+        )[0]
+        assert spec.as_of == date(2026, 4, 10)
+        assert spec.invoice.invoice_date == date(2026, 4, 10)
+        assert spec.tax.effective_date == date(2026, 4, 11)
+        assert spec.invoice_lines[0].line_start_date == date(2026, 4, 9)
+        assert spec.invoice_lines[0].tax.effective_date == date(2026, 4, 10)
+        assert "hidden" not in spec.source_config["invoice"]
+        assert "secret" not in spec.source_config["tax"]
+        assert "hidden" not in spec.source_config["invoice_lines"][0]
+        assert "hidden" not in spec.source_config["invoice_lines"][0]["tax"]
+
     def test_product_shorthand_builds_single_product_pool(self, tmp_path) -> None:
         config = _write_yaml(
             tmp_path,

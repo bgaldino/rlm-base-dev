@@ -49,19 +49,22 @@ metadata:
       row, activation can silently skip downstream BillingSchedule/Asset work.
     - `kind: invoice_ingestion`: skips PST and mints a Draft or Posted `Invoice` directly. Posted requires an active non-taxable `TaxTreatment`;
       tax-on Posted also requires an active **taxable** one.
-12. **Settlement continues past the Posted invoice on every kind:** `invoice_posted → credit_applied → payment_applied`, driven by a scenario
+    - The harness checks the Account's billing profile and activation prerequisites. A missing `BillingAccount` row alone does not prevent a complete account from reaching billing stages; plan output can still cap an account that lacks required contact/address data. Use [`billing-profile-diagnostic.md`](../../scripts/txn_data_harness/docs/billing-profile-diagnostic.md) for a controlled comparison.
+13. **Opportunity inputs are frozen per scenario:** `opportunity_stage` must be an active open stage; `opportunity_close_date` accepts ISO date, `today`, or signed day offsets anchored to plan `as_of`. Omitted dates freeze to `as_of + 30 days`. Continued plan rows use their stored stage and date.
+14. **Settlement continues past the Posted invoice on every kind:** `invoice_posted → credit_applied → payment_applied`, driven by a scenario
     `settlement:` block. Batches with more than one transaction on an account must run `--concurrency 1` (`cli run` refuses otherwise). At most one
     credit and one payment per run. The block is fixed once a settlement step records it: new options = a new run. The org's Application Level
     (Billing Settings) puts the payment on invoice lines (Line Level) or the invoice (Header Level). A refused write is resent by a rerun and normally
     refused again; after a lost response a write is never re-sent. Read [`settlement.md`](references/settlement.md) before a settlement run or when a
     stage fails; some failures need a new run.
-13. **New-product and new-account scaffolds** [Measured: 2026-11-25 to 2026-12-16, 264] (evidence: `scenario-kinds.md`):
+15. **New-product and new-account scaffolds** [Measured: 2026-11-25 to 2026-12-16, 264] (evidence: `scenario-kinds.md`):
     - After creating Product2/PBE rows, run an incremental refresh of `Price_Book_Entry_Decision_Table_v2` before Place, a Force Place or the
       configurator. Without it Place fails `ProductDetailsNotFound`, or the line prices 0 and a Force reprice does not fix it.
     - A direct-placed order needs the account's addresses and a contact before activation (account data; do not require `Order.BillToContactId`).
     - The Account/Contact duplicate rule blocks `sf data create record` on generic names. Use distinctive names, or REST with header
       `Sforce-Duplicate-Rule-Header: allowSave=true` (scratch orgs only; never on a real org).
     - A new `TransactionProcessingType` is not in the `Quote.TransactionType` picklist for some minutes; wait or retry.
+16. **Allocation replay:** follow the [pool and replay quick start](../../docs/guides/txn-data-harness.md#2a-existing-account-pools-and-safe-replay) for strict/automatic preview, partial rows and `--resume-batch`.
 
 ## DO NOT
 
@@ -119,10 +122,17 @@ is risky. Before adding a quote-creation path to either tool, read that script's
 
 ## Cleanup
 
-Delete by manifest ids, child → parent: assets/orders, quote, opportunity. Revert activated orders to Draft
-first. Posted invoices and BillingSchedules are not cleanly deletable; settlement payments, credit memos and
-their applications have no probed delete, void or cancel path (`cli unapply` reverses the applications). Tell the user
-before cleanup.
+Follow the manifest-id deletion recipe in
+[`docs/guides/txn-data-harness.md`](../../docs/guides/txn-data-harness.md#cleanup): query no broad tag
+filters, revert an Activated Order to Draft, then delete only the recorded Assets, Order, Quote, and
+Opportunity ids in child-to-parent order. BillingSchedules remain platform-managed. Posted Invoices
+are not made deletable by changing their status; deleting an Invoice outside Draft or Canceled requires
+**Delete Invoice and Invoice Lines**. One known grant source is the
+`RLM_DeleteInvoices` permission set in `RLM_RCB`; check effective access with
+`SELECT PermissionsBillingInvoiceSuperUser FROM UserPermissionAccess`. No invoice
+deletion was performed in the live diagnostic.
+Settlement payments, credit memos and their applications have no probed delete, void or cancel path (`cli unapply`
+reverses the applications). Tell the user before cleanup.
 
 ## Examples
 
@@ -136,26 +146,22 @@ before cleanup.
 
 ### User asks: "Why did my run stop at order?"
 
-Inspect the manifest and plan output. Non-billing accounts cap at `order_draft` because
-activation creates BillingSchedules/Assets and needs billing setup. Recommend a
-billing-ready account for the target dataset.
+Inspect the manifest and plan output. The standard harness checks both billing
+profile state and activation prerequisites. A missing `BillingAccount` row alone
+does not block a complete account from the billing stages; a missing contact or
+address can still cap the plan. For a controlled profile comparison, use the
+[billing profile diagnostic](../../scripts/txn_data_harness/docs/billing-profile-diagnostic.md).
 
 ### User asks: "Make some invoices that are partly paid and one that was over-paid"
 
-1. Start from `scenarios/invoice_ingestion/17-settlement.yaml` (or the
-   `sales_txn_quote` one) and set `payment: {percent: 50}` / `{percent: 120}`.
-2. Run `cli plan`, then `cli run --concurrency 1` (required).
-3. Inspect the manifest's `settlement` block: `application_level`,
-   `payment_mode`, `payment_amount_applied`, `invoice_balance`, warnings.
-4. Verify with `cli verify --target-org <sf-alias> --manifest <run_id>` (it reads the manifest's `invoice_id` and
-   `payment_ids`; report its checked and skipped counts). Query by hand only
-   what it does not check, such as the credit memo by `credit_memo_ids`.
+Use the `settlement:` examples in [`settlement.md`](references/settlement.md).
+Run `cli plan` first, then use `cli verify` and report its checked and skipped
+counts.
 
 ### User asks: "Add this bundle with the components we saved, not the defaults"
 
-Call `lifecycle.place_sales_transaction` with `bundle_links=lifecycle.resolve_bundle_links(client, lines)`, the root as
-`lines[0]`, chosen children after it (more: `scenario-kinds.md`); a scenario YAML can't express this yet. It sets
-child products, not attribute values.
+Read [`scenario-kinds.md`](references/scenario-kinds.md) for the supported
+`bundle_links` API pattern and current YAML limits.
 
 ### User asks: "Change the PST payload"
 
@@ -238,5 +244,6 @@ success line and `reached_stage` are not the check.
   (the printed `REFUND:` line shows the amount used).
 - **Cleanup.** Wait for: none. Run `SELECT COUNT() FROM <Object> WHERE Id IN (<ids>)` per object you
   deleted, with the manifest ids plus any Ids `apply-rules`, `credit-memo`, `write-off` or `refund`
-  printed (no manifest lists those); expect 0. Posted invoices and BillingSchedules are not cleanly
-  deletable, and settlement records have no probed delete path (**Cleanup** above), so they remain.
+  printed (no manifest lists those); expect 0. Use the manifest-id deletion recipe
+  in the guide. Invoices and BillingSchedules need separate handling;
+  settlement records have no probed delete path (**Cleanup** above), so they remain.

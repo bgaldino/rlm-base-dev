@@ -87,7 +87,81 @@ python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --count 
 
 # Config-driven mixed run (billable + pipeline-only accounts).
 python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --config scripts/txn_data_harness/config.example.yaml
+
+# Save the resolved transaction rows, then review and replay that exact plan.
+python -m scripts.txn_data_harness.cli plan --target-org <your-sf-alias> \
+  --config scripts/txn_data_harness/config.example.yaml --save-plan /tmp/demo-plan.json
+python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --plan /tmp/demo-plan.json
 ```
+
+Pool several existing accounts for one scenario and pin an account to the first slots:
+
+```yaml
+plan:
+  seed: 42
+  as_of: '2026-12-15'
+  max_transactions: 6
+  on_eligibility_change: strict
+scenarios:
+  - kind: sales_txn_quote
+    target_stage: invoice_posted
+    product: QB-API-FLEX
+    count: 6
+    accounts:
+      source: existing
+      include_required: [Infinitech]
+      distinct: 3
+      per_account: 2
+```
+
+`count` must equal `distinct * per_account`. The first `per_account` rows go to
+each `include_required` account, in declared order. The remaining accounts are
+chosen deterministically by name and ID. `plan` previews eligible accounts,
+exclusions and row assignments before any write.
+
+```bash
+python -m scripts.txn_data_harness.cli plan --target-org <your-sf-alias> \
+  --config /tmp/pooled.yaml --save-plan /tmp/pooled-plan.json
+python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> \
+  --plan /tmp/pooled-plan.json --on-eligibility-change automatic --dry-run
+```
+
+Frozen plans use a versioned JSON file. The plan command saves the normalized
+scenario inputs, target org ID, API version, seed, `as_of` date and one stable
+row key for each expanded transaction. It resolves account, product and price
+book entry choices and line quantities/discounts before workers start. Replay
+repeats normal config validation and org discovery, then refuses to run if the
+org identity, API version, config resolution or concrete row choices changed.
+`strict` is the default: it stops before writes and shows eligible replacement
+proposals when an unpinned account becomes ineligible. `automatic` can replace
+only unstarted, unpinned account rows. It preserves the saved stage, currency,
+product, PBE, line order, quantities and discounts, plus all account quotas.
+Started rows and required account pins keep their assignments. A replacement
+is recorded in each row manifest and remains assigned to that original account
+group on later continuation.
+
+To continue the unstarted rows of an existing batch, name its original base:
+
+```bash
+python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> \
+  --plan /tmp/pooled-plan.json --resume-batch DEMO-20261215T120000Z --dry-run
+```
+
+Continuation validates every existing manifest against the plan digest and row
+key. Completed rows count once. If a started row is partial, the batch pauses
+and prints a `cli step --manifest ... --to-stage ...` command; finish that row,
+then run the same continuation again. Unknown or inconsistent partial state
+stops before new writes.
+
+`--seed` and `--as-of YYYY-MM-DD` are available with `plan --save-plan`;
+without a seed, the CLI records a generated one. Plans have a hard maximum of
+500 expanded transactions, regardless of CLI or config count. The file is
+created with owner-only permissions and an existing path is never replaced.
+Frozen plans preserve config-derived choices, not every value generated later
+by Salesforce or by lifecycle steps. For example, usage journal quantities and
+activity dates, and platform invoice/post dates remain lifecycle behavior. A
+saved plan does not make those values repeatable. Opportunity stage and close
+date are resolved against the plan's `as_of` date and frozen on each row.
 
 All commands are in `cli.py`: `plan` and `run` as above, and `inspect`, `step`, `report`,
 `verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule` and `prune` commands for humans and AI agents that need smaller composable
@@ -131,6 +205,11 @@ python -m scripts.txn_data_harness.cli run --target-org <cci-alias> ...      # f
 | `--target-org` | *(required)* | Target org: sf alias or username (NOT a CCI alias). Named once; a second or a blank one is refused. |
 | `--config` | — | YAML/JSON config file (all fields optional). |
 | `--count` | 1 | Transactions to generate. Overrides `defaults.count` in a config, but **per-scenario `count:` wins** (precedence: builtins < config `defaults` < CLI < per-scenario). To shrink a multi-scenario config for a smoke run, edit the per-scenario `count:` rather than passing `--count`. |
+| `--save-plan` | — | On `plan`, save a reviewed, versioned frozen JSON plan to a new file. |
+| `--plan` | — | On `run`, replay a frozen JSON plan after org, API version and row checks. Scenario overrides cannot be combined with it. |
+| `--on-eligibility-change` | plan setting (`strict`) | On `run --plan`, use `strict` to pause with a proposal or `automatic` to replace eligible unstarted, unpinned rows. |
+| `--resume-batch` | — | On `run --plan`, continue the named batch base after checking its manifests; partial started rows must be stepped first. |
+| `--seed` / `--as-of` | generated / today (UTC) | On `plan --save-plan`, set deterministic row draws and anchor relative dates. |
 | `--target-stage` | `invoice_posted` | How far to run: `opportunity_created`\|`quote_placed`\|`order_draft`\|`order_activated`\|`usage_upload`\|`invoice_draft`\|`invoice_posted`\|`credit_applied`\|`payment_applied`. The settlement stages need a scenario `settlement:` block, so set them in a config. |
 | `--account` | auto | Pin the account by **Name**. |
 | `--product` | auto (QB-preferred) | Pin the product by **SKU**. |
@@ -215,21 +294,21 @@ All three kinds share the two settlement stages after `invoice_posted`.
 | `opportunity_created` | Opportunity (opt-in head) | no |
 | `quote_placed` | Quote (+ line) via Place Sales Transaction (`sales_txn_quote` only) | no |
 | `order_draft` | Order — `sales_txn_quote` via `createOrderFromQuote`; `sales_txn_order` via PST direct-place + `AppUsageAssignment` | no |
-| `order_activated` | Activated Order → BillingSchedule(s) + Asset(s) | **yes** |
-| `usage_upload` | TransactionJournal consumption rows for opted-in usage lines | **yes** |
-| `invoice_draft` | Draft Invoice (+ lines), tagged | **yes** |
-| `invoice_posted` | Posted Invoice (InvoiceNumber assigned) | **yes** |
+| `order_activated` | Activated Order → BillingSchedule(s) + Asset(s) | no, if contact/address prerequisites pass |
+| `usage_upload` | TransactionJournal consumption rows for opted-in usage lines | no, if activation prerequisites pass |
+| `invoice_draft` | Draft Invoice (+ lines), tagged | no, if activation prerequisites pass |
+| `invoice_posted` | Posted Invoice (InvoiceNumber assigned) | no, if activation prerequisites pass |
 | `credit_applied` | Credit memo applied to the Posted invoice (`settlement.credit`; no-op without it) | **yes** (PST kinds) |
 | `payment_applied` | Processed payment created and applied (`settlement.payment`; required: refuses without it) | **yes** (PST kinds) |
 
-An account **without** a BillingAccount still goes `quote → order` (useful
-pipeline + order demo data), but **activation** generates BillingSchedules and
-Assets that require the account's billing setup, so the tool **auto-caps** such
-scenarios at `order` and warns, rather than failing the run. This lets one config
-mix billable-account invoices with pipeline-only-account orders in the same run.
-The bundled QB example configs use **Infinitech** as the billing-ready account
-and **Global Media** as the pipeline-only account; substitute equivalent account
-names for another dataset.
+An account **without** a BillingAccount still goes `quote → order`. The current
+harness checks billing-profile state and contact/address prerequisites; a
+complete no-profile account can proceed through activation and invoices. A cap
+is a conservative harness guard, not proof that the platform requires a profile.
+The bundled multi-account example explicitly holds Global Media at
+`order_draft` to preserve its pipeline-data intent; Infinitech is used for
+ordinary full-chain runs. Substitute equivalent account names for another
+dataset.
 
 ## Config
 
@@ -253,11 +332,11 @@ count.
 
 ### Targets, bundles, and usage (at a glance)
 
-- **Account** — exists by Name to reach `quote`/`order`; needs a
-  **`BillingAccount`** to reach `activate`/`invoice`/`post` (else auto-capped at
-  `order`). The bundled QB examples use `Infinitech` for a billing-ready account
-  and `Global Media` for a pipeline-only account; substitute equivalents for
-  your dataset.
+- **Account** — exists by Name to reach `quote`/`order`; needs a bill-to contact
+  and complete billing/shipping addresses for activation. A `BillingAccount`
+  profile may be absent when those prerequisites are satisfied. The bundled QB
+  examples use `Infinitech` for ordinary full-chain runs and `Global Media` for
+  an explicit `order_draft` example; substitute equivalents for your dataset.
 - **Product** — needs an active `PricebookEntry` on the **standard** pricebook.
 - **Subscription term** — per-line `term: {count, unit}` (or bare int) for
   `TermDefined` products drives `SubscriptionTerm` / `SubscriptionTermUnit`;
@@ -375,8 +454,14 @@ Deletability to assume:
 - **Opportunities, Quotes, Assets** — deletable.
 - **Activated Orders** — must be reverted to `Status=Draft` first (`sf data update
   record --sobject Order --record-id <id> --values "Status=Draft"`), then deletable.
-- **Posted Invoices** — **not** deletable (only Draft/Canceled are; `Invoice.Status`
-  isn't directly writable to Canceled). A `--target-stage invoice_draft` Draft invoice is.
+- **Invoices** — the harness cleanup recipe does not delete invoices. Standard
+  invoice-delete access covers Draft and Canceled; deleting an invoice in another
+  status requires **Delete Invoice and Invoice Lines**. That permission removes
+  the Invoice, its lines, and billing period items permanently. `Invoice.Status`
+  is not directly writable to Canceled. Salesforce Help: [Delete Invoices](https://help.salesforce.com/s/articleView?id=ind.billing_invoice_delete.htm&language=en_US&type=5).
+  One permission source in the repo is `RLM_DeleteInvoices` through `RLM_RCB`;
+  verify effective access with the live-supported query `SELECT
+  PermissionsBillingInvoiceSuperUser FROM UserPermissionAccess` for the current user.
 - **BillingSchedules** — **not** deletable (system-managed: "insufficient access
   rights on object id").
 - **Payments, credit memos and their application records** (settlement

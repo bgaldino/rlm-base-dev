@@ -14,8 +14,10 @@
 # The account names and SKUs below (`Infinitech`, `Global Media`,
 # `QB-API-FLEX`) are from the bundled QB demo dataset and are illustrative
 # only. Substitute any account on your org for `account:` (it just needs a
-# `BillingAccount` to reach `order_activated`/`invoice_draft`/`invoice_posted`;
-# without one the scenario auto-caps at `order_draft`) and any SKU on the
+# `BillingAccount` profile or complete contact and address prerequisites to reach
+# `order_activated`/`invoice_draft`/`invoice_posted`; without either, the
+# scenario auto-caps at `order_draft`.
+# without either, the scenario auto-caps at `order_draft`) and any SKU on the
 # standard pricebook for `sku:`.
 
 # Broad defaults applied to every scenario unless the scenario overrides them.

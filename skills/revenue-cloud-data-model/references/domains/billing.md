@@ -27,7 +27,7 @@
 
 | Object | Purpose | Key Fields |
 |--------|---------|-----------|
-| `Invoice` | Invoice record | BillingAccountId (→ Account), LegalEntityId, PaymentTermId, InvoiceBatchRunId |
+| `Invoice` | Invoice record | BillingAccountId (required → Account), BillingProfileId (→ BillingAccount), LegalEntityId, PaymentTermId, InvoiceBatchRunId |
 | `InvoiceLine` | Line item on an invoice | InvoiceId, Product2Id, BillingScheduleId, BillingScheduleGroupId, LegalEntityId, TaxTreatmentId |
 | `InvoiceLineTax` | Tax detail on an invoice line | — |
 | `InvoiceAddressGroup` | Address grouping for invoices | — |
@@ -103,7 +103,7 @@
 
 | Object | Purpose | Key Fields |
 |--------|---------|-----------|
-| `BillingAccount` | Billing account (separate from Account) | AccountId, PaymentTermId |
+| `BillingAccount` | Billing account record associated with an Account | AccountId, PaymentTermId, IsDefaultBillingProfile |
 | `AccountBillingAccount` | Junction: Account ↔ BillingAccount | — |
 | `CollectionPlan` | Collections plan | — |
 | `CollectionPlanItem` | Items within a collection plan | — |
@@ -125,11 +125,35 @@ Product2.BillingPolicyId → BillingPolicy
 Product2.TaxPolicyId → TaxPolicy
 Order ← BillingSchedule (ReferenceEntityId)
 Order ← Invoice, CreditMemo (ReferenceEntityId)
-Account ← BillingSchedule, Invoice, CreditMemo (BillingAccountId); Account ← Payment, BillingAccount (AccountId)
+Account ← BillingSchedule, Invoice, CreditMemo (their `BillingAccountId` fields reference Account); Account ← Payment, BillingAccount (`AccountId`). The harness uses presence of a `BillingAccount` row as a conservative eligibility check before order activation; that guard does not establish that the platform requires such a row for activation. See the [billing profile diagnostic](../../../../scripts/txn_data_harness/docs/billing-profile-diagnostic.md).
 BillingSchedule ← InvoiceLine (BillingScheduleId)
 PaymentTerm ← Invoice, BillingAccount, BillingScheduleGroup (PaymentTermId)
 TaxTreatment ← BillingScheduleGroup, InvoiceLine, BillingSchedule (TaxTreatmentId)
 ```
+
+## Measured profile and invoice behavior
+
+[Measured: 2026-12-29, API v68.0, fresh Enterprise scratch] Four independent
+non-taxable ingestion records (Draft and directly Posted for one account with a
+default BillingAccount profile and one with no BillingAccount row) were External.
+Each used the Account in `Invoice.BillingAccountId`, had null
+`Invoice.BillingProfileId`, `TotalAmount = 10`, and one Charge InvoiceLine with
+`ChargeAmount = 10` and zero tax. No BillingAccount profile was created.
+
+The same fresh-scratch comparison exercised case-9 quote invoices through Posted.
+Both profile shapes used the Account in `Invoice.BillingAccountId` and null
+`Invoice.BillingProfileId`; the profile-bearing Order still had no explicit
+profile or PaymentTerm. The two-line Posted invoices had `TotalAmount = 936.98`,
+sum of line `TaxAmount = 93.70`, and `TotalAmountWithTax = 1030.68`. A one-line
+ordinary no-profile quote smoke had a Posted invoice with 450 pre-tax plus 45
+tax, for `TotalAmountWithTax = 495`. Direct Draft invoice readbacks had 450
+pre-tax plus 45 estimated tax, `TotalAmountWithTax = 495`, and `Balance = 495`.
+The paired direct-order controls also reached Posted: both invoices had null
+`BillingProfileId`, the Account in `BillingAccountId`, and one line linked to the
+manifested schedule and product. These are observed amounts for the tested
+products and org settings, not a universal tax rate or calculation rule. Read
+tax and balance by invoice status and account for credits and payments before
+comparing.
 
 ## Formulas on InvoiceLine
 

@@ -11,8 +11,10 @@
 > merely untried there, it was impossible. Treat `VERIFIED LIVE` as attesting to
 > the body, response shape, and sequencing, *not* to the version in the path.
 > The captured **response** deliberately keeps the `v67.0` `statusURL` the server
-> actually returned — that is evidence, not an instruction. Re-verification on a
-> fresh 264 org is tracked in
+> actually returned — that is evidence, not an instruction. A separate API v68.0
+> fresh-Enterprise-scratch comparison exercised simple non-taxable Draft and
+> direct-Posted ingestion for one profile and one no-profile account. It does not
+> reverify every payload variant or captured response shape; remaining coverage is in
 > [`followups.md`](followups.md#release-264-re-verification).
 
 The ingestion path bypasses the PST spine entirely. One POST to
@@ -22,6 +24,21 @@ Composite Graph call — no `Opportunity`/`Quote`/`Order`/`Activate`/`BillingSch
 The wire format is the **typed graph record shape** described in the dev guide at
 `docs/salesforce/262/dev-guide/articles/connect_requests_graph_record_input.htm.md`,
 NOT the generic Composite Graph subrequest shape (`{url, method, body}`).
+
+## Billing profile comparison (API v68.0, fresh Enterprise scratch)
+
+[Measured: 2026-12-29, API v68.0, fresh Enterprise scratch] Four independent
+ingestion records were read back: one Draft and one directly Posted Invoice for
+Infinitech (default BillingAccount profile) and one Draft and one directly Posted
+Invoice for Apex Dynamics (no BillingAccount row). No profile was created for
+the no-profile account. Each invoice had `CreationMode = External`, its own
+Account in `BillingAccountId`, `BillingProfileId = null`, and `TotalAmount = 10`.
+Each had one Charge InvoiceLine with `ChargeAmount = 10` and zero tax. Header
+and line relationships matched for all four records. This shows the tested
+non-taxable ingestion shapes worked for these two accounts independent of
+BillingAccount profile presence; it does not establish profile behavior for
+taxable, multi-line, currency override, or other ingestion variants. No PST
+order or BillingSchedule is involved in this path.
 
 ## Verified payload shape (Draft, 2026-06-25, Release 262 scratch org)
 

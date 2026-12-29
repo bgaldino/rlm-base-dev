@@ -10,7 +10,10 @@
 > the body, response shape, and sequencing, *not* to the version in the path.
 > Captured **responses** deliberately keep the `v67.0` paths the server actually
 > returned (e.g. the post `statusURL` below) — those are evidence, not instructions.
-> Re-verification on a fresh 264 org is tracked in
+> Partial fresh-264 re-exercise: the case-9 quote path with profile and without
+> profile reached Posted; a one-line no-profile quote also reached Posted through
+> the ordinary harness. These runs establish those paths, not every captured
+> request/response shape or quote variant. Remaining coverage is tracked in
 > [`followups.md`](followups.md#release-264-re-verification).
 
 The quote-path lifecycle drives `opportunity_created → quote_placed → order_draft
@@ -26,9 +29,23 @@ live verification against the target org.
 
 ### 1. Opportunity (optional head)
 - **Endpoint:** `POST /services/data/v68.0/sobjects/Opportunity`
-- **Body:** `{ Name, AccountId, StageName, CloseDate }` (StageName from discovery).
+- **Body:** `{ Name, AccountId, StageName, CloseDate }`. `StageName` is resolved
+  per scenario from an explicitly selected active open stage, or the discovered
+  first open stage when omitted. An invalid/closed explicit value is rejected
+  before create; it never silently falls back. `CloseDate` is a concrete ISO
+  date resolved per scenario from `opportunity_close_date`; an omitted value is
+  frozen as `as_of + 30 days`.
 - **Response:** `{ id, success, errors }` (standard sObject create). VERIFIED shape (standard REST).
 - **Async:** none (synchronous).
+- **Resume:** frozen stage/date are saved in the plan row and manifest before
+  create, so continuing a started row does not recompute them from the current
+  date or another row's selection.
+- **Measured: 2026-12-29, API v68, Enterprise scratch:** a two-row run created Opportunities for two
+  existing accounts with distinct active open stages (`Prospecting` and
+  `Qualification`) and distinct CloseDates (2027-01-18 and 2027-02-12). Both
+  manifest IDs read back with the planned AccountId, StageName, and CloseDate.
+  This verifies the Opportunity-only stage through record creation; it does
+  not make claims about later quote or billing steps.
 
 ### 2. Quote — Place Sales Transaction (PST) — ✅ VERIFIED LIVE
 - **Endpoint (PRIMARY, works):** `POST /services/data/v68.0/connect/rev/sales-transaction/actions/place`

@@ -125,9 +125,30 @@ def add_verbosity_arg(p: argparse.ArgumentParser) -> None:
     p.add_argument("-v", "--verbose", action="count", default=0, help="-v for INFO, -vv for DEBUG.")
 
 
-def add_generate_args(p: argparse.ArgumentParser) -> None:
-    """Full argument contract for ``cli run`` and ``cli plan``."""
+def add_generate_args(
+    p: argparse.ArgumentParser, *, plan_command: bool = False, run_command: bool = False
+) -> None:
+    """Argument contract for ``cli run`` and ``cli plan``."""
     add_connection_args(p)
     add_scenario_args(p)
     add_execution_args(p)
+    if plan_command:
+        p.add_argument("--save-plan", default=argparse.SUPPRESS,
+                       help="Write the expanded plan to a new JSON file.")
+        p.add_argument("--seed", type=int, default=argparse.SUPPRESS,
+                       help="Seed frozen row choices (generated when omitted).")
+        p.add_argument("--as-of", default=argparse.SUPPRESS,
+                       help="Anchor relative dates (ISO date, YYYY-MM-DD).")
+    if run_command:
+        p.add_argument("--plan", dest="plan_file", default=argparse.SUPPRESS,
+                       help="Replay a versioned frozen JSON plan.")
+        p.add_argument(
+            "--resume-batch", default=argparse.SUPPRESS,
+            help="Continue a saved plan's batch base after reviewing existing manifests.",
+        )
+        p.add_argument(
+            "--on-eligibility-change", choices=["strict", "automatic"],
+            default=argparse.SUPPRESS,
+            help="Saved-plan replay policy when an assigned account is no longer eligible.",
+        )
     add_verbosity_arg(p)

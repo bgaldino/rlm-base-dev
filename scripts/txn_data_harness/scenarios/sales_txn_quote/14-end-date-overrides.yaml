@@ -101,6 +101,7 @@ scenarios:
   # 7. Scenario-level co-term: two lines, both anchored to 2027-12-31.
   - account: "Infinitech"
     target_stage: order_activated
+    selection: exact
     start_date: "2026-06-15"
     end_date: "2027-12-31"
     term: {count: 1, unit: Annual}
@@ -126,6 +127,7 @@ scenarios:
   # Scenario default anchors to "2027-06-30", but line 1 pins "6mo".
   - account: "Infinitech"
     target_stage: order_activated
+    selection: exact
     start_date: "2026-09-15"
     end_date: "2027-06-30"
     term: {count: 1, unit: Annual}

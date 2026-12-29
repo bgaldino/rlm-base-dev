@@ -1,4 +1,5 @@
 """Currency selection must stay consistent from config through resume/payloads."""
+from datetime import timedelta
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -103,6 +104,34 @@ def test_auto_product_resolves_currency_against_full_product(fake_client, org_co
     fake_client.query_responses = [[pbe('USD'), pbe('EUR')]]
     result = runner.resolve_spec(fake_client, org_context, spec([config.ProductOption(None, (1, 1))]))
     assert result.options[0].product.currency_iso_code == 'EUR'
+
+
+def test_non_pooled_explicit_opportunity_stage_is_validated(fake_client, org_context, monkeypatch):
+    fake_client.query_responses = [[{'MasterLabel': 'Prospecting', 'IsClosed': False}]]
+    monkeypatch.setattr(runner, 'resolve_product', lambda *a, **k: org_context.products[0])
+    pinned = config._coerce_sales_transaction_spec(
+        {'product': 'SKU', 'with_opportunity': True,
+         'opportunity_stage': 'Prospecting'},
+        'sales_txn_quote', 'scenario')
+    resolved = runner.resolve_spec(fake_client, org_context, pinned)
+    assert resolved.spec.opportunity_stage == 'Prospecting'
+    assert resolved.spec.opportunity_close_date == pinned.as_of + timedelta(days=30)
+    assert 'OpportunityStage' in fake_client.queries[0]
+
+
+def test_non_pooled_invalid_opportunity_stage_fails_before_product_resolution(fake_client, org_context):
+    fake_client.query_responses = [[
+        {'MasterLabel': 'Prospecting', 'IsClosed': False},
+        {'MasterLabel': 'Closed Won', 'IsClosed': True},
+    ]]
+    pinned = config._coerce_sales_transaction_spec(
+        {'product': 'SKU', 'with_opportunity': True,
+         'opportunity_stage': 'Closed Won'},
+        'sales_txn_quote', 'scenario')
+    with pytest.raises(discovery.DiscoveryError, match='not a valid open stage'):
+        runner.resolve_spec(fake_client, org_context, pinned)
+    assert len(fake_client.queries) == 1
+    assert not fake_client.posts
 
 
 def test_mixed_pool_rejected_before_writes(fake_client, org_context):

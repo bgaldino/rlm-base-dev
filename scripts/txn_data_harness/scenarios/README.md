@@ -31,7 +31,7 @@ Scenarios are grouped by [`kind`](#fields-by-kind) under one subfolder each:
 | `04-draft-invoices.yaml` | `invoice_draft` | 10 | Draft invoices — demo the review/approval step; Draft invoices are deletable. |
 | `05-posted-invoices-volume.yaml` | `invoice_posted` | 50 | Bulk billed invoices. The heavy one — run with `--concurrency`. |
 | `06-mixed-stages.yaml` | mixed | 55 | A realistic spread: lots of pipeline, fewer activated, fewest billed. "Lived-in" org. |
-| `07-multi-account.yaml` | `invoice_posted`/capped | 30 | Billable + pipeline-only accounts; shows the auto-cap to `order_draft` for accounts without `BillingAccount`. |
+| `07-multi-account.yaml` | `invoice_posted` + `order_draft` | 30 | Mixed-depth example: Infinitech reaches Posted; Global Media is explicitly held at `order_draft`. Missing profile is not proof of a platform activation limit. |
 | `08-product-mix.yaml` | `invoice_posted` | 30 | Posted invoices across several SKUs so invoices aren't all one line item. |
 | `09-quantity-spread.yaml` | `invoice_posted` | 35 | Same product, varied quantities → a range of invoice amounts (small/medium/large deals). |
 | `10-randomized-discounts.yaml` | `invoice_posted` | 35 | Per-line discounts drawn from a range → a spread of discounted invoice amounts. |
@@ -53,7 +53,7 @@ Scenarios are grouped by [`kind`](#fields-by-kind) under one subfolder each:
 | File | Stage | Volume | What it's for |
 | ---- | ----- | ------ | -------------- |
 | `15-standalone-billing-draft.yaml` | `invoice_draft` (ingest) | 5 | **Standalone billing path** — `kind: invoice_ingestion`. Skips the PST chain entirely; each transaction is a single typed Composite-Graph `POST` to `/commerce/invoicing/.../actions/ingest` that creates a **Draft** invoice (`CreationMode = External`) directly. Targets a billing-ready account (Infinitech) and a pipeline-only account (Global Media) to exercise the no-BillingAccount path. Every line is non-taxable in the supported config. Live-verified on R262 — see [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). Draft ingested invoices are deletable. |
-| `15-standalone-billing.yaml` | `invoice_posted` (ingest) | 5 | Same ingest path as the Draft scenario above, but `target_stage: invoice_posted` — mints a Posted invoice directly. **Prereq:** the org must have an active non-taxable `TaxTreatment` (`IsTaxable=false`, `Status=Active`); the harness discovers it at bootstrap and stamps `taxTreatmentId` on every line. Without one, `ingest_invoice` raises `LifecycleError` with seed instructions (see the scenario YAML header). Every line is non-taxable in this scenario; tax-on Posted lives in `15-standalone-billing-taxable.yaml`. Live-verified on R262 — see [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). Posted ingested invoices are not deletable. |
+| `15-standalone-billing.yaml` | `invoice_posted` (ingest) | 5 | Same ingest path as the Draft scenario above, but `target_stage: invoice_posted` — mints a Posted invoice directly. **Prereq:** the org must have an active non-taxable `TaxTreatment` (`IsTaxable=false`, `Status=Active`); the harness discovers it at bootstrap and stamps `taxTreatmentId` on every line. Without one, `ingest_invoice` raises `LifecycleError` with seed instructions (see the scenario YAML header). Every line is non-taxable in this scenario; tax-on Posted lives in `15-standalone-billing-taxable.yaml`. Live-verified on R262 — see [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). The harness cleanup procedure leaves invoices; manual deletion outside Draft or Canceled requires **Delete Invoice and Invoice Lines**. |
 | `15-standalone-billing-expanded.yaml` | `invoice_posted` (ingest) | 4 | Companion stress scenario for the non-taxable Posted path. Same prereq as `15-standalone-billing.yaml` (active non-taxable `TaxTreatment`). Exercises shapes the canonical smoke doesn't: multi-line invoices, the `charge_amount` override (line bills at the override, not `quantity × unit_price`), per-line `description` + `line_start_date`/`line_end_date`, invoice-level `currency` override on a multi-currency org (EUR on a USD account), and explicit `invoice_date`/`due_date`/`posted_date` (not derived from defaults). Live-verified on R262 — see the **Verified Posted shapes** section in [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). |
 | `15-standalone-billing-taxable.yaml` | `invoice_posted` (ingest) | 4 | **Tax-on Posted** — each `taxable: true` line ships its own `InvoiceLineTax` graph record in the same composite-graph POST. **Prereqs:** both an active non-taxable `TaxTreatment` (stamped on non-taxable lines) and an active taxable `TaxTreatment` (stamped on taxable lines, picked by `discovery.resolve_taxable_tax_treatment` with most-recent `CreatedDate`; override via `invoice.taxable_tax_treatment_name`). Covers uniform-rate, mixed taxable+exempt on one invoice, and per-line tax overrides (flat amount, different jurisdiction/rate). Live-verified on R262 — see the **Tax-on Posted Path** section in [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). |
 | `17-settlement.yaml` | `payment_applied` (ingest) | 2 | **Settlement on ingested invoices** — ingests Posted (same non-taxable `TaxTreatment` prereq as `15-standalone-billing.yaml`), credits one line by name, pays 50% of the rest; a second scenario over-pays (120%). Run with `--concurrency 1`. The first scenario's shape ran live; the 120% over-payment ran live on the direct-order path, not from this file. See [Settlement](#settlement). |
@@ -82,12 +82,16 @@ block (where it applies to all scenarios unless the scenario overrides it).
 | Field | Type | Default | Meaning |
 | ----- | ---- | ------- | ------- |
 | `kind` | enum | `sales_txn_quote` | Scenario handler. `sales_txn_quote` (default) drives the Opportunity → Quote → Order (via `createOrderFromQuote`) → Activate → Invoice → Post chain. `sales_txn_order` skips the Quote — PST direct-places the Order, the harness writes the `AppUsageAssignment(RevenueLifecycleManagement)` row, and the post-Order tail is identical to the quote path. `invoice_ingestion` skips PST entirely and mints a Draft invoice through the Composite-Graph ingest API. Legacy aliases `sales_transaction` and `transaction` are **rejected** with a hint pointing at the new name. |
-| `account` | string | auto | Account **Name** (not id). Omit → first billing-ready account discovered, by account name (Infinitech on a default QB build). A pinned account need not be billing-ready (it caps at `order_draft`). |
+| `account` | string | auto | Account **Name** (not id). Omit → first account with the required billing and activation prerequisites, by account name (Infinitech on a default QB build). A pinned account without a `BillingAccount` profile can proceed when its contact/address prerequisites pass; otherwise the plan may cap at `order_draft`. |
 | `target_stage` | enum | `invoice_posted` | How far to run. Valid set depends on `kind`: <br/>• `sales_txn_quote`: `opportunity_created` \| `quote_placed` \| `order_draft` \| `order_activated` \| `usage_upload` \| `invoice_draft` \| `invoice_posted` \| `credit_applied` \| `payment_applied` <br/>• `sales_txn_order`: `order_draft` \| `order_activated` \| `usage_upload` \| `invoice_draft` \| `invoice_posted` \| `credit_applied` \| `payment_applied` (no Opportunity, no Quote — R262 `Order` has no `OpportunityId` field) <br/>• `invoice_ingestion`: `invoice_draft` \| `invoice_posted` \| `credit_applied` \| `payment_applied` (Posted requires an active non-taxable `TaxTreatment` in the org; see the `kind: invoice_ingestion` section below). Defaults to `invoice_draft` for this kind. <br/>Hierarchical — each stage runs all stages before it. `usage_upload` writes TransactionJournals for any line that declares a `usage:` block (skipped silently otherwise); see [Usage-based products](#usage-based-products) below. `credit_applied` / `payment_applied` need a `settlement:` block; see [Settlement](#settlement). |
 | `with_opportunity` | bool | `false` | **`sales_txn_quote` only.** Prepend an Opportunity the quote links to. (`target_stage: opportunity_created` implies one even if this is false.) Rejected at parse time for `sales_txn_order` (R262 `Order` has no `OpportunityId` field) and `invoice_ingestion` (no Opportunity step). |
-| `opportunity_stage` | string | first open | **`sales_txn_quote` only.** Pin the Opportunity `StageName`. Must be a valid **open** stage in the org or the run errors with the valid list. Rejected at parse time for `sales_txn_order` and `invoice_ingestion`. |
+| `opportunity_stage` | string | first active open stage | **`sales_txn_quote` only.** Pin the Opportunity `StageName` per scenario. Must be active and open in the org; invalid or closed values fail before any write, with no fallback. Different scenarios can choose different stages. Rejected for `sales_txn_order` and `invoice_ingestion`. |
+| `opportunity_close_date` | ISO date, `today`, or signed day offset (`+30`, `-15`) | frozen `as_of + 30 days` | **`sales_txn_quote` only.** Resolves per scenario against the plan's frozen `as_of`; the resolved ISO date is stored in the frozen row and manifest so continuation does not move it. Rejected for `sales_txn_order` and `invoice_ingestion`. |
 | `product` | string | auto (QB-preferred) | Product **SKU** for a single-product pool. Shorthand for a one-entry `products:` list. |
 | `products` | list | — | The line **pool**: a list of entries with `sku` and optional per-product fields documented below, including `quantity`, `discount`, `selling_model`, and `currency`. Each transaction places a **random non-empty subset** of the pool as **multiple** quote lines (a 3-entry pool yields 1–3 lines; if the dice exclude everything, one entry is forced so every quote has ≥1 line). Per-entry `quantity`/`discount` override the scenario-level values for that entry. |
+| `selection` | `random` \| `exact` | `random` | Sales transaction kinds only. `random` keeps the historical random non-empty subset behavior. `exact` places every `products[]` entry in declaration order on every transaction, including repeated SKUs; each entry keeps its own quantity, discount, term and other line overrides. |
+| `min_lines` | positive integer | unset | Optional line-count lower bound for sales transaction kinds. With `selection: random`, setting either bound activates bounded selection: choose a line count uniformly between the effective minimum and maximum, then sample distinct product entries and emit them in config order. Unset bounds preserve the legacy random subset behavior. With `selection: exact`, the number of declared entries must meet this bound. |
+| `max_lines` | positive integer | unset | Optional line-count upper bound for sales transaction kinds. Defaults to the product pool size when bounded random selection is active. Bounds cannot exceed the declared pool size; `selection: exact` requires the pool size to fit both bounds. |
 | `quantity` | int ≥ 1, or `[min, max]` | `1` | Line quantity. A scalar fixes it; a `[min, max]` range draws an integer **per line** (so a pool/`count > 1` yields a spread). A `products[].quantity` overrides this for that entry. |
 | `count` | int ≥ 1 | `1` | How many times to run this shape. |
 | `discount` | number or `[min, max]` | none | Line-discount **percent** (0..100). A scalar (`10`) fixes it; a range draws a value **per line** (so `count > 1` yields a spread). May sit on the scenario or on a `products[]` entry (per-product wins, like `quantity`). |
@@ -122,8 +126,12 @@ on this kind.
   `invoice_posted`, `credit_applied`, `payment_applied`.
 - **Opportunity head:** `with_opportunity: true` prepends an Opportunity the
   Quote links to (`Quote.OpportunityId` is writable on R262).
-  `opportunity_stage:` pins the StageName (must be a valid **open** stage in
-  the org).
+  `opportunity_stage:` may differ per scenario and must name an active open
+  stage in the org; invalid and closed values fail before writes. Omitted stage
+  uses the discovered first active open stage. `opportunity_close_date:` accepts
+  an ISO date, `today`, or signed day offset such as `+30` or `-15`, anchored to
+  the frozen plan `as_of`; omission resolves to `as_of + 30 days`. The plan row
+  and manifest keep the resolved stage/date for resume.
 - **Line model:** `product` (single SKU) **or** `products: [{sku, quantity, discount}, …]`
   (a pool — each transaction places a random non-empty subset as multiple
   Quote lines). `term`, `end_date`, `start_date`, `selling_model` all apply.
@@ -544,14 +552,20 @@ exist. Requirements, by what you want to reach:
 | To reach… | The account needs… | How it's checked |
 | --------- | ------------------ | ----------------- |
 | `quote` / `order` | just to **exist** (by Name) | `Account WHERE Name = '…'` |
-| `activate` / `invoice` / `post` | a **`BillingAccount`** (`BillingAccount.AccountId` → the Account) | `BillingAccount WHERE AccountId = '…'` |
+| `activate` / `invoice` / `post` | a BillingAccount profile is optional when the account has a bill-to contact and complete billing and shipping addresses; settlement still needs a profile | `BillingAccount WHERE AccountId = '…'` |
 
-An account with **no** BillingAccount still runs `quote → order`, then is
-auto-capped at `order` with a warning — the run doesn't fail. (Activation
-generates BillingSchedules/Assets, which need the account's billing setup.) The
-bundled QB examples use **Infinitech** as the billing-ready account and **Global
-Media** as the pipeline-only account. To make another account billable, create a
-`BillingAccount` (plus the billing setup it implies) for it.
+An account with **no** BillingAccount still runs `quote → order`. The current
+harness checks contact/address prerequisites as well as profile state; a
+complete no-profile account can proceed through activation and invoices. The cap
+is not proof that the platform requires a BillingAccount row. The bundled QB
+examples use **Infinitech** for ordinary full-chain runs and **Global Media** as
+the explicit `order_draft` example to preserve pipeline-data intent. Use the
+isolated diagnostic to compare existing account shapes.
+
+To measure whether a no-BillingAccount account can activate and proceed through
+the billing tail, use the isolated scratch-only
+[billing profile diagnostic](../docs/billing-profile-diagnostic.md). It does
+not change the normal stage cap.
 
 ### Products
 
@@ -678,3 +692,67 @@ in a product pool must use one currency, even though a run draws a subset.
 New manifests retain PBE id, selling model, and currency so `cli step` resumes
 the original selection. Older manifests without those fields use the account
 currency and fail if the product remains ambiguous.
+
+## Deterministic account allocation plan
+
+Top-level `plan` settings freeze random choices and dates for previews and replay. `accounts` selects an existing-account pool per scenario. `include_required` pins named accounts first; `distinct` and `per_account` define an exact quota, so `count` must equal their product. An optional `allowlist` bounds automatic candidates by account name. Every candidate is resolved for the scenario's actual kind, product, pricebook entry, currency, and requested stage before allocation. Missing or ambiguous required accounts and candidate shortfalls are reported before writes.
+
+```yaml
+plan:
+  seed: 42
+  as_of: '2026-12-15'
+  max_transactions: 6
+  on_eligibility_change: strict
+scenarios:
+  - kind: sales_txn_quote
+    target_stage: invoice_posted
+    product: QB-API-FLEX
+    count: 6
+    accounts:
+      source: existing
+      include_required: [Infinitech]
+      distinct: 3
+      per_account: 2
+```
+
+`on_eligibility_change` accepts `strict` or `automatic`. `strict` stops when replayed eligibility differs. `automatic` can replace only unstarted, unpinned rows and records the old and new account plus the reason before dispatch. Started rows and explicit account pins remain fixed.
+
+**Measured: 2026-12-29, API v68, Enterprise scratch.** A six-row USD quote plan
+allocated two rows each to required Infinitech, Apex Dynamics, and Global Media.
+For a read-only drift check, local discovery omitted Global Media while resolving
+the same existing-account pool. Strict replay stopped with the two proposed
+replacements; automatic dry-run assigned both rows to Sample Split Billing
+Owner. The replacement kept the saved QB-API-FLEX product, PBE, currency, line
+quantity, and requested `invoice_posted` stage. No transaction records were
+created during the drift check.
+
+For comparative runs that need one currency, bound the candidate pool with an `allowlist` of verified accounts in that currency. When a scenario does not pin `currency`, each existing account's currency is used for that candidate's product/PBE eligibility check.
+
+For an order-draft comparison against a known USD account set, bound the pool explicitly and pin the account that must be represented:
+
+```yaml
+plan:
+  seed: 42
+  as_of: '2026-12-15'
+  max_transactions: 6
+  on_eligibility_change: strict
+scenarios:
+  - kind: sales_txn_order
+    target_stage: order_draft
+    product: QB-API-FLEX
+    currency: USD
+    count: 6
+    accounts:
+      source: existing
+      include_required: [Infinitech]
+      allowlist: [Infinitech, Apex Dynamics, Global Media]
+      distinct: 3
+      per_account: 2
+```
+
+**Measured: 2026-12-29, API v68, Enterprise scratch.** A six-row direct-order
+draft batch using the configuration above created two USD Draft Orders per
+account. Each order had one QB-API-FLEX line at quantity 1 and the planned
+pricebook entry. A read-only batch-resume preflight found six completed rows,
+zero partial rows, and zero pending rows; read-back found six distinct Orders
+and six matching OrderItems. No resume writes were needed.

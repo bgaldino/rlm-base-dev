@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import random
 from datetime import date
 
 import pytest
 
 from scripts.txn_data_harness.config import ConfigError, ProductOption, ScenarioSpec
+from scripts.txn_data_harness.discovery import Account, PostalAddress
 from scripts.txn_data_harness.handlers.sales_txn_quote import SalesTxnQuoteHandler
 from scripts.txn_data_harness.lifecycle import LifecycleError
 from scripts.txn_data_harness.models import (
     EndDateOverride,
     LineItem,
     Manifest,
+    PlannedRow,
     ResolvedOption,
     ResolvedSpec,
     Term,
@@ -21,10 +24,12 @@ from scripts.txn_data_harness.runner import (
     _resolve_end_date,
     _resolve_term,
     draw_lines,
+    draw_exact_lines,
     draw_start_date,
     effective_stage,
     remaining_steps,
     run_batch,
+    stage_cap_reason,
     stage_sequence,
 )
 
@@ -47,14 +52,50 @@ def _spec(count: int = 1, target_stage: str = "invoice_posted") -> ScenarioSpec:
     )
 
 
-def test_effective_stage_caps_non_billing_account_at_order_draft(pipeline_account) -> None:
-    assert effective_stage("invoice_posted", pipeline_account) == "order_draft"
-    assert effective_stage("order_activated", pipeline_account) == "order_draft"
+def test_effective_stage_allows_quote_activation_when_prerequisites_exist(pipeline_account) -> None:
+    assert effective_stage("invoice_posted", pipeline_account) == "invoice_posted"
+    assert effective_stage("order_activated", pipeline_account) == "order_activated"
     assert effective_stage("quote_placed", pipeline_account) == "quote_placed"
 
 
 def test_effective_stage_preserves_billable_target(billable_account) -> None:
     assert effective_stage("invoice_posted", billable_account) == "invoice_posted"
+
+
+def test_no_profile_quote_can_reach_posted_with_contact_and_complete_addresses() -> None:
+    address = PostalAddress("1 Main", "San Francisco", "CA", "94105", "US")
+    account = Account(
+        id="001A", name="Apex Dynamics", bill_to_contact_id="003A",
+        billing_address=address, shipping_address=address,
+    )
+    assert account.is_billing_ready is False  # legacy name remains profile presence
+    assert account.has_billing_profile is False
+    assert account.activation_prerequisites_met is True
+    assert effective_stage("invoice_posted", account) == "invoice_posted"
+    with pytest.raises(ConfigError, match="requires a BillingAccount profile for settlement"):
+        effective_stage("payment_applied", account)
+
+
+def test_no_profile_quote_missing_address_is_capped_at_order_draft() -> None:
+    account = Account(id="001A", name="Apex Dynamics", bill_to_contact_id="003A")
+    assert effective_stage("invoice_posted", account) == "order_draft"
+
+
+def test_no_profile_direct_order_with_prerequisites_can_reach_posted() -> None:
+    account = Account(
+        id="001A", name="Apex Dynamics", bill_to_contact_id="003A",
+        billing_address=PostalAddress("1 Main", "San Francisco", "CA", "94105", "US"),
+        shipping_address=PostalAddress("1 Main", "San Francisco", "CA", "94105", "US"),
+    )
+    assert effective_stage("invoice_posted", account, kind="sales_txn_order") == "invoice_posted"
+
+
+def test_no_profile_direct_order_missing_address_stays_at_order_draft() -> None:
+    account = Account(id="001A", name="Apex Dynamics", bill_to_contact_id="003A")
+    assert effective_stage("order_activated", account, kind="sales_txn_order") == "order_draft"
+    assert stage_cap_reason(
+        "order_activated", account, kind="sales_txn_order", effective="order_draft"
+    ) == "missing a complete billing address, a complete shipping address"
 
 
 def test_stage_sequence_handles_opportunity_only() -> None:
@@ -89,6 +130,43 @@ def test_draw_lines_always_returns_at_least_one_line(monkeypatch, term_product) 
     assert lines[0].discount_percent == 10
     assert lines[0].period_boundary == "Anniversary"
     assert lines[0].billing_frequency == "Monthly"
+
+
+def test_draw_lines_honors_explicit_count_bounds_and_keeps_declaration_order(term_product) -> None:
+    options = [
+        ResolvedOption(product=term_product, quantity=(1, 1), discount=None)
+        for _ in range(3)
+    ]
+
+    lines = draw_lines(options, random.Random(2), min_lines=2, max_lines=2)
+
+    assert len(lines) == 2
+    assert [line.product for line in lines] == [term_product, term_product]
+
+
+def test_draw_exact_lines_preserves_order_and_duplicate_options(term_product) -> None:
+    first = ResolvedOption(product=term_product, quantity=(1, 1), discount=(10, 10))
+    second = ResolvedOption(product=term_product, quantity=(3, 3), discount=(20, 20))
+    lines = draw_exact_lines([first, second])
+    assert [line.quantity for line in lines] == [1, 3]
+    assert [line.discount_percent for line in lines] == [10, 20]
+
+
+def test_draw_exact_lines_is_deterministic_with_supplied_rng(term_product) -> None:
+    import random
+
+    options = [ResolvedOption(product=term_product, quantity=(1, 8), discount=(0, 50))]
+    first = draw_exact_lines(options, rng=random.Random(41))
+    second = draw_exact_lines(options, rng=random.Random(41))
+    assert [line.to_manifest_record() for line in first] == [
+        line.to_manifest_record() for line in second
+    ]
+
+
+def test_run_batch_rejects_planned_row_count_before_dispatch() -> None:
+    with pytest.raises(ConfigError, match="planned row count 1 does not match"):
+        run_batch(None, None, [], concurrency=1, poll_timeout=0,
+                  planned_rows=[PlannedRow(row_key="scenario-1-row-1", resolved=None)])
 
 
 def test_remaining_steps_fresh_run_uses_full_sequence() -> None:
@@ -396,6 +474,33 @@ def test_run_batch_emits_start_and_completion_callbacks(
     assert result.failures == 0
     assert started[0][1:] == (2, 2)
     assert [item[0] for item in completed] == [1, 2]
+
+
+def test_run_batch_forwards_planned_row_key_and_fixed_lines(
+    monkeypatch, billable_account, term_product
+) -> None:
+    resolved = ResolvedSpec(
+        spec=_spec(count=1), account=billable_account,
+        options=[ResolvedOption(product=term_product, quantity=(1, 1), discount=None)],
+        effective_stage="invoice_posted",
+    )
+    planned_line = LineItem(product=term_product, quantity=4)
+    planned = PlannedRow(
+        row_key="scenario-1-row-1", resolved=resolved,
+        lines=[planned_line], start_date=date(2026, 4, 2),
+    )
+    observed = []
+
+    def fake_handler_run(self, **kwargs):
+        observed.append(kwargs)
+        return Manifest(run_id=kwargs["run_id"])
+
+    monkeypatch.setattr(SalesTxnQuoteHandler, "run", fake_handler_run)
+    run_batch(object(), object(), [resolved], concurrency=1, poll_timeout=1,
+              planned_rows=[planned])
+    assert observed[0]["planned_row_key"] == "scenario-1-row-1"
+    assert observed[0]["lines"] == [planned_line]
+    assert observed[0]["start_date"] == date(2026, 4, 2)
 
 
 # ---------------------------------------------------------------------------

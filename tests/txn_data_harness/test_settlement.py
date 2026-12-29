@@ -75,7 +75,8 @@ def test_pst_handlers_walk_settlement_after_post(kind, billable_account) -> None
 
 def test_pst_non_billing_account_still_caps_at_order_draft(pipeline_account) -> None:
     handler = SCENARIO_HANDLERS["sales_txn_quote"]
-    assert handler.effective_stage("payment_applied", pipeline_account) == "order_draft"
+    with pytest.raises(ConfigError, match="requires a BillingAccount profile for settlement"):
+        handler.effective_stage("payment_applied", pipeline_account)
 
 
 @pytest.mark.parametrize(
@@ -3313,7 +3314,7 @@ def test_sales_retry_clears_the_error_in_the_write_that_records_the_stage(
     from scripts.txn_data_harness import runner
 
     writes = []
-    monkeypatch.setattr(runner, "draw_lines", lambda options: [])
+    monkeypatch.setattr(runner, "draw_lines", lambda options, **kwargs: [])
     monkeypatch.setattr(mod, "execute_step", execute)
     monkeypatch.setattr(mod, "write_manifest",
                         lambda m: writes.append((m.reached_stage, m.error)))

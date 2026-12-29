@@ -43,22 +43,27 @@ User-facing docs should use placeholders or explicitly labeled QB example data.
 
 ### Release 264 re-verification
 
-- `[verify]` **Every contract in this directory was captured at API v67.0; the
-  request examples now read v68.0.** The 264 cutover retargeted the endpoint
-  paths to `v68.0` (Release 264). Nothing in these docs has been re-exercised on
-  a 264 org, and the capture org (a Release 262 scratch org) had a **maximum API
-  version of 67.0** — so the v68.0 requests shown were not merely untried there,
-  they were impossible to issue. The banners in
+- `[verify]` **Captured endpoint examples are mostly API v67.0; selected paths
+  have API v68.0 re-exercise.** The original contract captures came from a
+  Release 262 scratch org with a maximum API version of 67.0, so the v68.0
+  requests shown in those captures could not be issued there. Fresh Enterprise
+  API v68.0 scratch probes have since exercised the case-9 quote path with and
+  without a BillingAccount profile through Posted, a one-line no-profile quote
+  through the ordinary harness, paired direct-order controls through Posted
+  after populating the no-profile Order's contact and billing fields, an
+  ordinary one-line no-profile direct-order smoke through Posted with current
+  harness auto-fill, and simple non-taxable invoice ingestion
+  (one Draft and one direct-Posted invoice per profile shape). The banners in
   `contracts-sales-txn-quote.md`, `contracts-sales-txn-order.md`, and
   `contracts-invoice-ingestion.md` say so explicitly and point here.
-  - What is *not* in doubt: the request bodies, response shapes, async barriers,
-    and sequencing rules. Those are what `VERIFIED LIVE` attests to, and the
-    retarget did not touch them.
-  - What is unverified — **scoped deliberately to endpoint-version
-    compatibility**: that each path still resolves at `v68.0`, accepts the bodies
-    recorded here, and returns the same shape on the flows the harness drives.
-    That is the whole of what the retarget put in doubt, since it changed only the
-    version segment.
+  - The original request bodies, response shapes, async barriers, and sequencing
+    rules remain documented as measured on the v67.0 capture org. Do not infer
+    that every one has the same wire shape at v68.0 from the selected path
+    re-exercises below.
+  - What remains unverified: captured request/response shapes and returned
+    `statusURL` versions have not all been re-captured at v68.0. The newer probes
+    establish only the exercised path and payload shapes listed above; they do
+    not verify every contract endpoint or scenario variant.
   - What this entry does **not** cover: that every documented *scenario* behaves
     identically on 264. The quote contract separately records discounts, bundles,
     selling-model rules, proration, and end-date fan-out, and ingestion has Draft,
@@ -66,14 +71,11 @@ User-facing docs should use placeholders or explicitly labeled QB example data.
     so it cannot establish that their request/response shapes are unchanged.
     Re-verifying the scenario matrix is a larger job and belongs in its own entry
     if 264 turns out to move any of it.
-  - `[probe]` Run the harness end-to-end — `python -m scripts.txn_data_harness.cli
-    run ...`, since `lifecycle.py` is a library module with no entry point of its
-    own — for `sales_txn_quote`, `sales_txn_order`, and the ingestion path on a
-    **fresh** 264 scratch org (not
-    a 262 org upgraded to 264 — an upgrade grandfathers settings and schema, so it
-    is not evidence about fresh builds). Reaching a Posted invoice on each path
-    discharges the version-compatibility question above — and only that; diff any
-    changed response shape back into the contract.
+  - `[probe]` Re-capture remaining request/response shapes on a **fresh** 264
+    scratch org (not a 262 org upgraded to 264). Prioritize tax-on and multi-line
+    ingestion, and special quote
+    variants. Reaching a stage establishes only that tested path; record changed
+    response shapes and the `statusURL` version before broadening a contract.
   - Captured **responses** keep the `v67.0` paths the server actually returned
     (e.g. the post `statusURL` in `contracts-sales-txn-quote.md` and
     `contracts-invoice-ingestion.md`). Those are evidence, not instructions —
@@ -86,6 +88,16 @@ User-facing docs should use placeholders or explicitly labeled QB example data.
     [`contracts-billing-settlement.md`](contracts-billing-settlement.md#live-runs-2026-11-25-line-level)).
     Response shapes (for example the post `statusURL` version) were not
     captured, so this entry stays open.
+  - Additional fresh-scratch evidence [Measured: 2026-12-29, API v68.0, fresh
+    Enterprise scratch]: the paired case-9 quote path reached Posted with a
+    default profile and with no profile (the latter via the isolated diagnostic);
+    an ordinary one-line no-profile quote also reached Posted. Paired direct-order
+    controls reached Posted; the no-profile Order needed its existing contact
+    and Account billing fields populated before activation. Each Posted Invoice
+    had one line linked to its manifested BillingSchedule and product. Four
+    independent ingestion records covered Draft and direct-Posted, one of each for both
+    profile shapes. These probes narrow the open question to remaining endpoint
+    response captures and untested variants; they do not close the entire matrix.
 
 ### Standalone-billing Posted ingestion
 
@@ -453,6 +465,28 @@ Line Level and Header Level are live-verified on 264; everything below is not.
     `BillingSchedule WHERE ReferenceEntityId = <orderId>`, observe
     `Status` and whether a delete succeeds.
 
+### Harness improvement proposals
+
+- **[P1] Billing-profile comparison preflight.** Add a read-only preview that
+  compares profile presence/default, currency, account contacts and billing /
+  shipping completeness with the actual Order contact/address/profile/term
+  fields; include effective invoice-delete permission access. Keep it read-only
+  and report missing prerequisites before a transaction starts.
+- **[P1] Persisted lineage and async receipt verifier.** Add automated checks
+  for manifest ids, source QLI to OrderItem mapping, quantities, terms, schedule
+  groups, AssetActionSource lineage, Invoice profile/account/term, and async
+  receipts. Include invoice `TotalAmount`, `TotalAmountWithTax`, line-level tax,
+  and balance checks conditioned on status and applied credits/payments; preserve
+  Estimated versus Posted tax states and do not assume one universal tax rate.
+  A serial matrix runner should use dry-run first, isolate output per case, and
+  resume each case only from its persisted manifest checkpoint.
+- **[P2] Multi-org matrix runner.** Gate each existing org against its registered
+  Dev Hub scratch id and a passed existing build; use unique output roots and
+  reject overlapping writes to one org.
+- **[P2] Manifest cleanup impact preview.** Show exactly which manifest ids are
+  eligible for deletion and which platform-managed records remain; default to
+  preview only, with no deletion.
+
 ---
 
 ## Resolved
@@ -460,6 +494,17 @@ Line Level and Header Level are live-verified on 264; everything below is not.
 > Move entries here when the contract docs get the live-verified answer.
 > Keep the one-line summary + contract anchor so future readers
 > can trace the lineage.
+
+- **A BillingAccount profile is not required for the tested no-profile paths.**
+  Fresh API v68.0 Enterprise scratch measurements reached Posted on the case-9
+  quote and direct-order paths, plus Draft and direct-Posted ingestion, without
+  creating a profile for the no-profile Account. The direct-order path passed
+  both a controlled Order with its existing contact/billing fields set and an
+  ordinary one-line smoke with current harness auto-fill.
+  This does not cover every account shape, address/contact combination, or
+  transaction variant. Contract anchors: `contracts-shared.md` → *Billing
+  profile schema and probe preflight*; `contracts-sales-txn-order.md` → *Activate
+  Order*; `contracts-invoice-ingestion.md` → *Billing profile comparison*.
 
 - **The build ships the write-off reason code.** The Credit Memo Reason Code
   picklist is empty on a fresh org, so a write-off (the repo's

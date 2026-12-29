@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextvars
 import logging
 import random
+import re
+import shlex
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
@@ -21,15 +23,18 @@ from .discovery import (
     Product,
     attach_usage_bindings,
     resolve_account,
+    resolve_opportunity_stage,
     resolve_product,
     resolve_uom_override,
 )
-from .manifests import manifest_path
+from .manifests import ManifestReadError, load_manifest, manifest_path
 from .models import (
     IMPLEMENTED_MAX_STAGE,
     STAGES,
+    STAGES_ORDER,
     LineItem,
     Manifest,
+    PlannedRow,
     ResolvedOption,
     ResolvedSpec,
     ResolvedUsageSpec,
@@ -59,18 +64,208 @@ class BatchResult:
     total: int
     failures: int
     manifest_dir: Path
+    resume_blocked: bool = False
 
 
-def effective_stage(target_stage: str, account: Account) -> str:
-    """Resolve the stage a scenario will actually reach."""
+@dataclass
+class BatchResumeState:
+    base_run_id: str
+    total: int
+    pending: list[tuple[str, object, Optional[PlannedRow]]]
+    completed: list[tuple[int, Manifest, Path]]
+    partial: list[tuple[Manifest, Path, object]]
+
+
+def _batch_jobs(
+    base_run_id: str, resolved: list, planned_rows: Optional[list[PlannedRow]]
+) -> list[tuple[str, object, Optional[PlannedRow]]]:
+    jobs: list[tuple[str, object, Optional[PlannedRow]]] = []
+    if planned_rows is not None:
+        single = len(planned_rows) == 1
+        for index, planned in enumerate(planned_rows, start=1):
+            run_id = base_run_id if single else f"{base_run_id}-{index:03d}"
+            jobs.append((run_id, planned.resolved, planned))
+    else:
+        single = len(resolved) == 1 and resolved[0].spec.count == 1
+        for spec in resolved:
+            for _ in range(spec.spec.count):
+                run_id = base_run_id if single else f"{base_run_id}-{len(jobs) + 1:03d}"
+                jobs.append((run_id, spec, None))
+    return jobs
+
+
+def _manifest_has_stage_id(manifest: Manifest) -> bool:
+    stage = manifest.reached_stage
+    if manifest.kind == "invoice_ingestion":
+        return stage is None or manifest.invoice_id is not None
+    if stage is None:
+        return True
+    if stage == "opportunity_created":
+        return manifest.opportunity_id is not None
+    if stage == "quote_placed":
+        return manifest.quote_id is not None
+    if stage in {"invoice_draft", "invoice_posted", "credit_applied", "payment_applied"}:
+        return manifest.order_id is not None and manifest.invoice_id is not None
+    if stage in {"order_draft", "order_activated", "usage_upload"}:
+        return manifest.order_id is not None
+    return False
+
+
+def preflight_batch_resume(
+    *, base_run_id: str, resolved: list, planned_rows: list[PlannedRow],
+    plan_hash: str, target_org: str,
+) -> BatchResumeState:
+    """Read and validate every existing manifest before any continuation write."""
+    if not re.fullmatch(r"DEMO-[A-Za-z0-9T-]+", base_run_id):
+        raise ConfigError("--resume-batch must be a harness batch base run id (DEMO-...)")
+    jobs = _batch_jobs(base_run_id, resolved, planned_rows)
+    expected_paths = {manifest_path(run_id): (index, run_id, spec, planned)
+                      for index, (run_id, spec, planned) in enumerate(jobs, start=1)}
+    found = [
+        path for path in manifest_path(base_run_id).parent.glob(f"{base_run_id}*.json")
+        if path.name != f"{base_run_id}-report.json"
+    ]
+    unexpected = [path for path in found if path not in expected_paths]
+    if unexpected:
+        raise ConfigError(f"batch has unexpected manifest(s): {', '.join(str(p) for p in unexpected)}")
+    if not any(path.exists() for path in expected_paths):
+        raise ConfigError(f"batch base {base_run_id} has no manifests; refusing to start as a resume")
+    completed: list[tuple[int, Manifest, Path]] = []
+    partial: list[tuple[Manifest, Path, object]] = []
+    pending: list[tuple[str, object, Optional[PlannedRow]]] = []
+    seen_keys: set[str] = set()
+    for path, (index, run_id, spec, planned) in expected_paths.items():
+        if not path.exists():
+            pending.append((run_id, spec, planned))
+            continue
+        try:
+            manifest = load_manifest(str(path))
+        except (ManifestReadError, OSError, ValueError) as exc:
+            raise ConfigError(f"existing batch manifest is unreadable at {path}: {exc}") from exc
+        if manifest.run_id != run_id or manifest.kind != spec.spec.kind:
+            raise ConfigError(f"existing manifest {path} has an unexpected run id or kind")
+        if (
+            manifest.plan_hash != plan_hash
+            or manifest.planned_row_key != planned.row_key
+            or manifest.account_id != spec.account.id
+        ):
+            raise ConfigError(f"existing manifest {path} is not bound to this plan row")
+        if planned.row_key in seen_keys:
+            raise ConfigError(f"duplicate planned row key in batch: {planned.row_key}")
+        seen_keys.add(planned.row_key)
+        if manifest.allocation_original_account_id != planned.original_account_id:
+            raise ConfigError(f"existing manifest {path} has a different original account assignment")
+        if not _manifest_has_stage_id(manifest):
+            raise ConfigError(f"existing manifest {path} has a reached stage without its durable record ID")
+        from .handlers import SCENARIO_HANDLERS
+        handler = SCENARIO_HANDLERS[spec.spec.kind]
+        remaining = handler.remaining_steps(
+            manifest.reached_stage, spec.effective_stage,
+            bool(getattr(spec.spec, "with_opportunity", False)),
+        )
+        if not manifest.error and not remaining:
+            completed.append((index, manifest, path))
+        else:
+            partial.append((manifest, path, spec))
+    return BatchResumeState(base_run_id, len(jobs), pending, completed, partial)
+
+
+def read_batch_assignments(
+    *, base_run_id: str, payload_rows: list[dict], plan_hash: str,
+) -> tuple[dict[str, str], dict[str, Optional[str]]]:
+    """Read manifest-bound account assignments before eligibility reconciliation."""
+    if not re.fullmatch(r"DEMO-[A-Za-z0-9T-]+", base_run_id):
+        raise ConfigError("--resume-batch must be a harness batch base run id (DEMO-...)")
+    total = len(payload_rows)
+    single = total == 1
+    locked: dict[str, str] = {}
+    reasons: dict[str, Optional[str]] = {}
+    for index, row in enumerate(payload_rows, start=1):
+        run_id = base_run_id if single else f"{base_run_id}-{index:03d}"
+        path = manifest_path(run_id)
+        if not path.exists():
+            continue
+        try:
+            manifest = load_manifest(str(path))
+        except (ManifestReadError, OSError, ValueError) as exc:
+            raise ConfigError(f"existing batch manifest is unreadable at {path}: {exc}") from exc
+        if (
+            manifest.run_id != run_id
+            or manifest.plan_hash != plan_hash
+            or manifest.planned_row_key != row.get("row_key")
+            or manifest.kind != row.get("kind")
+        ):
+            raise ConfigError(f"existing manifest {path} is not bound to this saved plan row")
+        if manifest.allocation_original_account_id != row.get("original_account_id"):
+            raise ConfigError(f"existing manifest {path} has a different original account assignment")
+        if not isinstance(manifest.account_id, str) or not manifest.account_id:
+            raise ConfigError(f"existing manifest {path} has no concrete account assignment")
+        if manifest.account_id != row.get("account_id"):
+            if manifest.allocation_replacement_account_id != manifest.account_id:
+                raise ConfigError(f"existing manifest {path} has an unrecorded account substitution")
+        locked[row["row_key"]] = manifest.account_id
+        reasons[row["row_key"]] = (
+            manifest.allocation_reason
+            if manifest.account_id != row.get("original_account_id")
+            else None
+        )
+    return locked, reasons
+
+
+def effective_stage(
+    target_stage: str, account: Account, *, kind: str = "sales_txn_quote",
+    stages: Optional[list[str]] = None,
+) -> str:
+    """Resolve the stage after checking profile and activation prerequisites.
+
+    A BillingAccount/profile preserves the full lifecycle. Without one, either
+    sales path can activate only when the Account has a contact and
+    complete billing and shipping addresses. Both quote and direct-order paths
+    are verified through Posted invoice. Neither no-profile path includes
+    settlement.
+    """
+    stages = stages or (STAGES_ORDER if kind == "sales_txn_order" else STAGES)
     stage = target_stage
-    if STAGES.index(stage) > STAGES.index(IMPLEMENTED_MAX_STAGE):
+    if stages.index(stage) > stages.index(IMPLEMENTED_MAX_STAGE):
         stage = IMPLEMENTED_MAX_STAGE
-    # Non-billing accounts can still create quotes/orders. Activation generates
-    # billing artifacts, so cap before activation when BillingAccount is absent.
-    if not account.is_billing_ready and STAGES.index(stage) > STAGES.index("order_draft"):
-        stage = "order_draft"
-    return stage
+    has_profile = getattr(
+        account, "has_billing_profile", getattr(account, "is_billing_ready", False)
+    )
+    has_prerequisites = getattr(account, "activation_prerequisites_met", False)
+    if has_profile:
+        return stage
+    if stages.index(stage) <= stages.index("order_draft"):
+        return stage
+    if stages.index(stage) > stages.index("invoice_posted"):
+        raise ConfigError(
+            f"target_stage '{target_stage}' requires a BillingAccount profile "
+            "for settlement; the no-profile paths are verified only through their supported stages"
+        )
+    if has_prerequisites:
+        return stage
+    return "order_draft"
+
+
+def stage_cap_reason(target_stage: str, account: Account, *, kind: str,
+                     effective: Optional[str] = None) -> Optional[str]:
+    """Explain why eligibility capped a requested stage, for plan output."""
+    actual = effective or effective_stage(target_stage, account, kind=kind)
+    has_prerequisites = getattr(account, "activation_prerequisites_met", False)
+    if actual == target_stage:
+        return None
+    if actual == "order_draft":
+        if not has_prerequisites:
+            missing = []
+            if not getattr(account, "bill_to_contact_id", None):
+                missing.append("a contact")
+            billing_address = getattr(account, "billing_address", None)
+            if not billing_address or not billing_address.is_complete:
+                missing.append("a complete billing address")
+            shipping_address = getattr(account, "shipping_address", None)
+            if not shipping_address or not shipping_address.is_complete:
+                missing.append("a complete shipping address")
+            return "missing " + ", ".join(missing)
+    return f"the harness implements through {IMPLEMENTED_MAX_STAGE}"
 
 
 def _resolve_usage(
@@ -226,9 +421,29 @@ def _resolve_end_date(
     return chosen
 
 
-def resolve_spec(client: SfRestClient, ctx: OrgContext, spec: ScenarioSpec) -> ResolvedSpec:
+def resolve_spec(
+    client: SfRestClient, ctx: OrgContext, spec: ScenarioSpec,
+    account_override: Optional[Account] = None,
+) -> ResolvedSpec:
     """Bind a spec's account + product pool to org records."""
-    if spec.account:
+    # Resolve an active open stage for every Opportunity scenario. This
+    # validates explicit pins before writes and freezes the discovered default
+    # into the resolved spec so plans and manifests can replay it unchanged.
+    # Pooled candidates are preflighted earlier; their selected account comes
+    # with a cloned spec carrying the concrete stage, so don't repeat this
+    # query for each row.
+    if (spec.with_opportunity or spec.target_stage == "opportunity_created"
+            or spec.opportunity_stage is not None):
+        if account_override is None:
+            stage = resolve_opportunity_stage(client, spec.opportunity_stage)
+            if stage is None:
+                raise DiscoveryError("No active open Opportunity stage is available in this org")
+            spec.opportunity_stage = stage
+        if spec.opportunity_close_date is None:
+            spec.opportunity_close_date = spec.as_of + timedelta(days=30)
+    if account_override is not None:
+        account = account_override
+    elif spec.account:
         account = resolve_account(client, spec.account)
     else:
         account = ctx.default_account()
@@ -270,43 +485,79 @@ def resolve_spec(client: SfRestClient, ctx: OrgContext, spec: ScenarioSpec) -> R
         spec=spec,
         account=account,
         options=options,
-        effective_stage=effective_stage(spec.target_stage, account),
+        effective_stage=effective_stage(
+            spec.target_stage, account,
+            kind=getattr(spec, "kind", "sales_txn_quote"),
+            stages=STAGES_ORDER if getattr(spec, "kind", "sales_txn_quote") == "sales_txn_order" else STAGES,
+        ),
     )
 
 
-def draw_start_date(rng: Optional[tuple[date, date]]) -> Optional[date]:
+def draw_start_date(
+    date_range: Optional[tuple[date, date]], rng: Optional[random.Random] = None
+) -> Optional[date]:
     """Pick one StartDate from a ``(lo, hi)`` range."""
-    if rng is None:
+    if date_range is None:
         return None
-    lo, hi = rng
+    lo, hi = date_range
     span = (hi - lo).days
-    return lo if span <= 0 else lo + timedelta(days=random.randint(0, span))
+    source = rng or random
+    return lo if span <= 0 else lo + timedelta(days=source.randint(0, span))
 
 
-def draw_lines(options: list[ResolvedOption]) -> list[LineItem]:
-    """Pick this transaction's lines from the resolved product pool."""
-    chosen = [opt for opt in options if random.random() < 0.5]
-    if not chosen:
-        chosen = [random.choice(options)]
-    lines: list[LineItem] = []
-    for opt in chosen:
-        qlo, qhi = opt.quantity
-        quantity = random.randint(qlo, qhi)
-        discount = None
-        if opt.discount is not None:
-            dlo, dhi = opt.discount
-            discount = round(random.uniform(dlo, dhi), 2)
-        lines.append(LineItem(
-            product=opt.product,
-            quantity=quantity,
-            discount_percent=discount,
-            period_boundary=opt.period_boundary,
-            billing_frequency=opt.billing_frequency,
-            usage=opt.usage,
-            term=opt.term,
-            end_date=opt.end_date,
-        ))
-    return lines
+def _draw_option_line(
+    opt: ResolvedOption, rng: Any
+) -> LineItem:
+    """Draw one configured option's variable line values."""
+    qlo, qhi = opt.quantity
+    quantity = rng.randint(qlo, qhi)
+    discount = None
+    if opt.discount is not None:
+        dlo, dhi = opt.discount
+        discount = round(rng.uniform(dlo, dhi), 2)
+    return LineItem(
+        product=opt.product,
+        quantity=quantity,
+        discount_percent=discount,
+        period_boundary=opt.period_boundary,
+        billing_frequency=opt.billing_frequency,
+        usage=opt.usage,
+        term=opt.term,
+        end_date=opt.end_date,
+    )
+
+
+def draw_lines(
+    options: list[ResolvedOption], rng: Optional[random.Random] = None,
+    min_lines: Optional[int] = None, max_lines: Optional[int] = None,
+) -> list[LineItem]:
+    """Pick a random non-empty subset of the resolved product pool.
+
+    ``rng`` is optional so legacy callers retain module-global random behavior;
+    plan expansion can supply an isolated per-row generator for reproducibility.
+    """
+    source = rng or random
+    if min_lines is not None or max_lines is not None:
+        low = min_lines if min_lines is not None else 1
+        high = max_lines if max_lines is not None else len(options)
+        count = source.randint(low, high)
+        indices = sorted(source.sample(range(len(options)), count))
+        chosen = [options[index] for index in indices]
+    else:
+        chosen = [opt for opt in options if source.random() < 0.5]
+        if not chosen:
+            chosen = [source.choice(options)]
+    return [_draw_option_line(opt, source) for opt in chosen]
+
+
+def draw_exact_lines(
+    options: list[ResolvedOption], rng: Optional[random.Random] = None
+) -> list[LineItem]:
+    """Draw every option once, in declaration order, preserving duplicates."""
+    if not options:
+        raise ConfigError("exact line selection requires at least one product")
+    source = rng or random
+    return [_draw_option_line(opt, source) for opt in options]
 
 
 def stage_sequence(target_stage: str, with_opportunity: bool) -> list[str]:
@@ -351,22 +602,78 @@ def run_batch(
     on_start: Optional[Callable[[str, int, int], None]] = None,
     on_complete: Optional[Callable[[int, int, Manifest, Path], None]] = None,
     max_retries: int = DEFAULT_MAX_RETRIES,
+    planned_rows: Optional[list[PlannedRow]] = None,
+    plan_hash: Optional[str] = None,
+    resume_batch: Optional[str] = None,
+    target_org: Optional[str] = None,
+    resume_state: Optional[BatchResumeState] = None,
 ) -> BatchResult:
     """Run all resolved specs with scenario-level concurrency."""
-    base_run_id = "DEMO-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    jobs: list[tuple[str, ResolvedSpec]] = []
-    single = len(resolved) == 1 and resolved[0].spec.count == 1
-    for r in resolved:
-        for _ in range(r.spec.count):
-            run_id = base_run_id if single else f"{base_run_id}-{len(jobs) + 1:03d}"
-            jobs.append((run_id, r))
-
+    base_run_id = resume_batch or ("DEMO-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    expected_rows = sum(r.spec.count for r in resolved)
+    if planned_rows is not None and len(planned_rows) != expected_rows:
+        raise ConfigError(
+            f"planned row count {len(planned_rows)} does not match "
+            f"resolved scenario count {expected_rows}"
+        )
+    jobs = _batch_jobs(base_run_id, resolved, planned_rows)
     total = len(jobs)
-    worker_count = max(1, min(concurrency, total))
+    completed: list[tuple[int, Manifest, Path]] = []
+    pending: list[tuple[str, object, Optional[PlannedRow]]] = jobs
+    partial: list[tuple[Manifest, Path, object]] = []
+    if resume_batch:
+        if planned_rows is None or not plan_hash or not target_org:
+            raise ConfigError("--resume-batch requires a saved plan with a verified plan hash")
+        state = resume_state or preflight_batch_resume(
+            base_run_id=resume_batch, resolved=resolved, planned_rows=planned_rows,
+            plan_hash=plan_hash, target_org=target_org,
+        )
+        if state.base_run_id != resume_batch or state.total != total:
+            raise ConfigError("resume preflight does not match the requested plan batch")
+        completed, pending, partial = state.completed, state.pending, state.partial
+        if partial:
+            lines = [
+                "Batch continuation paused because started rows need their existing manifests stepped first:"
+            ]
+            for manifest, path, spec in partial:
+                if not (
+                    manifest.order_id or manifest.quote_id or manifest.invoice_id
+                    or manifest.opportunity_id
+                ):
+                    lines.append(f"  {path}: partial state has no durable record ID; inspect before any write")
+                    continue
+                lines.append(
+                    "  " + " ".join((
+                        "python", "-m", "scripts.txn_data_harness.cli", "step",
+                        "--target-org", shlex.quote(target_org), "--manifest", shlex.quote(str(path)),
+                        "--to-stage", shlex.quote(spec.effective_stage),
+                    ))
+                )
+            if on_start is not None:
+                on_start(base_run_id, total, 0)
+            print("\n".join(lines))
+            return BatchResult(
+                base_run_id, total, len(partial), manifest_path(base_run_id).parent,
+                resume_blocked=True,
+            )
+    else:
+        collisions = [str(manifest_path(run_id)) for run_id, _, _ in jobs if manifest_path(run_id).exists()]
+        if collisions:
+            raise ConfigError(
+                "fresh batch run ID already has manifests; choose a later run or use "
+                "--resume-batch: " + ", ".join(collisions)
+            )
+    worker_count = max(1, min(concurrency, len(pending))) if pending else 0
     if on_start is not None:
         on_start(base_run_id, total, worker_count)
+    if on_complete is not None:
+        for done, manifest, path in completed:
+            on_complete(done, total, manifest, path)
 
-    def one(run_id: str, r) -> Manifest:
+    if not pending:
+        return BatchResult(base_run_id, total, 0, manifest_path(base_run_id).parent)
+
+    def one(run_id: str, r, planned: Optional[PlannedRow]) -> Manifest:
         # Dispatch on the spec's kind so each handler owns its own runner
         # entry-point. PST kinds go through SalesTransactionBaseHandler.run
         # (draws random lines from the resolved option pool, threads
@@ -376,7 +683,7 @@ def run_batch(
         from .handlers import SCENARIO_HANDLERS
 
         handler = SCENARIO_HANDLERS[r.spec.kind]
-        return handler.run(
+        handler_kwargs = dict(
             client=client,
             ctx=ctx,
             run_id=run_id,
@@ -384,11 +691,25 @@ def run_batch(
             poll_timeout=poll_timeout,
             max_retries=max_retries,
         )
+        if planned is not None:
+            handler_kwargs["planned_row_key"] = planned.row_key
+            handler_kwargs["plan_hash"] = plan_hash
+            handler_kwargs["allocation_original_account_id"] = planned.original_account_id
+            handler_kwargs["allocation_replacement_account_id"] = (
+                planned.resolved.account.id
+                if planned.original_account_id and planned.original_account_id != planned.resolved.account.id
+                else None
+            )
+            handler_kwargs["allocation_reason"] = planned.replacement_reason or planned.allocation_reason
+            handler_kwargs["allocation_pinned"] = planned.pinned
+            if isinstance(r, ResolvedSpec):
+                handler_kwargs.update(lines=planned.lines, start_date=planned.start_date)
+        return handler.run(**handler_kwargs)
 
     failures = 0
-    done = 0
+    done = len(completed)
     with ThreadPoolExecutor(max_workers=worker_count) as pool:
-        futures = [pool.submit(one, rid, r) for rid, r in jobs]
+        futures = [pool.submit(one, rid, r, planned) for rid, r, planned in pending]
         for fut in as_completed(futures):
             manifest = fut.result()
             done += 1

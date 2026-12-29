@@ -118,12 +118,16 @@ def create_opportunity(
     account: Account,
     stage_name: str,
     run_id: str,
+    close_date: Optional[date] = None,
 ) -> str:
+    # Callers with a frozen plan pass its concrete date. The optional fallback
+    # preserves the historical +30-day behavior for legacy direct callers.
+    resolved_close_date = close_date or (date.today() + timedelta(days=30))
     body = {
         "Name": f"{run_id} Opportunity",
         "AccountId": account.id,
         "StageName": stage_name,
-        "CloseDate": _iso_days(30),
+        "CloseDate": resolved_close_date.isoformat(),
         "Description": run_id,
     }
     if account.currency_iso_code:
@@ -543,24 +547,175 @@ def create_app_usage_assignment(client: SfRestClient, order_id: str) -> str:
 # ---------------------------------------------------------------------------
 # Step 3 -- Order via createOrderFromQuote standard action. Synchronous.
 # ---------------------------------------------------------------------------
-def create_order_from_quote(client: SfRestClient, quote_id: str) -> tuple[str, str]:
-    """Returns (order_id, order_number). Quote must have QuoteAccountId set."""
-    body = {"inputs": [{"quoteRecordId": quote_id}]}
-    result = client.post(
-        f"/services/data/v{client.api_version}/actions/standard/createOrderFromQuote",
-        body,
+def create_order_from_quote(
+    client: SfRestClient,
+    quote_id: str,
+    *,
+    expected_account_id: Optional[str] = None,
+    submit_if_absent: bool = True,
+    on_submit_intent: Optional[Callable[[], None]] = None,
+) -> tuple[str, str]:
+    """Create or reconcile the single Order converted from ``quote_id``.
+
+    Callers must checkpoint conversion intent before setting
+    ``submit_if_absent=True``. A transport error is an unknown outcome: query
+    by QuoteId and AccountId, accept exactly one matching Order, otherwise
+    stop without another POST. The standard action POST is never retried by
+    this function.
+    """
+    return _reconcile_order_from_quote(
+        client, quote_id, expected_account_id=expected_account_id,
+        submit_if_absent=submit_if_absent, on_submit_intent=on_submit_intent,
     )
+
+
+_SF_ID = re.compile(r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$")
+
+
+def _valid_sf_id(value: object) -> bool:
+    return isinstance(value, str) and bool(_SF_ID.fullmatch(value))
+
+
+def _matching_order_for_quote(
+    client: SfRestClient, quote_id: str, expected_account_id: Optional[str]
+) -> list[dict]:
+    """Read the quote identity and all converted Orders, failing closed."""
+    if not _valid_sf_id(quote_id):
+        raise LifecycleError(
+            "order", f"invalid Quote id for conversion reconciliation: {quote_id!r}",
+            failure_class="deterministic",
+        )
+    quote_rows = client.query(
+        "SELECT Id, QuoteAccountId FROM Quote "
+        f"WHERE Id = '{quote_id}' LIMIT 2"
+    )
+    if len(quote_rows) != 1 or quote_rows[0].get("Id") != quote_id:
+        raise LifecycleError(
+            "order", f"quote {quote_id} could not be uniquely verified",
+            failure_class="deterministic",
+        )
+    quote_account_id = quote_rows[0].get("QuoteAccountId")
+    if not _valid_sf_id(quote_account_id):
+        raise LifecycleError(
+            "order", f"quote {quote_id} has no valid QuoteAccountId",
+            failure_class="deterministic",
+        )
+    if expected_account_id and quote_account_id != expected_account_id:
+        raise LifecycleError(
+            "order", f"quote {quote_id} belongs to a different Account",
+            failure_class="deterministic",
+        )
+    rows = client.query(
+        "SELECT Id, QuoteId, AccountId, OrderNumber FROM Order "
+        f"WHERE QuoteId = '{quote_id}'"
+    )
+    for row in rows:
+        if not _valid_sf_id(row.get("Id")) or row.get("QuoteId") != quote_id:
+            raise LifecycleError(
+                "order", f"invalid Order returned while reconciling quote {quote_id}",
+                failure_class="deterministic",
+            )
+    if len(rows) > 1:
+        raise LifecycleError(
+            "order", f"ambiguous conversion: quote {quote_id} has {len(rows)} Orders",
+            failure_class="deterministic",
+        )
+    if rows and rows[0].get("AccountId") != quote_account_id:
+        raise LifecycleError(
+            "order", f"converted Order for quote {quote_id} has a different Account",
+            record_id=rows[0].get("Id"), failure_class="deterministic",
+        )
+    return rows
+
+
+def _reconcile_order_from_quote(
+    client: SfRestClient,
+    quote_id: str,
+    expected_account_id: Optional[str],
+    *,
+    submit_if_absent: bool,
+    on_submit_intent: Optional[Callable[[], None]] = None,
+) -> tuple[str, str]:
+    """At most one non-retrying createOrderFromQuote submission."""
+    existing = _matching_order_for_quote(client, quote_id, expected_account_id)
+    if existing:
+        return existing[0]["Id"], existing[0].get("OrderNumber", "")
+    if not submit_if_absent:
+        raise LifecycleError(
+            "order",
+            f"conversion outcome for quote {quote_id} is uncertain; no matching Order "
+            "was found, so refusing to resubmit",
+            failure_class="deterministic",
+        )
+
+    if on_submit_intent is not None:
+        on_submit_intent()
+    body = {"inputs": [{"quoteRecordId": quote_id}]}
+    try:
+        result = client.post(
+            f"/services/data/v{client.api_version}/actions/standard/createOrderFromQuote",
+            body,
+            retry=False,
+        )
+    except Exception as exc:  # network/server outcome can be unknown after a write
+        try:
+            found = _matching_order_for_quote(client, quote_id, expected_account_id)
+        except LifecycleError as reconcile_error:
+            raise reconcile_error from exc
+        if found:
+            return found[0]["Id"], found[0].get("OrderNumber", "")
+        raise LifecycleError(
+            "order",
+            f"createOrderFromQuote outcome is unknown for quote {quote_id}; "
+            f"no matching Order was found ({type(exc).__name__}); refusing to resubmit",
+            failure_class="deterministic",
+        ) from exc
     entry = result[0] if isinstance(result, list) and result else None
-    if not entry or not entry.get("isSuccess"):
+    if isinstance(entry, dict) and entry.get("isSuccess") is False:
         errs = entry.get("errors") if entry else result
-        raise LifecycleError("order", f"createOrderFromQuote failed: {errs}")
+        try:
+            found = _matching_order_for_quote(client, quote_id, expected_account_id)
+        except LifecycleError as reconcile_error:
+            raise reconcile_error
+        if found:
+            return found[0]["Id"], found[0].get("OrderNumber", "")
+        raise LifecycleError(
+            "order", f"createOrderFromQuote explicitly rejected: {errs}",
+            failure_class="deterministic",
+        )
+    if not isinstance(entry, dict) or entry.get("isSuccess") is not True:
+        try:
+            found = _matching_order_for_quote(client, quote_id, expected_account_id)
+        except LifecycleError as reconcile_error:
+            raise reconcile_error
+        if found:
+            return found[0]["Id"], found[0].get("OrderNumber", "")
+        raise LifecycleError(
+            "order",
+            f"createOrderFromQuote returned an indeterminate response for quote {quote_id}; "
+            "no matching Order was found, refusing to resubmit",
+            failure_class="deterministic",
+        )
     out = entry.get("outputValues", {})
     order_id = out.get("orderId")
     order_number = out.get("orderNumber")
-    if not order_id:
-        raise LifecycleError("order", f"no orderId in output: {entry}")
+    if not _valid_sf_id(order_id):
+        raise LifecycleError(
+            "order", f"createOrderFromQuote returned an invalid Order id: {order_id!r}",
+            failure_class="deterministic",
+        )
+    found = _matching_order_for_quote(client, quote_id, expected_account_id)
+    if not found or found[0]["Id"] != order_id:
+        raise LifecycleError(
+            "order",
+            f"createOrderFromQuote returned {order_id}, but QuoteId reconciliation "
+            f"did not find exactly that Order for quote {quote_id}",
+            record_id=order_id,
+            failure_class="deterministic",
+        )
+    order_number = found[0].get("OrderNumber") or order_number
     log.info("order %s (%s) created", order_id, order_number)
-    return order_id, order_number
+    return order_id, order_number or ""
 
 
 # ---------------------------------------------------------------------------
@@ -596,6 +751,71 @@ def set_shipping_address(client: SfRestClient, order_id: str, account: Account) 
 def activate_order(client: SfRestClient, order_id: str) -> None:
     client.patch(_sobject_path(client, "Order", order_id), {"Status": "Activated"})
     log.info("order %s activated", order_id)
+
+
+def ensure_direct_order_billing_fields(
+    client: SfRestClient, order_id: str, account: Account
+) -> None:
+    """Fill missing direct-order billing fields from the same Account.
+
+    Salesforce activation can require BillToContactId and a billing address
+    even when the Account has no BillingAccount. Preserve any values already
+    copied onto the Order, and never update the Account or Contact.
+    """
+    rows = client.query(
+        "SELECT Id, AccountId, Status, BillToContactId, BillingStreet, BillingCity, "
+        "BillingState, BillingPostalCode, BillingCountry "
+        f"FROM Order WHERE Id = '{_sql_escape(order_id)}'"
+    )
+    if (
+        len(rows) != 1
+        or rows[0].get("AccountId") != account.id
+        or rows[0].get("Status") != "Draft"
+    ):
+        raise LifecycleError(
+            "activate", "direct-order draft identity could not be verified",
+            record_id=order_id, failure_class="deterministic",
+        )
+    order = rows[0]
+    payload: dict[str, str] = {}
+    if not order.get("BillToContactId") and account.bill_to_contact_id:
+        contacts = client.query(
+            "SELECT Id FROM Contact "
+            f"WHERE Id = '{_sql_escape(account.bill_to_contact_id)}' "
+            f"AND AccountId = '{_sql_escape(account.id)}' LIMIT 1"
+        )
+        if contacts:
+            payload["BillToContactId"] = account.bill_to_contact_id
+    if account.billing_address:
+        account_fields = account.billing_address.to_sf_fields("Billing")
+        missing = {key: value for key, value in account_fields.items() if not order.get(key)}
+        if missing:
+            mismatched = [
+                key for key, value in account_fields.items()
+                if order.get(key) and value and order[key] != value
+            ]
+            if mismatched:
+                raise LifecycleError(
+                    "activate",
+                    "direct-order billing address is partial and differs from the Account; "
+                    "refusing to mix address values",
+                    record_id=order_id,
+                    failure_class="deterministic",
+                )
+            payload.update({key: value for key, value in missing.items() if value})
+    if not payload:
+        return
+    client.patch(_sobject_path(client, "Order", order_id), payload)
+    verify = client.query(
+        "SELECT BillToContactId, BillingStreet, BillingCity, BillingState, "
+        "BillingPostalCode, BillingCountry "
+        f"FROM Order WHERE Id = '{_sql_escape(order_id)}'"
+    )
+    if len(verify) != 1 or any(verify[0].get(key) != value for key, value in payload.items()):
+        raise LifecycleError(
+            "activate", "direct-order billing fields did not read back as written",
+            record_id=order_id, failure_class="deterministic",
+        )
 
 
 # ---------------------------------------------------------------------------

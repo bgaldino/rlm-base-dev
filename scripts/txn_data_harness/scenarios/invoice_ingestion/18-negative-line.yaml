@@ -18,7 +18,9 @@
 # Negative invoice lines.
 #
 # Prereq: an active non-taxable TaxTreatment (as 15-standalone-billing.yaml).
-# Writes records: Posted invoices and credit memos are not deletable.
+# Writes records. The harness cleanup procedure leaves invoices behind; manual deletion outside
+# Draft or Canceled requires `Delete Invoice and Invoice Lines`. Credit memos
+# from negative-line conversion have no probed cleanup path.
 defaults:
   kind: invoice_ingestion
   target_stage: invoice_posted

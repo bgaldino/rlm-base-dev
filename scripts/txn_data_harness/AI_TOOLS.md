@@ -18,8 +18,9 @@ unless you are changing the harness itself.
    `Order.Description` SOQL filters; that field is not filterable.
 5. Do not claim a Posted invoice exists until the manifest has `reached_stage:
    "post"` and an org query confirms the invoice id/number or order link.
-6. Posted invoices and BillingSchedules are platform-managed leftovers. Plan demo
-   orgs accordingly; cleanup cannot fully restore a pre-run state.
+6. The manifest cleanup recipe leaves invoices and BillingSchedules behind. Manual
+   deletion outside Draft or Canceled requires **Delete Invoice and Invoice Lines**;
+   plan demo orgs accordingly because cleanup cannot fully restore a pre-run state.
 
 ## Where to run
 
@@ -649,8 +650,9 @@ Stop and ask for guidance when:
   — PST expands the component graph from defaults.
 - A run reaches `post` in the manifest but org verification cannot find the
   invoice by manifest id.
-- Cleanup is requested for Posted invoices or BillingSchedules; explain that they
-  are not cleanly deletable.
+- Cleanup is requested for invoices or BillingSchedules; explain that the harness
+  cleanup recipe leaves invoices behind and deleting one outside Draft or Canceled
+  requires **Delete Invoice and Invoice Lines**.
 - A settlement manifest carries `settlement_warnings` you did not expect (rows
   at the other application level, platform-applied amounts in
   `settlement_baseline`, a capped credit) — report them before scaling up.
@@ -659,5 +661,9 @@ Stop and ask for guidance when:
 
 Use `docs/guides/txn-data-harness.md` cleanup recipes. Delete what is deletable
 from manifest ids: assets/orders, then quote, then opportunity. Revert activated
-orders to Draft before deleting. Posted invoices and BillingSchedules remain, and
-so do settlement payments, credit memos and their application records.
+orders to Draft before deleting. Invoices and BillingSchedules remain; manual
+invoice deletion outside Draft or Canceled requires **Delete Invoice and Invoice
+Lines** (`PermissionsBillingInvoiceSuperUser`). One permission source is
+`RLM_DeleteInvoices` through `RLM_RCB`. Verify the current user's effective access
+with `SELECT PermissionsBillingInvoiceSuperUser FROM UserPermissionAccess`.
+Settlement payments, credit memos and their application records also remain.

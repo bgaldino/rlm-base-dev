@@ -73,6 +73,58 @@ it reaches a success state; treat `Error` (or timeout) as failure and query
 `RevenueTransactionErrorLog` (by `PrimaryRecordId` / `AsyncOperationTrackerId`) for
 the reason. Never treat a poll timeout as success.
 
+### Billing profile schema and probe preflight
+
+[Measured: 2026-12-29, 264 fresh Enterprise scratch, read-only describe and
+scenario preflight] `BillingAccount.AccountId` references `Account`,
+`BillingAccount.IsDefaultBillingProfile` exists, and
+`Order.RLM_Billing_Profile__c` references `BillingAccount`.
+`BillingScheduleGroup.BillingAccountId` references `Account`, and its
+`PaymentTermId` references `PaymentTerm`. `BillingSchedule.BillingAccountId`
+also references `Account`; `Invoice.BillingAccountId` is required and references
+`Account`; `Invoice.BillingProfileId` is nullable and references
+`BillingAccount`.
+`AssetActionSource` has `AssetActionId` and `ReferenceEntityItemId`; it does
+not have `AssetId`, `OrderItemId`, or `CategoryEnum` fields. Asset lookup and
+category are through its related `AssetAction` record.
+
+The read-only preflight compared one requested `invoice_posted` transaction for
+the shipped Infinitech and Global Media examples: both accounts resolved to
+USD and had billing/shipping addresses and a contact; the former had a default
+BillingAccount profile and the latter had no BillingAccount row. The standard
+harness plan capped only Global Media at `order_draft` for the two PST paths;
+invoice ingestion remained at `invoice_posted`. No lifecycle writes were made
+for that comparison. These facts establish schema and plan behavior only, not
+activation, schedule, asset, invoice, or fallback behavior. The paired scratch
+experiment is documented in
+[`billing-profile-diagnostic.md`](billing-profile-diagnostic.md).
+Global Media is in Canada, so it was not a close geographic match for
+Infinitech. The paired quote and direct-order comparison used Apex Dynamics as
+the no-profile account after confirming it was USD, had US billing/shipping
+addresses and a contact, and resolved the same eligible SKU.
+
+[Measured: 2026-12-29, API v68, fresh Enterprise scratch] Sanitized paired
+results:
+
+| Path / account shape | Preview and execution evidence | Billing readback |
+|---|---|---|
+| Quote, default BillingAccount profile | Case 9 planned to `invoice_posted`; ordinary run reached `order_draft`, then ordinary steps reached activation, Draft, and Posted. Two OrderItems, two ready schedules, and two asset sources. | Order profile and explicit term were null. Posted Invoice used the Account in `BillingAccountId`, `BillingProfileId` null, and the default PaymentTerm. Two InvoiceLines linked to the two schedules. |
+| Quote, no BillingAccount row | In the initial pre-0B plan, case 9 capped at `order_draft`; the isolated diagnostic continued that same manifest to activation, Draft, and Posted. After 0B, an ordinary one-line quote smoke passed the current guard and reached Posted. | Case 9 schedule groups used Account and default PaymentTerm. The two-line Posted Invoice used the Account in `BillingAccountId`, `BillingProfileId` null, and the same PaymentTerm. The ordinary smoke Posted Invoice used 450 pre-tax, 45 tax, and 495 with tax. |
+| Direct Order + AppUsageAssignment, profile and no-profile controls | The initial no-profile activation probe failed without Order bill-to/contact/address fields; contact alone still failed. Copying the existing contact and Account billing fields onto that Order allowed activation. Both controls produced a schedule and asset, then reached Posted. A later ordinary one-line no-profile direct-order smoke passed with the current harness auto-fill. | Both paired Posted invoices read 450 pre-tax, 45 tax, `TotalAmountWithTax = 495`, `Balance = 495`, null `BillingProfileId`, and Account `BillingAccountId`. Each had one InvoiceLine linked to its manifested schedule and product; invoices linked to their Orders. The ordinary smoke read the same one-line 450 + 45 = 495 result. |
+| Invoice ingestion, with / without profile | Four independent API v68 Draft and direct-Posted ingests on fresh Enterprise scratch (one of each status per account); no BillingAccount profile was created. | All four were External, had the matching Account as `BillingAccountId`, null `BillingProfileId`, total 10, and one Charge InvoiceLine for 10 with zero tax. |
+
+Both quote accounts were USD with US billing and shipping addresses, a contact,
+and the same eligible SKU. These results establish success for the tested
+quote-path cases under the diagnostic; they do not establish a universal
+fallback chain for accounts missing contact/address prerequisites. See the
+[`billing-profile-diagnostic.md`](billing-profile-diagnostic.md) for the probe
+scope and readback fields. For quote invoices, the two-line case-9 Posted
+invoices read `TotalAmount = 936.98`, line `TaxAmount` sum `93.70`, and
+`TotalAmountWithTax = 1030.68`; the one-line ordinary smoke read 450 pre-tax,
+45 tax, and 495 with tax. Direct Draft invoices read 450 pre-tax, 45 estimated
+tax, `TotalAmountWithTax = 495`, and `Balance = 495`. Treat these as observed values for the tested settings,
+not a fixed tax rate.
+
 ---
 
 ## Timing & Sequencing (live-verified — read before writing `lifecycle.py`)

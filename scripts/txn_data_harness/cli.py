@@ -207,7 +207,7 @@ def _cmd_rate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_step(args: argparse.Namespace) -> int:
+def _cmd_step(args: argparse.Namespace, stage_policy=None) -> int:
     manifest = load_manifest(args.manifest)
     # Before any org call: an unsaved stage repeats. Skipped when nothing would run even to the
     # requested stage (the account's cap only lowers it), since then nothing is saved.
@@ -245,7 +245,19 @@ def _cmd_step(args: argparse.Namespace) -> int:
         )
     handler = SCENARIO_HANDLERS[manifest.kind]
 
-    target = handler.effective_stage(args.to_stage, account)
+    # The normal CLI path always uses the handler's conservative stage cap.
+    # A caller may supply a process-local policy only for an isolated
+    # diagnostic; it must explicitly validate the manifest and resolved
+    # Account before returning a stage.
+    try:
+        target = (
+            stage_policy(args.to_stage, account, manifest, client)
+            if stage_policy is not None
+            else handler.effective_stage(args.to_stage, account)
+        )
+    except Exception as exc:  # noqa: BLE001 -- diagnostic policies must refuse cleanly
+        print(f"ERROR: step refused: {exc}", file=sys.stderr)
+        return 1
     # Resume math is the handler's job -- it owns the kind's step graph.
     # PST's :func:`runner.remaining_steps` rejects an out-of-domain
     # ``reached_stage`` via ``STAGES.index`` (raises ValueError); the
@@ -670,7 +682,9 @@ def _cmd_quote_to_cash(args: argparse.Namespace) -> int:
     scenario not targeting ``payment_applied`` (refused before any write); 2
     when the run raised an error (no ``sf``) or the verify could not report;
     otherwise the generator's own code (2 auth, 3 discovery, 4 config) when the
-    run never started. It writes records: Posted invoices are not deletable.
+    run never started. It writes records; the harness cleanup procedure leaves invoices behind.
+    Deleting an invoice outside Draft or Canceled requires the Salesforce
+    ``Delete Invoice and Invoice Lines`` permission.
     """
     run = parse_args(["run", f"--target-org={args.target_org}", "--concurrency", "1"])
     for option in ("api_version", "transport", "config", "poll_timeout", "verbose"):
@@ -1553,7 +1567,7 @@ def _json_usage_errors(parsers: list[argparse.ArgumentParser], as_json: bool) ->
 _WRITES = {
     "rate": "start the usage rating flow; it rates every usage product in the org",
     "step": "create or change records, stage by stage, from where the run stands to --to-stage",
-    "quote-to-cash": "create a quote and carry it to an order, a Posted invoice (which cannot be "
+    "quote-to-cash": "create a quote and carry it to an order and a Posted invoice (left by cleanup instructions) "
                      "deleted), a credit memo and an applied payment",
     "unapply": "unapply the payment and credit applications that the run recorded",
     "apply-rules": "apply the account's open payments and credits by the Billing Settings rules",
@@ -1611,11 +1625,11 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     sub = parser.add_subparsers(dest="command", required=True)
 
     plan = sub.add_parser("plan", help="Resolve config/discovery and print the plan.")
-    add_generate_args(plan)
+    add_generate_args(plan, plan_command=True)
     plan.set_defaults(func=_cmd_run, dry_run=True)
 
     run = sub.add_parser("run", help="Create records up to a stage (writes).")
-    add_generate_args(run)
+    add_generate_args(run, run_command=True)
     run.add_argument("--dry-run", action="store_true",
                      help="Read the org and print the plan, as `plan` does; no writes.")
     run.set_defaults(func=_cmd_run)

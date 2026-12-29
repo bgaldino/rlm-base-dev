@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from scripts.txn_data_harness.config import ProductOption, ScenarioSpec
+from types import SimpleNamespace
+
+from scripts.txn_data_harness.allocation import AllocatedRow, AllocationCandidate
+from scripts.txn_data_harness.config import ProductOption, ScenarioSpec, load_scenarios_from_data
 from scripts.txn_data_harness.discovery import Account, Product
-from scripts.txn_data_harness.generate import _print_pst_spec
+from scripts.txn_data_harness.generate import _print_allocation_summary, _print_pst_spec
 from scripts.txn_data_harness.models import ResolvedOption, ResolvedSpec
 
 
@@ -50,3 +53,26 @@ def test_quote_plan_skips_opportunity_head_by_default(capsys) -> None:
     stages_line = next(ln for ln in out.splitlines() if "Stages" in ln)
     assert "quote_placed" in stages_line
     assert "opportunity_created" not in stages_line
+
+
+def test_allocation_summary_reports_quotas_pins_and_effective_stage_totals(capsys) -> None:
+    spec = load_scenarios_from_data({"scenarios": [{
+        "kind": "sales_txn_order", "target_stage": "order_draft", "count": 2,
+        "product": "QB-API-FLEX",
+        "accounts": {"source": "existing", "include_required": ["Infinitech"],
+                     "distinct": 2, "per_account": 1},
+    }]})[0]
+    account_a = Account(id="001A", name="Infinitech")
+    account_b = Account(id="001B", name="Apex Dynamics")
+    resolved_a = SimpleNamespace(effective_stage="order_draft", account=account_a)
+    resolved_b = SimpleNamespace(effective_stage="order_draft", account=account_b)
+    rows = [
+        AllocatedRow(0, 0, AllocationCandidate(account_a, resolved_a), True, "required account pin"),
+        AllocatedRow(0, 1, AllocationCandidate(account_b, resolved_b), False, "deterministic eligible account allocation"),
+    ]
+    _print_allocation_summary([spec], {0: rows and [r.candidate for r in rows]}, [], allocated_rows=rows)
+    out = capsys.readouterr().out
+    assert "eligible=2/2" in out
+    assert "Infinitech=1 (pinned)" in out
+    assert "Apex Dynamics=1" in out
+    assert "order_draft=2" in out
