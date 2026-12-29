@@ -93,6 +93,9 @@ const EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE =
 // Word for word the server's refusal of a removal that carries other work.
 const REMOVAL_RUNS_ALONE_MESSAGE =
   "A Run that removes groups does nothing else. Run the removal on its own first, then run the rest.";
+// A removal Run writes only the removal, so the Large Deal mark waits for the next Run.
+const REMOVAL_LEAVES_LARGE_DEAL_MESSAGE =
+  "The quote is not marked Large Deal yet: the next Run marks it.";
 // Word for word the run store's refusal of a second run on a quote.
 const ACTIVE_RUN_MESSAGE =
   "Another run on this quote is still in progress. Wait for it to finish, then start again.";
@@ -6250,6 +6253,19 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         this.result = runsInBackground
           ? await this.removeGroupsInBackground(removal, runSession)
           : await this.callSetUpQuote(removal);
+        if (
+          this.result?.success === true &&
+          payload.largeDeal === true &&
+          !this.skipLargeDealStep
+        ) {
+          this.result = {
+            ...this.result,
+            warningMessage:
+              (this.result.warningMessage
+                ? this.result.warningMessage + " "
+                : "") + REMOVAL_LEAVES_LARGE_DEAL_MESSAGE,
+          };
+        }
       } else if (
         runsInBackground &&
         !payload.isCreate &&

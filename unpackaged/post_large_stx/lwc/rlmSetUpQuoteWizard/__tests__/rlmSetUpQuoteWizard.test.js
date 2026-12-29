@@ -2608,13 +2608,32 @@ describe("a Run that removes groups does nothing else", () => {
       quoteId: QUOTE_ID,
       success: true,
       errorMessage: null,
-      warningMessage: "The selected groups were removed."
+      warningMessage:
+        "The selected groups were removed. The quote is not marked Large Deal yet: the next Run marks it."
     });
     expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
     expect(JSON.parse(csvPayloads()[0].groupsToDeleteJson)).toEqual([GROUP_ID]);
     // The removal writes nothing else: the next Run sets the Large Deal mark.
     expect(csvPayloads()[0].largeDeal).toBe(false);
     expect(startAsyncRun).not.toHaveBeenCalled();
+  });
+
+  test("in the background: a quote already marked Large Deal gets no note about the mark", async () => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () =>
+      status(removed ? 5 : 45)
+    );
+    const wiz = markingAGroup({
+      largeDeal: true,
+      quoteOptions: [{ value: QUOTE_ID, label: "Q", isLargeDeal: "true" }]
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(true);
+    expect(wiz.result.warningMessage).toBe("The selected groups were removed.");
   });
 
   test("in the background: a refused removal says nothing was removed", async () => {
