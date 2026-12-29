@@ -5525,8 +5525,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       ungroupedProductCount: 0,
       csvImportLineItemsJson: null,
       repeatBuyAssignmentsJson: null,
-      // Checked by this call, added by the next: a line the server would refuse
-      // is refused before the quote exists.
+      // Checked by this call, added by the next: a row or line the server would
+      // refuse is refused before the quote exists.
+      planCsvImportLineItemsJson: payload.csvImportLineItemsJson || null,
       planRepeatBuyAssignmentsJson: payload.repeatBuyAssignmentsJson || null,
       transactionType: TRANSACTION_TYPE_SKIP_PRICE_AND_TAX,
       groupsToDeleteJson: null,

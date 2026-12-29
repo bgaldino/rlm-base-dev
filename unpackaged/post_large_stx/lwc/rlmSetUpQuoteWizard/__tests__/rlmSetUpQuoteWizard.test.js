@@ -2937,4 +2937,31 @@ describe("a Large Deal repeat-buy run has its lines checked before the quote is 
     expect(first.repeatBuyAssignmentsJson).toBeNull();
     expect(first.planRepeatBuyAssignmentsJson).toBe(lines);
   });
+
+  test("the first call carries the file's rows to check and none to add", async () => {
+    const wiz = makeWizard({ createMode: "CSV", step: 4 });
+    runSetUpQuoteFromLWC.mockResolvedValueOnce({
+      quoteId: null,
+      success: false,
+      errorMessage: "The product GONE-1 has no active price book entry."
+    });
+    const rows = JSON.stringify([
+      { productIdentifier: "GONE-1", sellingModelType: "OneTime", quantity: "1" }
+    ]);
+    const result = await wiz.runLargeDealTwoStep({
+      isCreate: true,
+      quoteId: null,
+      newQuoteName: "N",
+      largeDeal: true,
+      hierarchyJson: '{"parents":[]}',
+      productCountsJson: "{}",
+      ungroupedProductCount: 0,
+      csvImportLineItemsJson: rows
+    });
+    expect(result.success).toBe(false);
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    const first = csvPayloads()[0];
+    expect(first.csvImportLineItemsJson).toBeNull();
+    expect(first.planCsvImportLineItemsJson).toBe(rows);
+  });
 });

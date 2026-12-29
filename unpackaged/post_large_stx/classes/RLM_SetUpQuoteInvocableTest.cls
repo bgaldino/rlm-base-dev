@@ -1982,6 +1982,18 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
+    static void testCreateWithCsvPlan_AFileRowWithNoProductRefusesBeforeTheQuoteExists() {
+        insertPortableProduct('PLAN-4');
+        RLM_SetUpQuoteInvocable.Input in0 = makeCreateInput('Plan Csv Shell', '{"parents":[]}');
+        in0.planCsvImportLineItemsJson = '[' + portableRow('NO-SUCH-PRODUCT', 'OneTime', null, null, '1') + ']';
+        Integer quotesBefore = countQuotes();
+        RLM_SetUpQuoteInvocable.Output o = runOne(in0);
+        System.assertEquals(false, o.success, 'the row is refused');
+        System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT'), o.errorMessage);
+        System.assertEquals(quotesBefore, countQuotes(), 'no quote was created');
+    }
+
+    @IsTest
     static void testValidatePortableCsvImport_RefusesWhatIsNotAListOfRows() {
         insertPortableProduct('PORT-6');
         for (String bad : new List<String>{ 'oops', '[5]', '{"a":1}', '[]', '[{"productIdentifier":"PORT-6"}, 7]', null }) {
