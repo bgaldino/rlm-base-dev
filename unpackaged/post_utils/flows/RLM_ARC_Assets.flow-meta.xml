@@ -220,7 +220,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -263,7 +263,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -416,7 +416,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -447,7 +447,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -490,7 +490,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -539,7 +539,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -588,7 +588,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -631,7 +631,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -1005,7 +1005,7 @@
         </assignmentItems>
     </assignments>
     <assignments>
-        <description>Keeps the platform's reason for a refused amendment, renewal or cancellation. The list gets it when the flow ends and marks the asset's row. Kept apart from errorMessageAssignment, which a successful amendment also passes.</description>
+        <description>Keeps the platform's reason for a refused action. The list gets it when the flow ends and marks the asset's row. Kept apart from errorMessageAssignment, which a successful amendment also passes.</description>
         <name>Keep_Refusal_Reason</name>
         <label>Keep Refusal Reason</label>
         <locationX>0</locationX>
@@ -2318,7 +2318,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <screens>
-        <description>Shows why the platform refused an amendment, renewal or cancellation. No Previous: after a second try that works, the list would still get the first reason.</description>
+        <description>Shows why the platform refused the action. No Previous: after a second try that works, the list would still get the first reason.</description>
         <name>Action_Refused</name>
         <label>Action Refused</label>
         <locationX>0</locationX>
@@ -2363,7 +2363,7 @@
         </fields>
         <fields>
             <name>Action_Refused_Text</name>
-            <fieldText>&lt;p&gt;&lt;span style=&quot;color: rgb(194, 57, 52);&quot;&gt;{!RefusalReason}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Select Finish to go back to the list. If the date or the selected assets are the reason, change them and start again.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;span style=&quot;color: rgb(194, 57, 52);&quot;&gt;{!RefusalReason}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Select Finish to go back to the list. If something you chose is the reason, change it and start again.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
