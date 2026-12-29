@@ -209,6 +209,37 @@ private class RLM_PSTCreatePayloadAndRunTest {
         }
     }
 
+    private class NonMapEntryDiscovery implements RLM_PSTCreatePayloadAndRun.DiscoveryGateway {
+        Id good;
+        Integer calls = 0;
+        NonMapEntryDiscovery(Id good) {
+            this.good = good;
+        }
+        public Map<String, Object> getProducts(Map<String, Object> inputs) {
+            calls++;
+            List<Object> results = new List<Object>();
+            if (calls == 1) {
+                results.add('a plain string');
+                results.add(null);
+                results.add(new Map<String, Object>{ 'id' => String.valueOf(good) });
+            }
+            return new Map<String, Object>{ 'results' => results };
+        }
+    }
+
+    @IsTest
+    static void discoverySkipsAListedEntryThatIsNotAMap() {
+        ProductSellingModel model = insertOneTimeModel();
+        Product2 listed = new Product2(Name = 'PST-NONMAP', ProductCode = 'PST-NONMAP', IsActive = true);
+        insert listed;
+        insertSampledEntry(listed, model);
+        RLM_PSTCreatePayloadAndRun.discoveryGateway = new NonMapEntryDiscovery(listed.Id);
+
+        RLM_PSTCreatePayloadAndRun.buildRecords(sampledRequest(true, null));
+
+        System.assertEquals(new List<Id>{ listed.Id }, sampledProductIds());
+    }
+
     @IsTest
     static void discoverySkipsAListedValueThatIsNotAnId() {
         ProductSellingModel model = insertOneTimeModel();
@@ -466,6 +497,16 @@ private class RLM_PSTCreatePayloadAndRunTest {
         assertRefused(
             sampledRequest(true, null),
             'No one-time product is left to sample. Product discovery listed none of this kind for the quote.'
+        );
+    }
+
+    @IsTest
+    static void aRoleWithNoEntryToSampleWithoutDiscoveryNamesThePriceBook() {
+        insertOneTimeModel();
+
+        assertRefused(
+            sampledRequest(false, null),
+            'No one-time product is left to sample. The Standard Price Book is not readable or lists no entry for this kind.'
         );
     }
 

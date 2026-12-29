@@ -386,15 +386,22 @@ private class RLM_SetUpQuoteLinePreviewTest {
     static void testPreview_TheProductCapCountsOnlyDistinctProducts_AndAFlaggedOneAmongTheCapIsNamed() {
         Product2 flagged = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-CAP');
         insertCsvEntry(flagged);
-        List<Map<String, Object>> rows = new List<Map<String, Object>>{ new Map<String, Object>{ 'productIdentifier' => 'PREVIEW-CAP' } };
+        List<Map<String, Object>> rows = new List<Map<String, Object>>{ expandedRow('PREVIEW-CAP') };
         for (Integer i = 0; i < 199; i++) {
-            rows.add(new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-' + i });
+            rows.add(expandedRow('NO-SUCH-' + i));
         }
-        String atTheCap = csvWarningFor(rows);
-        System.assert(atTheCap != null && atTheCap.contains('PREVIEW-CAP'), 'At the cap the check runs: ' + atTheCap);
+        // Repeats that differ only in case: more than 200 rows, still 200 distinct products.
+        rows.add(expandedRow('preview-cap'));
+        rows.add(expandedRow('no-such-0'));
+        rows.add(expandedRow('No-Such-1'));
+        System.assert(rows.size() > 200, 'The file has more than 200 rows: ' + rows.size());
 
-        rows.add(new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-200' });
-        System.assertEquals(null, csvWarningFor(rows), 'One over the cap skips the advice');
+        String atTheCap = csvWarningFor(rows);
+        System.assert(atTheCap != null && atTheCap.contains('PREVIEW-CAP'),
+            'At 200 distinct products the check runs, whatever the row count: ' + atTheCap);
+
+        rows.add(expandedRow('NO-SUCH-200'));
+        System.assertEquals(null, csvWarningFor(rows), 'One distinct product over the cap skips the advice');
     }
 
     @IsTest
@@ -429,6 +436,9 @@ private class RLM_SetUpQuoteLinePreviewTest {
         insert root;
         QuoteLineGroup child = new QuoteLineGroup(Name = 'Child', QuoteId = q.Id, ParentQuoteLineGroupId = root.Id);
         insert child;
+        PricebookEntry pbe = insertEntry('PREVIEW-DEL-1');
+        insertLines(q, root, pbe, 1);
+        insertLines(q, child, pbe, 2);
 
         Map<String, Object> out = preview(new Map<String, Object>{
             'isCreate' => false,
@@ -437,7 +447,8 @@ private class RLM_SetUpQuoteLinePreviewTest {
         });
 
         System.assertEquals(null, out.get('error'));
-        System.assertEquals(0, Integer.valueOf(String.valueOf(out.get('linesRemovedFromDeletes'))));
+        System.assertEquals(3, num(out, 'currentTotal'));
+        System.assertEquals(3, num(out, 'linesRemovedFromDeletes'), 'The deleted group and its child group both count');
     }
 
     @IsTest
@@ -478,6 +489,8 @@ private class RLM_SetUpQuoteLinePreviewTest {
         });
 
         System.assertEquals(null, out.get('error'));
+        System.assertEquals(5, num(out, 'netExistingGroupDelta'),
+            'The quote\'s own group (2) and the new subgroup (3) count; the other quote\'s group (5) does not');
     }
 
     @IsTest
@@ -488,6 +501,7 @@ private class RLM_SetUpQuoteLinePreviewTest {
         QuoteLineGroup three = new QuoteLineGroup(Name = 'Three', QuoteId = q.Id);
         QuoteLineGroup gone = new QuoteLineGroup(Name = 'Gone', QuoteId = q.Id);
         insert new List<QuoteLineGroup>{ one, two, three, gone };
+        insertLines(q, gone, insertEntry('PREVIEW-TYPES-1'), 2);
 
         Map<String, Object> counts = new Map<String, Object>{
             String.valueOf(one.Id) => 1,
@@ -504,6 +518,9 @@ private class RLM_SetUpQuoteLinePreviewTest {
         });
 
         System.assertEquals(null, out.get('error'));
+        System.assertEquals(2, num(out, 'linesRemovedFromDeletes'));
+        System.assertEquals(3, num(out, 'netExistingGroupDelta'),
+            'Integer 1 and decimal 2.5 (as 2) count; text, null and the deleted group add nothing');
     }
 
     @IsTest

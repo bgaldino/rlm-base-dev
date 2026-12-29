@@ -218,7 +218,9 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
                 ? ' Another role names its entries, so set this role\'s count to 0 or name its entries too.'
                 : !lastExcluded.isEmpty()
                     ? ' Left out because they need a choice with no default: ' + lastExcluded.size() + '.'
-                    : (discoveryProductIds != null ? ' Product discovery listed none of this kind for the quote.' : '');
+                    : (discoveryProductIds != null
+                        ? ' Product discovery listed none of this kind for the quote.'
+                        : ' The Standard Price Book is not readable or lists no entry for this kind.');
             throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
                 'No ' + role + ' product is left to sample.' + why
             );
@@ -262,8 +264,11 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
                 break;
             }
             for (Object entry : listed) {
+                if (!(entry instanceof Map<String, Object>)) {
+                    continue;
+                }
                 Map<String, Object> product = (Map<String, Object>) entry;
-                Object productId = product == null ? null : product.get('id');
+                Object productId = product.get('id');
                 if (productId != null) {
                     try {
                         found.add(Id.valueOf(String.valueOf(productId)));
