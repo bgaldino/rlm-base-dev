@@ -204,6 +204,15 @@ It does not cover:
 - The default mapping.
 - `mappingRules` when `translate_plan` is false, and rules for the attribute `TransactionType` that are not `CONTEXT` rules, which the task skips on purpose.
 
+### Known Limitations
+
+- An edit of a mapping's own fields in `contextMappingUpdates`, such as `description`, is sent but not compared with what the org stored.
+- A new node mapping in `contextMappingUpdates` without a `contextNodeId` is not refused before the first write.
+- The `mappedContextNodeId` of a new node mapping is not checked.
+- The `extend_context_*` tasks read `UNKNOWN_EXCEPTION` as an absent base, and `DUPLICATE_VALUE` as an existing definition, also when the answer holds other error codes.
+- `diff_context.py` can report no differences between two orgs when a list of definitions has no `contextDefinitionId`, or when both orgs refuse to return a definition.
+- `manage_context_filter.py --delete` takes any `isSuccess: false` answer to its read-back as proof that the filter is gone.
+
 ### Undoing a Failed Run
 
 Usually nothing has to be undone. Correct the cause and apply the plan again: that adds only what is missing, and writes the bindings of field rules once more with the same values. An apply does not move a node, and it does not replace the binding of an attribute with a traversal or with another source of a `CONTEXT` rule. So if you corrected one of these in the plan, delete the node or the attribute mapping first; otherwise the old state stays, and the task can end with success. The name for `delete_context.py --delete-artifact attr-mapping` has the form `Mapping/Node.Attribute`. Where two rows have that name, the script lists their ids; give the id instead. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
