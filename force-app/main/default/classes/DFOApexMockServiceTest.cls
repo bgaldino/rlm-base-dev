@@ -1,7 +1,7 @@
 /**
- * The request goes through the framework's HttpBaseProvider, which cannot be subclassed and whose callout
- * ignores Test.setMock, so no test gets past the send in executeCallout. The response the step returns is
- * built by buildResponse, which the tests call directly.
+ * The mock must answer inside the org. The tests call executeCallout without an HTTP provider, so a send
+ * through the framework's provider throws, and with a recorder set by Test.setMock, so a send through
+ * System.Http is counted.
  */
 @IsTest
 private class DFOApexMockServiceTest {
@@ -22,16 +22,52 @@ private class DFOApexMockServiceTest {
         Assert.isFalse(toggle.getIsRequired(), 'The toggle is optional');
     }
 
-    @IsTest
-    static void nullHttpProviderFailsBeforeAnyResponse() {
-        // A test can only show that the supplied provider is the one used: without it the provider is
-        // dereferenced at the send, before any response is built.
-        try {
-            DFOApexMockService.executeCallout('guid-1', 'record-1', 'payload-1', new Map<String, Object>(), null);
-            Assert.fail('Without an HTTP provider no response can be returned');
-        } catch (Exception e) {
-            Assert.isInstanceOfType(e, NullPointerException.class, 'The missing provider is dereferenced. Got: ' + e);
+    // Counts the requests that code under test sends through System.Http.
+    private class SendRecorder implements HttpCalloutMock {
+        private Integer sends = 0;
+
+        public HttpResponse respond(HttpRequest request) {
+            sends++;
+            HttpResponse response = new HttpResponse();
+            response.setStatusCode(200);
+            return response;
         }
+    }
+
+    // Runs the provider the way DRO does and fails if it sends anything.
+    private static industriesintegrationfwk.IntegrationCalloutResponse executeWithoutSending(Map<String, Object> attributes) {
+        SendRecorder recorder = new SendRecorder();
+        Test.setMock(HttpCalloutMock.class, recorder);
+
+        Test.startTest();
+        industriesintegrationfwk.IntegrationCalloutResponse response =
+            DFOApexMockService.executeCallout('guid-1', 'record-1', 'payload-1', attributes, null);
+        Integer callouts = Limits.getCallouts();
+        Test.stopTest();
+
+        Assert.areEqual(0, recorder.sends, 'The mock sends no request');
+        Assert.areEqual(0, callouts, 'The mock makes no callout');
+        return response;
+    }
+
+    @IsTest
+    static void executeCallout_succeedsWithoutSending() {
+        industriesintegrationfwk.IntegrationCalloutResponse response =
+            executeWithoutSending(new Map<String, Object>{ 'Simulate_Failure' => 'false' });
+
+        Assert.isTrue(response.isSuccess(), 'The step succeeds');
+        Assert.areEqual(200, response.getResponseCode(), 'Success carries response code 200');
+        Assert.isNull(response.getErrorMessage(), 'Success carries no error message');
+    }
+
+    @IsTest
+    static void executeCallout_simulatesAFailureWithoutSending() {
+        industriesintegrationfwk.IntegrationCalloutResponse response =
+            executeWithoutSending(new Map<String, Object>{ 'Simulate_Failure' => 'true' });
+
+        Assert.isFalse(response.isSuccess(), 'The step fails when the toggle is on');
+        Assert.areEqual(500, response.getResponseCode(), 'Failure carries response code 500');
+        Assert.areEqual('Internal Error - 500.', response.getErrorMessage(), 'Failure carries the error message');
     }
 
     @IsTest
