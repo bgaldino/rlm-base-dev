@@ -4748,6 +4748,27 @@ def test_an_entry_on_a_component_that_has_the_property_in_the_template_stops(tmp
         one.write_back(lambda page: None, stops=False)
 
 
+@pytest.mark.parametrize("identifier, prop", [
+    ("runtime_rca_salesTxnLineTable", "displayFields"), ("force_highlightsPanel", "actionNames"),
+])
+def test_what_another_entry_adds_to_the_templates_list_is_not_read_as_an_edit(tmp_path, identifier, prop):
+    """The entry repeats the template's list, and a shipped patch extends it."""
+    import yaml
+
+    def prepare(flexipages):
+        base = ET.parse(flexipages / "base" / QUOTE_PAGE).getroot()
+        entry = {"type": "add_component_property", "component_identifier": identifier, "property": prop,
+                 "values": [v.text for v in _list_of(base, identifier, prop).iter(_tag("value"))]}
+        path = flexipages / "patches" / "utils" / QUOTE_PAGE.replace(".flexipage-meta.xml", ".yml")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["patches"].insert(0, entry)
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    before = _snapshot(one.root / "templates")
+    assert one.write_back(lambda page: None, stops=False)
+    assert _snapshot(one.root / "templates") == before
+
+
 @pytest.mark.parametrize("prop, values", [
     ("relatedListFieldAliases", ("Name",)), ("relatedListFieldAliases", ("Name", "Status", "Id")), ("actionNames", ("Name", "Status")),
 ], ids=["fewer columns", "more columns", "another property"])

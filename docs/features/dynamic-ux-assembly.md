@@ -722,8 +722,8 @@ patch and the item. The usual causes:
   component has the property in the template: the message then says to delete the entry. If not,
   delete the entry, or do as above to keep it
 - an `add_component_property` entry names a component that has the property in the template, and the
-  org has another value for it. The template's property is the one a build has. If the org's value
-  belongs in the template, delete the entry and run the write-back again
+  template would be saved with another value for it, once what the other entries add is taken off.
+  The template's property is the one a build has. If that value belongs in the template, delete the entry and run the write-back again
 - the org has another component, or other content, under the identifier of such an entry. Give the
   entry the org's content and, for `add_component`, its region, or do as above and put it back under
   another identifier

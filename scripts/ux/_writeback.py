@@ -253,14 +253,6 @@ def _writeback_page(
             names = ", ".join(sorted(added))
             failed.append(f"{entry.feature}: {names} put into its region ({describe_patch(entry.patch)})")
             logger.error(f"    FAILED: the org moved or added {names} in a region the {entry.feature} patch adds")
-        # The template's own property: assembly leaves it alone, and the write-back gives the template the org's.
-        name = entry.patch.get("component_identifier")
-        own, now = (property_of(tree, entry.patch, name) for tree in (template_root, org_root))
-        if own is not None and now is not None and _content(own) != _content(now):
-            failed.append(f"{entry}: {name} has {entry.patch['property']} in the template, so the entry does nothing, and the "
-                          "org's other value would go into the template. If it belongs there, delete the entry and run the "
-                          "write-back again")
-            logger.error(f"    FAILED: {failed[-1]}")
 
     # Last-applied patch is reversed first. ``org_with[n]`` is the org's page
     # with patch n on it and none of those applied after it.
@@ -311,6 +303,17 @@ def _writeback_page(
         f"{reversed_count}/{len(entries)} patches"
         + (f" ({absent_count} already absent)" if absent_count else "")
     )
+
+    # The template's own property: assembly leaves it alone, and the write-back gives the template what
+    # ``root``, the org's page without what the patches add, has for it.
+    for entry in [] if failed else entries:
+        name = entry.patch.get("component_identifier")
+        own, now = (property_of(tree, entry.patch, name) for tree in (template_root, root))
+        if own is not None and now is not None and _content(own) != _content(now):
+            failed.append(f"{entry}: {name} has {entry.patch['property']} in the template, so the entry does nothing, and the "
+                          "org's other value would go into the template. If it belongs there, delete the entry and run the "
+                          "write-back again")
+            logger.error(f"    FAILED: {failed[-1]}")
 
     files: Dict[Path, Optional[str]] = {source: xml_text(root)}
     if not failed:
