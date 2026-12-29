@@ -24,13 +24,15 @@ from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Static
+from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Select, Static
 
 from scripts.build_harness.harness.config import compose_flags
 from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
+from scripts.build_harness.tui.hubs import authorized_hubs, default_hub
+from scripts.build_harness.tui.isolated_flags import IsolatedFlagsScreen
 from scripts.build_harness.tui.state import BuildConfig, OrgShape, PrepareStepView, RunEvent, RunEventKind
 from scripts.build_harness.tui.widgets.progress_format import format_step_label
 
@@ -272,9 +274,7 @@ class OrgSelectionScreen(Screen[None]):
         table = self.query_one("#shape-table", DataTable)
         actions = self.query_one("#wizard-actions", Horizontal)
         indicator = self.query_one("#layout-indicator", Static)
-        compact = self.app.is_compact_layout()
-        # Keep at least a few visible rows even in short terminals.
-        table.styles.height = max(6, self.app.size.height - 14)
+        compact = self.app.is_compact_layout() and self.app.size.height >= 24
         actions.set_class(compact, "wizard-actions-compact")
         indicator.update("Compact Layout")
         indicator.set_class(compact, "layout-indicator-visible")
@@ -302,19 +302,71 @@ class OrgSelectionScreen(Screen[None]):
         self.app.push_screen(AliasDaysScreen())
 
 
+def _check_isolated_setup(settings: dict, compact: bool = False) -> str:
+    """Run the CLI's read-only checks only when explicitly requested."""
+    from ..isolated.launcher import doctor
+    from ..isolated.live_docker import DockerError
+
+    hub = default_hub()
+    if not hub:
+        if compact:
+            return "Choose a Hub in Isolated build."
+        return "No default Dev Hub found. Check sf login or choose a Hub in Isolated build and use Check and review."
+    try:
+        result = doctor(settings.get("isolated_context", ""), settings.get("isolated_image", ""), hub)
+    except DockerError as exc:
+        return "Check Docker and the image." if compact else f"Docker setup needed. {exc}"
+    except (ValueError, OSError):
+        return "Check sf login and Hub access."
+    workers, active, daily = (result[k] for k in ("worker_slots", "active_remaining", "daily_remaining"))
+    ready = "Ready" if min(workers, active, daily) > 0 else "No capacity"
+    if compact:
+        return f"{ready}\n{workers} free workers\n{active} slots\n{daily} daily left"
+    return (f"{ready} · {workers} free workers\n{result['context']} · Image verified"
+            f"\n{hub} · {active} slots\n{daily} daily signups left")
+
+
 class RunnerChoiceScreen(Screen[None]):
-    """Choose the local runner or the opt-in isolated job manager."""
+    """Choose a runner, check isolated setup or return to previous jobs."""
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         with Vertical(id="wizard-panel"):
-            yield Static("Build Manager", classes="section-title")
-            yield Static("Choose how this build runs. Local keeps the existing scratch org workflow.")
-            with Horizontal(id="wizard-actions"):
-                yield Button("Local build", id="local-runner", variant="primary")
-                yield Button("Isolated build", id="isolated-runner", variant="success")
-                yield Button("Exit", id="exit-button", variant="error")
+            with Vertical(id="build-home"):
+                yield Static("RLM Build Manager", classes="section-title")
+                with Horizontal(classes="home-row"):
+                    yield Button("Local build", id="local-runner", variant="primary")
+                    yield Button("Isolated build", id="isolated-runner", variant="success")
+                with Horizontal(classes="home-row", id="build-options"):
+                    yield Static("Build one org in this checkout with local CCI. No Docker needed.")
+                    yield Static("Build one or more orgs in Docker. Choose source, flags and Hub per job.")
+                with Horizontal(classes="home-row"):
+                    yield Button("Check setup", id="check-setup")
+                    yield Button("Recent builds", id="home-recent")
+                    yield Button("Exit", id="exit-button")
+                with Horizontal(classes="home-row", id="home-info"):
+                    yield Static("Check Docker and Dev Hub capacity.", id="setup-result", markup=False)
+                    yield Static("View logs or resume isolated jobs.", id="recent-info")
+                    yield Static("Isolated builds keep running.", id="exit-info")
         yield Footer()
+
+    def on_resize(self, event: events.Resize) -> None:
+        self.set_class(event.size.height < 25 or event.size.width < 72, "compact-home")
+
+    async def _check_setup(self):
+        button = self.query_one("#check-setup", Button)
+        status = self.query_one("#setup-result", Static)
+        button.disabled = True
+        status.update("Checking Docker, image and Dev Hub…")
+        try:
+            message = await asyncio.to_thread(_check_isolated_setup, self.app.settings, self.size.width < 82)
+        except Exception:
+            message = "Setup check unavailable. See docs/guides/isolated-docker-builds.md."
+        finally:
+            if button.is_attached:
+                button.disabled = False
+        if status.is_attached:
+            status.update(message)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit-button":
@@ -324,6 +376,11 @@ class RunnerChoiceScreen(Screen[None]):
         elif event.button.id == "isolated-runner":
             from .isolated_wizard import IsolatedWizardScreen
             self.app.push_screen(IsolatedWizardScreen())
+        elif event.button.id == "check-setup":
+            self.run_worker(self._check_setup(), exclusive=True)
+        elif event.button.id == "home-recent":
+            from .isolated_dashboard import JobsScreen
+            self.app.push_screen(JobsScreen())
 
 
 class AliasDaysScreen(Screen[None]):
@@ -333,11 +390,16 @@ class AliasDaysScreen(Screen[None]):
         yield Header(show_clock=True)
         with Vertical(id="wizard-panel"):
             yield Static("Step 2 of 4: Alias and Scratch Duration", classes="section-title")
-            yield Label("Org alias")
-            yield Input(id="alias-input", placeholder="e.g. dev-myfeature")
-            yield Label("Scratch org days")
-            yield Input(id="days-input")
-            yield Static("", id="alias-days-error")
+            with VerticalScroll(id="alias-days-fields"):
+                yield Label("Org alias")
+                yield Input(id="alias-input", placeholder="e.g. dev-myfeature")
+                yield Label("Scratch org days")
+                yield Input(id="days-input")
+                yield Label("Dev Hub")
+                with Horizontal(id="local-hub-field"):
+                    yield Input(id="hub-input", placeholder="Enter authenticated Dev Hub alias")
+                    yield Select([], id="hub-list", prompt="Loading…", compact=True, disabled=True)
+                yield Static("", id="alias-days-error")
             with Horizontal(id="wizard-actions"):
                 yield Button("Back", id="back-button")
                 yield Button("Next", id="next-button", variant="success")
@@ -349,7 +411,30 @@ class AliasDaysScreen(Screen[None]):
     def on_mount(self) -> None:
         self.query_one("#alias-input", Input).value = self.app.alias
         self.query_one("#days-input", Input).value = str(self.app.days)
+        self.query_one("#hub-input", Input).value = self.app.dev_hub
         self._apply_responsive_layout()
+        self.run_worker(self._load_hubs())
+
+    async def _load_hubs(self) -> None:
+        field = self.query_one("#hub-input", Input)
+        picker = self.query_one("#hub-list", Select)
+        preferred = self.app.dev_hub or await asyncio.to_thread(default_hub)
+        if not field.is_attached:
+            return
+        if preferred:
+            self.app.dev_hub = preferred
+            if not field.value:
+                field.value = preferred
+        options = await asyncio.to_thread(authorized_hubs)
+        if picker.is_attached:
+            picker.set_options([(name, name) for name in options])
+            picker.prompt = "Choose Hub" if options else "Enter alias"
+            picker.disabled = not options
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "hub-list" and isinstance(event.value, str):
+            self.query_one("#hub-input", Input).value = event.value
+            event.select.clear()
 
     def on_resize(self, _: events.Resize) -> None:
         self._apply_responsive_layout()
@@ -357,7 +442,7 @@ class AliasDaysScreen(Screen[None]):
     def _apply_responsive_layout(self) -> None:
         actions = self.query_one("#wizard-actions", Horizontal)
         indicator = self.query_one("#layout-indicator", Static)
-        compact = self.app.is_compact_layout()
+        compact = self.app.is_compact_layout() and self.app.size.height >= 24
         actions.set_class(compact, "wizard-actions-compact")
         indicator.update("Compact Layout")
         indicator.set_class(compact, "layout-indicator-visible")
@@ -379,92 +464,41 @@ class AliasDaysScreen(Screen[None]):
             self.query_one("#alias-days-error", Static).update(error)
             return
 
+        dev_hub = self.query_one("#hub-input", Input).value.strip()
+        if not dev_hub:
+            self.query_one("#alias-days-error", Static).update("Dev Hub alias is required.")
+            return
+
         self.app.alias = alias
         self.app.days = int(days_raw)
-        self.app.push_screen(FlagOverridesScreen())
+        self.app.dev_hub = dev_hub
+        self.app.push_screen(FlagOverridesScreen(), self._flags_done)
 
-
-class FlagOverridesScreen(Screen[None]):
-    """Wizard step 3: choose runtime flag overrides and start run."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.flag_values: Dict[str, bool] = {}
-
-    def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
-        with Vertical(id="wizard-panel"):
-            yield Static("Step 3 of 4: Runtime Flag Overrides", classes="section-title")
-            with VerticalScroll(id="flag-scroll"):
-                yield Static("Toggle switches to set runtime-only overrides.", id="flags-help")
-                for group_name, flags in self.app.flag_groups:
-                    yield Static(group_name, classes="section-title")
-                    for name in flags:
-                        default = self.app.bool_flags[name]
-                        override = self.app.flag_overrides.get(name, default)
-                        with Horizontal(classes="flag-row"):
-                            yield Button(
-                                "ON ●" if override else "○ OFF",
-                                id=f"flag-toggle-{name}",
-                                classes="flag-toggle flag-toggle-on" if override else "flag-toggle flag-toggle-off",
-                            )
-                            yield Label(name, classes="flag-name")
-                            comment = self.app.flag_comments.get(name, "")
-                            if comment:
-                                yield Static(f" - {comment}", classes="flag-inline-comment")
-            with Horizontal(id="wizard-actions"):
-                yield Button("Back", id="back-button")
-                yield Button("Start Build", id="start-button", variant="success")
-                yield Static("", id="layout-indicator")
-                yield Static("", id="actions-spacer")
-                yield Button("Exit", id="exit-button", variant="error")
-        yield Footer()
-
-    def on_mount(self) -> None:
-        self.flag_values = {
-            name: self.app.flag_overrides.get(name, default) for name, default in self.app.bool_flags.items()
-        }
-        self._apply_responsive_layout()
-
-    def on_resize(self, _: events.Resize) -> None:
-        self._apply_responsive_layout()
-
-    def _apply_responsive_layout(self) -> None:
-        actions = self.query_one("#wizard-actions", Horizontal)
-        indicator = self.query_one("#layout-indicator", Static)
-        compact = self.app.is_compact_layout()
-        actions.set_class(compact, "wizard-actions-compact")
-        indicator.update("Compact Layout")
-        indicator.set_class(compact, "layout-indicator-visible")
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        button_id = event.button.id or ""
-        if button_id.startswith("flag-toggle-"):
-            flag_name = button_id.replace("flag-toggle-", "", 1)
-            current = self.flag_values.get(flag_name, False)
-            updated = not current
-            self.flag_values[flag_name] = updated
-            event.button.label = "ON ●" if updated else "○ OFF"
-            event.button.set_class(updated, "flag-toggle-on")
-            event.button.set_class(not updated, "flag-toggle-off")
+    def _flags_done(self, overrides: Dict[str, bool] | None) -> None:
+        if overrides is None:
             return
-
-        if event.button.id == "exit-button":
-            self.app.exit()
-            return
-        if event.button.id == "back-button":
-            self.app.pop_screen()
-            return
-        if event.button.id != "start-button":
-            return
-
-        overrides: Dict[str, bool] = {}
-        for flag_name, current_value in self.flag_values.items():
-            default = self.app.bool_flags.get(flag_name)
-            if default is not None and current_value != default:
-                overrides[flag_name] = bool(current_value)
         self.app.flag_overrides = overrides
         self.app.start_build_and_show_output()
+
+
+class FlagOverridesScreen(IsolatedFlagsScreen):
+    """Local wizard adapter for the shared searchable flag editor."""
+
+    def __init__(self) -> None:
+        super().__init__(local=True)
+
+    def on_mount(self) -> None:
+        groups = self.app.flag_groups
+        baseline = dict(self.app.bool_flags)
+        values = {name: self.app.flag_overrides.get(name, default) for name, default in baseline.items()}
+        self._provided_data = {
+            "baseline": baseline,
+            "values": values,
+            "non_boolean": {},
+            "groups": groups,
+            "descriptions": dict(self.app.flag_comments),
+        }
+        super().on_mount()
 
 
 class OutputScreen(Screen[None]):
@@ -840,7 +874,7 @@ class ExitConfirmScreen(Screen[None]):
 class BuildManagerApp(App[None]):
     """Interactive terminal application to create and build scratch orgs."""
 
-    TITLE = "CCI Build Manager"
+    TITLE = "RLM Build Manager"
     SUB_TITLE = "Scratch Org + prepare_rlm_org"
     BINDINGS = [
         ("ctrl+x", "safe_exit", "Quit"),
@@ -866,6 +900,7 @@ class BuildManagerApp(App[None]):
         self.selected_shape: str = ""
         self.alias: str = ""
         self.days: int = 1
+        self.dev_hub: str = ""
         self.flag_overrides: Dict[str, bool] = {}
 
         self._event_queue: "queue.Queue[RunEvent]" = queue.Queue()
@@ -1007,6 +1042,7 @@ class BuildManagerApp(App[None]):
             org_alias=self.alias.strip(),
             days=self.days,
             flag_overrides=dict(self.flag_overrides),
+            dev_hub=self.dev_hub.strip(),
         )
         effective_flags = compose_flags(self.default_flags, self.flag_overrides)
         if self.persistent_logging_enabled:

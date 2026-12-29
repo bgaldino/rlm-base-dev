@@ -60,17 +60,18 @@ def load_flag_context(draft: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"Boolean flag override {name} must be true or false.")
     effective = {**baseline, **overrides}
     descriptions_grouped, descriptions = parse_flag_comments(cci_bytes.decode("utf-8"), bool_flags)
+    editable = {name for _, names in descriptions_grouped for name in names}
     return {
-        "baseline": {key: value for key, value in baseline.items() if key in bool_flags},
-        "values": {key: bool(effective.get(key, False)) for key in bool_flags},
-        "non_boolean": {key: value for key, value in overrides.items() if key not in bool_flags},
+        "baseline": {key: value for key, value in baseline.items() if key in editable},
+        "values": {key: bool(effective.get(key, False)) for key in bool_flags if key in editable},
+        "non_boolean": {key: value for key, value in overrides.items() if key not in editable},
         "groups": descriptions_grouped,
         "descriptions": descriptions,
     }
 
 
 class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
-    """Edit boolean build flags; Apply returns overrides and Cancel returns None."""
+    """Shared searchable flag editor; local mode keeps wizard Back/Start actions."""
 
     DEFAULT_CSS = """
     IsolatedFlagsScreen #flags-panel { height: 1fr; border: heavy $primary; padding: 1; }
@@ -107,9 +108,12 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
 
     BINDINGS = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, draft: dict[str, Any]) -> None:
+    def __init__(self, draft: dict[str, Any] | None = None, *,
+                 data: dict[str, Any] | None = None, local: bool = False) -> None:
         super().__init__()
-        self.draft = dict(draft)
+        self.draft = dict(draft or {})
+        self.local = local
+        self._provided_data = data
         self.data: dict[str, Any] | None = None
         self.values: dict[str, bool] = {}
         self._flag_widgets: dict[str, tuple[Horizontal, Button]] = {}
@@ -118,22 +122,36 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="flags-panel"):
-            yield Static(f"Feature flags · {self.draft.get('scenario_id', '')}", classes="section-title")
+            title = "Step 3 of 4: Runtime Flag Overrides" if self.local else f"Feature flags · {self.draft.get('scenario_id', '')}"
+            yield Static(title, classes="section-title")
             yield Static("Loading the selected profile and project defaults…", id="flag-summary")
             yield Input(placeholder="Search flags", id="flag-search")
             with VerticalScroll(id="flag-list"):
                 yield Vertical(id="flag-content")
             with Horizontal(id="flag-actions"):
-                yield Button("Cancel", id="flag-cancel")
+                if self.local:
+                    yield Button("Back", id="flag-back")
+                else:
+                    yield Button("Cancel", id="flag-cancel")
                 yield Button("Reset overrides", id="flag-reset", disabled=True)
-                yield Button("Apply", id="flag-apply", variant="success", disabled=True)
+                yield Button("Start Build" if self.local else "Apply",
+                             id="flag-start" if self.local else "flag-apply",
+                             variant="success", disabled=True)
         yield Footer()
 
     def on_mount(self) -> None:
         self.set_class(self.size.width < 95 or self.size.height < 27, "compact")
         self.set_class(self.size.width < 62, "small")
         self.set_class(self.size.width < 95, "narrow")
-        self.run_worker(self._load())
+        if self._provided_data is not None:
+            self.data = self._provided_data
+            self.values = dict(self.data["values"])
+            self.query_one("#flag-summary", Static).update("Toggle flags to set runtime-only overrides.")
+            self.query_one("#flag-reset", Button).disabled = False
+            self.query_one("#flag-start" if self.local else "#flag-apply", Button).disabled = False
+            self._render_flags()
+        else:
+            self.run_worker(self._load())
 
     def on_resize(self) -> None:
         self.set_class(self.size.width < 95 or self.size.height < 27, "compact")
@@ -153,7 +171,7 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
         self.data = data
         self.values = dict(data["values"])
         summary.update(
-            f"Inherited profile flags and project defaults. Non-boolean overrides retained: "
+            f"Inherited profile flags and project defaults. Other overrides retained: "
             f"{', '.join(data['non_boolean']) if data['non_boolean'] else 'none'}."
         )
         self.query_one("#flag-reset", Button).disabled = False
@@ -211,11 +229,13 @@ class IsolatedFlagsScreen(Screen[dict[str, Any] | None]):
         elif button_id == "flag-reset" and self.data is not None:
             self.values = dict(self.data["baseline"])
             self._render_flags()
-        elif button_id == "flag-apply" and self.data is not None:
+        elif button_id in {"flag-apply", "flag-start"} and self.data is not None:
             result = dict(self.data["non_boolean"])
             baseline = self.data["baseline"]
             result.update({name: value for name, value in self.values.items() if value != baseline.get(name, False)})
             self.dismiss(result)
+        elif button_id == "flag-back":
+            self.dismiss(None)
         elif button_id.startswith("flag-state-"):
             name = button_id.removeprefix("flag-state-")
             if name in self.values:

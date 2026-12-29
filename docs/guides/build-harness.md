@@ -267,12 +267,12 @@ Use `--upgrade` to force a dependency refresh:
 TUI behavior:
 
 - Reads scratch org shapes from `orgs.scratch` in `cumulusci.yml`
-- Provides a 4-step wizard (org shape → alias/days → flags/start → output)
+- Provides a 4-step local wizard (org shape → alias, days and Dev Hub → flags and start → output)
 - Reads default boolean feature flags from `project.custom`
 - Groups and orders flags by `project.custom` comment headers and key order
 - Shows inline per-flag descriptions from `project.custom` inline comments
 - Applies flag changes as runtime-only overrides (no file writes to `cumulusci.yml`)
-- Uses pill-style runtime toggles (`○ OFF` / `ON ●`) for boolean flag overrides
+- Shares a searchable flag editor with isolated builds. Reset restores the inherited settings.
 - Supports optional local settings with defaults in `scripts/build_harness/tui/settings.json`
   and user overrides in `scripts/build_harness/tui/settings.local.json`:
   - `default_org_shape`: preselect shape in Step 1
@@ -282,7 +282,7 @@ TUI behavior:
 - Supports `Set Default Org` from Command Palette (`Ctrl+P`) to persist the currently highlighted/selected shape
 - Auto-generates low-collision alias defaults as `<shape>-tui-<4char>`
 - Separates scratch-org startup timing before top-level `prepare_rlm_org` steps:
-  - runs `cci org scratch <shape> <alias> --days <n>` (register alias/config)
+  - runs `cci org scratch <shape> <alias> --days <n> --devhub <hub>` (register alias/config)
   - then runs `cci org info <alias>` (forces materialization/credential refresh)
   - then runs top-level `prepare_rlm_org` steps
 - Runs top-level `prepare_rlm_org` steps with:

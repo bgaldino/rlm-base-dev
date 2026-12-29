@@ -13,6 +13,8 @@ from scripts.build_harness.tui.state import OrgShape
 def offline(monkeypatch):
     monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
     monkeypatch.setattr(isolated_wizard, "authorized_hubs", lambda: ["test-hub", "other"])
+    monkeypatch.setattr(app, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(app, "authorized_hubs", lambda: ["test-hub", "other"])
     monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
     monkeypatch.setattr(app, "load_tui_config", lambda: (
         [OrgShape(name=name, config_file=f"{name}.json", days=7) for name in ("ent", "dev")],
@@ -35,19 +37,19 @@ def test_runner_buttons_table_and_local_flag_controls():
             await pilot.pause()
             assert manager.selected_shape == "dev"
             assert isinstance(manager.screen, app.AliasDaysScreen)
-            await pilot.press("down")
-            assert manager.focused.id == "days-input"
-            await pilot.press("down", "right", "enter")
+            await pilot.click("#next-button")
             await pilot.pause()
             assert isinstance(manager.screen, app.FlagOverridesScreen)
-            manager.screen.query_one("#flag-toggle-tax", Button).focus()
+            manager.screen.query_one("#flag-state-tax", Button).focus()
             await pilot.press("down", "space")
             await pilot.pause()
-            assert manager.focused.id == "flag-toggle-billing"
-            assert manager.screen.flag_values["billing"] is True
+            assert manager.focused.id == "flag-state-billing"
+            assert manager.focused.label == "● ON"
+            assert isinstance(manager.screen, app.FlagOverridesScreen)
             await pilot.press("up", "enter")
             await pilot.pause()
-            assert manager.screen.flag_values["tax"] is False
+            assert manager.screen.query_one("#flag-state-tax", Button).label == "○ OFF"
+            assert isinstance(manager.screen, app.FlagOverridesScreen)
 
     asyncio.run(check())
 

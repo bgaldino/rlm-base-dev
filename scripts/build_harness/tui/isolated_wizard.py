@@ -19,6 +19,7 @@ from textual import on
 from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, Select, Static
 
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
+from scripts.build_harness.tui.hubs import authorized_hubs, default_hub
 from scripts.build_harness.isolated.spec import check_host_alias
 from scripts.build_harness.isolated.source import _git, _resolve_commit
 
@@ -87,34 +88,6 @@ class StateToggle(Checkbox):
         return Content.assemble((state, "bold"), "  ", self.label).stylize_before(
             self.get_visual_style("toggle--label")
         )
-
-
-def _sf_rows(*args):
-    # Salesforce CLI may include credentials in the JSON. Do not log or
-    # persist it, including on error. Keep the user's project-level defaults.
-    try:
-        result = subprocess.run(["sf", *args, "--json"], cwd=REPO_ROOT, stdin=subprocess.DEVNULL,
-                                capture_output=True, text=True, timeout=15, check=True)
-        rows = json.loads(result.stdout)["result"]
-        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
-    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
-        return []
-
-
-def _hub_name(name):
-    return name if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@+-]*", name) else ""
-
-
-def default_hub():
-    rows = _sf_rows("config", "get", "target-dev-hub")
-    return next((_hub_name(r.get("value")) for r in rows if r.get("name") == "target-dev-hub"), "")
-
-
-def authorized_hubs():
-    hubs = {_hub_name(r.get("alias")) or _hub_name(r.get("username"))
-            for r in _sf_rows("org", "list", "auth")
-            if r.get("isDevHub") is True and str(r.get("isExpired")).lower() not in {"true", "expired"}}
-    return sorted(hubs - {""}, key=str.casefold)
 
 
 def _new_alias() -> str:
@@ -187,7 +160,7 @@ class IsolatedWizardScreen(Screen[None]):
                         yield self._field("Org shape", "shape-input", placeholder="Use profile default")
                         yield self._field("Days *", "days-input", value="7", numeric=True)
                         yield self._field("Stop after step", "stop-input", placeholder="Use profile default", numeric=True)
-                        yield Button("Edit flag overrides", id="edit-flags", compact=True)
+                        yield Button("Edit flag overrides", id="edit-flags")
                         with Collapsible(title="Advanced flag JSON", id="flag-json"):
                             yield self._field("Overrides", "overrides-input", value="{}",
                                               placeholder='{"large_stx": true}')

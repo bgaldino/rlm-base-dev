@@ -101,33 +101,6 @@ def _error_code(command, exc):
     return 10, "failed", "The operation failed."
 
 
-def _doctor(context, image, dev_hub):
-    """Read-only host checks. Salesforce responses are parsed but never printed."""
-    from .live import host_sf
-    from .live_auth import Salesforce, SalesforceError
-    from .live_docker import Docker
-
-    # Use the same targeted calls and sanitized environment as admission.
-    # Listing all orgs is slow and may omit a working Hub alias.
-    try:
-        limits = Salesforce(host_sf()).preflight(dev_hub)
-    except SalesforceError:
-        raise ValueError("Cannot read the selected Dev Hub's scratch limits. Check the login and permissions.") from None
-    context, image = Docker.review_defaults(context, image)
-    docker = Docker(context)
-    image_id = docker.image(image)
-    cpus, memory = docker.capacity()
-    available = max(0, min(4, cpus // 2, memory // 4096) - docker.occupied())
-    return {"context": context, "image_id": image, "worker_slots": available,
-            "active_remaining": limits["active"], "daily_remaining": limits["daily"], "checks": [
-        {"name": "salesforce_cli", "status": "ready"},
-        {"name": "dev_hub", "status": "connected"},
-        {"name": "docker_context", "status": "local"},
-        {"name": "worker_image", "status": "ready", "image_id": image_id},
-        {"name": "docker_capacity", "status": "ready" if available else "full", "cpus": cpus, "memory_mib": memory},
-    ]}
-
-
 def _wait_for_status(rows, target):
     terminal = {"recoverable", "failed", "paused", "passed", "cleanup_failed", "detached",
                 "interrupted", "cancelled", "not_started", "submission_failed", "prepared"}
@@ -332,7 +305,8 @@ def main(argv=None) -> int:
             from .completed import delete_org
             result = delete_org(args.job, args.confirm_alias)
         elif args.command == "doctor":
-            result = _doctor(args.context, args.image, args.dev_hub)
+            from .launcher import doctor
+            result = doctor(args.context, args.image, args.dev_hub)
         elif args.command == "prune":
             from .prune_jobs import prune_jobs
             options = dict(older_than_days=args.older_than_days, force=args.force, jobs=args.job)

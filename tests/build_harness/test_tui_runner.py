@@ -28,6 +28,7 @@ def _build_config(*, overrides: Dict[str, bool]) -> BuildConfig:
         org_alias="ent-tui-a3f9",
         days=30,
         flag_overrides=overrides,
+        dev_hub="selected-hub",
     )
 
 
@@ -62,7 +63,7 @@ def test_run_build_materializes_workspace_with_overrides(tmp_path, monkeypatch) 
     assert observed["project_root"] is not None
     assert observed["custom"] == {"commerce": False, "approvals": True}
     assert observed["commands"][:2] == [
-        ["cci", "org", "scratch", "ent", "ent-tui-a3f9", "--days", "30"],
+        ["cci", "org", "scratch", "ent", "ent-tui-a3f9", "--days", "30", "--devhub", "selected-hub"],
         ["cci", "org", "info", "ent-tui-a3f9"],
     ]
 

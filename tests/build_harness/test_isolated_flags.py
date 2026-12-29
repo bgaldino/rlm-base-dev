@@ -17,6 +17,11 @@ CCI = b'''project:
     billing: true  # Build billing settings
     ux: false      # Assemble user experience
     flag_rules_allow: ""
+#------------------------------#
+# TASK SETTINGS #
+#------------------------------#
+    # An explanation of another setting
+    task_active: &task_active false
 '''
 SCENARIOS = json.dumps({"scenarios": [{
     "scenario_id": "ent-default", "flag_overrides": {"billing": False, "ux": True}
@@ -44,6 +49,12 @@ def test_loader_merges_defaults_profile_and_per_job_values_and_descriptions(sour
     assert data["descriptions"]["billing"] == "Build billing settings"
 
 
+def test_editor_preserves_hidden_task_settings_without_exposing_them(source_reader):
+    data = isolated_flags.load_flag_context(_draft({"task_active": True}))
+    assert "task_active" not in data["values"]
+    assert data["non_boolean"] == {"task_active": True}
+
+
 def test_loader_rejects_malformed_overrides_and_unknown_profile(source_reader):
     with pytest.raises(ValueError, match="not valid JSON"):
         isolated_flags.load_flag_context(_draft("bad-json"))
@@ -69,7 +80,7 @@ def test_editor_apply_returns_minimal_boolean_changes_and_keeps_other_values(sou
             screen = manager.screen
             assert screen.query_one("#flag-apply").disabled is False
             assert screen.query_one("#flag-actions").region.right <= size[0]
-            assert screen.query_one("#flag-actions").region.bottom <= size[1]
+            assert size[1] - 3 <= screen.query_one("#flag-actions").region.bottom <= size[1] - 1
             row = screen.query_one("#flag-row-billing")
             assert "Build billing settings" in str(row.query_one(".flag-description").content)
             await pilot.click("#flag-state-billing")

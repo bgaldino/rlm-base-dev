@@ -15,20 +15,18 @@
     min-height: 6;
     margin: 1 0;
 }
-.theme-light #flag-scroll {
-    height: 1fr;
-    border: round #8fa8c2;
-    background: #f4f8fc;
-    color: #001639;
-    padding: 0 1;
-    margin: 1 0;
-}
 #step-table {
     height: 1fr;
     min-height: 4;
     margin: 1 0;
 }
-#isolated-panel { height: 1fr; padding: 0 1; }
+#alias-days-fields {
+    height: 1fr;
+    min-height: 3;
+    margin: 0 0 1 0;
+}
+#isolated-panel { height: 1fr; padding: 0 1 2 1; }
+IsolatedWizardScreen.compact-form #isolated-panel { padding-bottom: 1; }
 #isolated-columns { height: 1fr; }
 #job-sidebar { width: 33%; min-width: 36; max-width: 54; height: 1fr; border-right: solid $primary; padding-right: 1; }
 #job-editor { width: 1fr; height: 1fr; padding-left: 2; }
@@ -36,12 +34,10 @@
 #isolated-fields { height: 1fr; }
 #isolated-panel .column-title { height: 1; color: $accent; text-style: bold; }
 #source-help { height: auto; color: $text-muted; }
-#isolated-panel .job-field, #parallel-options, #job-tools, #isolated-actions { height: 3; align-vertical: middle; }
+#local-hub-field, #isolated-panel .job-field, #parallel-options, #job-tools, #isolated-actions { height: 3; align-vertical: middle; }
 #isolated-panel .job-field Label { width: 18; height: 3; content-align: left middle; }
-#isolated-panel .job-field Input { width: 1fr; }
-#hub-list { width: 42%; min-width: 14; height: 1; }
-#profile-list { width: 42%; min-width: 14; height: 1; }
-#edit-flags { width: 100%; height: 1; border: none; }
+#local-hub-field Input, #isolated-panel .job-field Input { width: 1fr; }
+#hub-list, #profile-list { width: 42%; min-width: 14; height: 1; }
 #flag-json, #docker-options { padding: 0; border: none; margin: 0; }
 #isolated-fields StateToggle { width: 100%; }
 #workers-label { width: 1fr; height: 3; content-align: left middle; }
@@ -99,6 +95,9 @@ IsolatedWizardScreen.small-form #isolated-actions Button { padding: 0; }
 #wizard-actions {
     height: auto;
     margin-top: 1;
+}
+ExitConfirmScreen #wizard-actions {
+    dock: bottom;
 }
 #output-actions {
     dock: bottom;
@@ -172,49 +171,6 @@ IsolatedWizardScreen.small-form #isolated-actions Button { padding: 0; }
 .theme-light Label {
     color: #001639;
 }
-.flag-row {
-    height: auto;
-    margin-bottom: 1;
-    align: left middle;
-}
-.flag-toggle {
-    width: 10;
-    min-width: 10;
-    margin-right: 1;
-    border: round #8fa8c2;
-    text-style: bold;
-    content-align: center middle;
-}
-.flag-name {
-    width: 18;
-    min-width: 18;
-}
-.flag-inline-comment {
-    color: #16325c;
-}
-.theme-light .flag-inline-comment {
-    color: #16325c;
-}
-.theme-light .flag-toggle {
-    background: #ffffff;
-    color: #0176d3;
-    border: round #8fa8c2;
-}
-.theme-light .flag-toggle:hover {
-    background: #d8ecff;
-}
-.theme-light .flag-toggle:focus {
-    border: round #0176d3;
-}
-.theme-light .flag-toggle.flag-toggle-on {
-    background: #0176d3;
-    color: #ffffff;
-    border: round #0176d3;
-}
-.theme-light .flag-toggle.flag-toggle-off {
-    background: #ffffff;
-    color: #0176d3;
-}
 .theme-light .section-title {
     text-style: bold;
     margin: 0 0 1 0;
@@ -231,14 +187,6 @@ IsolatedWizardScreen.small-form #isolated-actions Button { padding: 0; }
     background: #10233d;
     color: #eaf2ff;
     padding: 1;
-}
-.theme-dark #flag-scroll {
-    height: 1fr;
-    border: round #3b5a80;
-    background: #142b47;
-    color: #d8e6ff;
-    padding: 0 1;
-    margin: 1 0;
 }
 .theme-dark #log {
     height: 1fr;
@@ -310,34 +258,19 @@ IsolatedWizardScreen.small-form #isolated-actions Button { padding: 0; }
 .theme-dark Label {
     color: #d8e6ff;
 }
-.theme-dark .flag-comment {
-    color: #adc9ef;
-}
-.theme-dark .flag-inline-comment {
-    color: #adc9ef;
-}
-.theme-dark .flag-toggle {
-    background: #18324f;
-    color: #7dc2ff;
-    border: round #4a6f98;
-}
-.theme-dark .flag-toggle:hover {
-    background: #23476e;
-}
-.theme-dark .flag-toggle:focus {
-    border: round #1b96ff;
-}
-.theme-dark .flag-toggle.flag-toggle-on {
-    background: #1b96ff;
-    color: #001639;
-    border: round #1b96ff;
-}
-.theme-dark .flag-toggle.flag-toggle-off {
-    background: #18324f;
-    color: #7dc2ff;
-}
 .theme-dark .section-title {
     text-style: bold;
     margin: 0 0 1 0;
     color: #f3f8ff;
 }
+
+RunnerChoiceScreen #wizard-panel { align: center middle; }
+#build-home { width: 100%; max-width: 94; height: auto; }
+#build-home Static { text-align: center; width: 100%; }
+#build-home .home-row { height: auto; }
+#build-home #build-options Static { width: 1fr; padding: 1 2; }
+#build-home Button { width: 1fr; min-width: 8; margin: 0 1; }
+#build-home #home-info Static { width: 1fr; padding: 1 1 0 1; color: $text-muted; }
+RunnerChoiceScreen.compact-home #wizard-panel { padding: 0; }
+RunnerChoiceScreen.compact-home #build-home #build-options Static { padding: 0 1 1 1; }
+RunnerChoiceScreen.compact-home #build-home Button { margin: 0; padding: 0; height: 1; border: none; }

@@ -218,7 +218,10 @@ host storage with `df -h "$HOME/.rlm-builds"`.
 ## Start in Build Manager
 
 Launch `./tui-cci` from the clone root. **Local** stays selected by default.
-Choose **Isolated** to use Docker. Start with one job. An asterisk (\*) marks
+Use **Check setup** to run the read-only `doctor` checks with the default Dev Hub
+and the TUI's Docker settings. **Recent builds** opens the isolated dashboard.
+With no default Hub, choose one in **Isolated build** and use **Check and review**.
+Start with one job. An asterisk (\*) marks
 required fields. Each job needs a Dev Hub, build profile and number of days.
 All other fields are optional. Build Manager uses the [standard exclusion list](../../config/isolated-build-excludes.txt).
 Use the command line for a custom list.

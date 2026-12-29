@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.build_harness.tui import isolated_wizard
+from scripts.build_harness.tui import hubs, isolated_wizard
 
 
 @pytest.fixture(autouse=True)
 def _offline_cli(monkeypatch):
-    monkeypatch.setattr(isolated_wizard, "_sf_rows", lambda *args: [])
+    monkeypatch.setattr(hubs, "_sf_rows", lambda *args: [])
 
 
 def test_hubs_use_default_and_only_authenticated_hub_labels(monkeypatch):
@@ -21,7 +21,7 @@ def test_hubs_use_default_and_only_authenticated_hub_labels(monkeypatch):
                 {"isDevHub": False, "alias": "scratch"},
                 {"isDevHub": True, "alias": "expired", "isExpired": True},
                 {"isDevHub": True, "username": "other@example.test", "isExpired": "unknown"}]
-    monkeypatch.setattr(isolated_wizard, "_sf_rows", rows)
+    monkeypatch.setattr(hubs, "_sf_rows", rows)
     assert isolated_wizard.default_hub() == "first"
     assert isolated_wizard.authorized_hubs() == ["first", "other@example.test"]
 
@@ -75,7 +75,7 @@ def test_overrides_rejects_non_objects_and_nested_values(raw) -> None:
         isolated_wizard.parse_overrides(raw)
 
 
-@pytest.mark.parametrize("size", [(155, 21), (100, 30), (80, 24), (60, 18)])
+@pytest.mark.parametrize("size", [(190, 55), (155, 21), (100, 30), (80, 24), (60, 18)])
 def test_isolated_screen_keeps_controls_inside_terminal(size, monkeypatch) -> None:
     from scripts.build_harness.tui.app import BuildManagerApp
     from textual.widgets import Input, Static
@@ -93,10 +93,13 @@ def test_isolated_screen_keeps_controls_inside_terminal(size, monkeypatch) -> No
                 assert region.right <= size[0] and region.bottom <= size[1], selector
             jobs = screen.query_one("#isolated-jobs").region
             editor = screen.query_one("#isolated-fields").region
+            actions = screen.query_one("#isolated-actions").region
+            assert size[1] - 3 <= actions.bottom <= size[1] - 1
             assert jobs.right <= editor.x if size[0] >= 94 else jobs.bottom <= editor.y
             assert await pilot.click("#review-button")
             await pilot.pause()
             assert "Dev Hub" in str(screen.query_one("#isolated-error", Static).content)
+            assert screen.query_one("#isolated-actions").region == actions
             assert manager.focused.id == "hub-input"
             screen.query_one("#hub-input", Input).value = "first"
             screen.query_one("#days-input", Input).value = "0"
@@ -322,6 +325,9 @@ def test_flag_editor_keeps_changes_local_to_selected_job(monkeypatch):
             for initial in ("ON", "OFF"):
                 screen.query_one("#edit-flags").scroll_visible(animate=False)
                 await pilot.pause()
+                edit = screen.query_one("#edit-flags")
+                assert edit.region.height == 3
+                assert edit.region.bottom <= screen.query_one("#isolated-actions").region.y
                 assert await pilot.click("#edit-flags")
                 await pilot.pause()
                 manager.screen.query_one("#flag-search").value = "billing"

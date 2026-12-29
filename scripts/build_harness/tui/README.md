@@ -1,9 +1,9 @@
-# CCI Build Manager TUI
+# RLM Build Manager TUI
 
 This package provides a full-screen terminal UI for:
 
 - choosing a scratch org shape from `cumulusci.yml`
-- setting org alias and scratch org duration
+- choosing the Dev Hub, org alias and scratch org duration
 - reviewing and overriding `project.custom` boolean flags for the current run
 - registering and materializing the scratch org as explicit pre-step commands
 - running top-level `prepare_rlm_org` steps with live status and command output
@@ -34,6 +34,23 @@ Or use the root wrapper:
 The wrapper loads gitignored `.env.local` at the repo root before starting the
 TUI, for variables the shell has not already set. That is how `CHROME_BINARY`
 and `CHROMEDRIVER_PATH` reach Robot when the direnv hook has not exported them.
+
+## Choose a build
+
+**Local build** runs one org in your current checkout. Choose the shape, then
+confirm the alias, duration and Dev Hub. Both build modes suggest your Salesforce
+CLI default Hub. Pick another authenticated Hub or type its alias to change
+only this build.
+
+**Isolated build** gives each job a private Docker workspace. **Check setup**
+runs the same read-only checks as the isolated CLI's `doctor` for your default
+Hub, Docker context and image. It reports free workers and remaining Hub quotas.
+With no default Hub, choose one in the isolated form and use **Check and review**.
+**Recent builds** opens the isolated dashboard. Starting the TUI runs no checks.
+
+Both flag editors support search by name or description. **Reset overrides**
+restores the inherited values. Use **Start Build** to launch a local build or
+**Apply** to save the selected isolated job's changes for review.
 
 ## Optional isolated runs
 

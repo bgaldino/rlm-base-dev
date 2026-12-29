@@ -96,7 +96,8 @@ def load_tui_config() -> Tuple[
         if isinstance(value, bool)
     }
     flag_groups, flag_comments = _extract_flag_groups_and_comments(bool_flags)
-    return sorted(shapes, key=lambda item: item.name), bool_flags, default_flags_raw, flag_groups, flag_comments
+    editable = {name: bool_flags[name] for _, names in flag_groups for name in names}
+    return sorted(shapes, key=lambda item: item.name), editable, default_flags_raw, flag_groups, flag_comments
 
 
 def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
@@ -158,6 +159,8 @@ def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
             "--days",
             str(config.days),
         ]
+        if config.dev_hub:
+            create_cmd.extend(["--devhub", config.dev_hub])
         create_result = _run_command(
             create_cmd,
             stop_event=stop_event,
@@ -483,6 +486,10 @@ def parse_flag_comments(
                 break
             if not stripped:
                 continue
+            # The first column-zero banner ends the feature section. Further
+            # project.custom entries are shared task settings, including booleans.
+            if indent == 0 and grouped and re.fullmatch(r"#-{3,}#", stripped):
+                return grouped, flag_comments
             if stripped.startswith("#"):
                 candidate = _normalize_group_comment(stripped)
                 if candidate:
