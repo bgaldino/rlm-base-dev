@@ -718,8 +718,12 @@ patch and the item. The usual causes:
   `add_component`, its region; such an entry then gets the properties that the component has in the
   org. If not, the org lacks the entry's: go on as in the point before this one
 - the org has the list of an `add_component_property` entry that assembly could not place on another
-  component. If someone built it again there, give the entry that `component_identifier`. If not,
+  component. If someone built it again there, give the entry that `component_identifier`, unless the
+  component has the property in the template: the message then says to delete the entry. If not,
   delete the entry, or do as above to keep it
+- an `add_component_property` entry names a component that has the property in the template, and the
+  org has another value for it. The template's property is the one a build has. If the org's value
+  belongs in the template, delete the entry and run the write-back again
 - the org has another component, or other content, under the identifier of such an entry. Give the
   entry the org's content and, for `add_component`, its region, or do as above and put it back under
   another identifier
@@ -756,6 +760,10 @@ After each write-back, read the diff of `templates/`. What it cannot decide for 
   into the template, with any list the patch gave the first one. A build without the feature then
   has it too. A copied tab or section that shows a region of the patch, or a copy with a custom field
   of the patch in a list, stops the write-back instead.
+- A component or field without an `<identifier>` is not refused when its `insert_after_xml` entry
+  uses a prefix, such as `xsi:`, that the entry's `xml` does not declare.
+- The message for a missing `<identifier>` names the patch's entry also when the item without one
+  came from the org.
 - The required or read-only setting of a field is written back as the org has it, in the template
   and in a patch. A deploy can change it: the platform makes a field that the
   object requires, or that nobody can edit, required or read-only on the page. Check that the others are meant.
@@ -767,6 +775,8 @@ After each write-back, read the diff of `templates/`. What it cannot decide for 
   by hand on another component, with more or fewer values, that list goes into the template and the
   entry stays. The write-back stops when the values are the same, or when a custom field of the entry
   is one of them.
+- The stop for the same values does not apply when the entry's component has another list for that
+  property, or when another entry for that property names the component with the list.
 - After you restore an entry, or edit one once the org's edits are written back, reassemble and
   deploy, and only then retrieve and write back again: until then a write-back takes the difference
   for an edit made in the org, and drops what you added. A warning about an anchor or a neighbor means
