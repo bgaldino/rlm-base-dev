@@ -39,7 +39,7 @@ SELECT Id, Name FROM ProductSellingModel WHERE Name = '<SellingModelName>'
 
 Body (one product, one selling model, one reward). The shape mirrors the documented sample
 [Dev guide: Create Promotions]; the checked-in example is
-`scripts/promotions/promotion.example.json` [Repo: scripts/promotions/promotion.example.json].
+`skills/promotions/assets/promotion.example.json` [Repo: skills/promotions/assets/promotion.example.json].
 
 ```json
 {

@@ -346,7 +346,7 @@ definition's or the incumbent offers the larger discount (the largest discount w
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.
-2. Copy `scripts/promotions/promotion.example.json` to a working file outside the repo. Fill:
+2. Copy `skills/promotions/assets/promotion.example.json` to a working file outside the repo. Fill:
 
 | Key | Value |
 |-----|-------|
@@ -417,8 +417,10 @@ is already in use in subtype-association". [Measured: 2026-11-30, 264, fresh bui
 for the test] A library no promotion was ever compiled into deletes with an sObject DELETE on the
 `RuleLibrary` row: one with no version (the case step 5 stops on), one with a Draft version, and one whose
 Active version had no tag mappings. Activating a version with no mappings is accepted, which is how an
-incomplete Active library arises. [Measured: 2026-11-30, 264, an org with Revenue Insights on] So a library
-that has held a promotion stays; leave it in place and point `ruleLibraryName` at the library you want.
+incomplete Active library arises. [Measured: 2026-11-30, 264, an org with Revenue Insights on] A library that the
+pricing step names could be neither set Inactive ("it's referenced Pricing Procedure") nor deleted (the
+"subtype-association" answer), although it never held a promotion. [Measured: 2026-12-29, 264, one Enterprise scratch org]
+So a library that has held a promotion stays; leave it in place and point `ruleLibraryName` at the library you want.
 
 ## Run record
 

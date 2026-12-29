@@ -125,7 +125,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 
 Shipped helpers: `tasks/rlm_promotions.py` (`manage_promotions` and the cart library),
 `tasks/rlm_promotions_setup.py` (the default library, the pricing step and its removal), and the example
-definition `scripts/promotions/promotion.example.json`.
+definition `skills/promotions/assets/promotion.example.json`.
 
 ## Mechanism in one paragraph
 
@@ -152,7 +152,7 @@ category, and a line belongs to one group, so this competes with any other use o
 
 Example 1 — apply a promotion to one quote line and prove it.
 
-1. Copy `scripts/promotions/promotion.example.json` to a working file outside the repo; fill the product
+1. Copy `skills/promotions/assets/promotion.example.json` to a working file outside the repo; fill the product
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.

@@ -69,7 +69,7 @@ class DefinitionTests(unittest.TestCase):
                        startDateTime="2026-01-01T00:00:00.000Z", priorityNumber=2))
 
     def test_example_file_has_required_keys(self):
-        data = json.loads((REPO / "scripts/promotions/promotion.example.json").read_text())
+        data = json.loads((REPO / "skills/promotions/assets/promotion.example.json").read_text())
         self.assertTrue(all(k in data for k in mod.REQUIRED_KEYS))
 
     def test_payload(self):
