@@ -309,7 +309,7 @@
                                 </template>
                                 <template if:true={importMethod}>
                                     <template if:true={isCsvImport}>
-                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Each row is a path: Group 2 is under Group 1, Group 3 under Group 2, and so on. Use the same Group 1 text on every row of a branch so you do not create a second top-level group. A line with a fixed term starts on the day it is imported and runs for the length in the Pricing Term Count column of a 12-column file, for one pricing term from an 11-column file, or for one year from an 8-column file.</p>
+                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Each row is a path: Group 2 is under Group 1, Group 3 under Group 2, and so on. Use the same Group 1 text on every row of a branch so you do not create a second top-level group. A line with a fixed term starts on the day it is imported and runs for the length in the Pricing Term Count column of a 12-column file (one pricing term when that cell is blank), for one pricing term from an 11-column file, or for one year from an 8-column file.</p>
                                         <input type="file" accept=".csv" class="slds-m-bottom_small" onchange={handleCsvFileChange} />
                                         <template if:true={csvFileError}>
                                             <pre class="slds-m-bottom_small slds-text-color_error csv-debug-block">{csvFileError}</pre>
@@ -433,7 +433,7 @@
                                     <div class={modifyPaneCsvClass}>
                                         <h4 class="slds-text-heading_small slds-m-bottom_x-small">Add from CSV</h4>
                                         <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">
-                                            Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Rows are added to matching existing groups; missing groups are created automatically. A line with a fixed term starts on the day it is imported and runs for the length in the Pricing Term Count column of a 12-column file, for one pricing term from an 11-column file, or for one year from an 8-column file.
+                                            Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Rows are added to matching existing groups; missing groups are created automatically. A line with a fixed term starts on the day it is imported and runs for the length in the Pricing Term Count column of a 12-column file (one pricing term when that cell is blank), for one pricing term from an 11-column file, or for one year from an 8-column file.
                                         </p>
                                         <input type="file" accept=".csv" class="slds-m-bottom_small" onchange={handleCsvFileChange} />
                                         <template if:true={csvFileError}>
@@ -909,7 +909,7 @@
                         <div class="wizard-card export-wizard-card">
                             <h3 class="wizard-card-title" data-step-heading tabindex="-1">Generate portable quote export</h3>
                             <p class="export-intro">
-                                We are creating one complete file with quote structure and selling-model semantics. Pricing and other commercial fields are excluded. Each fixed-term line carries its length, the Pricing Term Count, so it imports for that many units from the day it is imported. A line whose length was not stored runs for one pricing term.
+                                We are creating one complete file with quote structure and selling-model semantics. Pricing and other commercial fields are excluded. Each fixed-term line carries its length, the Pricing Term Count, so it imports for that many units from the day it is imported. A line whose length was not stored runs for one pricing term, and a line whose unit sets no end date is exported without a length and imports without dates.
                             </p>
                             <section
                                 class={exportStatusClass}
