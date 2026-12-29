@@ -88,11 +88,17 @@ def is_refusal(answer: Any) -> bool:
 def says_no_such_definition(answer: Any, name: str) -> bool:
     """True only for an answer that says there is no context definition ``name``.
 
-    That is an error list with NOT_FOUND, or the HTTP 200 stub: ``isSuccess: false``, no ``errorCode``, and the
-    name asked for as its ``contextDefinitionId``. Any other refusal says nothing about whether there is one.
+    That is an error list with NOT_FOUND and nothing else, or the HTTP 200 stub: ``isSuccess: false``, no
+    ``errorCode``, and the name asked for as its ``contextDefinitionId``. Any other refusal says nothing about
+    whether there is one. ``answer`` is the parsed body, or the text of one.
     """
+    if isinstance(answer, str):
+        try:
+            answer = json.loads(answer)
+        except ValueError:
+            return False
     if isinstance(answer, list):
-        return any(isinstance(entry, dict) and entry.get("errorCode") == "NOT_FOUND" for entry in answer)
+        return bool(answer) and all(isinstance(e, dict) and e.get("errorCode") == "NOT_FOUND" for e in answer)
     return (isinstance(answer, dict) and answer.get("isSuccess") is False and not answer.get("errorCode")
             and answer.get("contextDefinitionId") == name)
 

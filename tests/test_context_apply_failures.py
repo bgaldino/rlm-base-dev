@@ -281,7 +281,8 @@ def run_script(org, *plans, dry_run=False):
             raise _client.ContextClientError(f"timed out: {lost}") from lost
         if status >= 400:
             raise _client.ContextClientError(f"{method} {path} failed: {answer}",
-                                             error_codes=[e["errorCode"] for e in answer], body=json.dumps(answer))
+                                             error_codes=[e["errorCode"] for e in answer if "errorCode" in e],
+                                             body=json.dumps(answer))
         return answer
 
     argv = ["--target-org", "x", "--skip-lint", *(["--dry-run"] if dry_run else [])]
@@ -591,9 +592,22 @@ class CreateFlowTest:
                 log, error = self.apply(org, NEW)
                 self.assertIsNotNone(error)
                 self.assertEqual(org.writes, [])
-        org = Org(known=False)
-        org.lookup = 404, [{"errorCode": "NOT_FOUND", "message": "no"}]
-        self.assertIsNone(self.apply(org, NEW)[1])
+        none, denied = {"errorCode": "NOT_FOUND", "message": "no"}, {"errorCode": "INSUFFICIENT_ACCESS", "message": "no"}
+        for status in (200, 404):
+            for answer in ([none, denied], [denied, none], [none, {"message": "no"}], [denied], []):
+                with self.subTest(status=status, answer=answer):  # says something else too, or nothing
+                    org = Org(known=False)
+                    org.lookup = status, answer
+                    log, error = self.apply(org, NEW)
+                    self.assertIsNotNone(error)
+                    self.assertEqual(org.writes, [])
+            for answer in ([none], [none, none]):
+                with self.subTest(status=status, answer=answer):
+                    org = Org(known=False)
+                    org.lookup = status, answer
+                    log, error = self.apply(org, NEW)
+                    self.assertIsNone(error, log)
+                    self.assertIn(("POST", "connect/context-definitions"), org.writes)
 
 
 @on_each_path

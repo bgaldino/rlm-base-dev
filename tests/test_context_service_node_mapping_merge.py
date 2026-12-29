@@ -785,7 +785,8 @@ class LookupByNameTest(unittest.TestCase):
                     self.assertEqual(len(org.calls), 2)
 
     def test_a_404_for_the_name_is_no_such_definition(self):
-        org = _FakeOrg(refuse_at=1, refusal=lambda: _Response(ERRORS, 404), known=False)
+        none = [{"errorCode": "NOT_FOUND", "message": "The requested resource does not exist"}]
+        org = _FakeOrg(refuse_at=1, refusal=lambda: _Response(none, 404), known=False)
         with mock.patch.object(ManageContextDefinition, "_run_create_flow"):
             _run_task(self.PLAN, org)
         self.assertIn(("post", "connect/context-definitions"), org.calls)

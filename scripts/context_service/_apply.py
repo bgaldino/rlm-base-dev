@@ -95,7 +95,7 @@ class ContextApplier:
                 "GET", ep.DEFINITION_ITEM.format(context_definition_id=developer_name)
             )
         except _client.ContextClientError as exc:
-            if exc.has_error_code("NOT_FOUND"):
+            if _client.says_no_such_definition(exc.body, developer_name):
                 return None
             raise
         if not _client.is_refusal(direct) and isinstance(direct, dict) and direct.get("contextDefinitionId"):

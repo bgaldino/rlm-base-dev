@@ -62,9 +62,8 @@ _REQUEST_TIMEOUT = 30  # seconds — prevents hangs on slow networks or CI
 class ContextRequestRefused(CumulusCIException):
     """The platform refused or never answered a request, so the plan was not (fully) applied."""
 
-    # True when the answer was that the record asked for does not exist.
-    not_found = False
-    # The parsed answer, when there was one.
+    # The text of the answer, and the parsed body of an HTTP 2xx one, when there was one.
+    text = ""
     body = None
     # True when the platform clearly refused, so that what was asked for did not happen.
     answered = False
@@ -673,9 +672,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         refused = ContextRequestRefused(
             f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
         )
-        refused.body = body
+        refused.text, refused.body = response.text, body
         refused.answered = 400 <= response.status_code < 500 or body is not None
-        refused.not_found = response.status_code == 404
         raise refused
 
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
@@ -699,11 +697,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
     def _resolve_context_definition_id_fallback(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers(f"connect/context-definitions/{developer_name}")
-        # Only a 404 or the stub for an unknown name says there is none (says_no_such_definition).
+        # Only NOT_FOUND alone or the stub for an unknown name says there is none (says_no_such_definition).
         try:
             response = self._make_request("get", url, headers=headers)
         except ContextRequestRefused as refused:
-            if refused.not_found or says_no_such_definition(refused.body, developer_name):
+            if says_no_such_definition(refused.text, developer_name):
                 return None
             raise
         context_id = response.get("contextDefinitionId") if isinstance(response, dict) else None
