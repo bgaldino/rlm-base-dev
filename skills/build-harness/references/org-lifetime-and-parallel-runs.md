@@ -5,7 +5,7 @@ outlive a day, or when `resume` is blocked because the org is missing or could n
 
 ## Keep an org for a multi-day build
 
-An org's lifetime is the `--days` passed to `cci org scratch <shape> <alias> --days <n>` when the harness or TUI registers it (both then run `cci org info <alias>` to materialize it). No other harness or TUI code passes `--days` or changes an existing org's lifetime. The two entrypoints take `<n>` from different places:
+For local builds, an org's lifetime is the `--days` passed to `cci org scratch <shape> <alias> --days <n>` when the harness or TUI registers it (both then run `cci org info <alias>` to materialize it). No other harness or TUI code passes `--days` or changes an existing org's lifetime. The two entrypoints take `<n>` from different places:
 
 | Entrypoint | Source of `days` | Current value |
 |------------|------------------|---------------|
@@ -19,13 +19,13 @@ An org's lifetime is the `--days` passed to `cci org scratch <shape> <alias> --d
 
 ## Run several builds at once
 
-For optional setup, see [Isolated Docker builds](../../../docs/guides/isolated-docker-builds.md).
-The [live Docker coordinator](../../../docs/guides/isolated-docker-builds.md)
-isolates the shared files listed below. Prepare a trusted snapshot per job.
+Use [isolated Docker builds](../../../docs/guides/isolated-docker-builds.md)
+to separate the shared files listed below. Prepare a trusted snapshot per job.
+
 Use `watch` or `logs` for progress, `recover` to reattach, and `resume` for a
 failed checkpoint. Keep the VM running until host access is verified.
 
-Concurrent harness runs are supported for Robot output and data loads. Give each `run` its own `--run-id` (`run` refuses an existing run directory). The org alias is the scenario's `org_alias_prefix` (default `harness-<scenario_id>`) plus the **last 12 characters** of the run id after every `run-` is removed and the rest lowercased (`config.py::alias_for_scenario`). Two runs of the same scenario therefore need ids whose tails differ ignoring case, or both build the same scratch org. Starting two runs without `--run-id` in the same second can pick the same generated id.
+Concurrent local harness runs are supported for Robot output and data loads. Give each `run` its own `--run-id` (`run` refuses an existing run directory). The org alias is the scenario's `org_alias_prefix` (default `harness-<scenario_id>`) plus the **last 12 characters** of the run id after every `run-` is removed and the rest lowercased (`config.py::alias_for_scenario`). Two runs of the same scenario therefore need ids whose tails differ ignoring case, or both build the same scratch org. Starting two runs without `--run-id` in the same second can pick the same generated id.
 
 Each workspace copies `robot/` and links `robot/rlm-base/results` to that run's own `robot_results/` folder, and each suite run writes its own `<suite>_<timestamp>/` folder there, so Robot-backed steps no longer share `output.xml`. Before this, overlapping runs corrupted it and passing steps failed with exit 252 (`ParseError: not well-formed`), seen on `enable_document_builder_toggle` and `reorder_app_launcher`. Measured 2026-11-11 from a regular clone: two concurrent `ent-sb0` builds both completed all `prepare_rlm_org` steps while their Robot steps overlapped. The same failure now means a writer on code from before this isolation, or two overlapping runs that write straight into one folder (direct `robot` runs with the same `--outputdir`, or the generic `robot` CCI task).
 

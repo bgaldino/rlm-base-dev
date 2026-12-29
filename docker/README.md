@@ -15,13 +15,51 @@ need Docker and a friendly command called `rlm`.
 > [install guide](../docs/guides/agent-skill-discovery.md) and sign in with
 > [Connect an org you were given](../docs/guides/org-operations.md#connect-an-org-you-were-given).
 
-## Parallel scratch builds
+## Isolated scratch builds
 
-The optional isolated workflow runs trusted builds in separate workers. The host
-creates and verifies each scratch org, transfers only its scratch login and keeps
-all Dev Hub credentials outside the workers. Salesforce orgs are never deleted by
-worker cleanup. Read the [isolated Docker build guide](../docs/guides/isolated-docker-builds.md)
-for setup, monitoring, pause and recovery behavior.
+Use the [isolated Docker build guide](../docs/guides/isolated-docker-builds.md)
+to build one or more scratch orgs with this image and your host Salesforce CLI.
+
+### Optional dedicated Colima profile
+
+Skip this section if you already have a local Docker engine. Install Colima and
+the Docker CLI, check `colima list` and create the private job directory from
+[one-time setup](../docs/guides/isolated-docker-builds.md#set-up-once).
+These [Colima start options](https://www.colima.run/docs/commands/) create
+a profile for two workers without changing the selected Docker context.
+Adjust CPU and memory for [your concurrency](../docs/guides/isolated-docker-builds.md#choose-and-size-an-engine).
+
+```bash
+colima start rlm-builds --runtime docker --activate=false \
+  -c 4 --memory 10 --mount "$HOME/.rlm-builds:w"
+docker context ls
+```
+
+For later starts use `colima start rlm-builds --activate=false`. Use
+`colima stop rlm-builds` only after every worker has been released. Stopping
+a VM can lose temporary credentials even for paused jobs. To resize, first
+release the workers, stop the profile, then start it with the new CPU and
+memory settings. Recheck capacity afterwards.
+
+### Worker mounts and other engines
+
+The worker must read its scenario and write the private checkout before
+the host requests a signup. On native Linux compare `id -u` with the image
+default of 1000. For a different non-root UID on standard bind mounts,
+use the [guide's shell setup](../docs/guides/isolated-docker-builds.md#shell-setup)
+and build a local tag from the repository root.
+
+```bash
+docker --context "$RLM_DOCKER_CONTEXT" build --build-arg RLM_UID="$(id -u)" -f docker/Dockerfile -t rlm-base:local .
+```
+
+Use `rlm-base:local` when resolving the image. On Docker Desktop or a rootless
+daemon, check ownership mapping and file sharing if worker setup fails.
+Keep the private job directory at mode 0700.
+
+Other backends need Linux containers, a local Unix socket, writable mounts,
+resource limits, temporary filesystems and Docker inspection, process listing
+and execution commands. Try one disposable job before increasing concurrency.
 
 ---
 

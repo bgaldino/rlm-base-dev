@@ -24,9 +24,29 @@ Use that checkout for resume too. For isolated builds see the [Docker guide](../
 
 ## Project and flag checks
 
-- Before creating or resuming an org, `execution.py::verify_project_flags` first requires the workspace's
-  `.git` directory and rejects active CCI root overrides. This catches a wrong root even if the enclosing
-  checkout's defaults match the scenario. Second, it runs `cci project info` in the workspace (read-only, no org, about 0.6 seconds) and compares the boolean flags (the only values `when:` reads; the `rlm_*_api_names`, `ps_*` and `dt_*` lists are skipped) with what CumulusCI loaded, exactly (`True`/`False`). A mismatch, a boolean flag absent from the output, a missing `custom:` block (or one with no flags under it), or no boolean flag to check stops the scenario with target `project_root_flags`, phase `preflight` (`status: failed` on `run`, `resume_blocked` on `resume`; the failure is also recorded as a `preflight` row in `step_results.jsonl`; the TUI's `run_build` emits `run_failed` and returns 20, a value the TUI app does not use), and a message naming each flag and the value CumulusCI loaded. Only a `cci` timeout is `transient`. A `cci` that cannot run (missing or not executable), any non-zero exit (its text is not pattern-matched: `cci project info` reads local files with no org call, so a number or name that happens to contain `503` or `timeout` must not read as a passing condition), and a wrong or unreadable setup are `deterministic`; the message carries the chosen line of stderr, or of stdout when stderr is empty. No preflight failure is left `unknown`. On `resume`, only a `transient` failure keeps `can_resume` true (the checkpoint and org are untouched); any other class sets it false, because an `unknown` class would make the policy recommend `resume` on every attempt and an agent following it would loop on exit 30. Even a transient failure is retried only twice: the consecutive transient `project_root_flags` rows at the end of `step_results.jsonl` are counted into `retry_count`. Any later row ends the run, including a step row, another preflight row, or the `success` `project_root_flags` row written when a later attempt passes after an earlier failure; unparsable lines and bytes that are not UTF-8 are skipped. After the second retry the result's `failure_class` is `deterministic`, its signature says the `cci` command timed out on repeated attempts, `can_resume` is false and the policy is `manual_fix_required` (the log row keeps `transient`). The budget is per run directory (its `step_results.jsonl`): `resume` reuses the directory and sees it, while every `run` allocates a new run directory (an existing run id is refused) and starts over, where a single timeout stays `rerun_full`. The parser reads `key: value` and `key:` lines directly under `custom:`. CumulusCI prints a multi-line string value's continuation lines as they are, at column 0 or indented, so lines not shaped like `key: value` or `key:` are ignored, and a column-0 line ends the block only when it is shaped like a top-level key. Limit: a continuation that is itself shaped like `key: value` is read as a flag. If it repeats a real flag with a different value the name is reported as ambiguous and the preflight fails for that flag instead of guessing; a continuation line that is the only occurrence of a name is not detected. A column-0 continuation shaped like a top-level key ends the block early, so flags after it are reported absent (it fails safe). `tests/build_harness/fixtures/cci_project_info.txt` is a trimmed capture of real `cci project info` output, parsed in a test. Every `when:` in the flow, nested tasks included, reads that same `project.custom`, so a matching check means the nested checks see the overrides. Measured 2026-11-24 from a regular clone: with `inapp` and `mcp` overridden on, CumulusCI's flow steps for `deploy_post_inapp`, `load_inapp_dataset` and `deploy_post_mcp` all saw them true from the workspace, and a plain checkout of the same files reported both false.
+Before creating or resuming an org, `execution.py::verify_project_flags` runs these checks.
+
+- Require a workspace `.git` directory and reject CCI root overrides. Matching defaults
+  alone cannot identify the right checkout.
+- Run `cci project info` in the workspace, without an org. Compare each expected
+  boolean flag with the exact value CCI loaded under `custom:`. Nested `when:`
+  conditions use that same configuration. Lists are skipped. Missing, conflicting
+  or unreadable flags, or no booleans to compare, fail the check.
+- Inspect the `preflight` row for `project_root_flags` in `step_results.jsonl`.
+  A mismatch reports the flag and loaded value. The CLI records `failed` on a
+  new run or `resume_blocked` on resume. The TUI emits `run_failed` and returns 20.
+- Only a CLI timeout counts as transient. A missing executable, nonzero exit or
+  bad setup needs repair. A transient resume failure leaves the checkpoint and
+  org untouched. After two retries, the result becomes `manual_fix_required`.
+  The log keeps the underlying timeout. Count consecutive transient failures
+  at the tail of this run's step log. A later valid row resets the count.
+  A new run starts a fresh budget.
+- Parsing caveat. CCI prints continuation lines for multiline values without
+  quoting. A continuation shaped like a key can appear to be a flag or end
+  the block. Conflicting duplicates fail safely, but a lone duplicate-looking
+  line is indistinguishable from a real key. See the fixture in
+  `tests/build_harness/fixtures/cci_project_info.txt`.
+
 - After that check the harness and the TUI check the flags against `config/flag_rules.yml` (`tasks/flag_rules.py`). A broken error rule stops the scenario with target `flag_rules`, before any org is created or resumed; a warning is printed. The override, `flag_rules_allow` in the scenario's `flag_overrides`, names single rules. See [Contradicting flags](../../../docs/guides/build-harness.md#contradicting-flags). `prepare_core` step 0 repeats the check inside the build.
 - **A new clone or worktree has no `.env.local`.** Git ignores that file, and it is where a workstation keeps the Chrome for Testing
   pair (`CHROME_BINARY`, `CHROMEDRIVER_PATH`). The harness and `./tui-cci` each read it only from the root of their own

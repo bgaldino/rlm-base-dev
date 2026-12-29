@@ -1,6 +1,6 @@
 ---
 name: build-harness
-description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, scratch orgs created from a snapshot, or build-harness tests.
+description: Run, resume, test or update local and isolated builds for prepare_rlm_org and the RLM Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, scratch orgs created from a snapshot, or build-harness tests.
 metadata:
   area: builds
   title: "Build Harness"
@@ -112,8 +112,8 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 ### Run several builds at once
 
 Use [isolated Docker builds](../../docs/guides/isolated-docker-builds.md)
-for independent workspaces. The host creates and verifies orgs; workers receive
-only scratch logins and never receive Dev Hub credentials. Local concurrent builds still share settings and UX output.
+for independent workspaces.
+
 Read [parallel runs](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
 first for the alias collision rule and isolation limits.
 

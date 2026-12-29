@@ -9,11 +9,8 @@ The harness is designed for both human operators and AI agents.
 
 ## Isolated Docker builds
 
-Use the [isolated Docker build guide](isolated-docker-builds.md) for the full
-workflow. The host creates and verifies scratch orgs, then transfers only each
-scratch login into its private worker. Workers receive no Dev Hub credential.
-The org remains in the host Salesforce CLI. Failed and paused workers stay
-available for recovery; cleanup never deletes a Salesforce org.
+For independent workspaces, parallel builds and host access to completed orgs,
+see [isolated Docker builds](isolated-docker-builds.md#what-runs-where).
 
 This guide covers the local harness and Build Manager below.
 
@@ -449,9 +446,14 @@ Each run writes:
 ## Exit Codes
 
 - `0` - success
+- `4` - paused at a completed step boundary. The org stays available for resume even without `--keep-orgs`.
 - `10` - scenario/build failure
 - `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check, a broken flag rule or step settings that can't be read or used; the TUI app ignores the return value)
 - `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` or `flag_rules` check failed)
+
+Schedule a pause before the last top-level step. A pause at the target
+consumes that stop. Resume continues at the next unprocessed step. If it
+fails, a later resume retries the failed step without repeating that pause.
 
 ## Agent Policy
 

@@ -13,12 +13,14 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 - `scripts/build_harness/harness/reporting.py` - reports and analysis artifacts
 - `scripts/build_harness/harness/io.py` - JSON/JSONL/time/directory helpers
 - `scripts/build_harness/tui/` - Textual RLM Build Manager TUI
-- `scripts/build_harness/isolated/` - isolated capture, Docker probes and live builds. See the
-  [isolated build guide](../../../docs/guides/isolated-docker-builds.md) and
-  `tests/build_harness/isolated/`. A linked worktree can launch the harness or
-  supply source. Isolated CCI runs in a disposable regular clone. The host creates each scratch org and keeps
-  Dev Hub credentials. Workers receive a scratch login and adopt it through
-  `host_adoption.py`, whose registration has no lazy-signup config file.
+- `scripts/build_harness/isolated/` captures source and runs the isolated
+  [Docker workflow](../../../docs/guides/isolated-docker-builds.md#what-runs-where).
+  Host signup checks the active Hub registration. URL login alone may leave
+  the worker CLI treating the scratch org as a regular org. After matching
+  IDs, the coordinator uses the CLI's bundled library to restore scratch
+  status and expiry. `host_adoption.py` registers a created CCI `ScratchOrgConfig`
+  with the expected ID and no lazy-signup file. Persona logins are allowed
+  only for the same scratch org after adoption.
 
 - `isolated/live.py` coordinates admissions, attempts, recovery and cleanup.
   `live_docker.py` owns pinned local workers, `live_auth.py` checks aliases, hub
@@ -37,7 +39,18 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 
 ## Add a read-only check
 
-Use [check.py](../../../scripts/build_harness/isolated/check.py) for the contract
+To combine existing checks, add a lowercase profile in the launching checkout’s
+[verification-profiles.yml](../../../config/verification-profiles.yml).
+Keep `enhanced` and reserve `custom` for individual selections. For example,
+add the entry below and use `--verify-profile billing-site` or reopen the wizard.
+
+```yaml
+billing-site:
+  - billing_ui
+  - billing_portal
+```
+
+To implement a new check, use [check.py](../../../scripts/build_harness/isolated/check.py) for the contract
 and [portal_checks.py](../../../scripts/build_harness/isolated/portal_checks.py)
 for working examples. Register one `Check` in the appropriate module's `CHECKS`
 dictionary. If introducing a new module, include its dictionary in the
@@ -85,52 +98,21 @@ before build steps. It does not sign up or call `cci org info`. The adopted ID
 stays in the signup marker and checkpoints; `resume` rechecks it and always
 keeps the adopted org.
 
-A stop is consumed when the harness writes a pause checkpoint. Resume clears it;
-after a resumed failure, the next resume continues from that failed step without
-replaying the old pause. The final top-level step cannot be a stop target. Local
-harness exit code `4` means paused.
+See [local pause and resume](../../../docs/guides/build-harness.md#exit-codes)
+and [isolated stop requests](../../../docs/guides/isolated-docker-builds.md#pause-at-a-step-and-resume).
+An earlier manual pause preserves the later stop unless explicitly cleared.
 
 The isolated wrapper exports `RLM_BUILD_ATTEMPT` per harness invocation and writes
 start/finish markers. A bounded monitor wait is
 `isolated_build status <job> --wait-for terminal --timeout 300 --format table`.
-In timeline data, `task_interval` / `observed` / `cci_log` / `elapsed_seconds` means
-time measured between observed task markers. It is not a success or failure result;
-without an authoritative result the task stays `unknown`.
-
-Isolated exit code `40` means Hub capacity is full. Inspect the sanitized values
-`active_remaining`, `daily_remaining`, `requested`, `pending` and `limiting`. Do
-not retry automatically or delete unrelated orgs. Deletion may restore an active
-slot after propagation but does not replenish the daily signup allowance. Normal
-cleanup never deletes Salesforce orgs; explicit `delete-org` needs a matching
-`--confirm-alias` after ownership checks.
+Inspect [Hub capacity and command results](../../../docs/guides/isolated-docker-builds.md#hub-capacity-and-command-results)
+for code 40. Do not retry automatically or delete unrelated orgs.
 
 ### Decide what can be cleaned up
 
-From the clone root, use `python -m scripts.build_harness.isolated status "$JOB" --format json`.
-Read each job's `actions` and `disposed` fields. A successful status query alone
-does not establish that a build passed. For a passed job, run `verify` against
-that directory. A pending signup uses `cancel` only when offered. If the job
-offers `recover`, reconcile it before considering another signup. For paused or
-failed jobs, preserve resume unless explicitly asked to release the worker.
-
-Use [cleanup and retention](../../../docs/guides/isolated-docker-builds.md#clean-up-an-isolated-build)
-for the exact commands. Run `delete-org` in preview mode before removing local
-evidence. Require explicit authorization for that specific org before confirming.
-For `prune --format json`, report `result.eligible` and `result.skipped` first.
-Forced pruning includes inactive paused and unresolved jobs, idle workers
-and signup reservations. It can discard the only login and prevent recovery.
-Preview with `prune --force --job "$JOB" --format json` and present the warning,
-jobs and skips. After explicit approval for that selection, repeat the same
-arguments with `--apply --confirm "$TOKEN"` using `result.confirmation`. Never
-auto-confirm a new preview. Restore Docker access if inactivity is unknown.
-
-After verified disposal, new committed builds keep `source.commit`, the source
-digest, `effective_flags` and `build_inputs` in `job.json`. Use `verify` and
-`timeline` even when the source tree was released. Jobs with local edits retain
-their snapshot until pruned.
-
-Compare `result.removed` with the preview. Never infer eligibility from age
-or a quiet log.
+Use the job's available actions and follow [cleanup and retention](../../../docs/guides/isolated-docker-builds.md#clean-up-an-isolated-build).
+Require explicit approval of the exact deletion target. Never auto-confirm a
+`prune --force` token. If the token changes, present the new preview first.
 
 ## Current TUI fidelity behavior
 

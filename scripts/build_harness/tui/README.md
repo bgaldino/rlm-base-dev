@@ -74,18 +74,28 @@ restores the inherited values. Use **Start Build** to launch a local build or
 
 ## Optional isolated runs
 
-The default runner is **Local**. Use **Back** on the shape screen to return to
-the runner choice. Select **Isolated** for a disposable Docker
-worker and a private source snapshot. Use **Add** or **Duplicate** for more jobs. They run in parallel by
-default, up to four at a time. The [isolated build guide](../../../docs/guides/isolated-docker-builds.md)
-covers setup, review, scheduled pauses, recovery and opening a verified org. The
-host creates and verifies each scratch org; workers receive only the scratch login,
-never the Dev Hub credential. Salesforce orgs are not automatically deleted.
-Edit the generated **Org alias** to choose the name you will use with the host
-Salesforce CLI. **Edit flag overrides** applies to the selected job. **Advanced
-flag JSON** lets you edit those same values directly.
-Closing the isolated view leaves a submitted coordinator running. The local
-logging and delete-on-failure settings below do not control isolated workers.
+Use **Back** on the local shape screen to return to the mode selector.
+For [isolated builds](../../../docs/guides/isolated-docker-builds.md#what-runs-where),
+start with one job and review its settings.
+
+1. Pick a **Project folder** and leave the branch blank for its latest commit,
+   or enter a branch or commit. The build profile picker reads that revision.
+   Asterisks mark the required Dev Hub, build profile and days (default seven).
+2. Edit **Org alias** to choose the exact Salesforce CLI alias. Choose **Edit
+   flag overrides** or edit the same settings in **Advanced flag JSON**.
+   For a billing build, `{"billing_portal": true, "billing_portal_deploy": false}`
+   creates the template and leaves it unpublished.
+3. Use **Add** or **Duplicate** for another job with a fresh alias. Click a row
+   to change that job. Jobs share the same Docker engine, image and verification
+   selection. They run concurrently by default. Lower **Max running** to limit
+   resource use or set it to one for a sequential batch.
+4. Choose **Check and review**. Confirm the sources, Hubs, lifetimes, flags,
+   aliases and resolved image before approving creation. When using another
+   engine, enter its context under **Advanced Docker settings**. Shell variables
+   in the CLI examples do not configure the TUI.
+5. Closing the view leaves submitted jobs running. Reopen **Recent builds**
+   to monitor, recover or open an org with a verified login. The local logging
+   and delete-on-failure preferences do not apply to isolated jobs.
 
 ## Keyboard navigation
 
@@ -145,19 +155,19 @@ Example:
 If the value does not match a known `orgs.scratch` key from `cumulusci.yml`,
 the TUI falls back to the first shape in the list.
 
-## Controls
+## Local build controls
 
 - Step 1: choose scratch org shape, then `Next`
-- Step 2: set alias and days, then `Next`
-- Step 3: toggle runtime flag pill switches (`○ OFF` / `ON ●`), then `Start Build`
+- Step 2: set Dev Hub, alias and days, then `Next`
+- Step 3: search and toggle runtime flags, then `Start Build`
 - Step 4: watch output, use `Stop Build` while running; after completion it becomes `New Build`
 - Command Palette (`Ctrl+P`): run `Set Default Org` to persist the highlighted/current org shape to `settings.local.json`
 - Command Palette writes user overrides to `settings.local.json` (keeps repo defaults clean)
-- `Ctrl+X`, `Esc`, or `Exit` to quit (`Exit` is available on every screen)
+- Use **Exit** or Ctrl+X to exit the application. Escape follows the active screen’s controls.
 - Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` during the wait and the org is kept. The terminal says so whenever the org was not deleted. Don't end the wait with `kill -9`: the step would run on alone
 - `Stop Build` and quitting both say when a step did not stop in time and was killed, and name the process and anything a data load left behind
 
-## Notes
+## Local build notes
 
 - The TUI materializes a run-scoped `cci_project` workspace under `.harness/tui-runs/` and executes `cci` commands from that workspace so runtime flag overrides affect CCI `when:` behavior.
 - Robot output for the run goes to `robot_results/` beside that `cci_project`, not to the repo's `robot/rlm-base/results/`. A successful build removes it with the workspace. A failed or cancelled build that wrote Robot output keeps `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` (regardless of `persistent_logging`); delete those folders by hand when done. A Robot wrapper's error names `.../cci_project/robot/rlm-base/results/<suite>_<timestamp>/log.html`; the TUI deletes `cci_project/`, so open the same folder under the sibling `robot_results/` instead.
