@@ -40,7 +40,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 libraries, the pricing step, the default library, then `manage_promotions`). No other flow calls it.
 [Repo: cumulusci.yml]
 
-**`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
+> **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
 > while it does.** Its step 6, the flow `prepare_promotions_default`, makes a rule library on the sales
 > transaction context, adds a Promotion Execution step to the procedure and sets the library as the org's
 > default. Without that default a person cannot open the product configurator while
