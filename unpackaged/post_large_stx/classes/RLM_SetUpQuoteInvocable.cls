@@ -904,7 +904,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
         if (missing.isEmpty()) return;
         throw new RLM_SetUpQuoteException('The CSV cannot be imported: ' + namesWithCount(missing)
-            + ' ' + (missing.size() == 1 ? 'has' : 'have') + ' no active product or price book entry in the standard price book. Remove '
+            + ' ' + (missing.size() == 1 ? 'has' : 'have') + ' no active product or price book entry in the standard price book (a file of the earlier layout matches a product code or name with its exact case). Remove '
             + (missing.size() == 1 ? 'its row' : 'their rows') + ' or add the products to the price book, then import again.');
     }
 
