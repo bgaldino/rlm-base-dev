@@ -1,0 +1,81 @@
+# Build and deploy the GitHub Pages site (the ERD viewer and the API docs) from docs/.
+#
+# Replaces GitHub's built-in "pages build and deployment" job, which rebuilds on EVERY push to
+# main because it cannot take a path filter. The published site is only what docs/_config.yml
+# leaves un-excluded: docs/erds/, docs/api/, docs/index.* and the config itself. Every other
+# docs/ tree is repo-internal, so a push that touches none of the paths below changes nothing
+# public and does not need a rebuild.
+#
+# Requires Settings → Pages → Build and deployment → Source: "GitHub Actions". With the source
+# still on "Deploy from a branch", the deploy step here may fail, and a green run does not mean
+# the built-in job has stopped: only changing the source setting stops it. Flip the source right
+# after this merges, then run this workflow once by hand.
+#
+# The paths filter mirrors docs/_config.yml by construction: everything under docs/ except the
+# trees its `exclude:` list names. A new public file (docs/404.html, docs/assets/) triggers a
+# rebuild with no edit here. If the `exclude:` list changes, change the negated paths to match.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "!docs/analysis/**"
+      - "!docs/enablement/**"
+      - "!docs/features/**"
+      - "!docs/guides/**"
+      - "!docs/references/**"
+      - "!docs/salesforce/**"
+      - ".github/workflows/pages.yml"
+  # A manual rebuild, e.g. after changing the Pages source setting.
+  workflow_dispatch:
+
+# One deployment at a time per ref; a newer push queues behind a running deploy and never cancels
+# it halfway. Keyed on the ref so a manual run from another branch cannot take the single pending
+# slot of the main group and displace a queued main deployment.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+# No default token permissions; each job grants only what it uses.
+permissions: {}
+
+jobs:
+  build:
+    # Production Pages is main only; a manual run from another branch does nothing.
+    if: github.repository == 'bgaldino/rlm-base-dev' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read   # checkout only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+
+      - name: Build with Jekyll
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697  # v1.0.13
+        with:
+          source: ./docs
+          destination: ./_site
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write      # publish the artifact
+      id-token: write   # deploy-pages verifies the artifact's origin with an OIDC token
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
