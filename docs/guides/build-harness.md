@@ -9,6 +9,10 @@ The harness is designed for both human operators and AI agents.
 
 ## Prepare isolated jobs and test Docker workers
 
+Docker isolation is optional. For setup and a first run, follow the
+[isolated build walkthrough](isolated-docker-builds.md). For a local build,
+skip to [Before the first build](#before-the-first-build).
+
 The commands `prepare`, `smoke` and `auth-smoke` work offline. For real orgs use
 [the live coordinator](#run-parallel-builds-with-worker-native-scratch-creation).
 Existing harness and TUI commands keep their current behavior. Run from the trusted main
@@ -27,6 +31,8 @@ python -m scripts.build_harness.parallel prepare --source ../pricing-worktree \
 Use a local branch, tag or commit as `--ref`. The default is the source's current
 commit. No remotes are updated. Use `--include-local` without `--ref` for edits. This
 captures the final working files, including eligible new files and deletions.
+Both capture modes use the [configurable directory exclusions](isolated-docker-builds.md#control-snapshot-size).
+Use `--exclude-file PATH` to replace the list or `--full-source` to omit no optional directories.
 Review local changes first. Ignore rules and path exclusions cannot detect every
 secret in an otherwise ordinary source file. Only test trusted source revisions.
 
@@ -80,11 +86,28 @@ or repeated `--flag` options to each preparation.
 
 **Only `run --allow-create` launches fresh orgs.** The coordinator checks
 all job inputs, local resources, alias collisions and remaining active and
-daily scratch limits before starting any build. A host lock serializes live
-coordinator invocations. Supply all jobs to one command for concurrency.
+daily scratch limits before starting any build. Run `check` with the same
+job paths, image, context and worker count to test admission without creating
+orgs. A pinned shape requires a writable Instance field and evidence of a
+successful signup on the requested instance. See [Hub compatibility](isolated-docker-builds.md#choose-a-hub-and-shape).
+
+Separate commands can run concurrently. Each holds its job and alias locks
+until that job finishes. The host serializes admission, container allocation and
+login handoff. Pending signups count against their Hub across invocations.
+After the harness writes `signup-complete.json` for the matching run, scenario
+and alias, the coordinator can release a reservation once both Hub limits
+reflect usage. Older revisions without this signal keep the reservation
+until verified login transfer or confirmed non-creation.
+To replace a rejected signup, prepare a new job and run it while the other
+jobs continue. Resume a retained failed job from another terminal as soon
+as its monitor releases it. Neither action requires detaching its siblings.
 Choose one to four workers with `--workers` (default two). Jobs beyond
 that limit wait for a slot. If a worker needs to stay alive, unstarted jobs
 are reported as `not_started` and remain eligible for a new invocation.
+
+Add `--verify-features` to `run` for the optional
+[RLM feature read-backs](isolated-docker-builds.md#find-the-evidence).
+The choice persists across `recover` and `resume`.
 
 Each worker gets a writable regular clone, a read-only scenario file and a
 private in-memory CLI home. The harness runs `prepare_rlm_org` with
@@ -139,7 +162,8 @@ python -m scripts.build_harness.parallel recover --context "$CTX" "$DEV"
 | `running`, `verifying` or `recoverable` after the coordinator exits | Use `recover` to follow the same attempt or retry verification and handoff. It cannot create a replacement org. |
 | `failed` with retained worker and checkpoint | Inspect the failure. Use `resume --context "$CTX" "$DEV"` to resume on the original worker after the identity check. The harness rejects changed flags. |
 | `cleanup_failed` | Restore access to the original Docker context and use `recover` to retry cleanup. Ownership mismatches must be investigated. |
-| `passed` | Host access and readiness verified. The worker has been removed. |
+| `failed` with a disposal timestamp and no creation | A preflight check failed or the signup was definitively rejected. Prepare a corrected job. |
+| `passed` | Host access, readiness and applicable feature checks verified. The worker has been removed. |
 
 If you decide to abandon a failed build after a verified host handoff,
 use `cleanup --context "$CTX" "$DEV"` instead of `resume`. This discards

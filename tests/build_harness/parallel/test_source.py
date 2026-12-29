@@ -136,8 +136,8 @@ def test_concurrent_worktree_edit_fails_closed(repo: Path, tmp_path: Path, monke
 def test_concurrent_head_change_fails_closed(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     original = source_module._copy_commit
 
-    def commit_after_copy(source: Path, destination: Path, commit: str) -> None:
-        original(source, destination, commit)
+    def commit_after_copy(source: Path, destination: Path, commit: str, exclusions) -> None:
+        original(source, destination, commit, exclusions)
         (source / "new-commit.txt").write_text("arrived during capture")
         _git(source, "add", "new-commit.txt")
         _git(source, "commit", "-m", "concurrent commit")
@@ -198,3 +198,48 @@ def test_tracked_nested_repository_is_not_silently_empty(repo, tmp_path):
     _git(repo, "commit", "-m", "gitlink fixture")
     with pytest.raises(ValueError, match="Nested Git"):
         capture_source(repo, tmp_path / "frozen")
+
+
+def test_sparse_capture_uses_root_relative_directories_and_filters_local_changes(repo, tmp_path):
+    for rel in ("docs/file", "tests/test.py", "robot/tests/suite.robot", "nested/docs/file", ".github/task"):
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("tracked")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "input paths")
+    (repo / "docs/file").write_text("local")
+    (repo / "docs/new").write_text("new")
+    slim = tmp_path / "slim"
+    result = capture_source(repo, slim, include_local=True)
+    assert result["changed_files"] == []
+    assert "docs" in result["excluded_directories"]
+    assert not any((slim / name).exists() for name in ("docs", "tests", ".github"))
+    assert (slim / "robot/tests/suite.robot").exists() and (slim / "nested/docs/file").exists()
+    assert _git(slim, "status", "--porcelain") == ""
+    custom = tmp_path / "custom"
+    custom.write_text("# example\n\nnested/docs/\n")
+    alt = tmp_path / "alt"
+    plan = capture_source(repo, alt, exclude_file=custom, include_local=True)
+    assert plan["excluded_directories"] == ["nested/docs"] and not (alt / "nested/docs").exists()
+    assert (alt / "docs/file").read_text() == "local"
+    assert (alt / "docs/new").read_text() == "new"
+    full = tmp_path / "full"
+    assert capture_source(repo, full, exclude_file=None)["excluded_directories"] == []
+    assert (full / "docs/file").read_text() == "tracked"
+
+
+@pytest.mark.parametrize("bad", ["/", "../secrets", "foo/../bar", "foo//bar", ".git", "a/.GIT", "a*", "!foo"])
+def test_exclusion_patterns_cannot_inject_git_rules(tmp_path, bad):
+    file = tmp_path / "exclude"
+    file.write_text(bad)
+    with pytest.raises(ValueError, match="Invalid directory"):
+        source_module.read_exclusions(file)
+
+
+def test_excluded_tree_does_not_hide_private_git_blobs(repo, tmp_path):
+    (repo / "docs").mkdir()
+    (repo / "docs/private.pem").write_text("fixture")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "unsafe file in omitted folder")
+    with pytest.raises(ValueError, match="Private or generated"):
+        capture_source(repo, tmp_path / "slim")

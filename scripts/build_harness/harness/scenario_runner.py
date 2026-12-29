@@ -417,6 +417,11 @@ def run_single_scenario(
                     retry_count=0,
                     can_resume=False,
                 )
+            # Materialization is the signup boundary. Publish it independently
+            # of progress logging, so a monitor can reconnect without replaying it.
+            marker = scenario_dir / "signup-complete.json.tmp"
+            write_json(marker, {"run_id": run_dir.name, "scenario_id": scenario_id, "org_alias": org_alias})
+            marker.replace(scenario_dir / "signup-complete.json")
         else:
             probe = probe_org(root, sf_alias_for(project_name, org_alias))
             if probe["state"] != "present":

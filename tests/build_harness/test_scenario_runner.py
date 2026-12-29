@@ -145,6 +145,9 @@ def test_run_single_scenario_materializes_org_before_prepare(tmp_path, monkeypat
     assert rows[0]["phase"] == "org_create"
     assert rows[1]["phase"] == "org_materialize"
     assert rows[2]["phase"] == "prepare_step"
+    assert json.loads((scenario_dir / "signup-complete.json").read_text()) == {
+        "run_id": run_dir.name, "scenario_id": "ent-default", "org_alias": "harness-ent-default-1"
+    }
 
 
 def test_run_single_scenario_returns_deterministic_failure_for_materialize_error(tmp_path, monkeypatch) -> None:
@@ -199,6 +202,7 @@ def test_run_single_scenario_returns_deterministic_failure_for_materialize_error
     assert result["failure_phase"] == "org_materialize"
     assert result["failure_class"] == "deterministic"
     assert result["failed_target"] == "org_materialize:org_info"
+    assert not (scenario_dir / "signup-complete.json").exists()
 
 
 @pytest.mark.parametrize("failing_step", ["org_info", "stamp_git_commit"])

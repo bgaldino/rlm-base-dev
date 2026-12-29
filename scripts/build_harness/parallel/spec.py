@@ -15,7 +15,7 @@ import yaml
 from scripts.build_harness.harness import config
 from tasks import flag_rules
 
-from .source import capture_source, tree_digest
+from .source import DEFAULT_EXCLUDES, capture_source, tree_digest
 
 
 def _token(value: str, field: str) -> str:
@@ -104,6 +104,7 @@ def prepare_job(
     source: Path, jobs_dir: Path, *, scenario_id: str, dev_hub: str,
     ref: str | None = None, include_local: bool = False, days: int = 7,
     overrides: dict | None = None, shape: str | None = None,
+    exclude_file: Path | None = DEFAULT_EXCLUDES,
 ) -> Path:
     """Publish only complete jobs. A failed capture never leaves a runnable job."""
     _token(dev_hub, "Dev Hub alias or username")
@@ -118,7 +119,7 @@ def prepare_job(
     stage = Path(tempfile.mkdtemp(dir=jobs_dir, prefix=".preparing-"))
     try:
         root = stage / "source"
-        captured = capture_source(source, root, ref=ref, include_local=include_local)
+        captured = capture_source(source, root, ref=ref, include_local=include_local, exclude_file=exclude_file)
         scenario, settings = resolve_scenario(root, scenario_id, overrides or {}, days, run_id, shape)
         job = {
             "version": 1, "run_id": run_id, "source": captured,

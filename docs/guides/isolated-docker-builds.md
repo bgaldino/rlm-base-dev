@@ -1,0 +1,282 @@
+# Isolated Docker builds
+
+Use this optional workflow when you want a fresh scratch org without letting the build
+write to your checkout. Start with one build. Add another when you want to compare
+flags, revisions or Dev Hubs. Your finished org stays available in your host Salesforce CLI.
+
+Already using the [local harness](build-harness.md#before-the-first-build),
+the [Build Manager](../../scripts/build_harness/tui/README.md) or the
+[regular Docker environment](../../docker/README.md)? You can keep using it unchanged.
+This guide runs a separate command on the host and reuses the RLM Docker image.
+It needs no persistent development container, replacement checkout or background service.
+
+## What runs where
+
+| Location | Responsibilities |
+|---|---|
+| Host | Captures the source and flags, checks limits, monitors jobs, verifies orgs and keeps the scratch logins |
+| One disposable container per job | Runs CumulusCI, Salesforce CLI, SFDMU, headless Chromium and Playwright. Creates one scratch org and builds it through the harness |
+| Dev Hub | Issues the scratch org, controls capacity, available release and instance support |
+| Private job directory | Keeps the frozen input, progress, verification receipts and other evidence after the worker exits |
+
+**Only run trusted code.** The worker receives the selected Dev Hub authorization over standard input.
+Use a dedicated least-privilege Hub login. A job can use that login while its worker is alive.
+The coordinator never mounts your home or a shared Salesforce or CumulusCI credential directory.
+Treat local logs and browser output as sensitive.
+
+## Set up once
+
+Use a regular clone of this repository on macOS or Linux with Bash, Git, Python 3.13,
+PyYAML, Salesforce CLI and Docker with a local Unix socket. Run these commands from the
+clone root. A linked worktree can supply source later. The host needs no CumulusCI,
+SFDMU or browser installation for this path.
+
+1. Check that you have a Dev Hub with scratch capacity and the necessary Revenue Cloud
+   entitlements. See [prerequisites](local-installation.md#prerequisites). The host CLI
+   must support Salesforce DX URL login from standard input. A web login generally
+   provides the refreshable authorization needed by the worker.
+2. Use an existing Python environment with PyYAML or create a small host environment.
+   Keep the job directory outside Git and accessible to Docker.
+3. Choose a running local Docker context. Docker Desktop and a dedicated Colima VM
+   are both options. The [Colima setup](build-harness.md#size-a-local-docker-vm-for-two-builds)
+   preserves the default context. With a dedicated VM set `CTX=colima-rlm-builds` below.
+
+```bash
+git --version
+python3.13 --version
+sf --version
+docker context ls
+mkdir -p "$HOME/.rlm-builds"
+chmod 700 "$HOME/.rlm-builds"
+python3.13 -m venv "$HOME/.rlm-builds/venv"
+"$HOME/.rlm-builds/venv/bin/python" -m pip install PyYAML
+```
+
+Choose resources **available to the Docker daemon**, leaving room for its OS and your
+other work. Each worker has a two-CPU limit and 4 GiB of RAM, including browser shared
+memory. The coordinator counts retained workers too.
+
+| Simultaneous workers | Minimum reported by Docker | Suggested VM allocation |
+|---|---|---|
+| 1 | 2 CPUs, 4 GiB | 2 CPUs, 6 GiB |
+| 2 | 4 CPUs, 8 GiB | 4 CPUs, 10 GiB |
+| 4 | 8 CPUs, 16 GiB | 8 CPUs, 18 GiB |
+
+### Choose a Hub and shape
+
+Set `HUB` to a Salesforce CLI alias you already have. If you need a login, run
+`sf org login web --alias my-build-hub` and sign into the intended Hub. You do not
+need to change any defaults. A Hub alias and a scratch org alias identify different orgs.
+
+Start with `ent` for an unpinned Enterprise scratch org. A shape such as `ent-r1`
+requests a particular instance. For a pin the coordinator checks that the Hub can set
+`ScratchOrgInfo.Instance` and has an active scratch org on the requested instance.
+This evidence cannot guarantee another successful signup. With no matching history,
+choose an unpinned shape or, if you know the pin works, pass
+`--allow-unverified-instance` to both `check` and `run`. It cannot bypass a missing
+or non-writable field. A shape is never silently changed.
+
+### Choose the image
+
+Run these setup lines in each new terminal, substituting your own alias and context.
+The functions below are local Bash shortcuts.
+
+```bash
+PY="$HOME/.rlm-builds/venv/bin/python"
+HUB=my-build-hub
+CTX=$(docker context show)
+parallel_build() { "$PY" -m scripts.build_harness.parallel "$@"; }
+job_path() { "$PY" -c 'import json,sys; print(json.load(sys.stdin)["job_dir"])'; }
+docker --context "$CTX" info --format '{{.NCPU}} CPUs, {{.MemTotal}} bytes'
+sf org list limits --target-org "$HUB"
+```
+
+If the selected daemon lacks a current RLM image, build it from the trusted clone.
+Use the repository's existing Dockerfile. Alternatively use an installed, trusted
+published image with the worker entrypoint. Find its tag or ID using
+`docker --context "$CTX" image ls --no-trunc`.
+
+```bash
+# Only if you need a new image
+docker --context "$CTX" build -f docker/Dockerfile -t rlm-base:latest .
+```
+
+Resolve the installed image to an immutable ID. Substitute your tag or full ID if different.
+
+```bash
+IMAGE=$(docker --context "$CTX" image inspect rlm-base:latest --format '{{.Id}}')
+printf '%s\n' "$IMAGE"
+```
+
+## Build one org
+
+Prepare the current commit with default flags and a seven-day lifetime. Run the
+checks separately so you can review the plan before using any scratch capacity.
+
+```bash
+JOB=$(parallel_build prepare --source . --scenario ent-default --shape ent \
+  --dev-hub "$HUB" --days 7 | job_path)
+printf 'Keep this job path for later: %s\n' "$JOB"
+cat "$JOB/job.json"
+cat "$JOB/effective-flags.yml"
+parallel_build check --context "$CTX" --image "$IMAGE" --workers 1 "$JOB"
+```
+
+`prepare` runs offline. `check` reads live Hub and Docker state without launching a
+worker or creating an org. A `ready` result is a point-in-time check. For a first
+build or a changed exclusion list, try the optional
+[offline smoke test](build-harness.md#prepare-isolated-jobs-and-test-docker-workers).
+It uses the Docker CLI's context, so select it for this command only.
+
+```bash
+DOCKER_CONTEXT="$CTX" "$PY" -m scripts.build_harness.parallel smoke --image "$IMAGE" "$JOB"
+```
+
+Only continue with a reviewed job and a trusted image.
+
+```bash
+parallel_build run --context "$CTX" --image "$IMAGE" --workers 1 --allow-create "$JOB"
+```
+
+This repeats admission, creates the scratch org and streams progress. Leave the
+terminal and Docker running. The final JSON has one result per job. A successful job
+reports `passed`, a verified `host_alias` and a disposal time. Open the org on the host:
+
+```bash
+ALIAS=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["sf_alias"])' "$JOB/job.json")
+sf data query --target-org "$ALIAS" --query 'SELECT Id, InstanceName FROM Organization'
+sf org open --target-org "$ALIAS"
+```
+
+The alias works after worker cleanup. The org expires on the Hub's schedule.
+Keep using explicit targets to avoid changing your normal Salesforce defaults.
+
+## Monitor or reconnect
+
+In another terminal set `PY`, define `parallel_build` as above and set `JOB` to the saved
+absolute directory. To find it again, look under `~/.rlm-builds/runs/`.
+
+```bash
+parallel_build watch --steps "$JOB"
+parallel_build watch --follow "$JOB"
+parallel_build logs --follow "$JOB"
+```
+
+`watch` shows steps, retries, elapsed time, activity and resource measurements.
+`logs` shows selected task and step events. Each follow command runs until the job
+ends or you leave it with Ctrl-C. Neither command owns the build.
+
+**Ctrl-C in the coordinator detaches monitoring.** The worker continues its current
+build. Raw logs still land on disk. Sampling, login transfer and cleanup need
+an attached coordinator. Leave Docker running and reconnect with the original context.
+
+```bash
+parallel_build recover --context "$CTX" "$JOB"
+```
+
+## Control snapshot size
+
+The coordinator uses a shallow Git clone. It skips the directories in the trusted
+launcher's [exclusion list](../../config/parallel-build-excludes.txt) when checking
+out the commit and when applying local edits. The writable copy inherits those
+omissions. This reduces file count, disk usage and copy time. The shallow Git
+database still contains the selected commit's blobs. Exclusions are not a way
+to hide credentials from a worker.
+
+Edit that list for future jobs or pass a separate file to `prepare`. Use one literal
+directory per line relative to the clone root. Lines starting with `#` and blank
+lines are ignored. A trailing slash is optional. Use letters, numbers, periods,
+underscores and hyphens in directory names. Wildcards, absolute paths, parent
+traversal and Git control directories are rejected. The custom list **replaces**
+the defaults, so copy the default file before adding exclusions.
+
+```bash
+cp config/parallel-build-excludes.txt "$HOME/.rlm-builds/my-excludes.txt"
+# Edit your copy, then prepare a new job.
+parallel_build prepare --scenario ent-default --dev-hub "$HUB" \
+  --exclude-file "$HOME/.rlm-builds/my-excludes.txt"
+```
+
+Use `prepare --full-source` with the usual scenario and Hub options for a revision
+that needs omitted directories. Privacy and generated-output safeguards still
+apply. Look in `job.json` under `source.excluded_directories` to see the frozen list.
+Changes to the list do not change existing jobs. Keep runtime directories such
+as `skills/`, `scripts/`, `robot/`, `config/` and the selected org definition.
+An exclusion that removes a required input can prevent a build. Test new lists
+with the [offline probe](build-harness.md#prepare-isolated-jobs-and-test-docker-workers)
+before creating an org.
+
+## Add a second build when needed
+
+Prepare independent jobs. Replace the example worktree path and second Hub alias.
+Omit `--include-local` to build only committed files. Use `--ref` for a local branch,
+tag or commit. Review eligible untracked files before including local edits.
+The command does not fetch remotes or switch your branch.
+
+```bash
+FIRST=$(parallel_build prepare --source . --ref main --scenario ent-default \
+  --shape ent --dev-hub "$HUB" | job_path)
+SECOND=$(parallel_build prepare --source ../pricing-worktree --include-local \
+  --scenario ent-default --shape ent --dev-hub another-hub \
+  --flag large_stx=true --days 5 | job_path)
+parallel_build check --context "$CTX" --image "$IMAGE" --workers 2 "$FIRST" "$SECOND"
+parallel_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create --verify-features "$FIRST" "$SECOND"
+```
+
+You can also start the second job in a separate terminal while the first is running.
+Use the same single-job command with the new job path. Keep at most four workers on
+a daemon. Each invocation has its own concurrency limit. Aliases of the same Hub
+share its quota. To monitor multiple jobs, pass all their paths to `watch` or `logs`.
+
+## Resolve failures
+
+| What you see | Next action |
+|---|---|
+| Admission rejected | Check Hub, shape, quota, image and daemon resources. Correct the environment and retry an unused job. To change inputs, prepare a new job. |
+| `not_started` | A retained worker paused the queue. Run the unused job once a slot is available. |
+| `failed` with confirmed no creation and a disposal time | The worker was removed. Keep the evidence and prepare a replacement job. Other jobs keep running. |
+| `failed` with a checkpoint and verified host login | Repair the cause on that scratch org, verify the fix, then use `resume` below. |
+| `recoverable` or `cleanup_failed` | Restore the same context and CLI access. Use `recover` to retry monitoring, verification or cleanup. Inspect the evidence if creation is uncertain. |
+| Job already in use | Use `watch` to follow its existing coordinator. Wait for that job to release its lock before resuming. |
+
+```bash
+parallel_build resume --context "$CTX" "$JOB"
+```
+
+Resume keeps the original scratch org, flags and checkpoint. Use a separate disposable
+project copy for repairs. Running Salesforce commands inside the sealed `source/`
+can write local state and invalidate the snapshot. A change to source, Hub or flags
+requires a new job. A failed sibling can be resumed while the rest of the batch runs.
+The original batch result still describes its own attempt.
+
+If you decide to abandon a failed build with verified host access, release that
+worker with `parallel_build cleanup --context "$CTX" "$JOB"`. This ends its ability to
+resume. Cleanup checks ownership and host access. It never deletes the Salesforce org.
+Do not stop the VM, prune containers or remove workers holding the only login.
+Use the [VM shutdown instructions](build-harness.md#size-a-local-docker-vm-for-two-builds)
+after all workers have been released.
+
+## Find the evidence
+
+| Under the job directory | Use |
+|---|---|
+| `job.json`, `effective-flags.yml`, `scenario.json` | Revision, captured edits, shape, Hub, alias, days and final configuration |
+| `live.json`, `events.jsonl`, `metrics.jsonl` | State, selected log events, CPU and memory evidence |
+| `.readback/` | Optional feature expectations staged before launch and comparison receipts |
+| `work/.harness/runs/<run_id>/` | Reports, checkpoint, scenario log, Robot results and step records |
+
+The coordinator always verifies scratch identity, decision tables and search readiness
+before successful cleanup. For extra RLM checks add `--verify-features` to `run`.
+This stages the expected values before creation and keeps them for recovery.
+These optional checks cover estimated tax, large
+transactions, asset lifecycle actions and conditional partner permissions. For example,
+the custom partner tax grants require the partner bundle, TSO and tax settings. Every
+flag is captured, but only these features have dedicated probes. A failed verification
+retains the worker so you can investigate and repeat `recover`.
+
+Keep job directories private. They contain source snapshots, org identifiers and
+potentially sensitive raw output. When sharing a failure, prefer the relevant sanitized
+event and status. Keep the job directory until you have verified access, saved required
+evidence and decided you will never need to resume. See the
+[coordinator reference](build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
+for timeouts, retries and log behavior.

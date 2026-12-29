@@ -269,8 +269,10 @@ def run_worker(job_dir: Path, image: str, *, timeout: int = 300) -> dict[str, An
             input_path.mkdir()
             shutil.copy2(job_dir / "job.json", input_path / "job.json")
             shutil.copy2(scenario_path, input_path / "scenario.json")
+            # Dedicated Docker VMs may share only the jobs root. Copy the host
+            # probe into the existing read-only input mount, never from the job.
+            shutil.copy2(probe_path, input_path / "probe.py")
             job_mount = f"type=bind,src={input_path},dst=/input,readonly"
-            probe_mount = f"type=bind,src={probe_path},dst=/probe.py,readonly"
             work_mount = f"type=bind,src={work_path},dst=/work"
             run_command = [
                 "docker", "run", "--pull", "never", "--name", container, *labels,
@@ -279,10 +281,10 @@ def run_worker(job_dir: Path, image: str, *, timeout: int = 300) -> dict[str, An
                   for name in (key, key.lower()) for arg in ("--env", f"{name}=")),
                 "--network", "none", "--cpus", "1", "--memory", "850m",
                 "--shm-size", "512m", "--user", "rlm", "--workdir", "/work",
-                "--mount", job_mount, "--mount", probe_mount, "--mount", work_mount,
+                "--mount", job_mount, "--mount", work_mount,
                 "--mount", f"type=volume,src={volume},dst=/home/rlm/.rlm-state",
                 image_id, "bash", "-c",
-                "exec python3 /probe.py /input/job.json /input/scenario.json",
+                "exec python3 /input/probe.py /input/job.json /input/scenario.json",
             ]
             stdout = _run_container(run_command, timeout)
         result = _last_json_line(stdout)

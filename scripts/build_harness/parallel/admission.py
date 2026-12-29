@@ -1,0 +1,96 @@
+"""Short cross-process critical sections for local parallel builds."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import uuid
+from collections import Counter
+from contextlib import contextmanager
+from pathlib import Path
+
+
+@contextmanager
+def registry_lock(base: Path):
+    """Serialize admission and CLI registry writes, never a whole build."""
+    path = base / "coordinator.lock"
+    if path.is_symlink():
+        raise ValueError("Cannot lock a symlink")
+    with path.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+def _pending(base):
+    path = base / "pending-signups"
+    if path.is_symlink():
+        raise ValueError("Unsafe signup directory")
+    path.mkdir(mode=0o700, exist_ok=True)
+    return path
+
+
+def reserve(base, directory, job, state):
+    """Account for a signup before Salesforce can include it in its limits."""
+    root = _pending(base)
+    target = root / (job["run_id"] + ".json")
+    if target.is_symlink() or target.exists():
+        raise ValueError("Scratch signup already reserved")
+    temp = root / (uuid.uuid4().hex + ".tmp")
+    with temp.open("x") as stream:
+        json.dump(dict(directory=str(directory), owner=state["owner"],
+                       hub_id=state["hub_id"]), stream)
+    os.replace(temp, target)
+
+
+def release(base, job, state):
+    path = _pending(base) / (job["run_id"] + ".json")
+    if path.is_symlink():
+        raise ValueError("Unsafe signup reservation")
+    if path.exists() and json.loads(path.read_text())["owner"] == state["owner"]:
+        path.unlink()
+
+
+def pending_hubs(base, hubs, *, locked_unused=()):
+    """Count requests that are still in flight, including detached workers.
+
+    Release a completed signup after the Hub counters have moved. If a monitor
+    is detached before confirming creation, retain the claim until recovery.
+    """
+    totals = Counter()
+    limits = {info["hub_id"]: info for info in hubs.values()}
+    for path in _pending(base).glob("*.json"):
+        if path.is_symlink():
+            raise ValueError("Unsafe signup reservation")
+        claim = json.loads(path.read_text())
+        directory = Path(claim["directory"])
+        if directory.name != path.stem or directory.resolve() != directory:
+            raise ValueError("Invalid signup reservation")
+        live = directory / "live.json"
+        state = json.loads(live.read_text()) if live.is_file() else {}
+        if state and state.get("owner") != claim["owner"]:
+            raise ValueError("Signup reservation owner changed")
+        done = state.get("host_verified") or state.get("no_creation") or state.get("disposed_at")
+        if not live.exists() and directory in locked_unused:
+            # The caller already owns this unused job's exclusive lock. A
+            # previous process died after reserving it but before dispatch.
+            done = True
+        elif not state.get("dispatched"):
+            # A coordinator that died before launch no longer holds this job.
+            with (directory / "job.json").open("rb") as handle:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    pass
+                else:
+                    done = True
+        elif state.get("signup_completed_at") and claim["hub_id"] in limits:
+            previous = state["capacity_at_admission"]
+            current = limits[claim["hub_id"]]
+            if current["active"] < previous["active"] and current["daily"] < previous["daily"]:
+                done = True
+        if done:
+            path.unlink()
+        else:
+            totals[claim["hub_id"]] += 1
+    return totals

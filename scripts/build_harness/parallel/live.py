@@ -17,6 +17,10 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .admission import pending_hubs, registry_lock, release, reserve
+from .features import stage_features, verify_features
+from .hub_compat import check_hub_compatibility
+from .rejection import confirmed_rejection
 from .live_auth import Salesforce
 from .live_docker import Docker, DockerError
 from .readiness import read_back
@@ -80,9 +84,9 @@ def _drop_checkout(directory):
 
 
 class Build:
-    def __init__(self, directory, job, docker, host, state, auth_lock, stop, timeout):
+    def __init__(self, directory, job, docker, host, state, base, stop, timeout):
         self.directory, self.job, self.docker = directory, job, docker
-        self.host, self.state, self.auth_lock = host, state, auth_lock
+        self.host, self.state, self.base = host, state, base
         self.stop, self.timeout = stop, timeout
         self.phase = "admission"
         self.owner = state["owner"]
@@ -107,7 +111,11 @@ class Build:
         self.record("starting")
         shutil.copytree(self.directory / "source", self.directory / "work", symlinks=True)
         self.phase = "container_start"
-        self.docker.start(self.directory, self.job, self.state["image_id"], self.owner)
+        # A second coordinator may have taken the last slot during checkout.
+        # Hold the lock until the new container is visible to Docker.occupied().
+        with registry_lock(self.base):
+            _capacity(self.docker, 1)
+            self.docker.start(self.directory, self.job, self.state["image_id"], self.owner)
         self.phase = "hub_login"
         self.sf().authorize(self.job["dev_hub"], self.state["hub_id"])
         if self.stop.is_set():
@@ -122,6 +130,20 @@ class Build:
             self.state.pop(field, None)
         self.record("running", attempt=attempt, launch_time=stamp(), dispatched=True)
         self.docker.launch(self.job, self.owner, attempt)
+
+    def _signup_complete(self):
+        # Older harness revisions omit the marker. Keep their reservation
+        # until a verified handoff or a confirmed rejection.
+        run, scenario = self.job["run_id"], self.job["scenario_id"]
+        try:
+            path = _inside(self.directory, f"work/.harness/runs/{run}/scenarios/{scenario}/signup-complete.json")
+            if not path.is_file() or path.stat().st_size > 4096:
+                return False
+            return json.loads(path.read_text()) == {
+                "run_id": run, "scenario_id": scenario, "org_alias": self.job["org_alias"],
+            }
+        except (OSError, ValueError):
+            return False
 
     def wait(self):
         self.phase = "monitor"
@@ -146,14 +168,20 @@ class Build:
                         write_state(self.directory, self.state)
                 sample_at = now + 30
             self.monitor.poll(metrics)
+            if not self.state.get("signup_completed_at") and self._signup_complete():
+                self.state["signup_completed_at"] = stamp()
+                write_state(self.directory, self.state)
             if finished:
                 self.monitor.drain()
                 return int(_inside(self.directory, marker).read_text().strip())
             if now - started > 90 and not _inside(self.directory, marker[:-4] + "started").is_file():
                 self.phase = "missing_launch_marker"
                 raise TimeoutError("Could not confirm harness startup")
-            if now >= deadline or self.stop.wait(2):
+            if self.stop.is_set():
+                raise InterruptedError("Operator detached")
+            if now >= deadline:
                 raise TimeoutError("Detached from worker")
+            self.stop.wait(2)
 
     def identify(self, sf):
         self.phase = "scratch_identity"
@@ -172,10 +200,18 @@ class Build:
             return
         self.phase = "worker_connection"
         sf = self.sf()
+        if code and self.state["attempt"] == 1 and not self.state.get("identity"):
+            self.phase = "signup_evidence"
+            reason = confirmed_rejection(self.directory, self.job, self.state, self.host, sf.worker)
+            if reason:
+                self.state.update(no_creation=True, reason=reason)
+                self.cleanup()
+                return
+        self.phase = "scratch_identity"
         identity = self.identify(sf)
         # Preserve host access even when a later build step or readiness check fails.
         self.phase = "scratch_handoff"
-        with self.auth_lock:
+        with registry_lock(self.base):
             recover = self.state.get("import_started", False)
             self.record("verifying", identity=identity, import_started=True)
             sf.handoff(self.job, identity, self.alias, recover=recover)
@@ -185,7 +221,11 @@ class Build:
             return
         self.phase = "readiness"
         proof = read_back(self.docker, self.directory, self.job, self.owner, identity)
-        self.record("verifying", readiness=proof, verified=True)
+        self.record("verifying", readiness=proof)
+        if self.state.get("feature_checks"):
+            self.phase = "feature_checks"
+            self.state["features"] = verify_features(self.directory, self.job, self.host, identity)
+        self.record("verifying", verified=True)
         self.cleanup()
 
     def _failed_before_creation(self):
@@ -211,7 +251,7 @@ class Build:
         self.phase = "post_cleanup_verification"
         if self.state.get("host_verified"):
             Salesforce(self.host).verify(self.alias, self.state["identity"])
-        if self.state.get("verified"):
+        if self.state.get("verified") or self.state.get("no_creation"):
             self.phase = "checkout_cleanup"
             _drop_checkout(self.directory)
         self.record("passed" if self.state.get("verified") else "failed",
@@ -248,19 +288,27 @@ class Build:
             else:
                 self.record("recoverable", reason=reason, retained=True)
         return {k: self.state[k] for k in ("run_id", "host_alias", "status", "reason", "summary",
-                                         "readiness", "disposed_at") if k in self.state}
+                                         "readiness", "features", "disposed_at") if k in self.state}
 
 
-def _preflight(jobs, host, docker, workers):
+def _capacity(docker, requested):
     cpu, memory = docker.capacity()
-    slots = min(workers, len(jobs)) + docker.occupied()
+    slots = requested + docker.occupied()
+    if slots > 4:
+        raise ValueError("At most four live workers per Docker daemon")
     if cpu < 2 * slots or memory < 4096 * slots:
         raise ValueError(f"Need {2 * slots} CPUs and at least {4096 * slots} MiB for these workers")
+
+
+def _preflight(items, host, docker, workers, base):
+    jobs = [job for _, job, _ in items]
+    _capacity(docker, min(workers, len(jobs)))
     sf = Salesforce(host)
     hubs = {name: sf.preflight(name) for name in dict.fromkeys(j["dev_hub"] for j in jobs)}
+    pending = pending_hubs(base, hubs, locked_unused={directory for directory, _, _ in items})
     requested = Counter(hubs[j["dev_hub"]]["hub_id"] for j in jobs)
     for info in hubs.values():
-        if min(info["active"], info["daily"]) < requested[info["hub_id"]]:
+        if min(info["active"], info["daily"]) < requested[info["hub_id"]] + pending[info["hub_id"]]:
             raise ValueError("Dev Hub has insufficient active or daily scratch capacity")
     for job in jobs:
         sf.ensure_free(job["sf_alias"])
@@ -268,33 +316,38 @@ def _preflight(jobs, host, docker, workers):
 
 
 def coordinate(directories: list[Path], *, action: str, context: str, image: str | None = None,
-               workers: int = 2, timeout: int = 10800) -> list[dict]:
+               workers: int = 2, timeout: int = 10800, allow_unverified: bool = False,
+               verify_rlm: bool = False) -> list[dict]:
     if not directories or not 1 <= workers <= 4 or timeout < 1:
         raise ValueError("Choose 1–4 workers, at least one job and a positive timeout")
-    if action not in {"run", "recover", "resume", "cleanup"}:
+    if action not in {"check", "run", "recover", "resume", "cleanup"}:
         raise ValueError("Unknown live command")
-    if action == "run" and not image:
+    if action in {"check", "run"} and not image:
         raise ValueError("An installed image is required")
     host = host_sf()
-    auth_lock, stop = threading.Lock(), threading.Event()
+    stop = threading.Event()
     with ExitStack() as stack:
-        # Serialize admission and host registry updates across coordinator processes.
+        # Each job releases its own lock as soon as its worker finishes.
         base = Path.home() / ".rlm-builds"
         base.mkdir(mode=0o700, exist_ok=True)
-        _lock(stack, base / "coordinator.lock", "a")
+        locks = {}
         items = []
         for path in directories:
             directory = path.resolve(strict=True)
             if directory.stat().st_mode & 0o077:
                 raise ValueError("Job directories must be private (0700)")
-            _lock(stack, directory / "job.json", "rb")
+            lease = stack.enter_context(ExitStack())
+            _lock(lease, directory / "job.json", "rb")
+            locks[directory] = lease
             job = validate_job(directory)
+            alias_key = hashlib.sha256(job["sf_alias"].casefold().encode()).hexdigest()
+            _lock(lease, base / f"alias-{alias_key}.lock", "a")
             digest = hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
             state_path = _inside(directory, "live.json")
-            if action == "run":
+            if action in {"check", "run"}:
                 if state_path.exists() or _inside(directory, "work").exists():
                     raise ValueError("Job already used. Recover or resume it instead.")
-                state = dict(version=1, job_digest=digest, run_id=job["run_id"],
+                state = dict(version=2, feature_checks=verify_rlm, job_digest=digest, run_id=job["run_id"],
                              host_alias=job["sf_alias"], context=context,
                              owner=uuid.uuid4().hex, status="queued", created_at=stamp())
             else:
@@ -318,31 +371,54 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
         if len({j["sf_alias"].casefold() for _, j, _ in items}) != len(items):
             raise ValueError("Duplicate Salesforce aliases")
         docker = Docker(context)
-        if action == "run":
+        if action in {"check", "run"}:
             image_id = docker.image(image)
-            hubs = _preflight([j for _, j, _ in items], host, docker, workers)
-            for _, job, state in items:
-                state.update(image_id=image_id, hub_id=hubs[job["dev_hub"]]["hub_id"],
-                             capacity_at_admission=hubs[job["dev_hub"]])
-        builds = [Build(d, j, docker, host, s, auth_lock, stop, timeout) for d, j, s in items]
+            for directory, job, state in items:
+                state["compatibility"] = check_hub_compatibility(
+                    host, directory, job, allow_unverified=allow_unverified)
+                if not state["compatibility"].get("compatible", True):
+                    raise ValueError("Dev Hub does not support this pinned instance. Choose an unpinned shape.")
+                if action == "run" and verify_rlm:
+                    stage_features(directory, job)
+            with registry_lock(base):
+                hubs = _preflight(items, host, docker, workers, base)
+                if action == "check":
+                    return [dict(run_id=job["run_id"], host_alias=job["sf_alias"], status="ready",
+                                 compatibility=state["compatibility"], capacity=hubs[job["dev_hub"]])
+                            for _, job, state in items]
+                with ExitStack() as rollback:
+                    for directory, job, state in items:
+                        info = hubs[job["dev_hub"]]
+                        state.update(image_id=image_id, hub_id=info["hub_id"], capacity_at_admission=info)
+                        reserve(base, directory, job, state)
+                        rollback.callback(release, base, job, state)
+                    rollback.pop_all()
+        builds = [Build(d, j, docker, host, s, base, stop, timeout) for d, j, s in items]
         # A detached or failed worker retains its memory allocation. Stop
         # admitting queued jobs instead of silently exceeding the VM budget.
         paused = threading.Event()
 
         def dispatch(build):
-            if action == "run" and paused.is_set():
-                return {"run_id": build.job["run_id"], "status": "not_started"}
-            result = build.execute(action)
-            if not result.get("disposed_at"):
-                paused.set()
-            return result
+            with locks[build.directory]:
+                try:
+                    if stop.is_set() or (action == "run" and paused.is_set()):
+                        return {"run_id": build.job["run_id"], "status": "not_started"}
+                    result = build.execute(action)
+                    if not result.get("disposed_at"):
+                        paused.set()
+                    return result
+                finally:
+                    state = build.state
+                    if not state.get("dispatched") or state.get("host_verified") or state.get("no_creation"):
+                        with registry_lock(base):
+                            release(base, build.job, state)
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(dispatch, build) for build in builds]
             try:
                 return [f.result() for f in futures]
             except BaseException:
+                # Let queued dispatches release their signup reservations in
+                # finally. Cancelling their futures would skip that cleanup.
                 stop.set()
-                for future in futures:
-                    future.cancel()
                 raise

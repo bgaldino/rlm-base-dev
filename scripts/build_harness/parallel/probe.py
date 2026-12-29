@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline smoke probe for an isolated parallel-build container.
 
-This is mounted into a worker as ``/probe.py``. It deliberately performs no
+This is mounted into a worker as ``/input/probe.py``. It deliberately performs no
 Salesforce authentication or org operations; its only CCI invocation is the
 read-only project flag check used by the build harness.
 """

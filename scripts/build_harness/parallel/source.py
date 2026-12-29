@@ -5,6 +5,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -108,7 +109,27 @@ def _resolve_commit(source: Path, ref: str | None) -> tuple[str, str | None]:
     return commit.lower(), branch or None
 
 
-def _working_changes(source: Path) -> tuple[list[str], str]:
+DEFAULT_EXCLUDES = Path(__file__).resolve().parents[3] / "config/parallel-build-excludes.txt"
+
+
+def read_exclusions(path: Path | None) -> tuple[str, ...]:
+    """Literal repository-relative directory names, independent of Git ignore syntax."""
+    if path is None:
+        return ()
+    excluded = set()
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        name = raw.strip().removesuffix("/")
+        if not raw.strip() or name.startswith("#"):
+            continue
+        parts = name.split("/")
+        if any(not re.fullmatch(r"[a-zA-Z0-9._-]+", part)
+               or part.casefold() in {".", "..", ".git"} for part in parts):
+            raise ValueError(f"Invalid directory in {path.name} line {number}")
+        excluded.add(name)
+    return tuple(sorted(excluded))
+
+
+def _working_changes(source: Path, exclusions: tuple[str, ...]) -> tuple[list[str], str]:
     changed = _git(
         source, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", "HEAD", "--"
     ).stdout.split(b"\0")
@@ -117,6 +138,7 @@ def _working_changes(source: Path) -> tuple[list[str], str]:
     eligible = sorted(
         rel for rel in paths
         if not _excluded(rel) and not rel.startswith("unpackaged/post_ux/")
+        and not any(rel.startswith(name + "/") for name in exclusions)
         and not _inside_nested_worktree(source, rel)
     )
     return eligible, _status_fingerprint(source, eligible)
@@ -204,7 +226,7 @@ def _apply_local_changes(source: Path, destination: Path, paths: list[str]) -> N
             raise ValueError(f"unsupported local file type: {rel}")
 
 
-def _copy_commit(source: Path, destination: Path, commit: str) -> None:
+def _copy_commit(source: Path, destination: Path, commit: str, exclusions: tuple[str, ...]) -> None:
     # A shallow fetch of a file:// URL copies only this commit's reachable objects.
     # Git init avoids copying source config, hooks, alternates, refs or filter settings.
     _git(source.parent, "init", "--quiet", str(destination))
@@ -213,6 +235,20 @@ def _copy_commit(source: Path, destination: Path, commit: str) -> None:
     entries = _git(destination, "ls-tree", "-rz", "FETCH_HEAD").stdout.split(b"\0")
     if any(entry.startswith(b"160000 ") for entry in entries):
         raise ValueError("Nested Git repositories are unsupported")
+    if exclusions:
+        # Sparse checkout leaves all tracked blobs in .git. Apply the secret
+        # guard to every tracked path, including ones we never materialize.
+        for entry in entries:
+            if entry:
+                rel = _safe_rel(entry.split(b"\t", 1)[1])
+                if _excluded(rel):
+                    raise ValueError(f"Private or generated path in captured source: {rel}")
+        patterns = "/*\n" + "".join(f"!/{name}/\n" for name in exclusions)
+        _git(destination, "config", "core.sparseCheckout", "true")
+        _git(destination, "config", "core.sparseCheckoutCone", "false")
+        info = destination / ".git/info"
+        info.mkdir(exist_ok=True)
+        (info / "sparse-checkout").write_text(patterns, encoding="utf-8")
     _git(destination, "checkout", "--detach", "FETCH_HEAD")
     _git(destination, "remote", "add", "origin", "https://github.com/bgaldino/rlm-base-dev")
     alternates = destination / ".git" / "objects" / "info" / "alternates"
@@ -266,6 +302,7 @@ def capture_source(
     *,
     ref: str | None = None,
     include_local: bool = False,
+    exclude_file: Path | None = DEFAULT_EXCLUDES,
 ) -> dict[str, Any]:
     """Freeze a commit and optionally the eligible final working-tree edits.
 
@@ -280,20 +317,21 @@ def capture_source(
         raise ValueError(f"source must be a Git worktree root: {source}")
     if include_local and ref is not None:
         raise ValueError("include_local is supported only with the current HEAD")
+    exclusions = read_exclusions(exclude_file)
     commit, branch = _resolve_commit(source, ref)
     changed: list[str] = []
     before = ""
     if include_local:
-        changed, before = _working_changes(source)
+        changed, before = _working_changes(source, exclusions)
 
     # Reserve the path atomically. A concurrent capture fails instead of sharing a destination.
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.mkdir()
     try:
-        _copy_commit(source, destination, commit)
+        _copy_commit(source, destination, commit, exclusions)
         if include_local:
             _apply_local_changes(source, destination, changed)
-            after_paths, after = _working_changes(source)
+            after_paths, after = _working_changes(source, exclusions)
             if after_paths != changed or after != before or _status_fingerprint(destination, changed) != after:
                 raise RuntimeError("source changed while capture was running; capture discarded")
         if ref is None and _resolve_commit(source, None)[0] != commit:
@@ -306,6 +344,7 @@ def capture_source(
             "worktree": str(source),
             "digest": digest,
             "changed_files": changed,
+            "excluded_directories": list(exclusions),
             "include_local": bool(include_local),
         }
     except Exception:

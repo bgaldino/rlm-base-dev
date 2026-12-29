@@ -68,6 +68,9 @@ def test_run_worker_runs_isolated_non_root_probe_and_persists_result(tmp_path, m
     def run_container(command: list[str], timeout: int) -> str:
         seen["command"] = command
         seen["timeout"] = timeout
+        source = next(arg for arg in command if "dst=/input," in arg)
+        shared = Path(source.split("src=", 1)[1].split(",dst=", 1)[0])
+        assert (shared / "probe.py").read_bytes() == Path(worker.__file__).with_name("probe.py").read_bytes()
         return 'tool output\n{"run_id":"run-' + "1" * 32 + '","status":"passed","steps":3}\n'
 
     monkeypatch.setattr(worker, "_run_container", run_container)
@@ -87,11 +90,11 @@ def test_run_worker_runs_isolated_non_root_probe_and_persists_result(tmp_path, m
         IMAGE_ID,
         "bash",
         "-c",
-        "exec python3 /probe.py /input/job.json /input/scenario.json",
+        "exec python3 /input/probe.py /input/job.json /input/scenario.json",
     ]
     mounts = [command[index + 1] for index, value in enumerate(command[:-1]) if value == "--mount"]
     bind_mounts = [mount for mount in mounts if mount.startswith("type=bind,")]
-    assert len(bind_mounts) == 3
+    assert len(bind_mounts) == 2
     input_mount = next(mount for mount in bind_mounts if "dst=/input," in mount)
     assert "readonly" in input_mount
     assert str(job_dir / "job.json") not in input_mount

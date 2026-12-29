@@ -1,0 +1,10 @@
+# Optional omissions for isolated builds. One directory relative to the clone
+# root per line. Blank lines and lines starting with # are ignored. No globs.
+# This list affects both committed files and --include-local overlays.
+# Keep runtime code in skills/, robot/ and scripts/, including their tests.
+docs/
+tests/
+postman/
+.github/
+.devcontainer/
+.cursor/

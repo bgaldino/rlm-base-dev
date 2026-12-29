@@ -19,6 +19,7 @@ An org's lifetime is the `--days` passed to `cci org scratch <shape> <alias> --d
 
 ## Run several builds at once
 
+For optional setup, see [Isolated Docker builds](../../../docs/guides/isolated-docker-builds.md).
 The [live Docker coordinator](../../../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
 isolates the shared files listed below. Prepare a trusted snapshot per job.
 Use `watch` or `logs` for progress, `recover` to reattach, and `resume` for a

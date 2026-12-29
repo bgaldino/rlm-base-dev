@@ -208,3 +208,24 @@ def test_shape_override_is_independent_of_profile_flags(checkout):
     assert job["planned_steps"] == 1
     with pytest.raises(ValueError, match="Unknown scratch org shape"):
         prepare(checkout, shape="unknown")
+
+
+def test_cli_full_source_and_changed_list_do_not_change_a_prepared_job(checkout, capsys):
+    (checkout / "docs").mkdir()
+    (checkout / "docs/example.md").write_text("example")
+    subprocess.run(["git", "add", "docs"], cwd=checkout, check=True)
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "-c", "commit.gpgSign=false", "commit", "-qm", "docs"], cwd=checkout, check=True)
+    args = ["prepare", "--source", str(checkout), "--jobs-dir", str(checkout.parent / "jobs"),
+            "--dev-hub", "hub", "--scenario", "small"]
+    source_list = checkout.parent / "list"
+    source_list.write_text("docs\n")
+    assert main(args + ["--exclude-file", str(source_list)]) == 0
+    slim = Path(json.loads(capsys.readouterr().out)["job_dir"])
+    source_list.write_text("other\n")
+    assert spec.validate_job(slim)["source"]["excluded_directories"] == ["docs"]
+    assert not (slim / "source/docs").exists()
+    assert main(args + ["--full-source"]) == 0
+    full = Path(json.loads(capsys.readouterr().out)["job_dir"])
+    assert spec.validate_job(full)["source"]["excluded_directories"] == []
+    assert (full / "source/docs/example.md").is_file()

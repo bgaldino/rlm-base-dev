@@ -17,7 +17,9 @@ need Docker and a friendly command called `rlm`.
 
 ## Parallel scratch builds
 
-Use the [live build coordinator](../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
+This optional workflow reuses the same image. Start with
+[one isolated build](../docs/guides/isolated-docker-builds.md)
+or use the [live build coordinator reference](../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
 to run trusted revisions in isolated workers, stream progress and keep the
 completed orgs in your host Salesforce CLI. The guide covers local Docker
 resources, credentials, recovery and automatic worker cleanup.

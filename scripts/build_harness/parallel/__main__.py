@@ -17,6 +17,7 @@ import yaml
 from scripts.build_harness.harness.config import ROOT
 
 from .auth import FAULTS, MODES, rehearse
+from .source import DEFAULT_EXCLUDES
 from .spec import prepare_job, validate_job
 
 
@@ -74,6 +75,11 @@ def main(argv=None) -> int:
     prepare.add_argument("--source", type=Path, default=ROOT, help="Root of a clone or linked worktree")
     prepare.add_argument("--ref", help="Local branch, tag or commit (defaults to HEAD)")
     prepare.add_argument("--include-local", action="store_true", help="Include current worktree edits")
+    capture = prepare.add_mutually_exclusive_group()
+    capture.add_argument("--exclude-file", type=Path, default=DEFAULT_EXCLUDES,
+                         help="Replace the default list of omitted directories")
+    capture.add_argument("--full-source", action="store_const", const=None, dest="exclude_file",
+                         help="Include all tracked directories, keeping privacy checks")
     prepare.add_argument("--jobs-dir", type=Path, default=Path.home() / ".rlm-builds" / "runs")
     prepare.add_argument("--scenario", required=True, help="Profile from the captured scenarios.json")
     prepare.add_argument("--dev-hub", required=True, help="Intended hub alias or username (recorded only)")
@@ -89,6 +95,7 @@ def main(argv=None) -> int:
     auth.add_argument("--path", choices=(*MODES, "both"), default="both", help="Simulated creation location")
     auth.add_argument("--fault", choices=FAULTS, default="none", help="Inject a simulated failure")
     for name, help_text in (
+        ("check", "Check live Hub support, limits and Docker capacity without creating orgs"),
         ("run", "Create fresh scratch orgs in Docker and run the full harness"),
         ("recover", "Reattach to an existing worker or retry handoff and cleanup"),
         ("resume", "Resume a failed harness checkpoint on its original worker"),
@@ -100,8 +107,13 @@ def main(argv=None) -> int:
         live.add_argument("--workers", type=int, choices=range(1, 5), default=2)
         live.add_argument("--timeout", type=int, default=10800,
                           help="Detach after this many seconds per harness invocation")
-        if name == "run":
+        if name in {"check", "run"}:
             live.add_argument("--image", required=True)
+            live.add_argument("--allow-unverified-instance", action="store_true",
+                              help="Try a pinned instance without Hub history after checking field support")
+        if name == "run":
+            live.add_argument("--verify-features", action="store_true",
+                              help="Stage and verify RLM feature expectations from the effective flags")
             live.add_argument("--allow-create", action="store_true", required=True,
                               help="Authorize creation and sharing the selected hub with trusted workers")
     logs = commands.add_parser("logs", help="Replay safe task and step events in time order")
@@ -117,7 +129,7 @@ def main(argv=None) -> int:
             directory = prepare_job(
                 args.source, args.jobs_dir, ref=args.ref, include_local=args.include_local,
                 scenario_id=args.scenario, dev_hub=args.dev_hub, days=args.days,
-                overrides=parse_flags(args.flag), shape=args.shape,
+                overrides=parse_flags(args.flag), shape=args.shape, exclude_file=args.exclude_file,
             )
             job = json.loads((directory / "job.json").read_text(encoding="utf-8"))
             result = {key: job[key] for key in (
@@ -133,12 +145,14 @@ def main(argv=None) -> int:
             from .telemetry import watch
             watch(args.job, args.follow, args.steps)
             return 0
-        elif args.command in {"run", "recover", "resume", "cleanup"}:
+        elif args.command in {"check", "run", "recover", "resume", "cleanup"}:
             from .live import coordinate
             result = coordinate(args.job, action=args.command, context=args.context,
-                                image=getattr(args, "image", None), workers=args.workers, timeout=args.timeout)
+                                image=getattr(args, "image", None), workers=args.workers, timeout=args.timeout,
+                                allow_unverified=getattr(args, "allow_unverified_instance", False),
+                                verify_rlm=getattr(args, "verify_features", False))
             print(json.dumps(result, indent=2))
-            return 0 if all(r["status"] == "passed" or
+            return 0 if all(r["status"] in {"ready", "passed"} or
                             (args.command == "cleanup" and r.get("disposed_at")) for r in result) else 1
         elif args.command == "auth-smoke":
             result = rehearse(args.job, args.path, args.fault)

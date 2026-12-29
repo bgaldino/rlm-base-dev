@@ -187,6 +187,7 @@ Choose the setup path that fits your workstation:
 | Path | Guide |
 |---|---|
 | Containerized toolchain or VS Code / Cursor devcontainer | [Docker environment](docker/README.md) |
+| Optional isolated scratch builds, one at a time or in parallel | [Isolated Docker builds](docs/guides/isolated-docker-builds.md) |
 | Install tools locally and authenticate | [Local installation](docs/guides/local-installation.md) |
 | Maintain or replicate an existing local toolchain | [Developer environment](docs/guides/dev-environment-setup.md) |
 
