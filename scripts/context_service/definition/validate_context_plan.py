@@ -60,7 +60,7 @@ from typing import Any, Dict, List, Optional
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.context_service._payload import unreadable_node_mappings  # noqa: E402
+from scripts.context_service._payload import rules_given_twice, unreadable_node_mappings  # noqa: E402
 CONTEXT_PLANS_DIR = REPO_ROOT / "datasets" / "context_plans"
 
 # Canonical platform enums (API v67.0). The file-based .contextDefinition format
@@ -327,6 +327,8 @@ def _validate_mapping_rules(plan: Dict[str, Any], result: PlanResult, loc: str):
         return
 
     referenced_definitions = set()
+    for i, message in rules_given_twice(rules):
+        result.add(Severity.ERROR, message, f"{loc} mappingRules[{i}]")
 
     for i, rule in enumerate(rules):
         rloc = f"{loc} mappingRules[{i}]"

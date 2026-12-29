@@ -133,6 +133,33 @@ def refuse_unreadable_entries(plan: Dict[str, Any]) -> None:
                 raise ValueError(f"{section}[{i}].{problem}. Nothing was written for this plan.")
 
 
+def rules_given_twice(rules: List[Any]) -> List[Tuple[int, str]]:
+    """``(index, message)`` for each mapping rule that maps an attribute again from the same object.
+
+    One node mapping would get two rows for it. Rules for different objects pass: a node can have two node mappings.
+    """
+    seen, twice = set(), []
+    for i, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            continue
+        mapping, node, attribute = (str(rule.get(key)) for key in ("mappingName", "contextNode", "contextAttribute"))
+        s_object = str(rule.get("sObject") or "")
+        key = (mapping, node, attribute, s_object.casefold())
+        if key in seen:
+            twice.append((i, f"{mapping}/{node}.{attribute} is mapped more than once{' from ' if s_object else ''}"
+                             f"{s_object}. Leave one rule for it."))
+        seen.add(key)
+    return twice
+
+
+def refuse_rules_given_twice(plan: Dict[str, Any]) -> None:
+    """Raise ``ValueError`` for a plan with such a rule. The lint says this too, but it can be skipped."""
+    twice = rules_given_twice(plan.get("mappingRules") or [])
+    if twice:
+        raise ValueError(" ".join(f"mappingRules[{i}]: {message}" for i, message in twice)
+                         + " Nothing was written for this plan.")
+
+
 def collect_node_names(detail: Dict[str, Any]) -> set:
     """Port of ``_collect_node_names`` (rlm_context_service.py:1494-1516)."""
     names: set = set()

@@ -45,7 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
-from scripts.context_service._payload import refuse_unreadable_entries  # noqa: E402
+from scripts.context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
 from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
@@ -214,6 +214,8 @@ def main(argv=None) -> int:
     for plan in plans:
         try:
             refuse_unreadable_entries(plan)
+            if not args.no_translate_plan:
+                refuse_rules_given_twice(plan)
         except ValueError as exc:
             eprint(f"FAILED for {args.developer_name or plan.get('developerName') or '(inline)'}: {exc}")
             return 1

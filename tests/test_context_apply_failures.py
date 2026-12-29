@@ -543,7 +543,8 @@ class CreateFlowTest:
                         {"contextMappingUpdates": {"contextMappings": [
                             {"name": "QuoteMap", "contextNodeMappings": {"contextNodeName": "Quote"}}]}},
                         {"contextMappingUpdates": {"contextMappings": [{"name": "QuoteMap", "contextNodeMappings": [
-                            {"contextNodeName": "Quote", "attributeMappings": {"contextAttributeName": "A"}}]}]}}):
+                            {"contextNodeName": "Quote", "attributeMappings": {"contextAttributeName": "A"}}]}]}},
+                        {"mappingRules": [NEW["mappingRules"][0]] * 2}):
             with self.subTest(section=section):
                 org = Org(known=False)
                 log, error = self.apply(org, NEW, {"developerName": "Other", **section})

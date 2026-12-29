@@ -159,6 +159,17 @@ def test_nested_mapping_sections_in_the_wrong_shape_error():
         check(f"nested {json.dumps(value)} passes", not r.errors)
 
 
+def test_one_attribute_mapped_twice_from_one_object_errors():
+    rule = {"mappingName": "M", "contextNode": "N", "contextAttribute": "A__c", "sObject": "Quote", "sObjectField": "F"}
+    for second, refused in (({**rule, "sObject": "quote", "sObjectField": "G"}, True),
+                            ({**rule, "sObject": "Order"}, False),
+                            ({**rule, "mappingName": "Other"}, False),
+                            ({**rule, "contextNode": "Other"}, False)):
+        r = _validate({**_minimal_extend_plan(), "mappingRules": [rule, second]})
+        check(f"a second rule {json.dumps(second)} {'errors' if refused else 'passes'}",
+              _has(_errors(r), "more than once") == refused)
+
+
 SOURCE_KEYS = {"SOBJECT": ("sObject", "sObjectField", "childSObject", "childSObjectField"),
                "CONTEXT": ("sourceContextNode", "sourceContextAttribute")}
 

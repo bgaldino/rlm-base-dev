@@ -780,6 +780,11 @@ class ContextApplier:
     ) -> Dict[str, Any]:
         """Apply one plan. Returns a summary dict (``context_id``, ``created``,
         ``verification`` if verify)."""
+        if translate_plan:  # the mapping rules are only applied then
+            try:
+                _payload.refuse_rules_given_twice(plan)
+            except ValueError as error:
+                raise _client.ContextClientError(str(error)) from error
         developer_name = developer_name or plan.get("developerName")
         if activate is None:
             activate = _payload.as_bool(plan.get("activate"))
@@ -1169,31 +1174,40 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                 f"{mapping.get('name') or mapping.get('contextMappingId')}. None of these mapping updates was "
                 f"sent. Give the new node mappings an entry of their own.")
 
+    node_of_id = {i: node for node, i in _index_node_ids(detail or {}).items()}
     seen = set()
-    for node_map in (n for mapping in mappings for n in _node_maps(mapping) if n.get("contextNodeMappingId")):
-        nm_id = node_map["contextNodeMappingId"]
-        if nm_id not in existing:
-            unknown(f"ContextNodeMapping {nm_id}")
-        label = "/".join(node_of_mapping.get(nm_id, ("?", "?")))
+    for mapping, node_map in ((m, n) for m in mappings for n in _node_maps(m)):
+        nm_id = node_map.get("contextNodeMappingId")
+        if nm_id:
+            if nm_id not in existing:
+                unknown(f"ContextNodeMapping {nm_id}")
+            mapping_name, node = node_of_mapping.get(nm_id, ("?", "?"))
+            where = f"ContextNodeMapping {nm_id}"
+        else:  # a new one: it has no stored rows, but its own can be wrong in the same ways
+            mapping_name = mapping.get("name") or mapping.get("contextMappingId")
+            node = node_of_id.get(node_map.get("contextNodeId"))
+            where = "the new node mapping"
+        label = f"{mapping_name}/{node or node_map.get('contextNodeId')}"
         if nm_id in seen:
             raise _client.ContextClientError(
                 f"The plan has more than one entry for ContextNodeMapping {nm_id} ({label}), and the second would "
                 f"undo the first. None of these mapping updates was sent. Put its attributes in one entry; mapping "
                 f"rules for one node of one mapping must name the same sObject.")
-        seen.add(nm_id)
+        if nm_id:
+            seen.add(nm_id)
         old, new = object_of.get(nm_id), node_map.get("sObjectName")
         if old and new and old.casefold() != new.casefold():
             raise _client.ContextClientError(_other_object_text(new, nm_id, label, old, "mapping updates was sent"))
         attributes_seen = set()
-        by_row = {r.get("contextAttributeMappingId"): r for r in existing[nm_id]}
-        by_attribute = {r.get("contextAttributeId"): r for r in existing[nm_id]}
+        by_row = {r.get("contextAttributeMappingId"): r for r in existing.get(nm_id, [])}
+        by_attribute = {r.get("contextAttributeId"): r for r in existing.get(nm_id, [])}
         for row in _attribute_rows(node_map):
             row_id, attribute_id = row.get("contextAttributeMappingId"), row.get("contextAttributeId")
-            if not row_id and not attribute_id:
+            if nm_id and not row_id and not attribute_id:
                 unknown(f"an attribute mapping with no id on ContextNodeMapping {nm_id}")
             if row_id and row_id not in by_row:
                 unknown(f"ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id}")
-            if attribute_id and attribute_id not in node_of_attribute:
+            if nm_id and attribute_id and attribute_id not in node_of_attribute:
                 unknown(f"ContextAttribute {attribute_id} on ContextNodeMapping {nm_id}")
             if row_id and attribute_id and by_row[row_id].get("contextAttributeId") != attribute_id:
                 raise _client.ContextClientError(
@@ -1202,17 +1216,17 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                     f"{by_row[row_id].get('contextAttributeName')} ({by_row[row_id].get('contextAttributeId')}). "
                     f"None of these mapping updates was sent. Give the row's own attribute id, or "
                     f"leave the row id out if the attribute has no row yet.")
-            if attribute_id and node_of_attribute[attribute_id] != node_of_mapping.get(nm_id, (None, None))[1]:
+            if node and node_of_attribute.get(attribute_id, node) != node:
                 raise _client.ContextClientError(
-                    f"The plan sends ContextAttribute {attribute_id} on ContextNodeMapping {nm_id} ({label}), but it "
+                    f"The plan sends ContextAttribute {attribute_id} on {where} ({label}), but it "
                     f"is an attribute of node {node_of_attribute[attribute_id]}. None of these mapping updates was sent.")
             current = by_row.get(row_id) or by_attribute.get(attribute_id)
             if current and not row_id:
                 raise _client.ContextClientError(_no_row_id_text(current, nm_id, label))
-            sent_attribute = attribute_id or current.get("contextAttributeId")
-            if sent_attribute in attributes_seen:
+            sent_attribute = attribute_id or (current or {}).get("contextAttributeId")
+            if sent_attribute and sent_attribute in attributes_seen:
                 raise _client.ContextClientError(
-                    f"The plan sends ContextAttribute {sent_attribute} on ContextNodeMapping {nm_id} ({label}) more "
+                    f"The plan sends ContextAttribute {sent_attribute} on {where} ({label}) more "
                     f"than once. None of these mapping updates was sent. Leave one row or rule for it.")
             attributes_seen.add(sent_attribute)
             if current and _binding_of(current) and not _sends_a_binding(row):
@@ -1227,7 +1241,7 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                     isinstance(entries, list) for entries in details.values() if entries is not None)):
                 raise _client.ContextClientError(
                     f"The hydrationDetails that the plan sends for ContextAttribute {sent_attribute} on "
-                    f"ContextNodeMapping {nm_id} ({label}) must be an object that holds lists, such as "
+                    f"{where} ({label}) must be an object that holds lists, such as "
                     f"{{\"contextAttrHydrationDetails\": [...]}}; it is {details}. None of these mapping updates was sent.")
 
 

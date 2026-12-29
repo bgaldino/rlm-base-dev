@@ -1008,7 +1008,25 @@ class UnsafePayloadTest:
         entry["attributeMappings"] *= 2
         self.refused(FakePlatform(), self.updates([entry]), "11nStatus", "more than once")
         self.refused(FakePlatform(), plan(field_rule("Status", "A__c"), field_rule("Status", "B__c")),
-                     "11nStatus", "more than once")
+                     "Item.Status", "more than once")
+
+    def test_two_traversal_rules_for_one_attribute(self):
+        # These are bound after the node-mapping write, so the check of its rows does not see them.
+        rule = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Family"}
+        self.refused(FakePlatform(), plan(rule, {**rule, "sObject": "quotelineitem"}),
+                     "QuoteMap/Item.Status", "more than once")
+
+    def test_a_new_node_mapping_is_checked_as_an_existing_one_is(self):
+        def new(attribute, **more):
+            return {**self.entry(attribute, **more), "contextNodeMappingId": None}
+        twice = new("Status")
+        twice["attributeMappings"] *= 2
+        one = {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}
+        for entry, named in ((twice, ("11nStatus", "more than once")),
+                             (new("AssetQuantity"), ("11nAssetQuantity", "node Asset")),
+                             (new("Status", hydrationDetails=[one]), ("11nStatus", "must be an object that holds lists"))):
+            with self.subTest(named=named):
+                self.refused(FakePlatform(), self.updates([entry]), *named)
 
     def test_an_attribute_of_another_node(self):
         self.refused(FakePlatform(), self.updates([self.entry("AssetQuantity")]),
