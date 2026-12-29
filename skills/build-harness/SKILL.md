@@ -111,8 +111,9 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 
 ### Run several builds at once
 
-Use [isolated Docker builds](../../docs/guides/build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
-for independent workspaces. Local concurrent builds still share settings and UX output.
+Use [isolated Docker builds](../../docs/guides/isolated-docker-builds.md)
+for independent workspaces. The host creates and verifies orgs; workers receive
+only scratch logins and never receive Dev Hub credentials. Local concurrent builds still share settings and UX output.
 Read [parallel runs](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
 first for the alias collision rule and isolation limits.
 
@@ -158,25 +159,22 @@ files and the check before filing a log, see [`run-artifacts-and-flakes.md`](ref
 
 ## Resume and Failure Policy
 
-The harness executes top-level `prepare_rlm_org` steps in order. On success it writes `checkpoint.json` with
-`last_successful_step`, `last_successful_target`, `org_alias` and `effective_flags`. On failure, it also records `failed_step` and failure metadata. `resume` starts from the failed step, but blocks if checkpoint prerequisites are missing or current scenario effective flags differ from checkpoint `effective_flags`; perform a full re-run after fixing blockers.
+The harness executes top-level `prepare_rlm_org` steps in order and records progress in `checkpoint.json`.
+Resume starts at the failed step and blocks if prerequisites are missing or effective flags differ.
 
-Exit codes: `0` success, `10` scenario/build failure, `20` harness configuration/validation error, `30` resume blocked.
+Exit codes: `0` success, `4` paused at a completed step boundary, `10` scenario/build failure, `20` harness configuration/validation error, `30` resume blocked.
 
 `run_summary.json` gives each scenario a `recommended_action` (`none`, `resume`, `rerun_full` or
 `manual_fix_required`), a `confidence` and an `operator_message` with the suggested next command. The failure
 class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what each means](references/run-artifacts-and-flakes.md#the-policy-in-run_summaryjson).
 
+For pause checkpoints, host-created org adoption, isolated monitor recipes and
+task-event semantics, see [`implementation-notes.md`](references/implementation-notes.md).
+Use the isolated build guide for the full host-created workflow.
+
 ### Resumable UI flakes on fresh orgs
 
-Two Robot-backed steps failed on a new `ent-sb0` org and passed on `resume` unchanged:
-`enable_document_builder_toggle` (Robot) and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
-compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
-For those, resume once (restore the discover-products flow first if the error says it is lost or unknown).
-A second failure is real: open its Robot log.
-Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`.
-
----
+For the known resumable UI flakes and their evidence, see [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).
 
 ## End-User Scratch Org Creation (Harness/TUI Path)
 

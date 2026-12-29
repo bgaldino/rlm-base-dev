@@ -8,11 +8,13 @@ from scripts.build_harness.harness.step_control import attempt_number, read_stop
 
 
 def test_stop_target_accepts_real_numbers_and_rejects_boolean_or_missing_step() -> None:
-    assert validate_stop_after_step(12, {2, 12}) == 12
+    assert validate_stop_after_step(12, {2, 12, 13}) == 12
     with pytest.raises(ValueError, match="integer"):
         validate_stop_after_step(True, {1})
     with pytest.raises(ValueError, match="not a top-level"):
-        validate_stop_after_step(3, {2, 12})
+        validate_stop_after_step(3, {2, 12, 13})
+    with pytest.raises(ValueError, match="before the final"):
+        validate_stop_after_step(13, {2, 12, 13})
 
 
 def test_attempt_number_uses_worker_environment(monkeypatch) -> None:

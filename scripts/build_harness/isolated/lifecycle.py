@@ -18,7 +18,7 @@ _PHASES = _TERMINAL | {
     "monitor", "signup", "build", "missing_launch_marker", "worker_connection",
     "signup_evidence", "scratch_identity", "scratch_handoff", "readiness", "feature_checks",
     "before_cleanup", "worker_cleanup", "post_cleanup_verification", "checkout_cleanup",
-    "recover", "resume", "cleanup",
+    "recover", "resume", "cleanup", "signup_queue", "scratch_adoption", "signup_reconciliation",
 }
 _ERRORS = {"DockerError", "SalesforceError", "TimeoutError", "RuntimeError", "ValueError",
            "OSError", "InterruptedError", "FileNotFoundError", "PermissionError", "Exception"}

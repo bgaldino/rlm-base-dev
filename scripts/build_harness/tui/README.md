@@ -41,7 +41,9 @@ The default runner is **Local**. Use **Back** on the shape screen to return to
 the runner choice. Select **Isolated** for a disposable Docker
 worker and a private source snapshot. Use **Add** or **Duplicate** for more jobs. They run in parallel by
 default, up to four at a time. The [isolated build guide](../../../docs/guides/isolated-docker-builds.md)
-covers setup, review, scheduled pauses, recovery and opening a verified org.
+covers setup, review, scheduled pauses, recovery and opening a verified org. The
+host creates and verifies each scratch org; workers receive only the scratch login,
+never the Dev Hub credential. Salesforce orgs are not automatically deleted.
 Edit the generated **Org alias** to choose the name you will use with the host
 Salesforce CLI. **Edit flag overrides** applies to the selected job. **Advanced
 flag JSON** lets you edit those same values directly.
@@ -56,9 +58,9 @@ Enter or Space activates a focused button or toggle. In text fields, Space
 inserts a space and Left and Right move the cursor. Dropdowns keep their
 normal selection keys.
 
-On a job row, Enter moves to the job settings. In **Recent builds**, Enter
-opens read-only **Details**. Use Refresh for the latest task observations
-and Escape to return. Opening details never launches or resumes a build.
+On a job row, Enter moves to the job settings. In **Recent builds**, Ctrl+D
+opens read-only **Details**, Ctrl+R refreshes task observations, and Escape
+returns. Opening details never launches or resumes a build.
 
 ## Settings
 

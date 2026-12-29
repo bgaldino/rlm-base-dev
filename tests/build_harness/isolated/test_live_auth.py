@@ -11,8 +11,28 @@ from scripts.build_harness.isolated.live_auth import Salesforce, SalesforceError
 ORG = "00D123456789012AAA"
 HUB = "00D987654321098AAA"
 EXPIRATION = "2027-01-04"
-JOB = {"sf_alias": "RLM__trial", "dev_hub": "hub-a"}
+JOB = {"sf_alias": "RLM__trial", "dev_hub": "hub-a", "days": 7}
 IDENTITY = {"org_id": ORG, "username": "trial@example.invalid", "expiration": EXPIRATION, "edition": "Developer"}
+
+
+def test_worker_receives_only_verified_scratch_login(monkeypatch):
+    sf = Salesforce(["host"], ["worker"])
+    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: ORG)
+    monkeypatch.setattr(live_auth, "_display", lambda *a: {
+        "id": ORG, "username": IDENTITY["username"], "expirationDate": EXPIRATION})
+    transferred = []
+    monkeypatch.setattr(live_auth, "transfer", lambda *a, **kw: transferred.append(a))
+    accounts = [{"username": IDENTITY["username"], "orgId": ORG}]
+    monkeypatch.setattr(live_auth, "_run", lambda *a, **kw: {"result": accounts})
+    job = dict(JOB, worker_sf_alias="private-worker")
+    sf.provision_worker(job, IDENTITY, HUB)
+    assert transferred == [(["host"], ["worker"], IDENTITY["username"], "private-worker")]
+    with pytest.raises(SalesforceError, match="Unsafe"):
+        sf.provision_worker(job, IDENTITY, ORG)
+    assert len(transferred) == 1
+    accounts.append({"orgId": HUB})
+    with pytest.raises(SalesforceError, match="only"):
+        sf.verify_worker_login(job, IDENTITY)
 
 
 def test_preflight_returns_only_remaining_capacity(monkeypatch):
@@ -52,35 +72,6 @@ def test_identify_rejects_inactive_or_different_scratch_record(monkeypatch):
         Salesforce(["sf"], ["worker-sf"]).identify(JOB, HUB)
 
 
-def test_handoff_checks_identity_and_verifies_after_transfer(monkeypatch):
-    sf = Salesforce(["host-sf"], ["worker-sf"])
-    ids = {("worker-sf", "RLM__trial"): ORG, ("host-sf", "hub-a"): HUB}
-    monkeypatch.setattr(live_auth, "_one_org", lambda prefix, alias, **kw: ids[(prefix[0], alias)])
-    monkeypatch.setattr(sf, "ensure_free", lambda alias: None)
-    seen = []
-
-    def pipe(source, destination, source_alias, destination_alias, *, timeout):
-        seen.append((source, destination, source_alias, destination_alias, timeout))
-        ids[("host-sf", destination_alias)] = ORG
-
-    monkeypatch.setattr(live_auth, "transfer", pipe)
-    monkeypatch.setattr(live_auth, "_display", lambda prefix, alias: {"id": ORG, "username": IDENTITY["username"], "expirationDate": EXPIRATION})
-    job = {**JOB, "worker_sf_alias": JOB["sf_alias"], "sf_alias": "host-trial"}
-    sf.handoff(job, IDENTITY, job["sf_alias"])
-    assert seen == [(["worker-sf"], ["host-sf"], "RLM__trial", "host-trial", 120)]
-
-
-def test_recover_accepts_only_exact_existing_identity(monkeypatch):
-    sf = Salesforce(["host-sf"], ["worker-sf"])
-    ids = {("worker-sf", "RLM__trial"): ORG, ("host-sf", "host-trial"): ORG,
-           ("host-sf", "hub-a"): HUB}
-    monkeypatch.setattr(live_auth, "_one_org", lambda prefix, alias, **kw: ids[(prefix[0], alias)])
-    monkeypatch.setattr(live_auth, "_display", lambda prefix, alias: {"id": ORG, "username": IDENTITY["username"], "expirationDate": EXPIRATION})
-    monkeypatch.setattr(live_auth, "transfer", lambda *args, **kwargs: pytest.fail("must not import again"))
-    monkeypatch.setattr(sf, "ensure_free", lambda alias: pytest.fail("existing alias is recoverable"))
-    assert sf.handoff(JOB, IDENTITY, "host-trial", recover=True) is None
-
-
 def test_cli_error_does_not_expose_urls_tokens_or_stderr(monkeypatch):
     def failed(command, **kwargs):
         return subprocess.CompletedProcess(command, 1, stdout="force://secret", stderr="token=private")
@@ -89,3 +80,19 @@ def test_cli_error_does_not_expose_urls_tokens_or_stderr(monkeypatch):
     with pytest.raises(SalesforceError, match="failed") as error:
         live_auth._run(["sf"], ["org", "display"], label="Org display")
     assert "secret" not in str(error.value) and "private" not in str(error.value)
+
+
+def test_persona_login_allowed_only_after_adoption_and_only_for_same_org(monkeypatch):
+    from scripts.build_harness.isolated import live_auth
+    worker = live_auth.Salesforce(["host"], ["worker"])
+    rows = [dict(orgId=IDENTITY["org_id"], username=IDENTITY["username"]),
+            dict(orgId=IDENTITY["org_id"], username="rep@example.invalid")]
+    monkeypatch.setattr(live_auth, "_run", lambda *a, **kw: {"result": rows})
+    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: IDENTITY["org_id"])
+    job = {"sf_alias": "scratch"}
+    with pytest.raises(live_auth.SalesforceError):
+        worker.verify_worker_login(job, IDENTITY)
+    worker.verify_worker_login(job, IDENTITY, allow_personas=True)
+    rows[-1]["orgId"] = "00D999999999999AAA"
+    with pytest.raises(live_auth.SalesforceError):
+        worker.verify_worker_login(job, IDENTITY, allow_personas=True)

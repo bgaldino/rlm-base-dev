@@ -13,7 +13,7 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@+-]*\Z")
 _INSTANCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{1,31}\Z")
 
 
-def _shape_config(directory: str | Path, shape: str) -> dict[str, Any]:
+def shape_definition(directory: str | Path, shape: str) -> tuple[Path, dict[str, Any]]:
     if not isinstance(shape, str) or not _NAME.fullmatch(shape):
         raise ValueError("Invalid org shape name")
     root = Path(directory).resolve()
@@ -39,7 +39,7 @@ def _shape_config(directory: str | Path, shape: str) -> dict[str, Any]:
         raise ValueError("Scratch definition is missing or invalid") from None
     if not isinstance(config, dict):
         raise ValueError("Scratch definition is invalid")
-    return config
+    return path, config
 
 
 def _report(shape: str, instance: str | None, *, compatible: bool, verified: bool,
@@ -59,7 +59,7 @@ def check_hub_compatibility(host: list[str], directory: str | Path, job: dict,
     if not isinstance(job, dict):
         raise ValueError("Invalid isolated job")
     shape = job.get("org_shape")
-    config = _shape_config(directory, shape)
+    _, config = shape_definition(directory, shape)
     instance = config.get("instance")
     if instance is None:
         return _report(shape, None, compatible=True, verified=True, reason="unpinned")

@@ -17,6 +17,7 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
 # Rich's CCI console may omit a repeated timestamp. Match execution lines only,
 # never the list of scheduled tasks printed before the flow starts.
 _PREFIX = r"^\s*(?:\[\d\d/\d\d/\d\d \d\d:\d\d:\d\d\]\s*)?"
+_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 _LINE = re.compile(
     _PREFIX +
     r"(?:(Running task:|Skipping task:|Exception in task)\s+([a-z][a-z0-9_]{0,79}(?:\.[a-z][a-z0-9_]{0,79})*)\s*$"
@@ -166,6 +167,8 @@ class TaskEvents:
         pending, self.pending = self.pending, None
         if not pending and "task" not in line:
             return
+        if "\x1b" in line:
+            line = _COLOR.sub("", line)
         match = _LINE.match(f"{pending} {line.lstrip()}") if pending else None
         if not match:
             match = _LINE.match(line)
@@ -201,7 +204,11 @@ class TaskEvents:
         if self.source == "harness" and exit_code is not None:
             self._emit("task_result", self.active, "success" if exit_code == 0 else "failed",
                        elapsed_seconds=round(time.monotonic() - self.started, 3))
+        elif self.source == "cci_log":
+            # Measure the interval between observations. A marker or parent
+            # exit is not an authoritative result for this nested invocation.
+            self._emit("task_interval", self.active, "observed",
+                       elapsed_seconds=round(time.monotonic() - self.started, 3))
         else:
-            # CCI's next log marker and parent exit status do not prove task success.
             self._emit("task_result", self.active, "unknown", reason="no_result")
         self.active = None

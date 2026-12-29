@@ -46,7 +46,7 @@ def test_nested_publication_skip_and_failure_are_distinct(tmp_path):
     assert [(r["step"], r["task"], r["status"]) for r in data] == [
         (13, "deploy_post_billing_portal", "skipped"),
         (13, "publish_community", "running"),
-        (13, "publish_community", "unknown"),
+        (13, "publish_community", "observed"),
         (22, "deploy_post_prm", "running"),
         (22, "deploy_post_prm", "failed"),
     ]
@@ -87,7 +87,7 @@ def test_wrapped_cci_markers_are_scoped_to_one_continuation_and_one_step(tmp_pat
     events.finish(0)
     assert [(r["task"], r["status"]) for r in rows(path)] == [
         ("deploy_post_billing_portal", "running"),
-        ("deploy_post_billing_portal", "unknown"),
+        ("deploy_post_billing_portal", "observed"),
         ("publish_community", "skipped"),
         ("deploy_post_billing_portal", "skipped"),
         ("publish_community", "running"),
@@ -113,7 +113,7 @@ print('community')
     result = run_command(tmp_path, [sys.executable, "-c", code], tmp_path / "scenario.log",
                          emit_output=False, on_line=events.observe)
     events.finish(result["exit_code"])
-    assert [r["status"] for r in rows(path)] == ["skipped", "running", "unknown"]
+    assert [r["status"] for r in rows(path)] == ["skipped", "running", "observed"]
     assert "private_token" in (tmp_path / "scenario.log").read_text()
     for value in ("access_token", "private_token", "example.org", "deploy_post_prm"):
         assert value not in path.read_text()
@@ -187,7 +187,7 @@ def test_nested_failure_path_and_repeated_name_have_distinct_invocations(tmp_pat
         ("prepare_billing", 2, "running"),
         ("prepare_billing", 2, "failed"),
         ("prepare_prm", 1, "running"),
-        ("prepare_prm", 1, "unknown"),
+        ("prepare_prm", 1, "observed"),
     ]
 
 
@@ -225,7 +225,7 @@ def test_scenario_streams_nested_events_and_authoritative_direct_results(tmp_pat
     data = rows(run / "scenarios/ent-default/task-events.jsonl")
     assert [(r["step"], r["task"], r["status"]) for r in data] == [
         (13, "publish_community", "running"),
-        (13, "publish_community", "unknown"),
+        (13, "publish_community", "observed"),
         (14, "skipped_step", "skipped"),
         (15, "direct", "running"),
         (15, "direct", "failed"),
@@ -236,3 +236,15 @@ def test_scenario_streams_nested_events_and_authoritative_direct_results(tmp_pat
     step = rows(run / "scenarios/ent-default/step_results.jsonl")[-1]
     assert step["retry_seconds"] == 2.5
     assert step["duration_seconds"] == 3.5
+
+
+def test_colored_log_markers_capture_an_interval_without_claiming_success(tmp_path):
+    path = tmp_path / "task-events.jsonl"
+    events = writer(path)
+    events.begin(BILLING, 0)
+    events.observe("\x1b[32mRunning task:\x1b[0m publish_community")
+    events.observe("Skipping task: deploy_post_billing_portal")
+    events.finish(0)
+    _, interval, skip = rows(path)
+    assert interval["status"] == "observed" and interval["elapsed_seconds"] >= 0
+    assert skip["status"] == "skipped" and skip["reason"] == "explicit_skip"

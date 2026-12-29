@@ -44,6 +44,8 @@ def prepare_review(drafts, options):
             f"Overrides   {json.dumps({**job['scenario_overrides'], **job['job_overrides']}, sort_keys=True)}\n"
             f"Final flags   {directory / 'effective-flags.yml'}"
         )
+        if job.get("runner_digest"):
+            summaries[-1] += f"\nOlder revision · using the launcher’s harness ({job['runner_digest'][:12]})"
         flags.append(f"Job {len(paths)} · final settings\n" + (directory / 'effective-flags.yml').read_text().strip())
     digests = [launcher.digest(d) for d in paths]
     checks = live.coordinate(paths, action="check", **options)
@@ -76,7 +78,7 @@ class ReviewScreen(Screen):
             with VerticalScroll(id="review-scroll"):
                 yield Static("Capturing source and checking Docker, Hub and scratch capacity. No orgs created.",
                              id="review-details", markup=False)
-            yield Static("Only launch trusted code. Each worker receives its selected Dev Hub login.")
+            yield Static("The host creates each scratch org. Only its scratch login goes to the worker.")
             with Horizontal(id="review-actions"):
                 yield Button("Back", id="review-back")
                 count = len(self.drafts)
@@ -137,7 +139,7 @@ def _action(row, operation, step=""):
         host = live.host_sf()
         live.Salesforce(host).verify(row["host_alias"], state["identity"])
         result = subprocess.run([*host, "org", "open", "--target-org", row["host_alias"]],
-                                cwd="/", capture_output=True, timeout=90)
+                                cwd="/", env={}, capture_output=True, timeout=90)
         if result.returncode:
             raise ValueError("Could not open the verified host alias")
     elif operation == "cleanup":
@@ -220,7 +222,7 @@ class JobDetailsScreen(Screen):
     JobDetailsScreen Button { width: 1fr; }
     """
 
-    BINDINGS = [("escape", "back", "Back")]
+    BINDINGS = [("escape", "back", "Back"), ("ctrl+r", "refresh_details", "Refresh")]
 
     def __init__(self, row):
         super().__init__()
@@ -268,7 +270,7 @@ class JobDetailsScreen(Screen):
                               Text(event.get("time") or "—"))
             if timeline:
                 table.move_cursor(row=len(timeline) - 1)
-                note.update("Task history  ·  Unknown means no task result was observed. Refresh for new events.")
+                note.update("Observed times span log markers. Unknown means no result was recorded. Refresh for new events.")
             else:
                 note.update("No recorded task history for this build.")
         except (OSError, ValueError, KeyError, TypeError):
@@ -276,6 +278,9 @@ class JobDetailsScreen(Screen):
             note.update("Could not read the job history. Refresh to try again.")
         finally:
             button.disabled = False
+
+    def action_refresh_details(self):
+        self.query_one("#detail-refresh", Button).press()
 
     def action_back(self):
         self.app.pop_screen()
@@ -289,6 +294,21 @@ class JobDetailsScreen(Screen):
 
 class JobsScreen(Screen):
     """Selecting a row never starts, resumes or deletes any job."""
+
+    BINDINGS = [
+        ("escape", "back", "Back"),
+        ("ctrl+d", "details", "Details"),
+        ("ctrl+r", "refresh_jobs", "Refresh"),
+    ]
+
+    def action_back(self):
+        self.query_one("#jobs-back", Button).press()
+
+    def action_details(self):
+        self.query_one("#job-details", Button).press()
+
+    async def action_refresh_jobs(self):
+        await self._refresh_jobs()
 
     DEFAULT_CSS = """
     JobsScreen #jobs-table { height: 1fr; min-height: 4; }

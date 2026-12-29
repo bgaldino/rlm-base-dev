@@ -22,7 +22,7 @@ def checkout(tmp_path):
     (source / "config/flag_rules.yml").write_text("version: 1\nrules: []\n")
     (source / "cumulusci.yml").write_text(yaml.safe_dump({
         "project": {"name": "fixture", "custom": {}}, "orgs": {"scratch": {"dev": {}}},
-        "flows": {"prepare_rlm_org": {"steps": {1: {"task": "validate_setup"}}}},
+        "flows": {"prepare_rlm_org": {"steps": {1: {"task": "validate_setup"}, 3: {"task": "final_task"}}}},
     }))
     for args in (["init", "-q"], ["add", "-A"],
                  ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture"]):
@@ -54,6 +54,8 @@ def test_dynamic_stop_is_attempt_scoped_and_atomic(checkout, tmp_path):
 
 def test_dynamic_stop_rejects_context_late_and_passed_step(checkout, tmp_path):
     directory, scenario = _job(checkout, tmp_path)
+    with pytest.raises(ValueError, match="final"):
+        request_stop(directory, after_step=3)
     with pytest.raises(ValueError, match="context"):
         request_stop(directory, context="other")
     with pytest.raises(ValueError, match="top-level"):
@@ -66,7 +68,7 @@ def test_dynamic_stop_rejects_context_late_and_passed_step(checkout, tmp_path):
         request_stop(directory)
 
 
-def test_dynamic_stop_refuses_legacy_revision(checkout, tmp_path):
+def test_dynamic_stop_uses_captured_runner_on_legacy_revision(checkout, tmp_path):
     hook = checkout / "scripts/build_harness/harness/step_control.py"
     hook.unlink()
     # Capture a new revision so the source digest covers the absent hook.
@@ -75,5 +77,8 @@ def test_dynamic_stop_refuses_legacy_revision(checkout, tmp_path):
                     "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "legacy"],
                    cwd=checkout, check=True)
     directory, _ = _job(checkout, tmp_path)
-    with pytest.raises(ValueError, match="does not support"):
+    assert not (directory / "source/scripts/build_harness/harness/step_control.py").exists()
+    assert request_stop(directory)["status"] == "stop_requested"
+    (directory / "runner/harness/step_control.py").unlink()
+    with pytest.raises(ValueError, match="runner changed"):
         request_stop(directory)

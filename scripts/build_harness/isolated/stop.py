@@ -9,7 +9,8 @@ from pathlib import Path
 
 from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME
 
-from .spec import step_names, validate_job
+from ..harness.step_control import validate_stop_after_step
+from .spec import runner_path, step_names, validate_job
 
 
 def _atomic_json(path: Path, value: dict) -> None:
@@ -35,7 +36,7 @@ def request_stop(directory: Path, *, after_step: int | str = "current", clear: b
     """
     directory = Path(directory).resolve(strict=True)
     job = validate_job(directory)
-    hook = directory / "source/scripts/build_harness/harness/step_control.py"
+    hook = runner_path(directory, job) / "harness/step_control.py"
     if not hook.is_file() or hook.is_symlink():
         raise ValueError("Captured revision does not support cooperative boundary stops")
     if type(clear) is not bool or (clear and after_step != "current"):
@@ -45,8 +46,7 @@ def request_stop(directory: Path, *, after_step: int | str = "current", clear: b
     elif after_step == "current":
         target = "current"
     elif type(after_step) is int and after_step > 0:
-        if after_step not in step_names(directory / "source"):
-            raise ValueError(f"Step {after_step} is not a top-level prepare_rlm_org step")
+        validate_stop_after_step(after_step, set(step_names(directory / "source")))
         target = after_step
     else:
         raise ValueError("after_step must be 'current' or a positive integer")

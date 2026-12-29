@@ -1,5 +1,5 @@
-"""Prepare isolated jobs, rehearse handoffs and coordinate live scratch builds."""
+"""Prepare and run isolated Docker builds with host-created scratch orgs."""
 
-# Keep the Docker wire format stable across checkouts. Older coordinators
-# must count these workers and recognize their ownership during recovery.
-WORKER_LABEL = "org.rlm-base.parallel"
+WORKER_LABEL = "org.rlm-base.isolated"
+# Read-only compatibility for existing workers. New workers use WORKER_LABEL.
+LEGACY_WORKER_LABEL = "org.rlm-base.parallel"

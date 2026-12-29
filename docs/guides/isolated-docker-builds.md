@@ -1,8 +1,8 @@
 # Isolated Docker builds
 
-Use this optional workflow when you want a fresh scratch org without letting the build
-write to your checkout. Start with one build. Add another when you want to compare
-flags, revisions or Dev Hubs. Your finished org stays available in your host Salesforce CLI.
+Use this workflow to build in isolated Docker workers while keeping Dev Hub credentials
+on the host. The host creates and verifies each fresh scratch org, then sends only that
+scratch login to its worker. The finished org stays available in the host Salesforce CLI.
 
 Already using the [local harness](build-harness.md#before-the-first-build),
 the [Build Manager](../../scripts/build_harness/tui/README.md) or the
@@ -14,22 +14,36 @@ It needs no persistent development container, replacement checkout or background
 
 | Location | Responsibilities |
 |---|---|
-| Host | Captures the source and flags, checks limits, monitors jobs, verifies orgs and keeps the scratch logins |
-| One disposable container per job | Runs CumulusCI, Salesforce CLI, SFDMU, headless Chromium and Playwright. Creates one scratch org and builds it through the harness |
+| Host | Captures source and flags, checks Hub limits, creates and verifies scratch orgs, monitors jobs and keeps the scratch logins |
+| One isolated container per job | Receives only its scratch login, records it as a scratch org in CCI without a signup path, then runs the build harness |
 | Dev Hub | Issues the scratch org, controls capacity, available release and instance support |
 | Private job directory | Keeps the frozen input, progress, verification receipts and other evidence after the worker exits |
 
-**Only run trusted code.** The worker receives the selected Dev Hub authorization over standard input.
-Use a dedicated least-privilege Hub login. A job can use that login while its worker is alive.
-The coordinator never mounts your home or a shared Salesforce or CumulusCI credential directory.
-Treat local logs and browser output as sensitive.
+**Only run trusted code.** The worker never receives a Dev Hub authorization. The host
+checks the selected Hub identity and capacity, creates the org once, verifies the matching
+`ScratchOrgInfo` record and Organization ID, and transfers only the scratch login. The
+worker's CCI registration is checked as a created `ScratchOrgConfig` with the expected
+org ID and no config file that could trigger lazy signup. The coordinator never mounts
+your home or a shared Salesforce or CumulusCI credential directory. Treat local logs and
+browser output as sensitive.
+
+A worker reserves its Docker slot before the host spends a signup. Salesforce URL
+login alone can leave the CLI treating the scratch org as a regular org. After
+matching its identity to the active Hub record, the coordinator restores the scratch
+flag and expiration using the worker CLI’s bundled library. The worker starts with
+one login. Persona setup can add logins for users of that same org. A login for
+another org fails verification.
 
 ## Set up once
 
 Use a regular clone of this repository on macOS or Linux with Bash, Git, Python 3.13,
 PyYAML, Salesforce CLI and Docker with a local Unix socket. Run these commands from the
-clone root. A linked worktree can supply source later. The host needs no CumulusCI,
-SFDMU or browser installation for this path.
+clone root. A linked worktree can supply source later. The host needs no SFDMU or browser
+installation for this path.
+
+Native Windows shells are unsupported. On Windows, use WSL2 with a Linux checkout,
+Bash, Python, Salesforce CLI and a Docker context that exposes a local Unix socket.
+Keep the job directory on a WSL filesystem path that the Docker daemon can mount.
 
 1. Check that you have a Dev Hub with scratch capacity and the necessary Revenue Cloud
    entitlements. See [prerequisites](local-installation.md#prerequisites). The host CLI
@@ -38,8 +52,7 @@ SFDMU or browser installation for this path.
 2. Use an existing Python environment with PyYAML or create a small host environment.
    Keep the job directory outside Git and accessible to Docker.
 3. Choose a running local Docker context. Docker Desktop and a dedicated Colima VM
-   are both options. The [Colima setup](build-harness.md#size-a-local-docker-vm-for-two-builds)
-   preserves the default context. With a dedicated VM set `CTX=colima-rlm-builds` below.
+   are both options. With a dedicated VM set `CTX=colima-rlm-builds` below.
 
 ```bash
 git --version
@@ -108,6 +121,16 @@ IMAGE=$(docker --context "$CTX" image inspect rlm-base:latest --format '{{.Id}}'
 printf '%s\n' "$IMAGE"
 ```
 
+Run the read-only doctor before preparing or running jobs. It checks the host CLI,
+Hub identity and capacity, Docker context and pinned image. It creates no org.
+Context and image can be omitted to use the TUI defaults. Its result includes the
+selected `context`, `image_id`, available Docker `worker_slots`, and the Hub's
+`active_remaining` and `daily_remaining` counts.
+
+```bash
+isolated_build doctor --context "$CTX" --image "$IMAGE" --dev-hub "$HUB" --format json
+```
+
 ## Start in Build Manager
 
 Launch `./tui-cci` from the clone root. **Local** stays selected by default.
@@ -164,6 +187,13 @@ host login or act on a single row. Local cleanup preferences apply only to Local
 
 ## Build one org from the command line
 
+`prepare` freezes the selected source revision, its project config and scenario
+definitions, along with the selected profile and flags. It also carries the
+current approved harness runner, host-adoption helper and scratch-only step
+definitions into that frozen input. This lets an older revision, including one
+before the current runner was merged, use the current signup safeguards without
+changing its selected project configuration or scenario data.
+
 Prepare the current commit with default flags and a seven-day lifetime.
 Optionally add `--host-alias billing-test` to `prepare` to choose a host CLI alias.
 By default the CLI generates one from the project, profile and run ID. Run the
@@ -175,28 +205,27 @@ JOB=$(isolated_build prepare --source . --scenario ent-default --shape ent \
 printf 'Keep this job path for later: %s\n' "$JOB"
 cat "$JOB/job.json"
 cat "$JOB/effective-flags.yml"
-isolated_build check --context "$CTX" --image "$IMAGE" --workers 1 "$JOB"
+isolated_build check --context "$CTX" --image "$IMAGE" --workers 1 --format json "$JOB"
 ```
 
-`prepare` runs offline. `check` reads live Hub and Docker state without launching a
-worker or creating an org. A `ready` result is a point-in-time check. For a first
-build or a changed exclusion list, try the optional
-[offline smoke test](build-harness.md#prepare-isolated-jobs-and-test-docker-workers).
-It uses the Docker CLI's context, so select it for this command only.
-
-```bash
-DOCKER_CONTEXT="$CTX" "$PY" -m scripts.build_harness.isolated smoke --image "$IMAGE" "$JOB"
-```
+`prepare` runs offline. `check` validates the captured host-adoption helper and
+scratch-only step definitions, then reads live Hub and Docker state without creating
+an org. A `ready` result is a point-in-time check.
 
 Only continue with a reviewed job and a trusted image.
 
 ```bash
-isolated_build run --context "$CTX" --image "$IMAGE" --workers 1 --allow-create "$JOB"
+isolated_build run --context "$CTX" --image "$IMAGE" --workers 1 --allow-create --format json "$JOB"
 ```
 
-This repeats admission, creates the scratch org and streams progress. Leave the
-terminal and Docker running. The final JSON has one result per job. A successful job
-reports `passed`, a verified `host_alias` and a disposal time. Open the org on the host:
+This repeats admission, creates the scratch org on the host, transfers only the
+verified scratch login and streams progress. Leave the terminal and Docker running.
+With `--format json`, success is `{ "ok": true, "result": [...] }`; errors are
+`{ "ok": false, "error": { "code", "type", "message" } }` and may include
+`results`, `job_key` or `next_command`. Error messages are generic and redacted.
+`--workers` accepts 1–4 workers and defaults to 2. `--signup-workers` accepts 1–4
+concurrent host signups, defaults to 4 and is also bounded by `--workers`. A successful
+job reports `passed`, a verified `host_alias` and a disposal time. Open the org on the host:
 
 ```bash
 ALIAS=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["sf_alias"])' "$JOB/job.json")
@@ -206,6 +235,37 @@ sf org open --target-org "$ALIAS"
 
 The alias works after worker cleanup. The org expires on the Hub's schedule.
 Keep using explicit targets to avoid changing your normal Salesforce defaults.
+
+Verify a completed job from the host using its saved run evidence and current host
+login. This is read-only and checks readiness, org identity, step outcomes and flags:
+
+```bash
+isolated_build verify "$JOB" --format json
+```
+
+### Hub capacity and command results
+
+The host checks both `ActiveScratchOrgs` and `DailyScratchOrgs` before signup.
+If the result is `hub_full`, the structured error reports `active_remaining`,
+`daily_remaining`, `requested`, `pending` and a `limiting` list containing
+`active`, `daily`, or both. Do not retry automatically or delete unrelated orgs.
+Deleting an org can restore an active slot after Salesforce propagates the
+change; it does not replenish the Hub's daily signup allowance.
+
+For JSON output, successful calls use `{ "ok": true, "result": ... }`. Errors
+use `{ "ok": false, "error": { "code", "type", "message" } }`; optional fields
+include `results`, `job_key`, `next_command` and capacity details. Messages are
+generic and redacted.
+
+| Exit code | Meaning |
+|---:|---|
+| 0 | Success |
+| 4 | At least one build paused and all others passed or paused |
+| 10 | Failed or mixed job outcomes |
+| 20 | Validation error |
+| 30 | Resume blocked |
+| 40 | Hub capacity full |
+| 50 | Recovery, detached or cleanup state needs attention |
 
 ## Monitor or reconnect
 
@@ -221,6 +281,7 @@ absolute directory. To find it again, look under `~/.rlm-builds/runs/`.
 ```bash
 isolated_build status
 isolated_build status "$JOB"
+isolated_build status "$JOB" --wait-for terminal --timeout 300 --format table
 isolated_build timeline "$JOB"
 isolated_build timeline --step 13 --task publish_community "$JOB"
 isolated_build watch --steps "$JOB"
@@ -263,14 +324,15 @@ isolated_build recover --context "$CTX" "$JOB"
 
 ## Pause at a step and resume
 
-For revisions that support pausing, select a top-level step number from the
-captured `prepare_rlm_org` flow. Step numbers can have gaps and change between
-revisions. Set the optional stop in the wizard or pass `--stop-after-step N`
-to `prepare`. An optional scenario property such as `"stop_after_step": 12`
-sets a default. Omit it for a normal build. An explicit number on `run`
-overrides the prepared setting. Use `--no-stop-after-step` to clear it.
-Use matching options on `check` and `run`. A command-line override applies
-to all jobs named on that command.
+For revisions that support pausing, select a top-level step before the final
+step in the captured `prepare_rlm_org` flow. The last step cannot be a pause
+target because reaching it completes the build. Step numbers can have gaps and
+change between revisions. Set the optional stop in the wizard or pass
+`--stop-after-step N` to `prepare`. An optional scenario property such as
+`"stop_after_step": 12` sets a default. Omit it for a normal build. An explicit
+number on `run` overrides the prepared setting. Use `--no-stop-after-step` to
+clear it. Use matching options on `check` and `run`. A command-line override
+applies to all jobs named on that command.
 
 For an active build, choose **one** of these actions. A request waits for
 the harness. It cannot interrupt a stuck task or undo writes.
@@ -284,10 +346,10 @@ the harness. It cannot interrupt a stuck task or undo writes.
 | Continue a confirmed pause | `isolated_build resume --context "$CTX" "$JOB"` |
 
 Wait for `paused` and verified host access. A skipped step still counts as
-a boundary. A failed step follows normal failure handling. The last step
-finishes the build. A paused worker holds a slot until you resume or release
-it. Resume continues on the same org at the next unprocessed step. Supply
-a new `--stop-after-step` to pause again later. Revisions without the
+a boundary. A failed step follows normal failure handling. A paused worker
+holds a slot until you resume or release it. Resume continues on the same org
+at the next unprocessed step. A consumed stop stays cleared if that resume
+fails; supply a new `--stop-after-step` to pause again later. Revisions without the
 cooperative hook can still build normally. They cannot accept a scheduled pause.
 
 ## Control snapshot size
@@ -318,9 +380,9 @@ that needs omitted directories. Privacy and generated-output safeguards still
 apply. Look in `job.json` under `source.excluded_directories` to see the frozen list.
 Changes to the list do not change existing jobs. Keep runtime directories such
 as `skills/`, `scripts/`, `robot/`, `config/` and the selected org definition.
-An exclusion that removes a required input can prevent a build. Test new lists
-with the [offline probe](build-harness.md#prepare-isolated-jobs-and-test-docker-workers)
-before creating an org.
+An exclusion that removes a required input can prevent a build. Run `check` on
+the prepared job before creating an org; it validates the captured source and
+current Hub and Docker admission state.
 
 ## Add a second build when needed
 
@@ -346,6 +408,15 @@ share its quota. To monitor multiple jobs, pass all their paths to `watch` or `l
 
 ## Resolve failures
 
+If signup times out, the Hub might already have accepted it. Run `status` first.
+For a recoverable signup, use `recover` with the same job and Docker context.
+It checks the original alias, Hub registration, creation time and duration, then
+releases the unused worker without replaying creation. If it cannot establish
+identity, the job stays recoverable and the pending signup remains reserved.
+Check the Hub before issuing another request. A recovered signup without a
+checkpoint has no build to resume. Its org requires manual review.
+
+
 | What you see | Next action |
 |---|---|
 | Admission rejected | Check Hub, shape, quota, image and daemon resources. Correct the environment and retry an unused job. To change inputs, prepare a new job. |
@@ -369,8 +440,7 @@ If you decide to abandon a failed build with verified host access, release that
 worker with `isolated_build cleanup --context "$CTX" "$JOB"`. This ends its ability to
 resume. Cleanup checks ownership and host access. It never deletes the Salesforce org.
 Do not stop the VM, prune containers or remove workers holding the only login.
-Use the [VM shutdown instructions](build-harness.md#size-a-local-docker-vm-for-two-builds)
-after all workers have been released.
+Keep the selected Docker context available until all workers have been released.
 
 ## Find the evidence
 
@@ -385,7 +455,9 @@ after all workers have been released.
 | `work/.harness/runs/<run_id>/` | Reports, checkpoint, scenario log, Robot results and step records |
 
 The coordinator always verifies scratch identity, decision tables and search readiness
-before successful cleanup. For extra RLM checks add `--verify-features` to `run`.
+before successful worker cleanup. It never deletes the Salesforce org. Failed, paused
+and recoverable workers are retained for inspection or resume. For extra RLM checks add
+`--verify-features` to `run`.
 This stages the expected values before creation and keeps them for recovery.
 These optional checks cover estimated tax, large
 transactions, asset lifecycle actions and conditional partner permissions. For example,
@@ -397,5 +469,27 @@ Keep job directories private. They contain source snapshots, org identifiers and
 potentially sensitive raw output. When sharing a failure, prefer the relevant sanitized
 event and status. Keep the job directory until you have verified access, saved required
 evidence and decided you will never need to resume. See the
-[coordinator reference](build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
-for timeouts, retries and log behavior.
+[coordinator and monitoring guidance](#monitor-or-reconnect) for timeouts, retries
+and log behavior.
+
+Use the isolated `prune` command to review old job artifacts. It defaults to a
+dry run and enforces a 30-day minimum. It considers only private, current-user
+jobs that are prepared but never dispatched; cancelled or submission-failed
+without a worker; passed with verified host access and a disposal timestamp; or
+failed with a verified host login, exit evidence and a disposed worker. It skips
+pending signup claims, active locks, unverified orgs, retained workers, cleanup
+pending state and resumable failures. `--apply` removes eligible job artifact
+directories only. It never calls Salesforce or Docker.
+
+The coordinator never deletes Salesforce orgs automatically. After verifying the
+job, Hub ownership and a released worker, the separate `delete-org` action offers
+a dry run. Actually deleting an org requires the job's exact alias in
+`--confirm-alias`; do not use it for an ambiguous alias or an org still needed for
+resume or evidence.
+
+```bash
+isolated_build prune --format json
+isolated_build prune --older-than-days 30 --apply --format json
+isolated_build delete-org "$JOB" --format json
+isolated_build delete-org "$JOB" --confirm-alias "$ALIAS" --format json
+```

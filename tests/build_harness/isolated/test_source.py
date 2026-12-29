@@ -20,7 +20,9 @@ def _git(root: Path, *args: str) -> str:
 
 
 @pytest.fixture
-def repo(tmp_path: Path) -> Path:
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     root = tmp_path / "repo"
     root.mkdir()
     _git(root, "init", "-b", "main")
@@ -70,6 +72,37 @@ def test_include_local_captures_final_changes_and_omits_ignored_files(repo: Path
     assert not (destination / "ignored.txt").exists()
     assert result["changed_files"] == ["deleted.txt", "new-exec", "new.bin", "tracked.txt"]
     assert result["digest"] == tree_digest(destination)
+
+
+@pytest.mark.parametrize("custom_location", [False, True])
+def test_include_local_honors_global_git_ignore(repo, tmp_path, monkeypatch, custom_location):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL")
+    config = tmp_path / ".gitconfig"
+    if custom_location:
+        config = tmp_path / "other-config"
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    config.write_text("[core]\n    excludesFile = ~/global ignores\n")
+    (tmp_path / "global ignores").write_text("private.json\ntracked.txt\n")
+    (repo / "private.json").write_text("private")
+    (repo / "tracked.txt").write_text("updated")
+    (repo / "visible.json").write_text("visible")
+
+    destination = tmp_path / "frozen"
+    result = capture_source(repo, destination, include_local=True)
+    assert result["changed_files"] == ["tracked.txt", "visible.json"]
+    assert not (destination / "private.json").exists()
+    assert (destination / "tracked.txt").read_text() == "updated"
+    assert "excludesfile" not in (destination / ".git/config").read_text().lower()
+
+
+def test_include_local_rejects_unreadable_git_settings(repo, tmp_path, monkeypatch):
+    config = tmp_path / "invalid-config"
+    config.write_text("[unterminated")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    with pytest.raises(RuntimeError, match="ignore settings"):
+        capture_source(repo, tmp_path / "frozen", include_local=True)
+    assert not (tmp_path / "frozen").exists()
 
 
 def test_renames_are_reported_as_deleted_and_added_paths(repo: Path, tmp_path: Path) -> None:

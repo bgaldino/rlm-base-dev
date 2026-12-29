@@ -88,7 +88,7 @@ def pending_hubs(base, hubs, *, locked_unused=()):
             # The caller already owns this unused job's exclusive lock. A
             # previous process died after reserving it but before dispatch.
             done = True
-        elif not state.get("dispatched"):
+        elif not state.get("dispatched") and not state.get("signup_started_at"):
             # A coordinator that died before launch no longer holds this job.
             with (directory / "job.json").open("rb") as handle:
                 try:

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
+import re
+import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -27,6 +31,16 @@ from tasks import flag_rules
 
 
 _PREFLIGHT_RETRY_LIMIT = 2
+
+
+def matching_org_ids(*values: Any) -> bool:
+    """Compare case-sensitive 15-character IDs and retain any full ID suffix checks."""
+    if not values or not all(
+        isinstance(value, str) and re.fullmatch(r"00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?", value)
+        for value in values
+    ):
+        return False
+    return len({value[:15] for value in values}) == 1 and len({value for value in values if len(value) == 18}) <= 1
 
 
 def _read_step_rows(step_results_path: Path) -> List[Dict[str, Any]]:
@@ -130,6 +144,8 @@ def run_single_scenario(
     stop_after_step: Optional[int] = None,
     no_stop_after_step: bool = False,
     attempt: Optional[int] = None,
+    adopt_scratch_id: Optional[str] = None,
+    consumed_stop_after_step: bool = False,
 ) -> Dict[str, Any]:
     scenario_id = scenario["scenario_id"]
     scenario_dir = run_dir / "scenarios" / scenario_id
@@ -159,6 +175,7 @@ def run_single_scenario(
             "retry_count": 0, "total_retry_count": 0, "can_resume": False,
             "org_alias": existing_alias or alias_for_scenario(scenario, run_dir.name),
             "snapshot": snapshot,
+            "adopted_org_id": adopt_scratch_id,
             "policy": summarize_policy("failed", False, "deterministic", None, 0),
         }
 
@@ -190,6 +207,7 @@ def run_single_scenario(
             "attempt": attempt_id,
             "started_at": now_utc(),
             "mode": "resume" if is_resume else "run",
+            "adopted_org_id": adopt_scratch_id,
         },
     )
 
@@ -237,8 +255,10 @@ def run_single_scenario(
         checkpoint = load_json(checkpoint_path) if checkpoint_path.exists() else {}
         checkpoint.update({
             "scenario_id": scenario_id, "org_alias": org_alias, "org_shape": org_shape,
+            "adopted_org_id": adopt_scratch_id,
             "effective_flags": flags, "last_successful_step": int(checkpoint.get("last_successful_step", 0)),
             "paused": True, "paused_after_step": step_number,
+            "consumed_stop_after_step": True,
             "resume_from_step": next((s.step_number for s in prepare_steps if s.step_number > step_number), None),
             "attempt": attempt_id, "updated_at": now_utc(),
         })
@@ -391,6 +411,81 @@ def run_single_scenario(
                 can_resume=False,
             )
 
+        if adopt_scratch_id is not None:
+            if not matching_org_ids(adopt_scratch_id):
+                cleanup_workspace = False
+                return build_failure_result(
+                    status="failed", failed_step=0, failed_target="adopt_scratch_id",
+                    failure_phase="org_adoption", failure_signature="Expected a 15- or 18-character Salesforce Organization.Id beginning with 00D.",
+                    failure_class="deterministic", retry_count=0, can_resume=False,
+                )
+            sf_alias = sf_alias_for(project_name, org_alias)
+            cci_check = """import json, sys
+from cumulusci.cli.runtime import CliRuntime
+from cumulusci.core.config import ScratchOrgConfig
+try:
+    org = CliRuntime().keychain.get_org(sys.argv[1])
+    good = (isinstance(org, ScratchOrgConfig) and org.scratch and org.created and not org.expired
+            and org.sfdx_alias == sys.argv[2]
+            and not getattr(org, 'config_file', None))
+except Exception:
+    good = False
+print(json.dumps({'registered_scratch': bool(good), 'org_id': org.config.get('org_id') if good else None}))
+"""
+            cci_org_id = None
+            try:
+                cci_result = subprocess.run(
+                    [os.environ.get("RLM_CCI_PYTHON", sys.executable), "-c", cci_check,
+                     org_alias, sf_alias],
+                    cwd=str(project_root), capture_output=True, text=True, timeout=30, check=False,
+                )
+                cci_payload = json.loads(cci_result.stdout) if cci_result.stdout else {}
+                if cci_result.returncode == 0 and cci_payload.get("registered_scratch") is True:
+                    cci_org_id = cci_payload.get("org_id")
+            except (OSError, subprocess.TimeoutExpired, ValueError):
+                pass
+            try:
+                identity_result = subprocess.run(
+                    ["sf", "org", "display", "--target-org", sf_alias, "--json"],
+                    cwd=str(project_root), capture_output=True, text=True, timeout=45, check=False,
+                )
+                payload = json.loads(identity_result.stdout) if identity_result.stdout else {}
+                observed_org_id = str(((payload.get("result") or {}).get("id") or "")).strip()
+                sf_display_ok = identity_result.returncode == 0
+            except (OSError, subprocess.TimeoutExpired, ValueError):
+                observed_org_id = ""
+                sf_display_ok = False
+            if not sf_display_ok:
+                observed_org_id = ""
+            if not matching_org_ids(adopt_scratch_id, cci_org_id, observed_org_id):
+                cleanup_workspace = False
+                signature = (
+                    f"Adoption blocked: CCI scratch registration and sf alias `{sf_alias}` must both identify "
+                    f"Organization.Id `{adopt_scratch_id}`; observed `{observed_org_id or 'unavailable'}`."
+                )
+                record_event({
+                    "phase": "org_adoption", "step_number": 0, "target_type": "org",
+                    "target_name": "identity_check", "status": "failed", "duration_seconds": 0,
+                    "exit_code": 1, "failure_signature": signature,
+                    "failure_class": "deterministic", "retries_used": 0,
+                })
+                return build_failure_result(
+                    status="failed", failed_step=0, failed_target="org_adoption:identity_check",
+                    failure_phase="org_adoption", failure_signature=signature,
+                    failure_class="deterministic", retry_count=0, can_resume=False,
+                )
+            record_event({
+                "phase": "org_adoption", "step_number": 0, "target_type": "org",
+                "target_name": "identity_check", "status": "success", "duration_seconds": 0,
+                "exit_code": 0, "failure_signature": "", "failure_class": "none", "retries_used": 0,
+            })
+            marker = scenario_dir / "signup-complete.json.tmp"
+            write_json(marker, {
+                "run_id": run_dir.name, "scenario_id": scenario_id, "org_alias": org_alias,
+                "adopted_org_id": adopt_scratch_id, "adopted": True,
+            })
+            marker.replace(scenario_dir / "signup-complete.json")
+
         if not skip_validate and not is_resume:
             validate_result = run_command(
                 root,
@@ -427,7 +522,7 @@ def run_single_scenario(
                     can_resume=False,
                 )
 
-        if not is_resume:
+        if not is_resume and adopt_scratch_id is None:
             create_cmd = ["cci", "org", "scratch", org_shape, org_alias, "--days", str(days)]
             create_result = run_command(
                 root,
@@ -503,7 +598,7 @@ def run_single_scenario(
             marker = scenario_dir / "signup-complete.json.tmp"
             write_json(marker, {"run_id": run_dir.name, "scenario_id": scenario_id, "org_alias": org_alias})
             marker.replace(scenario_dir / "signup-complete.json")
-        else:
+        elif is_resume and adopt_scratch_id is None:
             probe = probe_org(root, sf_alias_for(project_name, org_alias))
             if probe["state"] != "present":
                 cleanup_workspace = False
@@ -623,6 +718,8 @@ def run_single_scenario(
                         "org_alias": org_alias,
                         "org_shape": org_shape,
                         "effective_flags": flags,
+                        "adopted_org_id": adopt_scratch_id,
+                        "consumed_stop_after_step": consumed_stop_after_step,
                         "last_successful_step": step.step_number,
                         "last_successful_target": f"{step.target_type}:{step.target_name}",
                         "failed_step": None,
@@ -649,6 +746,8 @@ def run_single_scenario(
                     "org_alias": org_alias,
                     "org_shape": org_shape,
                     "effective_flags": flags,
+                    "adopted_org_id": adopt_scratch_id,
+                    "consumed_stop_after_step": consumed_stop_after_step,
                     "last_successful_step": last_completed_step,
                     "attempt": attempt_id,
                     "paused": False,
@@ -661,7 +760,7 @@ def run_single_scenario(
             break
 
         deleted_org = False
-        if scenario_status == "success" and not keep_orgs:
+        if scenario_status == "success" and not keep_orgs and adopt_scratch_id is None:
             delete_result = run_command(
                 root,
                 ["cci", "org", "scratch_delete", org_alias],

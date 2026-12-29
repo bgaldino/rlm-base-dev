@@ -172,6 +172,9 @@ finish() {
     exit 1
   elif [[ $rc -eq 0 ]]; then
     log "PDE build SUCCEEDED (run ${RUN_ID}). The report above names the org; its sf alias is rlm-base__<org_alias>."
+  elif [[ $rc -eq 4 ]]; then
+    log "PDE build paused after a completed step (run ${RUN_ID}). Resume the same run with:"
+    log "  scripts/build_pde_dev_r1.sh resume ${RUN_ID}"
   elif [[ $rc -eq 2 || $rc -eq 20 || $rc -eq 30 ]]; then
     log "PDE build stopped (run ${RUN_ID}, exit ${rc}): see the message above."
   elif [[ -f ".harness/runs/${RUN_ID}/scenarios/${SCENARIO}/checkpoint.json" ]]; then

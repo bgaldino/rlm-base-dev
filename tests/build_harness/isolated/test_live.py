@@ -1,4 +1,4 @@
-"""Exercise admission, concurrency, interrupted handoffs and ownership without Salesforce."""
+"""Exercise admission, concurrency, interrupted verification and ownership without Salesforce."""
 
 from datetime import datetime, timezone
 import json
@@ -23,7 +23,9 @@ def batch(tmp_path, monkeypatch):
         path = tmp_path / f"run-{n:032x}"
         path.mkdir(mode=0o700)
         (path / "job.json").write_text("{}")
-        (path / "source").mkdir()
+        helper = path / "source/scripts/build_harness/isolated/host_adoption.py"
+        helper.parent.mkdir(parents=True)
+        helper.touch()
         (path / "source/cumulusci.yml").write_text("tasks: {}")
         jobs[path] = dict(run_id=path.name, dev_hub=f"hub-{n}", sf_alias=f"alias-{n}",
                           scenario_id="small", org_alias=f"cci-{n}", days=7, effective_flags={}, org_shape="dev")
@@ -35,7 +37,7 @@ def batch(tmp_path, monkeypatch):
         verified = []
         barrier = None
         limit = 2
-        fail_import = False
+        fail_verification = False
         fail_cleanup = False
         fail_auth = False
         code = 0
@@ -58,9 +60,17 @@ def batch(tmp_path, monkeypatch):
         def ensure_free(self, alias):
             pass
 
-        def authorize(self, hub, hub_id):
+        def provision_worker(self, job, identity, hub_id):
             if self.fail_auth:
                 raise RuntimeError("SENSITIVE")
+
+        def verify_worker_login(self, job, identity, **kwargs):
+            if self.fail_verification:
+                raise RuntimeError("SENSITIVE")
+
+        def exec(self, job, owner, command, data):
+            assert command[0] == "bash" and "CUMULUSCI_KEY" in command[-1]
+            assert json.loads(data)["org_id"] == job["sf_alias"]
 
         def start(self, directory, job, image, owner):
             assert image == "pinned" and (directory / "work").is_dir()
@@ -68,7 +78,7 @@ def batch(tmp_path, monkeypatch):
         def worker_sf(self, job, owner):
             return ["dummy"]
 
-        def launch(self, job, owner, attempt):
+        def launch(self, job, owner, attempt, **options):
             self.launches.append(attempt)
             if self.barrier:
                 self.barrier.wait(5)
@@ -82,12 +92,7 @@ def batch(tmp_path, monkeypatch):
             return dict(peak_mib=50, ram_mib=42, cpu_seconds=10, oom_kills=0)
 
         def identify(self, job, hub):
-            return {"org_id": job["sf_alias"]}
-
-        def handoff(self, job, identity, alias, *, recover):
-            if self.fail_import:
-                raise RuntimeError("SENSITIVE")
-            assert identity["org_id"] == alias
+            return {"org_id": job["sf_alias"], "username": "user" + job["sf_alias"]}
 
         def verify(self, alias, identity):
             assert alias == identity["org_id"]
@@ -101,12 +106,18 @@ def batch(tmp_path, monkeypatch):
     monkeypatch.setattr(live, "Salesforce", Fake)
     monkeypatch.setattr(live, "Docker", Fake)
     monkeypatch.setattr(live, "host_sf", lambda: ["fake"])
+    monkeypatch.setattr(live, "validate_scratch_steps", lambda *_: ["fix_scratch_org_identity", "set_scratch_org_password"])
     monkeypatch.setattr(live, "validate_job", jobs.__getitem__)
     monkeypatch.setattr(live, "read_back", lambda *args: {"tables": 5})
     monkeypatch.setattr(live, "check_hub_compatibility", lambda *args, **kwargs: {"verified": True})
     monkeypatch.setattr(live, "stage_features", lambda *args: {})
     monkeypatch.setattr(live, "verify_features", lambda *args: {"verified": True})
-    monkeypatch.setattr(live, "confirmed_rejection", lambda *args: None)
+    def create(host, directory, job, hub, *, before_request):
+        before_request()
+        return {"org_id": job["sf_alias"], "username": "user" + job["sf_alias"]}
+
+    monkeypatch.setattr(live, "create_scratch", create)
+    monkeypatch.setattr(live, "register_worker_scratch", lambda *args: None)
     return paths, Fake
 
 
@@ -114,17 +125,78 @@ def run(paths, action="run", **kw):
     return live.coordinate(paths, action=action, context="local", image="image", **kw)
 
 
+def test_parallel_host_signup_does_not_share_hub_or_import_worker_credentials(batch, monkeypatch):
+    paths, fake = batch
+    barrier = threading.Barrier(2)
+    originals = fake.launch
+    provisioned = []
+    adopted = []
+
+    def signup(host, directory, job, hub_id, *, before_request):
+        before_request()
+        assert host == ["fake"] and hub_id == "same-hub"
+        barrier.wait(timeout=5)  # fails if a registry lock serializes the two signups
+        return {"org_id": job["sf_alias"], "username": "user" + job["sf_alias"]}
+
+    def transfer(self, job, identity, hub_id):
+        assert identity["org_id"] == job["sf_alias"]
+        provisioned.append(job["sf_alias"])
+
+    def adopt(self, job, owner, command, data):
+        assert "scripts.build_harness.isolated.host_adoption" in command[-1]
+        payload = json.loads(data)
+        assert payload["org_id"] == job["sf_alias"] and payload["org_alias"] == job["org_alias"]
+        adopted.append(job["sf_alias"])
+
+    def launch(self, job, owner, attempt, *, adopt_scratch_id):
+        assert adopt_scratch_id == job["sf_alias"] and adopt_scratch_id in adopted
+        originals(self, job, owner, attempt)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("host creation must not share Hub auth or import a worker credential")
+
+    monkeypatch.setattr(live, "create_scratch", signup)
+    monkeypatch.setattr(fake, "authorize", forbidden, raising=False)
+    monkeypatch.setattr(fake, "handoff", forbidden, raising=False)
+    monkeypatch.setattr(fake, "provision_worker", transfer, raising=False)
+    monkeypatch.setattr(fake, "verify_worker_login", lambda *a, **kw: None, raising=False)
+    monkeypatch.setattr(fake, "exec", adopt, raising=False)
+    monkeypatch.setattr(fake, "launch", launch)
+    monkeypatch.setattr(fake, "identify", lambda self, job, hub: {
+        "org_id": job["sf_alias"], "username": "user" + job["sf_alias"]})
+    assert [r["status"] for r in run(paths)] == ["passed", "passed"]
+    assert sorted(provisioned) == sorted(adopted) == ["alias-1", "alias-2"]
+    for path in paths:
+        state = json.loads((path / "live.json").read_text())
+        assert state["host_verified"] and state["scratch_adopted"] and "import_started" not in state
+
+
+def test_host_mode_requires_adoption_support_before_any_signup(batch):
+    paths, fake = batch
+    (paths[0] / "source/scripts/build_harness/isolated/host_adoption.py").unlink()
+    with pytest.raises(ValueError, match="does not support host creation"):
+        run(paths)
+    assert not fake.launches and all(not (d / "live.json").exists() for d in paths)
+
+
 def test_parallel_and_cleanup(batch):
     paths, fake = batch
     fake.barrier = threading.Barrier(2)
-    assert [r["status"] for r in run(paths)] == ["passed"] * 2
+    results = run(paths)
+    assert [r["status"] for r in results] == ["passed"] * 2
     assert sorted(fake.removed) == ["alias-1", "alias-2"]
     for path in paths:
         assert (path / "work/.harness/attempt-1.exit").exists()
         assert not (path / "work/cumulusci.yml").exists()
         assert (path / "source/cumulusci.yml").exists()
+    snapshots = [(d / "live.json").read_bytes() for d in paths]
+    assert run(paths) == run(paths, "cleanup") == results
+    assert snapshots == [(d / "live.json").read_bytes() for d in paths]
+    assert fake.launches == [1, 1] and len(fake.removed) == 2
+    with pytest.raises(ValueError, match="mismatch"):
+        live.coordinate(paths, action="cleanup", context="different")
     with pytest.raises(ValueError, match="already used"):
-        run(paths)
+        run(paths, verify_rlm=True)
 
 
 def test_aggregate_hub_limits_and_job_locks(batch):
@@ -137,15 +209,13 @@ def test_aggregate_hub_limits_and_job_locks(batch):
     assert not fake.launches
 
 
-def test_failed_handoff_recover_never_creates_again(batch, capsys):
+def test_failed_verification_recovers_without_creation(batch, capsys):
     paths, fake = batch
-    fake.fail_import = True
+    fake.fail_verification = True
     assert run(paths[:1])[0]["status"] == "recoverable"
     assert not fake.removed
     assert "SENSITIVE" not in (paths[0] / "live.json").read_text() + capsys.readouterr().err
-    with pytest.raises(ValueError):
-        run(paths[:1], "cleanup")
-    fake.fail_import = False
+    fake.fail_verification = False
     assert run(paths[:1], "recover")[0]["status"] == "passed"
     assert fake.launches == [1]
 
@@ -169,7 +239,7 @@ def test_recover_cleanup_without_creation(batch):
     assert fake.launches == [1]
 
 
-def test_no_org_on_auth_failure(batch):
+def test_no_launch_on_auth_failure(batch):
     paths, fake = batch
     fake.fail_auth = True
     assert run(paths[:1])[0]["status"] == "failed"
@@ -177,8 +247,7 @@ def test_no_org_on_auth_failure(batch):
 
 
 def test_run_requires_explicit_creation_opt_in():
-    with pytest.raises(SystemExit):
-        main(["run", "job", "--image", "image", "--context", "docker"])
+    assert main(["run", "job", "--image", "image", "--context", "docker"]) == 20
 
 
 def test_strict_table_comparison():
@@ -195,7 +264,7 @@ def test_strict_table_comparison():
 
 def test_stop_admission_if_failure_retains_only_slot(batch):
     paths, fake = batch
-    fake.fail_import = True
+    fake.fail_verification = True
     result = run(paths, workers=1)
     assert [r["status"] for r in result] == ["recoverable", "not_started"]
     assert not (paths[1] / "live.json").exists()
@@ -206,7 +275,7 @@ def test_timeout_detaches_and_recovery_collects_original_result(batch, monkeypat
     paths, fake = batch
     original = fake.launch
 
-    def incomplete(self, job, owner, attempt):
+    def incomplete(self, job, owner, attempt, **options):
         original(self, job, owner, attempt)
         (paths[0] / "work/.harness/attempt-1.exit").unlink()
 
@@ -219,23 +288,31 @@ def test_timeout_detaches_and_recovery_collects_original_result(batch, monkeypat
     assert fake.launches == [1]
 
 
-def test_preflight_failure_is_cleaned_without_scratch_handoff(batch, monkeypatch):
+def test_signup_failure_never_launches_or_retries(batch, monkeypatch):
     paths, fake = batch
-    original = fake.launch
-    fake.code = 10
+    calls = []
 
-    def fail_before_login(self, job, owner, attempt):
-        original(self, job, owner, attempt)
-        scenario = paths[0] / "work/.harness/runs" / job["run_id"] / "scenarios/small"
-        (scenario / "step_results.jsonl").write_text(json.dumps({
-            "phase": "preflight", "step_number": 0, "status": "failed", "target_name": "validate_setup"
-        }) + "\n")
+    def signup(*args, before_request):
+        before_request()
+        calls.append(True)
+        raise TimeoutError("SENSITIVE")
 
-    monkeypatch.setattr(fake, "launch", fail_before_login)
-    monkeypatch.setattr(fake, "identify", lambda *args: pytest.fail("no org exists"))
+    monkeypatch.setattr(live, "create_scratch", signup)
     result = run(paths[:1])[0]
-    assert result["status"] == "failed" and result["reason"] == "preflight"
-    assert fake.removed == ["alias-1"]
+    assert result["status"] == "recoverable" and result["reason"] == "signup.TimeoutError"
+    assert not fake.removed
+    fake.limit = 1
+    with pytest.raises(live.HubCapacityError):
+        run(paths[1:], "check")
+    with pytest.raises(ValueError, match="Recover"):
+        run(paths[:1], "cleanup")
+    monkeypatch.setattr(live, "confirm_signup", lambda *args: {"org_id": "alias-1"})
+    assert run(paths[:1], "recover")[0]["status"] == "failed"
+    state = json.loads((paths[0] / "live.json").read_text())
+    assert state["host_verified"] and state["reconciled"] and state["disposed_at"]
+    assert not fake.launches and calls == [True]
+    assert "SENSITIVE" not in (paths[0] / "live.json").read_text()
+    assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
 
 
 def test_identity_mismatch_or_wrong_context_cannot_resume(batch):
@@ -274,7 +351,7 @@ def test_failed_job_can_resume_while_sibling_still_running(batch, monkeypatch):
     entered, finish = threading.Event(), threading.Event()
     original = fake.launch
 
-    def launch(self, job, owner, attempt):
+    def launch(self, job, owner, attempt, **options):
         if job["sf_alias"] == "alias-2":
             entered.set()
             assert finish.wait(10)
@@ -310,15 +387,15 @@ def test_independent_run_accounts_for_other_signup(batch, monkeypatch):
 
     paths, fake = batch
     entered, finish = threading.Event(), threading.Event()
-    original = fake.launch
+    original = live.create_scratch
 
-    def launch(self, job, owner, attempt):
+    def signup(host, directory, job, hub_id, **kw):
         if job["sf_alias"] == "alias-1":
             entered.set()
             assert finish.wait(10)
-        original(self, job, owner, attempt)
+        return original(host, directory, job, hub_id, **kw)
 
-    monkeypatch.setattr(fake, "launch", launch)
+    monkeypatch.setattr(live, "create_scratch", signup)
     fake.limit = 1
     with ThreadPoolExecutor() as pool:
         other = pool.submit(run, paths[:1])
@@ -350,17 +427,6 @@ def test_preflight_rejects_batch_before_launch(batch, monkeypatch):
     assert run(paths[1:], allow_unverified=True)[0]["status"] == "passed"
 
 
-def test_signup_rejection_disposes_only_owned_worker(batch, monkeypatch):
-    paths, fake = batch
-    fake.code = 10
-    monkeypatch.setattr(live, "confirmed_rejection", lambda *args: "invalid_signup_option")
-    monkeypatch.setattr(fake, "identify", lambda *args: pytest.fail("cannot import rejected signup"))
-    result = run(paths[:1])[0]
-    assert result["reason"] == "invalid_signup_option" and result["disposed_at"]
-    assert fake.removed == ["alias-1"] and not fake.verified
-    assert [p.name for p in (paths[0] / "work").iterdir()] == [".harness"]
-
-
 def test_feature_verification_retains_worker_and_recovers_without_relaunch(batch, monkeypatch):
     paths, fake = batch
     staged = []
@@ -378,27 +444,6 @@ def test_feature_verification_retains_worker_and_recovers_without_relaunch(batch
     result = run(paths[:1], "recover")[0]
     assert result["status"] == "passed" and result["features"]["verified"]
     assert fake.launches == [1]
-
-
-def test_detach_does_not_free_a_pending_signup(batch, monkeypatch):
-    paths, fake = batch
-    fake.limit = 1
-    original = fake.launch
-
-    def incomplete(self, job, owner, attempt):
-        original(self, job, owner, attempt)
-        (paths[0] / "work/.harness/attempt-1.exit").unlink()
-
-    monkeypatch.setattr(fake, "launch", incomplete)
-    assert run(paths[:1], timeout=1)[0]["status"] == "recoverable"
-    with pytest.raises(ValueError, match="capacity"):
-        run(paths[1:])
-    # Only an attached monitor can confirm the creation boundary. An
-    # ambiguous timeout alone must not free the slot.
-    (paths[0] / "work/.harness/attempt-1.exit").write_text("0")
-    assert run(paths[:1], "recover")[0]["status"] == "passed"
-    monkeypatch.setattr(fake, "launch", original)
-    assert run(paths[1:])[0]["status"] == "passed"
 
 
 def test_check_is_repeatable_and_does_not_consume_a_job(batch, monkeypatch):
@@ -425,32 +470,6 @@ def test_reservations_roll_back_on_partial_failure(batch, monkeypatch):
         run(paths)
     assert not fake.launches
     assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
-
-
-@pytest.mark.parametrize("kind", ["matching", "wrong_alias", "malformed", "legacy", "symlink"])
-def test_signup_signal_must_match_job_and_never_depends_on_step_log(batch, monkeypatch, kind):
-    paths, fake = batch
-    original = fake.launch
-
-    def launch(self, job, owner, attempt):
-        original(self, job, owner, attempt)
-        root = paths[0] / "work/.harness/runs" / job["run_id"] / "scenarios/small"
-        marker = root / "signup-complete.json"
-        data = {key: job[key] for key in ("run_id", "scenario_id", "org_alias")}
-        if kind == "legacy":
-            row = dict(step_number=0, phase="org_materialize", target_name="org_info", status="success")
-            (root / "step_results.jsonl").write_text(json.dumps(row) + "\n")
-            return
-        if kind == "wrong_alias":
-            data["org_alias"] = "other"
-        if kind == "symlink":
-            marker.symlink_to(root / "other")
-        marker.write_text("{" if kind == "malformed" else json.dumps(data))
-
-    monkeypatch.setattr(fake, "launch", launch)
-    assert run(paths[:1])[0]["status"] == "passed"
-    state = json.loads((paths[0] / "live.json").read_text())
-    assert ("signup_completed_at" in state) == (kind == "matching")
 
 
 def test_restart_same_unused_job_reclaims_pre_dispatch_reservation(batch):
@@ -481,3 +500,63 @@ def test_pending_quota_waits_for_monitor_and_hub_limits(batch):
     stale = {"hub": {"hub_id": "one", "active": 2, "daily": 3}}
     assert pending_hubs(base, stale)["one"] == 1
     assert pending_hubs(base, limits)["one"] == 0
+
+
+@pytest.mark.parametrize("active,daily,pending,limiting", [
+    (0, 4, 0, ["active"]), (2, 0, 0, ["daily"]), (0, 0, 0, ["active", "daily"]),
+    (1, 4, 1, ["active"]), (4, 1, 1, ["daily"]),
+])
+@pytest.mark.parametrize("command", ["run", "check"])
+def test_hub_full_is_specific_and_does_not_consume_job(
+        batch, monkeypatch, capsys, command, active, daily, pending, limiting):
+    paths, fake = batch
+    monkeypatch.setattr(fake, "preflight", lambda self, hub: dict(
+        active=active, daily=daily, hub_id="sensitive-hub-id"))
+    monkeypatch.setattr(live, "pending_hubs", lambda *a, **kw: {"sensitive-hub-id": pending})
+    monkeypatch.setattr(live, "create_scratch", lambda *a: pytest.fail("unexpected signup"))
+    code = main([command, str(paths[0]), *(["--allow-create"] if command == "run" else []), "--context", "local", "--image", "image", "--format", "json"])
+    output = capsys.readouterr().out
+    assert code == 40 and "sensitive-hub-id" not in output
+    error = json.loads(output)["error"]
+    assert error["type"] == "hub_full" and error["job_key"] == paths[0].name
+    assert error["capacity"] == dict(active_remaining=active, daily_remaining=daily,
+                                     requested=1, pending=pending, limiting=limiting)
+    assert ("Deleting orgs" in error["message"]) == ("daily" in limiting)
+    assert " check " in error["next_command"]
+    assert not fake.launches and not any((paths[0] / f).exists() for f in ("live.json", "work"))
+    monkeypatch.setattr(fake, "preflight", lambda self, hub: dict(
+        active=1 + pending, daily=1 + pending, hub_id="sensitive-hub-id"))
+    assert run(paths[:1], "check")[0]["status"] == "ready"
+
+
+def test_second_hub_limits_block_whole_batch_and_name_affected_job(batch, monkeypatch, capsys):
+    paths, fake = batch
+    monkeypatch.setattr(fake, "preflight", lambda self, hub: dict(
+        active=2, daily=int(hub == "hub-1"), hub_id=hub))
+    assert main(["run", *map(str, paths), "--allow-create", "--context", "local", "--image", "image",
+                 "--format=json"]) == 40
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["job_key"] == paths[1].name and error["capacity"]["limiting"] == ["daily"]
+    assert not fake.launches and not any((d / "live.json").exists() for d in paths)
+
+
+def test_lost_docker_slot_before_dispatch_never_costs_signup(batch, monkeypatch):
+    paths, fake = batch
+    occupied = iter([0, 2])
+    monkeypatch.setattr(fake, "occupied", lambda self: next(occupied))
+    monkeypatch.setattr(live, "create_scratch", lambda *a: pytest.fail("signup without Docker slot"))
+    assert run(paths[:1])[0]["status"] == "failed"
+    assert not fake.launches
+
+
+def test_failure_before_request_does_not_hold_quota_or_claim_signup(batch, monkeypatch):
+    paths, fake = batch
+
+    def reject(*args, **kwargs):
+        raise ValueError("collision")
+
+    monkeypatch.setattr(live, "create_scratch", reject)
+    assert run(paths[:1])[0]["status"] == "failed"
+    assert "signup_started_at" not in json.loads((paths[0] / "live.json").read_text())
+    assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
+    assert fake.removed == ["alias-1"]

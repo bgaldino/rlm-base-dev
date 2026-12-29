@@ -17,6 +17,7 @@ from contextlib import ExitStack
 from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME, read_stop_request
 
 from . import admission, lifecycle, live, telemetry
+from .spec import runner_path
 from .timeline import read_timeline
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -69,6 +70,7 @@ def _next_action(status, actions, disposed):
     if status == "failed" and disposed:
         return "Check the failure and prepare a new job."
     return {
+        "submission_failed": "Check admission and review the job again.",
         "prepared": "Check and review before creating an org.",
         "queued": "Waiting for a worker slot.",
         "running": "Monitor progress or request a pause.",
@@ -76,7 +78,6 @@ def _next_action(status, actions, disposed):
         "verifying": "Wait for host access and verification.",
         "passed": "Open the verified org." if "open" in actions else "Check host access.",
         "cancelled": "Prepare a new job to try again.",
-        "submission_failed": "Check admission and review the job again.",
     }.get(status, "Inspect job state before taking action.")
 
 
@@ -121,15 +122,15 @@ def status(directory):
         if request:
             stop = request["after_step"]
     actions = ["cancel"] if pending else []
-    verified = bool(state.get("host_verified"))
+    verified = bool(state.get("host_verified")) and not state.get("org_deleted_at")
     if verified:
         actions.append("open")
     if not state.get("disposed_at"):
-        if phase == "running" and (directory / "source/scripts/build_harness/harness/step_control.py").is_file():
+        if phase == "running" and (runner_path(directory, job) / "harness/step_control.py").is_file():
             actions.append("stop")
         if not active and not queued:
             if phase in ("recoverable", "cleanup_failed", "detached") and (
-                    state.get("dispatched") or state.get("cleanup_pending")):
+                    state.get("dispatched") or state.get("cleanup_pending") or state.get("host_create")):
                 actions.append("recover")
             if (phase in ("failed", "paused") and verified and checkpoint
                     and state.get("exit_code")):
@@ -139,6 +140,16 @@ def status(directory):
     timing = lifecycle.summary(directory, state)
     if not timing["reason"]:
         timing["reason"] = lifecycle.safe_reason(submission.get("reason"))
+    capacity = submission.get("capacity") if phase == "submission_failed" else None
+    next_action = _next_action(phase, actions, bool(state.get("disposed_at")))
+    if state.get("org_deleted_at"):
+        next_action = "Scratch org deleted. Build evidence retained."
+    if "recover" in actions and state.get("host_create") and not state.get("dispatched"):
+        next_action = "Recover to check the original host signup and release any partial worker. Do not retry signup."
+    if isinstance(capacity, dict) and isinstance(capacity.get("limiting"), list):
+        timing["reason"] = "hub_full"
+        next_action = ("Wait for daily signups to replenish. Deleting orgs will not restore them."
+                       if "daily" in capacity["limiting"] else "Wait for active scratch slots to become available.")
     heartbeat = timing["heartbeat_age_seconds"]
     failed_task = None
     if phase == "failed":
@@ -150,8 +161,12 @@ def status(directory):
     return dict(run_id=directory.name, job_dir=str(directory), host_alias=job["sf_alias"],
                 context=(pending or state).get("context"), status=phase, host_verified=verified,
                 verified=state.get("verified") is True, failed_task=failed_task,
-                next_action=_next_action(phase, actions, bool(state.get("disposed_at"))),
-                last_step=summary.get("last_step"), signup_seconds=summary.get("signup_seconds"),
+                capacity=capacity, org_deleted_at=state.get("org_deleted_at"),
+                next_action=next_action,
+                expiration=(state.get("identity") or {}).get("expiration"),
+                last_step=summary.get("last_step"), host_created=bool(state.get("host_create")),
+                signup_seconds=(timing["phases"].get("signup") if state.get("host_create")
+                                else summary.get("signup_seconds")),
                 retry_seconds=summary.get("retry_seconds"), **timing,
                 steps=summary["steps"], planned_steps=job.get("planned_steps"), retries=summary["retries"],
                 task=summary["last_activity"], ram_mib=sample.get("ram_mib"), peak_mib=sample.get("peak_mib"),
@@ -241,11 +256,11 @@ def submit(directories, *, reviewed=None, **options):
     return [dict(run_id=p.name, job_dir=str(p), status="submitted") for p in paths]
 
 
-def _record(directory, status, reason=None):
+def _record(directory, status, reason=None, *, capacity=None):
     path = directory / "submission.json"
     tmp = directory / f".submission-{os.getpid()}.tmp"
     with tmp.open("x") as stream:
-        json.dump(dict(status=status, updated_at=live.stamp(), reason=reason), stream)
+        json.dump(dict(status=status, updated_at=live.stamp(), reason=reason, capacity=capacity), stream)
     tmp.replace(path)
 
 
@@ -275,7 +290,10 @@ def _coordinate(request, ack):
             # Never persist a CLI exception message. The foreground check
             # command can explain an admission refusal without exposing auth.
             for directory in directories:
-                _record(directory, "submission_failed", type(exc).__name__)
+                if isinstance(exc, live.HubCapacityError):
+                    _record(directory, "submission_failed", "hub_full", capacity=exc.capacity)
+                else:
+                    _record(directory, "submission_failed", type(exc).__name__)
             return
         for directory, result in zip(directories, results, strict=True):
             _record(directory, result["status"], result.get("reason"))

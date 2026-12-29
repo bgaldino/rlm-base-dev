@@ -193,3 +193,25 @@ def test_docker_defaults_refuse_remote_and_unpinned_results(monkeypatch):
     monkeypatch.setattr(ui.Docker, "_call", staticmethod(lambda *args, **kwargs: '"unix:///tmp/docker.sock"'))
     with pytest.raises(DockerError, match="pinned image ID"):
         ui.Docker.review_defaults("vm", "")
+
+
+def test_detached_hub_full_does_not_offer_worker_recovery(job):
+    capacity = dict(active_remaining=2, daily_remaining=0, requested=1, pending=0, limiting=["daily"])
+    launcher._record(job, "submission_failed", "hub_full", capacity=capacity)
+    result = launcher.status(job)
+    assert result["reason"] == "hub_full" and result["capacity"] == capacity
+    assert "daily" in result["next_action"] and not result["actions"]
+
+
+def test_follow_stops_on_detachment_and_observes_queue(job, monkeypatch, capsys):
+    from scripts.build_harness.isolated import telemetry
+
+    launcher._record(job, "submitted")
+    with ExitStack() as stack:
+        launcher.live._lock(stack, job / ".submission.lock", "a")
+        assert telemetry._display_status(job, {}) == "queued"
+    state(job, status="running")
+    monkeypatch.setattr(telemetry.time, "sleep", lambda *a: pytest.fail("follow waited for a dead coordinator"))
+    telemetry.logs([job], follow=True)
+    telemetry.watch([job], follow=True, steps=False)
+    assert "detached" in capsys.readouterr().out

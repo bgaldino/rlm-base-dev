@@ -8,6 +8,7 @@ The orchestration function ``run_single_scenario`` is integration-level
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 
 import pytest
@@ -89,6 +90,67 @@ def _base_scenario() -> dict:
         "days": 1,
         "flag_overrides": {},
     }
+
+
+@pytest.mark.parametrize("requested_id, registered_id, displayed_id, expected_status", [
+    ("00D000000000000AAA", "00D000000000000AAA", "00D000000000000AAA", "success"),
+    ("00D000000000000", "00D000000000000AAA", "00D000000000000AAA", "success"),
+    ("00D000000000000AAA", "00D000000000000", "00D000000000000", "success"),
+    ("00D000000000000AAA", None, "00D000000000000AAA", "failed"),
+    ("00D000000000000AAA", "00D000000000000AAA", "00D000000000000AAB", "failed"),
+    ("00D000000000000", "00D000000000000AAA", "00D000000000000AAB", "failed"),
+    ("00D000000000000", "00D000000000001", "00D000000000000AAA", "failed"),
+])
+def test_adoption_checks_cci_scratch_registration_and_sf_identity_before_build(
+    tmp_path, monkeypatch, requested_id, registered_id, displayed_id, expected_status,
+) -> None:
+    run_dir = tmp_path / "runs" / "run-adopt"
+    run_dir.mkdir(parents=True)
+    project_root = run_dir / "scenarios" / "ent-default" / "cci_project"
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda _d, _o: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_k: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _r: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
+    monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_a: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+
+    identity_calls = []
+
+    def _subprocess_run(command, **_kwargs):
+        identity_calls.append(command)
+        if command[0] == sys.executable:
+            payload = {"registered_scratch": registered_id is not None, "org_id": registered_id}
+        else:
+            payload = {"result": {"id": displayed_id}}
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(scenario_runner.subprocess, "run", _subprocess_run)
+    commands = []
+
+    def _run_command(_root, command, *_a, **_kw):
+        commands.append(list(command))
+        return {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+
+    monkeypatch.setattr(scenario_runner, "run_command", _run_command)
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+        prepare_steps=[Step(step_number=1, target_type="task", target_name="first", when=None)],
+        default_flags={"demo": True}, base_cci={"project": {"name": "rlm-base"}},
+        skip_validate=True, keep_orgs=False, is_resume=False, adopt_scratch_id=requested_id,
+    )
+
+    assert result["status"] == expected_status
+    assert len(identity_calls) == 2
+    assert not any(command[:3] in (["cci", "org", "scratch"], ["cci", "org", "info"]) for command in commands)
+    if expected_status == "failed":
+        assert commands == []
+        assert result["failed_target"] == "org_adoption:identity_check"
+    else:
+        assert commands == [["cci", "task", "run", "first", "--org", result["org_alias"]]]
+        scenario_dir = run_dir / "scenarios" / "ent-default"
+        marker = json.loads((scenario_dir / "signup-complete.json").read_text())
+        checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+        assert marker["adopted_org_id"] == checkpoint["adopted_org_id"] == requested_id
 
 
 def test_run_single_scenario_materializes_org_before_prepare(tmp_path, monkeypatch) -> None:
@@ -825,3 +887,56 @@ def test_bad_stop_target_fails_before_workspace_or_org_creation(tmp_path, monkey
     )
     assert result["status"] == "failed"
     assert result["failure_phase"] == "configuration"
+
+
+def test_final_step_is_not_a_valid_pause_target() -> None:
+    from scripts.build_harness.harness.step_control import validate_stop_after_step
+
+    with pytest.raises(ValueError, match="before the final"):
+        validate_stop_after_step(9, {2, 4, 9})
+
+
+def test_consumed_pause_survives_resume_failure_checkpoint(tmp_path, monkeypatch) -> None:
+    run_dir = tmp_path / "runs" / "run-consumed"
+    run_dir.mkdir(parents=True)
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    project_root = scenario_dir / "cci_project"
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda *_: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_: None)
+    monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": ""})
+
+    def _failed(_root, command, *_a, **_kw):
+        return {"duration_seconds": 0.1, "exit_code": 1, "failure_signature": "step failed", "failure_class": "deterministic", "tail": []}
+
+    monkeypatch.setattr(scenario_runner, "run_command", _failed)
+
+    steps = [Step(2, "task", "first", None), Step(4, "task", "second", None), Step(9, "task", "last", None)]
+    checkpoint = {"org_alias": "existing", "last_successful_step": 2}
+    write_json(scenario_dir / "checkpoint.json", checkpoint)
+    failed = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir, prepare_steps=steps,
+        default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True,
+        is_resume=True, resume_from_step=4, existing_alias="existing", no_stop_after_step=True,
+        consumed_stop_after_step=True,
+    )
+    assert failed["status"] == "failed"
+    checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+    assert checkpoint["consumed_stop_after_step"] is True
+
+    commands = []
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_kw: (
+        commands.append(list(cmd)) or {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+    ))
+    resumed = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir, prepare_steps=steps,
+        default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True,
+        is_resume=True, resume_from_step=4, existing_alias="existing", no_stop_after_step=True,
+        consumed_stop_after_step=True,
+    )
+    assert resumed["status"] == "success"
+    assert [cmd[3] for cmd in commands if cmd[:2] == ["cci", "task"]] == ["second", "last"]

@@ -489,6 +489,10 @@ cmd_build() {
     say "Open the org in your browser:  ${B}${INVOKE} open ${real_alias}${R}"
     say "List your orgs:                ${B}${INVOKE} orgs${R}"
     say "Keep working in a live session: ${B}${INVOKE} up${R}  then  ${B}${INVOKE} attach${R}"
+  elif [ "$rc" -eq 4 ]; then
+    ok "The build is paused at a completed step boundary. Its scratch org is still available."
+    say "Continue this build with:  ${B}${INVOKE} resume${R}"
+    say "Or inspect the report:     ${DIM}${run_dir}report.md${R}"
   else
     err "The build stopped before finishing (exit $rc)."
     say "Most failures are transient — resume from where it stopped with:"

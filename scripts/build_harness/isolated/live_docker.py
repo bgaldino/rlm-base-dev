@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import WORKER_LABEL
+from . import LEGACY_WORKER_LABEL, WORKER_LABEL
 
 
 _RUN_ID_RE = re.compile(r"^run-[0-9a-f]{32}$")
@@ -135,9 +135,18 @@ class Docker:
         return cpus, memory // (1024 * 1024)
 
     def occupied(self) -> int:
-        """Count containers carrying a isolated build run label, including stopped ones."""
-        raw = self._run("ps", "--all", "--quiet", "--filter", f"label={WORKER_LABEL}.run-id")
-        return len([line for line in raw.splitlines() if line.strip()])
+        """Count current and retained legacy workers, including stopped ones."""
+        ids = set()
+        for label in (WORKER_LABEL, LEGACY_WORKER_LABEL):
+            raw = self._run("ps", "--all", "--quiet", "--filter", f"label={label}.run-id")
+            ids.update(line.strip() for line in raw.splitlines() if line.strip())
+        return len(ids)
+
+    @staticmethod
+    def _matches(labels, owner, run_id):
+        # Never combine label families or ignore conflicting new ownership.
+        prefix = WORKER_LABEL if any(k.startswith(WORKER_LABEL + ".") for k in labels) else LEGACY_WORKER_LABEL
+        return labels.get(f"{prefix}.owner") == owner and labels.get(f"{prefix}.run-id") == run_id
 
     def _inspect(self, container: str) -> dict[str, Any] | None:
         try:
@@ -163,7 +172,7 @@ class Docker:
         if info is None:
             raise DockerError("Worker container does not exist")
         labels = (info.get("Config") or {}).get("Labels") or {}
-        if labels.get(f"{WORKER_LABEL}.owner") != owner or labels.get(f"{WORKER_LABEL}.run-id") != run_id:
+        if not self._matches(labels, owner, run_id):
             raise DockerError("Worker ownership check failed")
         if running and not (info.get("State") or {}).get("Running"):
             raise DockerError("Worker container is not running")
@@ -193,7 +202,7 @@ class Docker:
         self._run(*args, timeout=60)
         self._owned(job, owner, running=True)
         # The entrypoint wires up the CLI homes and generates the CCI key.
-        # Never authorize a hub before startup has actually finished.
+        # Do not transfer scratch credentials until startup has finished.
         self._run("exec", container, "sh", "-c",
                   'for n in $(seq 1 50); do test -s "$HOME/.rlm-env" && '
                   'test -L "$HOME/.sf" && test -L "$HOME/.cumulusci" && exit 0; '
@@ -218,7 +227,8 @@ class Docker:
         return result.stdout
 
     def launch(self, job: dict[str, Any], owner: str, attempt: int, *,
-               stop_after_step: int | None = None, no_stop_after_step: bool = False) -> None:
+               stop_after_step: int | None = None, no_stop_after_step: bool = False,
+               adopt_scratch_id: str | None = None) -> None:
         run_id, container = self._owned(job, owner, running=True)
         if type(attempt) is not int or attempt < 1:
             raise DockerError("Attempt number must be a positive integer")
@@ -227,9 +237,13 @@ class Docker:
         if no_stop_after_step and stop_after_step is not None:
             raise DockerError("Choose either a stop step or no stop")
         mode = "resume" if attempt > 1 else "run"
+        if adopt_scratch_id is not None and (
+            attempt != 1 or not re.fullmatch(r"00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?", adopt_scratch_id)
+        ):
+            raise DockerError("Adoption requires a scratch ID and a new run")
         script = r'''set -eu
 umask 077
-id=$1; scenario=$2; action=$3; attempt=$4; stop_mode=$5; stop_step=$6
+id=$1; scenario=$2; action=$3; attempt=$4; stop_mode=$5; stop_step=$6; scratch_id=${7:-}
 test -s /home/rlm/.rlm-env
 mkdir -p .harness
 started=.harness/attempt-$attempt.started
@@ -240,7 +254,9 @@ date -u +%Y-%m-%dT%H:%M:%SZ > "$started.tmp"
 mv "$started.tmp" "$started"
 set +e
 export RLM_BUILD_ATTEMPT="$attempt"
+export RLM_CCI_PYTHON=/opt/pipx/venvs/cumulusci/bin/python
 set -- "$action" --scenario "$scenario" --scenarios-file /scenario.json --run-id "$id" --keep-orgs --format json
+if test -n "$scratch_id"; then set -- "$@" --adopt-scratch-id "$scratch_id"; fi
 if test "$stop_mode" = step; then set -- "$@" --stop-after-step "$stop_step"; fi
 if test "$stop_mode" = clear; then set -- "$@" --no-stop-after-step; fi
 python3 -u scripts/build_harness/harness.py "$@" > ".harness/attempt-$attempt.console" 2>&1
@@ -262,7 +278,8 @@ exit 0
         else:
             stop_mode, stop_step = "default", ""
         self._run("exec", "-d", "-w", "/work", container, "bash", "-c", script,
-                  "rlm-worker", run_id, scenario, mode, str(attempt), stop_mode, stop_step, timeout=30)
+                  "rlm-worker", run_id, scenario, mode, str(attempt), stop_mode, stop_step,
+                  *([adopt_scratch_id] if adopt_scratch_id else []), timeout=30)
 
     def metrics(self, job: dict[str, Any], owner: str) -> dict[str, int | float]:
         _, container = self._owned(job, owner, running=True)
@@ -286,7 +303,7 @@ exit 0
         if info is None:
             return
         labels = (info.get("Config") or {}).get("Labels") or {}
-        if labels.get(f"{WORKER_LABEL}.owner") != owner or labels.get(f"{WORKER_LABEL}.run-id") != job["run_id"]:
+        if not self._matches(labels, owner, job["run_id"]):
             raise DockerError("Worker ownership check failed; refusing removal")
         container_id = info.get("Id")
         if not isinstance(container_id, str) or not container_id:

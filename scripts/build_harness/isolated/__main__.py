@@ -1,22 +1,20 @@
-"""Host interface for isolated scratch builds and credential-free Docker probes."""
+"""Host interface for isolated scratch builds."""
 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
+import shlex
 import signal
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+import time
 from pathlib import Path
 
 import yaml
 
 from scripts.build_harness.harness.config import ROOT
 
-from .auth import FAULTS, MODES, rehearse
 from .source import DEFAULT_EXCLUDES
 from .spec import prepare_job, validate_job
 
@@ -34,44 +32,158 @@ def parse_flags(values: list[str]) -> dict:
     return result
 
 
-def smoke(directories: list[Path], image: str) -> list[dict]:
-    from .worker import run_worker
+class CliUsageError(ValueError):
+    pass
 
-    if not 1 <= len(directories) <= 2:
-        raise ValueError("Pass one job for a baseline or two jobs for an isolation test")
-    jobs = [d.resolve(strict=True) for d in directories]
-    with ExitStack() as stack:
-        aliases = set()
-        for directory in jobs:
-            # Lock the existing file without creating anything in an unvalidated path.
-            lock = stack.enter_context((directory / "job.json").open("rb"))
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise ValueError(f"Job is already in use: {directory.name}") from exc
-            manifest = validate_job(directory)
-            alias = manifest["sf_alias"].casefold()
-            if alias in aliases:
-                raise ValueError("Two jobs resolve to the same Salesforce CLI alias")
-            aliases.add(alias)
 
-        # Validate both inputs before starting either worker. A failed probe
-        # must not release the other job's lock until its worker has exited.
-        with ThreadPoolExecutor(max_workers=len(jobs)) as executor:
-            probes = [executor.submit(run_worker, d, image) for d in jobs]
-            results = [probe.result() for probe in probes]
-        for directory in jobs:
-            validate_job(directory)
-        return results
+class CliArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise CliUsageError(message)
+
+
+def _emit(args, result, code=0, error_type=None, message=None, *, job_key=None, next_command=None, capacity=None):
+    if getattr(args, "format", "legacy") == "json":
+        if code:
+            error = {"code": code, "type": error_type or "failed", "message": message or "Operation failed."}
+            if result is not None:
+                error["results"] = result
+            if capacity is not None:
+                error["capacity"] = capacity
+            if job_key:
+                error["job_key"] = job_key
+            if next_command:
+                error["next_command"] = next_command
+            payload = {"ok": False, "error": error}
+        else:
+            payload = {"ok": True, "result": result}
+        print(json.dumps(payload, indent=2))
+    elif result is not None:
+        print(json.dumps(result, indent=2))
+    return code
+
+
+def _result_code(command, result):
+    statuses = [row.get("status") for row in result if isinstance(row, dict)] if isinstance(result, list) else []
+    if any(status in {"recoverable", "detached", "cleanup_failed", "recovery_needed", "recovery-required"}
+           for status in statuses):
+        return 50, "recovery_needed", "Worker recovery or cleanup is required."
+    if any(status == "resume_blocked" for status in statuses):
+        return 30, "resume_blocked", "Resume is blocked by the current job state."
+    if "paused" in statuses and all(status in {"passed", "paused"} for status in statuses):
+        return 4, "paused", "The build paused at a resumable checkpoint."
+    if command == "cleanup":
+        success = all(row.get("disposed_at") for row in result)
+    elif command in {"check", "run", "recover", "resume"}:
+        success = all(status in {"ready", "passed", "submitted", "running", "queued", "starting"}
+                      for status in statuses) and len(statuses) == len(result)
+    else:
+        success = True
+    if success:
+        return 0, None, None
+    return 10, "failed", "The operation failed."
+
+
+def _error_code(command, exc):
+    from .live import HubCapacityError, ResumeBlockedError
+
+    if isinstance(exc, HubCapacityError):
+        message = "Dev Hub scratch capacity is unavailable."
+        if exc.capacity:
+            if "daily" in exc.capacity["limiting"]:
+                message += " Wait for daily signups to replenish. Deleting orgs will not restore them."
+            else:
+                message += " Wait for active slots to become available."
+        return 40, "hub_full", message
+    if isinstance(exc, ResumeBlockedError):
+        return 30, "resume_blocked", "Resume is blocked by the current job state."
+    if isinstance(exc, CliUsageError) or isinstance(exc, (ValueError, OSError, KeyError, TypeError, yaml.YAMLError)):
+        return 20, "validation", "The request or job state is invalid."
+    return 10, "failed", "The operation failed."
+
+
+def _doctor(context, image, dev_hub):
+    """Read-only host checks. Salesforce responses are parsed but never printed."""
+    from .live import host_sf
+    from .live_auth import Salesforce, SalesforceError
+    from .live_docker import Docker
+
+    # Use the same targeted calls and sanitized environment as admission.
+    # Listing all orgs is slow and may omit a working Hub alias.
+    try:
+        limits = Salesforce(host_sf()).preflight(dev_hub)
+    except SalesforceError:
+        raise ValueError("Cannot read the selected Dev Hub's scratch limits. Check the login and permissions.") from None
+    context, image = Docker.review_defaults(context, image)
+    docker = Docker(context)
+    image_id = docker.image(image)
+    cpus, memory = docker.capacity()
+    available = max(0, min(4, cpus // 2, memory // 4096) - docker.occupied())
+    return {"context": context, "image_id": image, "worker_slots": available,
+            "active_remaining": limits["active"], "daily_remaining": limits["daily"], "checks": [
+        {"name": "salesforce_cli", "status": "ready"},
+        {"name": "dev_hub", "status": "connected"},
+        {"name": "docker_context", "status": "local"},
+        {"name": "worker_image", "status": "ready", "image_id": image_id},
+        {"name": "docker_capacity", "status": "ready" if available else "full", "cpus": cpus, "memory_mib": memory},
+    ]}
+
+
+def _wait_for_status(rows, target):
+    terminal = {"recoverable", "failed", "paused", "passed", "cleanup_failed", "detached",
+                "interrupted", "cancelled", "not_started", "submission_failed", "prepared"}
+    return bool(rows) and all(row.get("status") in terminal if target == "terminal"
+                              else row.get("status") == target for row in rows)
+
+
+def _status_table(rows):
+    headers = ("JOB", "ALIAS", "STATUS", "UPDATED", "EXPIRY", "NEXT ACTION")
+    values = []
+    for row in rows:
+        updated = row.get("updated")
+        if isinstance(updated, (int, float)):
+            updated = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(updated))
+        values.append((str(row.get("run_id", "")), str(row.get("host_alias", "")), str(row.get("status", "unknown")),
+                       str(updated or ""), str(row.get("expiration") or ""),
+                       str(row.get("next_action") or "")))
+    widths = [max(len(headers[i]), *(len(row[i]) for row in values)) if values else len(headers[i])
+              for i in range(len(headers))]
+    line = "  ".join(headers[i].ljust(widths[i]) for i in range(len(headers)))
+    separator = "  ".join("-" * width for width in widths)
+    body = ["  ".join(value.ljust(widths[i]) for i, value in enumerate(row)) for row in values]
+    return "\n".join([line, separator, *(body or ["(no jobs found)"])])
+
+
+def _next_command(command, code, args):
+    jobs = getattr(args, "job", [])
+    if isinstance(jobs, Path):
+        jobs = [jobs]
+    job = shlex.quote(str(jobs[0])) if jobs else None
+    context = getattr(args, "context", None)
+    if not job:
+        return None
+    if code == 40 and context and getattr(args, "image", None):
+        return shlex.join(["python", "-m", "scripts.build_harness.isolated", "check",
+                           *map(str, jobs), "--context", context, "--image", args.image,
+                           "--workers", str(args.workers), "--format", "json"])
+    if context:
+        context = shlex.quote(context)
+    if code == 50 and context:
+        return f"python -m scripts.build_harness.isolated recover {job} --context {context}"
+    if code == 4 and context:
+        return f"python -m scripts.build_harness.isolated resume {job} --context {context}"
+    return f"python -m scripts.build_harness.isolated status {job}"
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
+    if argv is None:
+        argv = sys.argv[1:]
+    parser = CliArgumentParser(
         prog="python -m scripts.build_harness.isolated",
-        description="Prepare jobs, run offline checks or coordinate live scratch builds.",
+        description="Prepare, check and manage isolated scratch builds.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="Capture one local revision and its settings")
+    prepare.add_argument("--format", choices=("legacy", "json"), default="legacy")
     prepare.add_argument("--source", type=Path, default=ROOT, help="Root of a clone or linked worktree")
     prepare.add_argument("--ref", help="Local branch, tag or commit (defaults to HEAD)")
     prepare.add_argument("--include-local", action="store_true", help="Include current worktree edits")
@@ -91,21 +203,25 @@ def main(argv=None) -> int:
     stop_choice.add_argument("--no-stop-after-step", action="store_true")
     prepare.add_argument("--flag", action="append", default=[], metavar="NAME=VALUE",
                          help="Override a project.custom value, e.g. analytics=false. Repeat as needed.")
-    probe = commands.add_parser("smoke", help="Run one or two offline Docker workers")
-    probe.add_argument("job", type=Path, nargs="+", help="Prepared job directory")
-    probe.add_argument("--image", required=True, help="Already installed RLM image tag or digest")
-    auth = commands.add_parser("auth-smoke", help="Rehearse credential handoff using synthetic CLI registries only")
-    auth.add_argument("job", type=Path, help="Prepared job directory")
-    auth.add_argument("--path", choices=(*MODES, "both"), default="both", help="Simulated creation location")
-    auth.add_argument("--fault", choices=FAULTS, default="none", help="Inject a simulated failure")
+    def add_format(command_parser):
+        command_parser.add_argument("--format", choices=("legacy", "json"), default="legacy",
+                                    help="Output format (legacy keeps existing output; json uses a stable envelope)")
+
+    doctor = commands.add_parser("doctor", help="Read-only preflight of Salesforce, Dev Hub and Docker")
+    add_format(doctor)
+    doctor.add_argument("--context", default="", help="Local Docker context")
+    doctor.add_argument("--image", default="", help="Pinned local RLM worker image")
+    doctor.add_argument("--dev-hub", required=True, help="Connected Dev Hub alias or username")
+
     for name, help_text in (
         ("check", "Check live Hub support, limits and Docker capacity without creating orgs"),
-        ("run", "Create fresh scratch orgs in Docker and run the full harness"),
-        ("recover", "Reattach to an existing worker or retry handoff and cleanup"),
+        ("run", "Create scratch orgs on the host and build in Docker"),
+        ("recover", "Reattach to a worker or retry verification and cleanup"),
         ("resume", "Resume a failed harness checkpoint on its original worker"),
         ("cleanup", "Release a stopped worker after verifying retained host access"),
     ):
         live = commands.add_parser(name, help=help_text)
+        add_format(live)
         live.add_argument("job", type=Path, nargs="+")
         live.add_argument("--context", required=True, help="Local Docker context")
         live.add_argument("--workers", type=int, choices=range(1, 5), default=2)
@@ -118,6 +234,8 @@ def main(argv=None) -> int:
         if name in {"run", "resume", "recover"}:
             live.add_argument("--detach", action="store_true", help="Return after submitting the host coordinator")
         if name in {"check", "run"}:
+            live.add_argument("--signup-workers", type=int, choices=range(1, 5), default=4,
+                              help="Maximum concurrent isolated scratch signups within this batch (also bounded by --workers)")
             live.add_argument("--image", required=True)
             live.add_argument("--allow-unverified-instance", action="store_true",
                               help="Try a pinned instance without Hub history after checking field support")
@@ -125,7 +243,7 @@ def main(argv=None) -> int:
             live.add_argument("--verify-features", action="store_true",
                               help="Stage and verify RLM feature expectations from the effective flags")
             live.add_argument("--allow-create", action="store_true", required=True,
-                              help="Authorize creation and sharing the selected hub with trusted workers")
+                              help="Authorize host scratch creation. Each worker receives only its own scratch login")
     logs = commands.add_parser("logs", help="Replay safe task and step events in time order")
     logs.add_argument("job", type=Path, nargs="+")
     logs.add_argument("--follow", action="store_true")
@@ -145,13 +263,35 @@ def main(argv=None) -> int:
     timeline.add_argument("--attempt", type=int, help="Attempt number")
     timeline.add_argument("--task", help="Exact task name")
     status = commands.add_parser("status", help="Read safe status for prepared isolated jobs")
+    status.add_argument("--format", choices=("legacy", "json", "table"), default="legacy")
     status.add_argument("job", type=Path, nargs="*")
     status.add_argument("--jobs-dir", type=Path)
+    status.add_argument("--wait-for", choices=("terminal", "prepared", "queued", "starting", "running",
+                                                "verifying", "recoverable", "failed", "paused", "passed",
+                                                "cleanup_failed", "detached", "interrupted", "cancelled",
+                                                "not_started", "submission_failed"))
+    status.add_argument("--timeout", type=int, choices=range(1, 3601), metavar="SECONDS", default=300,
+                        help="Maximum seconds to wait for --wait-for (1-3600)")
     cancel = commands.add_parser("cancel", help="Cancel one job that has not started worker creation")
     cancel.add_argument("job", type=Path)
     cancel.add_argument("--context", required=True, help="Docker context recorded for the job")
-    args = parser.parse_args(argv)
+    prune = commands.add_parser("prune", help="Preview eligible old artifacts. Deletion requires --apply")
+    prune.add_argument("--format", choices=("legacy", "json"), default="legacy")
+    prune.add_argument("--older-than-days", type=int, metavar="DAYS", default=30,
+                       help="Minimum artifact age in days (at least 30)")
+    prune.add_argument("--apply", action="store_true", help="Delete only eligible job artifacts")
+    for parser_with_json in (stop, timeline, cancel):
+        add_format(parser_with_json)
+    verify = commands.add_parser("verify", help="Validate completed build receipts and current host access")
+    verify.add_argument("job", type=Path, nargs="+")
+    add_format(verify)
+    delete = commands.add_parser("delete-org", help="Preview retiring one released scratch org")
+    delete.add_argument("job", type=Path)
+    delete.add_argument("--confirm-alias", help="Permanently delete only the matching scratch org")
+    add_format(delete)
+    args = None
     try:
+        args = parser.parse_args(argv)
         if args.command == "prepare":
             directory = prepare_job(
                 args.source, args.jobs_dir, ref=args.ref, include_local=args.include_local,
@@ -165,6 +305,27 @@ def main(argv=None) -> int:
                 "dev_hub", "days", "flag_report",
             )}
             result["job_dir"] = str(directory)
+            result["runner_digest"] = job.get("runner_digest")
+        elif args.command == "verify":
+            from .completed import verify as verify_job
+            result = []
+            for path in args.job:
+                try:
+                    result.append(verify_job(path))
+                except (ValueError, KeyError, TypeError, OSError, RuntimeError):
+                    result.append(dict(run_id=path.name, status="failed"))
+            failed = next((row for row in result if row["status"] != "passed"), None)
+            if failed:
+                return _emit(args, result, 10, "failed", "Check build receipts and host access.",
+                             job_key=failed["run_id"])
+        elif args.command == "delete-org":
+            from .completed import delete_org
+            result = delete_org(args.job, args.confirm_alias)
+        elif args.command == "doctor":
+            result = _doctor(args.context, args.image, args.dev_hub)
+        elif args.command == "prune":
+            from .prune_jobs import prune_jobs
+            result = prune_jobs(older_than_days=args.older_than_days, apply=args.apply)
         elif args.command == "logs":
             from .telemetry import logs
             logs(args.job, args.follow)
@@ -183,7 +344,20 @@ def main(argv=None) -> int:
                                    tasks=[row for row in tasks if all(row[k] == v for k, v in filters.items())]))
         elif args.command == "status":
             from .launcher import statuses
-            result = statuses(args.job, args.jobs_dir)
+            deadline = time.monotonic() + args.timeout
+            while True:
+                result = statuses(args.job, args.jobs_dir)
+                if not args.wait_for or _wait_for_status(result, args.wait_for):
+                    break
+                if time.monotonic() >= deadline:
+                    if args.format == "table":
+                        print(_status_table(result))
+                        return 10
+                    return _emit(args, result, 10, "failed", "Timed out waiting for the requested job status.")
+                time.sleep(min(1, max(0, deadline - time.monotonic())))
+            if args.format == "table":
+                print(_status_table(result))
+                return 0
         elif args.command == "cancel":
             from .launcher import cancel
             result = cancel(args.job, context=args.context)
@@ -204,29 +378,48 @@ def main(argv=None) -> int:
                            verify_rlm=getattr(args, "verify_features", False),
                            stop_after_step=getattr(args, "stop_after_step", None),
                            no_stop_after_step=getattr(args, "no_stop_after_step", False))
+            if hasattr(args, "signup_workers"):
+                options.update(signup_workers=args.signup_workers)
             if getattr(args, "detach", False):
                 from .launcher import submit
                 result = submit(args.job, **options)
             else:
                 result = coordinate(args.job, **options)
-            print(json.dumps(result, indent=2))
-            if any(r.get("status") == "paused" for r in result):
-                return 4
-            if getattr(args, "detach", False) and all(r.get("status") == "submitted" for r in result):
-                return 0
-            return 0 if all(r["status"] in {"ready", "passed"} or
-                            (args.command == "cleanup" and r.get("disposed_at")) for r in result) else 1
-        elif args.command == "auth-smoke":
-            result = rehearse(args.job, args.path, args.fault)
-            print(json.dumps(result, indent=2))
-            return 0 if result["status"] == "passed" else 1
+            code, error_type, message = _result_code(args.command, result)
+            # Report the affected sibling rather than blindly resuming the first job.
+            affected = next((row for row in result if _result_code(args.command, [row])[0] == code), None)
+            if affected and code:
+                matches = [path for path in args.job if path.name == affected.get("run_id")]
+                args.job = matches or [args.job[result.index(affected)]]
+            return _emit(args, result, code, error_type, message,
+                         job_key=(affected or {}).get("run_id"),
+                         next_command=_next_command(args.command, code, args) if code else None)
         else:
-            result = smoke(args.job, args.image)
-        print(json.dumps(result, indent=2))
-        return 0
-    except (ValueError, OSError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError, yaml.YAMLError) as exc:
-        print(f"{args.command} failed: {exc}", file=sys.stderr)
-        return 1
+            result = None
+        return _emit(args, result)
+    except Exception as exc:
+        code, error_type, message = _error_code(getattr(args, "command", "cli"), exc)
+        requested_json = getattr(args, "format", None) == "json" or (
+            isinstance(argv, (list, tuple)) and any(
+                argv[index:index + 2] == ["--format", "json"] or argv[index] == "--format=json"
+                for index in range(len(argv))
+            )
+        )
+        if requested_json:
+            job_paths = getattr(args, "job", []) if args is not None else []
+            from .live import HubCapacityError
+            if isinstance(job_paths, Path):
+                job_paths = [job_paths]
+            job_key = job_paths[0].name if job_paths else None
+            capacity = None
+            if isinstance(exc, HubCapacityError):
+                capacity = exc.capacity
+                job_key = exc.job_key or job_key
+            return _emit(argparse.Namespace(format="json"), None, code, error_type, message,
+                         job_key=job_key, capacity=capacity, next_command=_next_command(getattr(args, "command", "cli"), code, args)
+                         if args is not None else None)
+        print(f"{getattr(args, 'command', 'cli')} failed: {exc}", file=sys.stderr)
+        return code
 
 
 def _terminate(signum, frame):

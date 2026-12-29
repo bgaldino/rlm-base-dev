@@ -30,7 +30,7 @@ def _token(value: Any, label: str) -> str:
     return value
 
 
-def _run(prefix: list[str], args: list[str], *, label: str) -> dict:
+def _run(prefix: list[str], args: list[str], *, label: str, timeout: int = _TIMEOUT) -> dict:
     if (not isinstance(prefix, list) or not prefix or
             any(not isinstance(part, str) or not part for part in prefix)):
         raise SalesforceError("Invalid Salesforce CLI command prefix")
@@ -38,7 +38,7 @@ def _run(prefix: list[str], args: list[str], *, label: str) -> dict:
         completed = subprocess.run(
             [*prefix, *args], cwd="/", env={}, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            timeout=_TIMEOUT, check=False,
+            timeout=timeout, check=False,
         )
         payload = json.loads(completed.stdout or "")
     except subprocess.TimeoutExpired:
@@ -131,27 +131,32 @@ class Salesforce:
         ) for row in result):
             raise SalesforceError("Salesforce alias is already in use")
 
-    def authorize(self, hub: str, hub_id: str) -> None:
-        hub = _token(hub, "Dev Hub alias")
-        if self.worker is None or not _ORG_ID.fullmatch(hub_id or ""):
-            raise SalesforceError("Worker authorization inputs are invalid")
-        if _one_org(self.host, hub, label="Dev Hub identity check") != hub_id:
-            raise SalesforceError("Dev Hub identity changed")
+    def verify_worker_login(self, job: dict, identity: dict, *, allow_personas=False) -> None:
+        """Host creation permits exactly one scratch login in the worker."""
+        if self.worker is None:
+            raise SalesforceError("Worker is unavailable")
+        rows = _run(self.worker, ["org", "list", "auth", "--json"], label="Worker logins").get("result")
+        # Persona creation is scratch-only and registers additional users of
+        # this same org. Foreign orgs remain forbidden throughout the build.
+        if (not isinstance(rows, list) or (not allow_personas and len(rows) != 1)
+                or any(not isinstance(row, dict) or row.get("orgId") != identity["org_id"] for row in rows)
+                or sum(row.get("username") == identity["username"] for row in rows) != 1
+                or _one_org(self.worker, job.get("worker_sf_alias", job["sf_alias"])) != identity["org_id"]):
+            raise SalesforceError("Expected only the host-created scratch login in this worker")
+
+    def provision_worker(self, job: dict, identity: dict, hub_id: str) -> None:
+        """Send only the verified scratch user's login, never the selected Hub."""
+        if self.worker is None or identity["org_id"][:15] == hub_id[:15]:
+            raise SalesforceError("Unsafe scratch identity")
+        self.verify(job["sf_alias"], identity)
+        if _one_org(self.host, identity["username"]) != identity["org_id"]:
+            raise SalesforceError("Host scratch username changed")
         try:
-            transfer(self.host, self.worker, hub, "build-hub", timeout=_TIMEOUT)
+            transfer(self.host, self.worker, identity["username"],
+                     job.get("worker_sf_alias", job["sf_alias"]), timeout=_TIMEOUT)
         except HandoffError:
-            raise SalesforceError("Dev Hub authorization transfer failed") from None
-        _run(self.worker, ["config", "set", "--global", "target-dev-hub=build-hub", "--json"], label="Worker Dev Hub selection")
-        selected = _run(self.worker, ["config", "get", "target-dev-hub", "--json"], label="Worker Dev Hub selection check")
-        setting = selected.get("result")
-        if not isinstance(setting, list) or not any(
-            isinstance(row, dict) and (row.get("key") or row.get("name")) == "target-dev-hub"
-            and row.get("value") == "build-hub"
-            for row in setting
-        ):
-            raise SalesforceError("Worker Dev Hub selection mismatch")
-        if _one_org(self.worker, "build-hub", label="Worker Dev Hub identity check") != hub_id:
-            raise SalesforceError("Worker Dev Hub identity mismatch")
+            raise SalesforceError("Scratch authorization transfer failed") from None
+        self.verify_worker_login(job, identity)
 
     def identify(self, job: dict, hub_id: str) -> dict:
         if not isinstance(job, dict) or self.worker is None:
@@ -181,37 +186,6 @@ class Salesforce:
             raise SalesforceError("Scratch org identity mismatch")
         return {"org_id": worker_id, "username": username, "expiration": expiration, "edition": edition}
 
-    def handoff(self, job: dict, identity: dict, alias: str, *, recover: bool = False) -> None:
-        if self.worker is None or not isinstance(identity, dict) or not isinstance(job, dict):
-            raise SalesforceError("Scratch handoff inputs are invalid")
-        alias = _token(alias, "host scratch alias")
-        source = _token(job.get("worker_sf_alias", job.get("sf_alias")), "worker scratch alias")
-        expected_id = identity.get("org_id")
-        username = identity.get("username")
-        if (not isinstance(expected_id, str) or not _ORG_ID.fullmatch(expected_id)
-                or not isinstance(username, str) or not _USERNAME.fullmatch(username)):
-            raise SalesforceError("Scratch handoff identity is invalid")
-        if _one_org(self.worker, source) != expected_id:
-            raise SalesforceError("Worker scratch identity changed")
-        hub = _token(job.get("dev_hub"), "Dev Hub alias")
-        hub_id = _one_org(self.host, hub, label="Dev Hub identity check")
-        if hub_id[:15] == expected_id[:15]:
-            raise SalesforceError("Scratch org identity collides with the Dev Hub")
-        if recover:
-            try:
-                if _one_org(self.host, alias) == expected_id and _display(self.host, alias).get("username") == username:
-                    self.verify(alias, identity)
-                    return
-            except SalesforceError:
-                pass
-        self.ensure_free(alias)
-        self.ensure_free(username)
-        try:
-            transfer(self.worker, self.host, source, alias, timeout=_TIMEOUT)
-        except HandoffError:
-            raise SalesforceError("Scratch login transfer failed") from None
-        self.verify(alias, identity)
-
     def verify(self, alias: str, identity: dict) -> None:
         alias = _token(alias, "host scratch alias")
         if not isinstance(identity, dict):
@@ -227,3 +201,32 @@ class Salesforce:
             raise SalesforceError("Host scratch identity mismatch")
         if not expiration or _date(display.get("expirationDate")) != expiration:
             raise SalesforceError("Host scratch record mismatch")
+
+
+# URL login transports credentials, but the worker CLI otherwise regards even
+# an independently verified scratch org as a regular org. Use the installed
+# CLI's state API and never move a host auth file or a Hub login into Docker.
+_SCRATCH_METADATA = """
+const {createRequire} = require("node:module");
+const {realpathSync} = require("node:fs");
+const sf = createRequire(realpathSync(process.argv[1]));
+const {AuthInfo, Org} = sf("@salesforce/core");
+(async () => {
+    const [username, orgId, expirationDate] = process.argv.slice(2);
+    const auth = await AuthInfo.create({username});
+    const fields = auth.getFields();
+    if (fields.username !== username || fields.orgId !== orgId ||
+        fields.isDevHub || fields.isSandbox) throw Error();
+    await auth.save({isScratch: true, expirationDate});
+    const org = await Org.create({aliasOrUsername: username});
+    if (!org.isScratch() || org.getOrgId() !== orgId) throw Error();
+})().catch(() => { process.exitCode = 1; });
+"""
+
+
+def register_worker_scratch(docker, job, owner, identity):
+    """Call only after verifying the active Hub record and the worker login."""
+    docker.exec(job, owner, [
+        "sh", "-c", 'exec node -e "$1" "$(command -v sf)" "$2" "$3" "$4"',
+        "register-scratch", _SCRATCH_METADATA, identity["username"], identity["org_id"], identity["expiration"],
+    ])

@@ -35,6 +35,8 @@ def validate_stop_after_step(value: Any, step_numbers: set[int], *, allow_curren
         raise ValueError("stop_after_step must be an integer step number")
     if value not in step_numbers:
         raise ValueError(f"stop_after_step {value} is not a top-level step number in this flow")
+    if step_numbers and value == max(step_numbers):
+        raise ValueError("stop_after_step must be before the final top-level step")
     return value
 
 

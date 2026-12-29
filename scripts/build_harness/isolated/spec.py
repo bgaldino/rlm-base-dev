@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 
 from scripts.build_harness.harness import config
+from scripts.build_harness.harness.step_control import validate_stop_after_step
 from tasks import flag_rules
 
 from .source import DEFAULT_EXCLUDES, capture_source, tree_digest
@@ -102,8 +103,8 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
     elif "stop_after_step" in profile:
         scenario["stop_after_step"] = profile["stop_after_step"]
     selected_stop = scenario.get("stop_after_step")
-    if selected_stop is not None and selected_stop not in {step.step_number for step in steps}:
-        raise ValueError(f"{scenario_id}: stop_after_step {selected_stop} is not a top-level prepare_rlm_org step")
+    if selected_stop is not None:
+        validate_stop_after_step(selected_stop, {step.step_number for step in steps})
     alias = config.alias_for_scenario(scenario, run_id)
     project = _token(cci["project"].get("name"), "project name")
     return scenario, {
@@ -139,6 +140,54 @@ def _apply_host_alias(settings: dict, alias: str | None) -> None:
         settings["host_alias_override"] = alias
 
 
+def runner_path(directory: Path, job: dict) -> Path:
+    """Find the sealed runner, including jobs prepared before runner snapshots."""
+    return directory / ("runner" if "runner_digest" in job else "source/scripts/build_harness")
+
+
+def _capture_runner(stage: Path) -> dict:
+    """Supply just the executable harness for revisions predating host signup.
+
+    Keep the selected revision's source, scenarios, tasks and CCI settings intact.
+    Never run or import code from that revision during preparation.
+    """
+    original = stage / "source/scripts/build_harness"
+    if original.resolve() != original:
+        raise ValueError("Build harness must be a regular directory")
+    if (original / "isolated/host_adoption.py").is_file():
+        return {}
+    current = Path(__file__).resolve().parents[1]
+    target = stage / "runner"
+    for name in ("__init__.py", "harness.py", "harness/*.py", "isolated/__init__.py",
+                 "isolated/host_adoption.py"):
+        for file in current.glob(name):
+            dest = target / file.relative_to(current)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, dest)
+    return {"runner_digest": tree_digest(target)}
+
+
+def materialize_work(directory: Path, job: dict) -> None:
+    """Overlay the compatible runner only in the disposable worker checkout."""
+    work = directory / "work"
+    shutil.copytree(directory / "source", work, symlinks=True)
+    if "runner_digest" not in job:
+        return
+    target = work / "scripts/build_harness"
+    if target.resolve() != target:
+        raise ValueError("Unsafe worker harness path")
+    for item in runner_path(directory, job).iterdir():
+        dest = target / item.name
+        if dest.is_symlink() or dest.is_file():
+            dest.unlink()
+        elif dest.exists():
+            shutil.rmtree(dest)
+        if item.is_dir():
+            shutil.copytree(item, dest)
+        else:
+            shutil.copyfile(item, dest)
+
+
 def prepare_job(
     source: Path, jobs_dir: Path, *, scenario_id: str, dev_hub: str,
     ref: str | None = None, include_local: bool = False, days: int = 7,
@@ -165,12 +214,13 @@ def prepare_job(
         scenario, settings = resolve_scenario(root, scenario_id, overrides or {}, days, run_id, shape,
                                               stop_after_step, no_stop_after_step)
         _apply_host_alias(settings, host_alias)
-        if scenario.get("stop_after_step") is not None and not (root / "scripts/build_harness/harness/step_control.py").is_file():
+        runner = _capture_runner(stage)
+        if scenario.get("stop_after_step") is not None and not (runner_path(stage, runner) / "harness/step_control.py").is_file():
             raise ValueError("Captured revision does not support cooperative boundary stops")
         job = {
             "version": 1, "run_id": run_id, "source": captured,
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "dev_hub": dev_hub, "shape_override": shape, **settings,
+            "dev_hub": dev_hub, "shape_override": shape, **settings, **runner,
         }
         if "stop_after_step" in scenario:
             job["stop_after_step"] = scenario["stop_after_step"]
@@ -196,6 +246,12 @@ def validate_job(directory: Path) -> dict:
             or not re.fullmatch(r"run-[0-9a-f]{32}", directory.name)):
         raise ValueError("Job identity mismatch")
     _token(job["dev_hub"], "Dev Hub alias or username")
+    if "runner_digest" in job:
+        runner = runner_path(directory, job)
+        if (runner.is_symlink() or (runner / ".git").exists()
+                or any(item.is_symlink() for item in runner.rglob("*"))
+                or tree_digest(runner) != job["runner_digest"]):
+            raise ValueError("Captured runner changed. Prepare a new job.")
     if tree_digest(root) != job["source"]["digest"]:
         raise ValueError("Captured source changed. Prepare a new job.")
     scenario, settings = resolve_scenario(
@@ -217,3 +273,71 @@ def validate_job(directory: Path) -> dict:
         raise ValueError("Effective flags file changed")
     job["planned_steps"] = settings["planned_steps"]
     return job
+
+
+def validate_scratch_steps(directory: Path, job: dict) -> list[str]:
+    cci = config.load_cci(_file(directory / "source", "cumulusci.yml"))
+    return check_scratch_steps(cci, job["effective_flags"], job["org_alias"], scratch=True)
+
+
+def check_scratch_steps(cci: dict, flags: dict, alias: str, *, scratch: bool) -> list[str]:
+    """Return enabled scratch-only task/flow names, validating critical auth gates.
+
+    This is config analysis only; it does not inspect or contact an org.
+    """
+    if scratch is not True:
+        raise ValueError("scratch must be exactly True")
+    flows = cci.get("flows", {})
+    if not isinstance(flows, dict) or "prepare_rlm_org" not in flows:
+        raise ValueError("Missing prepare_rlm_org flow")
+
+    found_guards = False
+    enabled: list[str] = []
+    required = {"fix_scratch_org_identity", "set_scratch_org_password"}
+    seen_required: set[str] = set()
+    visiting: set[str] = set()
+
+    def visit(flow_name: str, inherited_scratch: bool = False) -> None:
+        nonlocal found_guards
+        if flow_name in visiting:
+            return
+        flow = flows.get(flow_name)
+        if not isinstance(flow, dict):
+            return
+        visiting.add(flow_name)
+        steps = flow.get("steps", {})
+        if isinstance(steps, dict):
+            for step in steps.values():
+                if not isinstance(step, dict):
+                    continue
+                condition = step.get("when")
+                scratch_guard = bool(condition and "org_config.scratch" in str(condition))
+                if scratch_guard:
+                    found_guards = True
+                selected = config.evaluate_when(condition, flags, alias, org_is_scratch=True)
+                non_scratch_selected = config.evaluate_when(condition, flags, alias, org_is_scratch=False)
+                guarded = inherited_scratch or (scratch_guard and selected and not non_scratch_selected)
+                if not selected:
+                    continue
+                target_type = "flow" if "flow" in step else "task" if "task" in step else None
+                if target_type is None:
+                    continue
+                target = str(step[target_type])
+                if target_type == "task":
+                    if target in required and guarded and selected:
+                        seen_required.add(target)
+                    if guarded and selected and target not in enabled:
+                        enabled.append(target)
+                elif target_type == "flow":
+                    if guarded and target not in enabled:
+                        enabled.append(target)
+                    visit(target, guarded)
+        visiting.remove(flow_name)
+
+    visit("prepare_rlm_org")
+    if not found_guards:
+        raise ValueError("No scratch guard recognized in prepare_rlm_org")
+    missing = sorted(required - seen_required)
+    if missing:
+        raise ValueError("Missing enabled scratch identity/password gate(s): " + ", ".join(missing))
+    return enabled

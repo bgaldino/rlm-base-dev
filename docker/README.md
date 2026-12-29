@@ -17,52 +17,11 @@ need Docker and a friendly command called `rlm`.
 
 ## Parallel scratch builds
 
-This optional workflow reuses the same image. Start with
-[one isolated build](../docs/guides/isolated-docker-builds.md)
-or use the [live build coordinator reference](../docs/guides/build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
-to run trusted revisions in isolated workers, stream progress and keep the
-completed orgs in your host Salesforce CLI. The guide covers local Docker
-resources, credentials, recovery and automatic worker cleanup.
-
-## Offline isolated worker test
-
-From a trusted checkout, use Python 3.13 with PyYAML and the current local RLM
-image. Run one worker first, then two together. Substitute your installed image
-reference or content ID if you built it locally.
-
-```bash
-python docker/test/isolated_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 1
-python docker/test/isolated_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 2
-```
-
-This test makes temporary regular clones of the selected commit (`--ref`, default
-`HEAD`) under your home directory. Use `--scratch-parent` for another writable
-directory outside Git checkouts that the Docker VM can mount. It uses no host
-credentials, published ports, pre-existing state volumes or Salesforce orgs.
-The paired run checks two different flag sets, verifies the probe intervals
-overlap and checks that each job's labeled containers and volumes are gone.
-It also compares the original configuration and output files before and after
-the test. Avoid editing those files during this comparison. Add `--check-timeout`
-to interrupt the first probe, check its failure report and teardown, then retry
-the same inputs. The printed JSON is the evidence. Temporary jobs are removed
-on exit.
-
-To keep inputs and reports or test local worktree changes, use the
-[isolated build commands](../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers).
-
-## Offline authentication handoff test
-
-```bash
-python docker/test/auth_smoke.py --image ghcr.io/bgaldino/rlm-base:latest
-```
-
-This test uses a local Unix Docker socket and an installed image. Each direction
-runs a synthetic CLI in a network-disabled container with a read-only filesystem
-and a temporary registry in memory. Only the fixture script is mounted. The
-host uses a separate temporary fixture. The test sends a synthetic scratch
-login through standard input, compares both identities, removes the worker
-and checks a simulated host session renewal. It never runs `sf` or `cci`.
-For failure scenarios see [the harness guide](../docs/guides/build-harness.md#rehearse-scratch-authentication-offline).
+The optional isolated workflow runs trusted builds in separate workers. The host
+creates and verifies each scratch org, transfers only its scratch login and keeps
+all Dev Hub credentials outside the workers. Salesforce orgs are never deleted by
+worker cleanup. Read the [isolated Docker build guide](../docs/guides/isolated-docker-builds.md)
+for setup, monitoring, pause and recovery behavior.
 
 ---
 

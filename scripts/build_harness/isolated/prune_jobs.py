@@ -1,0 +1,193 @@
+"""Conservatively prune old, disposed isolated-build artifacts."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+
+_RUN = re.compile(r"^run-[0-9a-f]{32}$")
+_MIN_AGE_DAYS = 30
+
+
+def _jobs_root() -> Path:
+    return Path.home() / ".rlm-builds" / "runs"
+
+
+def _private_owned(path: Path) -> bool:
+    info = path.lstat()
+    return (not stat.S_ISLNK(info.st_mode) and info.st_uid == os.getuid()
+            and info.st_mode & 0o077 == 0)
+
+
+def _parse_time(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def _lock_files(directory: Path, stack: ExitStack) -> None:
+    for name in ("job.json", ".submission.lock", ".reconnect.lock"):
+        path = directory / name
+        if name != "job.json" and not path.exists():
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Unsafe lock file")
+        handle = stack.enter_context(path.open("rb"))
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("Job is active") from exc
+
+
+def _pending_claim(base: Path, run_id: str) -> bool:
+    claims = base / "pending-signups"
+    if claims.is_symlink():
+        return True
+    if not claims.exists():
+        return False
+    try:
+        if not claims.is_dir() or not _private_owned(claims):
+            return True
+    except OSError:
+        return True
+    path = claims / f"{run_id}.json"
+    return path.is_symlink() or path.exists()
+
+
+def _eligible(directory: Path, cutoff: datetime, base: Path) -> tuple[bool, str | None]:
+    try:
+        if not _RUN.fullmatch(directory.name) or not directory.is_dir() or not _private_owned(directory):
+            return False, "not_a_private_owned_job"
+        if _pending_claim(base, directory.name):
+            return False, "pending_signup_claim"
+        job_path = directory / "job.json"
+        if job_path.is_symlink() or not job_path.is_file() or job_path.stat().st_uid != os.getuid():
+            return False, "missing_or_unsafe_state"
+        manifest = (directory / "job.json").read_bytes()
+        job = json.loads(manifest)
+        if not isinstance(job, dict) or job.get("run_id") != directory.name or not job.get("sf_alias"):
+            return False, "job_identity_mismatch"
+        live_path = directory / "live.json"
+        submission_path = directory / "submission.json"
+        if live_path.is_symlink() or submission_path.is_symlink():
+            return False, "unsafe_state"
+        if live_path.exists():
+            if not live_path.is_file() or live_path.stat().st_uid != os.getuid():
+                return False, "missing_or_unsafe_state"
+            state = json.loads(live_path.read_text(encoding="utf-8"))
+            if (not isinstance(state, dict) or state.get("run_id") != directory.name
+                    or state.get("host_alias") != job["sf_alias"]
+                    or state.get("job_digest") != hashlib.sha256(manifest).hexdigest()):
+                return False, "job_identity_mismatch"
+            status = state.get("status")
+            passed = (status == "passed" and state.get("verified") is True
+                      and state.get("host_verified") is True)
+            released_failed = (status == "failed" and state.get("dispatched") is True
+                               and state.get("host_verified") is True and state.get("exit_code") is not None)
+            if (not (passed or released_failed) or not state.get("disposed_at")
+                    or state.get("retained") or state.get("cleanup_pending")):
+                return False, "not_verified_and_released"
+            timestamp = state.get("disposed_at")
+        elif submission_path.exists():
+            if not submission_path.is_file() or submission_path.stat().st_uid != os.getuid():
+                return False, "missing_or_unsafe_state"
+            submission = json.loads(submission_path.read_text(encoding="utf-8"))
+            if not isinstance(submission, dict) or submission.get("status") not in {"cancelled", "submission_failed"}:
+                return False, "submission_still_active"
+            timestamp = submission.get("updated_at")
+            if (directory / "work").exists():
+                return False, "worker_checkout_exists"
+        else:
+            # A prepared job has never been submitted. Any work/checkout means
+            # another phase started and must be reviewed instead of pruned.
+            if (directory / "work").exists():
+                return False, "worker_checkout_exists"
+            timestamp = job.get("created_at")
+        created = _parse_time(timestamp)
+        if created is None or created > cutoff:
+            return False, "too_recent_or_invalid_timestamp"
+        return True, status if live_path.exists() else (submission.get("status") if submission_path.exists() else "prepared")
+    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return False, "unreadable_or_unsafe_job"
+
+
+def prune_jobs(*, older_than_days: int = 30, apply: bool = False) -> dict:
+    """List eligible jobs, deleting them only when ``apply`` is explicitly true."""
+    if type(older_than_days) is not int or older_than_days < _MIN_AGE_DAYS:
+        raise ValueError(f"older_than_days must be at least {_MIN_AGE_DAYS}")
+    # Source and CCI workspaces legitimately contain symlinks. Use descriptor-
+    # relative deletion, which unlinks those entries without following targets.
+    if apply and not shutil.rmtree.avoids_symlink_attacks:
+        raise ValueError("Safe artifact removal is unsupported on this system")
+    root = _jobs_root()
+    expected = Path.home() / ".rlm-builds" / "runs"
+    if root != expected:
+        raise ValueError("Pruning is restricted to ~/.rlm-builds/runs")
+    parent = root.parent
+    if parent.is_symlink() or (parent.exists() and not _private_owned(parent)):
+        raise ValueError("Unsafe isolated-build artifact root")
+    if not root.exists():
+        return {"root": str(root), "older_than_days": older_than_days, "apply": apply,
+                "eligible": [], "skipped": [], "removed": []}
+    if root.is_symlink() or not root.is_dir() or not _private_owned(root):
+        raise ValueError("Unsafe isolated-build artifact root")
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=older_than_days)
+    eligible, skipped, removed = [], [], []
+    candidates = list(_discover(root))
+    for directory in candidates:
+        try:
+            if directory.is_symlink() or not directory.is_dir() or not _private_owned(directory):
+                skipped.append({"job_key": directory.name, "reason": "not_a_private_owned_job"})
+                continue
+        except OSError:
+            skipped.append({"job_key": directory.name, "reason": "active_or_unsafe"})
+            continue
+        try:
+            with ExitStack() as stack:
+                _lock_files(directory, stack)
+                ok, reason = _eligible(directory, cutoff, parent)
+                if not ok:
+                    skipped.append({"job_key": directory.name, "reason": reason})
+                    continue
+                # Include the containing batch path for grouped runs while the
+                # stable run ID remains the machine key.
+                label = str(directory.relative_to(root))
+                eligible.append(label)
+                if apply:
+                    shutil.rmtree(directory)
+                    removed.append(label)
+        except (OSError, ValueError):
+            skipped.append({"job_key": directory.name, "reason": "active_or_unsafe"})
+    return {"root": str(root), "older_than_days": older_than_days, "apply": apply,
+            "eligible": eligible, "skipped": skipped, "removed": removed}
+
+
+def _discover(root: Path, depth: int = 2):
+    """Discover direct or grouped jobs without traversing links or unsafe folders."""
+    for child in sorted(root.iterdir()):
+        if child.name.startswith(".") or child.is_symlink() or not child.is_dir():
+            continue
+        try:
+            if not _private_owned(child):
+                continue
+        except OSError:
+            continue
+        if _RUN.fullmatch(child.name):
+            yield child
+        elif depth and not (child / "job.json").exists():
+            yield from _discover(child, depth - 1)

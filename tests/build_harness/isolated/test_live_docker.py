@@ -62,7 +62,7 @@ def test_image_requires_pinned_rlm_image(monkeypatch):
 
 
 def test_capacity_and_occupied_are_read_only(monkeypatch):
-    responses = iter([completed(json.dumps({"NCPU": 4, "MemTotal": 10 * 1024**3})), completed("one\ntwo\n")])
+    responses = iter([completed(json.dumps({"NCPU": 4, "MemTotal": 10 * 1024**3})), completed("one\ntwo\n"), completed("two\n")])
     instance = docker(monkeypatch, lambda *_args, **_kwargs: next(responses))
     assert instance.capacity() == (4, 10240)
     assert instance.occupied() == 2
@@ -92,6 +92,10 @@ def test_start_uses_only_expected_mounts_and_resource_limits(monkeypatch, tmp_pa
     job = {"run_id": RUN}
     instance.start(tmp_path, job, IMAGE_ID, OWNER)
     args = calls[1]
+    assert "org.rlm-base.isolated.owner=" + OWNER in args
+    assert "org.rlm-base.isolated.run-id=" + RUN in args
+    assert args[args.index("--cap-drop") + 1] == "ALL"
+    assert args[args.index("--security-opt") + 1] == "no-new-privileges"
     assert "--cpus" in args and args[args.index("--cpus") + 1] == "2"
     assert "--memory" in args and args[args.index("--memory") + 1] == "4g"
     assert "--shm-size" in args and args[args.index("--shm-size") + 1] == "1g"
@@ -153,3 +157,14 @@ def test_metrics_parses_cgroup_v2_values(monkeypatch):
     raw = "1048576\n2097152\noom 0\noom_kill 2\nusage_usec 5000000\nuser_usec 4000000\nsystem_usec 1000000\n"
     instance = docker(monkeypatch, lambda args, **kwargs: completed(json.dumps(info)) if "inspect" in args else completed(raw))
     assert instance.metrics({"run_id": RUN}, OWNER) == {"ram_mib": 1, "peak_mib": 2, "oom_kills": 2, "cpu_seconds": 5.0}
+
+
+@pytest.mark.parametrize("label", ["org.rlm-base.isolated", "org.rlm-base.parallel"])
+def test_dispose_by_exact_id_for_both_label_families(monkeypatch, label):
+    instance = docker(monkeypatch, lambda *_args, **_kwargs: completed())
+    info = {"Id": "owned-id", "Config": {"Labels": {label + ".owner": OWNER, label + ".run-id": RUN}}}
+    calls = []
+    monkeypatch.setattr(instance, "_inspect", lambda name: None if name == "owned-id" else info)
+    monkeypatch.setattr(instance, "_run", lambda *args: calls.append(args))
+    instance.remove({"run_id": RUN}, OWNER)
+    assert calls == [("rm", "--force", "owned-id")]

@@ -55,7 +55,7 @@ from scripts.build_harness.harness.reporting import (
     write_agent_summary,
     write_analysis_artifacts,
 )
-from scripts.build_harness.harness.scenario_runner import run_single_scenario
+from scripts.build_harness.harness.scenario_runner import matching_org_ids, run_single_scenario
 from scripts.build_harness.tui.dotenv_local import apply_to_environ
 
 EXIT_SUCCESS = 0
@@ -130,8 +130,28 @@ def _flow_for(snapshot: Optional[str]) -> str:
     return BUILD_FLOW if snapshot is None else SNAPSHOT_FLOW
 
 
+def _overall_status(results: List[Dict[str, Any]]) -> str:
+    statuses = {result.get("status") for result in results}
+    if statuses - {"success", "paused"}:
+        return "failed"
+    return "paused" if "paused" in statuses else "success"
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     json_output = args.format == "json"
+    adopt_scratch_id = getattr(args, "adopt_scratch_id", None)
+    if adopt_scratch_id is not None:
+        adopt_scratch_id = adopt_scratch_id.strip()
+        if not adopt_scratch_id:
+            raise ValueError("--adopt-scratch-id needs an Organization.Id")
+        if not matching_org_ids(adopt_scratch_id):
+            raise ValueError("--adopt-scratch-id must be a 15- or 18-character Salesforce Organization.Id beginning with 00D")
+        if not args.keep_orgs:
+            raise ValueError("--adopt-scratch-id requires --keep-orgs; adopted orgs are never deleted")
+        if len(args.scenario or []) != 1:
+            raise ValueError("--adopt-scratch-id requires exactly one --scenario")
+        if args.snapshot is not None:
+            raise ValueError("--adopt-scratch-id cannot be combined with --snapshot")
     if args.snapshot is not None:
         args.snapshot = args.snapshot.strip()
         if not args.snapshot:
@@ -187,13 +207,13 @@ def cmd_run(args: argparse.Namespace) -> int:
         "scenarios_file": str(scenarios_file.relative_to(ROOT)) if scenarios_file.is_absolute() and scenarios_file.is_relative_to(ROOT) else str(scenarios_file),
         "selected_scenarios": [item["scenario_id"] for item in selected],
         "snapshot": args.snapshot,
+        "adopted_org_id": adopt_scratch_id,
         "git_sha": subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT), capture_output=True, text=True).stdout.strip(),
         "prepare_steps_signature": _prepare_steps_signature(steps),
     }
     write_json(run_dir / "run_manifest.json", run_manifest)
 
     scenario_results: List[Dict[str, Any]] = []
-    overall_status = "success"
 
     for scenario in selected:
         result = run_single_scenario(
@@ -208,15 +228,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             is_resume=False,
             stream_output=not json_output,
             snapshot=args.snapshot,
+            adopt_scratch_id=adopt_scratch_id,
             stop_after_step=stop_after_step,
             no_stop_after_step=no_stop_after_step,
         )
         scenario_results.append(result)
-        if result["status"] == "failed" or result["status"] == "resume_blocked":
-            overall_status = "failed"
-        elif result["status"] == "paused" and overall_status != "failed":
-            overall_status = "paused"
 
+    overall_status = _overall_status(scenario_results)
     summary = {
         "run_id": run_id,
         "started_at": run_manifest["started_at"],
@@ -283,8 +301,12 @@ def cmd_resume(args: argparse.Namespace) -> int:
         return EXIT_RESUME_BLOCKED
 
     scenario_manifest_path = scenario_dir / "scenario_manifest.json"
+    recorded_ids = [checkpoint.get("adopted_org_id")]
+    if run_manifest_path.exists():
+        recorded_ids.append(run_manifest.get("adopted_org_id"))
     if scenario_manifest_path.exists():
         scenario_manifest = load_json(scenario_manifest_path)
+        recorded_ids.append(scenario_manifest.get("adopted_org_id"))
         manifest_shape = scenario_manifest.get("org_shape")
         if manifest_shape and scenario_shape and manifest_shape != scenario_shape:
             print(
@@ -293,6 +315,15 @@ def cmd_resume(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return EXIT_RESUME_BLOCKED
+
+    # Missing or conflicting evidence of adoption must never put an existing org
+    # on the ordinary scratch-delete path. Older regular runs have no IDs at all.
+    adopt_scratch_id = None
+    if any(value is not None for value in recorded_ids):
+        if not matching_org_ids(*recorded_ids):
+            print("Resume blocked: adopted org identity differs between the checkpoint and manifests.", file=sys.stderr)
+            return EXIT_RESUME_BLOCKED
+        adopt_scratch_id = max(recorded_ids, key=len)
 
     recorded_signature = run_manifest.get("prepare_steps_signature")
     if recorded_signature is not None and _prepare_steps_signature(steps) != recorded_signature:
@@ -322,14 +353,18 @@ def cmd_resume(args: argparse.Namespace) -> int:
         default_flags=default_flags,
         base_cci=cci,
         skip_validate=True,
-        keep_orgs=args.keep_orgs,
+        keep_orgs=args.keep_orgs or adopt_scratch_id is not None,
         is_resume=True,
         resume_from_step=resume_from,
         existing_alias=org_alias,
         stream_output=not json_output,
         snapshot=snapshot,
+        adopt_scratch_id=adopt_scratch_id,
         stop_after_step=getattr(args, "stop_after_step", None),
-        no_stop_after_step=getattr(args, "no_stop_after_step", False) or (bool(checkpoint.get("paused")) and getattr(args, "stop_after_step", None) is None),
+        no_stop_after_step=getattr(args, "no_stop_after_step", False) or (
+            bool(checkpoint.get("consumed_stop_after_step")) and getattr(args, "stop_after_step", None) is None
+        ),
+        consumed_stop_after_step=bool(checkpoint.get("consumed_stop_after_step")),
     )
 
     summary_path = run_dir / "run_summary.json"
@@ -351,7 +386,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         summary["scenario_results"].append(result)
 
     summary["finished_at"] = now_utc()
-    summary["status"] = "paused" if result.get("status") == "paused" else "success" if all(s.get("status") == "success" for s in summary["scenario_results"]) else "failed"
+    summary["status"] = _overall_status(summary["scenario_results"])
     analysis = write_analysis_artifacts(run_dir, summary)
     _attach_analysis_artifacts(summary, analysis)
     write_json(summary_path, summary)
@@ -474,6 +509,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--skip-validate", action="store_true", help="Skip validate_setup preflight.")
     run.add_argument("--keep-orgs", action="store_true", help="Keep orgs after success (default is delete on success).")
+    run.add_argument(
+        "--adopt-scratch-id", metavar="ORG_ID",
+        help="Use an already provisioned and CCI-registered scratch org with this Organization.Id (00D…); requires one --scenario and --keep-orgs.",
+    )
     run_stop = run.add_mutually_exclusive_group()
     run_stop.add_argument("--stop-after-step", type=int, help="Pause after this top-level step.")
     run_stop.add_argument("--no-stop-after-step", action="store_true", help="Clear the scenario's configured stop.")

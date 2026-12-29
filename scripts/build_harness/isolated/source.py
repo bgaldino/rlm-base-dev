@@ -81,7 +81,7 @@ def _excluded(rel: str) -> bool:
         return True
     if any(part in _PRIVATE_PARTS for part in path.parts):
         return True
-    if any(rel == prefix or rel.startswith(prefix + "/") for prefix in _PRIVATE_PREFIXES):
+    if any(path.is_relative_to(prefix.casefold()) for prefix in _PRIVATE_PREFIXES):
         return True
     return any(fnmatch.fnmatchcase(part, pattern) for part in path.parts for pattern in _PRIVATE_GLOBS)
 
@@ -129,11 +129,32 @@ def read_exclusions(path: Path | None) -> tuple[str, ...]:
     return tuple(sorted(excluded))
 
 
+def _excludes_file_args(source: Path) -> tuple[str, ...]:
+    """Honor the source's effective ignore file without enabling global Git settings for capture."""
+    env = _git_env()
+    for key in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+        else:
+            env.pop(key)
+    result = subprocess.run(
+        ["git", "config", "--null", "--path", "--get", "core.excludesFile"],
+        cwd=source, env=env, capture_output=True, check=False,
+    )
+    if result.returncode == 1:  # No explicit setting. Git still applies its default ignore file.
+        return ()
+    if result.returncode or not result.stdout.endswith(b"\0"):
+        raise RuntimeError("Cannot determine Git ignore settings for local capture")
+    return ("-c", "core.excludesFile=" + os.fsdecode(result.stdout[:-1]))
+
+
 def _working_changes(source: Path, exclusions: tuple[str, ...]) -> tuple[list[str], str]:
     changed = _git(
         source, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", "HEAD", "--"
     ).stdout.split(b"\0")
-    untracked = _git(source, "ls-files", "--others", "--exclude-standard", "-z").stdout.split(b"\0")
+    untracked = _git(
+        source, *_excludes_file_args(source), "ls-files", "--others", "--exclude-standard", "-z"
+    ).stdout.split(b"\0")
     paths = {_safe_rel(item) for item in (*changed, *untracked) if item}
     eligible = sorted(
         rel for rel in paths

@@ -372,6 +372,14 @@ def _load_json(path: Path) -> dict | None:
         return None
 
 
+def _display_status(directory: Path, state: dict) -> str:
+    """Use the launcher's lease-aware state for current, queued and detached jobs."""
+    if _RUN.fullmatch(directory.name) and (directory / "job.json").is_file():
+        from .launcher import status
+        return status(directory)["status"]
+    return state.get("status") if state.get("status") in _STATUSES else "unknown"
+
+
 def watch(directories: list[Path], follow: bool, steps: bool) -> None:
     """Print local status and summaries from run artifacts; never probes services."""
     from . import lifecycle
@@ -385,10 +393,10 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
             job = _load_json(directory / "job.json") or {}
             if not job:
                 job = {"run_id": live.get("run_id"), "scenario_id": live.get("scenario_id")}
-            status = live.get("status") if live.get("status") in _STATUSES else "unknown"
+            status = _display_status(directory, live)
             active |= status in {"queued", "starting", "running", "verifying"}
             name = job.get("org_shape", "")
-            alias = live.get("host_alias", "")
+            alias = live.get("host_alias", job.get("sf_alias", ""))
             detail = f" {name} {alias}" if (isinstance(name, str) and _SCENARIO.fullmatch(name)
                       and isinstance(alias, str) and re.fullmatch(r"[A-Za-z0-9_.@+-]+", alias)) else ""
             print(f"{directory.name}{detail}: {status}")
@@ -480,7 +488,7 @@ def logs(directories: list[Path], follow: bool) -> None:
         for monitor in monitors:
             path = monitor.events_path
             state = _load_json(monitor.directory / "live.json") or {}
-            active |= state.get("status") in {"queued", "starting", "running", "verifying"}
+            active |= _display_status(monitor.directory, state) in {"queued", "starting", "running", "verifying"}
             if not _regular(path) or not path.is_file():
                 continue
             with path.open("rb") as fp:

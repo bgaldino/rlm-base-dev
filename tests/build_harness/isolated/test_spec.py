@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from scripts.build_harness.isolated import spec
-from scripts.build_harness.isolated.__main__ import main, parse_flags, smoke
+from scripts.build_harness.isolated.__main__ import main, parse_flags
 
 
 @pytest.fixture
@@ -122,25 +122,6 @@ def test_reject_changed_snapshot_before_docker(checkout, name):
         spec.validate_job(folder)
 
 
-def test_pair_runs_in_parallel_and_rejects_reentry(checkout, monkeypatch):
-    from scripts.build_harness.isolated import worker
-
-    jobs = [prepare(checkout), prepare(checkout, days=4)]
-    barrier = threading.Barrier(2, timeout=10)
-
-    def fake_worker(folder, image):
-        assert image == "local-test"
-        with pytest.raises(ValueError, match="already in use"):
-            smoke([folder], image)
-        barrier.wait()
-        return {"run_id": folder.name, "status": "passed"}
-
-    monkeypatch.setattr(worker, "run_worker", fake_worker)
-    assert [result["run_id"] for result in smoke(jobs, "local-test")] == [j.name for j in jobs]
-    with pytest.raises(ValueError, match="already in use"):
-        smoke([jobs[0], jobs[0]], "local-test")
-
-
 def test_concurrent_captures_survive_moved_branch_and_removed_worktree(checkout):
     def git(*args):
         return subprocess.check_output(
@@ -174,16 +155,6 @@ def test_concurrent_captures_survive_moved_branch_and_removed_worktree(checkout)
     assert a["org_alias"] != b["org_alias"]
     assert not (clean_job / "source/pricing.txt").exists()
     assert (dirty_job / "source/pricing.txt").read_text() == "at submission"
-
-
-def test_alias_collision_prevents_both_launches(checkout, monkeypatch):
-    from scripts.build_harness.isolated import worker
-
-    monkeypatch.setattr(spec.config, "alias_for_scenario", lambda *_: "same")
-    jobs = [prepare(checkout), prepare(checkout)]
-    monkeypatch.setattr(worker, "run_worker", lambda *_: pytest.fail("unexpected launch"))
-    with pytest.raises(ValueError, match="same Salesforce CLI alias"):
-        smoke(jobs, "local-test")
 
 
 def test_refuse_late_private_file(checkout):
@@ -249,3 +220,21 @@ def test_host_alias_rejected_before_snapshot(checkout, alias):
     with pytest.raises(ValueError, match="letters"):
         prepare(checkout, host_alias=alias)
     assert not (checkout.parent / "jobs").exists()
+
+
+def test_old_revision_uses_frozen_runner_without_changing_source_or_scenarios(checkout):
+    directory = prepare(checkout)
+    job = spec.validate_job(directory)
+    assert "runner_digest" in job
+    spec.materialize_work(directory, job)
+    for root in ("source", "work"):
+        assert (directory / root / "cumulusci.yml").read_bytes() == (checkout / "cumulusci.yml").read_bytes()
+        profile = "scripts/build_harness/scenarios.json"
+        assert (directory / root / profile).read_bytes() == (checkout / profile).read_bytes()
+    hook = "scripts/build_harness/isolated/host_adoption.py"
+    assert not (directory / "source" / hook).exists()
+    assert (directory / "work" / hook).is_file()
+    assert spec.validate_job(directory) == job
+    (directory / "runner/harness.py").write_text("edited")
+    with pytest.raises(ValueError, match="runner changed"):
+        spec.validate_job(directory)

@@ -14,6 +14,7 @@ _OUTCOMES = {
     "task_started": {"running"},
     "task_result": {"success", "failed", "unknown"},
     "task_decision": {"skipped"},
+    "task_interval": {"observed"},
 }
 
 
@@ -37,6 +38,8 @@ def _read(row, monitor, names):
             or row.get("source") not in ("harness", "cci_log")):
         return None
     if row["source"] == "cci_log" and row["status"] == "success":
+        return None
+    if row["event"] == "task_interval" and (row["source"] != "cci_log" or row.get("elapsed_seconds") is None):
         return None
     if not all(isinstance(row.get(key), str) and row[key] in names for key in ("task", "flow")):
         return None

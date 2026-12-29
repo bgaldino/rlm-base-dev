@@ -83,6 +83,9 @@ def test_symlink_is_never_followed(jobdir):
 
 
 def test_failed_admission_records_no_sensitive_details(jobdir, monkeypatch):
+    helper = jobdir / "source/scripts/build_harness/isolated/host_adoption.py"
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    helper.touch()
     monkeypatch.setenv("HOME", str(jobdir.parent))
     (jobdir / "job.json").write_text("{}")
     monkeypatch.setattr(live, "host_sf", lambda: ["fake"])
@@ -113,7 +116,7 @@ def test_paused_resume_clears_consumed_target(jobdir, monkeypatch):
     hook.touch()
     monkeypatch.setattr(live, "host_sf", lambda: ["fake"])
     monkeypatch.setattr(live, "validate_job", lambda _: job)
-    monkeypatch.setattr(live, "step_names", lambda _: {1: "first"})
+    monkeypatch.setattr(live, "step_names", lambda _: {1: "first", 2: "last"})
     monkeypatch.setattr(live, "Docker", lambda _: None)
     def execute(self, *args):
         return {"status": "passed", "stop": self.state["stop_after_step"], "origin": self.state["stop_origin"]}

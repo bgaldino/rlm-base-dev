@@ -55,7 +55,7 @@ def test_round_trip_repeated_task_attempt_and_failure(job, capsys):
         writer.observe("Exception in task deploy_post_prm")
         writer.finish(1)
     rows = launcher.timeline(directory)
-    assert [r["status"] for r in rows] == ["skipped", "unknown", "failed"] * 2
+    assert [r["status"] for r in rows] == ["skipped", "observed", "failed"] * 2
     assert [r["attempt"] for r in rows] == [1] * 3 + [2] * 3
     assert main(["timeline", str(directory), "--attempt", "2", "--step", "13", "--task", "publish_community"]) == 0
     assert json.loads(capsys.readouterr().out) == [

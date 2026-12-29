@@ -14,18 +14,17 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 - `scripts/build_harness/harness/io.py` - JSON/JSONL/time/directory helpers
 - `scripts/build_harness/tui/` - Textual CCI Build Manager TUI
 - `scripts/build_harness/isolated/` - isolated capture, Docker probes and live builds. See the
-  [isolated build guide](../../../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers),
-  `tests/build_harness/isolated/` and `docker/test/isolated_smoke.py`. A worktree
-  is a source input only. CCI runs in a disposable regular clone.
-  [Auth rehearsals](../../../docs/guides/build-harness.md#rehearse-scratch-authentication-offline)
-  use synthetic CLI registries. `docker/test/auth_smoke.py` tests their pipe
-  across Docker. Neither rehearsal authorizes creation or verifies a live login.
+  [isolated build guide](../../../docs/guides/isolated-docker-builds.md) and
+  `tests/build_harness/isolated/`. A worktree is a source input only; CCI runs
+  in a disposable regular clone. The host creates each scratch org and keeps
+  Dev Hub credentials. Workers receive a scratch login and adopt it through
+  `host_adoption.py`, whose registration has no lazy-signup config file.
 
 - `isolated/live.py` coordinates admissions, attempts, recovery and cleanup.
   `live_docker.py` owns pinned local workers, `live_auth.py` checks aliases, hub
   quotas and scratch identity, `readiness.py` verifies the actual table set and
   strict catalog status, and `telemetry.py` records safe progress events and resource
-  samples. See the [live commands](../../../docs/guides/build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
+  samples. See the [live commands](../../../docs/guides/isolated-docker-builds.md)
   and `tests/build_harness/isolated/test_live*.py` and `test_telemetry.py`.
 
 ## Scenarios and profiles
@@ -38,6 +37,34 @@ A profile's `tested` field is filled in by hand, only after a build of it passed
 There is no form for a commit that is only on a `release/*` or `preview/*` branch. `tests/build_harness/test_harness_cli.py` fails for a record without one of these forms, or whose `commit` is not on `main` (`upstream/main` or `origin/main` of the clone, so fetch first). In a clone that has neither, or a shallow one without that commit, the check for `main` is skipped; the required CI check has the full history. It can't check that the pull request holds the `branch_commit`.
 
 The CLI materializes each scenario into `scenarios/<scenario_id>/cci_project/` with an override-aware `cumulusci.yml`, then runs CCI from that project root so nested `when:` checks see the scenario flags.
+
+## Adoption, pause and isolated job evidence
+
+For a pre-registered CCI scratch config, `run` accepts exactly one
+`--scenario <id>`, `--keep-orgs` and `--adopt-scratch-id <Organization.Id>`.
+The harness verifies the CCI `ScratchOrgConfig` and matching Salesforce alias
+before build steps. It does not sign up or call `cci org info`. The adopted ID
+stays in the signup marker and checkpoints; `resume` rechecks it and always
+keeps the adopted org.
+
+A stop is consumed when the harness writes a pause checkpoint. Resume clears it;
+after a resumed failure, the next resume continues from that failed step without
+replaying the old pause. The final top-level step cannot be a stop target. Local
+harness exit code `4` means paused.
+
+The isolated wrapper exports `RLM_BUILD_ATTEMPT` per harness invocation and writes
+start/finish markers. A bounded monitor wait is
+`isolated_build status <job> --wait-for terminal --timeout 300 --format table`.
+In timeline data, `task_interval` / `observed` / `cci_log` / `elapsed_seconds` means
+time measured between observed task markers. It is not a success or failure result;
+without an authoritative result the task stays `unknown`.
+
+Isolated exit code `40` means Hub capacity is full. Inspect the sanitized values
+`active_remaining`, `daily_remaining`, `requested`, `pending` and `limiting`. Do
+not retry automatically or delete unrelated orgs. Deletion may restore an active
+slot after propagation but does not replenish the daily signup allowance. Normal
+cleanup never deletes Salesforce orgs; explicit `delete-org` needs a matching
+`--confirm-alias` after ownership checks.
 
 ## Current TUI fidelity behavior
 
@@ -109,6 +136,20 @@ if it was killed, which `sfdmu_*` folders of `tasks/rlm_sfdmu.py` in the temp fo
 and in the TUI, as a `STOP_WARNING` event, to the banner, the exit screen and the terminal.
 
 `kill -9` of the harness cannot be handled: the command runs on.
+
+## Isolated attempt and task timing
+
+The isolated worker wrapper writes `.harness/attempt-<n>.started` and
+`.harness/attempt-<n>.finished` around each harness invocation and exports
+`RLM_BUILD_ATTEMPT=<n>`. The harness uses that attempt number for step and task
+events. These marker timestamps describe the observed invocation interval; they
+do not supply an outcome for a command with no recorded result.
+
+Nested task events with `event: task_interval`, `source: cci_log` and
+`status: observed` measure from the observed CCI task start marker to its next
+observed end marker. This is elapsed observation time only. It does not prove
+the nested task succeeded or failed. A task with no authoritative result remains
+`unknown` and must be investigated before reporting the step as complete.
 
 ## Tests to extend
 
