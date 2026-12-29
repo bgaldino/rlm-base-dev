@@ -829,6 +829,13 @@ class VerifyTest:
                 self.apply(FakePlatform(hidden={"Family"}), plan(
                     {**field_rule("Status", first), "childSObject": "Product2", "childSObjectField": "Family"}))
 
+    def test_a_relationship_name_as_the_field_to_bind_is_reported_as_missing(self):
+        hop = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Product2"}
+        for rule, named in ((field_rule("Status", "Product2"), r"QuoteLineItem\.Product2"), (hop, r"Product2\.Product2")):
+            with self.subTest(named=named):
+                with self.assertRaisesRegex(FAILURES, rf"the field {named}, which Item\.Status in QuoteMap"):
+                    self.apply(FakePlatform(hidden={"Product2"}), plan(rule))
+
     def test_a_rule_that_names_no_field_asks_nothing_of_a_hidden_binding(self):
         no_field = {k: v for k, v in field_rule("Total", "").items() if k != "sObjectField"}
         for rule in (no_field, context_rule("Item", "Total", "Asset", "AssetStatus", mapping="QuoteMap")):

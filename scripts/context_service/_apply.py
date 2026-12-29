@@ -1401,18 +1401,21 @@ def _fields_the_org_lacks(rules: List[Dict[str, Any]], soql) -> List[List[str]]:
     """For each rule, the fields it names that do not exist in the org.
 
     Asks the Tooling API for ``EntityParticle``, which also lists the fields that the running user has no access
-    to and the parts of an address, unlike ``FieldDefinition``. The first hop of a traversal can be a relationship name.
+    to and the parts of an address, unlike ``FieldDefinition``. The first hop of a traversal can be a relationship
+    name; a simple rule and the last hop need a field.
     """
-    named = [[(str(r.get("sObject")), str(r.get("sObjectField")))]
-             + ([(str(r.get("childSObject")), str(r["childSObjectField"]))] if r.get("childSObjectField") else [])
+    # (object, field, whether a relationship name will do)
+    named = [[(str(r.get("sObject")), str(r.get("sObjectField")), bool(r.get("childSObjectField")))]
+             + ([(str(r.get("childSObject")), str(r["childSObjectField"]), False)] if r.get("childSObjectField") else [])
              for r in rules]
-    exist = set()
-    for s_object in sorted({s_object for fields in named for s_object, _ in fields}):
-        exist |= {(s_object, str(name).casefold()) for r in soql(
-            f"SELECT QualifiedApiName, RelationshipName FROM EntityParticle WHERE EntityDefinition.QualifiedApiName = "
-            f"'{_client.soql_literal(s_object)}'", tooling=True)
-            for name in (r.get("QualifiedApiName"), r.get("RelationshipName")) if name}
-    return [[f"{s_object}.{field}" for s_object, field in fields if (s_object, field.casefold()) not in exist]
+    fields_of, relationships_of = set(), set()
+    for s_object in sorted({s_object for fields in named for s_object, _, _ in fields}):
+        for r in soql(f"SELECT QualifiedApiName, RelationshipName FROM EntityParticle WHERE "
+                      f"EntityDefinition.QualifiedApiName = '{_client.soql_literal(s_object)}'", tooling=True):
+            fields_of.add((s_object, str(r.get("QualifiedApiName")).casefold()))
+            relationships_of.add((s_object, str(r.get("RelationshipName")).casefold()))
+    return [[f"{s_object}.{field}" for s_object, field, relationship in fields
+             if (s_object, field.casefold()) not in (fields_of | relationships_of if relationship else fields_of)]
             for fields in named]
 
 
