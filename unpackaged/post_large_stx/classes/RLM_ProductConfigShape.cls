@@ -10,26 +10,62 @@
  * where a row on the product itself for the same attribute replaces the classification's row.
  * Rows that apply only inside a bundle (OverrideContextId set) are not read. A picklist
  * attribute counts as having a default when its list has an active default value.
+ *
+ * The check reads at most checkRowBudget rows in one call, and leaves HEADROOM_ROWS of the
+ * transaction's query rows for the caller. A read that fills its allowance may have been cut
+ * short, so the check throws CheckUnavailableException instead of answering: a product it did
+ * not fully read is never reported as fine.
  */
 public with sharing class RLM_ProductConfigShape {
     private static final Integer NAMES_SHOWN = 5;
+    private static final Integer HEADROOM_ROWS = 3000;
+
+    /** Thrown when the check cannot finish inside its row allowance. */
+    public class CheckUnavailableException extends Exception {}
+
+    /** Most query rows one check may read: the products, then their attributes and picklists. */
+    @TestVisible
+    private static Integer checkRowBudget = 10000;
+
+    /** Rows the next read in this check may return; throws when none are left. */
+    private static Integer allowance(Integer rowsAtStart) {
+        Integer byBudget = checkRowBudget - (Limits.getQueryRows() - rowsAtStart);
+        Integer byLimit = Limits.getLimitQueryRows() - Limits.getQueryRows() - HEADROOM_ROWS;
+        Integer rows = Math.min(byBudget, byLimit);
+        if (rows <= 0) {
+            throw new CheckUnavailableException('The check for a required choice would exceed the query row limit.');
+        }
+        return rows;
+    }
+
+    private static void requireWhole(Integer returned, Integer allowed) {
+        if (returned >= allowed) {
+            throw new CheckUnavailableException('The check for a required choice would exceed the query row limit.');
+        }
+    }
 
     /**
      * Flagged products among the given ones, each mapped to a label (name and code).
      * Reads as the running user, so a user without access to the attribute objects gets an
-     * exception; a caller that only advises catches it.
+     * exception; a caller that only advises catches it. Throws CheckUnavailableException when
+     * the answer would need more rows than the check may read.
      */
     public static Map<Id, String> needingAChoice(Set<Id> product2Ids) {
         Map<Id, String> flagged = new Map<Id, String>();
         if (product2Ids == null || product2Ids.isEmpty()) {
             return flagged;
         }
-        Map<Id, Product2> products = new Map<Id, Product2>([
+        Integer rowsAtStart = Limits.getQueryRows();
+        Integer allowed = allowance(rowsAtStart);
+        List<Product2> productRows = [
             SELECT Id, Name, ProductCode, BasedOnId
             FROM Product2
             WHERE Id IN :product2Ids
             WITH USER_MODE
-        ]);
+            LIMIT :allowed
+        ];
+        requireWhole(productRows.size(), allowed);
+        Map<Id, Product2> products = new Map<Id, Product2>(productRows);
         Set<Id> classificationIds = new Set<Id>();
         for (Product2 p : products.values()) {
             if (p.BasedOnId != null) {
@@ -40,12 +76,16 @@ public with sharing class RLM_ProductConfigShape {
         // classification's, so it replaces it.
         Map<Id, Map<Id, Boolean>> classNeeds = new Map<Id, Map<Id, Boolean>>();
         if (!classificationIds.isEmpty()) {
-            for (ProductClassificationAttr row : [
+            allowed = allowance(rowsAtStart);
+            List<ProductClassificationAttr> classRows = [
                 SELECT ProductClassificationId, AttributeDefinitionId, IsRequired, DefaultValue
                 FROM ProductClassificationAttr
                 WHERE ProductClassificationId IN :classificationIds AND Status = 'Active'
                 WITH USER_MODE
-            ]) {
+                LIMIT :allowed
+            ];
+            requireWhole(classRows.size(), allowed);
+            for (ProductClassificationAttr row : classRows) {
                 if (!classNeeds.containsKey(row.ProductClassificationId)) {
                     classNeeds.put(row.ProductClassificationId, new Map<Id, Boolean>());
                 }
@@ -53,12 +93,16 @@ public with sharing class RLM_ProductConfigShape {
             }
         }
         Map<Id, Map<Id, Boolean>> ownNeeds = new Map<Id, Map<Id, Boolean>>();
-        for (ProductAttributeDefinition row : [
+        allowed = allowance(rowsAtStart);
+        List<ProductAttributeDefinition> ownRows = [
             SELECT Product2Id, AttributeDefinitionId, IsRequired, DefaultValue, Status
             FROM ProductAttributeDefinition
             WHERE Product2Id IN :product2Ids AND OverrideContextId = NULL
             WITH USER_MODE
-        ]) {
+            LIMIT :allowed
+        ];
+        requireWhole(ownRows.size(), allowed);
+        for (ProductAttributeDefinition row : ownRows) {
             if (!ownNeeds.containsKey(row.Product2Id)) {
                 ownNeeds.put(row.Product2Id, new Map<Id, Boolean>());
             }
@@ -73,7 +117,7 @@ public with sharing class RLM_ProductConfigShape {
         for (Map<Id, Boolean> byAttr : ownNeeds.values()) {
             addNeeding(byAttr, candidateAttributes);
         }
-        Set<Id> withPicklistDefault = attributesWithPicklistDefault(candidateAttributes);
+        Set<Id> withPicklistDefault = attributesWithPicklistDefault(candidateAttributes, rowsAtStart);
         for (Product2 p : products.values()) {
             Map<Id, Boolean> byAttribute = new Map<Id, Boolean>();
             if (p.BasedOnId != null && classNeeds.containsKey(p.BasedOnId)) {
@@ -101,17 +145,21 @@ public with sharing class RLM_ProductConfigShape {
     }
 
     /** Of the given attributes, those that are picklists with an active default value. */
-    private static Set<Id> attributesWithPicklistDefault(Set<Id> attributeIds) {
+    private static Set<Id> attributesWithPicklistDefault(Set<Id> attributeIds, Integer rowsAtStart) {
         Set<Id> result = new Set<Id>();
         if (attributeIds.isEmpty()) {
             return result;
         }
         Map<Id, Set<Id>> attributesByPicklist = new Map<Id, Set<Id>>();
-        for (AttributeDefinition definition : [
+        Integer allowed = allowance(rowsAtStart);
+        List<AttributeDefinition> definitions = [
             SELECT Id, PicklistId FROM AttributeDefinition
             WHERE Id IN :attributeIds AND PicklistId != NULL
             WITH USER_MODE
-        ]) {
+            LIMIT :allowed
+        ];
+        requireWhole(definitions.size(), allowed);
+        for (AttributeDefinition definition : definitions) {
             if (!attributesByPicklist.containsKey(definition.PicklistId)) {
                 attributesByPicklist.put(definition.PicklistId, new Set<Id>());
             }
@@ -120,11 +168,15 @@ public with sharing class RLM_ProductConfigShape {
         if (attributesByPicklist.isEmpty()) {
             return result;
         }
-        for (AttributePicklistValue value : [
+        allowed = allowance(rowsAtStart);
+        List<AttributePicklistValue> defaults = [
             SELECT PicklistId FROM AttributePicklistValue
             WHERE PicklistId IN :attributesByPicklist.keySet() AND IsDefault = true AND Status = 'Active'
             WITH USER_MODE
-        ]) {
+            LIMIT :allowed
+        ];
+        requireWhole(defaults.size(), allowed);
+        for (AttributePicklistValue value : defaults) {
             result.addAll(attributesByPicklist.get(value.PicklistId));
         }
         return result;
@@ -143,7 +195,16 @@ public with sharing class RLM_ProductConfigShape {
         }
     }
 
+    /** For products a user named: each is added as named. */
     public static String warningText(List<String> labels) {
+        return warningText(labels, true);
+    }
+
+    /**
+     * addedAsNamed is false for a recipe's products: which of them a count adds depends on the
+     * count, so the text promises no line.
+     */
+    public static String warningText(List<String> labels, Boolean addedAsNamed) {
         if (labels == null || labels.isEmpty()) {
             return null;
         }
@@ -154,6 +215,10 @@ public with sharing class RLM_ProductConfigShape {
             shown.add(sorted[i]);
         }
         String more = sorted.size() > NAMES_SHOWN ? ' and ' + (sorted.size() - NAMES_SHOWN) + ' more' : '';
+        if (addedAsNamed == false) {
+            return 'Includes products that need a choice with no default: ' + String.join(shown, ', ') + more
+                + '. A count that reaches one adds it as named. Its line can carry a validation warning, and an order cannot be made from it until the attribute is set.';
+        }
         return 'Needs a choice with no default: ' + String.join(shown, ', ') + more
             + '. These are still added as named. Their lines can carry a validation warning, and an order cannot be made from them until the attribute is set.';
     }

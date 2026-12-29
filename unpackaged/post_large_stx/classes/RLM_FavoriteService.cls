@@ -210,7 +210,9 @@ public with sharing class RLM_FavoriteService {
     /**
      * Adds a configurationWarning to each option whose products include one that needs a
      * choice with no default. Advice only: the Favorite still runs as recorded, and a check
-     * that cannot read the catalog leaves the options without a warning. One query per
+     * that cannot read the catalog, or cannot finish inside its row allowance, leaves the
+     * options without a warning. The wording promises no line: the count decides which
+     * members are added. One query per
      * object for the whole list; a Product Set list reuses the entries it already read.
      */
     private static void addConfigurationWarnings(
@@ -239,7 +241,7 @@ public with sharing class RLM_FavoriteService {
                         if (!labels.contains(label)) labels.add(label);
                     }
                 }
-                String warning = RLM_ProductConfigShape.warningText(labels);
+                String warning = RLM_ProductConfigShape.warningText(labels, false);
                 if (warning != null) options[index].put('configurationWarning', warning);
             }
         } catch (Exception e) {

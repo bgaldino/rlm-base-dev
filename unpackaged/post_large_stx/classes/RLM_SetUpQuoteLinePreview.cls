@@ -117,37 +117,74 @@ public with sharing class RLM_SetUpQuoteLinePreview {
         return buildResponse(currentTotal, linesRemovedFromDeletes, existingAdds, newFromHierarchy, projected, null, configurationWarning);
     }
 
-    /**
-     * Names the CSV products that need a choice with no default. Advice only: the lines are
-     * still added as named, and a failed check gives no warning.
-     */
     private static final Integer CONFIGURATION_CHECK_MAX_PRODUCTS = 200;
 
+    /**
+     * Names the CSV products that need a choice with no default: the product each row will add,
+     * found the way its import finds it. An expanded file (portableVersion 2) reads the whole
+     * identifier in any case and adds only a single match. An older file reads it as stored and,
+     * when that finds nothing, the text before its last comma. Advice only: the lines are still
+     * added as named, and a check that cannot finish gives no warning.
+     */
     @TestVisible
     private static String csvConfigurationWarning(String csvImportLineItemsJson) {
         try {
             List<String> identifiers = new List<String>();
+            Boolean expanded = false;
             for (Object itemObj : (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson)) {
                 Map<String, Object> item = (Map<String, Object>) itemObj;
-                Object identifier = item == null ? null : item.get('productIdentifier');
+                if (item == null) {
+                    continue;
+                }
+                if (isExpandedVersion(item.get('portableVersion'))) {
+                    expanded = true;
+                }
+                Object identifier = item.get('productIdentifier');
                 if (identifier != null && String.isNotBlank(String.valueOf(identifier))) {
                     identifiers.add(String.valueOf(identifier).trim());
                 }
             }
-            if (new Set<String>(identifiers).size() > CONFIGURATION_CHECK_MAX_PRODUCTS) {
+            Set<String> distinct = new Set<String>();
+            for (String identifier : identifiers) {
+                distinct.add(expanded ? identifier.toLowerCase() : identifier);
+            }
+            if (distinct.size() > CONFIGURATION_CHECK_MAX_PRODUCTS) {
                 return null; // advice only: a very large file skips the check rather than risk the preview
             }
             Set<Id> product2Ids = new Set<Id>();
-            for (PricebookEntry pbe : RLM_ProductCatalogPbeService.resolveProductsToPBEMap(
-                identifiers,
-                RLM_ProductCatalogPbeService.resolveStandardPricebook2Id()
-            ).values()) {
-                product2Ids.add(pbe.Product2Id);
+            if (expanded) {
+                product2Ids.addAll(RLM_ProductCatalogPbeService.resolveExpandedProductIds(new Set<String>(identifiers)).values());
+            } else {
+                Map<String, PricebookEntry> byIdentifier = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(
+                    identifiers,
+                    RLM_ProductCatalogPbeService.resolveStandardPricebook2Id()
+                );
+                for (String identifier : identifiers) {
+                    PricebookEntry pbe = byIdentifier.get(identifier);
+                    if (pbe == null && identifier.contains(',')) {
+                        String prefix = identifier.substring(0, identifier.lastIndexOf(',')).trim();
+                        pbe = String.isBlank(prefix) ? null : byIdentifier.get(prefix);
+                    }
+                    if (pbe != null) {
+                        product2Ids.add(pbe.Product2Id);
+                    }
+                }
             }
             return RLM_ProductConfigShape.warningFor(product2Ids);
         } catch (Exception e) {
             System.debug(LoggingLevel.WARN, 'CSV configuration check skipped: ' + e.getMessage());
             return null;
+        }
+    }
+
+    private static Boolean isExpandedVersion(Object version) {
+        if (version == null) {
+            return false;
+        }
+        try {
+            return Decimal.valueOf(String.valueOf(version).trim()) == 2;
+        } catch (Exception e) {
+            return false;
         }
     }
 

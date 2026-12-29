@@ -470,6 +470,69 @@ private class RLM_PSTCreatePayloadAndRunTest {
     }
 
     @IsTest
+    static void aRoleEmptiedByTheConfigurationCheckDoesNotBlameDiscovery() {
+        ProductSellingModel model = insertOneTimeModel();
+        Product2 listed = RLM_ProductConfigShapeTest.productNeedingAChoice('PST-DISC-CFG');
+        insertSampledEntry(listed, model);
+        RLM_PSTCreatePayloadAndRun.discoveryGateway = new FakeDiscovery(new List<List<Id>>{ new List<Id>{ listed.Id } });
+
+        assertRefused(
+            sampledRequest(true, null),
+            'No one-time product is left to sample. Left out because they need a choice with no default: 1.'
+        );
+    }
+
+    private static void assertARefusedRequestLeavesNoDiscoveryFilter(List<List<Id>> discoveryPages, Id eligibleProductId) {
+        RLM_PSTCreatePayloadAndRun.discoveryGateway = new FakeDiscovery(discoveryPages);
+        try {
+            RLM_PSTCreatePayloadAndRun.buildRecords(sampledRequest(true, null));
+            System.assert(false, 'Expected the request to be refused.');
+        } catch (RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException expected) {
+            System.assert(expected.getMessage().contains('discovery listed'), expected.getMessage());
+        }
+
+        List<Map<String, Object>> later = RLM_PSTCreatePayloadAndRun.getOneTimeProducts();
+        System.assertEquals(1, later.size(),
+            'A later read in the same transaction is not narrowed by the refused request\'s discovery list');
+        System.assertEquals(eligibleProductId, (Id) later[0].get('Product2Id'));
+    }
+
+    @IsTest
+    static void aRequestRefusedForAnEmptyDiscoveryListLeavesNoFilterOnLaterReads() {
+        ProductSellingModel model = insertOneTimeModel();
+        Product2 eligible = new Product2(Name = 'PST-LEAK-EMPTY', ProductCode = 'PST-LEAK-EMPTY', IsActive = true);
+        insert eligible;
+        insertSampledEntry(eligible, model);
+
+        assertARefusedRequestLeavesNoDiscoveryFilter(new List<List<Id>>(), eligible.Id);
+    }
+
+    @IsTest
+    static void aRequestRefusedForARoleDiscoveryEmptiedLeavesNoFilterOnLaterReads() {
+        ProductSellingModel model = insertOneTimeModel();
+        Product2 eligible = new Product2(Name = 'PST-LEAK-ROLE', ProductCode = 'PST-LEAK-ROLE', IsActive = true);
+        Product2 elsewhere = new Product2(Name = 'PST-LEAK-ELSE', ProductCode = 'PST-LEAK-ELSE', IsActive = true);
+        insert new List<Product2>{ eligible, elsewhere };
+        insertSampledEntry(eligible, model);
+
+        assertARefusedRequestLeavesNoDiscoveryFilter(new List<List<Id>>{ new List<Id>{ elsewhere.Id } }, eligible.Id);
+    }
+
+    @IsTest
+    static void aSampledRoleThatCannotBeCheckedWithinTheRowBudgetIsRefusedNotSampledUnchecked() {
+        ProductSellingModel model = insertOneTimeModel();
+        insertSampledEntry(RLM_ProductConfigShapeTest.productNeedingAChoice('PST-BUDGET'), model);
+        RLM_ProductConfigShape.checkRowBudget = 2;
+
+        try {
+            RLM_PSTCreatePayloadAndRun.buildRecords(sampledRequest(false, null));
+            System.assert(false, 'Expected the request to be refused.');
+        } catch (RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException expected) {
+            System.assert(expected.getMessage().contains('could not be checked'), expected.getMessage());
+        }
+    }
+
+    @IsTest
     static void aRoleWithNothingLeftAfterTheConfigurationCheckIsRefusedByName() {
         ProductSellingModel model = insertOneTimeModel();
         insertSampledEntry(RLM_ProductConfigShapeTest.productNeedingAChoice('PST-EMPTY-CFG'), model);

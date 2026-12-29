@@ -748,6 +748,7 @@ private class RLM_FavoriteServiceTest {
         System.assertEquals(false, ((Map<String, Object>) byValue.get('ListPlain')).containsKey('configurationWarning'));
         String warning = String.valueOf(((Map<String, Object>) byValue.get('ListChoice')).get('configurationWarning'));
         System.assert(warning.contains('FAVORITE-LIST-CHOICE'), warning);
+        System.assert(!warning.contains('still added as named'), 'A list entry does not know the count, so it cannot promise a line: ' + warning);
     }
 
     @IsTest

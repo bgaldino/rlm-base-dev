@@ -230,6 +230,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   @track favoriteConfigurationError = null;
   @track pcmProductSetConfigurationError = null;
   _quoteLinePreviewTimer;
+  // Counts the preview requests; only the latest one's reply is kept.
+  _previewRequestId = 0;
   _quoteInfoNextLockTimer;
   _quoteContextInitialized = false;
   _quoteContextInitialization;
@@ -3674,6 +3676,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   // Retires any pending CSV read so its result cannot land on a later pick or card.
   _supersedeCsvRead() {
     this._csvReadToken += 1;
+    // A preview still in flight was asked for the file just replaced.
+    this._previewRequestId += 1;
     if (this._csvPreflightToken !== null) {
       this._csvPreflightToken = null;
       this.loading = false;
@@ -3998,8 +4002,30 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return "";
   }
 
+  /** The reply answers the file now chosen (a reply for an earlier file is not shown). */
+  _previewAnswersCurrentFile(preview) {
+    return !!preview && preview.csvKey === this.activeCsvLineItemsJson;
+  }
+
   get quoteLinePreviewConfigurationWarning() {
-    return this.quoteLinePreview?.configurationWarning || null;
+    const p = this.quoteLinePreview;
+    return this._previewAnswersCurrentFile(p)
+      ? p.configurationWarning || null
+      : null;
+  }
+
+  /** On Confirm with a CSV in play, no reply for that file yet: Run waits for it. */
+  get quoteAdvicePending() {
+    return (
+      this.step === STEP_CONFIRM &&
+      !this.isFavoriteLikeMode &&
+      !!this.activeCsvLineItemsJson &&
+      !this._previewAnswersCurrentFile(this.quoteLinePreview)
+    );
+  }
+
+  get runDisabled() {
+    return !!this.loading || this.quoteAdvicePending;
   }
 
   get quoteLinePreviewBreakdownVisible() {
@@ -4312,14 +4338,18 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.quoteLinePreview = null;
       return;
     }
+    const requestId = (this._previewRequestId += 1);
+    const csvKey = this.activeCsvLineItemsJson;
     try {
       this.syncWizardCountsForLinePreview();
       const payload = this.buildQuoteLinePreviewPayload();
       const res = await previewQuoteLineCounts({
         previewJson: JSON.stringify(payload),
       });
+      if (requestId !== this._previewRequestId) return;
       const o = typeof res === "string" ? JSON.parse(res) : res;
-      this.quoteLinePreview = {
+      this._keepQuoteLinePreview({
+        csvKey,
         currentTotal: o.currentTotal != null ? o.currentTotal : 0,
         projectedTotal: o.projectedTotal != null ? o.projectedTotal : 0,
         linesRemovedFromDeletes:
@@ -4330,11 +4360,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           o.newLinesFromHierarchy != null ? o.newLinesFromHierarchy : 0,
         error: o.error || null,
         configurationWarning: o.configurationWarning || null,
-      };
+      });
     } catch (e) {
+      if (requestId !== this._previewRequestId) return;
       // eslint-disable-next-line no-console
       console.error("RLM_SetUpQuoteWizard: previewQuoteLineCounts failed", e);
-      this.quoteLinePreview = {
+      this._keepQuoteLinePreview({
+        csvKey,
         currentTotal: 0,
         projectedTotal: 0,
         linesRemovedFromDeletes: 0,
@@ -4344,8 +4376,19 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           e.body && e.body.message
             ? e.body.message
             : e.message || "Quote line preview failed",
-      };
+      });
     }
+  }
+
+  // A reply equal to the one shown changes nothing, so an idle Confirm does not render again
+  // and ask again.
+  _keepQuoteLinePreview(next) {
+    const shown = this.quoteLinePreview;
+    const same =
+      !!shown &&
+      Object.keys(next).every((key) => shown[key] === next[key]) &&
+      Object.keys(shown).every((key) => key in next);
+    if (!same) this.quoteLinePreview = next;
   }
 
   handleProductCountsNext() {
@@ -6028,6 +6071,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   async handleSubmit() {
+    // The choice advice for this file has not come back: ask for it and wait, so Run
+    // is never pressed ahead of the warning.
+    if (this.quoteAdvicePending) {
+      this.scheduleQuoteLinePreviewRefresh();
+      return;
+    }
     this._runWindowStartMs = -1;
     this._createdQuoteId = null;
     // A run closed mid-way returns before it clears this; a new run starts without it.

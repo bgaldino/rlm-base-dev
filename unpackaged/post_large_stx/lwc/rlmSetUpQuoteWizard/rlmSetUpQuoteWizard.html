@@ -1224,7 +1224,7 @@
                     </template>
                 </template>
                 <template if:true={showSubmit}>
-                    <lightning-button label="Run" variant="brand" onclick={handleSubmit} disabled={loading}></lightning-button>
+                    <lightning-button label="Run" variant="brand" onclick={handleSubmit} disabled={runDisabled}></lightning-button>
                 </template>
                 <template if:true={showExportActions}>
                     <template if:true={showExportRefresh}>

@@ -41,6 +41,59 @@ public with sharing class RLM_ProductCatalogPbeService {
         return pbe;
     }
 
+    private static final Integer EXPANDED_LOOKUP_MAX_ROWS = 1000;
+
+    /**
+     * The product each identifier names, read as the expanded CSV import reads it: the whole
+     * identifier, in any case, ProductCode before Name, and only when exactly one active product
+     * matches. An identifier that matches none or several is absent from the map. Keys are the
+     * lower-case identifiers. One query; throws when it fills its row ceiling, since a cut-short
+     * read could miss a product.
+     */
+    public static Map<String, Id> resolveExpandedProductIds(Set<String> identifiers) {
+        Map<String, Id> result = new Map<String, Id>();
+        Set<String> wanted = new Set<String>();
+        for (String identifier : identifiers == null ? new Set<String>() : identifiers) {
+            if (String.isNotBlank(identifier)) {
+                wanted.add(identifier.trim());
+            }
+        }
+        if (wanted.isEmpty()) {
+            return result;
+        }
+        // The query matches without regard to case, so the lookups below do too.
+        Map<String, Set<Id>> byCode = new Map<String, Set<Id>>();
+        Map<String, Set<Id>> byName = new Map<String, Set<Id>>();
+        List<Product2> rows = [
+            SELECT Id, ProductCode, Name FROM Product2
+            WHERE (ProductCode IN :wanted OR Name IN :wanted) AND IsActive = true
+            WITH USER_MODE
+            LIMIT :EXPANDED_LOOKUP_MAX_ROWS
+        ];
+        if (rows.size() >= EXPANDED_LOOKUP_MAX_ROWS) {
+            throw new ProductCatalogPbeException('Too many products match the identifiers to read them all.');
+        }
+        for (Product2 product : rows) {
+            addCandidate(byCode, product.ProductCode, product.Id);
+            addCandidate(byName, product.Name, product.Id);
+        }
+        for (String identifier : wanted) {
+            String lowered = identifier.toLowerCase();
+            Set<Id> hits = byCode.containsKey(lowered) ? byCode.get(lowered) : byName.get(lowered);
+            if (hits != null && hits.size() == 1) {
+                result.put(lowered, new List<Id>(hits)[0]);
+            }
+        }
+        return result;
+    }
+
+    private static void addCandidate(Map<String, Set<Id>> byKey, String key, Id productId) {
+        if (String.isBlank(key)) return;
+        String lowered = key.toLowerCase();
+        if (!byKey.containsKey(lowered)) byKey.put(lowered, new Set<Id>());
+        byKey.get(lowered).add(productId);
+    }
+
     /** Bulk resolve: run SOQL once per batch. Returns map identifier -> PBE (ProductCode wins over Name; PBE order OneTime → Evergreen → TermDefined). */
     public static Map<String, PricebookEntry> resolveProductsToPBEMap(List<String> identifiers, Id pricebook2Id) {
         Map<String, PricebookEntry> result = new Map<String, PricebookEntry>();

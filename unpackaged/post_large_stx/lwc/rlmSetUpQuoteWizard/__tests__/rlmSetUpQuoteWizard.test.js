@@ -8,6 +8,7 @@ import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSe
 import getRepeatBuyLines from "@salesforce/apex/RLM_SetUpQuoteInvocable.getRepeatBuyLines";
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
+import previewQuoteLineCounts from "@salesforce/apex/RLM_SetUpQuoteLinePreview.previewQuoteLineCounts";
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
 import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun";
 import getAsyncRunStatus from "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus";
@@ -37,6 +38,11 @@ jest.mock(
   { virtual: true }
 );
 jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteLinePreview.previewQuoteLineCounts",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun",
   () => ({ default: jest.fn() }),
   { virtual: true }
@@ -62,7 +68,6 @@ jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
   "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getSetUpQuoteUiConfig",
-  "RLM_SetUpQuoteLinePreview.previewQuoteLineCounts",
   "RLM_FavoriteService.getActiveFavorites",
   "RLM_FavoriteService.getActiveProductSets",
   "RLM_FavoriteService.prepareNewFavoriteQuote",
@@ -2578,5 +2583,133 @@ describe("modifying a quote: the typed count for the quote on Product count per 
     await wiz.handleQuoteInfoNext();
     expect(wiz.ungroupedProductCount).toBe(0);
     expect(wiz.confirmUngroupedProductCount).toBe(0);
+  });
+});
+
+describe("the choice warning on Confirm belongs to the file being run", () => {
+  const CONFIRM = 7;
+  const FILE_A = JSON.stringify([{ productIdentifier: "A" }]);
+  const FILE_B = JSON.stringify([{ productIdentifier: "B" }]);
+  const reply = (warning, total = 1) =>
+    JSON.stringify({
+      currentTotal: 0,
+      projectedTotal: total,
+      newLinesFromHierarchy: total,
+      configurationWarning: warning
+    });
+
+  const onConfirm = (file) =>
+    makeWizard({
+      step: CONFIRM,
+      isCreate: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: file },
+      quoteLinePreview: null,
+      _previewRequestId: 0
+    });
+  const pickFile = (wiz, file) => {
+    wiz._supersedeCsvRead();
+    wiz.csvImportData = { csvImportLineItemsJson: file };
+  };
+
+  test("a warning for the earlier file is not shown for the next one, and Run waits", async () => {
+    const wiz = onConfirm(FILE_A);
+    previewQuoteLineCounts.mockResolvedValueOnce(reply("A needs a choice"));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreviewConfigurationWarning).toBe("A needs a choice");
+    expect(wiz.quoteAdvicePending).toBe(false);
+
+    pickFile(wiz, FILE_B);
+    expect(wiz.quoteLinePreviewConfigurationWarning).toBeNull();
+    expect(wiz.quoteAdvicePending).toBe(true);
+
+    previewQuoteLineCounts.mockResolvedValueOnce(reply(null));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreviewConfigurationWarning).toBeNull();
+    expect(wiz.quoteAdvicePending).toBe(false);
+  });
+
+  test("a late reply for the earlier file does not replace the newer one", async () => {
+    const wiz = onConfirm(FILE_A);
+    const late = deferred();
+    previewQuoteLineCounts.mockReturnValueOnce(late.promise);
+    const requestA = wiz.refreshQuoteLinePreview();
+
+    pickFile(wiz, FILE_B);
+    previewQuoteLineCounts.mockResolvedValueOnce(reply("B needs a choice", 2));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreviewConfigurationWarning).toBe("B needs a choice");
+
+    late.resolve(reply(null, 1));
+    await requestA;
+    expect(wiz.quoteLinePreviewConfigurationWarning).toBe("B needs a choice");
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(2);
+  });
+
+  test("a late failure for the earlier file does not replace the newer reply", async () => {
+    const wiz = onConfirm(FILE_A);
+    const late = deferred();
+    previewQuoteLineCounts.mockReturnValueOnce(
+      late.promise.then(() => {
+        throw new Error("late failure");
+      })
+    );
+    const requestA = wiz.refreshQuoteLinePreview();
+
+    pickFile(wiz, FILE_B);
+    previewQuoteLineCounts.mockResolvedValueOnce(reply("B needs a choice"));
+    await wiz.refreshQuoteLinePreview();
+    late.resolve();
+    await requestA;
+    expect(wiz.quoteLinePreview.error).toBeFalsy();
+    expect(wiz.quoteLinePreviewConfigurationWarning).toBe("B needs a choice");
+  });
+
+  test("Run before the first preview reply asks for the preview and does not submit", async () => {
+    const wiz = onConfirm(FILE_A);
+    expect(wiz.quoteAdvicePending).toBe(true);
+    await wiz.handleSubmit();
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+
+    previewQuoteLineCounts.mockResolvedValueOnce(reply("A needs a choice"));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteAdvicePending).toBe(false);
+    await wiz.handleSubmit();
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+  });
+
+  test("a preview that failed is an answer: Run is not held for it", async () => {
+    const wiz = onConfirm(FILE_A);
+    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteAdvicePending).toBe(false);
+  });
+
+  test("the Run button is disabled by the getter that waits for the preview", () => {
+    const html = readFileSync(
+      join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
+      "utf8"
+    );
+    expect(html).toMatch(/label="Run"[^>]*disabled=\{runDisabled\}/);
+    expect(onConfirm(FILE_A).runDisabled).toBe(true);
+    expect(makeWizard({ step: CONFIRM }).runDisabled).toBe(false);
+  });
+
+  test("no file in play: Run is never held", () => {
+    const wiz = makeWizard({ step: CONFIRM, importMethod: "manual" });
+    expect(wiz.quoteAdvicePending).toBe(false);
+  });
+
+  test("an unchanged reply keeps the preview object, so an idle Confirm stops re-rendering", async () => {
+    const wiz = onConfirm(FILE_A);
+    previewQuoteLineCounts.mockResolvedValue(reply("A needs a choice"));
+    await wiz.refreshQuoteLinePreview();
+    const first = wiz.quoteLinePreview;
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview).toBe(first);
+    previewQuoteLineCounts.mockResolvedValue(reply("A needs a choice", 5));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview).not.toBe(first);
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(5);
   });
 });

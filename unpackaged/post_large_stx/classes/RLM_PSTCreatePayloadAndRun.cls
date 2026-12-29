@@ -134,19 +134,23 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             hasEntries(specifiedTermedIds) ||
             hasEntries(specifiedBundleIds);
         discoveryProductIds = null;
-        if (request.useDiscovery == true && !namedEntriesOnly) {
-            discoveryProductIds = discoverProductIds(request);
-            if (discoveryProductIds.isEmpty()) {
-                throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
-                    'Product discovery listed no products for this quote, so there is nothing to pick from.'
-                );
+        try {
+            if (request.useDiscovery == true && !namedEntriesOnly) {
+                discoveryProductIds = discoverProductIds(request);
+                if (discoveryProductIds.isEmpty()) {
+                    throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
+                        'Product discovery listed no products for this quote, so there is nothing to pick from.'
+                    );
+                }
             }
+            ONE_TIME_PRODUCTS = loadRole('one-time', request.oneTimeCount, specifiedOneTimeIds, 0);
+            TERMED_PRODUCTS = loadRole('termed', request.termedCount, specifiedTermedIds, 1);
+            EVERGREEN_PRODUCTS = loadRole('evergreen', request.evergreenCount, specifiedEvergreenIds, 2);
+            BUNDLE_PRODUCTS = loadRole('bundle', request.bundleCount, specifiedBundleIds, 3);
+        } finally {
+            // The filter belongs to this request only, a refused one included.
+            discoveryProductIds = null;
         }
-        ONE_TIME_PRODUCTS = loadRole('one-time', request.oneTimeCount, specifiedOneTimeIds, 0);
-        TERMED_PRODUCTS = loadRole('termed', request.termedCount, specifiedTermedIds, 1);
-        EVERGREEN_PRODUCTS = loadRole('evergreen', request.evergreenCount, specifiedEvergreenIds, 2);
-        BUNDLE_PRODUCTS = loadRole('bundle', request.bundleCount, specifiedBundleIds, 3);
-        discoveryProductIds = null; // the filter belongs to this request only
         Boolean isQuote = request.headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote;
 
         // list of records to pass
@@ -208,10 +212,13 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             : kind == 2 ? getEverGreenProducts()
             : getBundleProducts();
         if (sampled && products.isEmpty()) {
+            // Entries that were read and then left out name their own reason; discovery is blamed
+            // only when it left nothing to read.
             String why = namedEntriesOnly
                 ? ' Another role names its entries, so set this role\'s count to 0 or name its entries too.'
-                : (discoveryProductIds != null ? ' Product discovery listed none of this kind for the quote.' : '')
-                    + (lastExcluded > 0 ? ' Left out because they need a choice with no default: ' + lastExcluded + '.' : '');
+                : lastExcluded > 0
+                    ? ' Left out because they need a choice with no default: ' + lastExcluded + '.'
+                    : (discoveryProductIds != null ? ' Product discovery listed none of this kind for the quote.' : '');
             throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
                 'No ' + role + ' product is left to sample.' + why
             );
@@ -609,7 +616,14 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             for (PricebookEntry pbe : entries) {
                 sampledProductIds.add(pbe.Product2Id);
             }
-            needingAChoice = RLM_ProductConfigShape.needingAChoice(sampledProductIds);
+            try {
+                needingAChoice = RLM_ProductConfigShape.needingAChoice(sampledProductIds);
+            } catch (RLM_ProductConfigShape.CheckUnavailableException e) {
+                // Products not fully checked are never sampled as if they were fine.
+                throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
+                    'The sampled products could not be checked for a required choice within the query limit. Name entries, or narrow the products with discovery.'
+                );
+            }
         }
         for (PricebookEntry pbe : entries) {
             if (needingAChoice.containsKey(pbe.Product2Id)) {

@@ -223,4 +223,35 @@ public class RLM_ProductConfigShapeTest {
         Product2 inactive = newProduct('SHAPE-PICK-INACTIVE', inactiveDefault.Id);
         System.assertEquals(2, RLM_ProductConfigShape.needingAChoice(new Set<Id>{ plain.Id, inactive.Id }).size());
     }
+
+    @IsTest
+    static void aCheckThatCannotFinishWithinTheRowBudgetIsUnavailableNotClear() {
+        Product2 product = productNeedingAChoice('SHAPE-BUDGET');
+        RLM_ProductConfigShape.checkRowBudget = 2;
+
+        try {
+            RLM_ProductConfigShape.needingAChoice(ids(product));
+            System.assert(false, 'A check cut short must not answer.');
+        } catch (RLM_ProductConfigShape.CheckUnavailableException expected) {
+            System.assert(expected.getMessage().contains('query'), expected.getMessage());
+        }
+        System.assertEquals(null, RLM_ProductConfigShape.warningFor(ids(product)),
+            'Advice that cannot be checked gives no warning');
+    }
+
+    @IsTest
+    static void aCheckStaysWithinTheRowBudget() {
+        Product2 product = productNeedingAChoice('SHAPE-WITHIN');
+        Integer before = Limits.getQueryRows();
+        System.assertEquals(1, RLM_ProductConfigShape.needingAChoice(ids(product)).size());
+        System.assert(Limits.getQueryRows() - before <= RLM_ProductConfigShape.checkRowBudget);
+    }
+
+    @IsTest
+    static void theRecipeWarningDoesNotPromiseEveryProductIsAdded() {
+        String warning = RLM_ProductConfigShape.warningText(new List<String>{ 'RECIPE-A' }, false);
+        System.assert(warning.contains('RECIPE-A'), warning);
+        System.assert(!warning.contains('still added as named'), warning);
+        System.assert(warning.contains('A count that reaches'), warning);
+    }
 }

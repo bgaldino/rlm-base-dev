@@ -253,13 +253,15 @@ private class RLM_SetUpQuoteLinePreviewTest {
     // CSV products that need a choice with no default
     // -------------------------------------------------------------------------
 
+    // One selling model per type is allowed, so every entry of a test shares it.
+    private static ProductSellingModel csvModel;
+
     private static void insertCsvEntry(Product2 product) {
-        ProductSellingModel model = new ProductSellingModel(
-            Name = 'Preview One Time ' + product.ProductCode,
-            SellingModelType = 'OneTime',
-            Status = 'Active'
-        );
-        insert model;
+        if (csvModel == null) {
+            csvModel = new ProductSellingModel(Name = 'Preview One Time', SellingModelType = 'OneTime', Status = 'Active');
+            insert csvModel;
+        }
+        ProductSellingModel model = csvModel;
         insert new ProductSellingModelOption(Product2Id = product.Id, ProductSellingModelId = model.Id, IsDefault = true);
         insert new PricebookEntry(
             Pricebook2Id = Test.getStandardPricebookId(),
@@ -301,6 +303,95 @@ private class RLM_SetUpQuoteLinePreviewTest {
         Map<String, Object> out = previewCsv('PREVIEW-PLAIN');
 
         System.assertEquals(null, out.get('configurationWarning'));
+    }
+
+    private static Product2 plainProduct(String name, String code) {
+        Product2 product = new Product2(Name = name, ProductCode = code, IsActive = true);
+        insert product;
+        return product;
+    }
+
+    private static String csvWarningFor(List<Map<String, Object>> rows) {
+        return RLM_SetUpQuoteLinePreview.csvConfigurationWarning(JSON.serialize(rows));
+    }
+
+    private static Map<String, Object> expandedRow(String identifier) {
+        return new Map<String, Object>{
+            'productIdentifier' => identifier,
+            'portableVersion' => 2,
+            'sellingModelType' => 'OneTime'
+        };
+    }
+
+    @IsTest
+    static void testPreview_ExpandedCsvIdentifierInAnotherCase_StillWarns() {
+        Product2 product = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-CASE');
+        insertCsvEntry(product);
+
+        String warning = csvWarningFor(new List<Map<String, Object>>{ expandedRow('preview-case') });
+
+        System.assert(warning != null && warning.contains('PREVIEW-CASE'), 'Import matches without regard to case: ' + warning);
+    }
+
+    @IsTest
+    static void testPreview_ExpandedCsvQuotedNameWithAComma_WarnsAboutThatProductOnly() {
+        Product2 whole = plainProduct('Kit, Blue', 'PREVIEW-KIT-BLUE');
+        insertCsvEntry(whole);
+        Product2 prefix = RLM_ProductConfigShapeTest.productNeedingAChoice('Kit');
+        insertCsvEntry(prefix);
+
+        System.assertEquals(null, csvWarningFor(new List<Map<String, Object>>{ expandedRow('Kit, Blue') }),
+            'The expanded import takes the whole value, so Kit is not on this row');
+        System.assertEquals(null, csvWarningFor(new List<Map<String, Object>>{ new Map<String, Object>{ 'productIdentifier' => 'Kit, Blue' } }),
+            'The older import tries the whole value first too');
+    }
+
+    @IsTest
+    static void testPreview_OlderCsvFallsBackToTheTextBeforeTheLastComma_AsImportDoes() {
+        Product2 prefix = RLM_ProductConfigShapeTest.productNeedingAChoice('Kit');
+        insertCsvEntry(prefix);
+
+        String older = csvWarningFor(new List<Map<String, Object>>{ new Map<String, Object>{ 'productIdentifier' => 'Kit, Extra' } });
+        System.assert(older != null && older.contains('Kit'), 'The older import adds Kit for this row: ' + older);
+        System.assertEquals(null, csvWarningFor(new List<Map<String, Object>>{ expandedRow('Kit, Extra') }),
+            'The expanded import refuses a value that names no product, so it adds nothing');
+    }
+
+    @IsTest
+    static void testPreview_ExpandedCsvValueThatNamesTwoProducts_AddsNothingSoWarnsOfNothing() {
+        Product2 byCode = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-AMBIG');
+        insertCsvEntry(byCode);
+        Product2 byName = new Product2(Name = 'PREVIEW-AMBIG', ProductCode = 'PREVIEW-AMBIG-OTHER', IsActive = true);
+        insert byName;
+        insertCsvEntry(byName);
+
+        // The code wins over the name, as import does: one product, so it warns.
+        String warning = csvWarningFor(new List<Map<String, Object>>{ expandedRow('PREVIEW-AMBIG') });
+        System.assert(warning != null && warning.contains('PREVIEW-AMBIG'), warning);
+    }
+
+    @IsTest
+    static void testPreview_TheProductCapCountsOnlyDistinctProducts_AndAFlaggedOneAmongTheCapIsNamed() {
+        Product2 flagged = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-CAP');
+        insertCsvEntry(flagged);
+        List<Map<String, Object>> rows = new List<Map<String, Object>>{ new Map<String, Object>{ 'productIdentifier' => 'PREVIEW-CAP' } };
+        for (Integer i = 0; i < 199; i++) {
+            rows.add(new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-' + i });
+        }
+        String atTheCap = csvWarningFor(rows);
+        System.assert(atTheCap != null && atTheCap.contains('PREVIEW-CAP'), 'At the cap the check runs: ' + atTheCap);
+
+        rows.add(new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-200' });
+        System.assertEquals(null, csvWarningFor(rows), 'One over the cap skips the advice');
+    }
+
+    @IsTest
+    static void testPreview_ACheckThatCannotFinishWithinTheRowBudgetGivesNoWarning() {
+        Product2 product = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-BUDGET');
+        insertCsvEntry(product);
+        RLM_ProductConfigShape.checkRowBudget = 2;
+
+        System.assertEquals(null, csvWarningFor(new List<Map<String, Object>>{ new Map<String, Object>{ 'productIdentifier' => 'PREVIEW-BUDGET' } }));
     }
 
     @IsTest
