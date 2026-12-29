@@ -1317,6 +1317,30 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
+    static void testExecute_ARemovalReadsNothingOfAFileOfTheEarlierLayout() {
+        insertPortableProduct('PLAN-L');
+        Quote q = insertTestQuote('Plan Legacy Quote');
+        QuoteLineGroup g1 = new QuoteLineGroup(Name = 'Plain', QuoteId = q.Id, SortOrder = 1);
+        QuoteLineGroup g2 = new QuoteLineGroup(Name = 'Planned', QuoteId = q.Id, SortOrder = 2);
+        insert new List<QuoteLineGroup>{ g1, g2 };
+        String legacyRow = JSON.serialize(new Map<String, Object>{ 'productIdentifier' => 'PLAN-L', 'quantity' => '1' });
+        Test.startTest();
+        Integer q0 = Limits.getQueries();
+        RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ RLM_SetUpQuoteInvocable.inputFromMap(new Map<String, Object>{
+            'isCreate' => false, 'quoteId' => q.Id, 'hierarchyJson' => '{"parents":[]}', 'groupsToDeleteJson' => JSON.serialize(new List<Id>{ g1.Id })
+        }) });
+        Integer plain = Limits.getQueries() - q0;
+        Integer q1 = Limits.getQueries();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(q.Id, g2.Id, '[' + legacyRow + ']')
+        });
+        Integer planned = Limits.getQueries() - q1;
+        Test.stopTest();
+        System.assertEquals(true, out[0].success, '' + out[0].errorMessage);
+        System.assertEquals(plain, planned, 'a file that this check can never refuse costs the removal no read');
+    }
+
+    @IsTest
     static void testExecute_ARemovalWhosePlanChecksOutRemovesTheGroupAndAddsNothing() {
         insertPortableProduct('PLAN-2');
         Quote q = insertTestQuote('Plan Ok Quote');

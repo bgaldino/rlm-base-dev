@@ -1168,9 +1168,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
      */
     private static void checkPlannedCsvRows(Input in0) {
         String planned = in0.planCsvImportLineItemsJson;
+        // A file of the earlier layout is never refused here, so it is not read.
+        if (!hasStrictPortableRows(planned)) return;
         in0.csvImportLineItemsJson = planned;
         try {
-            resolveCsvImportRows(planned, getRequestedPricebookId(in0), hasStrictPortableRows(planned) ? requestedCurrency(in0) : null);
+            resolveCsvImportRows(planned, getRequestedPricebookId(in0), requestedCurrency(in0));
         } finally {
             in0.csvImportLineItemsJson = null;
         }
