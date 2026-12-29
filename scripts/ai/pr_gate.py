@@ -880,7 +880,7 @@ CHECKS = [
         # cumulusci.yml with PyYAML. pyproject.toml shapes pytest collection.
         cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py"],
         # tasks/soql_utils.py: the task reads its options through it (todo 488).
-        triggers=["tasks/rlm_promotions.py", "scripts/promotions/", "tests/test_promotions_task.py",
+        triggers=["tasks/rlm_promotions.py", "skills/promotions/assets/", "tests/test_promotions_task.py",
                   "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py"],
         deps=["pytest", "PyYAML"], gating=True,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for scripts/run_as_probe.py: the generated Apex and the sf commands.
+"""Offline checks for skills/apex-security-hardening/scripts/run_as_probe.py: the generated Apex and the sf commands.
 
 Run:  python tests/test_run_as_probe.py
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("run_as_probe", ROOT / "scripts" / "run_as_probe.py")
+spec = importlib.util.spec_from_file_location("run_as_probe", ROOT / "skills" / "apex-security-hardening" / "scripts" / "run_as_probe.py")
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
 
@@ -157,7 +157,23 @@ class CommandTest(unittest.TestCase):
 
     def test_api_version_is_the_projects(self):
         project = json.loads((ROOT / "sfdx-project.json").read_text())
-        self.assertEqual(probe.api_version(), project["sourceApiVersion"])
+        self.assertEqual(probe.repo_api_version(), project["sourceApiVersion"])
+
+    def test_preview_prints_the_plan_and_calls_nothing(self):
+        out = io.StringIO()
+        with mock.patch.object(probe, "sf_json", side_effect=AssertionError("called the org")), \
+                mock.patch.object(probe.shutil, "which", return_value=None), \
+                mock.patch("sys.stdout", out):
+            code = probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL,
+                               "--api-version", "67.0", "--preview"])
+        self.assertEqual(code, 0)
+        self.assertIn("TmpRunAsProbe_", out.getvalue())
+        self.assertIn("sf api request rest /services/data/v67.0/tooling/sobjects/ApexClass", out.getvalue())
+
+    def test_no_sf_is_a_usage_error(self):
+        with mock.patch.object(probe.shutil, "which", return_value=None), \
+                mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL]), 2)
 
 
 class ParseTest(unittest.TestCase):
