@@ -246,6 +246,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _groupDeletesApplied = false;
   /** Current quote lines read for a CSV run that skips Product counts. */
   _csvCurrentLineCount = 0;
+  /** Last line count read for the quote being modified (preview reply or status read). */
+  _knownQuoteLineCount = 0;
   /** Raised when the seller moves on, so a pending status answer is dropped. */
   _statusReadToken = 0;
   /** The token of the status read behind Next that holds the spinner. */
@@ -1907,7 +1909,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     if (this.isCreate) {
       return this.getProjectedNewLineCount(projection);
     }
-    const existingRows = this.quoteLinePreviewCurrentTotal || 0;
+    const existingRows = this.existingQuoteLineCountForEstimate;
     return (
       existingRows +
       this.getProjectedExistingGroupLineCount(projection) +
@@ -1992,7 +1994,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
     // Fallback (preview unavailable): current quote lines + projected adds
     // from existing groups, new groups, and ungrouped counts.
-    const existingRows = this.quoteLinePreviewCurrentTotal || 0;
+    const existingRows = this.existingQuoteLineCountForEstimate;
     const addsExistingGroups =
       this.getProjectedExistingGroupLineCount(projection);
     const addsNewAndUngrouped = this.getProjectedNewLineCount({
@@ -3366,6 +3368,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         const status = await this.readSetUpQuoteStatus(this.quoteId);
         if (token !== this._statusReadToken) return;
         this._csvCurrentLineCount = status.qliCount || status.lineItemCount || 0;
+        this._noteQuoteLineCount(this._csvCurrentLineCount);
       } catch (e) {
         if (token !== this._statusReadToken) return;
         this.hierarchyValidationError =
@@ -3478,6 +3481,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this._existingGroupCounts = {};
       // The count typed for the previous quote is not the count for this one.
       this.ungroupedProductCount = 0;
+      this._knownQuoteLineCount = 0;
       try {
         const raw = await getQuoteHierarchy({ quoteId: this.quoteId });
         const parsed =
@@ -3787,6 +3791,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         if (token !== this._statusReadToken) return;
         this.favoriteCurrentLineCount =
           status.qliCount || status.lineItemCount || 0;
+        if (!this.isCreate) this._noteQuoteLineCount(this.favoriteCurrentLineCount);
         this.favoriteCurrentGroupCount = status.groupCount || 0;
         this.largeDealRequiredByThreshold = this.favoriteRequiresLargeDeal;
         this.largeDeal =
@@ -4063,6 +4068,41 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   get quoteLinePreviewCurrentTotal() {
     const p = this.quoteLinePreview;
     return p && !p.error ? p.currentTotal : 0;
+  }
+
+  /**
+   * The quote's lines before this run, for a decision made without a preview that answers the
+   * inputs: the shown preview's current total when it has no error; otherwise the larger of the
+   * last count read for this quote (a preview reply, including one with an error, or a status
+   * read) and the lines in its groups. Not 0 for a quote whose groups hold lines.
+   */
+  get existingQuoteLineCountForEstimate() {
+    const p = this.quoteLinePreview;
+    if (p && !p.error && p.currentTotal != null) return p.currentTotal;
+    return Math.max(
+      this._knownQuoteLineCount || 0,
+      p && p.currentTotal ? p.currentTotal : 0,
+      this._existingHierarchyLineCount(),
+    );
+  }
+
+  /** Lines in the quote's groups as the hierarchy read them; lines outside a group are not in it. */
+  _existingHierarchyLineCount() {
+    let total = 0;
+    const walk = (nodes) => {
+      (nodes || []).forEach((node) => {
+        total += Number(node.lineItemCount) || 0;
+        walk(node.children);
+      });
+    };
+    walk((this.existingHierarchy && this.existingHierarchy.parents) || []);
+    return total;
+  }
+
+  /** Keeps the last line count read for this quote. */
+  _noteQuoteLineCount(count) {
+    const n = Number(count);
+    if (Number.isFinite(n) && n >= 0) this._knownQuoteLineCount = n;
   }
 
   get quoteLinePreviewProjectedTotal() {
@@ -4396,6 +4436,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (requestId !== this._previewRequestId) return;
       this._previewPendingJson = null;
       const o = typeof res === "string" ? JSON.parse(res) : res;
+      // An error reply can still carry the quote's count; one that could not read it says 0.
+      if (!this.isCreate && o.currentTotal != null && (!o.error || o.currentTotal > 0)) {
+        this._noteQuoteLineCount(o.currentTotal);
+      }
       this._keepQuoteLinePreview({
         csvKey,
         inputsKey,
@@ -4444,6 +4488,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             ? e.body.message
             : e.message || "Quote line preview failed",
       });
+      // The failure answers the inputs, so Run is not held: decide Large Deal from the
+      // quote's known lines instead.
+      this._applyPreviewToLargeDealRequirement();
     }
   }
 
@@ -4642,6 +4689,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this._hierarchyJson = null;
     this._productCountsJson = "{}";
     this.ungroupedProductCount = 0;
+    this._knownQuoteLineCount = 0;
     this.productSetMode = PRODUCT_SET_QUANTUMBIT;
     this.existingHierarchy = null;
     this.existingHierarchyLoading = false;

@@ -2956,6 +2956,90 @@ describe("the preview answers only the inputs it was asked about", () => {
   });
 });
 
+describe("a modification whose preview gives no current total counts the quote's lines", () => {
+  const PRODUCT_COUNTS = 5;
+  // 450 lines on the quote; the seller adds 100 to its one group.
+  const modifyNearThreshold = () => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      step: PRODUCT_COUNTS,
+      importMethod: "manual",
+      modifyProductCountsRail: "existing",
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 450, children: [] }]
+      },
+      quoteLinePreview: null,
+      _previewRequestId: 0
+    });
+    const existingEl = { productCountsJson: JSON.stringify({ [GROUP_ID]: 100 }) };
+    Object.defineProperty(wiz, "template", {
+      value: {
+        querySelector: (sel) =>
+          (sel.includes('data-step="product-counts-existing"') ? existingEl : null),
+        querySelectorAll: () => []
+      }
+    });
+    return wiz;
+  };
+
+  test("a preview call that fails leaves Large Deal required at Next", async () => {
+    const wiz = modifyNearThreshold();
+    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview.error).toBe("down");
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    expect(wiz.largeDeal).toBe(true);
+    expect(wiz.estimatedProjectedTotalForLargeDealRequirement).toBeGreaterThanOrEqual(550);
+  });
+
+  test("a preview that replies with an error leaves Large Deal required at Next", async () => {
+    const wiz = modifyNearThreshold();
+    previewQuoteLineCounts.mockResolvedValueOnce(
+      JSON.stringify({ currentTotal: 0, projectedTotal: 0, error: "Invalid quote Id" })
+    );
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview.error).toBe("Invalid quote Id");
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    expect(wiz.largeDeal).toBe(true);
+  });
+
+  test("an error reply that carries the quote's count is counted, with ungrouped lines", async () => {
+    const wiz = modifyNearThreshold();
+    wiz.existingHierarchy = {
+      parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 300, children: [] }]
+    };
+    previewQuoteLineCounts.mockResolvedValueOnce(
+      JSON.stringify({ currentTotal: 450, projectedTotal: 450, error: "Could not read" })
+    );
+    await wiz.refreshQuoteLinePreview();
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+  });
+
+  test("Next before the first reply counts the quote's existing lines", () => {
+    const wiz = modifyNearThreshold();
+    previewQuoteLineCounts.mockReturnValueOnce(deferred().promise);
+    wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview).toBeNull();
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    expect(wiz.largeDeal).toBe(true);
+  });
+
+  test("a failed preview still does not hold Run", async () => {
+    const wiz = modifyNearThreshold();
+    wiz.step = 7;
+    wiz._existingGroupCounts = { [GROUP_ID]: 100 };
+    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteAdvicePending).toBe(false);
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+  });
+});
+
 describe("a Favorite whose configuration needs a choice shows its warning", () => {
   test("the warning the list carries is the one shown for the selected Favorite", async () => {
     const wiz = makeWizard({ createMode: "FAVORITE", favoriteDeveloperName: "FAV_B" });
