@@ -4074,7 +4074,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
    * The quote's lines before this run, for a decision made without a preview that answers the
    * inputs: the shown preview's current total when it has no error; otherwise the larger of the
    * last count read for this quote (a preview reply, including one with an error, or a status
-   * read) and the lines in its groups. Not 0 for a quote whose groups hold lines.
+   * read) and the lines the hierarchy read counted. Not 0 for a quote that holds lines.
    */
   get existingQuoteLineCountForEstimate() {
     const p = this.quoteLinePreview;
@@ -4086,9 +4086,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     );
   }
 
-  /** Lines in the quote's groups as the hierarchy read them; lines outside a group are not in it. */
+  /** The quote's lines as the hierarchy read them: those in its groups and those outside any group. */
   _existingHierarchyLineCount() {
-    let total = 0;
+    let total = Number(this.existingHierarchy && this.existingHierarchy.ungroupedLineItemCount) || 0;
     const walk = (nodes) => {
       (nodes || []).forEach((node) => {
         total += Number(node.lineItemCount) || 0;

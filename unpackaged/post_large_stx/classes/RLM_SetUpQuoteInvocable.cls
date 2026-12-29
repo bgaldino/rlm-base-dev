@@ -363,7 +363,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     /**
      * Returns existing quote line group hierarchy for the given quote (modify flow).
-     * Structure: { parents: [ { id, name, lineItemCount, children: [ ... ] } ] } with root groups first, children by SortOrder.
+     * Structure: { parents: [ { id, name, lineItemCount, children: [ ... ] } ], ungroupedLineItemCount } with root groups first,
+     * children by SortOrder; ungroupedLineItemCount counts the lines outside any group.
      */
     @AuraEnabled(cacheable=false)
     public static String getQuoteHierarchy(String quoteId) {
@@ -379,16 +380,21 @@ public with sharing class RLM_SetUpQuoteInvocable {
         // Count lines per group with a server-side aggregate. This avoids loading
         // every QuoteLineItem into heap and the 50k-query-row limit, which matters
         // for the large-sales-transaction quotes this feature targets.
+        // Lines outside any group come back under a null group, so a caller can count the
+        // whole quote from this read.
         Map<Id, Integer> lineCountByGroup = new Map<Id, Integer>();
+        Integer ungroupedLineItemCount = 0;
         for (AggregateResult ar : [
             SELECT QuoteLineGroupId groupId, COUNT(Id) lineCount
             FROM QuoteLineItem
             WHERE QuoteId = :qId
-              AND QuoteLineGroupId != null
             WITH USER_MODE
             GROUP BY QuoteLineGroupId
         ]) {
-            lineCountByGroup.put((Id) ar.get('groupId'), (Integer) ar.get('lineCount'));
+            Id groupId = (Id) ar.get('groupId');
+            Integer lineCount = (Integer) ar.get('lineCount');
+            if (groupId == null) ungroupedLineItemCount = lineCount;
+            else lineCountByGroup.put(groupId, lineCount);
         }
         Map<Id, List<QuoteLineGroup>> childrenByParent = new Map<Id, List<QuoteLineGroup>>();
         List<QuoteLineGroup> roots = new List<QuoteLineGroup>();
@@ -401,7 +407,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
         List<Object> parentNodes = new List<Object>();
         for (QuoteLineGroup g : roots) parentNodes.add(buildGroupNode(g, childrenByParent, lineCountByGroup));
-        return JSON.serialize(new Map<String, Object>{ 'parents' => parentNodes });
+        return JSON.serialize(new Map<String, Object>{ 'parents' => parentNodes, 'ungroupedLineItemCount' => ungroupedLineItemCount });
     }
 
     private static Map<String, Object> buildGroupNode(QuoteLineGroup g, Map<Id, List<QuoteLineGroup>> childrenByParent, Map<Id, Integer> lineCountByGroup) {

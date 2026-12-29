@@ -3019,6 +3019,19 @@ describe("a modification whose preview gives no current total counts the quote's
     expect(wiz.largeDealRequiredByThreshold).toBe(true);
   });
 
+  test("a failed preview counts the lines outside any group the hierarchy read", async () => {
+    const wiz = modifyNearThreshold();
+    wiz.existingHierarchy = {
+      parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 0, children: [] }],
+      ungroupedLineItemCount: 450
+    };
+    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
+    await wiz.refreshQuoteLinePreview();
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    expect(wiz.largeDeal).toBe(true);
+  });
+
   test("Next before the first reply counts the quote's existing lines", () => {
     const wiz = modifyNearThreshold();
     previewQuoteLineCounts.mockReturnValueOnce(deferred().promise);
