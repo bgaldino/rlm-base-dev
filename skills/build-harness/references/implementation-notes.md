@@ -79,8 +79,20 @@ Use [cleanup and retention](../../../docs/guides/isolated-docker-builds.md#clean
 for the exact commands. Run `delete-org` in preview mode before removing local
 evidence. Require explicit authorization for that specific org before confirming.
 For `prune --format json`, report `result.eligible` and `result.skipped` first.
-Apply only with authorization for those artifacts and compare `result.removed`
-with the preview. Never infer eligibility from age or a quiet log.
+Forced pruning includes inactive paused and unresolved jobs, idle workers
+and signup reservations. It can discard the only login and prevent recovery.
+Preview with `prune --force --job "$JOB" --format json` and present the warning,
+jobs and skips. After explicit approval for that selection, repeat the same
+arguments with `--apply --confirm "$TOKEN"` using `result.confirmation`. Never
+auto-confirm a new preview. Restore Docker access if inactivity is unknown.
+
+After verified disposal, new committed builds keep `source.commit`, the source
+digest, `effective_flags` and `build_inputs` in `job.json`. Use `verify` and
+`timeline` even when the source tree was released. Jobs with local edits retain
+their snapshot until pruned.
+
+Compare `result.removed` with the preview. Never infer eligibility from age
+or a quiet log.
 
 ## Current TUI fidelity behavior
 

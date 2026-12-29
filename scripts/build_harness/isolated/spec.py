@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -14,9 +15,10 @@ import yaml
 
 from scripts.build_harness.harness import config
 from scripts.build_harness.harness.step_control import validate_stop_after_step
+from scripts.build_harness.harness.task_events import declared_names
 from tasks import flag_rules
 
-from .source import DEFAULT_EXCLUDES, capture_source, tree_digest
+from .source import DEFAULT_EXCLUDES, capture_source, clone_tree, tree_digest
 
 
 def _token(value: str, field: str) -> str:
@@ -114,6 +116,13 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
         "sf_alias": f"{project}__{alias}",
         "days": days,
         "planned_steps": len(steps),
+        # The coordinator seals this evidence before exposing a checkout to Docker.
+        # Completed jobs can validate results without retaining the entire clone.
+        "build_inputs": {
+            "targets": {str(step.step_number): step.target_name for step in steps},
+            "names": sorted(declared_names(cci)),
+            "scenario": scenario,
+        },
         "scenario_overrides": preset,
         "job_overrides": overrides,
         "effective_flags": flags,
@@ -170,7 +179,7 @@ def _capture_runner(stage: Path) -> dict:
 def materialize_work(directory: Path, job: dict) -> None:
     """Overlay the compatible runner only in the disposable worker checkout."""
     work = directory / "work"
-    shutil.copytree(directory / "source", work, symlinks=True)
+    clone_tree(directory / "source", work)
     if "runner_digest" not in job:
         return
     target = work / "scripts/build_harness"
@@ -263,15 +272,39 @@ def validate_job(directory: Path) -> dict:
     if job.get("worker_sf_alias") != settings.get("worker_sf_alias"):
         raise ValueError("Worker alias differs from the captured configuration")
     if any(job[key] != value for key, value in settings.items()
-           if key != "planned_steps" or key in job):
+           if key not in {"planned_steps", "build_inputs"} or key in job):
         raise ValueError("Job settings differ from the captured configuration")
+    _validate_files(directory, scenario, settings["effective_flags"])
+    job["planned_steps"] = settings["planned_steps"]
+    return job
+
+
+def _validate_files(directory: Path, scenario: dict, flags: dict) -> None:
     if _file(directory, "scenario.json").read_text(encoding="utf-8") != _json({"scenarios": [scenario]}):
         raise ValueError("Private scenario file changed")
     if _file(directory, "effective-flags.yml").read_text(encoding="utf-8") != yaml.safe_dump(
-        settings["effective_flags"], sort_keys=True
+        flags, sort_keys=True
     ):
         raise ValueError("Effective flags file changed")
-    job["planned_steps"] = settings["planned_steps"]
+
+
+def validate_released_inputs(directory: Path, state: dict) -> dict:
+    """Read sealed evidence only after successful disposal. Never authorizes execution."""
+    raw = _file(directory, "job.json").read_bytes()
+    job = json.loads(raw)
+    if (state.get("source_released") is not True or not state.get("disposed_at")
+            or state.get("retained") or state.get("cleanup_pending")
+            or state.get("status") != "passed" or state.get("exit_code") != 0
+            or state.get("verified") is not True or state.get("host_verified") is not True
+            or state.get("readiness", {}).get("index") != "ready"
+            or state.get("readiness", {}).get("scratch") is not True
+            or state.get("run_id") != directory.name or job.get("run_id") != directory.name
+            or state.get("host_alias") != job["sf_alias"]
+            or state.get("job_digest") != hashlib.sha256(raw).hexdigest()
+            or job["source"]["include_local"] or job["source"]["changed_files"]
+            or state.get("source_commit") != job["source"]["commit"]):
+        raise ValueError("Missing or inconsistent successful source release")
+    _validate_files(directory, job["build_inputs"]["scenario"], job["effective_flags"])
     return job
 
 

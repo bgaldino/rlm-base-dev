@@ -234,7 +234,12 @@ def test_tracked_nested_repository_is_not_silently_empty(repo, tmp_path):
 
 
 def test_sparse_capture_uses_root_relative_directories_and_filters_local_changes(repo, tmp_path):
-    for rel in ("docs/file", "tests/test.py", "robot/tests/suite.robot", "nested/docs/file", ".github/task"):
+    omitted = ("docs/file", "tests/test.py", ".github/task", ".agents/example", ".claude/example",
+               ".claude-plugin/example", ".codex-plugin/example", "docker/example", "scripts/erd/example",
+               "scripts/doc_snapshot/example", "scripts/txn_data_harness/docs/example")
+    retained = ("robot/tests/suite.robot", "nested/docs/file", "scripts/ai/example.py",
+                "scripts/txn_data_harness/example.py", "skills/example/scripts/task.py")
+    for rel in (*omitted, *retained):
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("tracked")
@@ -242,12 +247,14 @@ def test_sparse_capture_uses_root_relative_directories_and_filters_local_changes
     _git(repo, "commit", "-m", "input paths")
     (repo / "docs/file").write_text("local")
     (repo / "docs/new").write_text("new")
+    (repo / "scripts/erd/new").write_text("new")
     slim = tmp_path / "slim"
     result = capture_source(repo, slim, include_local=True)
     assert result["changed_files"] == []
-    assert "docs" in result["excluded_directories"]
-    assert not any((slim / name).exists() for name in ("docs", "tests", ".github"))
-    assert (slim / "robot/tests/suite.robot").exists() and (slim / "nested/docs/file").exists()
+    omitted_dirs = {str(Path(name).parent) for name in omitted}
+    assert omitted_dirs.issubset(result["excluded_directories"])
+    assert not any((slim / name).exists() for name in omitted_dirs)
+    assert all((slim / name).is_file() for name in retained)
     assert _git(slim, "status", "--porcelain") == ""
     custom = tmp_path / "custom"
     custom.write_text("# example\n\nnested/docs/\n")
@@ -256,9 +263,11 @@ def test_sparse_capture_uses_root_relative_directories_and_filters_local_changes
     assert plan["excluded_directories"] == ["nested/docs"] and not (alt / "nested/docs").exists()
     assert (alt / "docs/file").read_text() == "local"
     assert (alt / "docs/new").read_text() == "new"
+    assert (alt / "scripts/erd/new").read_text() == "new"
     full = tmp_path / "full"
     assert capture_source(repo, full, exclude_file=None)["excluded_directories"] == []
     assert (full / "docs/file").read_text() == "tracked"
+    assert all((full / name).is_file() for name in omitted)
 
 
 @pytest.mark.parametrize("bad", ["/", "../secrets", "foo/../bar", "foo//bar", ".git", "a/.GIT", "a*", "!foo"])

@@ -303,7 +303,34 @@ exit 0
         except (ValueError, KeyError, IndexError) as exc:
             raise DockerError("Worker cgroup metrics are malformed") from exc
 
-    def remove(self, job: dict[str, Any], owner: str) -> None:
+    def idle_worker(self, job: dict[str, Any], owner: str) -> str | None:
+        """An idle service runs only tini and sleep. Detached builds have extra processes."""
+        run_id, name = self._job(job, owner)
+        info = self._inspect(name)
+        if info is None:
+            return None
+        if not self._matches((info.get("Config") or {}).get("Labels") or {}, owner, run_id):
+            raise DockerError("Worker ownership check failed")
+        worker = info.get("Id")
+        status = (info.get("State") or {}).get("Status")
+        if not isinstance(worker, str) or not worker:
+            raise DockerError("Worker identity unavailable")
+        if status == "running":
+            # Docker needs the PID column to identify the container's processes.
+            processes = self._run("top", worker, "-eo", "pid,comm").splitlines()[1:]
+            names = [line.split(maxsplit=1)[-1] for line in processes if line.strip()]
+            if sorted(names) != ["sleep", "tini"]:
+                raise BlockingIOError("Worker is active")
+        elif status not in ("created", "exited", "dead"):
+            raise DockerError("Cannot establish worker inactivity")
+        return worker
+
+    def remove(self, job: dict[str, Any], owner: str, *, idle_id: str | None = None) -> None:
+        if idle_id is not None:
+            if self.idle_worker(job, owner) != idle_id:
+                raise DockerError("Worker changed during pruning")
+            self._remove_id(idle_id)
+            return
         _, container = self._job(job, owner)
         info = self._inspect(container)
         if info is None:
@@ -314,6 +341,9 @@ exit 0
         container_id = info.get("Id")
         if not isinstance(container_id, str) or not container_id:
             raise DockerError("Worker inspection did not return a container ID")
+        self._remove_id(container_id)
+
+    def _remove_id(self, container_id: str) -> None:
         self._run("rm", "--force", container_id)
         if self._inspect(container_id) is not None:
             raise DockerError("Worker removal could not be verified")

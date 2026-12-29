@@ -2,9 +2,21 @@
 # root per line. Blank lines and lines starting with # are ignored. No globs.
 # This list affects both committed files and --include-local overlays.
 # Keep runtime code in skills/, robot/ and scripts/, including their tests.
+
+# Documentation, API examples and offline tooling
 docs/
 tests/
 postman/
+scripts/doc_snapshot/
+scripts/erd/
+scripts/txn_data_harness/docs/
+
+# Image construction, development environments and agent discovery
+docker/
 .github/
 .devcontainer/
 .cursor/
+.agents/
+.claude/
+.claude-plugin/
+.codex-plugin/

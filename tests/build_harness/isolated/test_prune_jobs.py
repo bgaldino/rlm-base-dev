@@ -172,9 +172,10 @@ def test_discovers_nested_private_batches_without_following_group_links(monkeypa
 def test_cli_requires_explicit_apply_and_reports_dry_run(monkeypatch, capsys):
     called = {}
 
-    def fake_prune_jobs(*, older_than_days, apply):
-        called.update(older_than_days=older_than_days, apply=apply)
-        return {"eligible": ["run-a"], "removed": [], "apply": apply}
+    def fake_prune_jobs(**kwargs):
+        called.update(kwargs)
+        apply = kwargs["apply"]
+        return {"eligible": ["run-a"], "removed": ["run-a"] if apply else [], "apply": apply}
 
     monkeypatch.setattr(prune_jobs, "prune_jobs", fake_prune_jobs)
     code = cli.main(["prune", "--format", "json"])
@@ -194,6 +195,140 @@ def test_prune_cli_rejects_age_below_minimum(capsys):
     code = cli.main(["prune", "--older-than-days", "29", "--format", "json"])
     assert code == 20
     assert json.loads(capsys.readouterr().out)["error"]["type"] == "validation"
+
+
+def test_force_previews_all_ages_and_applies_only_selected_jobs(monkeypatch, tmp_path, capsys):
+    root = _root(monkeypatch, tmp_path)
+    batch = root / "batch"
+    batch.mkdir(mode=0o700)
+    first = _job(root, "a", disposed_days=0)
+    second = _unstarted_job(batch, "b", created_days=0)
+    other = _job(root, "c", status="failed", disposed_days=3)
+    nested = str(second.relative_to(root))
+    args = ["prune", "--force", "--format", "json"]
+    assert cli.main(args) == 0
+    preview = json.loads(capsys.readouterr().out)["result"]
+    assert preview["force"] and preview["older_than_days"] == 0
+    assert set(preview["eligible"]) == {first.name, nested, other.name}
+    assert preview["removed"] == [] and all(p.exists() for p in (first, second, other))
+
+    selected = [*args, "--job", str(first), "--job", nested]
+    assert cli.main([*selected, "--apply"]) == 20
+    refused = json.loads(capsys.readouterr().out)["error"]
+    assert refused["type"] == "confirmation_required" and first.exists()
+    assert cli.main([*selected, "--apply", "--confirm", preview["confirmation"]]) == 20
+    capsys.readouterr()
+    assert first.exists() and second.exists()
+    assert cli.main(selected) == 0
+    token = json.loads(capsys.readouterr().out)["result"]["confirmation"]
+    assert cli.main([*selected, "--apply", "--confirm", token]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert set(result["removed"]) == {first.name, nested}
+    assert not first.exists() and not second.exists() and other.exists()
+
+
+def test_force_respects_explicit_age_and_valid_timestamps(monkeypatch, tmp_path):
+    root = _root(monkeypatch, tmp_path)
+    recent = _job(root, "a", disposed_days=1)
+    older = _job(root, "b", disposed_days=5)
+    invalid = _job(root, "c") / "live.json"
+    invalid.write_text(json.dumps({**json.loads(invalid.read_text()), "disposed_at": "unknown"}))
+    token = prune_jobs.prune_jobs(force=True, older_than_days=2)["confirmation"]
+    assert prune_jobs.prune_jobs(force=True, older_than_days=2, apply=True, confirm=token)["removed"] == [older.name]
+    assert recent.exists() and invalid.exists()
+    with pytest.raises(ValueError):
+        prune_jobs.prune_jobs(force=True, older_than_days=-1)
+
+
+def _retained_job(root, suffix, status):
+    job = _job(root, suffix, status=status, verified=False, disposed_days=0)
+    path = job / "live.json"
+    state = json.loads(path.read_text())
+    state.pop("disposed_at")
+    state.update(context="test", owner="owned", retained=True)
+    path.write_text(json.dumps(state))
+    return job
+
+
+def test_force_discards_paused_unresolved_and_orphaned_jobs_after_confirmation(monkeypatch, tmp_path):
+    root = _root(monkeypatch, tmp_path)
+    paused = _retained_job(root, "a", "paused")
+    uncertain = _retained_job(root, "b", "recoverable")
+    orphan = _unstarted_job(root, "c", submission="submitted")
+    (orphan / "work").mkdir()
+    claims = root.parent / "pending-signups"
+    claims.mkdir(mode=0o700)
+    claim = claims / f"{uncertain.name}.json"
+    claim.write_text(json.dumps({"directory": str(uncertain), "owner": "owned"}))
+    removed = []
+
+    class Worker:
+        def __init__(self, context):
+            assert context == "test"
+
+        def idle_worker(self, job, owner):
+            return "idle" if job["run_id"] == paused.name else None
+
+        def remove(self, job, owner, *, idle_id):
+            assert idle_id == "idle"
+            removed.append(job["run_id"])
+
+    monkeypatch.setattr(prune_jobs, "Docker", Worker)
+    preview = prune_jobs.prune_jobs(force=True)
+    assert preview["warning"] and preview["eligible"] == [paused.name, uncertain.name, orphan.name]
+    assert preview["jobs"][0]["release_worker"] and preview["jobs"][1]["release_reservation"]
+    with pytest.raises(ValueError, match="confirmation"):
+        prune_jobs.prune_jobs(force=True, apply=True)
+    assert not removed and claim.exists() and paused.exists()
+    result = prune_jobs.prune_jobs(force=True, apply=True, confirm=preview["confirmation"])
+    assert result["removed"] == preview["eligible"]
+    assert removed == [paused.name] and not claim.exists()
+
+
+def test_force_protects_locked_jobs_active_workers_and_unknown_docker_state(monkeypatch, tmp_path):
+    root = _root(monkeypatch, tmp_path)
+    busy = _retained_job(root, "a", "recoverable")
+    offline = _retained_job(root, "b", "paused")
+    locked = _job(root, "c")
+
+    class Worker:
+        def __init__(self, context):
+            pass
+
+        def idle_worker(self, job, owner):
+            if job["run_id"] == busy.name:
+                raise BlockingIOError
+            raise prune_jobs.DockerError("unavailable")
+
+    monkeypatch.setattr(prune_jobs, "Docker", Worker)
+    with (locked / "job.json").open("rb") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        token = prune_jobs.prune_jobs(force=True)["confirmation"]
+        result = prune_jobs.prune_jobs(force=True, apply=True, confirm=token)
+    assert not result["removed"]
+    assert {row["job_key"] for row in result["skipped"]} == {busy.name, offline.name, locked.name}
+
+
+def test_force_confirmation_expires_on_receipt_change(monkeypatch, tmp_path):
+    job = _job(_root(monkeypatch, tmp_path), "a")
+    preview = prune_jobs.prune_jobs(force=True)
+    state = job / "live.json"
+    state.write_text(json.dumps({**json.loads(state.read_text()), "status": "failed"}))
+    with pytest.raises(ValueError, match="confirmation"):
+        prune_jobs.prune_jobs(force=True, apply=True, confirm=preview["confirmation"])
+    assert job.exists()
+
+
+def test_invalid_selection_rejects_entire_request_before_deletion(monkeypatch, tmp_path):
+    root = _root(monkeypatch, tmp_path)
+    job = _job(root, "a")
+    outside = _job(tmp_path, "b")
+    link = root / outside.name
+    link.symlink_to(outside, target_is_directory=True)
+    for selection in ([], [job, outside], [job, link], [job, root], [job, Path("../other")]):
+        with pytest.raises(ValueError, match="exact private job"):
+            prune_jobs.prune_jobs(force=True, jobs=selection, apply=True)
+    assert job.exists() and outside.exists() and link.is_symlink()
 
 
 def test_normal_source_and_workspace_links_removed_without_following(monkeypatch, tmp_path):
@@ -240,3 +375,18 @@ def test_disposed_setup_failure_needs_proof_of_safe_release(monkeypatch, tmp_pat
     result = prune_jobs.prune_jobs(apply=True)
     assert result["removed"] == ([job.name] if eligible else [])
     assert job.exists() != eligible
+
+
+def test_force_interactive_warning_and_confirmation(monkeypatch, tmp_path, capsys):
+    from io import StringIO
+
+    job = _unstarted_job(_root(monkeypatch, tmp_path), "c", created_days=0)
+    token = prune_jobs.prune_jobs(force=True)["confirmation"]
+    for answer, expected in [("no", 20), (token, 0)]:
+        terminal = StringIO(answer + "\n")
+        monkeypatch.setattr(terminal, "isatty", lambda: True)
+        monkeypatch.setattr(cli.sys, "stdin", terminal)
+        assert cli.main(["prune", "--force", "--apply"]) == expected
+        warning = capsys.readouterr().err
+        assert "permanently" in warning and job.name in warning and "confirmation token" in warning
+        assert job.exists() == (expected != 0)

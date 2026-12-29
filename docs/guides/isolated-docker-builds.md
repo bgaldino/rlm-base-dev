@@ -377,6 +377,20 @@ omissions. This reduces file count, disk usage and copy time. The shallow Git
 database still contains the selected commit's blobs. Exclusions are not a way
 to hide credentials from a worker.
 
+The default list omits documentation, schema reports, image construction files
+and editor and agent configuration. On macOS and Linux the coordinator requests
+a copy-on-write clone for `work/` where the filesystem supports it. The worker
+writes to its own files. Other filesystems use an independent copy.
+
+After a new build from a commit passes verification and releases its worker,
+the coordinator removes `source/` and any compatibility `runner/` copy.
+Look in `job.json` for `source.commit`, the branch, source digest, exclusions,
+effective flags and build plan. The step results, logs, timeline, verification
+receipts and host login remain available. To reproduce the source later, keep
+the commit reachable in Git. A commit hash alone cannot restore local edits,
+so jobs prepared with `--include-local` keep their snapshot. Failed and paused
+jobs also keep their source. This change leaves older jobs untouched.
+
 Edit that list for future jobs or pass a separate file to `prepare`. Use one literal
 directory per line relative to the clone root. Lines starting with `#` and blank
 lines are ignored. A trailing slash is optional. Use letters, numbers, periods,
@@ -533,7 +547,7 @@ isolated_build delete-org "$JOB" --confirm-alias "$ALIAS" --format json
 
 `prune` covers private job directories owned by you under
 `~/.rlm-builds/runs/`, including batches nested up to two folders deep.
-Jobs stored elsewhere are outside its scope. The minimum age is 30 days
+Jobs stored elsewhere are outside its scope. The default minimum age is 30 days
 from preparation, cancellation, submission failure or worker disposal.
 
 ```bash
@@ -542,11 +556,52 @@ isolated_build prune --format json
 
 Review `eligible` and `skipped`. Eligible jobs were never launched or have
 a released worker and a confirmed outcome. A signup requires a verified host
-login. Pending claims, active locks, ambiguous outcomes and resumable jobs
-are protected. Save anything you need before applying. The command rechecks
+login. Normal pruning skips pending claims, active locks, ambiguous outcomes and resumable jobs. Save anything you need before applying. The command rechecks
 eligibility and deletes **all** qualifying job directories, including source,
 logs and receipts. Compare `removed` with the preview.
 
 ```bash
 isolated_build prune --older-than-days 30 --apply --format json
 ```
+
+### Force cleanup of inactive jobs
+
+Use `--force` to discard an inactive job at any age, including a paused,
+failed or unresolved build. **This permanently gives up resume and recovery.**
+It removes the job folder, local edits captured there, logs, receipts, any
+matching idle worker and its credentials, and the job's signup reservation.
+An unresolved signup might still consume Hub capacity. Check the Hub first
+if you need that org. Salesforce orgs, host logins and the original project
+folder are left alone.
+
+Preview one job with its exact directory from `prepare` or its path relative
+to `~/.rlm-builds/runs/`. Repeat `--job` for more jobs. An unknown path
+rejects the whole selection.
+
+```bash
+isolated_build prune --force --job "$JOB" --format json
+```
+
+Review `result.warning`, `result.jobs` and `result.skipped`. Each selected job
+shows its status and whether a worker or reservation will be released. Active
+jobs stay protected even when monitoring has disconnected. If Docker cannot
+confirm that a worker is idle and belongs to this job, restore access to its
+recorded Docker context and preview again.
+
+In an interactive terminal, the following command shows the preview and asks
+you to type its confirmation token before deleting anything.
+
+```bash
+isolated_build prune --force --job "$JOB" --apply
+```
+
+For scripts, pass the reviewed `result.confirmation` value explicitly.
+A change in eligible jobs or their recorded state invalidates the token.
+
+```bash
+isolated_build prune --force --job "$JOB" --apply --confirm "$TOKEN" --format json
+```
+
+Omitting `--job` includes **all inactive jobs**, even recently prepared jobs.
+Preview that selection with `isolated_build prune --force`. Add
+`--older-than-days 7` to keep the last week. Use the same selection when applying.

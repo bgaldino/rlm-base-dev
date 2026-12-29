@@ -187,3 +187,33 @@ def test_worker_cannot_overwrite_a_cleanup_claim(monkeypatch, tmp_path):
     assert result.returncode == 1
     assert (tmp_path / ".harness/attempt-1.started").read_text().strip() == "cancelled"
     assert not (tmp_path / ".harness/attempt-1.console").exists()
+
+
+def test_prune_distinguishes_an_idle_service_from_a_detached_build(monkeypatch):
+    worker = docker(monkeypatch, lambda *a, **kw: completed())
+    job = {"run_id": RUN}
+    info = {"Id": "verified-id", "Config": {"Labels": {
+        "org.rlm-base.isolated.owner": OWNER, "org.rlm-base.isolated.run-id": RUN}},
+        "State": {"Status": "running"}}
+    monkeypatch.setattr(worker, "_inspect", lambda name: info)
+    monkeypatch.setattr(worker, "_run", lambda *args: "PID COMMAND\n1 tini\n2 sleep")
+    assert worker.idle_worker(job, OWNER) == "verified-id"
+    monkeypatch.setattr(worker, "_run", lambda *args: "PID COMMAND\n1 tini\n2 sleep\n3 bash\n4 python3")
+    with pytest.raises(BlockingIOError):
+        worker.idle_worker(job, OWNER)
+    with pytest.raises(live_docker.DockerError):
+        worker.idle_worker(job, "different")
+    info["State"]["Status"] = "exited"
+    assert worker.idle_worker(job, OWNER) == "verified-id"
+
+
+def test_forced_removal_checks_exact_idle_container_again(monkeypatch):
+    worker = docker(monkeypatch, lambda *a, **kw: completed())
+    removed = []
+    monkeypatch.setattr(worker, "_remove_id", removed.append)
+    monkeypatch.setattr(worker, "idle_worker", lambda job, owner: "original")
+    with pytest.raises(live_docker.DockerError, match="changed"):
+        worker.remove({"run_id": RUN}, OWNER, idle_id="different")
+    assert not removed
+    worker.remove({"run_id": RUN}, OWNER, idle_id="original")
+    assert removed == ["original"]

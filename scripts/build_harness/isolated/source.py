@@ -9,6 +9,8 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
+import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -278,6 +280,38 @@ def _copy_commit(source: Path, destination: Path, commit: str, exclusions: tuple
     _git(destination, "config", "core.hooksPath", os.devnull)
     _git(destination, "config", "core.autocrlf", "false")
     _git(destination, "config", "core.filemode", "true")
+
+
+def clone_tree(source: Path, destination: Path) -> None:
+    """Copy a sealed tree, including Git, with private inodes and copy-on-write where available."""
+    if source.is_symlink() or not source.is_dir() or destination.resolve().is_relative_to(source.resolve()):
+        raise ValueError("Expected a regular source tree and a separate destination")
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(destination)
+
+    # Stage beside work/ so a failed native copy cannot pollute the fallback.
+    # Never use hard links or Git alternates: the worker can write its entire tree.
+    with tempfile.TemporaryDirectory(prefix=".cloning-", dir=destination.parent) as tmp:
+        staged = Path(tmp) / "tree"
+        options = {"darwin": ["-cR", "-pP"], "linux": ["-a", "--reflink=auto"]}.get(sys.platform)
+        if options:
+            try:
+                subprocess.run(["/bin/cp", *options, source.absolute(), staged], check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.CalledProcessError):
+                # Missing cp, non-GNU userland, or a filesystem without clone support.
+                options = None
+        if not options:
+            staged = Path(tmp) / "copy"
+            shutil.copytree(source, staged, symlinks=True)
+
+        # Reserve the destination atomically, even if a second writer raced us.
+        destination.mkdir()
+        try:
+            staged.replace(destination)
+        except OSError:
+            destination.rmdir()
+            raise
 
 
 def tree_digest(root: Path) -> str:

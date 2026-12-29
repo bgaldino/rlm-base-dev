@@ -9,8 +9,12 @@ import re
 import shutil
 import stat
 from contextlib import ExitStack
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from . import admission
+from .live_docker import Docker, DockerError
 
 
 _RUN = re.compile(r"^run-[0-9a-f]{32}$")
@@ -133,10 +137,113 @@ def _eligible(directory: Path, cutoff: datetime, base: Path) -> tuple[bool, str 
         return False, "unreadable_or_unsafe_job"
 
 
-def prune_jobs(*, older_than_days: int = 30, apply: bool = False) -> dict:
-    """List eligible jobs, deleting them only when ``apply`` is explicitly true."""
-    if type(older_than_days) is not int or older_than_days < _MIN_AGE_DAYS:
-        raise ValueError(f"older_than_days must be at least {_MIN_AGE_DAYS}")
+_WARNING = (
+    "Forced pruning permanently removes job files, local edits, logs and recovery data. "
+    "Idle workers, their credentials and pending reservations are discarded. "
+    "You may lose the only login or evidence of an unresolved signup. "
+    "Salesforce orgs and host logins are not deleted."
+)
+
+
+@dataclass(frozen=True)
+class _Plan:
+    summary: dict
+    fingerprint: str
+    job: dict
+    state: dict
+    claim: dict | None
+    worker: str | None
+
+
+def _force_plan(directory, base, cutoff) -> _Plan | None:
+    """Inspect a locked job. A disconnected coordinator can leave a live worker behind."""
+    raw = (directory / "job.json").read_bytes()
+    job = json.loads(raw)
+    if (not isinstance(job, dict) or job.get("run_id") != directory.name or not job.get("sf_alias")
+            or (directory / "job.json").stat().st_uid != os.getuid()):
+        raise ValueError("Not an owned job")
+    digest = hashlib.sha256(raw).hexdigest()
+    receipts = {}
+    for name in ("live", "submission", "reconnect"):
+        path = directory / (name + ".json")
+        if path.is_symlink():
+            raise ValueError("Unsafe receipt")
+        if path.exists():
+            if not path.is_file() or path.stat().st_uid != os.getuid():
+                raise ValueError("Unsafe receipt")
+            data = json.loads(path.read_bytes())
+            if not isinstance(data, dict):
+                raise ValueError("Invalid receipt")
+            receipts[name] = data
+    state = receipts.get("live", {})
+    if "live" in receipts and (state.get("run_id") != directory.name or state.get("job_digest") != digest
+                               or state.get("host_alias") != job["sf_alias"]):
+        raise ValueError("Wrong job identity")
+    claim = None
+    if _pending_claim(base, directory.name):
+        claim = admission.reservation(base, directory)
+        if not isinstance(claim, dict) or not claim.get("owner") or (state and claim["owner"] != state.get("owner")):
+            raise ValueError("Unexpected signup reservation")
+    submission = receipts.get("submission", {})
+    status = state.get("status") or submission.get("status") or "prepared"
+    if cutoff is not None:
+        stamp = (state.get("disposed_at") or state.get("updated_at") or submission.get("updated_at")
+                 or job.get("created_at"))
+        when = _parse_time(stamp)
+        if when is None or when > cutoff:
+            return None
+    worker = None
+    if state and not state.get("disposed_at"):
+        docker = Docker(state.get("context"))
+        worker = docker.idle_worker(job, state.get("owner"))
+    summary = dict(job=str(directory.relative_to(base / "runs")), status=status, host_alias=job["sf_alias"],
+                   release_worker=bool(worker), release_reservation=bool(claim))
+    fingerprint = hashlib.sha256(json.dumps(
+        [summary, digest, receipts, claim, worker], sort_keys=True
+    ).encode()).hexdigest()
+    return _Plan(summary, fingerprint, job, state, claim, worker)
+
+
+def _discard(directory, base, plan: _Plan):
+    state = plan.state
+    if plan.worker:
+        docker = Docker(state["context"])
+        # An accepted but delayed exec can still start after the first idle check.
+        if state.get("dispatched") and state.get("exit_code") is None:
+            attempt = state.get("attempt")
+            if type(attempt) is not int or attempt < 1:
+                raise ValueError("Invalid attempt")
+            marker = directory / "work/.harness" / f"attempt-{attempt}.started"
+            if marker.resolve() != marker:
+                raise ValueError("Unsafe worker marker")
+            if not marker.exists():
+                if not state.get("exclusive_start"):
+                    raise BlockingIOError("Cannot exclude delayed launch")
+                with marker.open("x") as stream:
+                    stream.write("cancelled\n")
+        docker.remove(plan.job, state["owner"], idle_id=plan.worker)
+    if plan.claim:
+        with admission.registry_lock(base):
+            if admission.reservation(base, directory) != plan.claim:
+                raise ValueError("Signup reservation changed")
+            admission.release(base, plan.job, plan.claim)
+    shutil.rmtree(directory)
+
+
+def prune_jobs(*, older_than_days: int | None = None, apply: bool = False,
+               force: bool = False, jobs: list[Path] | None = None, confirm: str | None = None) -> dict:
+    """Force can discard inactive jobs only after confirmation of a specific preview."""
+    if confirm is not None and not (force and apply):
+        raise ValueError("Use --confirm only with --force --apply")
+    minimum = 0 if force else _MIN_AGE_DAYS
+    if older_than_days is None:
+        older_than_days = minimum
+    if type(older_than_days) is not int or older_than_days < minimum:
+        raise ValueError(f"older_than_days must be at least {minimum}")
+    try:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=older_than_days)
+    except OverflowError:
+        raise ValueError("Artifact age exceeds the supported date range") from None
     # Source and CCI workspaces legitimately contain symlinks. Use descriptor-
     # relative deletion, which unlinks those entries without following targets.
     if apply and not shutil.rmtree.avoids_symlink_attacks:
@@ -148,15 +255,18 @@ def prune_jobs(*, older_than_days: int = 30, apply: bool = False) -> dict:
     parent = root.parent
     if parent.is_symlink() or (parent.exists() and not _private_owned(parent)):
         raise ValueError("Unsafe isolated-build artifact root")
-    if not root.exists():
-        return {"root": str(root), "older_than_days": older_than_days, "apply": apply,
-                "eligible": [], "skipped": [], "removed": []}
-    if root.is_symlink() or not root.is_dir() or not _private_owned(root):
+    if root.is_symlink() or (root.exists() and (not root.is_dir() or not _private_owned(root))):
         raise ValueError("Unsafe isolated-build artifact root")
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=older_than_days)
     eligible, skipped, removed = [], [], []
-    candidates = list(_discover(root))
+    candidates = list(_discover(root)) if root.exists() else []
+    if jobs is not None:
+        # Only filter discovered jobs. Never follow a user-supplied path to delete it.
+        selected = {root / job for job in jobs}
+        if not selected or selected.difference(candidates):
+            raise ValueError("Select exact private job directories under ~/.rlm-builds/runs")
+        candidates = [path for path in candidates if path in selected]
+    plans = {}
     for directory in candidates:
         try:
             if directory.is_symlink() or not directory.is_dir() or not _private_owned(directory):
@@ -168,7 +278,11 @@ def prune_jobs(*, older_than_days: int = 30, apply: bool = False) -> dict:
         try:
             with ExitStack() as stack:
                 _lock_files(directory, stack)
-                ok, reason = _eligible(directory, cutoff, parent)
+                if force:
+                    plan = _force_plan(directory, parent, cutoff if older_than_days else None)
+                    ok, reason = plan is not None, "too_recent_or_invalid_timestamp"
+                else:
+                    ok, reason = _eligible(directory, cutoff, parent)
                 if not ok:
                     skipped.append({"job_key": directory.name, "reason": reason})
                     continue
@@ -176,13 +290,39 @@ def prune_jobs(*, older_than_days: int = 30, apply: bool = False) -> dict:
                 # stable run ID remains the machine key.
                 label = str(directory.relative_to(root))
                 eligible.append(label)
-                if apply:
+                if force:
+                    plans[label] = (plan.summary, plan.fingerprint)
+                elif apply:
                     shutil.rmtree(directory)
                     removed.append(label)
-        except (OSError, ValueError):
+        except DockerError:
+            skipped.append({"job_key": directory.name, "reason": "worker_inactivity_unverified"})
+        except (OSError, ValueError, TypeError):
             skipped.append({"job_key": directory.name, "reason": "active_or_unsafe"})
-    return {"root": str(root), "older_than_days": older_than_days, "apply": apply,
-            "eligible": eligible, "skipped": skipped, "removed": removed}
+    result = dict(root=str(root), older_than_days=older_than_days, force=force, apply=apply,
+                  eligible=eligible, skipped=skipped, removed=removed)
+    if not force:
+        return result
+    token = hashlib.sha256(json.dumps(plans, sort_keys=True).encode()).hexdigest()[:16]
+    result.update(warning=_WARNING, jobs=[row for row, _ in plans.values()], confirmation=token)
+    if apply:
+        if confirm != token:
+            raise ValueError("Missing or stale confirmation. Preview the same selection with --force first.")
+        for label, (_, expected) in plans.items():
+            directory = root / label
+            try:
+                with ExitStack() as stack:
+                    if directory.resolve() != directory or not _private_owned(directory):
+                        raise ValueError("Job changed")
+                    _lock_files(directory, stack)
+                    plan = _force_plan(directory, parent, cutoff if older_than_days else None)
+                    if not plan or plan.fingerprint != expected:
+                        raise ValueError("Job changed")
+                    _discard(directory, parent, plan)
+                    removed.append(label)
+            except (OSError, ValueError, DockerError, TypeError):
+                skipped.append({"job_key": directory.name, "reason": "changed_or_cleanup_failed"})
+    return result
 
 
 def _discover(root: Path, depth: int = 2):

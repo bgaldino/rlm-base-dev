@@ -31,12 +31,16 @@ def verify(directory: Path) -> dict:
                 or state.get("exit_code") != 0 or state.get("readiness", {}).get("index") != "ready"
                 or state["readiness"].get("scratch") is not True):
             raise ValueError("Job lacks a passing readiness receipt")
-        spec.validate_job(directory)
+        if state.get("source_released"):
+            inputs = spec.validate_released_inputs(directory, state)["build_inputs"]
+            planned = {int(number): name for number, name in inputs["targets"].items()}
+        else:
+            spec.validate_job(directory)
+            planned = spec.step_names(directory / "source")
         prefix = f"work/.harness/runs/{directory.name}/scenarios/{job['scenario_id']}/"
         manifest = json.loads(live._inside(directory, prefix + "scenario_manifest.json").read_text())
         if any(manifest[key] != job[key] for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags")):
             raise ValueError("Executed settings differ from the captured job")
-        planned = spec.step_names(directory / "source")
         outcomes = {}
         for line in live._inside(directory, prefix + "step_results.jsonl").read_text().splitlines():
             row = json.loads(line)

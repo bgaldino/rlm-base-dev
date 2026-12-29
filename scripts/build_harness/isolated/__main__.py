@@ -275,10 +275,17 @@ def main(argv=None) -> int:
     cancel = commands.add_parser("cancel", help="Cancel one job that has not started worker creation")
     cancel.add_argument("job", type=Path)
     cancel.add_argument("--context", required=True, help="Docker context recorded for the job")
-    prune = commands.add_parser("prune", help="Preview eligible old artifacts. Deletion requires --apply")
+    prune = commands.add_parser("prune", allow_abbrev=False,
+                                help="Preview local job artifacts. Deletion requires --apply")
     prune.add_argument("--format", choices=("legacy", "json"), default="legacy")
-    prune.add_argument("--older-than-days", type=int, metavar="DAYS", default=30,
-                       help="Minimum artifact age in days (at least 30)")
+    prune.add_argument("--job", action="append", type=Path, metavar="JOB",
+                       help="Limit to an exact job directory or path from eligible. Repeat for more jobs.")
+    prune.add_argument("--older-than-days", type=int, metavar="DAYS",
+                       help="Minimum age in days (default 30, or 0 with --force)")
+    prune.add_argument("--force", action="store_true",
+                       help="Include inactive jobs of any age, even paused and unresolved jobs. Requires confirmation to delete.")
+    prune.add_argument("--confirm", metavar="TOKEN",
+                       help="Confirm the exact --force preview for non-interactive --apply")
     prune.add_argument("--apply", action="store_true", help="Delete only eligible job artifacts")
     for parser_with_json in (stop, timeline, cancel):
         add_format(parser_with_json)
@@ -325,7 +332,18 @@ def main(argv=None) -> int:
             result = _doctor(args.context, args.image, args.dev_hub)
         elif args.command == "prune":
             from .prune_jobs import prune_jobs
-            result = prune_jobs(older_than_days=args.older_than_days, apply=args.apply)
+            options = dict(older_than_days=args.older_than_days, force=args.force, jobs=args.job)
+            if args.force and args.apply and args.confirm is None:
+                preview = prune_jobs(**options)
+                if args.format == "json" or not sys.stdin.isatty():
+                    return _emit(args, preview, 20, "confirmation_required",
+                                 "Review the forced preview and supply --confirm with its confirmation token.")
+                print(json.dumps(preview, indent=2), file=sys.stderr)
+                print("Type the confirmation token to permanently discard these jobs: ", end="", file=sys.stderr, flush=True)
+                args.confirm = sys.stdin.readline().strip()
+            result = prune_jobs(**options, apply=args.apply, confirm=args.confirm)
+            if args.apply and result["eligible"] != result["removed"]:
+                return _emit(args, result, 10, "cleanup_failed", "Some selected jobs could not be removed.")
         elif args.command == "logs":
             from .telemetry import logs
             logs(args.job, args.follow)

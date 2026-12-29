@@ -25,7 +25,8 @@ from .host_signup import confirm_signup, create_scratch
 from .live_auth import Salesforce, register_worker_scratch
 from .live_docker import Docker, DockerError
 from .readiness import read_back
-from .spec import materialize_work, runner_path, step_names, validate_job, validate_scratch_steps
+from .spec import (materialize_work, runner_path, step_names, validate_job,
+                   validate_released_inputs, validate_scratch_steps)
 from ..harness.step_control import validate_stop_after_step
 from .telemetry import Monitor
 
@@ -287,6 +288,28 @@ class Build:
                 _drop_checkout(self.directory)
         self.record("passed" if self.state.get("verified") else "failed",
                     cleanup_pending=False, retained=False, disposed_at=stamp())
+        if self.state["status"] == "passed":
+            self._release_source()
+
+    def _release_source(self):
+        """Drop reproducible inputs only after a durable pass and worker disposal."""
+        source = self.job.get("source", {})
+        if ("build_inputs" not in self.job or source.get("include_local") is not False
+                or source.get("changed_files") != [] or not shutil.rmtree.avoids_symlink_attacks):
+            return
+        try:
+            # Retain a changed checkout for inspection. Commit the receipt before
+            # removal so a partial cleanup cannot invalidate the successful build.
+            released = dict(self.state, source_released=True)
+            validate_released_inputs(self.directory, released)
+            validate_job(self.directory)
+            write_state(self.directory, released)
+            self.state.update(source_released=True)
+            shutil.rmtree(_inside(self.directory, "source"))
+            if "runner_digest" in self.job:
+                shutil.rmtree(_inside(self.directory, "runner"))
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+            self.emit("Warning: source cleanup incomplete. Inspect retained artifacts before pruning.")
 
     def execute(self, action, stop_after_step=None, no_stop_after_step=False):
         try:
@@ -430,8 +453,16 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             lease = stack.enter_context(ExitStack())
             _lock(lease, directory / "job.json", "rb")
             locks[directory] = lease
-            job = validate_job(directory)
-            if action in {"check", "run"} and not (runner_path(directory, job) / "isolated/host_adoption.py").is_file():
+            state_path = _inside(directory, "live.json")
+            state = None
+            if state_path.exists():
+                state = json.loads(state_path.read_text())
+                if not isinstance(state, dict):
+                    raise ValueError("Invalid job lifecycle")
+            released = state is not None and state.get("source_released")
+            job = validate_released_inputs(directory, state) if released else validate_job(directory)
+            if (not released and action in {"check", "run"}
+                    and not (runner_path(directory, job) / "isolated/host_adoption.py").is_file()):
                 raise ValueError("Captured revision does not support host creation")
             resolved_stop = None if no_stop_after_step else (
                 stop_after_step if stop_after_step is not None else job.get("stop_after_step")
@@ -441,9 +472,7 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             alias_key = hashlib.sha256(job["sf_alias"].casefold().encode()).hexdigest()
             _lock(lease, base / f"alias-{alias_key}.lock", "a")
             digest = hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
-            state_path = _inside(directory, "live.json")
-            if state_path.exists():
-                state = json.loads(state_path.read_text())
+            if state is not None:
                 if (state.get("job_digest") != digest or state["run_id"] != job["run_id"]
                         or state["host_alias"] != job["sf_alias"] or state["context"] != context):
                     raise ValueError("Job identity, context or lifecycle mismatch")
