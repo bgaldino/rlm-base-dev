@@ -919,15 +919,16 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         return result
 
     mapping_rules = plan.get("mappingRules", []) or []
-    # The rule for each attribute of a node mapping, the last one where a plan names it twice, so the
-    # matched-rule loop can compare the actual org binding (sObjectName + hydration chain) against what
-    # the plan requested. Two node mappings for one node have a rule each.
+    # The rules for each attribute of a node mapping, so the matched-rule loop can compare the actual
+    # org binding (sObjectName + hydration chain) against what each one requests; a plan can name an
+    # attribute twice. Two node mappings for one node have rules of their own.
     mapping_by_name = {m.get("name"): m for m in version0.get("contextMappings") or [] if isinstance(m, dict)}
-    rule_of = {}
+    rules_of: Dict[tuple, List[Dict[str, Any]]] = {}
     for r in mapping_rules:
         if isinstance(r, dict):
             belongs = node_mapping_for(mapping_by_name.get(r.get("mappingName")) or {}, r)
-            rule_of[id(belongs), r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")] = r
+            rules_of.setdefault(
+                (id(belongs), r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")), []).append(r)
     matched = set()
     tags_by_name = [t for t in plan.get("contextTagsByName") or [] if isinstance(t, dict)]
     attrs_by_name = [a for a in plan.get("contextAttributesByName") or [] if isinstance(a, dict)]
@@ -951,8 +952,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                     continue
                 attr_name = attr.get("contextAttributeName")
                 key = (id(node_map), mapping_name, node_name, attr_name)
-                if key in rule_of:
-                    rule = rule_of[key]
+                for rule in rules_of.get(key, []):
                     matched.add(key)
                     is_context = (
                         rule.get("mappingType") == "CONTEXT"
@@ -1018,7 +1018,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                                            "hydration": actual_hops},
                             })
 
-    missing_rules = sorted({key[1:] for key in rule_of if key not in matched})
+    missing_rules = sorted({key[1:] for key in rules_of if key not in matched})
 
     found_attrs = []
     found_tags = []

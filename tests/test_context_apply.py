@@ -2412,6 +2412,25 @@ def test_verification_wrong_hydration_field_is_binding_mismatch():
     check("a binding mismatch makes ok=False", result["ok"] is False)
 
 
+def test_verification_checks_every_rule_for_one_attribute():
+    # A plan naming one attribute twice: the last rule must not hide what an earlier one asks for.
+    base = {"mappingName": "QuoteEntitiesMapping", "contextNode": "SalesTransaction",
+            "contextAttribute": "TotalCost__c", "sObject": "Quote"}
+    missing = dict(base, sObjectField="Absent__c")
+    stored = dict(base, sObjectField="RLM_TotalCost__c")
+    result = _payload.plan_verification(_verif_detail(), {"mappingRules": [missing, stored]})
+    check("an earlier rule's missing field is a mismatch",
+          [b["expected"]["hydration"] for b in result["binding_mismatches"]] == [["Quote.Absent__c"]])
+    check("a missing field named before a stored one is not ok", result["ok"] is False)
+
+    input_only = dict(base, contextInputAttributeName="TotalCost__c")
+    result = _payload.plan_verification(
+        _verif_detail(hydration=False), {"mappingRules": [stored, input_only]})
+    check("an earlier rule's unbound attribute is reported", result["unbound"] == [stored])
+    check("an earlier rule's hydration gap is reported", len(result["hydration_gaps"]) == 1)
+    check("an unbound attribute before an input-only rule is not ok", result["ok"] is False)
+
+
 def test_verification_wrong_sobject_is_binding_mismatch():
     # Org binds the node to Order; the plan requested Quote → ok=False.
     detail = _verif_detail(hydration=True)
