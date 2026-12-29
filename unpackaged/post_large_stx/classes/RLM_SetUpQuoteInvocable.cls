@@ -124,7 +124,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             o.success = true;
             o.errorMessage = null;
             if (!csvLinesAddedOut.isEmpty() && csvLinesAddedOut[0] != null && csvLinesAddedOut[0] == 0) {
-                o.warningMessage = 'No quote line items were added from the CSV. Check that each product (Product or Bundle Product column) exists in your org with that Product Code or Name and has an active Pricebook Entry in the quote\'s price book.';
+                o.warningMessage = 'No quote line items were added from the CSV. Check that each row names a product (Product or Bundle Product column) and, in a file of the earlier layout, a group the request has.';
             }
             results.add(o);
         } catch (Exception e) {
@@ -1542,7 +1542,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         csvLinesAddedOut.add(linesAdded != null ? linesAdded : 0);
         if (linesAdded == null || linesAdded == 0) {
             throw new RLM_SetUpQuoteException(
-                'No quote line items were resolved from CSV for ungrouped import. Check Product Code / Name and active PricebookEntry in the quote\'s price book.'
+                'No quote line items were resolved from CSV for ungrouped import. Check that each row names a product (Product Code or Name).'
             );
         }
         RevSalesTrxn.ConfigurationExecutionEnum configEnum = (in0.skipConfiguration == true)
