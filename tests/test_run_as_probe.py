@@ -61,6 +61,7 @@ class FakeSf:
 def run_main(argv, fake):
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(probe.subprocess, "run", fake), \
+            mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = probe.main(argv)
     return code, out.getvalue(), err.getvalue()
