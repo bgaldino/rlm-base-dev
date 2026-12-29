@@ -2214,4 +2214,111 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(false, o.success, 'a malformed quote id is refused');
         System.assertEquals('Quote creation failed: A valid Quote Id is required for the expanded CSV check.', o.errorMessage, 'the strict file names the missing quote');
     }
+
+    // ---- a check approves only the product the line or row names ----
+
+    @IsTest
+    static void testRepeatBuy_ALineIsCheckedAndAddedByItsOwnProduct() {
+        ProductSellingModel oneTime = demoModel('OneTime', null, null);
+        PricebookEntry plusEntry = insertDemoEntry('BASE,Plus', oneTime);
+        PricebookEntry baseEntry = insertDemoEntry('BASE', oneTime);
+        PricebookEntry oldEntry = insertDemoEntry('CORE,Old', oneTime);
+        insertDemoEntry('CORE', oneTime);
+        Quote source = insertTestQuote('Repeat Own Product Source');
+        insertLine(source.Id, null, plusEntry, 1);
+        insertLine(source.Id, null, oldEntry, 1);
+        insertLine(source.Id, null, baseEntry, 1);
+        // BASE,Plus stays active with no entry; CORE,Old loses its entry and is retired.
+        update new PricebookEntry(Id = plusEntry.Id, IsActive = false);
+        update new PricebookEntry(Id = oldEntry.Id, IsActive = false);
+        update new Product2(Id = oldEntry.Product2Id, IsActive = false);
+
+        List<Object> payload = (List<Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getRepeatBuyLines(JSON.serialize(new List<Object>{ String.valueOf(source.Id) })));
+        Map<String, Boolean> pricedByCode = new Map<String, Boolean>();
+        Map<String, Object> productIdByCode = new Map<String, Object>();
+        for (Object l : (List<Object>) ((Map<String, Object>) payload[0]).get('lines')) {
+            Map<String, Object> line = (Map<String, Object>) l;
+            pricedByCode.put((String) line.get('productCode'), (Boolean) line.get('canBePriced'));
+            productIdByCode.put((String) line.get('productCode'), line.get('productId'));
+        }
+        System.assertEquals(false, pricedByCode.get('BASE,Plus'), 'an active product with no entry is not priced by another product\'s code');
+        System.assertEquals(false, pricedByCode.get('CORE,Old'), 'a retired product is not priced by another product\'s code');
+        System.assertEquals(true, pricedByCode.get('BASE'), 'a priced product is priced');
+        System.assertEquals(String.valueOf(plusEntry.Product2Id), String.valueOf(productIdByCode.get('BASE,Plus')), 'each line names its product');
+
+        Quote target = insertTestQuote('Repeat Own Product Target');
+        QuoteLineGroup alpha = insertGroup(target.Id, 'Alpha', null, 1);
+        for (Map<String, Object> row : new List<Map<String, Object>>{
+            new Map<String, Object>{ 'productIdentifier' => 'CORE,Old', 'productId' => String.valueOf(oldEntry.Product2Id), 'targetPath' => '0', 'quantity' => 1 },
+            new Map<String, Object>{ 'productIdentifier' => 'BASE,Plus', 'targetPath' => '0', 'quantity' => 1 }
+        }) {
+            RLM_SetUpQuoteInvocable.Input in0 = makeModifyInput(target.Id, '{"parents":[{"name":"Alpha","path":"0"}]}');
+            in0.groupsToDeleteJson = JSON.serialize(new List<Id>{ alpha.Id });
+            in0.repeatBuyAssignmentsJson = JSON.serialize(new List<Object>{ row });
+            RLM_SetUpQuoteInvocable.Output o = runOne(in0);
+            String identifier = (String) row.get('productIdentifier');
+            System.assertEquals(false, o.success, identifier + ' is refused, not swapped for another product');
+            System.assert(o.errorMessage.contains(identifier), o.errorMessage);
+            System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :alpha.Id], 'and nothing is removed');
+        }
+    }
+
+    @IsTest
+    static void testCsvOfTheEarlierLayout_ARowNamingAnUnpricedProductIsNotSwappedForItsPrefix() {
+        ProductSellingModel oneTime = demoModel('OneTime', null, null);
+        PricebookEntry plusEntry = insertDemoEntry('BASE,Plus', oneTime);
+        insertDemoEntry('BASE', oneTime);
+        update new PricebookEntry(Id = plusEntry.Id, IsActive = false);
+        Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.validatePortableCsvImport(
+            '[{"path":null,"productIdentifier":"BASE,Plus","quantity":1}]', null, null, null));
+        System.assertEquals(false, res.get('success'), String.valueOf(res));
+        System.assert(String.valueOf(res.get('errorMessage')).contains('BASE,Plus'), String.valueOf(res));
+        // A trailing part that names no product still falls back to the code before it.
+        res = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.validatePortableCsvImport(
+            '[{"path":null,"productIdentifier":"BASE,2","quantity":1}]', null, null, null));
+        System.assertEquals(true, res.get('success'), String.valueOf(res));
+    }
+
+    @IsTest
+    static void testCsvOfTheEarlierLayout_ARowNamingNoProductIsRefused() {
+        insertPortableProduct('BLANK-OK');
+        for (String rows : new List<String>{
+            '[{}]', '[{"productIdentifier":""}]', '[{"productIdentifier":" "}]',
+            '[{"productIdentifier":"BLANK-OK"},{"productIdentifier":""}]'
+        }) {
+            Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(
+                RLM_SetUpQuoteInvocable.validatePortableCsvImport(rows, null, null, null));
+            System.assertEquals(false, res.get('success'), 'refused: ' + rows);
+            System.assert(String.valueOf(res.get('errorMessage')).contains('no product'), String.valueOf(res));
+        }
+        RLM_SetUpQuoteInvocable.Input in0 = makeCreateInput('Blank Plan Shell', '{"parents":[]}');
+        in0.planCsvImportLineItemsJson = '[{"productIdentifier":""}]';
+        Integer quotesBefore = countQuotes();
+        RLM_SetUpQuoteInvocable.Output o = runOne(in0);
+        System.assertEquals(false, o.success, 'a plan with no product refuses the empty quote');
+        System.assertEquals(quotesBefore, countQuotes(), 'no quote was created');
+    }
+
+    @IsTest
+    static void testValidatePortableCsvImport_AFileOfTheEarlierLayoutReadsNoEntries() {
+        List<Object> rows = new List<Object>();
+        List<String> codes = new List<String>();
+        for (Integer i = 0; i < 5; i++) {
+            insertPortableProduct('ROWS-' + i);
+            codes.add('ROWS-' + i);
+            rows.add(new Map<String, Object>{ 'productIdentifier' => 'ROWS-' + i, 'quantity' => 1 });
+        }
+        Id pricebookId = Test.getStandardPricebookId();
+        Integer before = Limits.getQueryRows();
+        RLM_ProductCatalogPbeService.resolveProductsToPBEMap(codes, pricebookId);
+        Integer withEntries = Limits.getQueryRows() - before;
+
+        before = Limits.getQueryRows();
+        Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(JSON.serialize(rows), null, null, null));
+        Integer validation = Limits.getQueryRows() - before;
+        System.assertEquals(true, res.get('success'), String.valueOf(res));
+        System.assert(validation < withEntries, 'the check reads products, not each entry: ' + validation + ' rows against ' + withEntries);
+    }
 }

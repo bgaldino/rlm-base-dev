@@ -2965,3 +2965,53 @@ describe("a Large Deal repeat-buy run has its lines checked before the quote is 
     expect(first.planCsvImportLineItemsJson).toBe(rows);
   });
 });
+
+describe("a run adds the product a previous line names", () => {
+  test("each line carries its own product's Id to the run", async () => {
+    const wiz = makeWizard({
+      createMode: "PREVIOUS_QUOTES",
+      step: 3,
+      repeatBuyDuplicateResolutionMode: "MERGE"
+    });
+    wiz.seedHierarchyAndAssignmentsFromRepeatPayload([
+      {
+        quoteId: "q0",
+        quoteLabel: "Q0",
+        lines: [
+          { productName: "Base Plus", productCode: "BASE,Plus", productId: "01tPLUS", groupPath: ["G"], historicalQuantity: 1, canBePriced: true }
+        ]
+      }
+    ]);
+    wiz._readHierarchyEditSnapshot = () => ({
+      tree: JSON.stringify({ parents: [{ name: "G", path: "0", children: [] }] }),
+      counts: "{}"
+    });
+    runSetUpQuoteFromLWC.mockClear();
+    await wiz.submitRun();
+    const sent = csvPayloads().find((p) => p.repeatBuyAssignmentsJson || p.planRepeatBuyAssignmentsJson);
+    const rows = JSON.parse(sent.repeatBuyAssignmentsJson || sent.planRepeatBuyAssignmentsJson);
+    expect(rows[0].productId).toBe("01tPLUS");
+    expect(rows[0].productIdentifier).toBe("BASE,Plus");
+  });
+});
+
+describe("a product cell of the earlier layout is sent as it is written", () => {
+  test("a cell ending in a comma and a number is not cut", () => {
+    const wiz = makeWizard({});
+    const result = wiz.parseCsvToImportData(legacyCsv('"Service,2"'));
+    expect(result.error).toBeFalsy();
+    expect(JSON.parse(result.csvImportLineItemsJson)[0].productIdentifier).toBe("Service,2");
+  });
+});
+
+describe("a warning about one card's selection does not carry to another card", () => {
+  test("choosing another card clears the hierarchy warning", () => {
+    const wiz = makeWizard({
+      isCreate: true,
+      createMode: "PREVIOUS_QUOTES",
+      hierarchyValidationError: "The run did not start: OLD has no group on this step."
+    });
+    wiz.handleCreateModeChange(mode("CSV"));
+    expect(wiz.hierarchyValidationError).toBeNull();
+  });
+});

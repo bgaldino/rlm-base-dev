@@ -2409,6 +2409,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.createMode = mode;
     this.importMethod =
       mode === "CSV" ? "csv" : mode === "SCRATCH" ? "manual" : null;
+    // A warning about the previous card's selection does not apply to the new card.
+    this.hierarchyValidationError = null;
     this.supersedeRepeatBuyLoad();
     this.repeatBuyLinesLoading = false;
     this.repeatBuySelectedQuoteIds = [];
@@ -2677,6 +2679,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           sourceEndDate: line.sourceEndDate,
           expectedQliCost: this.getRepeatBuyRowQliCost(line),
           productIdentifier: line.productCode || line.productName,
+          // The run adds the line's own product; the code or name is for a server without it.
+          productId: line.productId,
           canBePriced: line.canBePriced,
         });
       });
@@ -3228,7 +3232,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const bundleProduct = (cells[5] || "").trim();
       const product = (cells[6] || "").trim();
       if (bundleProduct && product) continue;
-      let productIdentifier = bundleProduct || product;
+      const productIdentifier = bundleProduct || product;
       if (!productIdentifier) continue;
       const g1 = (cells[0] || "").trim();
       let path = null;
@@ -3253,15 +3257,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         qty = isPortable
           ? Number(qtyStr)
           : Math.max(1, Math.floor(Number(qtyStr)));
-      // Strip erroneous trailing ",N" from product cell (e.g. "QB-NETSECURE-10G,2" → "QB-NETSECURE-10G"); quantity always from Quantity column
-      if (!isPortable && productIdentifier.includes(",")) {
-        const lastComma = productIdentifier.lastIndexOf(",");
-        const after = productIdentifier.slice(lastComma + 1).trim();
-        const num = parseInt(after, 10);
-        if (after !== "" && !isNaN(num) && num >= 0 && String(num) === after) {
-          productIdentifier = productIdentifier.slice(0, lastComma).trim();
-        }
-      }
+      // A product cell with a trailing ",N" is sent whole: the server takes the part before the
+      // comma only when the whole cell names no product, so a product named that way is kept.
       // Keep the file's order inside each group: a batch of a long file restarts nothing.
       const orderKey = path === null ? "" : String(path);
       const sortOrder = (sortOrderByPath.get(orderKey) || 0) + 1;
@@ -6264,6 +6261,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
                   duplicateToTarget: r.duplicateToTarget === true,
                   removed: r.removed === true,
                   productIdentifier: r.productIdentifier,
+                  productId: r.productId,
                   quantity: r.quantity,
                   unitPrice: r.historicalUnitPrice,
                   sourcePricebookEntryId: r.sourcePricebookEntryId,

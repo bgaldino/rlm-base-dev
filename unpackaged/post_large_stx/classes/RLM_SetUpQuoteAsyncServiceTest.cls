@@ -1173,4 +1173,33 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(0, s.failedCount);
         System.assertEquals(0, s.errorCount);
     }
+
+    @IsTest
+    static void aCsvRowWithNoEntryInALaterBatchRefusesTheStartAndWritesNothing() {
+        Fixture f = buildFixture('SqCsvLaterRow', false);
+        StubBatches batches = new StubBatches();
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        StubPatcher patcher = new StubPatcher();
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = patcher;
+        RLM_SetUpQuoteAsyncService.RunPlan p = plan('CSV', f.quote.Id, 0, new List<Integer>{ 1, 1 });
+        p.batches[0].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":'
+            + JSON.serialize('[{"path":null,"productIdentifier":"SqCsvLaterRow","quantity":1}]'));
+        p.batches[1].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":'
+            + JSON.serialize('[{"path":null,"productIdentifier":"SQ-NO-SUCH-ROW","quantity":1}]'));
+        Integer versionsBefore = [SELECT COUNT() FROM ContentVersion];
+
+        Map<String, Object> refused = start(p);
+
+        System.assertEquals(false, refused.get('success'), String.valueOf(refused));
+        System.assert(String.valueOf(refused.get('errorMessage')).contains('SQ-NO-SUCH-ROW'), String.valueOf(refused));
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Setup_Quote_Run__c WITH SYSTEM_MODE], 'no run is created');
+        System.assertEquals(versionsBefore, [SELECT COUNT() FROM ContentVersion], 'no plan file is saved');
+        System.assertEquals(0, patcher.calls, 'the quote is not marked Large Deal');
+        System.assertEquals(0, batches.calls, 'no batch is sent');
+
+        // Control: when every batch's rows have an entry, the run starts.
+        p.batches[1].inputJson = p.batches[0].inputJson;
+        Map<String, Object> started = start(p);
+        System.assertEquals(true, started.get('success'), String.valueOf(started));
+    }
 }

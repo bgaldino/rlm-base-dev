@@ -187,6 +187,9 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             if (actualStartingCount != plan.startingLineCount) {
                 throw new RunException('The quote\'s lines changed after the plan was made. Rebuild the plan and run it again.');
             }
+            if (plan.mode == MODE_CSV) {
+                refuseUnaddableCsvRows(plan, quoteId);
+            }
             Boolean favorite = plan.mode == MODE_FAVORITE;
             String favoriteName = favorite ? RLM_FavoriteService.normalizeFavoriteName(plan.batches[0].favoriteDeveloperName) : null;
             Boolean needsLargeDeal = !(plan.mode == MODE_CSV && plan.preserveStandardQuote == true)
@@ -248,6 +251,38 @@ public with sharing class RLM_SetUpQuoteAsyncService {
      * A quote with no price book cannot be configured, so the run gives it the standard one, as the
      * builder's own save does when it picks a price book entry. A quote that has one is left alone.
      */
+    /**
+     * Each batch checks its own rows only when it is sent, after earlier batches have saved theirs.
+     * The rows of every batch are checked together here, before the run writes anything, by the
+     * rules the batches apply to the quote as it is at the start.
+     */
+    private static void refuseUnaddableCsvRows(RunPlan plan, Id quoteId) {
+        List<Object> rows = new List<Object>();
+        for (BatchPlan batch : plan.batches) {
+            Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(batch.inputJson);
+            Object batchRows = input.get('csvImportLineItemsJson');
+            if (batchRows == null || String.isBlank(String.valueOf(batchRows))) continue;
+            Object parsed;
+            try {
+                parsed = JSON.deserializeUntyped(String.valueOf(batchRows));
+            } catch (Exception e) {
+                throw new RunException(BAD_PLAN_MESSAGE);
+            }
+            if (!(parsed instanceof List<Object>)) {
+                throw new RunException(BAD_PLAN_MESSAGE);
+            }
+            rows.addAll((List<Object>) parsed);
+        }
+        if (rows.isEmpty()) {
+            return;
+        }
+        try {
+            RLM_SetUpQuoteInvocable.checkCsvRowsForQuote(quoteId, JSON.serialize(rows));
+        } catch (RLM_SetUpQuoteInvocable.RLM_SetUpQuoteException e) {
+            throw new RunException(e.getMessage());
+        }
+    }
+
     private static void ensureQuotePriceBook(Id quoteId) {
         Quote row = [SELECT Id, Pricebook2Id FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1];
         if (row.Pricebook2Id != null) {
