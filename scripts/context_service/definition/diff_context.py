@@ -51,9 +51,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    OneOrg,
     connect_get,
     definition_developer_name,
-    normalize_definition_list,
+    listed_definitions,
 )
 from scripts.context_service._model import normalize_definition, normalize_plan  # noqa: E402
 from scripts.context_service._stored import show_stored_bindings  # noqa: E402
@@ -73,7 +74,7 @@ def _definition_index(target_org: str, api_version: str) -> dict:
         "connect/context-definitions?includeInactive=true", target_org, api_version
     )
     index = {}
-    for item in normalize_definition_list(response):
+    for item in listed_definitions(response):
         name = definition_developer_name(item)
         ctx_id = item.get("contextDefinitionId")
         if name and ctx_id:
@@ -440,13 +441,13 @@ def _render_human(diffs: dict, left_label: str, right_label: str,
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Diff Context Definitions (read-only).")
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the examined org — the right side of the "
         "diff (NOT the CCI alias). In plan-vs-org mode this is the org checked "
         "against the plan.",
     )
     parser.add_argument(
-        "--source-org",
+        "--source-org", action=OneOrg,
         help="SF CLI alias/username for the baseline org (left side) — enables "
         "org-vs-org mode.",
     )

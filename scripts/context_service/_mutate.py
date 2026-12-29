@@ -74,13 +74,16 @@ from . import _endpoints as ep
 from . import _payload
 from ._apply import (
     ContextApplier,
-    _index_node_mapping_ids,
+    _mapped_from_a_context,
+    _mapped_nodes,
+    _node_mapping_id_for,
+    _node_mapping_ids_of_rules,
     _iter_context_mappings,
     _record_id,
 )
 from ._client import Transport
 from ._delete import ContextDeleter, DeletePreflightError, build_artifact_catalog
-from ._stored import with_stored_bindings
+from ._stored import describe_hydration, with_stored_bindings
 
 
 # --------------------------------------------------------------------------- #
@@ -380,9 +383,11 @@ class ContextMutator:
         it never touches an existing row, so no siblings can be lost and it runs
         on an **active** version.
 
-        The node mapping's ``sObjectName`` is taken from ``detail`` (the caller
-        supplies only the *field*), so the binding can never point at the wrong
-        object. Direction (hydrate / persist) is **not** set here — it derives
+        The node mapping's ``sObjectName`` is taken from ``detail``, and
+        ``sobject_field`` is the field or ``Object.Field``. Where the mapping has
+        two for the node, one for each object, the object is needed, unless one
+        has this field bound already. Direction (hydrate /
+        persist) is **not** set here — it derives
         from the mapping's intents and the attribute's ``fieldType`` (e.g. an
         ``INPUTOUTPUT`` attribute on a mapping with both HYDRATION + PERSISTENCE
         intents reads as ``hydrate+persist`` in ``trace_context``). If the
@@ -400,26 +405,37 @@ class ContextMutator:
         self.guard_inherited("add-mapping", target, node_attr)
 
         node_name = target["node_name"]
-        nm_index = _index_node_mapping_ids(detail)
-        node_mapping_id = nm_index.get((mapping_name, node_name))
+        s_object, _, sobject_field = sobject_field.rpartition(".")
+        if not sobject_field:
+            raise MutatePreflightError("No field given: --add-mapping takes a field name or Object.Field.")
+        rule = {"mappingName": mapping_name, "contextNode": node_name, "contextAttribute": target["name"],
+                "sObject": s_object, "sObjectField": sobject_field}
+        # A binding the GET does not show would read as the incomplete state below.
+        stored = with_stored_bindings(detail, self.t.soql, _node_mapping_ids_of_rules(detail, [rule]))
+        node_mapping_id = _node_mapping_id_for(stored, rule)
         if not node_mapping_id:
             avail = ", ".join(sorted(
-                f"{m}/{n}" for (m, n) in nm_index)) or "(none)"
+                f"{m}/{n}" for (m, n) in _mapped_nodes(detail))) or "(none)"
             raise MutatePreflightError(
                 f"No node mapping for mapping '{mapping_name}' on node "
                 f"'{node_name}'. Available mapping/node pairs: {avail}"
             )
         sobject = _node_mapping_sobject(detail, node_mapping_id)
+        existing = _existing_attr_binding(stored, node_mapping_id, target["contextAttributeId"])
+        bound = ((existing or {}).get("hydration") or "").casefold() == f"{sobject}.{sobject_field}".casefold()
+        objects = [_node_mapping_sobject(detail, i) or "(none)" for i in sorted(_node_mapping_ids_of_rules(detail, [rule]))]
+        undecided = (s_object.casefold() != (sobject or "").casefold()) if s_object else (len(objects) > 1 and not bound)
+        if undecided:
+            raise MutatePreflightError(
+                f"'{mapping_name}'/'{node_name}' has "
+                + (f"no node mapping for {s_object}, only for" if s_object else "more than one node mapping, for")
+                + f" {', '.join(objects)}. Give the field as Object.Field, with one of these objects.")
         if not sobject:
             raise MutatePreflightError(
                 f"Node mapping {node_mapping_id} ('{mapping_name}'/'{node_name}') "
                 f"has no sObjectName; cannot bind a field."
             )
 
-        # A binding the GET does not show would read as the incomplete state below.
-        existing = _existing_attr_binding(
-            with_stored_bindings(detail, self.t.soql, [node_mapping_id]),
-            node_mapping_id, target["contextAttributeId"])
         # Four states the caller must tell apart (a prior run can die between
         # the CAM POST and the hydration-detail POST, leaving an orphan CAM):
         #   existing is None                 -> nothing bound; full create.
@@ -438,9 +454,8 @@ class ContextMutator:
             # (there is no CAM to update, and POSTing a second detail would leave
             # two source fields on one attribute). Surface an actionable conflict
             # rather than exiting 0 while silently leaving the old binding intact.
-            existing_fields = existing.get("fields") or []
-            matches = requested_binding in existing_fields
-            if not matches:
+            # The whole chain is compared: a traversal that starts at the requested field binds another one.
+            if existing["hydration"].casefold() != requested_binding.casefold():
                 current = existing.get("hydration") or "(unknown)"
                 raise MutatePreflightError(
                     f"{node_name}.{target['name']} on '{mapping_name}' is already "
@@ -455,6 +470,10 @@ class ContextMutator:
                     f"(delete_context_instance.py --clear-schema-cache --mapping-names). "
                     f"Do not change an inherited binding."
                 )
+        if not complete and (node_mapping_id, target["name"]) in _mapped_from_a_context(stored):
+            raise MutatePreflightError(
+                f"{node_name}.{target['name']} on '{mapping_name}' is mapped from a context, not from a field. "
+                f"To map it from a field, delete that mapping first with delete_context.py --delete-artifact attr-mapping.")
         noop = complete  # complete AND matching, per the guard above
         repair = bool(existing and not complete)
         existing_cam_id = existing.get("cam_id") if existing else None
@@ -506,7 +525,7 @@ class ContextMutator:
                      f"ContextAttrHydrationDetail.")
         else:
             # 1) ContextAttributeMapping — the binding row on the node mapping.
-            cam_resp = self.t.sobject(
+            cam_resp = self._applier._write_record(
                 "POST", ep.SOBJECT_CONTEXT_ATTRIBUTE_MAPPING, None,
                 {
                     "ContextNodeMappingId": change["node_mapping_id"],
@@ -524,7 +543,7 @@ class ContextMutator:
         #    POSTs are not atomic, so a silent failure here would leave the same
         #    orphan CAM the repair path exists to fix — surface it instead of
         #    reporting a phantom `changed: True`.
-        detail_resp = self.t.sobject(
+        detail_resp = self._applier._write_record(
             "POST", ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL, None,
             {"ContextAttributeMappingId": keeper_id,
              "ObjectName": change["sObject"],
@@ -590,16 +609,15 @@ def _existing_attr_binding(detail: Dict[str, Any], node_mapping_id: str,
     one so a retry after a partial failure can finish the job::
 
         {"cam_id": <ContextAttributeMappingId | None>,
-         "hydration": <"Obj.Field, ..." | None>,   # None => no source field yet
-         "fields":    [<"Obj.Field">, ...],          # structured hops (for match)
-         "complete":  <bool>}                        # True only when hydration exists
+         "hydration": <"Obj.Field -> Other.Field" | None>,  # every hop; None => no source field yet
+         "complete":  <bool>}                               # True only when hydration exists
 
     A CAM created without its ``ContextAttrHydrationDetail`` (e.g. the process
     died between the two POSTs) reports ``complete=False`` so the caller repairs
-    it rather than reporting a bound-but-unusable mapping as a no-op. ``fields``
-    is the list form of ``hydration`` so a caller can decide whether an existing
-    complete binding actually **matches** the requested sObject+field (a true
-    no-op) versus points at a *different* field (a rebind conflict).
+    it rather than reporting a bound-but-unusable mapping as a no-op. ``hydration``
+    lets a caller decide whether an existing complete binding actually **matches**
+    the requested sObject+field (a true no-op) versus points at a *different* field
+    (a rebind conflict).
     """
     for mapping in _iter_context_mappings(detail):
         for node_map in mapping.get("contextNodeMappings", []) or []:
@@ -616,17 +634,15 @@ def _existing_attr_binding(detail: Dict[str, Any], node_mapping_id: str,
                     continue
                 if attr_map.get("contextAttributeId") != attr_id:
                     continue
-                fields = [
-                    f"{h.get('sObjectDomain') or h.get('objectName') or sobj}."
-                    f"{h.get('queryAttribute')}"
+                hops = [
+                    {**h, "sObjectDomain": h.get("sObjectDomain") or h.get("objectName") or sobj}
                     for h in (attr_map.get("contextAttrHydrationDetailList") or [])
                     if isinstance(h, dict) and h.get("queryAttribute")
                 ]
                 return {
                     "cam_id": attr_map.get("contextAttributeMappingId"),
-                    "hydration": ", ".join(fields) if fields else None,
-                    "fields": fields,
-                    "complete": bool(fields),
+                    "hydration": describe_hydration(hops) if hops else None,
+                    "complete": bool(hops),
                 }
     return None
 

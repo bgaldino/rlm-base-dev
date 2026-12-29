@@ -965,6 +965,14 @@ CHECKS = [
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
+        name="context_apply_failures",
+        cmd=["python", "tests/test_context_apply_failures.py"],
+        # Both apply paths against a fake org that refuses each request in turn.
+        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+                  "tests/_harness.py", "tests/test_context_apply_failures.py"],
+        deps=["cumulusci", "requests"], gating=True,
+    ),
+    dict(
         name="cci_reference_drift",
         cmd=None,  # regenerate, then require a clean tree — see run_cci_reference_drift
         # The generated files themselves are triggers: they carry a "do not edit" banner, so a
