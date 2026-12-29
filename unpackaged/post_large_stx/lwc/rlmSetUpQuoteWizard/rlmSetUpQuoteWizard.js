@@ -88,10 +88,11 @@ const HIERARCHY_LINE_LIMIT_MESSAGE =
   "A new group hierarchy, with any ungrouped products added alongside it, saves at most 2,000 lines in one run. Import the lines from a CSV file, or create the quote with fewer lines and add the rest afterwards.";
 const NEW_GROUP_BATCH_LIMIT_MESSAGE =
   "New groups or subgroups on an existing quote take at most 2,000 lines in one run, counting lines added to existing groups. Add fewer lines now and the rest to the groups afterwards.";
-const QUOTE_LINE_LIMIT = 15000;
-const STANDARD_CSV_LINE_LIMIT = 500;
 const EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE =
   "Existing-group additions fill the certified CSV batch. Reduce those additions before importing the CSV.";
+// Word for word the server's refusal of a removal that carries other work.
+const REMOVAL_RUNS_ALONE_MESSAGE =
+  "A Run that removes groups does nothing else. Run the removal on its own first, then run the rest.";
 // Word for word the run store's refusal of a second run on a quote.
 const ACTIVE_RUN_MESSAGE =
   "Another run on this quote is still in progress. Wait for it to finish, then start again.";
@@ -244,7 +245,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _exportSessionId = 0;
   _runSession = 0;
   /** True once the selected groups were deleted ahead of a background run. */
-  _groupDeletesApplied = false;
   /** Current quote lines read for a CSV run that skips Product counts. */
   _csvCurrentLineCount = 0;
   /** Raised when the seller moves on, so a pending status answer is dropped. */
@@ -3356,6 +3356,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           hierarchyJson: result.hierarchyJson,
           csvImportLineItemsJson: result.csvImportLineItemsJson,
           formatVersion: result.summary?.formatVersion || 1,
+          // The cells the server resolves to the sample bundle, which adds more than one line.
+          bundleIdentifiers: Array.isArray(preflight.bundleIdentifiers)
+            ? preflight.bundleIdentifiers
+            : null,
         };
         this.csvSummary = result.summary;
       } catch (error) {
@@ -3430,13 +3434,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     if (!this.isCreate && (this.existingHierarchyFlatList || []).length > 0) {
       return null;
     }
-    const current = this.isCreate
-      ? 0
-      : Math.max(
-          0,
-          (this._csvCurrentLineCount || 0) -
-            this.getProjectedDeletedLineCount(),
-        );
+    const current = this.isCreate ? 0 : this._csvCurrentLineCount || 0;
     return current + this.getProjectedCsvQliCount(rows);
   }
 
@@ -3709,6 +3707,67 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.csvImportData.csvImportLineItemsJson
       ? this.csvImportData.csvImportLineItemsJson
       : null;
+  }
+
+  /** The ids of the groups marked for removal and of every group under them. */
+  get removedGroupIds() {
+    const removed = new Set();
+    const marked = new Set(this.groupsToDelete || []);
+    const walk = (nodes, underRemoved) => {
+      (nodes || []).forEach((n) => {
+        const id = n.id || n.Id;
+        const gone = underRemoved || marked.has(id);
+        if (gone && id) removed.add(id);
+        walk(n.children, gone);
+      });
+    };
+    walk(this.existingHierarchy?.parents, false);
+    return removed;
+  }
+
+  /** Renamed groups that stay, by id, with their new names. */
+  groupRenamesToSend() {
+    const removed = this.removedGroupIds;
+    const out = {};
+    const walk = (nodes) => {
+      (nodes || []).forEach((n) => {
+        const id = n.id || n.Id;
+        const orig = n.name || "Group " + id;
+        if (
+          id &&
+          !removed.has(id) &&
+          this.groupRenames[id] !== undefined &&
+          String(this.groupRenames[id]).trim() !== orig
+        )
+          out[id] = String(this.groupRenames[id]).trim();
+        walk(n.children);
+      });
+    };
+    walk(this.existingHierarchy?.parents);
+    return out;
+  }
+
+  /**
+   * A Run that removes groups does nothing else, so a removal never lands while the rest of the
+   * plan is refused. The message when the plan carries other work too; null otherwise.
+   */
+  get removalRunRefusal() {
+    if (this.isCreate || !(this.groupsToDelete || []).length) return null;
+    const removed = this.removedGroupIds;
+    const counts = this._existingGroupCounts || {};
+    const otherWork =
+      this.isFavoriteLikeMode ||
+      Boolean(this.activeCsvLineItemsJson) ||
+      Object.keys(this.groupRenamesToSend()).length > 0 ||
+      (this.newSubgroupsUnderExisting || []).length > 0 ||
+      this.getProjectedNewGroupCount({ hierarchyJson: this._hierarchyJson }) >
+        0 ||
+      this.hasPositiveCountsJson(this._productCountsJson) ||
+      Number(this.ungroupedProductCount) > 0 ||
+      Object.keys(counts).some(
+        (key) => !removed.has(key) && Number(counts[key]) > 0,
+      );
+    return otherWork ? REMOVAL_RUNS_ALONE_MESSAGE : null;
   }
 
   // Retires any pending CSV read so its result cannot land on a later pick or card.
@@ -4661,9 +4720,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const identifier =
       row && row.productIdentifier ? String(row.productIdentifier).trim() : "";
     if (!identifier) return 0;
-    return identifier === SAMPLE_BUNDLE_IDENTIFIER
-      ? SAMPLE_BUNDLE_QLI_COST
-      : 1;
+    // Count what the server adds: a row costs the bundle's lines when the file check resolved its
+    // cell to the sample bundle (an eight-column cell such as "BE2:L-BF-1114,2" can). Without that
+    // check's answer, only the bundle's own code counts as the bundle.
+    const bundleIdentifiers = this.csvImportData?.bundleIdentifiers || [
+      SAMPLE_BUNDLE_IDENTIFIER,
+    ];
+    return bundleIdentifiers.includes(identifier) ? SAMPLE_BUNDLE_QLI_COST : 1;
   }
 
   getExpectedLinesForProductCount(productSetMode, count) {
@@ -4754,7 +4817,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   getProjectedDeletedLineCount() {
-    if (this._groupDeletesApplied) return 0;
     const selected = new Set(this.groupsToDelete || []);
     if (!selected.size || !this.existingHierarchy) return 0;
     let total = 0;
@@ -5170,21 +5232,18 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     startingLineCount,
     expectedLineDelta,
     expectedGroupCount,
-    expectedLineRemoval = 0,
   ) {
     return this.runAsyncPlan({
       version: 1,
       mode: payload.csvImportLineItemsJson ? "CSV" : "MANUAL",
       quoteId: payload.quoteId || null,
       startingLineCount: startingLineCount || 0,
-      expectedLineCount:
-        (startingLineCount || 0) - expectedLineRemoval + expectedLineDelta,
+      expectedLineCount: (startingLineCount || 0) + expectedLineDelta,
       batches: [
         {
           kind,
           inputJson: JSON.stringify(payload),
           expectedLineDelta,
-          expectedLineRemoval,
           expectedGroupCount,
         },
       ],
@@ -5333,106 +5392,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   /**
-   * The run refuses these plans only after the marked groups are gone, so
-   * they are refused here first. Null when the run may go ahead.
+   * A removal on a quote whose runs go in the background: the background run does not delete
+   * groups, so the removal is one direct call, then a wait until the lines are gone.
    */
-  async refusalBeforeGroupDelete(payload, deletedLines) {
-    const status = await this.readSetUpQuoteStatus(payload.quoteId);
-    // The run store refuses a second run only after the groups are removed, so
-    // an active run on the quote is refused here, before anything is removed.
-    // deleteGroupsBeforeRun checks again on its own read just before the
-    // removal, and the removal call refuses while a run is active; a run
-    // created after the removal commits, until this run's own run row is
-    // created, is refused only after the groups are removed.
-    if (status.activeRun === true) {
-      return {
-        quoteId: payload.quoteId,
-        success: false,
-        errorMessage: ACTIVE_RUN_MESSAGE,
-      };
-    }
-    // The run starts from the quote as the removal leaves it.
-    const current = Math.max(
-      0,
-      (status.qliCount || status.lineItemCount || 0) - deletedLines,
-    );
-    const existingGroupLines = this.getProjectedExistingGroupLineCount(payload);
-    const refuse = (errorMessage) => ({
-      quoteId: payload.quoteId,
-      success: false,
-      errorMessage,
-    });
-    let total;
-    if (payload.csvImportLineItemsJson) {
-      const csvLines = this.getProjectedCsvQliCount(
-        payload.csvImportLineItemsJson,
-      );
-      // The batch limit runLargeDealCsvBatches works out, here from the
-      // expected count after removal rather than the count it reads.
-      const batchLimit =
-        current + csvLines > 10000
-          ? LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT
-          : LARGE_DEAL_CSV_BATCH_QLI_LIMIT;
-      if (batchLimit - existingGroupLines <= 0) {
-        return refuse(EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE);
-      }
-      let csvBatches;
-      try {
-        csvBatches = this.splitCsvRowsIntoBatches(
-          payload.csvImportLineItemsJson,
-          batchLimit - existingGroupLines,
-        );
-      } catch (e) {
-        return refuse("Invalid CSV import data: " + (e.message || String(e)));
-      }
-      // The run refuses a file with no rows too, but only after the removal.
-      if (!csvBatches.length) {
-        return refuse("No valid CSV rows found for background processing.");
-      }
-      if (csvBatches.length > ASYNC_RUN_MAX_BATCHES) {
-        return refuse(CSV_BATCH_COUNT_MESSAGE);
-      }
-      total = current + csvLines + existingGroupLines;
-      if (payload.largeDeal !== true && total >= STANDARD_CSV_LINE_LIMIT) {
-        return refuse(
-          "A CSV that keeps the quote standard holds fewer than " +
-            STANDARD_CSV_LINE_LIMIT +
-            " lines. Mark the quote Large Deal for more.",
-        );
-      }
-    } else {
-      if (
-        this.shouldUseLargeDealModifyBatches(payload) &&
-        this.manualRunBatches(payload).length > ASYNC_RUN_MAX_BATCHES
-      ) {
-        return refuse(MANUAL_BATCH_COUNT_MESSAGE);
-      }
-      total =
-        current + this.getProjectedNewLineCount(payload) + existingGroupLines;
-    }
-    if (total > QUOTE_LINE_LIMIT) {
-      return refuse(
-        "A quote holds up to " +
-          QUOTE_LINE_LIMIT.toLocaleString() +
-          " lines. This plan would reach " +
-          total.toLocaleString() +
-          ".",
-      );
-    }
-    return null;
-  }
-
-  /**
-   * The background run does not delete groups, so the selected groups are
-   * removed first with one direct call, then the run starts from the quote as
-   * it is left.
-   */
-  async deleteGroupsBeforeRun(
-    payload,
+  async removeGroupsInBackground(payload, runSession = this._runSession) {
     // Read before the first wait: closing the builder clears the selection.
-    deletedLines = this.getProjectedDeletedLineCount(),
-    runSession = this._runSession,
-  ) {
+    const deletedLines = this.getProjectedDeletedLineCount();
     const before = await this.readSetUpQuoteStatus(payload.quoteId);
     // Closed during a read before the removal: nothing has been written yet.
     if (runSession !== this._runSession) {
@@ -5442,7 +5407,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: RUN_CLOSED_BEFORE_CHANGE_MESSAGE,
       };
     }
-    // A run that started since the refusal check: nothing removed yet.
+    // Another run on the quote: nothing removed yet.
     if (before.activeRun === true) {
       return {
         quoteId: payload.quoteId,
@@ -5455,20 +5420,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       (before.qliCount || before.lineItemCount || 0) - deletedLines,
     );
     this.setupProgressMessage = "Removing the selected groups";
-    const removed = await this.callSetUpQuote({
-      ...payload,
-      hierarchyJson: '{"parents":[]}',
-      productCountsJson: "{}",
-      ungroupedProductCount: 0,
-      csvImportLineItemsJson: null,
-      // The rows the run adds next: the server checks them first and removes
-      // nothing when it would refuse them; it does not add them.
-      planCsvImportLineItemsJson: payload.csvImportLineItemsJson || null,
-      repeatBuyAssignmentsJson: null,
-      groupRenamesJson: null,
-      newSubgroupsJson: null,
-      existingGroupCountsJson: null,
-    });
+    const removed = await this.callSetUpQuote(payload);
     if (!removed || removed.success !== true) {
       // A refused removal call is rolled back whole, so nothing was removed.
       return {
@@ -5489,7 +5441,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           status.calculationStatus,
         ) && (status.pendingAsyncCount || 0) === 0;
       if ((status.qliCount || 0) <= targetLines && settled) {
-        return { quoteId: payload.quoteId, success: true };
+        return {
+          quoteId: payload.quoteId,
+          success: true,
+          errorMessage: null,
+          warningMessage: "The selected groups were removed.",
+        };
       }
       this.setupProgressMessage =
         "Removing the selected groups (" +
@@ -5725,20 +5682,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       };
     }
 
-    const expectedLineRemoval = this.getProjectedDeletedLineCount();
-    const enforceGroupFloor = expectedLineRemoval === 0;
     // The server puts rows into the quote's own groups when the names match, so
     // a file can add no group at all. A merge never removes one: the quote's
-    // count at the start (after any marked group was removed) is the floor.
-    const expectedGroups = enforceGroupFloor
-      ? initialStatus.groupCount || 0
-      : null;
+    // count at the start is the floor.
+    const expectedGroups = initialStatus.groupCount || 0;
     let expectedLinesAdded = 0;
     const batches = csvBatches.map((batch, index) => {
       const batchPayload = {
         ...payload,
         csvImportLineItemsJson: batch.csvImportLineItemsJson,
-        groupsToDeleteJson: index === 0 ? payload.groupsToDeleteJson : null,
         groupRenamesJson: index === 0 ? payload.groupRenamesJson : null,
         newSubgroupsJson: index === 0 ? payload.newSubgroupsJson : null,
         existingGroupCountsJson:
@@ -5751,8 +5703,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         kind: "SETUP_QUOTE_CSV",
         inputJson: JSON.stringify(batchPayload),
         expectedLineDelta: batch.expectedLines + firstBatchExistingGroupLines,
-        expectedLineRemoval: index === 0 ? expectedLineRemoval : 0,
-        expectedGroupCount: enforceGroupFloor ? expectedGroups : null,
+        expectedGroupCount: expectedGroups,
       };
     });
     return this.runAsyncPlan({
@@ -5760,8 +5711,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       mode: "CSV",
       quoteId: payload.quoteId,
       startingLineCount: startingLines,
-      expectedLineCount:
-        startingLines - expectedLineRemoval + expectedLinesAdded,
+      expectedLineCount: startingLines + expectedLinesAdded,
       preserveStandardQuote: payload.largeDeal !== true,
       batches,
     });
@@ -5803,7 +5753,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const initialStatus = await this.readSetUpQuoteStatus(payload.quoteId);
     const startingLines =
       initialStatus.qliCount || initialStatus.lineItemCount || 0;
-    const expectedLineRemoval = this.getProjectedDeletedLineCount();
     let expectedLinesAdded = 0;
     const serverBatches = batches.map((batch, index) => {
       const batchExpectedLines = this.getProjectedModifyLineCount({
@@ -5815,7 +5764,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         ...payload,
         productCountsJson: "{}",
         hierarchyJson: index === 0 ? payload.hierarchyJson : '{"parents":[]}',
-        groupsToDeleteJson: index === 0 ? payload.groupsToDeleteJson : null,
         groupRenamesJson: index === 0 ? payload.groupRenamesJson : null,
         newSubgroupsJson: index === 0 ? payload.newSubgroupsJson : null,
         existingGroupCountsJson: batch.existingGroupCountsJson,
@@ -5826,7 +5774,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         kind: "SETUP_QUOTE",
         inputJson: JSON.stringify(batchPayload),
         expectedLineDelta: batchExpectedLines,
-        expectedLineRemoval: index === 0 ? expectedLineRemoval : 0,
         expectedGroupCount: null,
       };
     });
@@ -5835,8 +5782,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       mode: "MANUAL",
       quoteId: payload.quoteId,
       startingLineCount: startingLines,
-      expectedLineCount:
-        startingLines - expectedLineRemoval + expectedLinesAdded,
+      expectedLineCount: startingLines + expectedLinesAdded,
       batches: serverBatches,
     });
   }
@@ -5852,7 +5798,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const expectedLineDelta =
       this.getProjectedNewLineCount(payload) +
       this.getProjectedExistingGroupLineCount(payload);
-    const expectedLineRemoval = this.getProjectedDeletedLineCount();
     const expectedGroups =
       startingGroups + this.getProjectedNewGroupCount(payload);
     let kind = "SETUP_QUOTE";
@@ -5867,7 +5812,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       startingLines,
       expectedLineDelta,
       expectedGroups,
-      expectedLineRemoval,
     );
   }
 
@@ -6084,8 +6028,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   async handleSubmit() {
     this._runWindowStartMs = -1;
     this._createdQuoteId = null;
-    // A run closed mid-way returns before it clears this; a new run starts without it.
-    this._groupDeletesApplied = false;
     try {
       await this.submitRun();
     } finally {
@@ -6165,6 +6107,20 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.step = STEP_HIERARCHY;
       return;
     }
+    if (!this.isCreate) {
+      this.syncExistingTreeFromChild();
+      // Refused before any call: a Run that removes groups does nothing else.
+      const removalRefusal = this.removalRunRefusal;
+      if (removalRefusal) {
+        this.result = {
+          quoteId: this.quoteId,
+          success: false,
+          errorMessage: removalRefusal,
+        };
+        this.step = STEP_RESULT;
+        return;
+      }
+    }
     this.loading = true;
     this.setupProgressMessage = "Running Set Up Quote";
     this.result = null;
@@ -6188,22 +6144,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       let newSubgroupsJson = null;
       let existingGroupCountsJson = null;
       if (!this.isCreate) {
-        this.syncExistingTreeFromChild();
-        const renamesToSend = {};
-        const walk = (nodes) => {
-          (nodes || []).forEach((n) => {
-            const id = n.id || n.Id;
-            const orig = n.name || "Group " + id;
-            if (
-              id &&
-              this.groupRenames[id] !== undefined &&
-              String(this.groupRenames[id]).trim() !== orig
-            )
-              renamesToSend[id] = String(this.groupRenames[id]).trim();
-            if (n.children && n.children.length) walk(n.children);
-          });
-        };
-        walk((this.existingHierarchy && this.existingHierarchy.parents) || []);
+        const renamesToSend = this.groupRenamesToSend();
         if (Object.keys(renamesToSend).length)
           groupRenamesJson = JSON.stringify(renamesToSend);
         if (
@@ -6279,7 +6220,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           (payload.csvImportLineItemsJson ||
             this.shouldUseLargeDealModifyBatches(payload) ||
             payload.largeDeal === true));
-      let deleteStep = null;
       const manualAddRefusal =
         runsInBackground &&
         !payload.isCreate &&
@@ -6293,7 +6233,23 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
               payload.quoteId,
             )
           : null;
-      if (
+      if (payload.groupsToDeleteJson) {
+        // The removal alone (anything else was refused above).
+        const removal = {
+          ...payload,
+          hierarchyJson: '{"parents":[]}',
+          productCountsJson: "{}",
+          ungroupedProductCount: 0,
+          csvImportLineItemsJson: null,
+          groupRenamesJson: null,
+          newSubgroupsJson: null,
+          existingGroupCountsJson: null,
+          repeatBuyAssignmentsJson: null,
+        };
+        this.result = runsInBackground
+          ? await this.removeGroupsInBackground(removal, runSession)
+          : await this.callSetUpQuote(removal);
+      } else if (
         runsInBackground &&
         !payload.isCreate &&
         payload.largeDeal === true &&
@@ -6304,53 +6260,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           this.getProjectedExistingGroupLineCount(payload) >
           LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT
       ) {
-        // Refused before any group is removed: this work goes as one batch.
-        deleteStep = {
+        // This work goes as one batch.
+        this.result = {
           quoteId: payload.quoteId,
           success: false,
           errorMessage: NEW_GROUP_BATCH_LIMIT_MESSAGE,
         };
-        this.result = deleteStep;
       } else if (manualAddRefusal) {
-        // The run would refuse this total; refuse it now, so no group marked
-        // for removal is removed first.
-        deleteStep = manualAddRefusal;
-        this.result = deleteStep;
-      } else if (
-        runsInBackground &&
-        !payload.isCreate &&
-        payload.groupsToDeleteJson
-      ) {
-        const deletedLines = this.getProjectedDeletedLineCount();
-        deleteStep =
-          (await this.refusalBeforeGroupDelete(payload, deletedLines)) ||
-          (await this.deleteGroupsBeforeRun(payload, deletedLines, runSession));
-        if (deleteStep.success === true) {
-          payload.groupsToDeleteJson = null;
-          this._groupDeletesApplied = true;
-          if (
-            !payload.csvImportLineItemsJson &&
-            !payload.groupRenamesJson &&
-            !payload.newSubgroupsJson &&
-            this.getProjectedNewLineCount(payload) +
-              this.getProjectedExistingGroupLineCount(payload) ===
-              0 &&
-            this.getProjectedNewGroupCount(payload) === 0
-          ) {
-            this.result = {
-              quoteId: payload.quoteId,
-              success: true,
-              errorMessage: null,
-              warningMessage: "The selected groups were removed.",
-            };
-            deleteStep = { ...deleteStep, finished: true };
-          }
-        } else {
-          this.result = deleteStep;
-        }
-      }
-      if (deleteStep && (deleteStep.success !== true || deleteStep.finished)) {
-        // Either the groups could not be removed or nothing is left to add.
+        this.result = manualAddRefusal;
       } else if (this.shouldUseLargeDealTwoStep(payload)) {
         this.result = await this.runLargeDealTwoStep(payload);
       } else if (
@@ -6376,15 +6293,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     // A closed builder has nothing to show or navigate to.
     if (runSession !== this._runSession) return;
     await this.noteCreatedQuoteLeftBehind();
-    if (this._groupDeletesApplied && this.result?.success !== true) {
-      this.result = {
-        ...this.result,
-        errorMessage:
-          (this.result?.errorMessage || "The run failed.") +
-          " The selected groups were already removed.",
-      };
-    }
-    this._groupDeletesApplied = false;
     this.loading = false;
     this.setupProgressMessage = "";
     this.step = STEP_RESULT;

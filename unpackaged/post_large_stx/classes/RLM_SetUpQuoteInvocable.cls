@@ -44,8 +44,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
         @InvocableVariable(label='CSV import line items JSON (array of path, productIdentifier, quantity)')
         public String csvImportLineItemsJson;
         /**
-         * Rows a caller adds in a later call, after this one removes groups. Checked before anything is
-         * removed, by the rules that add applies, and never added by this call. Not a Flow input.
+         * Rows a caller adds in a later call, after this one creates the quote. Checked before anything
+         * is written, by the rules that add applies, and never added by this call. Not a Flow input.
          */
         public String planCsvImportLineItemsJson;
         /** Repeat-buy lines a caller adds in a later call, after this one creates the quote. Checked first, never added here. Not a Flow input. */
@@ -114,6 +114,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Boolean useHier = useHierarchyJsonInput(in0);
         Boolean useTree = useTreeInput(in0);
         try {
+            // Before anything is written: a removal that fails after it has landed, or lands while the
+            // rest of the plan is refused, leaves the quote half changed.
+            if (in0.isCreate != true && isRealEdit(in0.groupsToDeleteJson) && removalCarriesOtherWork(in0)) {
+                throw new RLM_SetUpQuoteException(REMOVAL_RUNS_ALONE_MESSAGE);
+            }
             List<Integer> csvLinesAddedOut = new List<Integer>();
             String qId;
             if (useHier) qId = runFromHierarchyJson(in0, csvLinesAddedOut);
@@ -133,6 +138,37 @@ public with sharing class RLM_SetUpQuoteInvocable {
             results.add(fail(null, 'Quote creation failed: ' + msg));
         }
         return results;
+    }
+
+    @TestVisible
+    private static final String REMOVAL_RUNS_ALONE_MESSAGE =
+        'A Run that removes groups does nothing else. Run the removal on its own first, then run the rest.';
+
+    /** Whether a request that removes groups asks for anything else too. */
+    private static Boolean removalCarriesOtherWork(Input in0) {
+        return isRealEdit(in0.csvImportLineItemsJson)
+            || isRealEdit(in0.planCsvImportLineItemsJson)
+            || isRealEdit(in0.planRepeatBuyAssignmentsJson)
+            || isRealEdit(in0.repeatBuyAssignmentsJson)
+            || String.isNotBlank(in0.favoriteDeveloperName)
+            || isRealEdit(in0.groupRenamesJson)
+            || isRealEdit(in0.newSubgroupsJson)
+            || isRealEdit(in0.existingGroupCountsJson)
+            || isRealEdit(in0.productCountsJson)
+            || (in0.ungroupedProductCount != null && in0.ungroupedProductCount > 0)
+            || (in0.parentGroupNames != null && !in0.parentGroupNames.isEmpty())
+            || hierarchyHasGroups(in0.hierarchyJson);
+    }
+
+    private static Boolean hierarchyHasGroups(String hierarchyJson) {
+        if (String.isBlank(hierarchyJson)) return false;
+        try {
+            Object parents = ((Map<String, Object>) JSON.deserializeUntyped(hierarchyJson)).get('parents');
+            return parents instanceof List<Object> && !((List<Object>) parents).isEmpty();
+        } catch (Exception e) {
+            // A hierarchy that cannot be read counts as other work.
+            return true;
+        }
     }
 
     /**
@@ -1013,10 +1049,23 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     /** Rows that are not a non-empty JSON array of objects cannot be checked, and would pass as nothing to add. */
     private static Integer checkCsvRows(Input p, CsvRowCheck rows) {
+        return linesOf(resolveCheckedCsvRows(p, rows));
+    }
+
+    private static Integer linesOf(CsvImportResolution resolution) {
+        Integer lines = 0;
+        for (Integer slot : resolution.pbeByRowIndex.keySet()) {
+            lines += resolution.weightOf(slot);
+        }
+        return lines;
+    }
+
+    private static CsvImportResolution resolveCheckedCsvRows(Input p, CsvRowCheck rows) {
         if (rows.size() == 0) throw new RLM_SetUpQuoteException(UNREADABLE_ROWS_MESSAGE);
         if (rows.nonObjectRow) throw new RLM_SetUpQuoteException(NON_OBJECT_ROW_MESSAGE);
         Id pricebook2Id = getRequestedPricebookId(p, rows.strict);
         CsvImportResolution resolution = rows.toResolution();
+        resolution.pricebook2Id = pricebook2Id;
         if (resolution.strictPortable) {
             resolveStrictPortableRows(resolution, pricebook2Id, requestedCurrency(p));
         } else {
@@ -1025,11 +1074,26 @@ public with sharing class RLM_SetUpQuoteInvocable {
             resolveLegacyCsvRows(resolution, pricebook2Id, false);
         }
         refuseUnpricedLegacyRows(resolution);
-        Integer lines = 0;
+        return resolution;
+    }
+
+    /**
+     * The identifiers, as the rows give them (trimmed), whose rows resolve to the sample bundle, so
+     * the wizard counts each of those rows as the lines the bundle adds rather than one line.
+     */
+    private static List<String> sampleBundleIdentifiers(CsvImportResolution resolution) {
+        Set<String> out = new Set<String>();
+        Map<String, PricebookEntry> bundle = RLM_ProductCatalogPbeService.productIdsByIdentifierWithEntry(
+            new List<String>{ RLM_SetUpQuoteProductSets.SAMPLE_BUNDLE_IDENTIFIER },
+            resolution.pricebook2Id
+        );
+        PricebookEntry bundleEntry = bundle.get(RLM_SetUpQuoteProductSets.SAMPLE_BUNDLE_IDENTIFIER);
+        if (bundleEntry == null || bundleEntry.Product2Id == null) return new List<String>();
         for (Integer slot : resolution.pbeByRowIndex.keySet()) {
-            lines += resolution.weightOf(slot);
+            String identifier = csvString(csvRow(resolution.items[slot]), 'productIdentifier');
+            if (identifier != null && resolution.pbeByRowIndex.get(slot).Product2Id == bundleEntry.Product2Id) out.add(identifier);
         }
-        return lines;
+        return new List<String>(out);
     }
 
     /**
@@ -1479,8 +1543,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
             && (String.isNotBlank(in0.csvImportLineItemsJson) || String.isNotBlank(in0.planCsvImportLineItemsJson))) {
             throw new RLM_SetUpQuoteException('Quote Id required when modifying.');
         }
-        // A caller that adds in a later call checks that plan here, before anything is removed or
-        // created, by the rules that add applies to what the quote holds now.
+        // A caller that adds in a later call checks that plan here, before anything is created, by
+        // the rules that add applies.
         if (String.isBlank(in0.csvImportLineItemsJson) && String.isNotBlank(in0.planCsvImportLineItemsJson)) {
             Input planned = new Input();
             planned.isCreate = in0.isCreate;
@@ -2130,6 +2194,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         public Boolean strictPortable = false;
         public List<Integer> weights;
         public List<Integer> rowNumbers;
+        public Id pricebook2Id;
 
         public Integer weightOf(Integer itemIndex) {
             return weights == null ? 1 : weights[itemIndex];
@@ -2197,9 +2262,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (withEntries) {
             pbeMap = RLM_ProductCatalogPbeService.resolveIdentifiers(allIdentifiers, pricebook2Id);
         } else {
-            for (String priced : RLM_ProductCatalogPbeService.identifiersWithEntry(allIdentifiers, pricebook2Id)) {
-                pbeMap.put(priced, new PricebookEntry());
-            }
+            pbeMap = RLM_ProductCatalogPbeService.productIdsByIdentifierWithEntry(allIdentifiers, pricebook2Id);
         }
         for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(out.items[rowIndex]);
@@ -2436,8 +2499,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
             in0.quoteAccountId = accountId;
             in0.favoriteDeveloperName = favoriteDeveloperName;
             in0.csvImportLineItemsJson = csvImportLineItemsJson;
-            Integer lineItemCount = checkCsvRows(in0);
-            return JSON.serialize(new Map<String, Object>{ 'success' => true, 'lineItemCount' => lineItemCount });
+            CsvRowCheck rows = new CsvRowCheck();
+            rows.add(parseRowList(csvImportLineItemsJson));
+            CsvImportResolution resolution = resolveCheckedCsvRows(in0, rows);
+            return JSON.serialize(new Map<String, Object>{
+                'success' => true,
+                'lineItemCount' => linesOf(resolution),
+                'bundleIdentifiers' => sampleBundleIdentifiers(resolution)
+            });
         } catch (RLM_SetUpQuoteException e) {
             return JSON.serialize(new Map<String, Object>{ 'success' => false, 'errorMessage' => e.getMessage() });
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {

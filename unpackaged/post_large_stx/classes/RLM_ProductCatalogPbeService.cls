@@ -49,7 +49,15 @@ public with sharing class RLM_ProductCatalogPbeService {
      * product with an active entry. It reads each product once, not each of its entries.
      */
     public static Set<String> identifiersWithEntry(List<String> identifiers, Id pricebook2Id) {
-        return withFallback(identifiers, lookup(identifiers, pricebook2Id, false)).keySet();
+        return productIdsByIdentifierWithEntry(identifiers, pricebook2Id).keySet();
+    }
+
+    /**
+     * The same identifiers, each mapped to a stand-in entry that holds only the Id of the product it
+     * resolves to. It reads each product once, not each of its entries.
+     */
+    public static Map<String, PricebookEntry> productIdsByIdentifierWithEntry(List<String> identifiers, Id pricebook2Id) {
+        return withFallback(identifiers, lookup(identifiers, pricebook2Id, false));
     }
 
     /** Active products, by Id, mapped to their entry in the price book (same order of preference). */

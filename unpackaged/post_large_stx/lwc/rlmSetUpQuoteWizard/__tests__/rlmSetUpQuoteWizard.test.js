@@ -388,145 +388,6 @@ describe("a late CSV check does not land after the seller moved on", () => {
   });
 });
 
-describe("a plan the run would refuse is refused before any group is deleted", () => {
-  const status = (qliCount) => ({
-    success: true,
-    qliCount,
-    groupCount: 1,
-    calculationStatus: "Completed",
-    pendingAsyncCount: 0
-  });
-
-  const csvRows = (n) =>
-    JSON.stringify(
-      Array.from({ length: n }, (_v, i) => ({
-        path: "0",
-        productIdentifier: `P-${i}`,
-        quantity: 1
-      }))
-    );
-
-  const modifyWithDelete = (state) =>
-    makeWizard({
-      isCreate: false,
-      quoteId: QUOTE_ID,
-      groupsToDelete: [GROUP_ID],
-      existingHierarchy: {
-        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }]
-      },
-      ...state
-    });
-
-  const expectNoDelete = () => {
-    const deletes = runSetUpQuoteFromLWC.mock.calls.filter(
-      (c) => JSON.parse(c[0].inputJson).groupsToDeleteJson
-    );
-    expect(deletes).toHaveLength(0);
-    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
-    expect(startAsyncRun).not.toHaveBeenCalled();
-  };
-
-  test("projected total over 15,000", async () => {
-    getSetUpQuoteStatus.mockResolvedValue(status(14000));
-    const wiz = modifyWithDelete({
-      largeDeal: true,
-      importMethod: "manual",
-      // The 40 lines of the deleted group do not bring 14,000 + 1,900 under the limit.
-      _existingGroupCounts: { other: 1900 }
-    });
-    await wiz.handleSubmit();
-    expect(wiz.result.success).toBe(false);
-    expect(wiz.result.errorMessage).toBe(
-      "A quote holds up to 15,000 lines. This plan would reach 15,860."
-    );
-    expectNoDelete();
-  });
-
-  test("existing-group additions that fill the CSV batch", async () => {
-    getSetUpQuoteStatus.mockResolvedValue(status(100));
-    const wiz = modifyWithDelete({
-      largeDeal: true,
-      importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: csvRows(10) },
-      _existingGroupCounts: { other: 4000 }
-    });
-    await wiz.handleSubmit();
-    expect(wiz.result.success).toBe(false);
-    expect(wiz.result.errorMessage).toMatch(/fill the certified CSV batch/);
-    expectNoDelete();
-  });
-
-  test("CSV landing at exactly 500 lines on a standard quote", async () => {
-    // 40 current - 40 in the deleted group + 500 CSV lines = 500.
-    getSetUpQuoteStatus.mockResolvedValue(status(40));
-    const wiz = modifyWithDelete({
-      largeDeal: false,
-      importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: csvRows(500) }
-    });
-    await wiz.handleSubmit();
-    expect(wiz.result.success).toBe(false);
-    expect(wiz.result.errorMessage).toBe(
-      "A CSV that keeps the quote standard holds fewer than 500 lines. Mark the quote Large Deal for more."
-    );
-    expectNoDelete();
-  });
-
-  test("CSV landing at 499 lines on a standard quote is not refused by that rule", async () => {
-    let removed = false;
-    runSetUpQuoteFromLWC.mockImplementation(async () => {
-      removed = true;
-      return { quoteId: QUOTE_ID, success: true };
-    });
-    getSetUpQuoteStatus.mockImplementation(async () =>
-      status(removed ? 0 : 40)
-    );
-    const wiz = modifyWithDelete({
-      largeDeal: false,
-      importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: csvRows(499) }
-    });
-    wiz.runLargeDealCsvBatches = jest.fn(async () => ({
-      quoteId: QUOTE_ID,
-      success: true
-    }));
-    await wiz.handleSubmit();
-    expect(csvPayloads().filter((p) => p.groupsToDeleteJson)).toHaveLength(1);
-    expect(wiz.runLargeDealCsvBatches).toHaveBeenCalledTimes(1);
-    expect(wiz.result.success).toBe(true);
-  });
-
-  test("control: a plan under every limit removes the groups", async () => {
-    let removed = false;
-    runSetUpQuoteFromLWC.mockImplementation(async () => {
-      removed = true;
-      return { quoteId: QUOTE_ID, success: true };
-    });
-    getSetUpQuoteStatus.mockImplementation(async () =>
-      status(removed ? 60 : 100)
-    );
-    const wiz = modifyWithDelete({
-      largeDeal: true,
-      importMethod: "manual",
-      _existingGroupCounts: { other: 50 }
-    });
-    wiz.runLargeDealAtomic = jest.fn(async () => ({
-      quoteId: QUOTE_ID,
-      success: true
-    }));
-    await wiz.handleSubmit();
-
-    const deletes = csvPayloads().filter((p) => p.groupsToDeleteJson);
-    expect(deletes).toHaveLength(1);
-    expect(JSON.parse(deletes[0].groupsToDeleteJson)).toEqual([GROUP_ID]);
-    expect(wiz.runLargeDealAtomic).toHaveBeenCalledTimes(1);
-    expect(
-      wiz.runLargeDealAtomic.mock.calls[0][0].groupsToDeleteJson
-    ).toBeNull();
-    expect(wiz.result.success).toBe(true);
-  });
-});
-
 describe("a reset while a CSV check is pending", () => {
   test("the late result does not land and loading is false", async () => {
     const wiz = makeWizard({
@@ -761,23 +622,11 @@ describe("a CSV into an existing quote never expects more groups than the quote 
     }))
   });
 
-  const floorsFor = async ({
-    content,
-    groups,
-    tree,
-    state = {},
-    groupsAfterDelete
-  }) => {
-    let removed = false;
-    runSetUpQuoteFromLWC.mockImplementation(async () => {
-      removed = true;
-      return { quoteId: QUOTE_ID, success: true };
-    });
+  const floorsFor = async ({ content, groups, tree, state = {} }) => {
     getSetUpQuoteStatus.mockImplementation(async () => ({
       success: true,
-      // A removed group takes its 5 lines with it.
-      qliCount: removed ? 5 : 10,
-      groupCount: removed ? groupsAfterDelete : groups,
+      qliCount: 10,
+      groupCount: groups,
       calculationStatus: "Completed",
       pendingAsyncCount: 0
     }));
@@ -854,18 +703,6 @@ describe("a CSV into an existing quote never expects more groups than the quote 
       tree: quoteTree("Old"),
       state: { groupRenames: { [GROUP_ID]: "Group A" } }
     });
-    expect(floors).toEqual([1]);
-  });
-
-  test("another group removed first: the count after the removal", async () => {
-    const floors = await floorsFor({
-      content: csv([row(["Group A"])]),
-      groups: 2,
-      groupsAfterDelete: 1,
-      tree: quoteTree("Group A", "Gone"),
-      state: { groupsToDelete: [OTHER_ID] }
-    });
-    expect(csvPayloads().filter((p) => p.groupsToDeleteJson)).toHaveLength(1);
     expect(floors).toEqual([1]);
   });
 
@@ -1581,16 +1418,6 @@ describe("guards on the paths that send or delete", () => {
       },
       ...state
     });
-  const removalThenStatus = (before, after) => {
-    let removed = false;
-    runSetUpQuoteFromLWC.mockImplementation(async () => {
-      removed = true;
-      return { quoteId: QUOTE_ID, success: true };
-    });
-    getSetUpQuoteStatus.mockImplementation(async () =>
-      status(removed ? after : before)
-    );
-  };
   const stubRuns = (wiz) => {
     const ok = jest.fn(async () => ({ quoteId: QUOTE_ID, success: true }));
     wiz.runLargeDealAtomic = ok;
@@ -1609,17 +1436,6 @@ describe("guards on the paths that send or delete", () => {
       _existingGroupCounts: { other: 1950 }
     };
 
-    test("is refused before any group is removed", async () => {
-      getSetUpQuoteStatus.mockResolvedValue(status(5000));
-      const wiz = withDelete(big);
-      await wiz.handleSubmit();
-      expect(wiz.result.success).toBe(false);
-      expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
-      expect(wiz.result.errorMessage).not.toMatch(/already removed/);
-      expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
-      expect(startAsyncRun).not.toHaveBeenCalled();
-    });
-
     test("is refused before the run starts when no group is removed", async () => {
       getSetUpQuoteStatus.mockResolvedValue(status(5000));
       const wiz = withDelete({ ...big, groupsToDelete: [] });
@@ -1633,37 +1449,9 @@ describe("guards on the paths that send or delete", () => {
 
   test("another run active on the quote: refused before any group is removed", async () => {
     getSetUpQuoteStatus.mockResolvedValue(status(100, { activeRun: true }));
-    const wiz = withDelete({
-      largeDeal: true,
-      importMethod: "manual",
-      _existingGroupCounts: { other: 50 }
-    });
+    const wiz = withDelete({ largeDeal: true, importMethod: "manual" });
     const runs = stubRuns(wiz);
     await wiz.handleSubmit();
-    expect(wiz.result.success).toBe(false);
-    expect(wiz.result.errorMessage).toBe(
-      "Another run on this quote is still in progress. Wait for it to finish, then start again."
-    );
-    expect(deletes()).toHaveLength(0);
-    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
-    expect(startAsyncRun).not.toHaveBeenCalled();
-    expect(runs).not.toHaveBeenCalled();
-  });
-
-  test("a run started after the check but before the removal's read: no group is removed", async () => {
-    let reads = 0;
-    getSetUpQuoteStatus.mockImplementation(async () => {
-      reads += 1;
-      return status(100, { activeRun: reads > 1 });
-    });
-    const wiz = withDelete({
-      largeDeal: true,
-      importMethod: "manual",
-      _existingGroupCounts: { other: 50 }
-    });
-    const runs = stubRuns(wiz);
-    await wiz.handleSubmit();
-    expect(reads).toBe(2);
     expect(wiz.result.success).toBe(false);
     expect(wiz.result.errorMessage).toBe(
       "Another run on this quote is still in progress. Wait for it to finish, then start again."
@@ -1681,32 +1469,7 @@ describe("guards on the paths that send or delete", () => {
       wiz._runSession += 1;
       return status(100);
     });
-    wiz = withDelete({
-      largeDeal: true,
-      importMethod: "manual",
-      _existingGroupCounts: { other: 50 }
-    });
-    const runs = stubRuns(wiz);
-    await wiz.handleSubmit();
-    expect(deletes()).toHaveLength(0);
-    expect(runs).not.toHaveBeenCalled();
-  });
-
-  test("the builder closed during the check before a removal: no removal is sent", async () => {
-    // Only the check's read sees the Close; the removal step must still know
-    // the session the submit started with.
-    let wiz;
-    let reads = 0;
-    getSetUpQuoteStatus.mockImplementation(async () => {
-      reads += 1;
-      if (reads === 1) wiz._runSession += 1;
-      return status(100);
-    });
-    wiz = withDelete({
-      largeDeal: true,
-      importMethod: "manual",
-      _existingGroupCounts: { other: 50 }
-    });
+    wiz = withDelete({ largeDeal: true, importMethod: "manual" });
     const runs = stubRuns(wiz);
     await wiz.handleSubmit();
     expect(deletes()).toHaveLength(0);
@@ -1717,10 +1480,11 @@ describe("guards on the paths that send or delete", () => {
     const groups = (n, each) =>
       Object.fromEntries(Array.from({ length: n }, (_v, i) => [`G${i}`, each]));
     const manualRun = (counts, state = {}) => {
-      removalThenStatus(100, 60);
+      getSetUpQuoteStatus.mockResolvedValue(status(100));
       const wiz = withDelete({
         largeDeal: true,
         importMethod: "manual",
+        groupsToDelete: [],
         _existingGroupCounts: counts,
         ...state
       });
@@ -1735,19 +1499,8 @@ describe("guards on the paths that send or delete", () => {
         JSON.parse(JSON.parse(b.inputJson).existingGroupCountsJson || "{}")
       );
 
-    test("51 groups of 40 lines and a group to remove: two batches, every line sent", async () => {
-      const wiz = manualRun(groups(51, 40));
-      await wiz.handleSubmit();
-      expect(wiz.result.success).toBe(true);
-      expect(deletes()).toHaveLength(1);
-      const sent = sentCounts(wiz);
-      expect(sent).toHaveLength(2);
-      expect(Object.assign({}, ...sent)).toEqual(groups(51, 40));
-      expect(Object.keys(sent[0])).toHaveLength(50);
-    });
-
     test("60 groups of 50 lines: two batches", async () => {
-      const wiz = manualRun(groups(60, 50), { groupsToDelete: [] });
+      const wiz = manualRun(groups(60, 50));
       await wiz.handleSubmit();
       const sent = sentCounts(wiz);
       expect(sent).toHaveLength(2);
@@ -1780,24 +1533,14 @@ describe("guards on the paths that send or delete", () => {
     });
 
     // Packing keeps a manual run of up to 5,000 lines far under 50 batches;
-    // the count is still checked, as a net, before any removal and any run.
+    // the count is still checked, as a net, before any run.
     const batchesOf = (wiz, n) => {
       wiz.splitExistingGroupCountsIntoBatches = () =>
         Array.from({ length: n }, (_v, i) => ({ [`G${i}`]: 60 }));
     };
 
-    test("51 batches: refused before any group is removed", async () => {
-      const wiz = manualRun(groups(51, 60));
-      batchesOf(wiz, 51);
-      await wiz.handleSubmit();
-      expect(wiz.result.success).toBe(false);
-      expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
-      expect(deletes()).toHaveLength(0);
-      expect(wiz.runAsyncPlan).not.toHaveBeenCalled();
-    });
-
     test("51 batches with no group removed: refused before the run", async () => {
-      const wiz = manualRun(groups(51, 60), { groupsToDelete: [] });
+      const wiz = manualRun(groups(51, 60));
       batchesOf(wiz, 51);
       await wiz.handleSubmit();
       expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
@@ -1809,43 +1552,15 @@ describe("guards on the paths that send or delete", () => {
       batchesOf(wiz, 49);
       await wiz.handleSubmit();
       expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
-      expect(deletes()).toHaveLength(0);
+      expect(wiz.runAsyncPlan).not.toHaveBeenCalled();
     });
 
     test("exactly 50 batches run", async () => {
       const wiz = manualRun(groups(50, 60));
       batchesOf(wiz, 50);
       await wiz.handleSubmit();
-      expect(deletes()).toHaveLength(1);
       expect(wiz.runAsyncPlan.mock.calls[0][0].batches).toHaveLength(50);
     });
-  });
-
-  // 14,000 lines, 40 of them in the group removed: 13,960 before the plan.
-  const planOf = async (added) => {
-    removalThenStatus(14000, 13960);
-    const wiz = withDelete({
-      largeDeal: true,
-      importMethod: "manual",
-      _existingGroupCounts: { other: added }
-    });
-    stubRuns(wiz);
-    await wiz.handleSubmit();
-    return wiz;
-  };
-
-  test("a plan that reaches 15,000 lines exactly runs", async () => {
-    const wiz = await planOf(1040);
-    expect(deletes()).toHaveLength(1);
-    expect(wiz.result.success).toBe(true);
-  });
-
-  test("a plan that reaches 15,001 lines is refused before any removal", async () => {
-    const wiz = await planOf(1041);
-    expect(deletes()).toHaveLength(0);
-    expect(wiz.result.errorMessage).toBe(
-      "A quote holds up to 15,000 lines. This plan would reach 15,001."
-    );
   });
 
   describe("CSV batch size", () => {
@@ -2740,7 +2455,10 @@ describe("a CSV in the original 8-column format is checked when it is picked", (
   });
 });
 
-describe("groups are removed only once the server has checked the plan that follows", () => {
+describe("a Run that removes groups does nothing else", () => {
+  const SEPARATE =
+    "A Run that removes groups does nothing else. Run the removal on its own first, then run the rest.";
+  const OTHER_ID = "0QG000000000002";
   const status = (qliCount) => ({
     success: true,
     qliCount,
@@ -2749,79 +2467,219 @@ describe("groups are removed only once the server has checked the plan that foll
     pendingAsyncCount: 0
   });
   const rows = JSON.stringify([
-    { path: "0", productIdentifier: "GONE-1", quantity: 1 }
+    { path: null, productIdentifier: "PROD-A", quantity: 1 }
   ]);
-  const wizardMarkingAGroup = (state = {}) =>
+  const markingAGroup = (state = {}) =>
     makeWizard({
       isCreate: false,
       quoteId: QUOTE_ID,
       groupsToDelete: [GROUP_ID],
       existingHierarchy: {
-        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }]
+        parents: [
+          { id: GROUP_ID, name: "G", lineItemCount: 40, children: [] },
+          { id: OTHER_ID, name: "Keep", lineItemCount: 5, children: [] }
+        ]
       },
-      largeDeal: true,
-      importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: rows },
+      importMethod: "manual",
       ...state
     });
-
-  test("the removal call carries the rows the run will add, so the server can refuse them first", async () => {
-    getSetUpQuoteStatus.mockResolvedValue(status(40));
-    // The server refuses the plan: its entry was deactivated after the file was picked.
-    runSetUpQuoteFromLWC.mockResolvedValue({
-      quoteId: null,
-      success: false,
-      errorMessage: "The CSV cannot be imported: GONE-1 has no active product"
-    });
-    const wiz = wizardMarkingAGroup();
-    wiz.runLargeDealCsvBatches = jest.fn();
-    await wiz.handleSubmit();
-    const removal = csvPayloads().filter((p) => p.groupsToDeleteJson);
-    expect(removal).toHaveLength(1);
-    // Not added by this call; only checked by it.
-    expect(removal[0].csvImportLineItemsJson).toBeNull();
-    expect(removal[0].planCsvImportLineItemsJson).toBe(rows);
-    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
-    expect(wiz.result.success).toBe(false);
-    expect(wiz.result.errorMessage).toContain("GONE-1");
-    expect(wiz.result.errorMessage).toMatch(/No groups were removed/);
-    expect(wiz.result.errorMessage).not.toMatch(/already removed/);
-  });
-
-  test("a file with no rows is refused before the removal", async () => {
-    getSetUpQuoteStatus.mockResolvedValue(status(40));
-    const wiz = wizardMarkingAGroup({
-      csvImportData: { csvImportLineItemsJson: "[]" }
-    });
-    await wiz.handleSubmit();
-    expect(csvPayloads().filter((p) => p.groupsToDeleteJson)).toHaveLength(0);
+  const expectNoServerCall = () => {
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+    expect(getSetUpQuoteStatus).not.toHaveBeenCalled();
     expect(startAsyncRun).not.toHaveBeenCalled();
-    expect(wiz.result.success).toBe(false);
-    expect(wiz.result.errorMessage).toMatch(/No valid CSV rows/);
+    expect(validatePortableCsvImport).not.toHaveBeenCalled();
+  };
+
+  const otherWork = [
+    [
+      "a file import",
+      { importMethod: "csv", csvImportData: { csvImportLineItemsJson: rows } }
+    ],
+    ["a rename", { groupRenames: { [OTHER_ID]: "Renamed" } }],
+    [
+      "a new subgroup",
+      {
+        newSubgroupsUnderExisting: [
+          { parentGroupId: OTHER_ID, name: "Sub", tempId: "t1" }
+        ]
+      }
+    ],
+    [
+      "lines added to a group that stays",
+      { _existingGroupCounts: { [OTHER_ID]: 3 } }
+    ],
+    ["ungrouped lines", { ungroupedProductCount: 2 }],
+    [
+      "a new group",
+      {
+        _hierarchyJson: JSON.stringify({
+          parents: [{ name: "New", path: "0", children: [] }]
+        })
+      }
+    ],
+    ["a Favorite", { modifyHierarchyRail: "favorite" }]
+  ];
+
+  describe.each([
+    ["inline", false],
+    ["in the background", true]
+  ])("run %s", (_label, largeDeal) => {
+    test.each(otherWork)(
+      "with %s: refused before any server call",
+      async (_what, state) => {
+        const wiz = markingAGroup({ largeDeal, ...state });
+        await wiz.handleSubmit();
+        expect(wiz.result).toEqual({
+          quoteId: QUOTE_ID,
+          success: false,
+          errorMessage: SEPARATE
+        });
+        expect(wiz.step).toBe(8);
+        expectNoServerCall();
+      }
+    );
   });
 
-  test("a removal with no CSV sends no plan", async () => {
+  test("the confirm step shows the refusal before Run", () => {
+    expect(
+      markingAGroup({ groupRenames: { [OTHER_ID]: "Renamed" } })
+        .removalRunRefusal
+    ).toBe(SEPARATE);
+    expect(markingAGroup().removalRunRefusal).toBeNull();
+    expect(
+      markingAGroup({
+        groupsToDelete: [],
+        groupRenames: { [OTHER_ID]: "Renamed" }
+      }).removalRunRefusal
+    ).toBeNull();
+    const html = readFileSync(
+      join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
+      "utf8"
+    );
+    expect(html).toMatch(
+      /lwc:if=\{removalRunRefusal\}[\s\S]*?role="alert">\{removalRunRefusal\}/
+    );
+  });
+
+  test("a rename or count on a group being removed is not other work", () => {
+    const wiz = markingAGroup({
+      groupRenames: { [GROUP_ID]: "Gone anyway" },
+      _existingGroupCounts: { [GROUP_ID]: 4 }
+    });
+    expect(wiz.removalRunRefusal).toBeNull();
+  });
+
+  test("inline: one call that removes the groups and carries nothing else", async () => {
+    const wiz = markingAGroup({
+      largeDeal: false,
+      groupRenames: { [GROUP_ID]: "Gone anyway" },
+      _existingGroupCounts: { [GROUP_ID]: 4 }
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(true);
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    const sent = csvPayloads()[0];
+    expect(JSON.parse(sent.groupsToDeleteJson)).toEqual([GROUP_ID]);
+    expect(sent).toMatchObject({
+      hierarchyJson: '{"parents":[]}',
+      productCountsJson: "{}",
+      ungroupedProductCount: 0,
+      csvImportLineItemsJson: null,
+      groupRenamesJson: null,
+      newSubgroupsJson: null,
+      existingGroupCountsJson: null,
+      repeatBuyAssignmentsJson: null
+    });
+    expect(sent.planCsvImportLineItemsJson).toBeUndefined();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+  });
+
+  test("in the background: the removal call, then a wait until the lines are gone", async () => {
     let removed = false;
     runSetUpQuoteFromLWC.mockImplementation(async () => {
       removed = true;
       return { quoteId: QUOTE_ID, success: true };
     });
     getSetUpQuoteStatus.mockImplementation(async () =>
-      status(removed ? 0 : 40)
+      status(removed ? 5 : 45)
     );
-    const wiz = wizardMarkingAGroup({
-      importMethod: "manual",
-      csvImportData: null,
-      _existingGroupCounts: { other: 5 }
-    });
-    wiz.runLargeDealAtomic = jest.fn(async () => ({
-      quoteId: QUOTE_ID,
-      success: true
-    }));
+    const wiz = markingAGroup({ largeDeal: true });
     await wiz.handleSubmit();
-    const removal = csvPayloads().filter((p) => p.groupsToDeleteJson);
-    expect(removal).toHaveLength(1);
-    expect(removal[0].planCsvImportLineItemsJson || null).toBeNull();
+    expect(wiz.result).toEqual({
+      quoteId: QUOTE_ID,
+      success: true,
+      errorMessage: null,
+      warningMessage: "The selected groups were removed."
+    });
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(csvPayloads()[0].groupsToDeleteJson)).toEqual([GROUP_ID]);
+    expect(startAsyncRun).not.toHaveBeenCalled();
+  });
+
+  test("in the background: a refused removal says nothing was removed", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(45));
+    runSetUpQuoteFromLWC.mockResolvedValue({
+      quoteId: null,
+      success: false,
+      errorMessage: "Refused."
+    });
+    const wiz = markingAGroup({ largeDeal: true });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toBe("Refused. No groups were removed.");
+  });
+
+  test("in the background: lines still there after the wait", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(45));
+    const wiz = markingAGroup({ largeDeal: true });
+    await wiz.handleSubmit();
+    expect(wiz.result.errorMessage).toBe(
+      "The selected groups were not fully removed in time. Check the quote, then run again."
+    );
+  });
+});
+
+describe("a file's bundle cells count as the lines the server adds", () => {
+  const BUNDLE_CELL = "BE2:L-BF-1114,2";
+  // 490 lines now, 3 rows: 493 counted one line a row, 502 counted as the bundle's 4.
+  const estimateFor = async (bundleIdentifiers) => {
+    getSetUpQuoteStatus.mockResolvedValue({
+      success: true,
+      qliCount: 490,
+      groupCount: 0
+    });
+    validatePortableCsvImport.mockResolvedValue({
+      success: true,
+      bundleIdentifiers
+    });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv",
+      existingHierarchy: { parents: [] }
+    });
+    const content = [
+      LEGACY_HEADER,
+      ...Array.from({ length: 3 }, () => `Group A,,,,,"${BUNDLE_CELL}",,1`)
+    ].join("\n");
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    expect(wiz.csvFileError).toBeFalsy();
+    await wiz.handleHierarchyNextForCsv();
+    return wiz;
+  };
+
+  test("a cell the server resolves to the bundle takes the quote to Large Deal", async () => {
+    const wiz = await estimateFor([BUNDLE_CELL]);
+    expect(wiz.csvDirectEstimatedTotal).toBe(502);
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+  });
+
+  test("the same cell resolved to another product counts one line", async () => {
+    const wiz = await estimateFor([]);
+    expect(wiz.csvDirectEstimatedTotal).toBe(493);
+    expect(wiz.largeDealRequiredByThreshold).toBe(false);
   });
 });
 

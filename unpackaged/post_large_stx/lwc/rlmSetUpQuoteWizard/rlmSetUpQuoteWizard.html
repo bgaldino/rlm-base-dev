@@ -1043,6 +1043,9 @@
                     <template if:false={isExportMode}>
                     <div class="wizard-card">
                         <h3 class="wizard-card-title" data-step-heading tabindex="-1">Review and run</h3>
+                        <template lwc:if={removalRunRefusal}>
+                            <div class="slds-text-color_error slds-m-bottom_small" role="alert">{removalRunRefusal}</div>
+                        </template>
                         <template if:true={showQuoteLinePreviewBanner}>
                             <div class={quoteLinePreviewBannerClass} role="status">
                                 <template if:true={quoteLinePreviewShowStatusLine}>

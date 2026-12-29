@@ -772,7 +772,7 @@ private class RLM_SetUpQuoteInvocableTest {
         QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me', QuoteId = q.Id, SortOrder = 1);
         insert grp;
         RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[]}');
-        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ grp.Id });
+        inp.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(grp.Id) => 'Renamed' });
         inp.csvImportLineItemsJson = '[' + portableRow('NOPE', 'OneTime', null, null, '1') + ']';
         Test.startTest();
         Integer dmlBefore = Limits.getDmlStatements();
@@ -781,9 +781,9 @@ private class RLM_SetUpQuoteInvocableTest {
         Test.stopTest();
         System.assertEquals(false, out[0].success, 'unresolved rows fail the run');
         System.assert(out[0].errorMessage.contains('No active product matches'), out[0].errorMessage);
-        // The refusal comes before the delete runs: a delete (or a savepoint and rollback) would count as DML.
+        // The refusal comes before the rename runs: a rename (or a savepoint and rollback) would count as DML.
         System.assertEquals(dmlBefore, dmlAfter, 'the refusal happens before any group edit writes');
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group to delete is still there');
+        System.assertEquals('Keep me', [SELECT Name FROM QuoteLineGroup WHERE Id = :grp.Id].Name, 'the group keeps its name');
     }
 
     @IsTest
@@ -793,7 +793,7 @@ private class RLM_SetUpQuoteInvocableTest {
         QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me', QuoteId = q.Id, SortOrder = 1);
         insert grp;
         RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[]}');
-        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ grp.Id });
+        inp.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(grp.Id) => 'Renamed' });
         inp.csvImportLineItemsJson = '[' + JSON.serialize(new Map<String, Object>{
             'portableVersion' => 2, 'path' => '0', 'productIdentifier' => 'PORT-7', 'sellingModelType' => 'OneTime', 'quantity' => '1'
         }) + ']';
@@ -802,7 +802,7 @@ private class RLM_SetUpQuoteInvocableTest {
         Test.stopTest();
         System.assertEquals(false, out[0].success, 'the run is refused');
         System.assert(out[0].errorMessage.contains('name groups'), out[0].errorMessage);
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the rollback restored the group');
+        System.assertEquals('Keep me', [SELECT Name FROM QuoteLineGroup WHERE Id = :grp.Id].Name, 'the rollback restored the name');
     }
 
     // -------------------------------------------------------------------------
@@ -820,11 +820,9 @@ private class RLM_SetUpQuoteInvocableTest {
         insertPortableProduct('PORT-8');
         Quote q = insertTestQuote('Grouped Rollback Quote');
         QuoteLineGroup keep = new QuoteLineGroup(Name = 'Alpha', QuoteId = q.Id, SortOrder = 1);
-        QuoteLineGroup toDelete = new QuoteLineGroup(Name = 'Delete me', QuoteId = q.Id, SortOrder = 2);
-        QuoteLineGroup toRename = new QuoteLineGroup(Name = 'Old name', QuoteId = q.Id, SortOrder = 3);
-        insert new List<QuoteLineGroup>{ keep, toDelete, toRename };
+        QuoteLineGroup toRename = new QuoteLineGroup(Name = 'Old name', QuoteId = q.Id, SortOrder = 2);
+        insert new List<QuoteLineGroup>{ keep, toRename };
         RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0","children":[]}]}');
-        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ toDelete.Id });
         inp.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(toRename.Id) => 'New name' });
         inp.newSubgroupsJson = JSON.serialize(new List<Object>{
             new Map<String, Object>{ 'tempId' => 'tmp-1', 'name' => 'Brand new', 'parentGroupId' => String.valueOf(keep.Id) }
@@ -835,9 +833,8 @@ private class RLM_SetUpQuoteInvocableTest {
         Test.stopTest();
         System.assertEquals(false, out[0].success, 'a row outside the hierarchy refuses the run');
         System.assert(out[0].errorMessage.contains('not in the hierarchy'), out[0].errorMessage);
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :toDelete.Id], 'the delete was rolled back');
         System.assertEquals('Old name', [SELECT Name FROM QuoteLineGroup WHERE Id = :toRename.Id].Name, 'the rename was rolled back');
-        System.assertEquals(3, [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :q.Id], 'no new subgroup was kept');
+        System.assertEquals(2, [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :q.Id], 'no new subgroup was kept');
     }
 
     @IsTest
@@ -846,11 +843,9 @@ private class RLM_SetUpQuoteInvocableTest {
         Quote q = insertTestQuote('Later Failure Quote');
         QuoteLineGroup alpha = new QuoteLineGroup(Name = 'Alpha', QuoteId = q.Id, SortOrder = 1);
         QuoteLineGroup beta = new QuoteLineGroup(Name = 'Beta', QuoteId = q.Id, SortOrder = 2);
-        QuoteLineGroup toDelete = new QuoteLineGroup(Name = 'Delete me', QuoteId = q.Id, SortOrder = 3);
-        insert new List<QuoteLineGroup>{ alpha, beta, toDelete };
+        insert new List<QuoteLineGroup>{ alpha, beta };
         // Renaming Beta to alpha leaves two groups whose paths match, which the merge refuses after the edits ran.
         RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0","children":[]}]}');
-        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ toDelete.Id });
         inp.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(beta.Id) => 'alpha' });
         inp.csvImportLineItemsJson = '[' + groupedRow('0', 'PORT-9') + ']';
         Test.startTest();
@@ -859,7 +854,6 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(false, out[0].success, 'duplicate group paths fail the run');
         System.assert(out[0].errorMessage.contains('duplicate group paths'), out[0].errorMessage);
         System.assertEquals('Beta', [SELECT Name FROM QuoteLineGroup WHERE Id = :beta.Id].Name, 'the rename was rolled back');
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :toDelete.Id], 'the delete was rolled back');
     }
 
     private static RLM_FavoriteService.Recipe favoriteRecipe(Id priceBookId, String currencyCode) {
@@ -1046,17 +1040,14 @@ private class RLM_SetUpQuoteInvocableTest {
         insert new List<QuoteLineGroup>{ alpha, foreign };
         String csv = '[' + groupedRow('0', 'PORT-12') + ',' + groupedRow('7', 'PORT-12') + ']';
         // Edits that name groups not on the quote write nothing, and a later refusal ends the run
-        // without any DML at all: a savepoint, its rollback or a delete would each count.
-        RLM_SetUpQuoteInvocable.Input deletes = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0","children":[]}]}');
-        deletes.groupsToDeleteJson = JSON.serialize(new List<Id>{ foreign.Id });
-        deletes.csvImportLineItemsJson = csv;
+        // without any DML at all: a savepoint or its rollback would each count.
         RLM_SetUpQuoteInvocable.Input renames = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0","children":[]}]}');
         renames.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(foreign.Id) => 'Hijacked' });
         renames.csvImportLineItemsJson = csv;
         RLM_SetUpQuoteInvocable.Input counts = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0","children":[]}]}');
         counts.existingGroupCountsJson = JSON.serialize(new Map<String, Integer>{ String.valueOf(alpha.Id) => 1 });
         counts.csvImportLineItemsJson = csv;
-        for (RLM_SetUpQuoteInvocable.Input inp : new List<RLM_SetUpQuoteInvocable.Input>{ deletes, renames, counts }) {
+        for (RLM_SetUpQuoteInvocable.Input inp : new List<RLM_SetUpQuoteInvocable.Input>{ renames, counts }) {
             Integer dmlBefore = Limits.getDmlStatements();
             List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ inp });
             System.assertEquals(false, out[0].success, 'a row outside the hierarchy refuses the run');
@@ -1873,7 +1864,6 @@ private class RLM_SetUpQuoteInvocableTest {
         Quote q = insertTestQuote('Repeat Buy Unpriced');
         QuoteLineGroup alpha = insertGroup(q.Id, 'Alpha', null, 1);
         RLM_SetUpQuoteInvocable.Input in0 = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0"}]}');
-        in0.groupsToDeleteJson = JSON.serialize(new List<Id>{ alpha.Id });
         in0.repeatBuyAssignmentsJson = JSON.serialize(new List<Object>{
             new Map<String, Object>{ 'productIdentifier' => 'QB-SRV-IMP', 'targetPath' => '0', 'quantity' => 1 },
             new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-PRODUCT', 'targetPath' => '0', 'quantity' => 1 },
@@ -1884,7 +1874,7 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT') && o.errorMessage.contains('Remove that line from Assign and repeat'), o.errorMessage);
         System.assert(!o.errorMessage.contains('nothing was saved'), 'the call cannot promise that of a run split in two: ' + o.errorMessage);
         System.assert(!o.errorMessage.contains('ALSO-GONE'), 'a line the user removed is not named: ' + o.errorMessage);
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :alpha.Id], 'the group to delete is still there');
+        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'no line is added');
     }
 
     @IsTest
@@ -1935,36 +1925,59 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
     }
 
-    // ---- a plan is checked before a removal ----
+    // ---- a removal runs on its own ----
 
     @IsTest
-    static void testGroupRemoval_ARowThePlanCannotAddRefusesTheRemovalFirst() {
+    static void testGroupRemoval_WithOtherWorkIsRefusedBeforeAnyWrite() {
         Map<String, PricebookEntry> catalog = insertDemoCatalog();
-        Quote q = insertTestQuote('Removal Plan');
+        Quote q = insertTestQuote('Removal Alone');
         QuoteLineGroup doomed = insertGroup(q.Id, 'Doomed', null, 1);
+        QuoteLineGroup stays = insertGroup(q.Id, 'Stays', null, 2);
         insertLine(q.Id, doomed.Id, catalog.get('QB-SRV-IMP'), 1);
+        String row = '[{"path":"0","productIdentifier":"QB-SRV-IMP","quantity":1}]';
 
-        RLM_SetUpQuoteInvocable.Input unpriced = makeModifyInput(q.Id, '{"parents":[]}');
-        unpriced.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
-        unpriced.planCsvImportLineItemsJson = '[{"path":"0","productIdentifier":"GONE-1","quantity":1}]';
-        RLM_SetUpQuoteInvocable.Output o = runOne(unpriced);
-        System.assertEquals(false, o.success, 'a plan with an unpriceable product refuses the removal');
-        System.assert(o.errorMessage.contains('GONE-1'), o.errorMessage);
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :doomed.Id], 'the group is still there');
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'and so is its line');
+        List<RLM_SetUpQuoteInvocable.Input> combined = new List<RLM_SetUpQuoteInvocable.Input>();
+        RLM_SetUpQuoteInvocable.Input withCsv = makeModifyInput(q.Id, '{"parents":[]}');
+        withCsv.csvImportLineItemsJson = row;
+        combined.add(withCsv);
+        RLM_SetUpQuoteInvocable.Input withRename = makeModifyInput(q.Id, '{"parents":[]}');
+        withRename.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(stays.Id) => 'Renamed' });
+        combined.add(withRename);
+        RLM_SetUpQuoteInvocable.Input withSubgroup = makeModifyInput(q.Id, '{"parents":[]}');
+        withSubgroup.newSubgroupsJson = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'tempId' => 'tmp-1', 'name' => 'Brand new', 'parentGroupId' => String.valueOf(stays.Id) }
+        });
+        combined.add(withSubgroup);
+        RLM_SetUpQuoteInvocable.Input withNewGroup = makeModifyInput(q.Id, '{"parents":[{"name":"New","path":"0","children":[]}]}');
+        combined.add(withNewGroup);
+        RLM_SetUpQuoteInvocable.Input withRepeatBuy = makeModifyInput(q.Id, '{"parents":[]}');
+        withRepeatBuy.repeatBuyAssignmentsJson = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'productIdentifier' => 'QB-SRV-IMP', 'targetPath' => '0', 'quantity' => 1 }
+        });
+        combined.add(withRepeatBuy);
+        RLM_SetUpQuoteInvocable.Input withPlan = makeModifyInput(q.Id, '{"parents":[]}');
+        withPlan.planCsvImportLineItemsJson = row;
+        combined.add(withPlan);
 
-        RLM_SetUpQuoteInvocable.Input unreadable = makeModifyInput(q.Id, '{"parents":[]}');
-        unreadable.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
-        unreadable.planCsvImportLineItemsJson = 'oops';
-        System.assertEquals(false, runOne(unreadable).success, 'a plan that cannot be read refuses the removal');
-        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :doomed.Id], 'the group is still there');
+        for (RLM_SetUpQuoteInvocable.Input inp : combined) {
+            inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
+            Integer dmlBefore = Limits.getDmlStatements();
+            RLM_SetUpQuoteInvocable.Output o = runOne(inp);
+            System.assertEquals(false, o.success, 'a removal with other work is refused');
+            System.assert(o.errorMessage.contains(RLM_SetUpQuoteInvocable.REMOVAL_RUNS_ALONE_MESSAGE), o.errorMessage);
+            System.assertEquals(dmlBefore, Limits.getDmlStatements(), 'the refusal comes before any write');
+        }
+        System.assertEquals(2, [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :q.Id], 'no group is removed or added');
+        System.assertEquals('Stays', [SELECT Name FROM QuoteLineGroup WHERE Id = :stays.Id].Name, 'no group is renamed');
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'the removed group\'s line is still there and none is added');
 
-        RLM_SetUpQuoteInvocable.Input priced = makeModifyInput(q.Id, '{"parents":[]}');
-        priced.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
-        priced.planCsvImportLineItemsJson = '[{"path":"0","productIdentifier":"QB-SRV-IMP","quantity":1}]';
-        System.assertEquals(true, runOne(priced).success, 'a plan every row of which has an entry lets the removal go ahead');
+        RLM_SetUpQuoteInvocable.Input alone = makeModifyInput(q.Id, '{"parents":[]}');
+        alone.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
+        alone.groupRenamesJson = '{}';
+        RLM_SetUpQuoteInvocable.Output aloneOut = runOne(alone);
+        System.assertEquals(true, aloneOut.success, 'a removal on its own goes ahead: ' + aloneOut.errorMessage);
         System.assertEquals(0, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :doomed.Id], 'the group is removed');
-        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'and the plan\'s rows are checked, not added');
+        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'with its line');
     }
 
     @IsTest
@@ -2254,13 +2267,12 @@ private class RLM_SetUpQuoteInvocableTest {
             new Map<String, Object>{ 'productIdentifier' => 'BASE,Plus', 'targetPath' => '0', 'quantity' => 1 }
         }) {
             RLM_SetUpQuoteInvocable.Input in0 = makeModifyInput(target.Id, '{"parents":[{"name":"Alpha","path":"0"}]}');
-            in0.groupsToDeleteJson = JSON.serialize(new List<Id>{ alpha.Id });
             in0.repeatBuyAssignmentsJson = JSON.serialize(new List<Object>{ row });
             RLM_SetUpQuoteInvocable.Output o = runOne(in0);
             String identifier = (String) row.get('productIdentifier');
             System.assertEquals(false, o.success, identifier + ' is refused, not swapped for another product');
             System.assert(o.errorMessage.contains(identifier), o.errorMessage);
-            System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :alpha.Id], 'and nothing is removed');
+            System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :target.Id], 'and nothing is added');
         }
     }
 
@@ -2278,6 +2290,24 @@ private class RLM_SetUpQuoteInvocableTest {
         res = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.validatePortableCsvImport(
             '[{"path":null,"productIdentifier":"BASE,2","quantity":1}]', null, null, null));
         System.assertEquals(true, res.get('success'), String.valueOf(res));
+    }
+
+    @IsTest
+    static void testCsvOfTheEarlierLayout_TheCheckNamesTheRowsThatAddTheSampleBundle() {
+        ProductSellingModel oneTime = demoModel('OneTime', null, null);
+        insertDemoEntry(RLM_SetUpQuoteProductSets.SAMPLE_BUNDLE_IDENTIFIER, oneTime);
+        insertDemoEntry('PLAIN', oneTime);
+        String bundle = RLM_SetUpQuoteProductSets.SAMPLE_BUNDLE_IDENTIFIER;
+        Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.validatePortableCsvImport(
+            JSON.serialize(new List<Object>{
+                new Map<String, Object>{ 'path' => null, 'productIdentifier' => bundle + ',2', 'quantity' => 1 },
+                new Map<String, Object>{ 'path' => null, 'productIdentifier' => ' ' + bundle + ' ', 'quantity' => 1 },
+                new Map<String, Object>{ 'path' => null, 'productIdentifier' => 'PLAIN', 'quantity' => 1 }
+            }), null, null, null));
+        System.assertEquals(true, res.get('success'), String.valueOf(res));
+        Set<String> named = new Set<String>();
+        for (Object o : (List<Object>) res.get('bundleIdentifiers')) named.add((String) o);
+        System.assertEquals(new Set<String>{ bundle + ',2', bundle }, named, 'a cell the server reads as the bundle is named as written, trimmed');
     }
 
     @IsTest
