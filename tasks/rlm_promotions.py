@@ -157,6 +157,8 @@ def build_payload(defn: Dict, product: Dict, model: Dict, library: Dict) -> Dict
         "startDateTime": start,
         "endDateTime": end,
     }
+    if details["isAutomatic"]:  # the platform refuses a coupon on an automatic promotion
+        del details["promotionCode"], details["promotionEligibility"]["eligibleCoupons"]
     rule = {
         "eventConfiguration": [],
         "journalType": "Customer Purchase",

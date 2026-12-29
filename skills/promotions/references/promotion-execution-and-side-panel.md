@@ -33,7 +33,7 @@ Order of setup, and what fails without it [Measured: 2026-12-14, 264.15.3, ent-r
 - The step names its library in the parameter `RuleLibrary`, by `ApiName`. [Measured: 2026-12-28, 264, one Enterprise scratch org]
 - In the default procedure the step sits after "Apply bundle-based adjustments", in a list group with the filter
   `(IsContracted is null OR IsContracted = false) AND ItemPricingSource != 'LastTransaction'` [Help:
-  `ind.revenue_promotions_customize_pricing_procedure`]. An automatic promotion of 15 percent took a line from 90,000 to
+  "Configure Your Pricing Procedure for Promotions in Revenue Cloud"]. An automatic promotion of 15 percent took a line from 90,000 to
   76,500, and the quote's other three lines kept their prices. [Measured: 2026-12-28, 264, one Enterprise scratch org]
 - `ShouldEvaluatePromotions` false on the header is not an off switch here: the call still failed with the
   settings off, and promotions still applied with them on (headless calls).

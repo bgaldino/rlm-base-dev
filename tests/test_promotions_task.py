@@ -80,6 +80,15 @@ class DefinitionTests(unittest.TestCase):
         reward = rule["rewardConfiguration"][0]["rewardDetailsList"][0]
         self.assertEqual((reward["discountType"], reward["discountValue"]), ("AmountOff", 5))
         self.assertEqual(body["promotionDetails"]["ruleLibrary"]["id"], "l1")
+        self.assertEqual(body["promotionDetails"]["promotionEligibility"]["eligibleCoupons"][0]["couponCode"], "C")
+
+    def test_automatic_promotion_carries_no_coupon(self):
+        # The create API answers "You can't assign a coupon to an automatic promotion".
+        body = mod.build_payload(dict(DEFN, isAutomatic=True), {"id": "p1", "name": "Prod", "code": "PC"},
+                                 {"id": "m1", "name": "SM"}, {"id": "l1", "name": "Lib"})
+        self.assertTrue(body["promotionDetails"]["isAutomatic"])
+        self.assertNotIn("promotionCode", body["promotionDetails"])
+        self.assertNotIn("eligibleCoupons", body["promotionDetails"]["promotionEligibility"])
 
 
 class FlowTests(unittest.TestCase):

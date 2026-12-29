@@ -87,6 +87,8 @@ Facts about the body:
   that feature is on]
 - The shared rule library is referenced by id and name; every promotion's rule is compiled into it.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
+- An automatic promotion (`isAutomatic` true) must have no `promotionCode` and no `eligibleCoupons`: with them the create was
+  refused with "You can't assign a coupon to an automatic promotion". [Measured: 2026-12-29, 264, one Enterprise scratch org]
 - The response carries the new id at `promotionDetails.id`.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
 

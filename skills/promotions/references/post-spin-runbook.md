@@ -41,8 +41,8 @@ quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForR
    one with ApiName `GlobalPromotionsManagement`. The quote recommendation path was measured with that one.
 
 A promotion stays in the library it was made in. When a rerun reuses one from another library, the task warns that
-pricing never applies it: give the definition a new name and a new `promotionCode`. The task creates no licence, setting or library;
-the `prepare_promotions` flow does that first (next section). [Repo: tasks/rlm_promotions.py]
+pricing never applies it: give the definition a new name and a new `promotionCode`. The task creates no licence,
+setting or library; the `prepare_promotions` flow does that first (next section). [Repo: tasks/rlm_promotions.py]
 
 **Licence the settings need.** The four settings the flow deploys can be turned on only where the org has
 the Global Promotions Management Basic licence (the scratch feature `GlobalPromotionsMgmtBasic`).
@@ -157,7 +157,8 @@ step 6**, the first time. If the flow stops, run it again. Seven steps, each saf
 4. `apply_context_promotions` applies the context plan `Promotions`, which adds the attribute
    `CartLineProductSellingModel__c` tagged `productSellingModel__c` (the `__c` suffix is mandatory in an
    extended context).
-5. `create_promotions_rule_library` makes the library that only quote recommendations use. It reuses a library of usage type `GlobalPromotionsForRLM` that is complete
+5. `create_promotions_rule_library` makes the library that only quote recommendations use. It reuses a library of
+   usage type `GlobalPromotionsForRLM` that is complete
    (latest version Active, with `accountId`, `contactId` and `productSellingModel` mapped), and otherwise
    creates `GlobalPromotionsManagement` beside any incomplete one. It finishes a Draft it left behind, and
    fails on an incomplete Active library with that name or one without a version (it never edits or deletes
@@ -343,6 +344,7 @@ definition's or the incumbent offers the larger discount (the largest discount w
 | `name`, `promotionCode` | Unique name and coupon for the new promotion |
 | `productCode`, `sellingModel` | The line's `Product2.ProductCode` and `ProductSellingModel.Name` |
 | `discountType`, `discountValue` | `AmountOff` or `PercentageOff`, and the amount |
+| `isAutomatic` | `true`: the pricing step applies the promotion by itself, and the task sends no coupon, because the platform refuses one on an automatic promotion. Left out or `false`: a person applies it in the quote line's side panel. [Measured: 2026-12-28 and 2026-12-29, 264, one Enterprise scratch org] |
 | `deactivateOnApply` | Names of incumbent promotions to switch off (equal-discount ties) |
 | `ruleLibraryName` | Only to use another library than the org's default: its `Name`, not its `ApiName` |
 
@@ -423,7 +425,7 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 | Prices keep a discount although promotions are off | The pricing step is still there | [Switch promotions off](#switch-promotions-off), step 1 |
 | "which this flow did not make" or "already runs promotions from another library" | The org has its own promotions setup | Use `manage_promotions` on its own, or follow the message to replace it |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
-| An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which always sends a coupon |
+| An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |
 | "Not available on this org: ..." | Feature objects absent | Prerequisites above |
 | "Expected exactly one promotions rule library" | None or several | Create or name it; set `ruleLibraryName` |
 | Active, but no Applied row names it | Line not capable, or an equal or larger discount wins | Matching file |
