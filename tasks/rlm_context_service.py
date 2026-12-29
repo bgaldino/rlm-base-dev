@@ -47,7 +47,8 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     verify_plan,
 )
 from context_service._client import (  # noqa: E402
-    _MUTATION_TIMEOUT, LEFT_INACTIVE, ContextClientError, active_query, is_refusal, written_text)
+    _MUTATION_TIMEOUT, LEFT_INACTIVE, ContextClientError, active_query, is_refusal, says_no_such_definition,
+    written_text)
 from context_service._payload import node_mapping_for, refuse_unreadable_entries  # noqa: E402
 from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
@@ -674,9 +675,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         )
         refused.body = body
         refused.answered = 400 <= response.status_code < 500 or body is not None
-        refused.not_found = response.status_code == 404 or (
-            isinstance(body, dict) and body.get("isSuccess") is False
-        )
+        refused.not_found = response.status_code == 404
         raise refused
 
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
@@ -700,15 +699,19 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
     def _resolve_context_definition_id_fallback(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers(f"connect/context-definitions/{developer_name}")
-        # The API answers an unknown name with HTTP 200 and a stub whose isSuccess is false and
-        # whose id is the name itself. Any other refusal says nothing about whether it exists.
+        # Only a 404 or the stub for an unknown name says there is none (says_no_such_definition).
         try:
             response = self._make_request("get", url, headers=headers)
         except ContextRequestRefused as refused:
-            if refused.not_found:
+            if refused.not_found or says_no_such_definition(refused.body, developer_name):
                 return None
             raise
-        return response.get("contextDefinitionId") if isinstance(response, dict) else None
+        context_id = response.get("contextDefinitionId") if isinstance(response, dict) else None
+        if not context_id:
+            raise ContextRequestRefused(
+                f"The lookup of context definition {developer_name} neither returned it nor said there is none: "
+                f"{response}")
+        return context_id
 
     def _post_context_nodes(self, context_id: str, payload: Dict[str, Any], dry_run: bool):
         url, headers = self._build_url_and_headers(

@@ -85,6 +85,18 @@ def is_refusal(answer: Any) -> bool:
     )
 
 
+def says_no_such_definition(answer: Any, name: str) -> bool:
+    """True only for an answer that says there is no context definition ``name``.
+
+    That is an error list with NOT_FOUND, or the HTTP 200 stub: ``isSuccess: false``, no ``errorCode``, and the
+    name asked for as its ``contextDefinitionId``. Any other refusal says nothing about whether there is one.
+    """
+    if isinstance(answer, list):
+        return any(isinstance(entry, dict) and entry.get("errorCode") == "NOT_FOUND" for entry in answer)
+    return (isinstance(answer, dict) and answer.get("isSuccess") is False and not answer.get("errorCode")
+            and answer.get("contextDefinitionId") == name)
+
+
 LEFT_INACTIVE = "Context definition {} is INACTIVE: this run deactivated it and was not asked to activate it."
 
 
@@ -270,6 +282,8 @@ def soql_query(
     path = f"{'tooling/' if tooling else ''}query?q={quote(soql)}"
     while path:
         resp = connect_request("GET", path, None, target_org=target_org, api_version=api_version)
+        if is_refusal(resp):
+            raise ContextClientError(f"GET {path} was refused: {resp}")
         if not isinstance(resp, dict):
             break
         records.extend(resp.get("records") or [])

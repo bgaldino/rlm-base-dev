@@ -28,7 +28,7 @@ from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
-from scripts.context_service import _client, _payload, _stored  # noqa: E402
+from scripts.context_service import _client, _payload, _resolve, _stored  # noqa: E402
 from scripts.context_service._apply import ContextApplier  # noqa: E402
 from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
 from scripts.context_service.definition import (  # noqa: E402
@@ -1170,6 +1170,18 @@ class SoqlQueryTest(unittest.TestCase):
 
         with mock.patch.object(_client, "connect_request", request):
             self.assertEqual(_client.soql_query("SELECT Id FROM X", target_org="x"), [1, 2])
+
+    def test_a_refused_query_is_not_read_as_no_rows(self):
+        refused = [{"errorCode": "INVALID_SESSION_ID", "message": "no"}]
+        with mock.patch.object(_client, "connect_request", lambda *a, **k: refused):
+            with self.assertRaisesRegex(_client.ContextClientError, "INVALID_SESSION_ID"):
+                _client.soql_query("SELECT Id FROM X", target_org="x")
+
+    def test_a_refused_list_is_not_read_as_no_definition_of_that_name(self):
+        refused = [{"errorCode": "INVALID_SESSION_ID", "message": "no"}]
+        with mock.patch.object(_client, "connect_request", lambda *a, **k: refused):
+            with self.assertRaisesRegex(_client.ContextClientError, "INVALID_SESSION_ID"):
+                _resolve.resolve_definition_id("Ctx", target_org="x")
 
 
 if __name__ == "__main__":

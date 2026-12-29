@@ -41,6 +41,8 @@ def resolve_definition_id(
     for item in _client.normalize_definition_list(response):
         if _client.definition_developer_name(item) == developer_name:
             return item.get("contextDefinitionId") or item.get("id")
+    if _client.is_refusal(response):
+        raise _client.ContextClientError(f"The org did not list its context definitions: {response}")
     return None
 
 

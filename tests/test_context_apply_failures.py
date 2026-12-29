@@ -582,6 +582,15 @@ class CreateFlowTest:
                 self.assertIsNotNone(error)
                 self.assertIn(code, log)
                 self.assertEqual(org.writes, [])
+        stub = {"isSuccess": False, "contextDefinitionId": "Ctx"}
+        for answer in ({"isSuccess": False, "message": "no"}, {**stub, "errorCode": "UNKNOWN_EXCEPTION"},
+                       {**stub, "contextDefinitionId": "Other"}, {"isSuccess": True}, {}):
+            with self.subTest(answer=answer):  # a 200 that does not say there is none
+                org = Org(known=False)
+                org.lookup = 200, answer
+                log, error = self.apply(org, NEW)
+                self.assertIsNotNone(error)
+                self.assertEqual(org.writes, [])
         org = Org(known=False)
         org.lookup = 404, [{"errorCode": "NOT_FOUND", "message": "no"}]
         self.assertIsNone(self.apply(org, NEW)[1])
@@ -998,7 +1007,7 @@ class LeftInactiveTest(unittest.TestCase):
 
     def test_a_refused_list_is_not_read_as_no_such_definition(self):
         transport = mock.Mock(dry_run=False)
-        transport.request.side_effect = [ERROR, {"isSuccess": False}]
+        transport.request.side_effect = [ERROR, {"isSuccess": False, "contextDefinitionId": "Ctx"}]
         with self.assertRaisesRegex(_client.ContextClientError, "did not list"):
             ContextApplier(transport, logger=str).resolve_definition_id("Ctx")
 

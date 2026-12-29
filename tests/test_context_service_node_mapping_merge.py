@@ -501,7 +501,8 @@ class _FakeOrg:
             if path == "connect/context-definitions":
                 return _Response({"contextDefinitionList": [], "isSuccess": True})
             if not self.known or path.endswith("dry-run-id"):
-                return _Response({"contextDefinitionVersionList": [], "isSuccess": False})
+                return _Response({"contextDefinitionVersionList": [], "isSuccess": False,
+                                  "contextDefinitionId": path.rpartition("/")[2]})
             return _Response(self.detail())
         new_id = f"new{len(self.calls)}"
         self.store(method, path, kwargs["json"], new_id)

@@ -89,7 +89,7 @@ class ContextApplier:
         for item in _client.normalize_definition_list(resp):
             if _client.definition_developer_name(item) == developer_name:
                 return item.get("contextDefinitionId") or item.get("id")
-        # Fallback: direct lookup endpoint returns isSuccess:false for unknown.
+        # Fallback: the direct lookup, which answers an unknown name with a stub.
         try:
             direct = self.t.request(
                 "GET", ep.DEFINITION_ITEM.format(context_definition_id=developer_name)
@@ -98,11 +98,14 @@ class ContextApplier:
             if exc.has_error_code("NOT_FOUND"):
                 return None
             raise
-        if isinstance(direct, dict) and direct.get("isSuccess") is not False:
-            return direct.get("contextDefinitionId")
+        if not _client.is_refusal(direct) and isinstance(direct, dict) and direct.get("contextDefinitionId"):
+            return direct["contextDefinitionId"]
         if list_refused:
             raise _client.ContextClientError(f"The org did not list its context definitions: {resp}")
-        return None
+        if _client.says_no_such_definition(direct, developer_name):
+            return None
+        raise _client.ContextClientError(
+            f"The lookup of context definition {developer_name} neither returned it nor said there is none: {direct}")
 
     def create_definition(self, plan: Dict[str, Any]) -> Optional[str]:
         """POST a create payload; recover the id on DUPLICATE_VALUE.
