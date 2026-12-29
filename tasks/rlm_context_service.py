@@ -695,11 +695,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
     def _resolve_context_definition_id_fallback(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers(f"connect/context-definitions/{developer_name}")
-        # Only NOT_FOUND alone or the stub for an unknown name says there is none (says_no_such_definition).
         try:
             response = self._make_request("get", url, headers=headers)
         except ContextRequestRefused as refused:
-            if says_no_such_definition(refused.text, developer_name):
+            # ``body`` is only set for a successful response
+            if says_no_such_definition(refused.text, developer_name, successful=refused.body is not None):
                 return None
             raise
         context_id = response.get("contextDefinitionId") if isinstance(response, dict) else None

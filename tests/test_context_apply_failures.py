@@ -127,6 +127,9 @@ class Org:
             raise self.how
         if failing and self.how == "refused":
             return 400, ERROR
+        if failing and isinstance(self.how, tuple):  # the status and the answer; the definition is there afterwards
+            self.known = True
+            return self.how
         if failing and self.how == "refused in a 200 body":
             return 200, {"isSuccess": False, "message": "refused here"}
         if path == f"connect/context-definitions/{ID}" and body["isActive"] == "true" and not any(
@@ -649,6 +652,13 @@ class CreateFlowTest:
                 log, error = self.apply(org, NEW)
                 self.assertIsNotNone(error)
                 self.assertEqual(org.writes, [])
+        for status in (403, 404, 500):
+            with self.subTest(status=status):  # the stub means "there is none" only in a successful response
+                org = Org(known=False)
+                org.lookup = status, {**stub, "message": "no"}
+                log, error = self.apply(org, NEW)
+                self.assertIsNotNone(error)
+                self.assertEqual(org.writes, [])
         none, denied = {"errorCode": "NOT_FOUND", "message": "no"}, {"errorCode": "INSUFFICIENT_ACCESS", "message": "no"}
         for status in (200, 404):
             for answer in ([none, denied], [denied, none], [none, {"message": "no"}], [denied], []):
@@ -666,6 +676,18 @@ class CreateFlowTest:
                     self.assertIsNone(error, log)
                     self.assertIn(("POST", "connect/context-definitions"), org.writes)
 
+    def test_a_create_refused_for_more_than_one_reason_stops_the_run(self):
+        first = {"developerName": "Ctx", "create": True, "allow_skip_if_unavailable": True,
+                 "contextNodeDefinitions": [{"name": "Quote"}]}
+        for status in (200, 400):
+            for code in ("DUPLICATE_VALUE", "UNKNOWN_EXCEPTION"):
+                for other in ({"errorCode": "INSUFFICIENT_ACCESS"}, {"message": "no"}):
+                    for answer in ([{"errorCode": code}, other], [other, {"errorCode": code}]):
+                        with self.subTest(status=status, answer=answer):
+                            org = Org(known=False, fail_at=0, how=(status, answer))
+                            log, error = self.apply(org, first, {**first, "contextNodeDefinitions": [{"name": "Line"}]})
+                            self.assertIsNotNone(error, log)
+                            self.assertEqual(org.writes, [("POST", "connect/context-definitions")], log)
 
     def test_which_answers_to_the_list_and_the_lookup_find_a_definition(self):
         """One node is added to what is found; when nothing certain is found, nothing is written."""
@@ -1111,6 +1133,18 @@ class LeftInactiveTest(unittest.TestCase):
         transport.request.side_effect = [ERROR, {"isSuccess": False, "contextDefinitionId": "Ctx"}]
         with self.assertRaisesRegex(_client.ContextClientError, "did not list"):
             ContextApplier(transport, logger=str).resolve_definition_id("Ctx")
+
+    def test_a_create_refused_for_one_reason_is_recovered_or_skipped(self):
+        for code, plan, ends in (("DUPLICATE_VALUE", {}, ID), ("UNKNOWN_EXCEPTION", {"allow_skip_if_unavailable": True}, None)):
+            answer = [{"errorCode": code}]
+            raised = _client.ContextClientError("no", error_codes=[code], body=json.dumps(answer))
+            for refusal in (answer, raised):
+                transport = mock.Mock(dry_run=False)
+                transport.request.side_effect = [
+                    refusal, {"contextDefinitionList": [{"developerName": "Ctx", "contextDefinitionId": ID}]}]
+                with self.subTest(refusal=refusal):
+                    self.assertEqual(ContextApplier(transport, logger=str).create_definition(
+                        {"developerName": "Ctx", **plan}), ends)
 
     def test_a_preview_that_fails_wrote_nothing(self):
         said = []

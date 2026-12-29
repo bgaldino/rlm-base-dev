@@ -16,6 +16,7 @@ IsTransient, traversal hydration) go through ``Transport.sobject`` /
 ``Transport.soql``.
 """
 
+import json
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -71,7 +72,8 @@ class ContextApplier:
         if _client.is_refusal(answer):
             codes = [e["errorCode"] for e in (answer if isinstance(answer, list) else [answer])
                      if isinstance(e, dict) and e.get("errorCode")]
-            raise _client.ContextClientError(f"The org refused {what}: {answer}", error_codes=codes or ["REFUSED"])
+            raise _client.ContextClientError(f"The org refused {what}: {answer}", error_codes=codes or ["REFUSED"],
+                                             body=json.dumps(answer))
         if not self.dry_run:
             self._written.append(what)
         return answer
@@ -106,18 +108,18 @@ class ContextApplier:
                 "GET", ep.DEFINITION_ITEM.format(context_definition_id=developer_name)
             )
         except _client.ContextClientError as exc:
-            if _client.says_no_such_definition(exc.body, developer_name):
+            if _client.says_no_such_definition(exc.body, developer_name, successful=False):
                 return None
             raise
         if not _client.is_refusal(direct) and isinstance(direct, dict) and direct.get("contextDefinitionId"):
             return direct["contextDefinitionId"]
-        if _client.says_no_such_definition(direct, developer_name):
+        if _client.says_no_such_definition(direct, developer_name, successful=True):
             return None
         raise _client.ContextClientError(
             f"The lookup of context definition {developer_name} neither returned it nor said there is none: {direct}")
 
     def create_definition(self, plan: Dict[str, Any]) -> Optional[str]:
-        """POST a create payload; recover the id on DUPLICATE_VALUE.
+        """POST a create payload; recover the id on DUPLICATE_VALUE alone.
 
         Mirrors ``_create_context_definition_record`` +
         ``ExtendStandardContext._recover_context_id`` (DUPLICATE_VALUE) and the
@@ -128,7 +130,8 @@ class ContextApplier:
         try:
             resp = self._write("POST", ep.DEFINITION_COLLECTION, payload)
         except _client.ContextClientError as exc:
-            if exc.has_error_code("UNKNOWN_EXCEPTION"):
+            code = _client.only_error_code(exc.body)
+            if code == "UNKNOWN_EXCEPTION":
                 # Base context not provisioned on this edition.
                 if _payload.as_bool(plan.get("allow_skip_if_unavailable")):
                     self.log(
@@ -138,7 +141,7 @@ class ContextApplier:
                     )
                     return None
                 raise
-            if exc.has_error_code("DUPLICATE_VALUE"):
+            if code == "DUPLICATE_VALUE":
                 self.log(
                     f"Context definition '{plan.get('developerName')}' already "
                     f"exists; recovering id."

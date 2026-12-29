@@ -85,22 +85,33 @@ def is_refusal(answer: Any) -> bool:
     )
 
 
-def says_no_such_definition(answer: Any, name: str) -> bool:
+def _parsed(answer: Any) -> Any:
+    """The body of an answer, from its text if that is what is given; None for text that is not JSON."""
+    try:
+        return json.loads(answer) if isinstance(answer, str) else answer
+    except ValueError:
+        return None
+
+
+def only_error_code(answer: Any) -> Optional[str]:
+    """The ``errorCode`` that every entry of a refusal carries; None when they differ, or one has none."""
+    answer = _parsed(answer)
+    codes = {entry.get("errorCode") if isinstance(entry, dict) else None
+             for entry in (answer if isinstance(answer, list) else [answer])}
+    return codes.pop() if len(codes) == 1 else None
+
+
+def says_no_such_definition(answer: Any, name: str, *, successful: bool) -> bool:
     """True only for an answer that says there is no context definition ``name``.
 
-    That is an error list with NOT_FOUND and nothing else, or the HTTP 200 stub: ``isSuccess: false``, no
-    ``errorCode``, and the name asked for as its ``contextDefinitionId``. Any other refusal says nothing about
-    whether there is one. ``answer`` is the parsed body, or the text of one.
+    That is an error list with NOT_FOUND and nothing else, or the stub of a ``successful`` (HTTP 2xx) response:
+    ``isSuccess: false``, no ``errorCode``, and the name asked for as its ``contextDefinitionId``.
     """
-    if isinstance(answer, str):
-        try:
-            answer = json.loads(answer)
-        except ValueError:
-            return False
+    answer = _parsed(answer)
     if isinstance(answer, list):
-        return bool(answer) and all(isinstance(e, dict) and e.get("errorCode") == "NOT_FOUND" for e in answer)
-    return (isinstance(answer, dict) and answer.get("isSuccess") is False and not answer.get("errorCode")
-            and answer.get("contextDefinitionId") == name)
+        return only_error_code(answer) == "NOT_FOUND"
+    return (successful and isinstance(answer, dict) and answer.get("isSuccess") is False
+            and not answer.get("errorCode") and answer.get("contextDefinitionId") == name)
 
 
 LEFT_INACTIVE = "Context definition {} is INACTIVE: this run deactivated it and was not asked to activate it."
