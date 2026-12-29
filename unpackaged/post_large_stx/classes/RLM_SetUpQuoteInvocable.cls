@@ -1168,8 +1168,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
      */
     private static void checkPlannedCsvRows(Input in0) {
         String planned = in0.planCsvImportLineItemsJson;
-        // A file of the earlier layout is never refused here, so it is not read.
-        if (!hasStrictPortableRows(planned)) return;
+        // A file of the earlier layout is only checked for rows: hasStrictPortableRows has already
+        // parsed it (null when it is not a JSON list), so this costs no read.
+        if (!hasStrictPortableRows(planned)) {
+            if (strictCheckedRows == null || strictCheckedRows.isEmpty()) {
+                throw new RLM_SetUpQuoteException('The CSV that follows the removal has no rows to add.');
+            }
+            return;
+        }
         in0.csvImportLineItemsJson = planned;
         try {
             resolveCsvImportRows(planned, getRequestedPricebookId(in0), requestedCurrency(in0));
@@ -1569,10 +1575,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
     }
 
+    @TestVisible
     private static String csvMergePathKey(List<String> names) {
         List<String> parts = new List<String>();
         for (String name : names) {
-            String part = normalizeCsvMergeSegment(name);
+            // Escaped, so a "|" inside a group name does not read as a level boundary.
+            String part = normalizeCsvMergeSegment(name).replace('\\', '\\\\').replace('|', '\\|');
             if (String.isNotBlank(part)) {
                 parts.add(part);
             }

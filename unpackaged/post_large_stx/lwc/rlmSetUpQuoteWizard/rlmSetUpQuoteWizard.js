@@ -3089,10 +3089,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
     const norm = (s) =>
       (s || "").trim().replace(/\s+/g, "").toLocaleLowerCase();
-    const pathKey = (g1, g2, g3, g4, g5) =>
-      [g1 || "", g2 || "", g3 || "", g4 || "", g5 || ""].join("|");
+    // A JSON array keeps each level's bounds, so a "|" inside a group name joins no two levels.
     const pathKeyNorm = (g1, g2, g3, g4, g5) =>
-      [norm(g1), norm(g2), norm(g3), norm(g4), norm(g5)].join("|");
+      JSON.stringify([norm(g1), norm(g2), norm(g3), norm(g4), norm(g5)]);
     const pathOrder = [];
     const pathToPathIndex = new Map();
     /** First spelling seen for each normalized Group 1 — keeps one root label when CSV varies spacing (e.g. Fire Bizz Case vs FireBizz Case). */
@@ -3132,7 +3131,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const getOrCreate = (k, name) => {
         if (keyToNode.has(k)) return keyToNode.get(k);
         const node = {
-          name: name || k.split("|").find(Boolean) || "Group",
+          name: name || JSON.parse(k).find(Boolean) || "Group",
           path: "",
           children: [],
         };
@@ -3197,9 +3196,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       return { parents: roots };
     };
     const tree = buildTree();
+    // Every group the tree builds, the levels a deeper row implies included.
+    const countGroups = (nodes) =>
+      (nodes || []).reduce((n, node) => n + 1 + countGroups(node.children), 0);
     const lineItemsWithPath = [];
     const sortOrderByPath = new Map();
-    let invalidPortablePlacementCount = 0;
+    let invalidPlacementCount = 0;
     for (let r = 1; r < lines.length; r++) {
       let cells = parseRow(lines[r]);
       if (normalizeNineCols && cells.length === 9)
@@ -3222,7 +3224,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         );
         path = keyToPath.get(key);
         if (path === undefined) {
-          if (isPortable) invalidPortablePlacementCount++;
+          invalidPlacementCount++;
           continue;
         }
       }
@@ -3260,12 +3262,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       }
       lineItemsWithPath.push(lineItem);
     }
-    if (isPortable && invalidPortablePlacementCount > 0) {
+    // Every layout: a product at a group with child groups has no group to go to,
+    // and is refused rather than left out of the run.
+    if (invalidPlacementCount > 0) {
       out.error =
-        "Portable CSV validation failed: A product row targets a group that also has child groups. " +
-        `(${invalidPortablePlacementCount} row${
-          invalidPortablePlacementCount === 1 ? "" : "s"
-        })`;
+        (isPortable ? "Portable CSV validation failed: " : "CSV validation failed: ") +
+        "A product row targets a group that also has child groups. " +
+        `(${invalidPlacementCount} row${invalidPlacementCount === 1 ? "" : "s"})`;
       return out;
     }
     if (isPortable && lineItemsWithPath.length === 0) {
@@ -3277,7 +3280,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     out.csvImportLineItemsJson = JSON.stringify(lineItemsWithPath);
     out.summary = {
       rowCount,
-      groupCount: pathOrder.length,
+      groupCount: countGroups(tree.parents),
       lineItemCount: lineItemsWithPath.length,
       formatVersion: portableVersion,
     };
@@ -5398,6 +5401,73 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   /**
+   * A background CSV run's first write (an empty Large Deal quote, a removal, or
+   * the run's start) comes before any batch reads the rows, so a plan that adds
+   * nothing is refused here. An expanded file is checked again by the server here
+   * too, on today's date, unless a removal comes first: the removal call checks
+   * it itself. Null when the run may go ahead.
+   */
+  async csvPlanRefusalBeforeWrite(payload, runSession) {
+    const refuse = (errorMessage) => ({
+      quoteId: payload.quoteId,
+      success: false,
+      errorMessage,
+    });
+    let rows;
+    let batches;
+    try {
+      rows = JSON.parse(payload.csvImportLineItemsJson);
+      batches = this.splitCsvRowsIntoBatches(payload.csvImportLineItemsJson);
+    } catch (e) {
+      return refuse("Invalid CSV import data: " + (e.message || String(e)));
+    }
+    if (!batches.length) {
+      return refuse("No valid CSV rows found for background processing.");
+    }
+    // A new quote starts empty, so the file alone sets its size.
+    if (payload.isCreate) {
+      const total = this.getProjectedCsvQliCount(payload.csvImportLineItemsJson);
+      if (total > QUOTE_LINE_LIMIT) {
+        return refuse(
+          "A quote holds up to " +
+            QUOTE_LINE_LIMIT.toLocaleString() +
+            " lines. This plan would reach " +
+            total.toLocaleString() +
+            ".",
+        );
+      }
+    }
+    const strict = rows.some(
+      (row) => row && (row.portableVersion === 2 || row.portableVersion === 3),
+    );
+    if (!strict || payload.groupsToDeleteJson) return null;
+    this.setupProgressMessage = "Checking the CSV rows";
+    let preflight;
+    try {
+      const raw = await validatePortableCsvImport({
+        csvImportLineItemsJson: payload.csvImportLineItemsJson,
+        quoteId: payload.isCreate ? null : payload.quoteId,
+        accountId: payload.isCreate ? payload.quoteAccountId : null,
+        favoriteDeveloperName: null,
+      });
+      preflight = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch (e) {
+      return refuse(
+        e?.body?.message || e?.message || "Portable CSV preflight failed.",
+      );
+    }
+    if (runSession !== this._runSession) {
+      return refuse(
+        "The builder was closed before the run started. Nothing was changed.",
+      );
+    }
+    if (!preflight?.success) {
+      return refuse(preflight?.errorMessage || "Portable CSV preflight failed.");
+    }
+    return null;
+  }
+
+  /**
    * The background run does not delete groups, so the selected groups are
    * removed first with one direct call, then the run starts from the quote as
    * it is left.
@@ -6248,6 +6318,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             this.shouldUseLargeDealModifyBatches(payload) ||
             payload.largeDeal === true));
       let deleteStep = null;
+      const csvRefusal =
+        runsInBackground && payload.csvImportLineItemsJson
+          ? await this.csvPlanRefusalBeforeWrite(payload, runSession)
+          : null;
       const manualAddRefusal =
         runsInBackground &&
         !payload.isCreate &&
@@ -6261,7 +6335,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
               payload.quoteId,
             )
           : null;
-      if (
+      if (csvRefusal) {
+        // Refused before the first write: no group removed, no quote created.
+        deleteStep = csvRefusal;
+        this.result = deleteStep;
+      } else if (
         runsInBackground &&
         !payload.isCreate &&
         payload.largeDeal === true &&

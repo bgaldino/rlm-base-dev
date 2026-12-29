@@ -1341,6 +1341,36 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
+    static void testExecute_ARemovalWhosePlanAddsNothingLeavesTheGroup() {
+        Quote q = insertTestQuote('Plan Empty Quote');
+        QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me empty', QuoteId = q.Id, SortOrder = 1);
+        insert grp;
+        Test.startTest();
+        // No rows, rows that are not a list, and text that is not JSON: the add that follows could add nothing.
+        for (String planned : new List<String>{ '[]', '{}', '[' }) {
+            List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+                removalWithPlan(q.Id, grp.Id, planned)
+            });
+            System.assertEquals(false, out[0].success, planned + ' is refused');
+            System.assert(out[0].errorMessage != null && out[0].errorMessage.contains('no rows'), out[0].errorMessage);
+        }
+        Test.stopTest();
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
+    }
+
+    @IsTest
+    static void testCsvMergePathKey_KeepsEachLevelsBounds() {
+        String split = RLM_SetUpQuoteInvocable.csvMergePathKey(new List<String>{ 'A', 'B', 'C' });
+        System.assertNotEquals(split, RLM_SetUpQuoteInvocable.csvMergePathKey(new List<String>{ 'A|B|C' }), 'one name holding the separator is one level');
+        System.assertNotEquals(
+            RLM_SetUpQuoteInvocable.csvMergePathKey(new List<String>{ 'A', 'B|C', 'D' }),
+            RLM_SetUpQuoteInvocable.csvMergePathKey(new List<String>{ 'A', 'B', 'C|D' }),
+            'the separator inside a name does not move a level boundary'
+        );
+        System.assertEquals(split, RLM_SetUpQuoteInvocable.csvMergePathKey(new List<String>{ ' a ', 'B', 'c' }), 'case and spaces are still ignored');
+    }
+
+    @IsTest
     static void testExecute_ARemovalWhosePlanChecksOutRemovesTheGroupAndAddsNothing() {
         insertPortableProduct('PLAN-2');
         Quote q = insertTestQuote('Plan Ok Quote');
