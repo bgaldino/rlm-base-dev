@@ -682,7 +682,9 @@ that already has it. `mfg-dro` has the same file for its own two tenant steps, w
 
 **Mock provider for callout steps.** `DFOApexMockService` (definition in
 `unpackaged/post_integrations/integrationProviderDefinitions/`) answers inside the org: it makes no callout and
-sends nothing [Repo: force-app/main/default/classes/DFOApexMockService.cls]. It returns success, response code 200, by default.
+sends nothing [Repo: force-app/main/default/classes/DFOApexMockService.cls]. The platform accepts such an answer: the three
+mock steps of a `BG-KIT-MTR1` order completed, and no debug log showed a callout [Measured: 2026-12-29, 264, scratch, one order].
+It returns success, response code 200, by default.
 Set its provider attribute `Simulate_Failure` to `true` to fail every step that uses that definition, with
 response code 500. A `post_integrations` redeploy resets the attribute to `false`. On an org built before the mock
 answered by itself, its class still posts each step to the address in `BillingSystemNC`, an outside host, until you deploy
