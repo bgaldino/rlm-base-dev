@@ -17,7 +17,7 @@ It needs no persistent development container, replacement checkout or background
 | Host | Captures source and flags, checks Hub limits, creates and verifies scratch orgs, monitors jobs and keeps the scratch logins |
 | One isolated container per job | Receives only its scratch login, records it as a scratch org in CCI without a signup path, then runs the build harness |
 | Dev Hub | Issues the scratch org, controls capacity, available release and instance support |
-| Private job directory | Keeps the frozen input, progress, verification receipts and other evidence after the worker exits |
+| Private job directory | Keeps the source revision, settings, progress, logs and verification receipts after the worker exits |
 
 **Only run trusted code.** The worker never receives a Dev Hub authorization. The host
 checks the selected Hub identity and capacity, creates the org once, verifies the matching
@@ -32,8 +32,7 @@ that it can read the scenario and write to the private checkout. On Linux, the i
 user needs access to the bind mounts. Match the worker UID to your host account
 when building the image and keep the job directory private.
 
-Salesforce URL
-login alone can leave the CLI treating the scratch org as a regular org. After
+Salesforce URL login alone can leave the CLI treating the scratch org as a regular org. After
 matching its identity to the active Hub record, the coordinator restores the scratch
 flag and expiration using the worker CLI’s bundled library. The worker starts with
 one login. Persona setup can add logins for users of that same org. A login for
@@ -41,14 +40,18 @@ another org fails verification.
 
 ## Set up once
 
-Use a regular clone of this repository on macOS or Linux with Bash, Git, Python 3.13,
-PyYAML, Salesforce CLI and Docker with a local Unix socket. Run these commands from the
-clone root. A linked worktree can supply source later. The host needs no SFDMU or browser
-installation for this path.
+**Start with an existing local Docker engine if you have one.** A dedicated VM
+is optional. One engine can run all your jobs, with a separate container for each.
+If your engine uses a VM, manage its resources with that engine's tools.
+The harness starts workers and never starts, stops or resizes a VM.
 
-Native Windows shells are unsupported. On Windows, use WSL2 with a Linux checkout,
-Bash, Python, Salesforce CLI and a Docker context that exposes a local Unix socket.
-Keep the job directory on a WSL filesystem path that the Docker daemon can mount.
+Use a regular clone on macOS or Linux with Bash, Git, Python 3.13, Salesforce CLI
+and the Docker CLI. On Windows run the entire workflow in a WSL2 Linux distribution,
+including Git, Python and Salesforce authentication. Native Windows shells are
+unsupported. Run commands from the clone root. A linked worktree can supply source
+later. The RLM image supplies CumulusCI, SFDMU, Chromium and browser automation.
+`./tui-cci` sets up its own Python environment on first launch. The separate
+Python environment below is for CLI commands such as `doctor`.
 
 1. Check that you have a Dev Hub with scratch capacity and the necessary Revenue Cloud
    entitlements. See [prerequisites](local-installation.md#prerequisites). The host CLI
@@ -56,8 +59,8 @@ Keep the job directory on a WSL filesystem path that the Docker daemon can mount
    provides the refreshable authorization needed by the worker.
 2. Use an existing Python environment with PyYAML or create a small host environment.
    Keep the job directory outside Git and accessible to Docker.
-3. Choose a running local Docker context. Docker Desktop and a dedicated Colima VM
-   are both options. With a dedicated VM set `CTX=colima-rlm-builds` below.
+3. Create the private job folder before sharing it with your engine. The same
+   absolute path must be available for Docker bind mounts.
 
 ```bash
 git --version
@@ -70,15 +73,59 @@ python3.13 -m venv "$HOME/.rlm-builds/venv"
 "$HOME/.rlm-builds/venv/bin/python" -m pip install PyYAML
 ```
 
-Choose resources **available to the Docker daemon**, leaving room for its OS and your
-other work. Each worker has a two-CPU limit and 4 GiB of RAM, including browser shared
-memory. The coordinator counts retained workers too.
+### Size the engine
+
+Start with two workers if you have room. Use the resources **reported by Docker**.
+Each worker needs 2 CPUs and 4 GiB. The suggested VM size adds 2 GiB for overhead.
+Also leave enough memory on the host for the OS, editor and other work. If you
+cannot spare that much, reduce concurrency. The coordinator counts retained workers
+too, so a paused job uses a slot. Four is the current limit per daemon.
 
 | Simultaneous workers | Minimum reported by Docker | Suggested VM allocation |
 |---|---|---|
 | 1 | 2 CPUs, 4 GiB | 2 CPUs, 6 GiB |
 | 2 | 4 CPUs, 8 GiB | 4 CPUs, 10 GiB |
+| 3 | 6 CPUs, 12 GiB | 6 CPUs, 14 GiB |
 | 4 | 8 CPUs, 16 GiB | 8 CPUs, 18 GiB |
+
+### Choose one local engine
+
+A Docker **context** is the name the CLI uses to connect to an engine. Choose
+one method below, then use the same context to build the image, run `doctor`
+and launch jobs. Each engine has its own images and containers.
+
+| Environment | Setup and sizing |
+|---|---|
+| Docker Desktop on macOS or Linux | Start Docker Desktop. Set CPU, memory and disk in [Settings → Resources](https://docs.docker.com/desktop/settings-and-maintenance/settings/). Ensure the job folder is shared. |
+| Native Docker Engine on Linux | Start the local daemon. Use the host's available resources and check bind-mount permissions. No separate VM is needed. |
+| Docker Desktop with WSL2 | Enable [integration for your distribution](https://docs.docker.com/desktop/features/wsl/). Set resource limits in [WSL settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config). Keep the clone and jobs in the Linux home directory. This route has not been live-tested here. |
+| Colima on macOS or Linux | Use an existing Docker profile or create the optional profile below. Allocate resources when starting the profile. |
+
+Other backends need the Docker CLI, a **local Unix socket**, Linux containers,
+writable bind mounts, resource limits, temporary filesystems and Docker's
+inspection, process-list and execution commands. A compatible socket alone
+does not establish support. Remote TCP and SSH contexts are rejected.
+For a new backend, verify one disposable job before increasing concurrency.
+
+#### Optional dedicated Colima profile
+
+Skip this section if you already have an engine. With Colima and the Docker CLI
+installed, check `colima list` first. For a **new** two-worker profile, use the
+[Colima start options](https://www.colima.run/docs/commands/) below. Adjust
+`-c` and `--memory` using the sizing table. The mount shares the job root
+with the VM. Each worker receives only its own job mounts.
+
+```bash
+colima start rlm-builds --runtime docker --activate=false \
+  -c 4 --memory 10 --mount "$HOME/.rlm-builds:w"
+docker context ls
+```
+
+For later starts use `colima start rlm-builds --activate=false`. Use
+`colima stop rlm-builds` only after every worker has been released. Stopping
+a VM can lose temporary credentials even for paused jobs. To resize, first
+release the workers, stop the profile, then start it with the new CPU and
+memory settings. Recheck capacity afterwards.
 
 ### Choose a Hub and shape
 
@@ -96,16 +143,28 @@ or non-writable field. A shape is never silently changed.
 
 ### Choose the image
 
-Run these setup lines in each new terminal, substituting your own alias and context.
-The functions below are local Bash shortcuts.
+In each new terminal, substitute your Hub alias and select the intended
+[Docker context](https://docs.docker.com/engine/manage-resources/contexts/).
+The example starts with your current context. For the optional profile above,
+uncomment the `CTX=colima-rlm-builds` line. Passing `--context` keeps your
+global Docker selection unchanged. The functions below are local Bash shortcuts.
 
 ```bash
 PY="$HOME/.rlm-builds/venv/bin/python"
 HUB=my-build-hub
+docker context ls
 CTX=$(docker context show)
+# CTX=colima-rlm-builds
 isolated_build() { "$PY" -m scripts.build_harness.isolated "$@"; }
 job_path() { "$PY" -c 'import json,sys; print(json.load(sys.stdin)["job_dir"])'; }
-docker --context "$CTX" info --format '{{.NCPU}} CPUs, {{.MemTotal}} bytes'
+docker context inspect "$CTX" --format '{{.Endpoints.docker.Host}}'
+```
+
+Check that the endpoint starts with `unix:///` and points to the intended
+local engine before continuing.
+
+```bash
+docker --context "$CTX" info --format '{{.OSType}} / {{.NCPU}} CPUs / {{.MemTotal}} bytes'
 sf org list limits --target-org "$HUB"
 ```
 
@@ -147,6 +206,15 @@ selected `context`, `image_id`, available Docker `worker_slots`, and the Hub's
 isolated_build doctor --context "$CTX" --image "$IMAGE" --dev-hub "$HUB" --format json
 ```
 
+Check `result.context` and `result.image_id`. For two simultaneous jobs on
+one Hub, look for at least 2 in each of `worker_slots`, `active_remaining`
+and `daily_remaining`. A successful check can still report zero slots.
+For multiple Hubs, check each Hub against its own job count and the engine
+against the total concurrent workers. If the image is missing, verify you
+built it on this context. If worker slots are low, check retained jobs before
+resizing. Inspect engine storage with `docker --context "$CTX" system df` and
+host storage with `df -h "$HOME/.rlm-builds"`.
+
 ## Start in Build Manager
 
 Launch `./tui-cci` from the clone root. **Local** stays selected by default.
@@ -167,8 +235,9 @@ It resolves the installed `rlm-base:latest` image to its immutable ID for the
 whole batch. Check the context and ID on the review screen. If the selected
 engine is stopped or the image is missing, start it or follow the setup above.
 Build Manager never switches contexts, starts a VM or pulls an image.
-Use **Advanced Docker settings** only to choose another local engine or pin
-a specific worker version. You can [save these overrides](../../scripts/build_harness/tui/README.md#settings).
+The shell variable `CTX` does not configure the TUI. If review selects a different
+engine or image than `doctor`, enter the checked context and image ID under
+**Advanced Docker settings**. You can [save these overrides](../../scripts/build_harness/tui/README.md#settings).
 
 The default is a committed checkout for seven days. Include local changes explicitly.
 Each job starts with its own **Org alias**. Edit it to choose the exact alias for
