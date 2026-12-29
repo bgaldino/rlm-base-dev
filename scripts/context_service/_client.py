@@ -322,6 +322,27 @@ def definition_developer_name(definition: Dict[str, Any]) -> Optional[str]:
     return definition.get("developerName") or definition.get("DeveloperName")
 
 
+def listed_definitions(answer: Any) -> List[Dict[str, Any]]:
+    """The definitions in an answer to the list request; raises when the org refused it."""
+    if is_refusal(answer):
+        raise ContextClientError(f"The org did not list its context definitions: {answer}")
+    return normalize_definition_list(answer)
+
+
+def listed_definition_id(answer: Any, name: str) -> Optional[str]:
+    """The id that an answer to the list request gives for the definition ``name``.
+
+    None when no row names it, and "" when one does without an id, which is not the same as "there is none".
+    """
+    ids = [row.get("contextDefinitionId") or row.get("id") or "" for row in listed_definitions(answer)
+           if definition_developer_name(row) == name]
+    return next((i for i in ids if i), "" if ids else None)
+
+
+def no_id_text(name: str) -> str:
+    return f"The org lists context definition {name} without an id"
+
+
 def active_version(definition: Dict[str, Any]) -> Dict[str, Any]:
     """Return the *active* version block of a context-definition GET response.
 

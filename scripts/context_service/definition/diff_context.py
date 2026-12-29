@@ -54,7 +54,7 @@ from scripts.context_service._client import (  # noqa: E402
     OneOrg,
     connect_get,
     definition_developer_name,
-    normalize_definition_list,
+    listed_definitions,
 )
 from scripts.context_service._model import normalize_definition, normalize_plan  # noqa: E402
 from scripts.context_service._stored import show_stored_bindings  # noqa: E402
@@ -74,7 +74,7 @@ def _definition_index(target_org: str, api_version: str) -> dict:
         "connect/context-definitions?includeInactive=true", target_org, api_version
     )
     index = {}
-    for item in normalize_definition_list(response):
+    for item in listed_definitions(response):
         name = definition_developer_name(item)
         ctx_id = item.get("contextDefinitionId")
         if name and ctx_id:

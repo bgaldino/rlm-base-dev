@@ -29,7 +29,7 @@ from scripts.context_service._client import (  # noqa: E402
     connect_get,
     definition_developer_name,
     eprint,
-    normalize_definition_list,
+    listed_definitions,
 )
 
 
@@ -65,12 +65,11 @@ def main(argv=None) -> int:
     # includeInactive/includeUpgrade surface inactive defs + upgrade availability.
     path = "connect/context-definitions?includeInactive=true&includeUpgrade=true"
     try:
-        response = connect_get(path, args.target_org, args.api_version)
+        definitions = listed_definitions(connect_get(path, args.target_org, args.api_version))
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
         return 1
 
-    definitions = normalize_definition_list(response)
     rows = [_row(d) for d in definitions]
 
     if args.json:

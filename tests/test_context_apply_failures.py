@@ -54,6 +54,7 @@ class Org:
         self.nodes, self.mappings, self.writes, self.ids = {}, {}, [], 0
         self.timeouts = {}  # the limits that the task sets
         self.lookup = None  # another answer to the lookup by name: (status, body)
+        self.listing = None  # another answer to the list of definitions
 
     def new_id(self, prefix):
         self.ids += 1
@@ -110,7 +111,7 @@ class Org:
         if path.endswith("/context-transformations"):
             return 200, {"contextDefinitionTransformations": [], "isSuccess": False}
         if path.startswith("connect/context-definitions?") or path == "connect/context-definitions":
-            return 200, {"contextDefinitionList": [], "isSuccess": True}
+            return self.listing or (200, {"contextDefinitionList": [], "isSuccess": True})
         if path == "connect/context-definitions/Ctx" and self.lookup:
             return self.lookup
         if not self.known:
@@ -649,6 +650,36 @@ class CreateFlowTest:
                     log, error = self.apply(org, NEW)
                     self.assertIsNone(error, log)
                     self.assertIn(("POST", "connect/context-definitions"), org.writes)
+
+
+    def test_which_answers_to_the_list_and_the_lookup_find_a_definition(self):
+        """One node is added to what is found; when nothing certain is found, nothing is written."""
+        def listed(refused=False, **row):
+            return 200, {"isSuccess": not refused, "contextDefinitionList": [{"developerName": "Ctx", **row}]}
+
+        found = None  # the definition itself
+        none, denied = (404, [{"errorCode": "NOT_FOUND"}]), (403, [{"errorCode": "INSUFFICIENT_ACCESS"}])
+        lost = 200, [{"errorCode": "UNKNOWN_EXCEPTION"}]
+        for name, listing, lookup, ends in (
+                ("a row with an id needs no lookup", listed(contextDefinitionId=ID), denied, "used"),
+                ("a row without an id is looked up", listed(), found, "used"),
+                ("a row without an id, and a lookup that says none", listed(), none, "refused"),
+                ("a row without an id, and a refused lookup", listed(), denied, "refused"),
+                ("a refused list is not read", listed(refused=True, contextDefinitionId="11OOTHER"), found, "used"),
+                ("a refused list and a refused lookup", listed(refused=True, contextDefinitionId=ID), denied, "refused"),
+                ("a refused list and a lookup that says none", (400, ERROR), none, "refused"),
+                ("an error list and a lookup that says none", lost, none, "refused"),
+                ("a refused list and a lookup that finds it", (400, ERROR), found, "used"),
+                ("an empty list and a lookup that says none", None, none, "created")):
+            with self.subTest(name):
+                org = Org(known=ends != "created")
+                org.listing, org.lookup = listing, lookup
+                log, error = self.apply(org, {
+                    "developerName": "Ctx", "create": True, "contextNodeDefinitions": [{"name": "Quote"}]})
+                created = ("POST", "connect/context-definitions")
+                node = ("POST", f"connect/context-definitions/{ID}/context-nodes")
+                self.assertEqual(org.writes, {"used": [node], "refused": [], "created": [created, node]}[ends], log)
+                self.assertEqual(error is not None, ends == "refused", log)
 
 
 @on_each_path

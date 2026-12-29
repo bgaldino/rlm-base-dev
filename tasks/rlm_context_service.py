@@ -48,8 +48,8 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     verify_plan,
 )
 from context_service._client import (  # noqa: E402
-    _MUTATION_TIMEOUT, LEFT_INACTIVE, ContextClientError, active_query, is_refusal, says_no_such_definition,
-    written_text)
+    _MUTATION_TIMEOUT, LEFT_INACTIVE, ContextClientError, active_query, is_refusal, listed_definition_id, no_id_text,
+    says_no_such_definition, written_text)
 from context_service._payload import node_mapping_for, refuse_unreadable_entries  # noqa: E402
 from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
@@ -680,21 +680,17 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers("connect/context-definitions")
         try:
-            response = self._make_request("get", url, headers=headers)
-        except ContextRequestRefused:
-            self.logger.warning("Cannot list context definitions; looking up '%s' directly.", developer_name)
+            context_id = listed_definition_id(self._make_request("get", url, headers=headers), developer_name)
+            if context_id == "":
+                raise ContextRequestRefused(no_id_text(developer_name))
+        except ContextRequestRefused as refused:
+            self.logger.warning("Cannot list context definitions; looking up '%s' directly. %s", developer_name, refused)
             context_id = self._resolve_context_definition_id_fallback(developer_name)
             if not context_id:
                 # Not the same as "does not exist": the caller would create a duplicate.
                 raise
             return context_id
-        if isinstance(response, list):
-            self.logger.warning("Unexpected list response for context definitions; cannot resolve by name.")
-            return self._resolve_context_definition_id_fallback(developer_name)
-        for item in response.get("contextDefinitionList", []):
-            if item.get("developerName") == developer_name:
-                return item.get("contextDefinitionId")
-        return self._resolve_context_definition_id_fallback(developer_name)
+        return context_id or self._resolve_context_definition_id_fallback(developer_name)
 
     def _resolve_context_definition_id_fallback(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers(f"connect/context-definitions/{developer_name}")

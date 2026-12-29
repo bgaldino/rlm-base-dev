@@ -84,12 +84,23 @@ class ContextApplier:
         None means that the org said there is no such definition. Any other failure raises: the caller would
         create a second definition, or report that there is none.
         """
-        resp = self.t.request("GET", f"{ep.DEFINITION_COLLECTION}?includeInactive=true")
-        list_refused = _client.is_refusal(resp)
-        for item in _client.normalize_definition_list(resp):
-            if _client.definition_developer_name(item) == developer_name:
-                return item.get("contextDefinitionId") or item.get("id")
-        # Fallback: the direct lookup, which answers an unknown name with a stub.
+        not_listed = None
+        try:
+            resp = self.t.request("GET", f"{ep.DEFINITION_COLLECTION}?includeInactive=true")
+            listed = _client.listed_definition_id(resp, developer_name)
+            if listed:
+                return listed
+            if listed == "":
+                not_listed = _client.ContextClientError(_client.no_id_text(developer_name))
+        except _client.ContextClientError as exc:
+            not_listed = exc
+        context_id = self._look_up_definition_id(developer_name)
+        if not context_id and not_listed:
+            raise not_listed
+        return context_id
+
+    def _look_up_definition_id(self, developer_name: str) -> Optional[str]:
+        """The direct lookup, which answers an unknown name with a stub."""
         try:
             direct = self.t.request(
                 "GET", ep.DEFINITION_ITEM.format(context_definition_id=developer_name)
@@ -100,8 +111,6 @@ class ContextApplier:
             raise
         if not _client.is_refusal(direct) and isinstance(direct, dict) and direct.get("contextDefinitionId"):
             return direct["contextDefinitionId"]
-        if list_refused:
-            raise _client.ContextClientError(f"The org did not list its context definitions: {resp}")
         if _client.says_no_such_definition(direct, developer_name):
             return None
         raise _client.ContextClientError(

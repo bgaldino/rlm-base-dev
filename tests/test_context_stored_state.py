@@ -35,6 +35,7 @@ from scripts.context_service.definition import (  # noqa: E402
     apply_context_plan,
     describe_context,
     diff_context,
+    list_contexts,
     trace_context,
 )
 
@@ -1224,8 +1225,26 @@ class SoqlQueryTest(unittest.TestCase):
     def test_a_refused_list_is_not_read_as_no_definition_of_that_name(self):
         refused = [{"errorCode": "INVALID_SESSION_ID", "message": "no"}]
         with mock.patch.object(_client, "connect_request", lambda *a, **k: refused):
-            with self.assertRaisesRegex(_client.ContextClientError, "INVALID_SESSION_ID"):
-                _resolve.resolve_definition_id("Ctx", target_org="x")
+            for read in (lambda: _resolve.resolve_definition_id("Ctx", target_org="x"),
+                         lambda: diff_context._definition_index("x", "68.0")):
+                with self.assertRaisesRegex(_client.ContextClientError, "INVALID_SESSION_ID"):
+                    read()
+            with contextlib.redirect_stderr(io.StringIO()) as printed:
+                self.assertEqual(list_contexts.main(["--target-org", "x"]), 1)
+            self.assertIn("INVALID_SESSION_ID", printed.getvalue())
+
+    def test_a_listed_row_is_the_definition_only_with_an_id_in_an_accepted_answer(self):
+        row = {"developerName": "Ctx"}
+        for answer, says in (({"isSuccess": True, "contextDefinitionList": [row]}, "without an id"),
+                             ({"isSuccess": False, "contextDefinitionList": [{**row, "contextDefinitionId": "11O"}]},
+                              "did not list")):
+            with self.subTest(says=says), mock.patch.object(_client, "connect_request", lambda *a, **k: answer):
+                with self.assertRaisesRegex(_client.ContextClientError, says):
+                    _resolve.resolve_definition_id("Ctx", target_org="x")
+        for answer, expected in (({"contextDefinitionList": [row, {**row, "contextDefinitionId": "11O"}]}, "11O"),
+                                 ({"contextDefinitionList": []}, None)):
+            with self.subTest(expected=expected), mock.patch.object(_client, "connect_request", lambda *a, **k: answer):
+                self.assertEqual(_resolve.resolve_definition_id("Ctx", target_org="x"), expected)
 
 
 if __name__ == "__main__":
