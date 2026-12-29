@@ -7,28 +7,35 @@
 # public and does not need a rebuild.
 #
 # Requires Settings → Pages → Build and deployment → Source: "GitHub Actions". With the source
-# still on "Deploy from a branch", the deploy step here fails and the built-in job keeps
-# running; flip the source right after this merges, then run this workflow once by hand.
+# still on "Deploy from a branch", the deploy step here may fail, and a green run does not mean
+# the built-in job has stopped: only changing the source setting stops it. Flip the source right
+# after this merges, then run this workflow once by hand.
 #
-# If docs/_config.yml's `exclude:` list changes (a new public tree), add its path here.
+# The paths filter mirrors docs/_config.yml by construction: everything under docs/ except the
+# trees its `exclude:` list names. A new public file (docs/404.html, docs/assets/) triggers a
+# rebuild with no edit here. If the `exclude:` list changes, change the negated paths to match.
 name: Pages
 
 on:
   push:
     branches: [main]
     paths:
-      - "docs/erds/**"
-      - "docs/api/**"
-      - "docs/index.*"
-      - "docs/_config.yml"
+      - "docs/**"
+      - "!docs/analysis/**"
+      - "!docs/enablement/**"
+      - "!docs/features/**"
+      - "!docs/guides/**"
+      - "!docs/references/**"
+      - "!docs/salesforce/**"
       - ".github/workflows/pages.yml"
   # A manual rebuild, e.g. after changing the Pages source setting.
   workflow_dispatch:
 
-# One deployment at a time; a newer push queues behind a running deploy and never cancels it
-# halfway.
+# One deployment at a time per ref; a newer push queues behind a running deploy and never cancels
+# it halfway. Keyed on the ref so a manual run from another branch cannot take the single pending
+# slot of the main group and displace a queued main deployment.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 # No default token permissions; each job grants only what it uses.
@@ -36,7 +43,8 @@ permissions: {}
 
 jobs:
   build:
-    if: github.repository == 'bgaldino/rlm-base-dev'
+    # Production Pages is main only; a manual run from another branch does nothing.
+    if: github.repository == 'bgaldino/rlm-base-dev' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read   # checkout only
