@@ -2683,6 +2683,21 @@ describe("the choice warning on Confirm belongs to the file being run", () => {
     expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
   });
 
+  test("a failed preview for the earlier file does not answer for a new file with the same lines", async () => {
+    const wiz = onConfirm(FILE_A);
+    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteAdvicePending).toBe(false);
+
+    // Another file whose rows serialize the same (its groups differ).
+    pickFile(wiz, FILE_A);
+    expect(wiz.quoteAdvicePending).toBe(true);
+    expect(wiz.runDisabled).toBe(true);
+    expect(wiz.quoteLinePreviewStatusLine).toBe("Calculating quote line estimate…");
+    await wiz.handleSubmit();
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+  });
+
   test("a preview that failed is an answer: Run is not held for it", async () => {
     const wiz = onConfirm(FILE_A);
     previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
@@ -2716,6 +2731,125 @@ describe("the choice warning on Confirm belongs to the file being run", () => {
     await wiz.refreshQuoteLinePreview();
     expect(wiz.quoteLinePreview).not.toBe(first);
     expect(wiz.quoteLinePreview.projectedTotal).toBe(5);
+  });
+});
+
+describe("a preview slower than the wait between asks still answers Product counts", () => {
+  const PRODUCT_COUNTS = 5;
+  const REPLY_MS = 480;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  // Models the engine: a new value in a tracked field renders the page, and every render on
+  // Product counts asks for a preview (renderedCallback).
+  const renderOnChange = (wiz, fields) => {
+    fields.forEach((field) => {
+      let value = wiz[field];
+      Object.defineProperty(wiz, field, {
+        configurable: true,
+        get: () => value,
+        set: (next) => {
+          const changed = next !== value;
+          value = next;
+          if (changed) wiz.scheduleQuoteLinePreviewRefresh();
+        }
+      });
+    });
+  };
+
+  const modifyOnProductCounts = () => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      step: PRODUCT_COUNTS,
+      importMethod: "manual",
+      modifyProductCountsRail: "existing",
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "Keep", lineCount: 499, children: [] }]
+      },
+      _previewRequestId: 0
+    });
+    const existingEl = { productCountsJson: JSON.stringify({ [GROUP_ID]: 0 }) };
+    Object.defineProperty(wiz, "template", {
+      value: {
+        querySelector: (sel) =>
+          (sel.includes('data-step="product-counts-existing"') ? existingEl : null),
+        querySelectorAll: () => []
+      }
+    });
+    renderOnChange(wiz, ["_existingGroupCounts", "quoteLinePreview"]);
+    return wiz;
+  };
+
+  test("the reply lands, and Next makes Large Deal required at 500 lines", async () => {
+    previewQuoteLineCounts.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(
+            () =>
+              resolve(
+                JSON.stringify({ currentTotal: 499, projectedTotal: 500, newLinesFromHierarchy: 1 })
+              ),
+            REPLY_MS
+          );
+        })
+    );
+    const wiz = modifyOnProductCounts();
+    wiz.scheduleQuoteLinePreviewRefresh();
+    await jest.advanceTimersByTimeAsync(4 * REPLY_MS);
+
+    expect(wiz.quoteLinePreview).not.toBeNull();
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(500);
+    // The reply renders once and asks once more; an equal answer then leaves the page idle.
+    const asked = previewQuoteLineCounts.mock.calls.length;
+    expect(asked).toBeLessThanOrEqual(2);
+    await jest.advanceTimersByTimeAsync(10 * REPLY_MS);
+    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(asked);
+
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    expect(wiz.largeDeal).toBe(true);
+  });
+
+  test("counts read again from an unchanged tree keep the same object, so they do not render", () => {
+    const wiz = modifyOnProductCounts();
+    wiz.syncWizardCountsForLinePreview();
+    const first = wiz._existingGroupCounts;
+    wiz.syncWizardCountsForLinePreview();
+    expect(wiz._existingGroupCounts).toBe(first);
+  });
+
+  test("an ask for the same inputs while a reply is pending waits for that reply", async () => {
+    const slow = deferred();
+    previewQuoteLineCounts.mockReturnValueOnce(slow.promise);
+    const wiz = modifyOnProductCounts();
+    const requestA = wiz.refreshQuoteLinePreview();
+    const requestB = wiz.refreshQuoteLinePreview();
+    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(1);
+
+    slow.resolve(JSON.stringify({ currentTotal: 499, projectedTotal: 500 }));
+    await Promise.all([requestA, requestB]);
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(500);
+  });
+
+  test("a changed input while a reply is pending asks again, and only the newer reply is kept", async () => {
+    const first = deferred();
+    const second = deferred();
+    previewQuoteLineCounts
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const wiz = modifyOnProductCounts();
+    const requestA = wiz.refreshQuoteLinePreview();
+    wiz.ungroupedProductCount = 3;
+    const requestB = wiz.refreshQuoteLinePreview();
+    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(2);
+
+    second.resolve(JSON.stringify({ currentTotal: 499, projectedTotal: 502 }));
+    await requestB;
+    first.resolve(JSON.stringify({ currentTotal: 499, projectedTotal: 499 }));
+    await requestA;
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(502);
   });
 });
 

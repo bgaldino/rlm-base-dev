@@ -232,6 +232,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _quoteLinePreviewTimer;
   // Counts the preview requests; only the latest one's reply is kept.
   _previewRequestId = 0;
+  // The inputs of the request still waiting for its reply; an ask for the same inputs waits for it.
+  _previewPendingJson = null;
   _quoteInfoNextLockTimer;
   _quoteContextInitialized = false;
   _quoteContextInitialization;
@@ -3676,8 +3678,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   // Retires any pending CSV read so its result cannot land on a later pick or card.
   _supersedeCsvRead() {
     this._csvReadToken += 1;
-    // A preview still in flight was asked for the file just replaced.
+    // A preview still in flight, or the one shown, answered for the file just replaced.
     this._previewRequestId += 1;
+    this._previewPendingJson = null;
+    this.quoteLinePreview = null;
     if (this._csvPreflightToken !== null) {
       this._csvPreflightToken = null;
       this.loading = false;
@@ -4270,7 +4274,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       );
       if (existingEl && existingEl.productCountsJson) {
         try {
-          this._existingGroupCounts = JSON.parse(existingEl.productCountsJson);
+          const counts = JSON.parse(existingEl.productCountsJson);
+          // Equal counts keep the object: a new one renders the page, which asks again.
+          if (
+            JSON.stringify(counts) !==
+            JSON.stringify(this._existingGroupCounts || {})
+          ) {
+            this._existingGroupCounts = counts;
+          }
         } catch {
           /* keep */
         }
@@ -4338,15 +4349,19 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.quoteLinePreview = null;
       return;
     }
-    const requestId = (this._previewRequestId += 1);
+    let requestId = null;
     const csvKey = this.activeCsvLineItemsJson;
     try {
       this.syncWizardCountsForLinePreview();
-      const payload = this.buildQuoteLinePreviewPayload();
-      const res = await previewQuoteLineCounts({
-        previewJson: JSON.stringify(payload),
-      });
+      const previewJson = JSON.stringify(this.buildQuoteLinePreviewPayload());
+      // The same inputs are already asked about: that reply answers this ask too, so a reply
+      // slower than the wait between asks is not retired by an identical one.
+      if (previewJson === this._previewPendingJson) return;
+      requestId = this._previewRequestId += 1;
+      this._previewPendingJson = previewJson;
+      const res = await previewQuoteLineCounts({ previewJson });
       if (requestId !== this._previewRequestId) return;
+      this._previewPendingJson = null;
       const o = typeof res === "string" ? JSON.parse(res) : res;
       this._keepQuoteLinePreview({
         csvKey,
@@ -4362,7 +4377,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         configurationWarning: o.configurationWarning || null,
       });
     } catch (e) {
-      if (requestId !== this._previewRequestId) return;
+      if (requestId === null) {
+        // Building the request failed: retire any reply still pending for older inputs.
+        this._previewRequestId += 1;
+      } else if (requestId !== this._previewRequestId) {
+        return;
+      }
+      this._previewPendingJson = null;
       // eslint-disable-next-line no-console
       console.error("RLM_SetUpQuoteWizard: previewQuoteLineCounts failed", e);
       this._keepQuoteLinePreview({

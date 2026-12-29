@@ -2710,6 +2710,18 @@ public with sharing class RLM_SetUpQuoteInvocable {
      * Each surviving row counts as one QuoteLineItem (quantity lives on the line, not as extra rows).
      */
     public static Integer countCsvImportLinesForPreview(String hierarchyJson, String csvImportLineItemsJson) {
+        return countCsvImportLinesForPreview(hierarchyJson, csvImportLineItemsJson, null);
+    }
+
+    /**
+     * As above; resolvedOut, when given, receives the identifier-to-entry map the count read, so
+     * a caller that needs the same products does not query the catalog again.
+     */
+    public static Integer countCsvImportLinesForPreview(
+        String hierarchyJson,
+        String csvImportLineItemsJson,
+        Map<String, PricebookEntry> resolvedOut
+    ) {
         Set<String> validPaths = new Set<String>();
         collectHierarchyPathsIntoSet(hierarchyJson, validPaths);
         Boolean ungroupedCsvOnly = validPaths.isEmpty();
@@ -2737,6 +2749,9 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
         Id pricebook2Id = getStandardPricebookId();
         Map<String, PricebookEntry> pbeMap = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(allIdentifiers, pricebook2Id);
+        if (resolvedOut != null) {
+            resolvedOut.putAll(pbeMap);
+        }
         Integer linesAdded = 0;
         for (Object itemObj : items) {
             Map<String, Object> item = (Map<String, Object>) itemObj;

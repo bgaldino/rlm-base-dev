@@ -47,8 +47,9 @@ public with sharing class RLM_ProductCatalogPbeService {
      * The product each identifier names, read as the expanded CSV import reads it: the whole
      * identifier, in any case, ProductCode before Name, and only when exactly one active product
      * matches. An identifier that matches none or several is absent from the map. Keys are the
-     * lower-case identifiers. One query; throws when it fills its row ceiling, since a cut-short
-     * read could miss a product.
+     * lower-case identifiers. One query of at most EXPANDED_LOOKUP_MAX_ROWS rows, fewer when the
+     * transaction has fewer left; throws when it fills that ceiling, since a cut-short read could
+     * miss a product.
      */
     public static Map<String, Id> resolveExpandedProductIds(Set<String> identifiers) {
         Map<String, Id> result = new Map<String, Id>();
@@ -64,13 +65,17 @@ public with sharing class RLM_ProductCatalogPbeService {
         // The query matches without regard to case, so the lookups below do too.
         Map<String, Set<Id>> byCode = new Map<String, Set<Id>>();
         Map<String, Set<Id>> byName = new Map<String, Set<Id>>();
+        Integer ceiling = Math.min(EXPANDED_LOOKUP_MAX_ROWS, Limits.getLimitQueryRows() - Limits.getQueryRows());
+        if (ceiling <= 0) {
+            throw new ProductCatalogPbeException('Too many products match the identifiers to read them all.');
+        }
         List<Product2> rows = [
             SELECT Id, ProductCode, Name FROM Product2
             WHERE (ProductCode IN :wanted OR Name IN :wanted) AND IsActive = true
             WITH USER_MODE
-            LIMIT :EXPANDED_LOOKUP_MAX_ROWS
+            LIMIT :ceiling
         ];
-        if (rows.size() >= EXPANDED_LOOKUP_MAX_ROWS) {
+        if (rows.size() >= ceiling) {
             throw new ProductCatalogPbeException('Too many products match the identifiers to read them all.');
         }
         for (Product2 product : rows) {

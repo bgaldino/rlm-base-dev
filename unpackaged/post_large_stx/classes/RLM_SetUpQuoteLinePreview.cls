@@ -89,11 +89,13 @@ public with sharing class RLM_SetUpQuoteLinePreview {
         Integer newFromHierarchy = 0;
         List<Object> parentsList = parseParentsList(hierarchyJson);
         Boolean useCsv = String.isNotBlank(csvImportLineItemsJson);
+        // The entries the count finds; the advice below reuses them rather than read the catalog again.
+        Map<String, PricebookEntry> csvEntries = new Map<String, PricebookEntry>();
         if (useCsv) {
             // CSV lines resolve even with an empty hierarchy (CSV-only / ungrouped
             // modify where hierarchyJson is {"parents":[]}), so count them
             // regardless of whether parents are present.
-            newFromHierarchy = RLM_SetUpQuoteInvocable.countCsvImportLinesForPreview(hierarchyJson, csvImportLineItemsJson);
+            newFromHierarchy = RLM_SetUpQuoteInvocable.countCsvImportLinesForPreview(hierarchyJson, csvImportLineItemsJson, csvEntries);
         } else {
             if (parentsList != null && !parentsList.isEmpty()) {
                 newFromHierarchy = RLM_SetUpQuoteProductSets.sumExpectedQliCounts(productSetMode, productCountsJson);
@@ -113,7 +115,7 @@ public with sharing class RLM_SetUpQuoteLinePreview {
             projected = 0;
         }
 
-        String configurationWarning = useCsv ? csvConfigurationWarning(csvImportLineItemsJson) : null;
+        String configurationWarning = useCsv ? csvConfigurationWarning(csvImportLineItemsJson, csvEntries) : null;
         return buildResponse(currentTotal, linesRemovedFromDeletes, existingAdds, newFromHierarchy, projected, null, configurationWarning);
     }
 
@@ -121,13 +123,18 @@ public with sharing class RLM_SetUpQuoteLinePreview {
 
     /**
      * Names the CSV products that need a choice with no default: the product each row will add,
-     * found the way its import finds it. An expanded file (portableVersion 2) reads the whole
+     * found the way its import finds it. An expanded file (portableVersion 2 or later) reads the whole
      * identifier in any case and adds only a single match. An older file reads it as stored and,
      * when that finds nothing, the text before its last comma. Advice only: the lines are still
      * added as named, and a check that cannot finish gives no warning.
      */
     @TestVisible
     private static String csvConfigurationWarning(String csvImportLineItemsJson) {
+        return csvConfigurationWarning(csvImportLineItemsJson, null);
+    }
+
+    /** legacyEntries, when given, are the older file's entries already resolved for these rows. */
+    private static String csvConfigurationWarning(String csvImportLineItemsJson, Map<String, PricebookEntry> legacyEntries) {
         try {
             List<String> identifiers = new List<String>();
             Boolean expanded = false;
@@ -155,10 +162,12 @@ public with sharing class RLM_SetUpQuoteLinePreview {
             if (expanded) {
                 product2Ids.addAll(RLM_ProductCatalogPbeService.resolveExpandedProductIds(new Set<String>(identifiers)).values());
             } else {
-                Map<String, PricebookEntry> byIdentifier = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(
-                    identifiers,
-                    RLM_ProductCatalogPbeService.resolveStandardPricebook2Id()
-                );
+                Map<String, PricebookEntry> byIdentifier = legacyEntries != null
+                    ? legacyEntries
+                    : RLM_ProductCatalogPbeService.resolveProductsToPBEMap(
+                          identifiers,
+                          RLM_ProductCatalogPbeService.resolveStandardPricebook2Id()
+                      );
                 for (String identifier : identifiers) {
                     PricebookEntry pbe = byIdentifier.get(identifier);
                     if (pbe == null && identifier.contains(',')) {
@@ -177,12 +186,13 @@ public with sharing class RLM_SetUpQuoteLinePreview {
         }
     }
 
+    // Version 2 and the later layouts that add columns (3 adds each line's length) are expanded files.
     private static Boolean isExpandedVersion(Object version) {
         if (version == null) {
             return false;
         }
         try {
-            return Decimal.valueOf(String.valueOf(version).trim()) == 2;
+            return Decimal.valueOf(String.valueOf(version).trim()) >= 2;
         } catch (Exception e) {
             return false;
         }

@@ -405,6 +405,48 @@ private class RLM_SetUpQuoteLinePreviewTest {
     }
 
     @IsTest
+    static void testPreview_OlderCsvAdviceUsesTheProductsTheCountFound_WithoutReadingTheCatalogAgain() {
+        Product2 product = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-ONCE');
+        insertCsvEntry(product);
+        String csv = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'productIdentifier' => 'PREVIEW-ONCE', 'path' => '' }
+        });
+
+        Integer before = Limits.getQueries();
+        RLM_SetUpQuoteInvocable.countCsvImportLinesForPreview('{"parents":[]}', csv);
+        Integer countQueries = Limits.getQueries() - before;
+        before = Limits.getQueries();
+        RLM_ProductConfigShape.warningFor(new Set<Id>{ product.Id });
+        Integer checkQueries = Limits.getQueries() - before;
+        before = Limits.getQueries();
+        Map<String, Object> out = previewCsv('PREVIEW-ONCE');
+        Integer previewQueries = Limits.getQueries() - before;
+
+        System.assert(String.valueOf(out.get('configurationWarning')).contains('PREVIEW-ONCE'),
+            'The advice still names the product: ' + out.get('configurationWarning'));
+        System.assertEquals(countQueries + checkQueries, previewQueries,
+            'The preview reads the catalog once, for the count, and the advice reuses what it found');
+    }
+
+    @IsTest
+    static void testPreview_ExpandedCsvWithTheLengthColumns_IsReadAsExpanded() {
+        Product2 prefix = RLM_ProductConfigShapeTest.productNeedingAChoice('Kit');
+        insertCsvEntry(prefix);
+        Product2 product = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-LENGTH');
+        insertCsvEntry(product);
+        Map<String, Object> lengthRow = expandedRow('preview-length');
+        lengthRow.put('portableVersion', 3);
+        Map<String, Object> commaRow = expandedRow('Kit, Extra');
+        commaRow.put('portableVersion', '3');
+
+        String warning = csvWarningFor(new List<Map<String, Object>>{ lengthRow });
+        System.assert(warning != null && warning.contains('PREVIEW-LENGTH'),
+            'A version 3 row matches without regard to case, as its import does: ' + warning);
+        System.assertEquals(null, csvWarningFor(new List<Map<String, Object>>{ commaRow }),
+            'A version 3 row takes the whole value, so Kit is not on this row');
+    }
+
+    @IsTest
     static void testPreview_ACheckThatCannotFinishWithinTheRowBudgetGivesNoWarning() {
         Product2 product = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-BUDGET');
         insertCsvEntry(product);
