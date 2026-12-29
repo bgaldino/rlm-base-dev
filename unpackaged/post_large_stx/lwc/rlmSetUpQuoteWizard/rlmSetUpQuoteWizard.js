@@ -5521,13 +5521,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         existingGroupCountsJson: null,
       });
     } catch (e) {
-      // A call the server rejects (a platform limit, say) is rolled back whole.
+      // An error the server returns (a platform limit, say) means the call was
+      // rolled back whole. Any other rejection (the connection dropped, say)
+      // can come after the server removed the groups, so it says it does not know.
+      const serverError = e?.body?.message;
       return {
         quoteId: payload.quoteId,
         success: false,
-        errorMessage:
-          (e?.body?.message || e?.message || String(e)) +
-          " No groups were removed.",
+        errorMessage: serverError
+          ? serverError + " No groups were removed."
+          : (e?.message || String(e)) +
+            " The selected groups may have been removed. Check the quote before running again.",
       };
     }
     if (!removed || removed.success !== true) {

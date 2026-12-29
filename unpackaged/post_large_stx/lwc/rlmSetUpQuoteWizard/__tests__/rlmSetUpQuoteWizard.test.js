@@ -2895,6 +2895,19 @@ describe("the groups are removed only after the server has checked the plan that
     expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
   });
 
+  test("a removal call rejected without a server error says the groups may have been removed", async () => {
+    runSetUpQuoteFromLWC.mockRejectedValue(new Error("Failed to fetch"));
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/Failed to fetch/);
+    expect(wiz.result.errorMessage).toMatch(/may have been removed/);
+    expect(wiz.result.errorMessage).not.toMatch(/No groups were removed/);
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
+  });
+
   test("a removal whose quote does not settle in time says the groups were removed and nothing was added", async () => {
     runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
     // The lines never fall to the count the removal leaves.
