@@ -36,13 +36,18 @@ Every org call is ``sf ... --target-org <alias>``; no token is read or printed. 
 org that accepts Apex classes from the Tooling API (scratch, sandbox, developer edition).
 ``--preview`` prints the generated class and the ``sf`` commands and calls nothing.
 
+Read-back: the result's ``targetOrg`` and ``class`` name what ran where. To see that nothing
+stayed, run ``sf data query --use-tooling-api -q "SELECT Name FROM ApexClass WHERE Name LIKE
+'TmpRunAsProbe%'" --target-org <sf_alias>``: it returns no rows unless ``--keep-class`` was given.
+
 Org access: deletes.
 It creates one throwaway Apex class and deletes it again (unless ``--keep-class``); the
 test's own DML is rolled back. No other record is changed.
 
 Exit codes: 0 = the probe ran and printed its result, or ``--preview`` printed its plan,
 1 = creating or running the class failed, the class did not compile or the probe failed
-before reporting, 2 = usage error, no ``sf``, or no API version could be worked out.
+before reporting, 2 = usage error (including a malformed ``--api-version``), no ``sf``, or no
+API version could be worked out (no sign-in to the org, say; the CLI's own reason is printed).
 A failed delete of the class only prints a WARNING naming it; the exit code is unchanged.
 """
 
@@ -86,24 +91,40 @@ class ProbeError(RuntimeError):
     """An `sf` call failed or the probe produced no result."""
 
 
-def repo_api_version() -> Optional[str]:
-    """The API version in the clone's sfdx-project.json, when the skill sits in a clone; else None."""
-    for parent in HERE.parents:
-        project = parent / "sfdx-project.json"
-        if project.is_file():
-            try:
-                return str(json.loads(project.read_text())["sourceApiVersion"])
-            except (OSError, ValueError, KeyError):
-                return None
-    return None
+class SetupError(ProbeError):
+    """The run cannot start: no API version can be worked out (exit 2, not 1)."""
+
+
+def repo_api_version(here: Path = HERE) -> Optional[str]:
+    """The API version in this clone's sfdx-project.json; None when the skill is not in one.
+
+    A clone is <root>/skills/<skill>/scripts. Only <root> is read: a skill folder installed
+    under some other project must not take that project's version.
+    """
+    parents = here.parents  # [skill, skills, root]
+    if len(parents) < 3 or parents[1].name != "skills":
+        return None
+    project = parents[2] / "sfdx-project.json"
+    try:
+        return str(json.loads(project.read_text())["sourceApiVersion"])
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def org_api_version(org: str) -> str:
-    """The newest API version the org serves, from `sf org display`."""
-    version = (sf_json(["org", "display", "--target-org", org]).get("result") or {}).get("apiVersion")
+    """The API version `sf org display` reports for the org."""
+    try:
+        version = (sf_json(org_display_cmd(org)).get("result") or {}).get("apiVersion")
+    except ProbeError as exc:
+        raise SetupError(f"could not read the API version of {org}: {exc}; "
+                         "sign in to it or pass --api-version") from None
     if not version:
-        raise ProbeError(f"could not read the API version of {org}; pass --api-version")
+        raise SetupError(f"could not read the API version of {org}; pass --api-version")
     return str(version)
+
+
+def org_display_cmd(org: str) -> List[str]:
+    return ["org", "display", "--target-org", org]
 
 
 def apex_str(value: str) -> str:
@@ -342,6 +363,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("--dml needs --query")
     if args.set and not args.insert:
         ap.error("--set needs --insert")
+    if args.api_version and not re.fullmatch(r"\d+\.0", args.api_version):
+        ap.error(f"--api-version expects a number such as 67.0, got {args.api_version!r}")
     try:
         values = parse_sets(args.set)
     except ValueError as exc:
@@ -354,23 +377,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     body = build_apex(name, args.username, args.query, args.dml, args.insert, values)
     class_id = None
     try:
-        version = args.api_version or repo_api_version() or (
-            "<the org's API version>" if args.preview else org_api_version(args.target_org))
+        known = args.api_version or repo_api_version()
+        version = known or ("<the org's API version>" if args.preview else org_api_version(args.target_org))
         if args.preview:
             print(f"# class {name}, API version {version}\n{body}")
-            for cmd in (create_cmd(args.target_org, version), run_cmd(args.target_org, name),
-                        delete_cmd(args.target_org, "<class id>")):
+            cmds = [] if known else [org_display_cmd(args.target_org)]
+            cmds += [create_cmd(args.target_org, version), run_cmd(args.target_org, name)]
+            if not args.keep_class:
+                cmds.append(delete_cmd(args.target_org, "<class id>"))
+            for cmd in cmds:
                 print("sf " + " ".join(cmd))
             return 0
         class_id = create_class(args.target_org, version, name, body)
         result = parse_result(sf_json(run_cmd(args.target_org, name)))
     except ProbeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
-        return 1
+        return 2 if isinstance(exc, SetupError) else 1
     finally:
         if class_id and not args.keep_class:
             if not delete_class(args.target_org, class_id):
                 print(f"WARNING: could not delete {name} ({class_id}); delete it by hand.", file=sys.stderr)
+    result["targetOrg"] = args.target_org
     result["class"] = name
     result["classKept"] = bool(args.keep_class)
     print(json.dumps(result, indent=2, sort_keys=True))
