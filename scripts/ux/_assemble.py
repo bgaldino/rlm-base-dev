@@ -113,7 +113,12 @@ def _add_app_visibility(root: ET.Element, application: str, default: bool = Fals
 
 
 def _add_tab_visibility(root: ET.Element, tab: str) -> None:
-    """Add a <tabVisibilities> element that turns the tab on, after the ones the profile has."""
+    """Turn the tab on: in the profile's setting for it, else in a new one after the ones it has."""
+    for tv in findall_elem(root, "tabVisibilities"):
+        name, visibility = find_elem(tv, "tab"), find_elem(tv, "visibility")
+        if name is not None and name.text == tab and visibility is not None:
+            visibility.text = "DefaultOn"
+            return
     tv = make_elem("tabVisibilities")
     sub_elem(tv, "tab", tab)
     sub_elem(tv, "visibility", "DefaultOn")
@@ -1004,7 +1009,7 @@ class UxAssembler:
         required = PROFILE_PATCH_FIELDS.get(ptype)
         if required is None:
             raise UxError(f"Unknown profile patch type '{ptype}': {patch}")
-        missing = [k for k in required if not patch.get(k)]
+        missing = [k for k in required if not str(patch.get(k) or "").strip()]
         if missing:
             raise UxError(f"{ptype} profile patch missing {', '.join(repr(k) for k in missing)}: {patch}")
 

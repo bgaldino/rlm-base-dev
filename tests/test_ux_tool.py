@@ -3184,6 +3184,25 @@ def test_a_tab_visibility_goes_after_the_ones_the_profile_has():
         ("A", "DefaultOff"), ("standard-Asset", "DefaultOn"), (None, None)]
 
 
+def test_a_tab_the_profile_has_a_setting_for_keeps_one_setting():
+    from scripts.ux._assemble import UxAssembler
+
+    tabs = "".join(f"<tabVisibilities><tab>{t}</tab><visibility>DefaultOff</visibility></tabVisibilities>" for t in "AB")
+    root = ET.fromstring(f'<Profile xmlns="{NS}">{tabs}<custom>false</custom></Profile>')
+    UxAssembler(_ctx())._apply_profile_patch(root, {"type": "add_tab_visibility", "tab": "A"})
+    assert [(e.findtext(f"{{{NS}}}tab"), e.findtext(f"{{{NS}}}visibility")) for e in root] == [
+        ("A", "DefaultOn"), ("B", "DefaultOff"), (None, None)]
+
+
+@pytest.mark.parametrize("tab", [None, "", "   "], ids=["missing", "empty", "spaces"])
+def test_a_tab_visibility_needs_a_tab_name(tab):
+    from scripts.ux._assemble import UxAssembler
+
+    with pytest.raises(UxError, match="add_tab_visibility profile patch missing 'tab'"):
+        UxAssembler(_ctx())._apply_profile_patch(ET.fromstring(f'<Profile xmlns="{NS}"/>'),
+                                                 {"type": "add_tab_visibility", "tab": tab})
+
+
 @pytest.mark.parametrize("extra, tabs", [
     ([], ["standard-Asset", "standard-CreditMemo", "standard-LegalEntity", "standard-Payment"]),
     # An org without billing may not have the billing tabs, and naming a tab the org lacks fails the deploy.
@@ -3192,8 +3211,8 @@ def test_a_tab_visibility_goes_after_the_ones_the_profile_has():
 def test_the_administrator_gets_the_tabs_a_developer_org_has_off(tmp_path, extra, tabs):
     out = _assemble_with(tmp_path, *extra)
     root = ET.parse(out / "profiles" / "Admin.profile-meta.xml").getroot()
-    seen = {t.findtext(f"{{{NS}}}tab"): t.findtext(f"{{{NS}}}visibility") for t in root.iter(f"{{{NS}}}tabVisibilities")}
-    assert seen == {tab: "DefaultOn" for tab in tabs}
+    seen = [(t.findtext(f"{{{NS}}}tab"), t.findtext(f"{{{NS}}}visibility")) for t in root.iter(f"{{{NS}}}tabVisibilities")]
+    assert sorted(seen) == [(tab, "DefaultOn") for tab in tabs]
 
 
 MFG_ON = ["--flag", "mfg_core=true"]
