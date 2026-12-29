@@ -212,6 +212,11 @@ It does not cover:
 - The `extend_context_*` tasks read `UNKNOWN_EXCEPTION` as an absent base, and `DUPLICATE_VALUE` as an existing definition, also when the answer holds other error codes.
 - `diff_context.py` can report no differences between two orgs when a list of definitions has no `contextDefinitionId`, or when both orgs refuse to return a definition.
 - `manage_context_filter.py --delete` takes any `isSuccess: false` answer to its read-back as proof that the filter is gone.
+- An empty attribute row beside a row with an unrelated binding fails the check after the writes when neither has the binding asked for. After a repair, `verify` can still report the other row.
+- A 15-character `contextMappingId` in a plan does not match the 18-character one of the read, so `isDefault: true` is not added to an edit of the default mapping.
+- When the list of definitions holds two ids for one developer name, the first is used.
+- For an existing node mapping in `contextMappingUpdates`, the `contextNodeId` and the `contextMappingId` beside its `contextNodeMappingId` are not checked against it.
+- When the definition read returns no version, a new node mapping can be written before the run fails for that reason.
 
 ### Undoing a Failed Run
 
