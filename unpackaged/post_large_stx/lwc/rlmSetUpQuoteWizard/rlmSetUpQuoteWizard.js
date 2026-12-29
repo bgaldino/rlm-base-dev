@@ -1897,10 +1897,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const csvTotal = this.csvDirectEstimatedTotal;
     if (csvTotal !== null) return csvTotal;
     const p = this.quoteLinePreview;
-    if (p && !p.error) {
+    if (this._previewAnswersCurrentInputs(p) && !p.error) {
       return this.quoteLinePreviewProjectedTotal;
     }
-    // Fallback while preview is still loading: reuse the projection helpers so
+    // Fallback while the preview for these inputs is still loading: reuse the projection helpers so
     // the displayed estimate matches the guardrail logic (counts ungrouped
     // products and bundle expansion, not just a raw per-group sum).
     const projection = this._buildProjectionPayloadFromState();
@@ -1985,8 +1985,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     if (this.isCreate) {
       return this.getProjectedNewLineCount(projection) >= LARGE_DEAL_THRESHOLD;
     }
-    // Modify mode: prefer the authoritative Apex preview total when available.
-    if (this.quoteLinePreview && !this.quoteLinePreview.error) {
+    // Modify mode: prefer the authoritative Apex preview total when it answers these inputs.
+    const p = this.quoteLinePreview;
+    if (this._previewAnswersCurrentInputs(p) && !p.error) {
       return this.quoteLinePreviewProjectedTotal >= LARGE_DEAL_THRESHOLD;
     }
     // Fallback (preview unavailable): current quote lines + projected adds
@@ -4006,25 +4007,47 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return "";
   }
 
-  /** The reply answers the file now chosen (a reply for an earlier file is not shown). */
-  _previewAnswersCurrentFile(preview) {
-    return !!preview && preview.csvKey === this.activeCsvLineItemsJson;
+  /**
+   * The request inputs a reply answers, without the file's rows: the file is compared by
+   * identity (csvKey), so a large file is not serialized again on every render.
+   */
+  _quoteLinePreviewInputsKey(payload) {
+    return JSON.stringify({ ...payload, csvImportLineItemsJson: null });
+  }
+
+  /**
+   * The reply answers the file now chosen and every other input now set (a reply for an earlier
+   * file, or for counts, deletes or groups since changed, is not used).
+   */
+  _previewAnswersCurrentInputs(preview) {
+    return (
+      !!preview &&
+      preview.csvKey === this.activeCsvLineItemsJson &&
+      preview.inputsKey ===
+        this._quoteLinePreviewInputsKey(this._quoteLinePreviewPayloadFromState())
+    );
   }
 
   get quoteLinePreviewConfigurationWarning() {
     const p = this.quoteLinePreview;
-    return this._previewAnswersCurrentFile(p)
-      ? p.configurationWarning || null
-      : null;
+    if (!this._previewAnswersCurrentInputs(p)) return null;
+    // Advice only: Run is not held for a failed check, but the seller is told it did not run.
+    if (p.error && p.csvKey) {
+      return "The file's products could not be checked for a choice with no default, so no advice is shown.";
+    }
+    return p.configurationWarning || null;
   }
 
-  /** On Confirm with a CSV in play, no reply for that file yet: Run waits for it. */
+  /**
+   * On Confirm, no reply yet for the inputs now set: Run waits for it. That reply carries the
+   * advice for a file and, on a modification, the total that decides Large Deal.
+   */
   get quoteAdvicePending() {
     return (
       this.step === STEP_CONFIRM &&
       !this.isFavoriteLikeMode &&
-      !!this.activeCsvLineItemsJson &&
-      !this._previewAnswersCurrentFile(this.quoteLinePreview)
+      (!!this.activeCsvLineItemsJson || !this.isCreate) &&
+      !this._previewAnswersCurrentInputs(this.quoteLinePreview)
     );
   }
 
@@ -4317,9 +4340,16 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   buildQuoteLinePreviewPayload() {
-    let existingGroupCountsJson = null;
     if (!this.isCreate) {
       this.syncExistingTreeFromChild();
+    }
+    return this._quoteLinePreviewPayloadFromState();
+  }
+
+  /** The preview request for the state as it is, read without syncing from the page. */
+  _quoteLinePreviewPayloadFromState() {
+    let existingGroupCountsJson = null;
+    if (!this.isCreate) {
       const counts = this._existingGroupCounts || {};
       if (Object.keys(counts).length) {
         existingGroupCountsJson = JSON.stringify(counts);
@@ -4351,9 +4381,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
     let requestId = null;
     const csvKey = this.activeCsvLineItemsJson;
+    let inputsKey = null;
     try {
       this.syncWizardCountsForLinePreview();
-      const previewJson = JSON.stringify(this.buildQuoteLinePreviewPayload());
+      const payload = this.buildQuoteLinePreviewPayload();
+      inputsKey = this._quoteLinePreviewInputsKey(payload);
+      const previewJson = JSON.stringify(payload);
       // The same inputs are already asked about: that reply answers this ask too, so a reply
       // slower than the wait between asks is not retired by an identical one.
       if (previewJson === this._previewPendingJson) return;
@@ -4365,6 +4398,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const o = typeof res === "string" ? JSON.parse(res) : res;
       this._keepQuoteLinePreview({
         csvKey,
+        inputsKey,
         currentTotal: o.currentTotal != null ? o.currentTotal : 0,
         projectedTotal: o.projectedTotal != null ? o.projectedTotal : 0,
         linesRemovedFromDeletes:
@@ -4376,10 +4410,21 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         error: o.error || null,
         configurationWarning: o.configurationWarning || null,
       });
+      this._applyPreviewToLargeDealRequirement();
     } catch (e) {
       if (requestId === null) {
         // Building the request failed: retire any reply still pending for older inputs.
         this._previewRequestId += 1;
+        // The failure answers the inputs now set, so Run is not held for it.
+        if (inputsKey === null) {
+          try {
+            inputsKey = this._quoteLinePreviewInputsKey(
+              this._quoteLinePreviewPayloadFromState(),
+            );
+          } catch {
+            inputsKey = null;
+          }
+        }
       } else if (requestId !== this._previewRequestId) {
         return;
       }
@@ -4388,6 +4433,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       console.error("RLM_SetUpQuoteWizard: previewQuoteLineCounts failed", e);
       this._keepQuoteLinePreview({
         csvKey,
+        inputsKey,
         currentTotal: 0,
         projectedTotal: 0,
         linesRemovedFromDeletes: 0,
@@ -4398,6 +4444,27 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             ? e.body.message
             : e.message || "Quote line preview failed",
       });
+    }
+  }
+
+  /**
+   * A modification decides Large Deal on Product counts Next, from this preview only when it
+   * answered the inputs then set and from the local estimate otherwise. A later reply for the
+   * inputs now set that reaches the threshold makes Large Deal required before Run.
+   */
+  _applyPreviewToLargeDealRequirement() {
+    if (
+      this.isCreate ||
+      this.isFavoriteLikeMode ||
+      (this.step !== STEP_LARGE_DEAL && this.step !== STEP_CONFIRM) ||
+      this.csvDirectEstimatedTotal !== null ||
+      this.largeDealRequiredByThreshold
+    ) {
+      return;
+    }
+    if (this.computeLargeDealRequiredSnapshot()) {
+      this.largeDealRequiredByThreshold = true;
+      this.largeDeal = true;
     }
   }
 

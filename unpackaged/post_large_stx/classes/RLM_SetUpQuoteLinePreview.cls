@@ -115,7 +115,7 @@ public with sharing class RLM_SetUpQuoteLinePreview {
             projected = 0;
         }
 
-        String configurationWarning = useCsv ? csvConfigurationWarning(csvImportLineItemsJson, csvEntries) : null;
+        String configurationWarning = useCsv ? csvConfigurationWarning(hierarchyJson, csvImportLineItemsJson, csvEntries) : null;
         return buildResponse(currentTotal, linesRemovedFromDeletes, existingAdds, newFromHierarchy, projected, null, configurationWarning);
     }
 
@@ -123,19 +123,27 @@ public with sharing class RLM_SetUpQuoteLinePreview {
 
     /**
      * Names the CSV products that need a choice with no default: the product each row will add,
-     * found the way its import finds it. An expanded file (portableVersion 2 or later) reads the whole
-     * identifier in any case and adds only a single match. An older file reads it as stored and,
+     * found the way its import finds it. Only the rows the import keeps are read: with groups in
+     * the hierarchy, a row whose path names none of them is dropped, as in the line count. An
+     * expanded file (portableVersion 2 or later) reads the whole identifier in any case and adds
+     * only a single match. An older file reads it as stored and,
      * when that finds nothing, the text before its last comma. Advice only: the lines are still
      * added as named, and a check that cannot finish gives no warning.
      */
     @TestVisible
     private static String csvConfigurationWarning(String csvImportLineItemsJson) {
-        return csvConfigurationWarning(csvImportLineItemsJson, null);
+        return csvConfigurationWarning(null, csvImportLineItemsJson, null);
     }
 
     /** legacyEntries, when given, are the older file's entries already resolved for these rows. */
-    private static String csvConfigurationWarning(String csvImportLineItemsJson, Map<String, PricebookEntry> legacyEntries) {
+    private static String csvConfigurationWarning(
+        String hierarchyJson,
+        String csvImportLineItemsJson,
+        Map<String, PricebookEntry> legacyEntries
+    ) {
         try {
+            Set<String> validPaths = new Set<String>();
+            RLM_SetUpQuoteInvocable.collectHierarchyPathsIntoSet(hierarchyJson, validPaths);
             List<String> identifiers = new List<String>();
             Boolean expanded = false;
             for (Object itemObj : (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson)) {
@@ -145,6 +153,9 @@ public with sharing class RLM_SetUpQuoteLinePreview {
                 }
                 if (isExpandedVersion(item.get('portableVersion'))) {
                     expanded = true;
+                }
+                if (!RLM_SetUpQuoteInvocable.csvRowPathLands(item, validPaths)) {
+                    continue;
                 }
                 Object identifier = item.get('productIdentifier');
                 if (identifier != null && String.isNotBlank(String.valueOf(identifier))) {

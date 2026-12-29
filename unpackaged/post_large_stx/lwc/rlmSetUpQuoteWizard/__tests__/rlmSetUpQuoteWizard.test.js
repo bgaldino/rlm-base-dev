@@ -2853,6 +2853,109 @@ describe("a preview slower than the wait between asks still answers Product coun
   });
 });
 
+describe("the preview answers only the inputs it was asked about", () => {
+  const PRODUCT_COUNTS = 5;
+  const CONFIRM = 7;
+  const reply = (projectedTotal) =>
+    JSON.stringify({ currentTotal: 499, projectedTotal, newLinesFromHierarchy: 0 });
+
+  const modifyWithCounts = (step) => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      step,
+      importMethod: "manual",
+      modifyProductCountsRail: "existing",
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "Keep", lineCount: 499, children: [] }]
+      },
+      _previewRequestId: 0
+    });
+    const existingEl = { productCountsJson: JSON.stringify({ [GROUP_ID]: 0 }) };
+    Object.defineProperty(wiz, "template", {
+      value: {
+        querySelector: (sel) =>
+          (sel.includes('data-step="product-counts-existing"') ? existingEl : null),
+        querySelectorAll: () => []
+      }
+    });
+    return { wiz, existingEl };
+  };
+
+  test("a count changed before the next reply is not decided by the earlier total", async () => {
+    const { wiz, existingEl } = modifyWithCounts(PRODUCT_COUNTS);
+    previewQuoteLineCounts.mockResolvedValueOnce(reply(499));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(499);
+
+    // The seller adds a line and presses Next inside the wait before the next ask.
+    existingEl.productCountsJson = JSON.stringify({ [GROUP_ID]: 1 });
+    wiz.handleQuoteLinePreviewSync();
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    expect(wiz.estimatedProjectedTotalForLargeDealRequirement).toBeGreaterThanOrEqual(500);
+  });
+
+  test("on a modification Run waits for the reply to the inputs now set", async () => {
+    const { wiz } = modifyWithCounts(CONFIRM);
+    previewQuoteLineCounts.mockResolvedValueOnce(reply(499));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteAdvicePending).toBe(false);
+
+    wiz.groupsToDelete = [GROUP_ID];
+    expect(wiz.quoteAdvicePending).toBe(true);
+    expect(wiz.runDisabled).toBe(true);
+    await wiz.handleSubmit();
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+
+    previewQuoteLineCounts.mockResolvedValueOnce(reply(0));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteAdvicePending).toBe(false);
+  });
+
+  test("a reply for the inputs now set that reaches the threshold makes Large Deal required", async () => {
+    const { wiz } = modifyWithCounts(CONFIRM);
+    wiz.largeDealRequiredByThreshold = false;
+    wiz.largeDeal = false;
+    previewQuoteLineCounts.mockResolvedValueOnce(reply(500));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    expect(wiz.effectiveLargeDeal).toBe(true);
+  });
+
+  test("a request that could not be built answers the inputs now set, so Run is not held", async () => {
+    const { wiz } = modifyWithCounts(CONFIRM);
+    wiz.syncWizardCountsForLinePreview = () => {
+      throw new Error("page not ready");
+    };
+    await wiz.refreshQuoteLinePreview();
+    expect(previewQuoteLineCounts).not.toHaveBeenCalled();
+    expect(wiz.quoteLinePreview.error).toBe("page not ready");
+    expect(wiz.quoteAdvicePending).toBe(false);
+  });
+
+  test("a failed preview with a file in play says the choice check could not run, and Run is not held", async () => {
+    const wiz = makeWizard({
+      step: CONFIRM,
+      isCreate: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: JSON.stringify([{ productIdentifier: "A" }]) },
+      quoteLinePreview: null,
+      _previewRequestId: 0
+    });
+    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteAdvicePending).toBe(false);
+    expect(wiz.quoteLinePreviewConfigurationWarning).toMatch(/could not be checked/);
+
+    previewQuoteLineCounts.mockResolvedValueOnce(
+      JSON.stringify({ currentTotal: 0, projectedTotal: 0, error: "Invalid quote Id" })
+    );
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreviewConfigurationWarning).toMatch(/could not be checked/);
+  });
+});
+
 describe("a Favorite whose configuration needs a choice shows its warning", () => {
   test("the warning the list carries is the one shown for the selected Favorite", async () => {
     const wiz = makeWizard({ createMode: "FAVORITE", favoriteDeveloperName: "FAV_B" });

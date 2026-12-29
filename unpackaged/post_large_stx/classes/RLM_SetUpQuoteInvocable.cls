@@ -2724,7 +2724,6 @@ public with sharing class RLM_SetUpQuoteInvocable {
     ) {
         Set<String> validPaths = new Set<String>();
         collectHierarchyPathsIntoSet(hierarchyJson, validPaths);
-        Boolean ungroupedCsvOnly = validPaths.isEmpty();
         if (String.isBlank(csvImportLineItemsJson)) {
             return 0;
         }
@@ -2755,20 +2754,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Integer linesAdded = 0;
         for (Object itemObj : items) {
             Map<String, Object> item = (Map<String, Object>) itemObj;
-            String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
             String productIdentifier = item != null && item.containsKey('productIdentifier')
                 ? String.valueOf(item.get('productIdentifier'))
                 : null;
             if (String.isBlank(productIdentifier)) {
                 continue;
             }
-            // Mirror addLineItemsFromCsvImport: a non-blank path that does not match any
-            // hierarchy group is dropped; a blank/missing path falls through and is counted
-            // as an ungrouped line (the import adds it ungrouped on the quote).
-            if (!ungroupedCsvOnly && String.isNotBlank(path)) {
-                if (!validPaths.contains(path)) {
-                    continue;
-                }
+            if (!csvRowPathLands(item, validPaths)) {
+                continue;
             }
             String trimmed = productIdentifier.trim();
             PricebookEntry pbe = pbeMap.get(trimmed);
@@ -2784,6 +2777,20 @@ public with sharing class RLM_SetUpQuoteInvocable {
             linesAdded++;
         }
         return linesAdded;
+    }
+
+    /**
+     * Mirrors addLineItemsFromCsvImport for a row's path: with groups in the hierarchy, a
+     * non-blank path that matches none of them is dropped; a blank or missing path lands as an
+     * ungrouped line. With no groups every row lands ungrouped, whatever its path.
+     * validPaths comes from collectHierarchyPathsIntoSet.
+     */
+    public static Boolean csvRowPathLands(Map<String, Object> item, Set<String> validPaths) {
+        if (validPaths == null || validPaths.isEmpty()) {
+            return true;
+        }
+        String path = item != null && item.get('path') != null ? String.valueOf(item.get('path')) : null;
+        return String.isBlank(path) || validPaths.contains(path);
     }
 
     /** Sum of integer values in productCountsJson map (demo line count per path). */

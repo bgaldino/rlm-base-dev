@@ -295,6 +295,39 @@ private class RLM_SetUpQuoteLinePreviewTest {
     }
 
     @IsTest
+    static void testPreview_CsvRowWhoseGroupIsNotInTheHierarchy_IsNotNamed_InEitherLayout() {
+        Product2 stray = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-STRAY');
+        insertCsvEntry(stray);
+        Product2 kept = plainProduct('PREVIEW-KEPT', 'PREVIEW-KEPT');
+        insertCsvEntry(kept);
+        String hierarchy = '{"parents":[{"name":"A","path":"0"}]}';
+        for (Boolean expanded : new List<Boolean>{ false, true }) {
+            Map<String, Object> strayRow = expanded ? expandedRow('PREVIEW-STRAY') : new Map<String, Object>{ 'productIdentifier' => 'PREVIEW-STRAY' };
+            strayRow.put('path', '9');
+            Map<String, Object> keptRow = expanded ? expandedRow('PREVIEW-KEPT') : new Map<String, Object>{ 'productIdentifier' => 'PREVIEW-KEPT' };
+            keptRow.put('path', '0');
+            Map<String, Object> out = preview(new Map<String, Object>{
+                'isCreate' => true,
+                'hierarchyJson' => hierarchy,
+                'csvImportLineItemsJson' => JSON.serialize(new List<Object>{ strayRow, keptRow })
+            });
+            System.assertEquals(1, Integer.valueOf(String.valueOf(out.get('newLinesFromHierarchy'))),
+                'The import drops the row whose group is not in the hierarchy (expanded: ' + expanded + ')');
+            System.assertEquals(null, out.get('configurationWarning'),
+                'The advice names only the products the kept rows add (expanded: ' + expanded + ')');
+
+            strayRow.put('path', '0');
+            out = preview(new Map<String, Object>{
+                'isCreate' => true,
+                'hierarchyJson' => hierarchy,
+                'csvImportLineItemsJson' => JSON.serialize(new List<Object>{ strayRow, keptRow })
+            });
+            System.assert(String.valueOf(out.get('configurationWarning')).contains('PREVIEW-STRAY'),
+                'In a group of the hierarchy the row lands and is named (expanded: ' + expanded + '): ' + out.get('configurationWarning'));
+        }
+    }
+
+    @IsTest
     static void testPreview_CsvProductWithoutTheShape_HasNoWarning() {
         Product2 product = new Product2(Name = 'PREVIEW-PLAIN', ProductCode = 'PREVIEW-PLAIN', IsActive = true);
         insert product;
