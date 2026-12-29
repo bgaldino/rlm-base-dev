@@ -15,6 +15,14 @@ from textual.widgets import Button, DataTable, Footer, Header, Input, Static
 
 from scripts.build_harness.isolated import launcher, live, spec
 from scripts.build_harness.isolated.live_docker import Docker
+from scripts.build_harness.isolated.verification import CHECKS
+
+
+def _verification_details(plan):
+    if not plan:
+        return "Verify off · Host identity and readiness checks still run."
+    labels = ", ".join(CHECKS[key].label for key in plan["checks"])
+    return f"Verify on · {plan['profile']}\nAdditional checks · {labels}"
 
 
 def prepare_review(drafts, options):
@@ -64,10 +72,10 @@ class ReviewScreen(Screen):
     ReviewScreen #create-jobs { width: 1fr; }
     """
 
-    def __init__(self, drafts, *, context, image, workers, verify_features):
+    def __init__(self, drafts, *, context, image, workers, verification):
         super().__init__()
         self.drafts = drafts
-        self.options = dict(context=context, image=image, workers=workers, verify_rlm=verify_features)
+        self.options = dict(context=context, image=image, workers=workers, verification=verification)
         self.paths = []
         self.digests = []
 
@@ -110,9 +118,8 @@ class ReviewScreen(Screen):
         self.paths, self.digests = paths, digests
         opts = self.options
         header.update(Text(
-            f"Ready  ·  {opts['context']}  ·  {opts['workers']} max running  ·  "
-            f"Feature checks {'on' if opts['verify_rlm'] else 'off'}\nImage   {opts['image']}"))
-        self.query_one("#review-details", Static).update(review)
+            f"Ready  ·  {opts['context']}  ·  {opts['workers']} max running\nImage   {opts['image']}"))
+        self.query_one("#review-details", Static).update(_verification_details(opts["verification"]) + "\n\n" + review)
         self.query_one("#create-jobs", Button).disabled = False
 
     async def on_button_pressed(self, event: Button.Pressed):
@@ -172,7 +179,7 @@ def _duration(seconds):
     return f"{hours}h {minutes:02}m" if hours else f"{minutes}m {seconds:02}s"
 
 
-def _overview(row):
+def _overview(row, *, details=False):
     """Keep readiness, worker disposition and login independent, including for old jobs."""
     status = row["status"]
     host = "verified" if row.get("host_verified") else "unverified"
@@ -193,6 +200,12 @@ def _overview(row):
         lines.append(failure)
     if row.get("next_action"):
         lines.append(f"Next  ·  {row['next_action']}")
+    if "verification" in row:
+        plan = row["verification"]
+        if details:
+            lines.append(_verification_details(plan))
+        else:
+            lines.append(f"Verify · {plan['profile']}" if plan else "Verify off")
     return "\n".join(lines)
 
 
@@ -202,7 +215,7 @@ def _timing_details(row):
 
     phases = "  ·  ".join(f"{name} {_duration(seconds)}" for name, seconds in (row.get("phases") or {}).items())
     return "\n".join([
-        _overview(row),
+        _overview(row, details=True),
         f"Phase {row.get('phase') or '—'}  ·  Last step {row.get('last_step') or '—'}  ·  "
         f"Last task {row.get('task') or '—'}",
         f"Active {duration('active')}  ·  Paused {duration('paused')}  ·  Latest attempt {duration('latest_attempt')}",

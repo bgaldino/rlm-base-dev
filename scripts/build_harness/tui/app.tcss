@@ -40,6 +40,8 @@ IsolatedWizardScreen.compact-form #isolated-panel { padding-bottom: 1; }
 #hub-list, #profile-list { width: 42%; min-width: 14; height: 1; }
 #flag-json, #docker-options { padding: 0; border: none; margin: 0; }
 #isolated-fields StateToggle { width: 100%; }
+#verify-profile { width: 1fr; }
+#verify-checks { height: auto; }
 #workers-label { width: 1fr; height: 3; content-align: left middle; }
 #workers-input { width: 14; }
 #job-tools Button, #isolated-actions Button { width: 1fr; min-width: 7; }

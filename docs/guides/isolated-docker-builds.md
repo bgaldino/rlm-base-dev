@@ -45,11 +45,14 @@ is optional. One engine can run all your jobs, with a separate container for eac
 If your engine uses a VM, manage its resources with that engine's tools.
 The harness starts workers and never starts, stops or resizes a VM.
 
-Use a regular clone on macOS or Linux with Bash, Git, Python 3.13, Salesforce CLI
+Use a Git clone or linked worktree on macOS or Linux with Bash, Git, Python 3.13, Salesforce CLI
 and the Docker CLI. On Windows run the entire workflow in a WSL2 Linux distribution,
 including Git, Python and Salesforce authentication. Native Windows shells are
-unsupported. Run commands from the clone root. A linked worktree can supply source
-later. The RLM image supplies CumulusCI, SFDMU, Chromium and browser automation.
+unsupported. Launch from the root of the checkout containing the harness you want to run.
+By default each job snapshots that checkout's HEAD. Select a different linked
+worktree with **Project folder** or `prepare --source ../other-worktree`.
+Turn on **Include uncommitted edits** or use `--include-local` to include edits
+from the selected worktree. Each snapshot gets its own Git directory. The RLM image supplies CumulusCI, SFDMU, Chromium and browser automation.
 `./tui-cci` sets up its own Python environment on first launch. The separate
 Python environment below is for CLI commands such as `doctor`.
 
@@ -265,7 +268,9 @@ capabilities. Check site publication and member access separately.
 For multiple orgs, use **Add** or **Duplicate** in the Jobs panel. Select a row to edit it. Review
 each source, Hub, shape, lifetime and flags separately. Jobs run concurrently by default, up to four at a time. Lower **Max running**
 to limit resource use or set it to one for a sequential batch. All rows use the same daemon
-and image. Leave feature verification off for an ordinary build.
+and image. Leave **Verify** off for the usual readiness checks. Switch it on
+to pick a verification profile or choose **Custom** and select individual checks.
+The selection applies to the batch. Each job uses its own effective flags.
 
 Check and review the frozen jobs, especially the Hub, commit, local edits, flags
 and Salesforce aliases. Only the final creation button authorizes
@@ -500,7 +505,7 @@ SECOND=$(isolated_build prepare --source ../pricing-worktree --include-local \
   --scenario ent-default --shape ent --dev-hub another-hub \
   --flag large_stx=true --days 5 | job_path)
 isolated_build check --context "$CTX" --image "$IMAGE" --workers 2 "$FIRST" "$SECOND"
-isolated_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create --verify-features "$FIRST" "$SECOND"
+isolated_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create --verify "$FIRST" "$SECOND"
 ```
 
 You can also start the second job in a separate terminal while the first is running.
@@ -578,16 +583,79 @@ Keep the selected Docker context available until all workers have been released.
 | `.readback/` | Optional feature expectations staged before launch and comparison receipts |
 | `work/.harness/runs/<run_id>/` | Reports, checkpoint, scenario log, Robot results and step records |
 
-The coordinator always verifies scratch identity, decision tables and search readiness
-before successful worker cleanup. It never deletes the Salesforce org. Failed, paused
-and recoverable workers are retained for inspection or resume. For extra RLM checks add
-`--verify-features` to `run`.
-This stages the expected values before creation and keeps them for recovery.
-These optional checks cover estimated tax, large
-transactions, asset lifecycle actions and conditional partner permissions. For example,
-the custom partner tax grants require the partner bundle, TSO and tax settings. Every
-flag is captured, but only these features have dedicated probes. A failed verification
-retains the worker so you can investigate and repeat `recover`.
+## Choose what to verify
+
+Every successful isolated build checks scratch identity, decision tables and
+search readiness before releasing the worker. **Verify** adds feature checks.
+It starts off. In the TUI, turn it on and pick a profile or select **Custom**.
+The batch shares one list of checks, evaluated against each job's own flags.
+
+| Selection | What it reads |
+| --- | --- |
+| `enhanced` (default for `--verify`) | Estimated tax fields, large transaction fields and assignments, asset lifecycle fields and active flows, conditional partner tax grants |
+| `portals` | Billing and PRM network names, paths and statuses, plus the PRM bundle permission set |
+| `comprehensive` | Both sets of checks plus the Billing UI permission set |
+| Custom | Only the checks you select |
+
+Use `verification-profiles` to list available profiles and check IDs. A named
+profile or individual check also turns verification on. Use the same options
+on `check` and `run`. The preview does not persist options.
+
+```bash
+isolated_build verification-profiles --format json
+isolated_build check --context "$CTX" --image "$IMAGE" --verify-profile portals "$JOB"
+isolated_build run --context "$CTX" --image "$IMAGE" --allow-create --verify-profile portals "$JOB"
+```
+
+For a custom selection, repeat `--verify-check` instead of supplying a profile.
+To reuse checks against a local build or another authenticated org, supply the
+Salesforce CLI alias and that build's `scenario_manifest.json`, `job.json` or
+`effective-flags.yml`. This read-only command needs no worker. It writes a new
+receipt under `~/.rlm-builds/verification/` and leaves build results unchanged.
+
+```bash
+isolated_build verify-org --target-org "$SF_ALIAS" --flags "$JOB/job.json" \
+  --verify-check billing_portal --verify-check billing_ui --format json
+```
+
+### How checks interpret flags
+
+An omitted override inherits the project's default and any build profile changes.
+A required flag missing from the effective settings, or a non-boolean value for
+that flag, fails validation before signup. A flag without a selected check is
+recorded and has no extra verification.
+
+- Off can still require a read. For instance, the Billing network must be absent
+  when billing or the portal is disabled. With both enabled, the expected status
+  is `UnderConstruction` for the template and `Live` with `billing_portal_deploy`.
+- PRM accepts `UnderConstruction` or `Live` when enabled. The partner permission
+  set is expected with `prm`, `prm_exp_bundle` and `tso`. Partner tax grants
+  also require `quote_est_tax` and `tax`. Without those prerequisites the grant
+  check records a skip. Network status and permission sets do not prove every
+  page deployed or that a customer can sign in.
+
+To reuse a combination, add a lowercase profile name with a list of existing
+IDs to [verification-profiles.yml](../../config/verification-profiles.yml) in
+the checkout launching the harness. Keep `enhanced` and reserve `custom` for
+manual selection. For example, this additional entry gives both interfaces
+a reusable Billing profile.
+
+```yaml
+billing-site:
+  - billing_ui
+  - billing_portal
+```
+
+Use `--verify-profile billing-site` or select it in **Verify** after reopening the
+wizard. For a new kind of observation, [register a read-only check](../../skills/build-harness/references/implementation-notes.md#add-a-read-only-check)
+in the host harness. Job source cannot select arbitrary commands.
+
+The host resolves the list once and saves it in `live.json`.
+Before signup it writes `.readback/features-expected.json`. The comparison goes
+in `.readback/features.json`. Resume and recovery use the original selection.
+A mismatch retains the worker for inspection and `recover`. The separate
+`verify JOB` command validates completed receipts and current login access
+without repeating feature probes.
 
 Keep job directories private. They contain source snapshots, org identifiers and
 potentially sensitive raw output. When sharing a failure, prefer the relevant sanitized

@@ -12,6 +12,96 @@ def _offline_cli(monkeypatch):
     monkeypatch.setattr(hubs, "_sf_rows", lambda *args: [])
 
 
+def test_shared_verification_picker_and_custom_checks(monkeypatch):
+    import asyncio
+    from scripts.build_harness.tui import isolated_dashboard
+    from scripts.build_harness.tui.app import BuildManagerApp
+
+    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
+    monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
+    monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults", lambda *_: ("vm", "image"))
+    reviewed = []
+
+    def review(drafts, options):
+        reviewed.append((len(drafts), options["verification"]))
+        return [], [], "Offline"
+
+    monkeypatch.setattr(isolated_dashboard, "prepare_review", review)
+    profiles = isolated_wizard.verification.profiles()
+
+    async def scenario():
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(80, 24)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            toggle = screen.query_one("#verify")
+            picker = screen.query_one("#verify-profile")
+            checks = screen.query_one("#verify-checks")
+            assert not toggle.value and picker.disabled and not checks.display
+            assert "always run" in str(screen.query_one("#verify-help").content)
+            toggle.focus()
+            await pilot.press("space", "tab")
+            await pilot.pause()
+            assert manager.focused is picker and picker.value == "enhanced"
+            assert not picker.disabled and screen._verification_plan() == profiles["enhanced"]
+            assert picker.region.right <= 80 and picker.region.bottom <= screen.query_one("#isolated-actions").region.y
+            picker.value = "comprehensive"
+            await pilot.pause()
+            assert screen._verification_plan() == profiles["comprehensive"]
+            picker.value = "portals"
+            await pilot.click("#duplicate-button")
+            await pilot.press("ctrl+r")
+            await pilot.pause()
+            assert reviewed == [(2, profiles["portals"])]
+            assert "PRM portal" in str(manager.screen.query_one("#review-details").content)
+            await pilot.click("#review-back")
+            picker.value = "custom"
+            await pilot.pause()
+            assert checks.display
+            await pilot.press("ctrl+r")
+            await pilot.pause()
+            assert manager.screen is screen and len(reviewed) == 1
+            assert "one or more" in str(screen.query_one("#isolated-error").content)
+            await pilot.press("space", "ctrl+r")
+            await pilot.pause()
+            assert reviewed[-1] == (2, {"profile": "custom", "checks": ["estimated_tax"]})
+            await pilot.click("#review-back")
+            toggle.value = False
+            await pilot.pause()
+            assert picker.disabled and not checks.display
+            await pilot.press("ctrl+r")
+            await pilot.pause()
+            assert reviewed[-1] == (2, None)
+
+    asyncio.run(scenario())
+
+
+def test_invalid_verification_configuration_only_blocks_opt_in(monkeypatch, tmp_path):
+    import asyncio
+    from scripts.build_harness.tui.app import BuildManagerApp
+
+    monkeypatch.setattr(isolated_wizard.verification, "PROFILES", tmp_path / "missing.yml")
+    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "test-hub")
+
+    async def scenario():
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(80, 24)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            assert screen._verification_plan() is None
+            screen.query_one("#verify").value = True
+            await pilot.pause()
+            await pilot.press("ctrl+r")
+            await pilot.pause()
+            assert manager.screen is screen
+            assert screen.query_one("#verify-profile").disabled
+            assert "verification-profiles.yml" in str(screen.query_one("#isolated-error").content)
+
+    asyncio.run(scenario())
+
+
 def test_hubs_use_default_and_only_authenticated_hub_labels(monkeypatch):
     def rows(*args):
         if args[0] == "config":
@@ -350,7 +440,8 @@ def test_flag_editor_keeps_changes_local_to_selected_job(monkeypatch):
     asyncio.run(scenario())
 
 
-def test_late_profile_result_after_picker_removal_is_ignored(monkeypatch):
+@pytest.mark.parametrize("removed", ["picker", "SelectOverlay", "SelectCurrent"])
+def test_late_profile_result_after_picker_removal_is_ignored(monkeypatch, removed):
     import asyncio
     from scripts.build_harness.tui.app import BuildManagerApp
 
@@ -365,13 +456,14 @@ def test_late_profile_result_after_picker_removal_is_ignored(monkeypatch):
             picker = screen.query_one("#profile-list")
 
             async def finish_after_removal(*args):
-                await picker.remove()
+                target = picker if removed == "picker" else picker.query_one(removed)
+                await target.remove()
                 return ["late-profile"]
 
             with monkeypatch.context() as patch:
                 patch.setattr(isolated_wizard.asyncio, "to_thread", finish_after_removal)
                 await screen._load_profiles(screen._profile_generation)
-            assert not picker.is_attached
+            assert picker.is_attached == (removed != "picker")
             assert ["late-profile"] not in screen._profiles_by_source.values()
 
     asyncio.run(scenario())

@@ -53,11 +53,13 @@ def verify(directory: Path) -> dict:
             raise ValueError("Incomplete or unexpected step results")
         if state.get("feature_checks"):
             proof = json.loads(live._inside(directory, ".readback/features.json").read_text())
-            if proof != state.get("features") or proof.get("status") != "passed":
+            if (proof != state.get("features") or proof.get("status") != "passed"
+                    or proof.get("verification") != state.get("verification")):
                 raise ValueError("Missing or inconsistent feature receipt")
         live_auth.Salesforce(live.host_sf()).verify(job["sf_alias"], state["identity"])
         return dict(run_id=directory.name, host_alias=job["sf_alias"], status="passed",
                     steps=len(outcomes), host_verified=True, disposed_at=state["disposed_at"],
+                    verification=state.get("verification"),
                     feature_checks="passed" if state.get("feature_checks") else "not_requested")
 
 

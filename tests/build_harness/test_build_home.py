@@ -63,3 +63,19 @@ def test_no_default_hub_is_actionable(monkeypatch):
     monkeypatch.setattr(app, "default_hub", lambda: "")
     monkeypatch.setattr(launcher, "doctor", lambda *_: pytest.fail("No Hub selected"))
     assert "choose a Hub" in app._check_isolated_setup({})
+
+
+def test_setup_import_failure_allows_retry(monkeypatch):
+    def unavailable(*args):
+        raise ImportError("sensitive details")
+    monkeypatch.setattr(app, "_check_isolated_setup", unavailable)
+
+    async def check():
+        manager = app.BuildManagerApp()
+        async with manager.run_test(size=(100, 30)) as pilot:
+            assert await pilot.click("#check-setup")
+            await manager.workers.wait_for_complete()
+            message = str(manager.screen.query_one("#setup-result").content)
+            assert "Restart ./tui-cci" in message and "sensitive" not in message
+            assert not manager.screen.query_one("#check-setup").disabled
+    asyncio.run(check())

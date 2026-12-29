@@ -1,0 +1,18 @@
+# Extra checks after the standard isolated build checks. Add a named list
+# here to offer it in both the CLI and the TUI. Custom is chosen at launch.
+enhanced:
+  - estimated_tax
+  - large_stx
+  - asset_lifecycle_actions
+  - prm_partner_grants
+portals:
+  - billing_portal
+  - prm_portal
+comprehensive:
+  - estimated_tax
+  - large_stx
+  - asset_lifecycle_actions
+  - prm_partner_grants
+  - billing_ui
+  - billing_portal
+  - prm_portal

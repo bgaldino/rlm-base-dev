@@ -34,7 +34,7 @@ class Demo(App):
 @pytest.mark.parametrize("size", [(155, 21), (80, 24), (55, 18)])
 def test_selecting_details_keeps_outcomes_and_timing_separate(monkeypatch, size):
     calls = []
-    selected = job()
+    selected = job(verification={"profile": "custom", "checks": ["billing_portal"]})
     timeline = [
         dict(attempt=1, step=13, flow="billing", task="publish_community", invocation=1,
              status="skipped", source="cci_log", elapsed_seconds=None),
@@ -55,6 +55,7 @@ def test_selecting_details_keeps_outcomes_and_timing_separate(monkeypatch, size)
             screen = app.screen
             assert not calls
             assert "Check deployment settings" in str(screen.query_one("#jobs-details").content)
+            assert "Verify · custom" in str(screen.query_one("#jobs-details").content)
             assert screen.query_one("#job-cleanup").region.right <= size[0]
             assert await pilot.click("#job-details")
             await pilot.pause()
@@ -62,6 +63,7 @@ def test_selecting_details_keeps_outcomes_and_timing_separate(monkeypatch, size)
             assert calls == [Path("/jobs/one")]
             assert isinstance(detail, dashboard.JobDetailsScreen)
             text = str(detail.query_one("#detail-summary").content)
+            assert "Verify on · custom" in text and "Billing Portal" in text
             for expected in ("Host access verified", "Readiness unverified", "Worker unreleased",
                              "Heartbeat 3s", "Metrics 23s", "Task activity 1m 30s",
                              "Latest attempt 30s", "Paused 2m 00s", "checkout 5s", "Signup 35s", "Retry time 12s"):

@@ -114,21 +114,25 @@ def test_reconnect_supersedes_previous_terminal_status(job, monkeypatch, action,
 
 def test_review_uses_frozen_job_and_requires_consent(job, monkeypatch):
     submitted = []
+    checked = []
+    plan = {"profile": "custom", "checks": ["billing_portal"]}
     monkeypatch.setattr(ui.spec, "prepare_job", lambda **kw: job)
-    monkeypatch.setattr(ui.live, "coordinate", lambda paths, **kw: [{"status": "ready"}])
+    monkeypatch.setattr(ui.live, "coordinate", lambda paths, **kw: checked.append(kw) or [{"status": "ready"}])
     monkeypatch.setattr(ui.launcher, "submit", lambda paths, **kw: submitted.append((paths, kw)))
 
     class Demo(App):
         def on_mount(self):
             self.push_screen(ui.ReviewScreen([dict(source=".")], context="vm", image="image",
-                                             workers=1, verify_features=True))
+                                             workers=1, verification=plan))
 
     async def exercise():
         app = Demo()
         async with app.run_test(size=(110, 34)) as pilot:
             await pilot.pause()
             assert not submitted
-            assert "rlm__demo" in str(app.screen.query_one("#review-details", Static).content)
+            assert checked == [dict(action="check", context="vm", image="image", workers=1, verification=plan)]
+            details = str(app.screen.query_one("#review-details", Static).content)
+            assert "rlm__demo" in details and "custom" in details and "Billing Portal" in details
             assert not app.screen.query_one("#create-jobs", Button).disabled
             await pilot.click("#create-jobs")
             await pilot.pause()
@@ -136,7 +140,7 @@ def test_review_uses_frozen_job_and_requires_consent(job, monkeypatch):
             assert app.screen.query_one("#job-open", Button).disabled
             assert app.screen.query_one("#job-cleanup", Button).disabled
             assert submitted == [([job], dict(action="run", context="vm", image="image",
-                                               workers=1, verify_rlm=True, reviewed=[launcher.digest(job)]))]
+                                               workers=1, verification=plan, reviewed=[launcher.digest(job)]))]
 
     asyncio.run(exercise())
 

@@ -15,8 +15,23 @@ import yaml
 
 from scripts.build_harness.harness.config import ROOT
 
+from . import verification
 from .source import DEFAULT_EXCLUDES
 from .spec import prepare_job, validate_job
+
+
+def _verification_options(parser):
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--verify-profile", metavar="NAME",
+                        help="Enable a named profile (see verification-profiles)")
+    choice.add_argument("--verify-check", action="append", metavar="ID",
+                        help="Enable just this check, repeat to combine checks")
+
+
+def _selection(args):
+    if getattr(args, "verify", False) or args.verify_profile is not None or args.verify_check:
+        return verification.resolve(args.verify_profile, args.verify_check)
+    return None
 
 
 def parse_flags(values: list[str]) -> dict:
@@ -215,9 +230,10 @@ def main(argv=None) -> int:
             live.add_argument("--image", required=True)
             live.add_argument("--allow-unverified-instance", action="store_true",
                               help="Try a pinned instance without Hub history after checking field support")
+            live.add_argument("--verify", action="store_true",
+                              help="Check features against effective flags (default profile: enhanced)")
+            _verification_options(live)
         if name == "run":
-            live.add_argument("--verify-features", action="store_true",
-                              help="Stage and verify RLM feature expectations from the effective flags")
             live.add_argument("--allow-create", action="store_true", required=True,
                               help="Authorize host scratch creation. Each worker receives only its own scratch login")
     logs = commands.add_parser("logs", help="Replay safe task and step events in time order")
@@ -268,6 +284,13 @@ def main(argv=None) -> int:
     verify = commands.add_parser("verify", help="Validate completed build receipts and current host access")
     verify.add_argument("job", type=Path, nargs="+")
     add_format(verify)
+    profiles = commands.add_parser("verification-profiles", help="List verification profiles and check IDs")
+    add_format(profiles)
+    existing = commands.add_parser("verify-org", help="Run read-only feature checks on an existing org")
+    existing.add_argument("--target-org", required=True, help="Salesforce CLI alias or username")
+    existing.add_argument("--flags", required=True, type=Path, help="Effective flags YAML or scenario manifest JSON")
+    _verification_options(existing)
+    add_format(existing)
     delete = commands.add_parser("delete-org", help="Preview retiring one released scratch org")
     delete.add_argument("job", type=Path)
     delete.add_argument("--confirm-alias", help="Permanently delete only the matching scratch org")
@@ -289,6 +312,17 @@ def main(argv=None) -> int:
             )}
             result["job_dir"] = str(directory)
             result["runner_digest"] = job.get("runner_digest")
+        elif args.command == "verification-profiles":
+            result = dict(default=verification.DEFAULT, profiles=verification.profiles(),
+                          checks={key: dict(label=check.label, flags=check.flags)
+                                  for key, check in verification.CHECKS.items()})
+        elif args.command == "verify-org":
+            from .features import verify_org
+            from .live import host_sf
+            result = verify_org(host_sf(), args.target_org, args.flags,
+                                verification.resolve(args.verify_profile, args.verify_check))
+            if result["status"] != "passed":
+                return _emit(args, result, 10, "failed", "Inspect the feature receipt for the failed check.")
         elif args.command == "verify":
             from .completed import verify as verify_job
             result = []
@@ -370,11 +404,10 @@ def main(argv=None) -> int:
             options = dict(action=args.command, context=args.context, image=getattr(args, "image", None),
                            workers=args.workers, timeout=args.timeout,
                            allow_unverified=getattr(args, "allow_unverified_instance", False),
-                           verify_rlm=getattr(args, "verify_features", False),
                            stop_after_step=getattr(args, "stop_after_step", None),
                            no_stop_after_step=getattr(args, "no_stop_after_step", False))
             if hasattr(args, "signup_workers"):
-                options.update(signup_workers=args.signup_workers)
+                options.update(signup_workers=args.signup_workers, verification=_selection(args))
             if getattr(args, "continue_signup", None) is not None:
                 options.update(continue_signup=args.continue_signup)
             if getattr(args, "detach", False):

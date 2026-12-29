@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts.build_harness.isolated import features
+from scripts.build_harness.isolated import core_checks, features
 
 
 @pytest.fixture
@@ -51,8 +51,9 @@ def test_verify_records_compact_receipt(tmp_path, job, monkeypatch):
             return {"result": {"fields": [{"name":"Id"}]}}
         return {"result": {"records": []}}
     monkeypatch.setattr(features, "_one_org", lambda *a: "00D000000000001AAA")
-    monkeypatch.setattr(features, "_query", query)
+    monkeypatch.setattr(core_checks, "_query", query)
     monkeypatch.setattr(features, "_run", run)
+    monkeypatch.setattr(core_checks, "_run", run)
     result = features.verify_features(tmp_path, job, ["sf"], {"org_id": "00D000000000001AAA"})
     assert set(result["features"]) == {"estimated_tax", "large_stx", "asset_lifecycle_actions", "prm_partner_grants"}
     assert json.loads((tmp_path / ".readback/features.json").read_text()) == result
@@ -64,8 +65,8 @@ def test_schema_cached_once_per_object_and_rejects_partial_disabled_leakage(tmp_
     features.stage_features(tmp_path, job)
     calls = []
     monkeypatch.setattr(features, "_one_org", lambda *a: "00D000000000001AAA")
-    monkeypatch.setattr(features, "_query", lambda *a, **k: [])
-    monkeypatch.setattr(features, "_active_actions", lambda *a: set())
+    monkeypatch.setattr(core_checks, "_query", lambda *a, **k: [])
+    monkeypatch.setattr(core_checks, "_active_actions", lambda *a: set())
     def run(host, args, *, label):
         if args[0] == "sobject":
             calls.append(args[args.index("--sobject") + 1])
@@ -75,6 +76,7 @@ def test_schema_cached_once_per_object_and_rejects_partial_disabled_leakage(tmp_
             return {"result": {"fields": [{"name": n} for n in names]}}
         return {"result": {"records": []}}
     monkeypatch.setattr(features, "_run", run)
+    monkeypatch.setattr(core_checks, "_run", run)
     with pytest.raises(Exception, match="Feature schema mismatch"):
         features.verify_features(tmp_path, job, ["sf"], {"org_id": "00D000000000001AAA", "username": "builder"})
     assert calls.count("Quote") == 1
@@ -89,14 +91,14 @@ def test_enabled_feature_schema_and_guarded_grants(tmp_path, job, monkeypatch):
     assert len(plan["records"]["checks"]) == 6
     calls = []
     monkeypatch.setattr(features, "_one_org", lambda *a: "00D000000000001AAA")
-    monkeypatch.setattr(features, "_active_actions", lambda *a: set())
+    monkeypatch.setattr(core_checks, "_active_actions", lambda *a: set())
     def query(host, alias, query, *, label):
         calls.append(query)
         if "PermissionSetAssignment" in query:
             return [{"Assignee": {"Username": "builder", "Alias": "build"}},
                     {"Assignee": {"Username": "rep", "Alias": "salesrep"}}]
         return []
-    monkeypatch.setattr(features, "_query", query)
+    monkeypatch.setattr(core_checks, "_query", query)
     monkeypatch.setattr(features, "_schema", lambda *a: set().union(*[
         {"Quote.TotalPriceWithTax", "Quote.TotalTaxAmount", "QuoteLineItem.TotalPriceWithTax",
          "QuoteLineItem.TotalTaxAmount", "QuoteLineItem.TaxTreatmentId"},
@@ -112,8 +114,8 @@ def test_invalid_schema_and_flow_payloads_fail_closed(tmp_path, job, monkeypatch
     features.stage_features(tmp_path, job)
     monkeypatch.setattr(features, "_one_org", lambda *a: "00D000000000001AAA")
     monkeypatch.setattr(features, "_schema", lambda *a: set())
-    monkeypatch.setattr(features, "_active_actions", lambda *a: set())
-    monkeypatch.setattr(features, "_query", lambda *a, **k: [{"Assignee": None}])
+    monkeypatch.setattr(core_checks, "_active_actions", lambda *a: set())
+    monkeypatch.setattr(core_checks, "_query", lambda *a, **k: [{"Assignee": None}])
     with pytest.raises(Exception):
         features.verify_features(tmp_path, job, ["sf"], {"org_id": "00D000000000001AAA", "username": "builder"})
     receipt = json.loads((tmp_path / ".readback/features.json").read_text())

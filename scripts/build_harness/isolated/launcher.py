@@ -17,7 +17,7 @@ from contextlib import ExitStack
 from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME, read_stop_request
 
 from .live_auth import SIGNUP_ID
-from . import admission, lifecycle, live, telemetry
+from . import admission, lifecycle, live, telemetry, verification
 from .spec import runner_path
 from .timeline import read_timeline
 
@@ -213,11 +213,16 @@ def status(directory):
                                 if row["attempt"] == state.get("attempt") and row["status"] == "failed"), None)
         except (ValueError, OSError):
             pass  # Optional task evidence must not block recovery.
+    selected = state.get("verification")
+    if selected is not None:
+        selected = verification.validate(selected)
+    elif state.get("feature_checks"):
+        selected = verification.plan("legacy", list(verification.LEGACY))
     return dict(run_id=directory.name, job_dir=str(directory), host_alias=job["sf_alias"],
                 context=(pending or state).get("context"), status=phase, host_verified=verified,
                 verified=state.get("verified") is True, failed_task=failed_task,
                 capacity=capacity, org_deleted_at=state.get("org_deleted_at"),
-                next_action=next_action,
+                next_action=next_action, verification=selected,
                 expiration=(state.get("identity") or {}).get("expiration"),
                 last_step=summary.get("last_step"), host_created=bool(state.get("host_create")),
                 signup_seconds=(timing["phases"].get("signup") if state.get("host_create")

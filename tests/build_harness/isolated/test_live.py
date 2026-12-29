@@ -28,7 +28,8 @@ def batch(tmp_path, monkeypatch):
         helper.touch()
         (path / "source/cumulusci.yml").write_text("tasks: {}")
         jobs[path] = dict(run_id=path.name, dev_hub=f"hub-{n}", sf_alias=f"alias-{n}",
-                          scenario_id="small", org_alias=f"cci-{n}", days=7, effective_flags={}, org_shape="dev")
+                          scenario_id="small", org_alias=f"cci-{n}", days=7, org_shape="dev",
+                          effective_flags={"large_stx": False, "personas": True})
         paths.append(path)
 
     class Fake:
@@ -196,7 +197,7 @@ def test_parallel_and_cleanup(batch):
     with pytest.raises(ValueError, match="mismatch"):
         live.coordinate(paths, action="cleanup", context="different")
     with pytest.raises(ValueError, match="already used"):
-        run(paths, verify_rlm=True)
+        run(paths, verification={"profile": "custom", "checks": ["large_stx"]})
 
 
 def test_aggregate_hub_limits_and_job_locks(batch):
@@ -430,14 +431,14 @@ def test_preflight_rejects_batch_before_launch(batch, monkeypatch):
 def test_feature_verification_retains_worker_and_recovers_without_relaunch(batch, monkeypatch):
     paths, fake = batch
     staged = []
-    monkeypatch.setattr(live, "stage_features", lambda d, j: staged.append(d))
+    monkeypatch.setattr(live, "stage_features", lambda d, j, selection: staged.append(d))
 
     def mismatch(*args):
         assert staged == paths[:1]
         raise ValueError("private raw CLI data")
 
     monkeypatch.setattr(live, "verify_features", mismatch)
-    result = run(paths[:1], verify_rlm=True)[0]
+    result = run(paths[:1], verification={"profile": "custom", "checks": ["large_stx"]})[0]
     assert result["reason"] == "feature_checks.ValueError"
     assert not fake.removed and "private raw" not in (paths[0] / "live.json").read_text()
     monkeypatch.setattr(live, "verify_features", lambda *args: {"verified": True})
@@ -672,3 +673,13 @@ def test_continue_verified_signup_requires_exact_org_without_recreating(batch, m
     assert fake.launches == [1] and calls == [True]
     with pytest.raises(ValueError, match="unresolved"):
         run([path], "recover", continue_signup=org_id)
+
+
+def test_verification_inputs_checked_before_creation(batch):
+    paths, fake = batch
+    verification = {"profile": "custom", "checks": ["billing_portal"]}
+    for action in ("check", "run"):
+        with pytest.raises(ValueError, match="billing_portal_deploy"):
+            run(paths, action, verification=verification)
+    assert not fake.launches
+    assert all(not (path / "live.json").exists() for path in paths)

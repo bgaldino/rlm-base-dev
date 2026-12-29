@@ -21,6 +21,7 @@ from pathlib import Path
 from .admission import pending_hubs, registry_lock, release, reservation, reserve
 from .lifecycle import Timeline, safe_reason
 from .features import stage_features, verify_features
+from .verification import require_flags, validate as validate_verification
 from .hub_compat import check_hub_compatibility
 from .host_signup import confirm_signup, create_scratch
 from .live_auth import Salesforce, SalesforceError, register_worker_scratch
@@ -254,7 +255,8 @@ class Build:
         self.record("verifying", readiness=proof)
         if self.state.get("feature_checks"):
             self.set_phase("feature_checks")
-            self.state["features"] = verify_features(self.directory, self.job, self.host, identity)
+            self.state["features"] = verify_features(
+                self.directory, self.job, self.host, identity, self.state.get("verification"))
         self.record("verifying", verified=True)
         self.cleanup()
 
@@ -378,7 +380,7 @@ class Build:
 
 
 def _result(state):
-    fields = ("run_id", "host_alias", "status", "reason", "summary", "readiness", "features", "disposed_at")
+    fields = ("run_id", "host_alias", "status", "reason", "summary", "readiness", "features", "verification", "disposed_at")
     return {key: state[key] for key in fields if key in state}
 
 
@@ -440,9 +442,13 @@ def _preflight(items, host, docker, workers, base):
 
 def coordinate(directories: list[Path], *, action: str, context: str, image: str | None = None,
                workers: int = 2, timeout: int = 10800, allow_unverified: bool = False,
-               verify_rlm: bool = False, stop_after_step: int | None = None,
+               verification: dict | None = None, stop_after_step: int | None = None,
                no_stop_after_step: bool = False,
                signup_workers: int = 4, continue_signup: str | None = None) -> list[dict]:
+    if verification is not None:
+        if action not in {"run", "check"}:
+            raise ValueError("Recovery and resume use the original verification selection")
+        verification = validate_verification(verification)
     if continue_signup is not None and (action != "recover" or len(directories) != 1
                                         or not isinstance(continue_signup, str)
                                         or not re.fullmatch(r"00D[A-Za-z0-9]{15}", continue_signup)):
@@ -504,7 +510,7 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                     if action == "cleanup" or (
                         action == "run" and state["status"] == "passed" and state.get("verified")
                         and not state.get("org_deleted_at")
-                        and state.get("host_verified") and (not verify_rlm or state.get("features"))
+                        and state.get("host_verified") and (verification is None or state.get("verification") == verification)
                     ):
                         completed.append(_result(state))
                         continue
@@ -514,7 +520,8 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             elif action in {"check", "run"}:
                 if _inside(directory, "work").exists():
                     raise ValueError("Job already used. Inspect the existing checkout.")
-                state = dict(version=2, feature_checks=verify_rlm, job_digest=digest, run_id=job["run_id"],
+                state = dict(version=2, feature_checks=verification is not None, verification=verification,
+                             job_digest=digest, run_id=job["run_id"],
                              host_alias=job["sf_alias"], context=context,
                              owner=uuid.uuid4().hex, status="queued", created_at=stamp(), host_create=True,
                              source_commit=job.get("source", {}).get("commit"))
@@ -577,18 +584,21 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
         if action in {"check", "run"}:
             image_id = docker.image(image)
             for directory, job, state in items:
+                if verification is not None:
+                    require_flags(verification, job["effective_flags"])
                 state["scratch_steps"] = validate_scratch_steps(directory, job)
                 state["compatibility"] = check_hub_compatibility(
                     host, directory, job, allow_unverified=allow_unverified)
                 if not state["compatibility"].get("compatible", True):
                     raise ValueError("Dev Hub does not support this pinned instance. Choose an unpinned shape.")
-                if action == "run" and verify_rlm:
-                    stage_features(directory, job)
+                if action == "run" and verification is not None:
+                    stage_features(directory, job, verification)
             with registry_lock(base):
                 hubs = _preflight(items, host, docker, workers, base)
                 if action == "check":
                     return [dict(run_id=job["run_id"], host_alias=job["sf_alias"], status="ready",
                                  compatibility=state["compatibility"], scratch_steps=state["scratch_steps"],
+                                 verification=verification,
                                  capacity=hubs[job["dev_hub"]])
                             for _, job, state in items]
                 with ExitStack() as rollback:

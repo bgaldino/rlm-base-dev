@@ -48,6 +48,15 @@ Hub, Docker context and image. It reports free workers and remaining Hub quotas.
 With no default Hub, choose one in the isolated form and use **Check and review**.
 **Recent builds** opens the isolated dashboard. Starting the TUI runs no checks.
 
+Start either mode from a clone or a registered linked worktree. Local builds
+see edits in this checkout. Isolated builds use the selected commit unless you
+enable **Include uncommitted edits**.
+
+For isolated jobs, **Verify** adds feature checks to the usual readiness checks.
+Choose **Enhanced**, **Portals**, **Comprehensive** or **Custom**. Each job uses
+its own final flags. See [verification profiles](../../../docs/guides/isolated-docker-builds.md#choose-what-to-verify)
+for the expected states and the standalone read-only command.
+
 Both flag editors support search by name or description. **Reset overrides**
 restores the inherited values. Use **Start Build** to launch a local build or
 **Apply** to save the selected isolated job's changes for review.

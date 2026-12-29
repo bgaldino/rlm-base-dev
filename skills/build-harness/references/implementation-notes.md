@@ -12,11 +12,11 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 - `scripts/build_harness/harness/provenance.py` - stamp parsing and provenance output
 - `scripts/build_harness/harness/reporting.py` - reports and analysis artifacts
 - `scripts/build_harness/harness/io.py` - JSON/JSONL/time/directory helpers
-- `scripts/build_harness/tui/` - Textual CCI Build Manager TUI
+- `scripts/build_harness/tui/` - Textual RLM Build Manager TUI
 - `scripts/build_harness/isolated/` - isolated capture, Docker probes and live builds. See the
   [isolated build guide](../../../docs/guides/isolated-docker-builds.md) and
-  `tests/build_harness/isolated/`. A worktree is a source input only; CCI runs
-  in a disposable regular clone. The host creates each scratch org and keeps
+  `tests/build_harness/isolated/`. A linked worktree can launch the harness or
+  supply source. Isolated CCI runs in a disposable regular clone. The host creates each scratch org and keeps
   Dev Hub credentials. Workers receive a scratch login and adopt it through
   `host_adoption.py`, whose registration has no lazy-signup config file.
 
@@ -26,6 +26,44 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
   strict catalog status, and `telemetry.py` records safe progress events and resource
   samples. See the [live commands](../../../docs/guides/isolated-docker-builds.md)
   and `tests/build_harness/isolated/test_live*.py` and `test_telemetry.py`.
+
+- `isolated/verification.py` validates named lists in `config/verification-profiles.yml`
+  and required boolean inputs. Use `verification-profiles --format json` for discovery.
+  Register probes in `core_checks.py` or `portal_checks.py`. YAML selects IDs only.
+  Stage expectations before signup and limit reads to selected checks. Keep
+  legacy receipt comparisons stable. For standalone read-back use
+  `verify-org --target-org ALIAS --flags MANIFEST --verify-profile NAME --format json`.
+  See [verification examples](../../../docs/guides/isolated-docker-builds.md#choose-what-to-verify).
+
+## Add a read-only check
+
+Use [check.py](../../../scripts/build_harness/isolated/check.py) for the contract
+and [portal_checks.py](../../../scripts/build_harness/isolated/portal_checks.py)
+for working examples. Register one `Check` in the appropriate module's `CHECKS`
+dictionary. If introducing a new module, include its dictionary in the
+`_catalog` call in `verification.py`. The CLI and TUI share that catalog.
+
+```python
+"billing_portal": Check(
+    "Billing Portal",
+    ("billing", "billing_portal", "billing_portal_deploy"),
+    _expect_billing_portal,
+    _verify_billing_portal,
+),
+```
+
+1. Pick a stable lowercase ID using letters, digits and underscores. Declare
+   all boolean inputs, including dependencies. The expectation function gets
+   only those keys. Return a JSON-compatible mapping including the disabled
+   case. Use `fields` for object-qualified field names to share describes.
+2. Compare read-only results with that mapping. Use the provided host and alias.
+   Return compact, non-sensitive evidence or raise `SalesforceError` on a
+   mismatch or incomplete response. When a check cannot apply, record
+   `status="skipped"` with a reason. For equality checks supply the optional
+   `records(spec)` function. The harness stages and verifies those rows together.
+3. Add tests for enabled, disabled, missing inputs and wrong results. Include
+   the ID in any relevant named profiles. A check can also be custom-only.
+   Exercise it with `verify-org` on a known target before relying on it.
 
 ## Scenarios and profiles
 

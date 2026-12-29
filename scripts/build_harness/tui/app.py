@@ -360,8 +360,11 @@ class RunnerChoiceScreen(Screen[None]):
         status.update("Checking Docker, image and Dev Hub…")
         try:
             message = await asyncio.to_thread(_check_isolated_setup, self.app.settings, self.size.width < 82)
-        except Exception:
-            message = "Setup check unavailable. See docs/guides/isolated-docker-builds.md."
+        except ImportError:
+            message = "Setup module missing. Restart ./tui-cci from the updated checkout."
+        except Exception as exc:
+            # Never display raw subprocess output or credentials in the launcher.
+            message = f"Setup failed ({type(exc).__name__}). Run isolated doctor for details."
         finally:
             if button.is_attached:
                 button.disabled = False
@@ -426,10 +429,8 @@ class AliasDaysScreen(Screen[None]):
             if not field.value:
                 field.value = preferred
         options = await asyncio.to_thread(authorized_hubs)
-        if picker.is_attached:
-            picker.set_options([(name, name) for name in options])
-            picker.prompt = "Choose Hub" if options else "Enter alias"
-            picker.disabled = not options
+        from .pickers import set_picker_options
+        set_picker_options(picker, options, "Choose Hub" if options else "Enter alias")
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "hub-list" and isinstance(event.value, str):

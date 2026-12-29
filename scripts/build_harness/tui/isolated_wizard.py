@@ -20,6 +20,8 @@ from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, He
 
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.hubs import authorized_hubs, default_hub
+from scripts.build_harness.tui.pickers import set_picker_options
+from scripts.build_harness.isolated import verification
 from scripts.build_harness.isolated.spec import check_host_alias
 from scripts.build_harness.isolated.source import _git, _resolve_commit
 
@@ -123,6 +125,12 @@ class IsolatedWizardScreen(Screen[None]):
         self._profiles_by_source: dict[tuple[str, str | None, bool], list[str]] = {}
         self._profile_generation = 0
         self._profile_timer = None
+        self._verification_error = ""
+        try:
+            self._verification_profiles = verification.profiles()
+        except ValueError as exc:
+            self._verification_profiles = {}
+            self._verification_error = str(exc)
 
     BINDINGS = [("ctrl+r", "review", "Check and review")]
 
@@ -165,7 +173,20 @@ class IsolatedWizardScreen(Screen[None]):
                             yield self._field("Overrides", "overrides-input", value="{}",
                                               placeholder='{"large_stx": true}')
                         yield Static("Shared by all jobs", classes="column-title")
-                        yield StateToggle("Verify RLM features", id="verify-features")
+                        yield StateToggle("Verify", id="verify")
+                        with Horizontal(classes="job-field"):
+                            yield Label("Verify profile")
+                            choices = [(name, name) for name in self._verification_profiles]
+                            if choices:
+                                choices.append(("Custom", "custom"))
+                            yield Select(choices, id="verify-profile", compact=True, disabled=True,
+                                         allow_blank=not choices, prompt="Unavailable",
+                                         value=verification.DEFAULT if choices else Select.NULL)
+                        yield Static(id="verify-help", markup=False)
+                        with Vertical(id="verify-checks"):
+                            for key, check in verification.CHECKS.items():
+                                label = check.label
+                                yield Checkbox(label, id=f"verify-{key}", compact=True)
                         with Collapsible(title="Advanced Docker settings", id="docker-options"):
                             yield self._field("Docker context", "context-input", placeholder="Auto · local Docker")
                             yield self._field("Image ID", "image-input", placeholder="Auto · rlm-base:latest")
@@ -182,6 +203,7 @@ class IsolatedWizardScreen(Screen[None]):
                                              type="integer" if numeric else "text"), classes="job-field")
 
     def on_mount(self) -> None:
+        self._update_verification()
         table = self.query_one(DataTable)
         table.add_columns("Job", "Profile / Hub")
         settings = self.app.settings
@@ -207,11 +229,7 @@ class IsolatedWizardScreen(Screen[None]):
                 field.value = self.default_hub
             self._refresh_rows()
         options = await asyncio.to_thread(authorized_hubs)
-        if not picker.is_attached:
-            return
-        picker.set_options([(name, name) for name in options])
-        picker.prompt = "Choose Hub" if options else "Enter alias"
-        picker.disabled = not options
+        set_picker_options(picker, options, "Choose Hub" if options else "Enter alias")
 
     def on_select_changed(self, event: Select.Changed):
         if event.select.id == "hub-list" and isinstance(event.value, str):
@@ -244,6 +262,39 @@ class IsolatedWizardScreen(Screen[None]):
         if self.is_mounted:
             self._schedule_profile_refresh()
 
+    @on(Checkbox.Changed, "#verify")
+    @on(Checkbox.Changed, "#verify-checks Checkbox")
+    @on(Select.Changed, "#verify-profile")
+    def _update_verification(self) -> None:
+        enabled = self.query_one("#verify", Checkbox).value
+        picker = self.query_one("#verify-profile", Select)
+        picker.disabled = not enabled or bool(self._verification_error)
+        custom = enabled and picker.value == "custom"
+        self.query_one("#verify-checks").display = custom
+        help_text = "Host identity and readiness checks always run."
+        if enabled and self._verification_error:
+            help_text = self._verification_error
+        elif custom:
+            help_text = "Select one or more additional checks."
+        elif enabled:
+            checks = self._verification_profiles[picker.value]["checks"]
+            help_text = "Additional checks · " + ", ".join(verification.CHECKS[key].label for key in checks)
+        self.query_one("#verify-help", Static).update(help_text)
+        self._error("")
+
+    def _verification_plan(self):
+        if not self.query_one("#verify", Checkbox).value:
+            return None
+        if self._verification_error:
+            raise ValueError(self._verification_error)
+        name = self.query_one("#verify-profile", Select).value
+        if name == "custom":
+            selected = [key for key in verification.CHECKS if self.query_one(f"#verify-{key}", Checkbox).value]
+            if not selected:
+                raise ValueError("Select one or more verification checks.")
+            return verification.plan("custom", selected)
+        return self._verification_profiles[name]
+
     def _schedule_profile_refresh(self) -> None:
         self._profile_generation += 1
         generation = self._profile_generation
@@ -270,15 +321,13 @@ class IsolatedWizardScreen(Screen[None]):
             options, error = [], True
         else:
             error = False
-        if not picker.is_attached or generation != self._profile_generation:
+        prompt = "Choose profile" if options else ("Profiles unavailable" if error else "No profiles found")
+        if generation != self._profile_generation or not set_picker_options(picker, options, prompt):
             return
         if error:
             self._profiles_by_source.pop(key, None)
         else:
             self._profiles_by_source[key] = options
-        picker.set_options([(name, name) for name in options])
-        picker.prompt = "Choose profile" if options else ("Profiles unavailable" if error else "No profiles found")
-        picker.disabled = not options
 
     def on_resize(self) -> None:
         if self.is_mounted:
@@ -401,10 +450,16 @@ class IsolatedWizardScreen(Screen[None]):
             return
         context = self.query_one("#context-input", Input).value.strip()
         image = self.query_one("#image-input", Input).value.strip()
+        try:
+            plan = self._verification_plan()
+        except ValueError as exc:
+            self._error(str(exc))
+            self.query_one("#verify" if self._verification_error else "#verify-checks Checkbox").focus()
+            return
         self._error("")
         from .isolated_dashboard import ReviewScreen
         self.app.push_screen(ReviewScreen(prepared, context=context, image=image, workers=min(int(workers), len(prepared)),
-                                         verify_features=self.query_one("#verify-features", Checkbox).value))
+                                         verification=plan))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         button = event.button.id

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 import pytest
 
-from scripts.build_harness.tui import isolated_dashboard, isolated_wizard
+from scripts.build_harness.tui import hubs, isolated_dashboard, isolated_wizard
 from scripts.build_harness.tui.app import BuildManagerApp
 
 
@@ -105,7 +105,7 @@ def test_profile_dropdown_discards_stale_source_load(monkeypatch) -> None:
 
 @pytest.fixture(autouse=True)
 def isolated_cli_reads_are_offline(monkeypatch):
-    monkeypatch.setattr(isolated_wizard, "_sf_rows", lambda *_args: [])
+    monkeypatch.setattr(hubs, "_sf_rows", lambda *_args: [])
 
 
 def test_job_editor_keyboard_switch_keeps_text_and_routes_validation(monkeypatch) -> None:
@@ -219,16 +219,19 @@ def test_review_requires_successful_check_and_explicit_create(monkeypatch, tmp_p
             await pilot.pause()
             manager.push_screen(isolated_dashboard.ReviewScreen(
                 [{"scenario_id": "ent-default"}], context="desktop", image="sha256:test",
-                workers=1, verify_features=False))
+                workers=1, verification=None))
             await pilot.pause()
             screen = manager.screen
             assert len(checked) == 1
+            assert checked[0][1]["verification"] is None
+            assert "Verify off" in str(screen.query_one("#review-details").content)
             assert screen.query_one("#create-jobs").disabled is False
             assert not submitted
             assert await pilot.click("#create-jobs")
             await pilot.pause(0.1)
             assert len(submitted) == 1
             assert submitted[0][0] == [path]
+            assert submitted[0][1]["verification"] is None
 
     asyncio.run(scenario())
 
@@ -246,7 +249,7 @@ def test_review_check_failure_never_enables_create(monkeypatch) -> None:
             await pilot.pause()
             manager.push_screen(isolated_dashboard.ReviewScreen(
                 [{"scenario_id": "ent-default"}], context="desktop", image="sha256:test",
-                workers=1, verify_features=False))
+                workers=1, verification=None))
             await pilot.pause()
             screen = manager.screen
             assert "Check failed" in str(screen.query_one("#review-header").content)
