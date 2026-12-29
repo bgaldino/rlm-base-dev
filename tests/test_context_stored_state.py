@@ -836,6 +836,14 @@ class VerifyTest:
                 with self.assertRaisesRegex(FAILURES, rf"the field {named}, which Item\.Status in QuoteMap"):
                     self.apply(FakePlatform(hidden={"Product2"}), plan(rule))
 
+    def test_a_field_without_a_relationship_name_does_not_make_one_named_none(self):
+        # Every org has fields whose RelationshipName is null, such as Name.
+        for first in ("None", "none", "Nope"):
+            rule = {**field_rule("Status", first), "childSObject": "Product2", "childSObjectField": "Family"}
+            with self.subTest(first=first):
+                with self.assertRaisesRegex(FAILURES, rf"the field QuoteLineItem\.{first}, which Item\.Status in QuoteMap"):
+                    self.apply(FakePlatform.lacking(first), plan(rule))
+
     def test_a_rule_that_names_no_field_asks_nothing_of_a_hidden_binding(self):
         no_field = {k: v for k, v in field_rule("Total", "").items() if k != "sObjectField"}
         for rule in (no_field, context_rule("Item", "Total", "Asset", "AssetStatus", mapping="QuoteMap")):

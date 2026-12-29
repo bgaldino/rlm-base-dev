@@ -1429,8 +1429,9 @@ def _fields_the_org_lacks(rules: List[Dict[str, Any]], soql) -> List[List[str]]:
     for s_object in sorted({s_object for fields in named for s_object, _, _ in fields}):
         for r in soql(f"SELECT QualifiedApiName, RelationshipName FROM EntityParticle WHERE "
                       f"EntityDefinition.QualifiedApiName = '{_client.soql_literal(s_object)}'", tooling=True):
-            fields_of.add((s_object, str(r.get("QualifiedApiName")).casefold()))
-            relationships_of.add((s_object, str(r.get("RelationshipName")).casefold()))
+            for names, name in ((fields_of, r.get("QualifiedApiName")), (relationships_of, r.get("RelationshipName"))):
+                if name:  # most fields have no relationship name
+                    names.add((s_object, str(name).casefold()))
     return [[f"{s_object}.{field}" for s_object, field, relationship in fields
              if (s_object, field.casefold()) not in (fields_of | relationships_of if relationship else fields_of)]
             for fields in named]
