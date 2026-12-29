@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from . import launcher, live, live_auth, spec
+from .readiness import recorded_results
 
 
 def _released(directory, stack):
@@ -42,8 +43,8 @@ def verify(directory: Path) -> dict:
         if any(manifest[key] != job[key] for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags")):
             raise ValueError("Executed settings differ from the captured job")
         outcomes = {}
-        for line in live._inside(directory, prefix + "step_results.jsonl").read_text().splitlines():
-            row = json.loads(line)
+        results = live._inside(directory, prefix + "step_results.jsonl").read_text()
+        for row in recorded_results(results):
             if row["step_number"] != 0:
                 outcomes[row["step_number"]] = row
         # The last attempt at each step supersedes any earlier failure.

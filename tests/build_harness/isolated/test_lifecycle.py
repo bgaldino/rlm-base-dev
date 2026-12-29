@@ -126,6 +126,29 @@ def test_paused_resume_clears_only_consumed_target(jobdir, monkeypatch, target, 
     assert result == {"status": "passed", "stop": expected, "origin": "cleared" if expected is None else "command"}
 
 
+@pytest.mark.parametrize("checkpoint", [{"failed_step": 8}, {"last_successful_step": 7}])
+def test_failed_resume_rejects_stale_pause_before_dispatch(jobdir, monkeypatch, checkpoint):
+    monkeypatch.setenv("HOME", str(jobdir.parent))
+    job = dict(run_id=jobdir.name, sf_alias="demo", scenario_id="small")
+    state = dict(job_digest=hashlib.sha256(b"{}").hexdigest(), run_id=jobdir.name, host_alias="demo",
+                 context="vm", status="failed", attempt=1, host_verified=True, exit_code=10,
+                 owner="demo", dispatched=True, stop_after_step=5, stop_origin="command")
+    (jobdir / "job.json").write_text("{}")
+    (jobdir / "live.json").write_text(json.dumps(state))
+    scenario = jobdir / "work/.harness/runs" / jobdir.name / "scenarios/small"
+    scenario.mkdir(parents=True)
+    (scenario / "checkpoint.json").write_text(json.dumps(checkpoint))
+    monkeypatch.setattr(live, "host_sf", lambda: ["fake"])
+    monkeypatch.setattr(live, "validate_job", lambda _: job)
+    monkeypatch.setattr(live, "Docker", lambda _: None)
+    with pytest.raises(live.ResumeBlockedError, match="before the resume boundary"):
+        live.coordinate([jobdir], action="resume", context="vm", stop_after_step=5)
+    assert json.loads((jobdir / "live.json").read_text()) == state
+    monkeypatch.setattr(live.Build, "execute", lambda self, *args: {"status": "passed", "args": args})
+    result, = live.coordinate([jobdir], action="resume", context="vm")
+    assert result["args"][1:3] == (None, True)
+
+
 def test_superseded_attempts_are_counted_once_and_missing_splits_are_unknown(jobdir):
     monitor = telemetry.Monitor(jobdir, dict(run_id=jobdir.name, scenario_id="small"), lambda _: None)
     monitor.scenario_dir.mkdir(parents=True)

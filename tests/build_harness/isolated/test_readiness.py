@@ -48,7 +48,10 @@ class Worker:
 
 
 def test_readback_waits_for_tables_then_checks_index(tmp_path, built, monkeypatch):
-    job, _ = built
+    job, directory = built
+    with (directory / "step_results.jsonl").open("a") as log:
+        log.write(json.dumps(dict(phase="stop_control", step_number=37, status="rejected",
+                                  target_name="stop_request")) + "\n")
     job.update(worker_sf_alias=job["sf_alias"], sf_alias="portal-test")
     worker = Worker()
     monkeypatch.setattr(readiness.time, "sleep", lambda duration: None)

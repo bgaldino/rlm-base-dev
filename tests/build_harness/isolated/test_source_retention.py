@@ -59,6 +59,9 @@ def test_verified_release_preserves_replay_timeline_and_verification(checkout, m
     output = capsys.readouterr().out
     assert "started validate_setup" in output and "step 1 success validate_setup" in output
     assert "untrusted_name" not in output
+    with (evidence / "step_results.jsonl").open("a") as log:
+        log.write(json.dumps(dict(phase="stop_control", step_number=1, status="rejected",
+                                  target_name="stop_request")) + "\n")
     assert completed.verify(path)["steps"] == 1
     for action in ("run", "cleanup"):
         result = live.coordinate([path], action=action, context="test", image="image")

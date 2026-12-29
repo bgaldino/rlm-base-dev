@@ -40,6 +40,12 @@ def validate_stop_after_step(value: Any, step_numbers: set[int], *, allow_curren
     return value
 
 
+def resume_boundary(checkpoint: dict) -> int:
+    """The first step of a resumed attempt, including older failure checkpoints."""
+    return int(checkpoint.get("resume_from_step") or checkpoint.get("failed_step")
+               or (int(checkpoint.get("last_successful_step", 0)) + 1))
+
+
 def resolve_stop_target(
     configured: int | None,
     step_numbers: set[int],

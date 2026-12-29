@@ -54,6 +54,14 @@ def check_tables(names, rows, start):
     return not pending
 
 
+def recorded_results(text):
+    """Control requests can follow a successful step without replacing its result."""
+    for line in text.splitlines():
+        row = json.loads(line)
+        if row.get("phase") != "stop_control":
+            yield row
+
+
 def read_back(docker, directory, job, owner, identity):
     scenario = f".harness/runs/{job['run_id']}/scenarios/{job['scenario_id']}"
     work = directory / "work"
@@ -68,8 +76,9 @@ def read_back(docker, directory, job, owner, identity):
     for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags"):
         if manifest[key] != job[key]:
             raise ValueError("Scenario manifest differs from job")
-    last = json.loads(artifact("step_results.jsonl").splitlines()[-1])
-    if last["target_name"] != "wait_for_org_readiness" or last["status"] != "success":
+    results = list(recorded_results(artifact("step_results.jsonl")))
+    last = results[-1] if results else {}
+    if last.get("target_name") != "wait_for_org_readiness" or last.get("status") != "success":
         raise ValueError("No final readiness result")
     # A resumed run can reuse tables refreshed during an earlier attempt.
     first = work / ".harness/attempt-1.started"

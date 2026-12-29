@@ -57,7 +57,7 @@ from scripts.build_harness.harness.reporting import (
 )
 from scripts.build_harness.harness.org_identity import matching_org_ids
 from scripts.build_harness.harness.scenario_runner import run_single_scenario
-from scripts.build_harness.harness.step_control import resolve_stop_target
+from scripts.build_harness.harness.step_control import resolve_stop_target, resume_boundary
 from scripts.build_harness.tui.dotenv_local import apply_to_environ
 
 EXIT_SUCCESS = 0
@@ -278,9 +278,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         return EXIT_RESUME_BLOCKED
 
     checkpoint = load_json(checkpoint_path)
-    failed_step = checkpoint.get("failed_step")
-    last_successful_step = int(checkpoint.get("last_successful_step", 0))
-    resume_from = int(checkpoint.get("resume_from_step") or failed_step or (last_successful_step + 1))
+    resume_from = resume_boundary(checkpoint)
     org_alias = checkpoint.get("org_alias")
     if not org_alias:
         print("Checkpoint missing org alias", file=sys.stderr)

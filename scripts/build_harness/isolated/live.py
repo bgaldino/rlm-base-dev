@@ -31,7 +31,7 @@ from .readiness import read_back
 from .spec import (attempt_marker, materialize_work, runner_path, step_names, supports_step_control, validate_job,
                    validate_released_inputs, validate_scratch_steps)
 from ..harness.io import now_utc as stamp
-from ..harness.step_control import validate_stop_after_step
+from ..harness.step_control import resume_boundary, validate_stop_after_step
 from .telemetry import Monitor
 
 CREATES = {"check", "run"}
@@ -500,16 +500,16 @@ def _load_job(path, lease, *, base, action, context, verification, continue_sign
             checkpoint_data = json.loads(checkpoint.read_text())
             if state["status"] == "paused" and checkpoint_data.get("paused") is not True:
                 raise ResumeBlockedError("Paused checkpoint is no longer resumable")
+            boundary = resume_boundary(checkpoint_data)
             if stop_after_step is None and not no_stop_after_step:
                 # A manual pause can precede a scheduled stop. Old checkpoints
                 # marked every pause consumed, so prefer the actual boundary.
                 resolved_stop = state.get("stop_after_step", resolved_stop)
                 stop_origin = state.get("stop_origin", stop_origin)
-                boundary = checkpoint_data.get("resume_from_step") or 1
                 if (stop_origin == "cleared" or checkpoint_data.get("stop_after_step", resolved_stop) is None
                         or (resolved_stop is not None and resolved_stop < boundary)):
                     resolved_stop, stop_origin = None, "cleared"
-            if resolved_stop is not None and resolved_stop < (checkpoint_data.get("resume_from_step") or 1):
+            if resolved_stop is not None and resolved_stop < boundary:
                 raise ResumeBlockedError(f"Step {resolved_stop} is before the resume boundary")
         if (action == "cleanup" and state.get("host_create") and state.get("signup_started_at")
                 and not state.get("host_verified")):
