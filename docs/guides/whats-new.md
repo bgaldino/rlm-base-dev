@@ -93,7 +93,10 @@ Other changes since the tag are in the commit log until the next release section
 | `scripts/build_pde_dev_r1.sh` builds a PDE org through the build harness, from a new `pde` profile, so an interrupted build can be resumed. It no longer edits `cumulusci.yml` | Resume with `scripts/build_pde_dev_r1.sh resume <run-id>`. `SHAPE` takes `tfid-pde` (default; on 264 its build stops at step 3) or `dev-r1`. The script stops if `ORG` or `FLOW` is set: use `RUN_ID`, or a copy of the scenarios file passed as `--scenarios-file` ([PDE org build](../../skills/pde-org-build/SKILL.md)) |
 | Two content assets were renamed: `RLM_QuantumBit` is now `RLM_Brand_Logo` (the logo on the quote document page), and `RLM_quantumBit_logo_sq` is now `RLM_Brand_Logo_Square` (the Revenue Cloud app logo). The static resource `RLM_quantumBit_logo_sq`, which product images use, and the permission set `RLM_QuantumBit` keep their names | If your own page, app or theme names one of the two old assets, change it to the new name: a new org does not have the old ones. An existing org keeps them, but needs the new ones before you redeploy document generation or the pages: run `deploy_quantumbit` if it has the QuantumBit brand, otherwise `deploy_post_brand_placeholders`, never both. Whichever image is deployed first stays: on an org that has the grey placeholders, deploying a brand later does not change the logos. The two assets have to be deleted first, and deleting them while a page and the app name them is not measured, so a new build with the brand on is the sure way ([your own logos](lightning-themes.md#brand-images-with-neutral-names)) |
 | The product images the `qb` data names moved from `unpackaged/post_quantumbit` to `unpackaged/post_qb_images`, which deploys when `qb` is on | On an existing org, run `deploy_post_qb_images` where you ran `deploy_quantumbit` for the product images |
-| The mock integrations (the external and named credentials that tax, DRO and Contracts AI use, and the `DRO_Integrations` permission set) moved from `unpackaged/post_quantumbit` to `unpackaged/post_integrations` | To set the AWS account id for Contracts AI on an existing org, run `deploy_post_integrations` where you ran `deploy_quantumbit`, with `RLM_AWS_ACCOUNT_ID` set as before |
+| The mock integrations (the external and named credentials that tax, DRO and Contracts AI use, and the `DRO_Integrations` permission set) moved from `unpackaged/post_quantumbit` to `unpackaged/post_integrations` | To set the AWS account id for Contracts AI on an existing org, run `deploy_post_integrations` where you ran `deploy_quantumbit`, with `RLM_AWS_ACCOUNT_ID` set as before. **[Deploy the mock class first](#mock-integrations-on-an-older-org):** the task replaces the mock's address, and the old class can't work with the new one |
+| The DRO integration provider definition `DROBillingService` is gone from `unpackaged/post_integrations`, and its row from the `qb-dro` and `mfg-dro` data. No fulfillment step or rule in the repository named it | Nothing for a new org. An org built earlier keeps the definition: no deploy or data load removes it. You can [remove it by hand](#mock-integrations-on-an-older-org). If a step of yours names it, use `DFOApexMockService` on a new org: it runs the same Apex class |
+| The DRO integration provider definition `DROOrderFulfillmentService` is gone too, with its rows. It set up the platform's Standard Fulfillment Provider for the mock endpoint; no fulfillment step or rule in the repository named it, and it lacked two attributes that the 264 guide requires | Nothing for a new org. An org built earlier keeps it, and you can remove it the same way. If your own fulfillment step names it, or you want such a provider, create the definition on a new org ([steps](https://developer.salesforce.com/docs/revenue/revenue-management/guide/dynamic-revenue-orchestrator-callout-configuration-steps.html), [attributes](https://developer.salesforce.com/docs/revenue/revenue-management/guide/dro-integration-definition-for-standard-fulfillment-provider.html)) |
+| The mock for fulfillment callout steps, `DFOApexMockService`, answers inside the org. Before, it posted each step's request to an outside mock host; eight steps of the manufacturing data use it, none of the QuantumBit data. The steps end as before, without the 3-second delay. The named credentials `BillingSystemNC` and `RLM_MockTax` now name hosts under the reserved `.invalid` domain, which never resolve | Nothing for a new org. An org built earlier goes on sending until you [deploy the new class](#mock-integrations-on-an-older-org). Do that before you next deploy `post_integrations` to it: with the new address and the old class, the mock steps fail. If a step of your own sends through `BillingSystemNC`, put your system's address there after each deploy of `post_integrations` |
 | The build assigns the permission sets of `unpackaged/post_utils` in one step for the running user (`prepare_quantumbit` step 5) and one for the sales rep persona (`prepare_personas` step 9), not one step per set. The same users get the same sets | Nothing for a build. `prepare_quantumbit` steps 6 to 11 and 14 and `prepare_personas` steps 12 to 14 are gone, with their `ps_*` lists in `cumulusci.yml` (`ps_utils` and `ps_utils_persona` replace them), so change anything of yours that names one |
 | The build starts the product search index build earlier: `rebuild_search_index` is now the last step of `prepare_pricing_discovery`, which runs before the personas, pages and sample accounts, not a step of its own near the end (34). The wait at the end of the build still covers it. Steps 35 to 38 keep their numbers | If you added a step after step 27 that loads or changes products, move it before step 27, or run `rebuild_search_index` after it. Running `prepare_pricing_discovery` on its own now also starts an index build |
 | The build adds the approval steps to the default pricing procedure when it first activates it, instead of deactivating and reactivating it afterwards. Step 18 of `prepare_rlm_org` is now `apply_context_approvals` and step 19 is `activate_and_deploy_expression_sets`; `prepare_approvals_pricing` is no longer in the build. The other steps keep their numbers. The build should be shorter by that second activation; this has not been measured | Nothing for a build. If you skip or configure `prepare_approvals_pricing` in your own copy of `prepare_rlm_org`, change that. On an org already built, `prepare_approvals_pricing` still adds the steps (with the flag on, after `prepare_approvals`). If you run `activate_and_deploy_expression_sets` yourself with `approvals` on, run `apply_context_approvals` first, or pass `-o apply_overlay false` to leave the steps out |
@@ -185,6 +188,52 @@ default builds created without the setting, one Enterprise and one Developer, an
 turned off first [Measured: 2026-12-27, 264, three scratch orgs, one run each]. On the two Enterprise orgs the margin was
 about one second: a timing, not a guarantee. If step 2's summary line shows a number above 0 before "not on this org",
 [run that step again](../../skills/promotions/references/post-spin-runbook.md#setup-flow-prepare_promotions).
+
+### Mock integrations on an older org
+
+On an org built before this change, run this from an up-to-date clone, **before the first `deploy_post_integrations` or any flow
+that runs it**. It deploys the mock that sends nothing, and the two credentials with addresses that never resolve:
+
+```bash
+sf project deploy start --metadata ApexClass:DFOApexMockService --metadata ApexClass:DFOApexMockServiceTest --metadata NamedCredential:BillingSystemNC --metadata NamedCredential:RLM_MockTax --target-org <sf_alias>
+```
+
+The class alone stops the sending. The credentials alone do not help: that task deploys them without the class, and the old
+class then tries to send to an address that never resolves, so each mock step fails before it can answer. That follows from
+the old class's code; it was not run.
+
+Leave out a credential to which you have given an address of your own: the deploy would replace it. So does
+`deploy_post_integrations`.
+
+To remove the two provider definitions that nothing uses, first check that no record of yours names one:
+
+- `FulfillmentStepDefinition`, the design, and `FulfillmentStep`, the steps of plans that already exist, in `IntegrationDefinitionNameId`
+- `FulfillmentFalloutRule` and `FulfillmentStepJeopardyRule`, in `IntegrationDefinitionId`
+- `ProductConfigurationFlow`, in `AssociatedProcessId`
+
+The removal was tried only with definitions that nothing named. Then put these two files in an empty folder:
+
+```xml
+<!-- package.xml -->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata"><version>68.0</version></Package>
+```
+
+```xml
+<!-- destructiveChanges.xml -->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>DROBillingService</members>
+        <members>DROOrderFulfillmentService</members>
+        <name>IntegrationProviderDef</name>
+    </types>
+</Package>
+```
+
+and deploy that folder:
+
+```bash
+sf project deploy start --metadata-dir <folder> --target-org <sf_alias>
+```
 
 ### Moved expression set commands
 
