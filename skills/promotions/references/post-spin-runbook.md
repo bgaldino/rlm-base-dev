@@ -1,6 +1,7 @@
 # Promotions — Post-Spin Runbook (Apply and Revert)
 
-How to set up one promotion on an existing org, prove it, and undo it. This is a manual step run once
+How to set up one promotion on an existing org, prove it, and undo it, and how to switch promotions off again;
+[some of the setup stays](#switch-promotions-off). This is a manual step run once
 per org after the spin. It is not part of `prepare_rlm_org`, any other flow, a feature flag, a dataset
 or a build-harness step, and must not become one. [Repo: cumulusci.yml]
 Calls and shapes: [create-apply-verify.md](create-apply-verify.md).
@@ -258,6 +259,9 @@ two Enterprise scratch orgs, one set up by hand and one by this flow, as the adm
 
 ## Switch promotions off
 
+This opens Configure and stops the discounts. It does not return the org to what it was before promotions were set up:
+see what stays, below the steps.
+
 **Take the pricing step out first.** In the other order prices keep the discount, on new quotes too, while the org
 looks as if promotions were off and nobody can see or manage them. [Measured: 2026-12-28, 264, one Enterprise scratch org]
 
@@ -274,13 +278,14 @@ looks as if promotions were off and nobody can see or manage them. [Measured: 20
 3. Reprice a quote that had a discount. Old Promotion adjustment rows can stay on its lines; the price is right.
 
 While the switch is off, the org has no permission set `RevPromotionsManagement`, and the quote line's side panel has no
-Promotions tab. The rule libraries and the promotions stay on the org. To have promotions again, run `prepare_promotions`.
+Promotions tab. To have promotions again, run `prepare_promotions`.
 
-**`enableUnifiedPromotions` stays on.** Once on, it can't be switched off: a deploy that set it to false was refused with
+**What stays:** the rule libraries, the promotions and the extended promotions context definition, and the setting
+`enableUnifiedPromotions`. Once that setting is on, it can't be switched off: a deploy that set it to false was refused with
 "There was an error enabling or disabling a setting", also with the other promotions settings off, and its switch on the
-Setup page Global Promotions Management Settings is on and greyed out. It does not block Configure.
-`enableGlobalPromotionsProductCatalogManagement` and `enableGlobalPromotionsEvaluation` went off and on again by a
-deploy, before and after this flow ran, and prices did not change. [Measured: 2026-12-29, 264, one Enterprise scratch org]
+Setup page Global Promotions Management Settings is on and greyed out. It does not block Configure. The two others,
+`enableGlobalPromotionsProductCatalogManagement` and `enableGlobalPromotionsEvaluation`, went off and on again by a
+deploy, before and after this flow ran, left nothing behind, and did not change a price. [Measured: 2026-12-29, 264, one Enterprise scratch org]
 
 ### By a deploy, on an org with no default library
 

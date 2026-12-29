@@ -4023,6 +4023,7 @@ tasks:
       promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow. WARNING: on its own this blocks
       the product configurator for a person, because it turns on enableGlobalPromotionsForRevenueCloud and the org has
       no default promotions library yet. The prepare_promotions_default flow sets one and opens it again.
+      enableUnifiedPromotions cannot be switched off again once it is on.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_promotions_settings
