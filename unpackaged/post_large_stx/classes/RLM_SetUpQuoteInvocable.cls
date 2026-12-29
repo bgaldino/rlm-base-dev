@@ -51,6 +51,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
          * as that add would check them, today, before anything is removed; none is added. Not a Flow input.
          */
         public String planCsvImportLineItemsJson;
+        /**
+         * With planCsvImportLineItemsJson: the hierarchy of the file those rows come from. When it has groups, the
+         * removal refuses duplicate group paths on the quote it leaves, as the first add would. Not a Flow input.
+         */
+        public String planHierarchyJson;
         /** When modifying: JSON object { "groupId": "newName", ... } to rename groups. */
         @InvocableVariable(label='Group renames (modify only; JSON object groupId -> new name)')
         public String groupRenamesJson;
@@ -737,6 +742,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         in0.csvImportLineItemsJson = (String) m.get('csvImportLineItemsJson');
         in0.groupsToDeleteJson = (String) m.get('groupsToDeleteJson');
         in0.planCsvImportLineItemsJson = (String) m.get('planCsvImportLineItemsJson');
+        in0.planHierarchyJson = (String) m.get('planHierarchyJson');
         in0.groupRenamesJson = (String) m.get('groupRenamesJson');
         in0.newSubgroupsJson = (String) m.get('newSubgroupsJson');
         in0.existingGroupCountsJson = (String) m.get('existingGroupCountsJson');
@@ -1139,13 +1145,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Id csvPricebook2Id = null;
         String csvCurrency = null;
         CsvImportResolution csvResolution = null;
-        Boolean plannedRowsNameAGroup = false;
+        Boolean planChecksGroupPaths = false;
         if (String.isNotBlank(in0.csvImportLineItemsJson)) {
             csvPricebook2Id = getRequestedPricebookId(in0);
             csvCurrency = hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null;
             csvResolution = resolveCsvImportRows(in0.csvImportLineItemsJson, csvPricebook2Id, csvCurrency);
         } else if (!isCreate && String.isNotBlank(in0.planCsvImportLineItemsJson)) {
-            plannedRowsNameAGroup = checkPlannedCsvRows(in0);
+            checkPlannedCsvRows(in0);
+            planChecksGroupPaths = hierarchyHasGroups(in0.planHierarchyJson);
         }
         // The group edits are DML that a later refusal or failure (a file row naming a group the
         // hierarchy lacks, duplicate group paths, the platform refusing the lines) must undo.
@@ -1155,10 +1162,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
         groupEditsSavepoint = null;
         try {
             String result = runFromHierarchyJsonAfterGroupEdits(in0, csvLinesAddedOut, csvResolution, isCreate, largeDeal, productSetMode, csvPricebook2Id, csvCurrency);
-            // A removal ahead of a file whose rows name groups: the first add matches the rows to the
-            // groups the removal leaves and refuses duplicate group paths, so that check runs here,
-            // on the quote as the removal left it, and a refusal undoes the removal. One read.
-            if (plannedRowsNameAGroup) buildExistingCsvMergeState(Id.valueOf(in0.quoteId));
+            // A removal ahead of a file whose hierarchy has groups: the first add matches that
+            // hierarchy to the groups the removal leaves and refuses duplicate group paths, so that
+            // check runs here, on the quote as the removal left it, and a refusal undoes the removal.
+            // One read.
+            if (planChecksGroupPaths) buildExistingCsvMergeState(Id.valueOf(in0.quoteId));
             return result;
         } catch (Exception e) {
             if (groupEditsSavepoint != null) Database.rollback(groupEditsSavepoint);
@@ -1171,9 +1179,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
     /**
      * Resolves the rows a later call will add, with today's date and the quote's own price book and currency,
      * so a removal is refused here when that add would refuse them. Nothing is added from them.
-     * Returns whether any row names a group, so the caller can check the group paths after the removal.
      */
-    private static Boolean checkPlannedCsvRows(Input in0) {
+    private static void checkPlannedCsvRows(Input in0) {
         String planned = in0.planCsvImportLineItemsJson;
         // A file of the earlier layout is only checked for rows: hasStrictPortableRows has already
         // parsed it (null when it is not a JSON list), so this costs no read.
@@ -1181,21 +1188,25 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (strictCheckedRows == null || strictCheckedRows.isEmpty()) {
             throw new RLM_SetUpQuoteException('The CSV that follows the removal has no rows to add.');
         }
-        Boolean namesAGroup = false;
-        for (Object rowObj : strictCheckedRows) {
-            if (csvString(csvRow(rowObj), 'path') != null) {
-                namesAGroup = true;
-                break;
-            }
-        }
-        if (!strict) return namesAGroup;
+        if (!strict) return;
         in0.csvImportLineItemsJson = planned;
         try {
             resolveCsvImportRows(planned, getRequestedPricebookId(in0), requestedCurrency(in0));
         } finally {
             in0.csvImportLineItemsJson = null;
         }
-        return namesAGroup;
+    }
+
+    /**
+     * Whether a hierarchy has groups: the first add of a file matches its hierarchy to the quote's groups
+     * whenever it has one, group rows that add no line included. Blank means none.
+     */
+    private static Boolean hierarchyHasGroups(String hierarchyJson) {
+        if (String.isBlank(hierarchyJson)) return false;
+        Object tree = JSON.deserializeUntyped(hierarchyJson);
+        if (!(tree instanceof Map<String, Object>)) return false;
+        Object parents = ((Map<String, Object>) tree).get('parents');
+        return parents instanceof List<Object> && !((List<Object>) parents).isEmpty();
     }
 
     private static Savepoint groupEditsSavepoint;

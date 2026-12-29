@@ -1286,9 +1286,15 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     private static RLM_SetUpQuoteInvocable.Input removalWithPlan(Id quoteId, Id groupId, String planRowsJson) {
+        return removalWithPlan(quoteId, groupId, planRowsJson, null);
+    }
+
+    /** planHierarchyJson: the hierarchy of the file the run adds next. */
+    private static RLM_SetUpQuoteInvocable.Input removalWithPlan(Id quoteId, Id groupId, String planRowsJson, String planHierarchyJson) {
         return RLM_SetUpQuoteInvocable.inputFromMap(new Map<String, Object>{
             'isCreate' => false, 'quoteId' => quoteId, 'hierarchyJson' => '{"parents":[]}',
-            'groupsToDeleteJson' => JSON.serialize(new List<Id>{ groupId }), 'planCsvImportLineItemsJson' => planRowsJson
+            'groupsToDeleteJson' => JSON.serialize(new List<Id>{ groupId }), 'planCsvImportLineItemsJson' => planRowsJson,
+            'planHierarchyJson' => planHierarchyJson
         });
     }
 
@@ -1429,7 +1435,7 @@ private class RLM_SetUpQuoteInvocableTest {
         insert new List<QuoteLineGroup>{ hardware, hardwareAgain, software };
         Test.startTest();
         List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
-            removalWithPlan(q.Id, software.Id, '[' + groupedRow('0', 'PLAN-5') + ']')
+            removalWithPlan(q.Id, software.Id, '[' + groupedRow('0', 'PLAN-5') + ']', '{"parents":[{"name":"Hardware","path":"0","children":[]}]}')
         });
         Test.stopTest();
         System.assertEquals(false, out[0].success, 'the add that follows would refuse the duplicate paths, so the removal does');
@@ -1438,7 +1444,30 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
-    static void testExecute_ARemovalWhosePlanNamesNoGroupSkipsTheGroupPathCheck() {
+    static void testExecute_ARemovalBeforeAFileOfGroupOnlyRowsChecksTheGroupPaths() {
+        insertPortableProduct('PLAN-7');
+        Quote q = insertTestQuote('Plan Group Only Quote');
+        QuoteLineGroup hardware = new QuoteLineGroup(Name = 'Hardware', QuoteId = q.Id, SortOrder = 1);
+        QuoteLineGroup hardwareAgain = new QuoteLineGroup(Name = 'hardware ', QuoteId = q.Id, SortOrder = 2);
+        QuoteLineGroup software = new QuoteLineGroup(Name = 'Software', QuoteId = q.Id, SortOrder = 3);
+        insert new List<QuoteLineGroup>{ hardware, hardwareAgain, software };
+        // The file's group rows name a group but add no line, so no planned row names a group;
+        // the add still matches the hierarchy to the quote's groups and refuses the duplicate paths.
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(
+                q.Id, software.Id, '[' + portableRow('PLAN-7', 'OneTime', null, null, '1') + ']',
+                '{"parents":[{"name":"Hardware","path":"0","children":[]}]}'
+            )
+        });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'the add that follows would refuse the duplicate paths, so the removal does');
+        System.assert(out[0].errorMessage != null && out[0].errorMessage.contains('duplicate group paths'), out[0].errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :software.Id], 'the marked group is still there');
+    }
+
+    @IsTest
+    static void testExecute_ARemovalBeforeAFileWithNoGroupsSkipsTheGroupPathCheck() {
         insertPortableProduct('PLAN-6');
         Quote q = insertTestQuote('Plan Ungrouped Quote');
         QuoteLineGroup hardware = new QuoteLineGroup(Name = 'Hardware', QuoteId = q.Id, SortOrder = 1);
@@ -1447,10 +1476,10 @@ private class RLM_SetUpQuoteInvocableTest {
         insert new List<QuoteLineGroup>{ hardware, hardwareAgain, software };
         Test.startTest();
         List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
-            removalWithPlan(q.Id, software.Id, '[' + portableRow('PLAN-6', 'OneTime', null, null, '1') + ']')
+            removalWithPlan(q.Id, software.Id, '[' + portableRow('PLAN-6', 'OneTime', null, null, '1') + ']', '{"parents":[]}')
         });
         Test.stopTest();
-        // Ungrouped rows are added without matching group paths, so the add would not refuse them.
+        // A file with no groups is added without matching group paths, so the add would not refuse it.
         System.assertEquals(true, out[0].success, '' + out[0].errorMessage);
         System.assertEquals(0, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :software.Id], 'the group is removed');
     }

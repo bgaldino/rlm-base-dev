@@ -5500,20 +5500,36 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       (before.qliCount || before.lineItemCount || 0) - deletedLines,
     );
     this.setupProgressMessage = "Removing the selected groups";
-    const removed = await this.callSetUpQuote({
-      ...payload,
-      hierarchyJson: '{"parents":[]}',
-      productCountsJson: "{}",
-      ungroupedProductCount: 0,
-      csvImportLineItemsJson: null,
-      // The rows the run adds next: the server checks them first and removes
-      // nothing when it would refuse them; it does not add them.
-      planCsvImportLineItemsJson: payload.csvImportLineItemsJson || null,
-      repeatBuyAssignmentsJson: null,
-      groupRenamesJson: null,
-      newSubgroupsJson: null,
-      existingGroupCountsJson: null,
-    });
+    let removed;
+    try {
+      removed = await this.callSetUpQuote({
+        ...payload,
+        hierarchyJson: '{"parents":[]}',
+        productCountsJson: "{}",
+        ungroupedProductCount: 0,
+        csvImportLineItemsJson: null,
+        // The rows the run adds next, and the hierarchy of their file: the
+        // server checks them as the first add would and removes nothing when
+        // it would refuse them; it adds none of them.
+        planCsvImportLineItemsJson: payload.csvImportLineItemsJson || null,
+        planHierarchyJson: payload.csvImportLineItemsJson
+          ? payload.hierarchyJson || null
+          : null,
+        repeatBuyAssignmentsJson: null,
+        groupRenamesJson: null,
+        newSubgroupsJson: null,
+        existingGroupCountsJson: null,
+      });
+    } catch (e) {
+      // A call the server rejects (a platform limit, say) is rolled back whole.
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage:
+          (e?.body?.message || e?.message || String(e)) +
+          " No groups were removed.",
+      };
+    }
     if (!removed || removed.success !== true) {
       // A refused removal call is rolled back whole, so nothing was removed.
       return {
@@ -5528,7 +5544,20 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const maxAttempts =
       LARGE_DEAL_MAX_POLL_ATTEMPTS + LARGE_DEAL_SETTLE_EXTENSION_ATTEMPTS;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      const status = await this.readSetUpQuoteStatus(payload.quoteId);
+      let status;
+      try {
+        status = await this.readSetUpQuoteStatus(payload.quoteId);
+      } catch (e) {
+        // The removal call succeeded, so the groups are gone whatever this read says.
+        return {
+          quoteId: payload.quoteId,
+          success: false,
+          errorMessage:
+            "The selected groups were removed, but the quote's status could not be read, so nothing was added. Check the quote, then run again. (" +
+            (e?.body?.message || e?.message || String(e)) +
+            ")",
+        };
+      }
       const settled =
         !LARGE_DEAL_UNSETTLED_CALCULATION_STATUSES.includes(
           status.calculationStatus,
@@ -5548,7 +5577,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       quoteId: payload.quoteId,
       success: false,
       errorMessage:
-        "The selected groups were not fully removed in time. Check the quote, then run again.",
+        "The selected groups were removed, but the quote did not finish updating in time, so nothing was added. Check the quote, then run again.",
     };
   }
 

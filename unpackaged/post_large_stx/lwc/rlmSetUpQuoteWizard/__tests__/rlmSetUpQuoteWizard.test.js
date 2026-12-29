@@ -1698,6 +1698,25 @@ describe("guards on the paths that send or delete", () => {
     );
   });
 
+  test("a status read that fails after the removal says the groups were removed", async () => {
+    let reads = 0;
+    getSetUpQuoteStatus.mockImplementation(async () => {
+      reads += 1;
+      if (reads > 1) throw new Error("read failed");
+      return status(100);
+    });
+    runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
+    const wiz = withDelete({ largeDeal: true, importMethod: "manual" });
+    const result = await wiz.deleteGroupsBeforeRun(
+      { quoteId: QUOTE_ID, groupsToDeleteJson: JSON.stringify([GROUP_ID]) },
+      40
+    );
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    expect(result.errorMessage).toMatch(/^The selected groups were removed/);
+    expect(result.errorMessage).toMatch(/read failed/);
+  });
+
   test("the builder closed during the read before a removal: no removal is sent", async () => {
     let wiz;
     getSetUpQuoteStatus.mockImplementation(async () => {
@@ -2836,6 +2855,58 @@ describe("the groups are removed only after the server has checked the plan that
     expect(wiz.result.errorMessage).not.toMatch(/already removed/);
     expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
     expect(startAsyncRun).not.toHaveBeenCalled();
+  });
+
+  test("the removal call carries the file's hierarchy, so the server checks the group paths as the first add does", async () => {
+    const hierarchy = JSON.stringify({
+      parents: [{ name: "Hardware", path: "0", children: [] }]
+    });
+    runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
+    getSetUpQuoteStatus.mockResolvedValue(status(0));
+    const wiz = wizard();
+    wiz.csvImportData = {
+      csvImportLineItemsJson: planRows,
+      hierarchyJson: hierarchy
+    };
+    wiz._hierarchyJson = hierarchy;
+    wiz.runLargeDealCsvBatches = jest.fn(async () => ({
+      quoteId: QUOTE_ID,
+      success: true
+    }));
+    await wiz.handleSubmit();
+    const removal = csvPayloads().filter((p) => p.groupsToDeleteJson);
+    expect(removal).toHaveLength(1);
+    expect(removal[0].planHierarchyJson).toBe(hierarchy);
+    expect(removal[0].hierarchyJson).toBe('{"parents":[]}');
+  });
+
+  test("a removal call the server rejects says no groups were removed", async () => {
+    runSetUpQuoteFromLWC.mockRejectedValue({
+      body: { message: "Apex CPU time limit exceeded" }
+    });
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/CPU time limit/);
+    expect(wiz.result.errorMessage).toMatch(/No groups were removed/);
+    expect(wiz.result.errorMessage).not.toMatch(/already removed/);
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
+  });
+
+  test("a removal whose quote does not settle in time says the groups were removed and nothing was added", async () => {
+    runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
+    // The lines never fall to the count the removal leaves.
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/selected groups were removed/);
+    expect(wiz.result.errorMessage).toMatch(/nothing was added/);
+    expect(wiz.result.errorMessage).not.toMatch(/not fully removed/);
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
   });
 });
 
