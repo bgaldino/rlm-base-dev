@@ -22,11 +22,14 @@ for _path in sorted(ROOT.glob("unpackaged/post_*/documentTemplates/*.dt-meta.xml
 each_template = pytest.mark.parametrize("template", MAPPERS, ids=lambda p: p.stem)
 
 
+def active_items(mapper):
+    (path,) = ROOT.glob(f"unpackaged/post_*/omniDataTransforms/{mapper}_1.rpt-meta.xml")
+    return [i for i in ET.parse(path).getroot().iter(f"{NS}omniDataTransformItem") if i.findtext(f"{NS}disabled") != "true"]
+
+
 def fields(mapper, *kinds):
     """The values of ``kinds`` in the mapper's active items."""
-    (path,) = ROOT.glob(f"unpackaged/post_*/omniDataTransforms/{mapper}_1.rpt-meta.xml")
-    items = [i for i in ET.parse(path).getroot().iter(f"{NS}omniDataTransformItem") if i.findtext(f"{NS}disabled") != "true"]
-    return {i.findtext(f"{NS}{kind}") for i in items for kind in kinds} - {None, ""}
+    return {i.findtext(f"{NS}{kind}") for i in active_items(mapper) for kind in kinds} - {None, ""}
 
 
 def tokens(text, passed):
@@ -82,6 +85,13 @@ def test_the_extract_reads_what_the_transform_takes(template):
     extract, transform = MAPPERS[template]
     known = fields(extract, "outputFieldName") | fields(transform, "formulaResultPath")
     assert sorted(fields(transform, "inputFieldName") - known) == []
+
+
+def test_a_bundled_products_discount_is_fed_by_itself():
+    """The sets above would also pass with this output left empty, or fed by another field."""
+    feeds = [i.findtext(f"{NS}inputFieldName") for i in active_items("RLMQuoteTransformBasic")
+             if i.findtext(f"{NS}outputFieldName") == "Line:CQL:Discount"]
+    assert feeds == ["Line:CQL:Discount"]
 
 
 if __name__ == "__main__":
