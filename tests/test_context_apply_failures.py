@@ -372,6 +372,18 @@ class CreateFlowTest:
         self.assertIn("neither in the definition nor in the plan: Line under Mistyped", log)
         self.assertEqual(org.writes, [])
 
+    def test_no_entry_after_a_failed_one_is_applied(self):
+        org = self.created()
+        org.writes.clear()
+        log, error = self.apply(org, {"developerName": "Ctx", "contextNodeDefinitions": [
+            {"name": "Third", "parentNodeName": "Mistyped"}]},
+            {"developerName": "Ctx", "activate": True, "contextNodeDefinitions": [{"name": "Fourth"}]})
+        self.assertIsNotNone(error)
+        self.assertEqual(org.writes, [])
+        if self.apply is run_script:  # the task stops by raising, and names no entry
+            self.assertEqual(error, 1)
+            self.assertIn("Not attempted after that failure: entry 2 (Ctx)", log)
+
     def test_a_node_that_is_under_another_parent_fails_the_run(self):
         org = self.created()
         misplaced = {"developerName": "Ctx", "contextNodeDefinitions": [

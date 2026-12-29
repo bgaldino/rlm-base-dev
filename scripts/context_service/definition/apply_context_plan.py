@@ -230,11 +230,14 @@ def main(argv=None) -> int:
     )
     applier = ContextApplier(transport, logger=eprint)
 
+    def name_of(plan):
+        return args.developer_name or plan.get("developerName") or "(inline)"
+
     exit_code = 0
-    for plan in plans:
+    for number, plan in enumerate(plans, start=1):
         if args.default_mapping:
             plan = {**plan, "defaultMapping": args.default_mapping}
-        dev = args.developer_name or plan.get("developerName") or "(inline)"
+        dev = name_of(plan)
         eprint(f"\n=== Applying plan for: {dev} ===")
         try:
             result = applier.apply_plan(
@@ -246,16 +249,15 @@ def main(argv=None) -> int:
                 deactivate_before=args.deactivate_before,
                 verify=args.verify,
             )
-        except ContextClientError as exc:
+        except (ContextClientError, ValueError) as exc:
             eprint(f"FAILED for {dev}: {exc}")
             applier.after_failure()
             exit_code = 1
-            continue
-        except ValueError as exc:
-            eprint(f"FAILED for {dev}: {exc}")
-            applier.after_failure()
-            exit_code = 1
-            continue
+            # Stop, as the task does: a later entry can activate the definition that failed.
+            left = [f"entry {i} ({name_of(p)})" for i, p in enumerate(plans[number:], start=number + 1)]
+            if left:
+                eprint(f"Not attempted after that failure: {', '.join(left)}")
+            break
         except BaseException:  # Ctrl-C too
             applier.after_failure()
             raise
