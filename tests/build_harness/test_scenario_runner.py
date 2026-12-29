@@ -1,9 +1,4 @@
-"""Tests for scripts.build_harness.harness.scenario_runner.
-
-Covers the pure function ``summarize_policy``.
-The orchestration function ``run_single_scenario`` is integration-level
-(subprocess + filesystem) and not covered here.
-"""
+"""Scenario orchestration and policy tests using isolated files and stubbed commands."""
 
 from __future__ import annotations
 
@@ -16,7 +11,7 @@ import pytest
 from scripts.build_harness.harness.execution import PreflightFailure
 from scripts.build_harness.harness.io import write_json
 from scripts.build_harness.harness.config import Step
-from scripts.build_harness.harness import scenario_runner
+from scripts.build_harness.harness import org_identity, scenario_runner
 from scripts.build_harness.harness.scenario_runner import summarize_policy
 
 
@@ -100,6 +95,7 @@ def _base_scenario() -> dict:
     ("00D000000000000AAA", "00D000000000000AAA", "00D000000000000AAB", "failed"),
     ("00D000000000000", "00D000000000000AAA", "00D000000000000AAB", "failed"),
     ("00D000000000000", "00D000000000001", "00D000000000000AAA", "failed"),
+    ("00D000000000000", "00D000000000000", "TOKEN-CANARY", "failed"),
 ])
 def test_adoption_checks_cci_scratch_registration_and_sf_identity_before_build(
     tmp_path, monkeypatch, requested_id, registered_id, displayed_id, expected_status,
@@ -124,7 +120,7 @@ def test_adoption_checks_cci_scratch_registration_and_sf_identity_before_build(
             payload = {"result": {"id": displayed_id}}
         return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
 
-    monkeypatch.setattr(scenario_runner.subprocess, "run", _subprocess_run)
+    monkeypatch.setattr(org_identity.subprocess, "run", _subprocess_run)
     commands = []
 
     def _run_command(_root, command, *_a, **_kw):
@@ -145,6 +141,8 @@ def test_adoption_checks_cci_scratch_registration_and_sf_identity_before_build(
     if expected_status == "failed":
         assert commands == []
         assert result["failed_target"] == "org_adoption:identity_check"
+        assert "TOKEN-CANARY" not in json.dumps(result)
+        assert "TOKEN-CANARY" not in (project_root.parent / "step_results.jsonl").read_text()
     else:
         assert commands == [["cci", "task", "run", "first", "--org", result["org_alias"]]]
         scenario_dir = run_dir / "scenarios" / "ent-default"
@@ -831,7 +829,14 @@ def test_an_allowed_rule_and_a_warning_are_logged_and_the_build_goes_on(tmp_path
     assert "ALLOWED tso-needs-billing" in log and "WARNING clm-data-needs-clm" in log
 
 
-def test_pause_after_success_preserves_org_and_resumes_from_next_step(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("schedule,manual,skip_first", [
+    ("cli", None, False),
+    ("cli", "current", False),
+    ("scenario", "current", True),
+    ("scenario", 2, False),
+    ("scenario", 4, False),
+])
+def test_pause_preserves_org_and_future_target_on_resume(tmp_path, monkeypatch, schedule, manual, skip_first) -> None:
     run_dir = tmp_path / "runs" / "run-pause"
     run_dir.mkdir(parents=True)
     scenario_dir = run_dir / "scenarios" / "ent-default"
@@ -848,32 +853,52 @@ def test_pause_after_success_preserves_org_and_resumes_from_next_step(tmp_path, 
     ))
 
     steps = [Step(2, "task", "first", None), Step(4, "task", "second", None), Step(9, "task", "last", None)]
+    scenario = _base_scenario()
+    if schedule == "scenario":
+        scenario["stop_after_step"] = 4
+    if manual is not None:
+        scenario_dir.mkdir(parents=True)
+        write_json(scenario_dir / "stop-request.json", {
+            "run_id": run_dir.name, "scenario_id": scenario["scenario_id"], "attempt": 7, "after_step": manual,
+        })
+    if skip_first:
+        steps[0] = Step(2, "task", "first", "disabled")
+        monkeypatch.setattr(scenario_runner, "evaluate_when", lambda when, **_: when != "disabled")
+    config = dict(root=tmp_path, scenario=scenario, run_dir=run_dir, prepare_steps=steps,
+                  default_flags={"demo": True}, base_cci={}, skip_validate=True)
     result = scenario_runner.run_single_scenario(
-        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir, prepare_steps=steps,
-        default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=False,
-        is_resume=False, stop_after_step=2, attempt=7,
+        **config, keep_orgs=False, is_resume=False, stop_after_step=4 if schedule == "cli" else None, attempt=7,
     )
+    early = manual in ("current", 2)
     assert result["status"] == "paused"
-    assert result["resume_from_step"] == 4
     checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
     assert checkpoint["paused"] is True
-    assert checkpoint["paused_after_step"] == 2
-    assert checkpoint["resume_from_step"] == 4
-    assert checkpoint["last_successful_step"] == 2
+    assert checkpoint["paused_after_step"] == (2 if early else 4)
+    assert checkpoint["resume_from_step"] == result["resume_from_step"] == (4 if early else 9)
+    assert checkpoint["last_successful_step"] == (0 if skip_first else checkpoint["paused_after_step"])
     assert checkpoint["attempt"] == 7
+    assert checkpoint["consumed_stop_after_step"] is (not early)
+    assert not (scenario_dir / "stop-request.json").exists()
     assert not any(cmd[1] == "org" and cmd[2] == "scratch_delete" for cmd in commands)
 
     monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: None)
     monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": ""})
-    commands.clear()
-    resumed = scenario_runner.run_single_scenario(
-        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir, prepare_steps=steps,
-        default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True,
-        is_resume=True, resume_from_step=checkpoint["resume_from_step"],
-        existing_alias=checkpoint["org_alias"], attempt=8,
+
+    def resume(attempt):
+        return scenario_runner.run_single_scenario(
+            **config, keep_orgs=True, is_resume=True, resume_from_step=checkpoint["resume_from_step"],
+            existing_alias=checkpoint["org_alias"], attempt=attempt,
+        )
+
+    if early:
+        assert resume(8)["status"] == "paused"
+        checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+        assert checkpoint["paused_after_step"] == 4
+        assert checkpoint["consumed_stop_after_step"] is True
+    assert resume(9)["status"] == "success"
+    assert [cmd[3] for cmd in commands if cmd[:2] == ["cci", "task"]] == (
+        ["second", "last"] if skip_first else ["first", "second", "last"]
     )
-    assert resumed["status"] == "success"
-    assert [cmd[3] for cmd in commands if len(cmd) > 3 and cmd[:2] == ["cci", "task"]] == ["second", "last"]
 
 
 def test_bad_stop_target_fails_before_workspace_or_org_creation(tmp_path, monkeypatch) -> None:
@@ -916,27 +941,26 @@ def test_consumed_pause_survives_resume_failure_checkpoint(tmp_path, monkeypatch
     monkeypatch.setattr(scenario_runner, "run_command", _failed)
 
     steps = [Step(2, "task", "first", None), Step(4, "task", "second", None), Step(9, "task", "last", None)]
-    checkpoint = {"org_alias": "existing", "last_successful_step": 2}
+    checkpoint = {"org_alias": "existing", "last_successful_step": 2, "consumed_stop_after_step": True}
     write_json(scenario_dir / "checkpoint.json", checkpoint)
     failed = scenario_runner.run_single_scenario(
-        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir, prepare_steps=steps,
+        root=tmp_path, scenario=dict(_base_scenario(), stop_after_step=2), run_dir=run_dir, prepare_steps=steps,
         default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True,
-        is_resume=True, resume_from_step=4, existing_alias="existing", no_stop_after_step=True,
-        consumed_stop_after_step=True,
+        is_resume=True, resume_from_step=4, existing_alias="existing",
     )
     assert failed["status"] == "failed"
     checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
     assert checkpoint["consumed_stop_after_step"] is True
+    assert checkpoint["last_successful_step"] == 2
 
     commands = []
     monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_kw: (
         commands.append(list(cmd)) or {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
     ))
     resumed = scenario_runner.run_single_scenario(
-        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir, prepare_steps=steps,
+        root=tmp_path, scenario=dict(_base_scenario(), stop_after_step=2), run_dir=run_dir, prepare_steps=steps,
         default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True,
-        is_resume=True, resume_from_step=4, existing_alias="existing", no_stop_after_step=True,
-        consumed_stop_after_step=True,
+        is_resume=True, resume_from_step=4, existing_alias="existing",
     )
     assert resumed["status"] == "success"
     assert [cmd[3] for cmd in commands if cmd[:2] == ["cci", "task"]] == ["second", "last"]

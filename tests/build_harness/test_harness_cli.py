@@ -265,8 +265,7 @@ def test_cmd_resume_preserves_adopted_org_identity_and_never_requests_cleanup(tm
     assert harness.cmd_resume(_resume_args("run-adopt-resume")) == harness.EXIT_SUCCESS
     assert calls[0]["keep_orgs"] is True
     assert calls[0]["adopt_scratch_id"] == "00D000000000000AAA"
-    assert calls[0]["no_stop_after_step"] is True
-    assert calls[0]["consumed_stop_after_step"] is True
+    assert calls[0]["no_stop_after_step"] is False
 
 
 def test_cmd_resume_blocks_when_org_shape_drifted_from_checkpoint(tmp_path, monkeypatch) -> None:

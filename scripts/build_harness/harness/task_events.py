@@ -90,6 +90,11 @@ class TaskEvents:
         self.active = None
         self.pending = None
         self.invocation = 0
+        self.flow = parent_flow
+        self.source = "harness"
+        self.step = 0
+        self.retry = 0
+        self.started = 0.0
         if not self.disabled:
             self._restore()
 

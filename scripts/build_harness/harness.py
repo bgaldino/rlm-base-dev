@@ -55,7 +55,9 @@ from scripts.build_harness.harness.reporting import (
     write_agent_summary,
     write_analysis_artifacts,
 )
-from scripts.build_harness.harness.scenario_runner import matching_org_ids, run_single_scenario
+from scripts.build_harness.harness.org_identity import matching_org_ids
+from scripts.build_harness.harness.scenario_runner import run_single_scenario
+from scripts.build_harness.harness.step_control import resolve_stop_target
 from scripts.build_harness.tui.dotenv_local import apply_to_environ
 
 EXIT_SUCCESS = 0
@@ -167,17 +169,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     steps = load_prepare_steps(cci, _flow_for(args.snapshot))
     all_scenarios = load_scenarios_from_file(Path(args.scenarios_file))
     selected = select_scenarios(all_scenarios, args.scenario)
-    from scripts.build_harness.harness.step_control import validate_stop_after_step
     valid_steps = {step.step_number for step in steps}
     stop_after_step = getattr(args, "stop_after_step", None)
     no_stop_after_step = getattr(args, "no_stop_after_step", False)
-    if stop_after_step is not None:
-        validate_stop_after_step(stop_after_step, valid_steps)
-    if not no_stop_after_step:
-        for scenario in selected:
-            configured_stop = stop_after_step if stop_after_step is not None else scenario.get("stop_after_step")
-            if configured_stop is not None:
-                validate_stop_after_step(configured_stop, valid_steps)
+    for scenario in selected:
+        resolve_stop_target(scenario.get("stop_after_step"), valid_steps, override=stop_after_step, clear=no_stop_after_step)
 
     run_id = args.run_id or make_run_id()
     if not args.run_id:
@@ -361,10 +357,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         snapshot=snapshot,
         adopt_scratch_id=adopt_scratch_id,
         stop_after_step=getattr(args, "stop_after_step", None),
-        no_stop_after_step=getattr(args, "no_stop_after_step", False) or (
-            bool(checkpoint.get("consumed_stop_after_step")) and getattr(args, "stop_after_step", None) is None
-        ),
-        consumed_stop_after_step=bool(checkpoint.get("consumed_stop_after_step")),
+        no_stop_after_step=getattr(args, "no_stop_after_step", False),
     )
 
     summary_path = run_dir / "run_summary.json"
@@ -513,9 +506,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--adopt-scratch-id", metavar="ORG_ID",
         help="Use an already provisioned and CCI-registered scratch org with this Organization.Id (00D…); requires one --scenario and --keep-orgs.",
     )
-    run_stop = run.add_mutually_exclusive_group()
-    run_stop.add_argument("--stop-after-step", type=int, help="Pause after this top-level step.")
-    run_stop.add_argument("--no-stop-after-step", action="store_true", help="Clear the scenario's configured stop.")
     run.add_argument(
         "--prune-older-than",
         help="Optional retention window for pruning old .harness/runs dirs (e.g. 7d, 24h).",
@@ -532,9 +522,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to scenario manifest JSON.",
     )
     resume.add_argument("--keep-orgs", action="store_true", help="Keep org after successful resume.")
-    resume_stop = resume.add_mutually_exclusive_group()
-    resume_stop.add_argument("--stop-after-step", type=int, help="Pause after this top-level step.")
-    resume_stop.add_argument("--no-stop-after-step", action="store_true", help="Clear any configured stop.")
+    for command in (run, resume):
+        stop = command.add_mutually_exclusive_group()
+        stop.add_argument("--stop-after-step", type=int, help="Pause after this top-level step.")
+        stop.add_argument("--no-stop-after-step", action="store_true", help="Clear any configured stop.")
     resume.add_argument("--format", choices=("markdown", "json"), default="markdown")
     resume.set_defaults(func=cmd_resume)
 

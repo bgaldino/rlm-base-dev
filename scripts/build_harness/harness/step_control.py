@@ -40,6 +40,36 @@ def validate_stop_after_step(value: Any, step_numbers: set[int], *, allow_curren
     return value
 
 
+def resolve_stop_target(
+    configured: int | None,
+    step_numbers: set[int],
+    *,
+    override: int | None = None,
+    clear: bool = False,
+    checkpoint: dict | None = None,
+    resume_from: int | None = None,
+) -> int | None:
+    """Use explicit options first, then the saved schedule, then the scenario default."""
+    if clear:
+        return None
+    target = override
+    if target is None:
+        previous = checkpoint or {}
+        target = previous.get("stop_after_step", configured)
+        # Older checkpoints marked *every* pause consumed. A future configured
+        # boundary can still be honored when resuming one of those pauses.
+        if previous.get("consumed_stop_after_step") and not (
+            previous.get("paused") and type(target) is int and resume_from is not None and target >= resume_from
+        ):
+            return None
+    if target is None:
+        return None
+    validate_stop_after_step(target, step_numbers)
+    if resume_from is not None and target < resume_from:
+        raise ValueError(f"stop_after_step {target} is already before the resume boundary {resume_from}")
+    return target
+
+
 def read_stop_request(path: Path, *, run_id: str, scenario_id: str, attempt: int) -> Optional[Dict[str, Any]]:
     """Read a matching cooperative request; malformed or stale requests are ignored."""
     if not path.exists():

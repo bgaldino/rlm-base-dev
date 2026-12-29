@@ -1,10 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
-import re
-import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -19,10 +15,13 @@ from scripts.build_harness.harness.config import (
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
 from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, write_json
+from scripts.build_harness.harness.org_identity import matching_org_ids, verify_adopted_org
 from scripts.build_harness.harness.provenance import write_build_provenance
 from scripts.build_harness.harness.step_control import (
+    STOP_REQUEST_FILENAME,
     attempt_number,
     read_stop_request,
+    resolve_stop_target,
     should_pause,
     validate_stop_after_step,
 )
@@ -31,16 +30,6 @@ from tasks import flag_rules
 
 
 _PREFLIGHT_RETRY_LIMIT = 2
-
-
-def matching_org_ids(*values: Any) -> bool:
-    """Compare case-sensitive 15-character IDs and retain any full ID suffix checks."""
-    if not values or not all(
-        isinstance(value, str) and re.fullmatch(r"00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?", value)
-        for value in values
-    ):
-        return False
-    return len({value[:15] for value in values}) == 1 and len({value for value in values if len(value) == 18}) <= 1
 
 
 def _read_step_rows(step_results_path: Path) -> List[Dict[str, Any]]:
@@ -145,7 +134,6 @@ def run_single_scenario(
     no_stop_after_step: bool = False,
     attempt: Optional[int] = None,
     adopt_scratch_id: Optional[str] = None,
-    consumed_stop_after_step: bool = False,
 ) -> Dict[str, Any]:
     scenario_id = scenario["scenario_id"]
     scenario_dir = run_dir / "scenarios" / scenario_id
@@ -156,17 +144,14 @@ def run_single_scenario(
     step_results_path = scenario_dir / "step_results.jsonl"
     metadata_path = scenario_dir / "scenario_manifest.json"
 
+    step_numbers = {step.step_number for step in prepare_steps}
+    previous = load_json(checkpoint_path) if is_resume and checkpoint_path.exists() else {}
     try:
         attempt_id = attempt_number(attempt)
-        configured_target = None if no_stop_after_step else (
-            stop_after_step if stop_after_step is not None else scenario.get("stop_after_step")
+        stop_target = resolve_stop_target(
+            scenario.get("stop_after_step"), step_numbers, override=stop_after_step, clear=no_stop_after_step,
+            checkpoint=previous, resume_from=resume_from_step if is_resume else None,
         )
-        stop_target = (
-            validate_stop_after_step(configured_target, {step.step_number for step in prepare_steps})
-            if configured_target is not None else None
-        )
-        if is_resume and resume_from_step is not None and stop_target is not None and stop_target < resume_from_step:
-            raise ValueError(f"stop_after_step {stop_target} is already before the resume boundary {resume_from_step}")
     except ValueError as exc:
         return {
             "scenario_id": scenario_id, "status": "failed", "failed_step": None,
@@ -222,53 +207,60 @@ def run_single_scenario(
     failed_step_retries = 0
     paused_after_step: Optional[int] = None
 
-    def pause_at_boundary(step_number: int) -> bool:
-        nonlocal scenario_status, paused_after_step, cleanup_workspace
-        request = read_stop_request(
-            scenario_dir / "stop-request.json", run_id=run_dir.name,
-            scenario_id=scenario_id, attempt=attempt_id,
-        )
-        target = request.get("after_step") if request is not None else stop_target
-        requested_numbers = {s.step_number for s in prepare_steps}
-        invalid_request = (
-            request is not None and target is not None and target != "current"
-            and (target not in requested_numbers or target < step_number)
-        )
-        if invalid_request:
-            record_event({
-                "phase": "stop_control", "step_number": step_number,
-                "target_type": "control", "target_name": "stop_request",
-                "status": "rejected", "duration_seconds": 0, "exit_code": 1,
-                "failure_signature": f"Requested stop target {target} is not a future step boundary in this flow.",
-                "failure_class": "deterministic", "retries_used": 0,
-            })
-            try:
-                (scenario_dir / "stop-request.json").unlink()
-            except FileNotFoundError:
-                pass
-            return False
-        if not should_pause(target, step_number) or step_number == prepare_steps[-1].step_number:
-            return False
-        paused_after_step = step_number
-        scenario_status = "paused"
-        cleanup_workspace = False
-        checkpoint = load_json(checkpoint_path) if checkpoint_path.exists() else {}
-        checkpoint.update({
+    stop_path = scenario_dir / STOP_REQUEST_FILENAME
+    last_completed_step = int(previous.get("last_successful_step", 0))
+    consumed = stop_target is None and bool(previous.get("consumed_stop_after_step"))
+
+    def write_checkpoint(**changes) -> None:
+        write_json(checkpoint_path, {
             "scenario_id": scenario_id, "org_alias": org_alias, "org_shape": org_shape,
-            "adopted_org_id": adopt_scratch_id,
-            "effective_flags": flags, "last_successful_step": int(checkpoint.get("last_successful_step", 0)),
-            "paused": True, "paused_after_step": step_number,
-            "consumed_stop_after_step": True,
-            "resume_from_step": next((s.step_number for s in prepare_steps if s.step_number > step_number), None),
-            "attempt": attempt_id, "updated_at": now_utc(),
+            "effective_flags": flags, "adopted_org_id": adopt_scratch_id,
+            "stop_after_step": stop_target, "consumed_stop_after_step": consumed,
+            "last_successful_step": last_completed_step, "paused": False,
+            "failed_step": None, "failed_target": None,
+            "attempt": attempt_id, "updated_at": now_utc(), **changes,
         })
-        write_json(checkpoint_path, checkpoint)
+
+    def pause_at_boundary(step: Step, *, skipped: bool = False) -> bool:
+        nonlocal scenario_status, paused_after_step, cleanup_workspace, consumed, stop_target
+        number = step.step_number
+        request = read_stop_request(stop_path, run_id=run_dir.name, scenario_id=scenario_id, attempt=attempt_id)
+        target = stop_target
         if request is not None:
             try:
-                (scenario_dir / "stop-request.json").unlink()
-            except FileNotFoundError:
-                pass
-        return True
+                requested = validate_stop_after_step(request["after_step"], step_numbers, allow_current=True)
+                if type(requested) is int and requested < number:
+                    raise ValueError(f"Requested stop target {requested} has already passed.")
+                target = requested
+                if target is None:
+                    stop_target = None
+            except ValueError as exc:
+                record_event({
+                    "phase": "stop_control", "step_number": number,
+                    "target_type": "control", "target_name": "stop_request",
+                    "status": "rejected", "duration_seconds": 0, "exit_code": 1,
+                    "failure_signature": str(exc), "failure_class": "deterministic", "retries_used": 0,
+                })
+                stop_path.unlink(missing_ok=True)
+
+        # A manual pause before a scheduled boundary leaves that boundary pending.
+        # A request for a later boundary supersedes the schedule as we pass it.
+        if stop_target == number:
+            consumed = True
+        pause = should_pause(target, number) and number != prepare_steps[-1].step_number
+        if not pause and skipped:
+            return False
+        progress = {} if skipped else {"last_successful_target": f"{step.target_type}:{step.target_name}"}
+        if pause:
+            paused_after_step = number
+            scenario_status = "paused"
+            cleanup_workspace = False
+            progress.update(paused=True, paused_after_step=number,
+                            resume_from_step=next(s.step_number for s in prepare_steps if s.step_number > number))
+        write_checkpoint(**progress)
+        if pause and request is not None:
+            stop_path.unlink(missing_ok=True)
+        return pause
 
     def record_event(event: Dict[str, Any]) -> None:
         base = {"scenario_id": scenario_id, "org_alias": org_alias, "recorded_at": now_utc()}
@@ -420,49 +412,9 @@ def run_single_scenario(
                     failure_class="deterministic", retry_count=0, can_resume=False,
                 )
             sf_alias = sf_alias_for(project_name, org_alias)
-            cci_check = """import json, sys
-from cumulusci.cli.runtime import CliRuntime
-from cumulusci.core.config import ScratchOrgConfig
-try:
-    org = CliRuntime().keychain.get_org(sys.argv[1])
-    good = (isinstance(org, ScratchOrgConfig) and org.scratch and org.created and not org.expired
-            and org.sfdx_alias == sys.argv[2]
-            and not getattr(org, 'config_file', None))
-except Exception:
-    good = False
-print(json.dumps({'registered_scratch': bool(good), 'org_id': org.config.get('org_id') if good else None}))
-"""
-            cci_org_id = None
-            try:
-                cci_result = subprocess.run(
-                    [os.environ.get("RLM_CCI_PYTHON", sys.executable), "-c", cci_check,
-                     org_alias, sf_alias],
-                    cwd=str(project_root), capture_output=True, text=True, timeout=30, check=False,
-                )
-                cci_payload = json.loads(cci_result.stdout) if cci_result.stdout else {}
-                if cci_result.returncode == 0 and cci_payload.get("registered_scratch") is True:
-                    cci_org_id = cci_payload.get("org_id")
-            except (OSError, subprocess.TimeoutExpired, ValueError):
-                pass
-            try:
-                identity_result = subprocess.run(
-                    ["sf", "org", "display", "--target-org", sf_alias, "--json"],
-                    cwd=str(project_root), capture_output=True, text=True, timeout=45, check=False,
-                )
-                payload = json.loads(identity_result.stdout) if identity_result.stdout else {}
-                observed_org_id = str(((payload.get("result") or {}).get("id") or "")).strip()
-                sf_display_ok = identity_result.returncode == 0
-            except (OSError, subprocess.TimeoutExpired, ValueError):
-                observed_org_id = ""
-                sf_display_ok = False
-            if not sf_display_ok:
-                observed_org_id = ""
-            if not matching_org_ids(adopt_scratch_id, cci_org_id, observed_org_id):
+            signature = verify_adopted_org(project_root, org_alias, sf_alias, adopt_scratch_id)
+            if signature:
                 cleanup_workspace = False
-                signature = (
-                    f"Adoption blocked: CCI scratch registration and sf alias `{sf_alias}` must both identify "
-                    f"Organization.Id `{adopt_scratch_id}`; observed `{observed_org_id or 'unavailable'}`."
-                )
                 record_event({
                     "phase": "org_adoption", "step_number": 0, "target_type": "org",
                     "target_name": "identity_check", "status": "failed", "duration_seconds": 0,
@@ -629,7 +581,6 @@ print(json.dumps({'registered_scratch': bool(good), 'org_id': org.config.get('or
             scenario_dir / "task-events.jsonl", run_dir.name, scenario_id, attempt_id, base_cci,
             parent_flow="prepare_snapshot_org" if snapshot else "prepare_rlm_org",
         )
-        last_completed_step = 0
         for step in prepare_steps:
             if resume_from_step and step.step_number < resume_from_step:
                 continue
@@ -650,7 +601,7 @@ print(json.dumps({'registered_scratch': bool(good), 'org_id': org.config.get('or
                         "when": step.when,
                     }
                 )
-                if pause_at_boundary(step.step_number):
+                if pause_at_boundary(step, skipped=True):
                     break
                 continue
 
@@ -711,25 +662,7 @@ print(json.dumps({'registered_scratch': bool(good), 'org_id': org.config.get('or
 
             if step_completed:
                 last_completed_step = step.step_number
-                write_json(
-                    checkpoint_path,
-                    {
-                        "scenario_id": scenario_id,
-                        "org_alias": org_alias,
-                        "org_shape": org_shape,
-                        "effective_flags": flags,
-                        "adopted_org_id": adopt_scratch_id,
-                        "consumed_stop_after_step": consumed_stop_after_step,
-                        "last_successful_step": step.step_number,
-                        "last_successful_target": f"{step.target_type}:{step.target_name}",
-                        "failed_step": None,
-                        "failed_target": None,
-                        "attempt": attempt_id,
-                        "paused": False,
-                        "updated_at": now_utc(),
-                    },
-                )
-                if pause_at_boundary(step.step_number):
+                if pause_at_boundary(step):
                     break
                 continue
 
@@ -739,24 +672,8 @@ print(json.dumps({'registered_scratch': bool(good), 'org_id': org.config.get('or
             last_failure_class = latest_result.get("failure_class", "unknown")
             last_failure_signature = latest_result.get("failure_signature", "")
             failed_step_retries = attempt
-            write_json(
-                checkpoint_path,
-                {
-                    "scenario_id": scenario_id,
-                    "org_alias": org_alias,
-                    "org_shape": org_shape,
-                    "effective_flags": flags,
-                    "adopted_org_id": adopt_scratch_id,
-                    "consumed_stop_after_step": consumed_stop_after_step,
-                    "last_successful_step": last_completed_step,
-                    "attempt": attempt_id,
-                    "paused": False,
-                    "failed_step": step.step_number,
-                    "failed_target": first_failed_target,
-                    "failure_signature": last_failure_signature,
-                    "updated_at": now_utc(),
-                },
-            )
+            write_checkpoint(failed_step=step.step_number, failed_target=first_failed_target,
+                             failure_signature=last_failure_signature)
             break
 
         deleted_org = False
