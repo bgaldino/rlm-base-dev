@@ -387,11 +387,11 @@ class ContextApplier:
                     if mapped_ctx_def:
                         for nm_id in _written_node_mapping_ids(normalized, answer, self.dry_run):
                             self._set_mapped_context_definition(nm_id, mapped_ctx_def)
-                mapping = _own_fields(mapping, bool(normalized), self.log)
+                mapping = _own_fields(mapping)
                 if not mapping:
                     continue
             remaining.append(mapping)
-        # Only when nothing else is sent: an earlier PATCH that leaves isDefault out clears the default.
+        # Only when nothing else is sent: an earlier entry can move the default.
         if remaining and all(_is_the_default_already(mapping, detail) for mapping in remaining):
             self.log(f"{remaining[0].get('name') or remaining[0]['contextMappingId']} is the default mapping already; "
                      "skipping.")
@@ -403,7 +403,7 @@ class ContextApplier:
             self._guard_active_for_patch(
                 context_id, detail or {}, "patch context-mappings (metadata)"
             )
-            self._patch_context_mappings(context_id, remaining)
+            self._patch_context_mappings(context_id, _keep_default(remaining, detail))
 
     def _patch_context_mappings(self, context_id: str, mappings: List[Dict[str, Any]]) -> None:
         path = ep.MAPPING_COLLECTION.format(context_definition_id=context_id)
@@ -1064,20 +1064,32 @@ def _iter_context_mappings(detail: Dict[str, Any]):
             yield mapping
 
 
-def _own_fields(update: Dict[str, Any], sent_nodes: bool, warn) -> Optional[Dict[str, Any]]:
-    """What a mapping update asks of the mapping itself, apart from its node mappings; None when it asks nothing.
+def _own_fields(update: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """What a mapping update asks of the mapping itself, apart from its node mappings; None when it asks nothing."""
+    own = {k: v for k, v in update.items()
+           if v is not None and k not in ("contextNodeMappings", "mappedContextDefinitionName")}
+    return own if set(own) - {"name", "contextMappingId"} else None
 
-    Next to node mappings that were sent, only an entry that says ``isDefault`` has such fields: a PATCH that leaves
-    it out clears the default. The others are named in a warning.
+
+def _keep_default(updates: List[Any], detail: Optional[Dict[str, Any]]) -> List[Any]:
+    """The mapping updates, with ``isDefault`` added for the mapping that is the default when the update is sent.
+
+    A PATCH that leaves it out clears the default. An update that sets ``isDefault`` itself stays as it is.
     """
-    apart = {"contextNodeMappings"} | ({"mappedContextDefinitionName"} if sent_nodes else set())
-    own = {k: v for k, v in update.items() if v is not None and k not in apart}
-    asked = sorted(set(own) - {"name", "contextMappingId"})
-    if asked and sent_nodes and "isDefault" not in own:
-        warn(f"{update.get('name') or update.get('contextMappingId')}: {', '.join(asked)} not sent, because the entry "
-             "has node mappings and no isDefault. Put it in an entry of its own, with isDefault.")
-        return None
-    return own if asked else None
+    default = next((m.get("contextMappingId") for m in _iter_context_mappings(detail or {})
+                    if _payload.as_bool(m.get("isDefault"))), None)
+    kept = []
+    for update in updates:
+        if isinstance(update, dict) and update.get("contextMappingId"):
+            is_default = update["contextMappingId"] == default
+            if update.get("isDefault") is None:
+                update = {**update, "isDefault": True} if is_default else update
+            elif _payload.as_bool(update["isDefault"]):
+                default = update["contextMappingId"]
+            elif is_default:
+                default = None
+        kept.append(update)
+    return kept
 
 
 def _is_the_default_already(update: Any, detail: Optional[Dict[str, Any]]) -> bool:

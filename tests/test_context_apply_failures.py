@@ -165,6 +165,7 @@ class Org:
                 asked = _payload.as_bool(m.get("isDefault"))
                 for stored in self.mappings.values():
                     if stored["id"] == m["contextMappingId"]:
+                        stored["description"] = m.get("description", stored.get("description"))
                         stored["default"] = asked  # a PATCH that leaves isDefault out clears it
                     elif asked:
                         stored["default"] = False
@@ -581,29 +582,44 @@ class CreateFlowTest:
         return [{"contextNodeMappingId": nm_id, "contextNodeId": nm["node"], "sObjectName": "Quote",
                  "mappedContextNodeId": None, "attributeMappings": []}]
 
-    def test_the_default_is_set_by_an_entry_that_has_node_mappings_too(self):
-        for shape in ("empty wrapper", "wrapper", "list", "empty list"):
-            for activate in (False, True):
-                with self.subTest(shape=shape, activate=activate):
-                    org = Org(known=False)
-                    self.assertIsNone(self.apply(org, NEW)[1])
-                    nodes = [] if "empty" in shape else self.quote_node(org)
-                    updates = [{"name": "QuoteMap", "description": "edited"},
-                               {"name": "QuoteMap", "isDefault": True,
-                                "contextNodeMappings": {"contextNodeMappings": nodes} if "wrapper" in shape else nodes}]
-                    before = len(org.writes)
-                    log, error = self.apply(
-                        org, {"developerName": "Ctx", "deactivateBefore": True, "activate": activate,
-                              "contextMappingUpdates": {"contextMappings": updates}})
-                    self.assertIsNone(error, log)
-                    self.assertTrue(org.mappings["QuoteMap"]["default"], log)
-                    sent = [path.rpartition("/")[2] for _, path in org.writes[before:]]
-                    self.assertEqual(sent.count("context-mappings"), 2, sent)
-                    self.assertEqual(sent.count("context-node-mappings"), 1 if nodes else 0, sent)
+    def edit_mappings(self, updates, activate=False):
+        """The org after a plan sends these updates to the inactive definition, whose default is QuoteMap."""
+        org = Org(known=False)
+        self.assertIsNone(self.apply(org, NEW)[1])
+        for update in updates:
+            if update.get("contextNodeMappings"):  # "list" or "wrapper": the node mapping that is there already
+                nodes = self.quote_node(org)
+                update["contextNodeMappings"] = (
+                    nodes if update["contextNodeMappings"] == "list" else {"contextNodeMappings": nodes})
+        log, error = self.apply(org, {"developerName": "Ctx", "deactivateBefore": True, "activate": activate,
+                                      "contextMappingUpdates": {"contextMappings": updates}})
+        self.assertIsNone(error, log)
+        return {name: (m["default"], m.get("description")) for name, m in org.mappings.items()}
 
-    def test_an_entry_with_node_mappings_and_no_default_leaves_the_default_alone(self):
-        # A PATCH of the mapping that leaves isDefault out would clear it, and an active definition refuses one.
-        for more in ({}, {"description": "edited"}, {"mappedContextDefinitionName": "Ctx"}, {"isDefault": True}):
+    def test_an_edit_of_the_default_mapping_keeps_the_default_unless_it_says_otherwise(self):
+        # A PATCH of the mapping that leaves isDefault out clears it.
+        for nodes in ({}, {"contextNodeMappings": []}, {"contextNodeMappings": {"contextNodeMappings": []}},
+                      {"contextNodeMappings": "list"}, {"contextNodeMappings": "wrapper"}):
+            for says, default in (({}, True), ({"isDefault": None}, True), ({"isDefault": True}, True),
+                                  ({"isDefault": False}, False)):
+                with self.subTest(nodes=nodes, says=says):
+                    after = self.edit_mappings([{"name": "QuoteMap", "description": "edited", **says, **nodes}],
+                                               activate=default)
+                    self.assertEqual(after, {"QuoteMap": (default, "edited"), "CtxMap": (False, None)})
+
+    def test_an_edit_of_a_mapping_that_is_not_the_default_does_not_make_it_the_default(self):
+        edit = {"description": "edited"}
+        for updates, default in (([{"name": "CtxMap", **edit}], "QuoteMap"),
+                                 ([{"name": "CtxMap", "isDefault": True}, {"name": "QuoteMap", **edit}], "CtxMap"),
+                                 ([{"name": "QuoteMap", "isDefault": False}, {"name": "QuoteMap", **edit}], None)):
+            with self.subTest(updates=updates):
+                after = self.edit_mappings(updates)
+                self.assertEqual([name for name, (is_default, _) in after.items() if is_default],
+                                 [default] if default else [])
+
+    def test_an_entry_that_asks_for_node_mappings_alone_sends_no_edit_of_the_mapping(self):
+        # An active definition refuses such an edit.
+        for more in ({}, {"mappedContextDefinitionName": "Ctx"}, {"isDefault": True}):
             with self.subTest(more=more):
                 org = Org(known=False)
                 self.assertIsNone(self.apply(org, NEW)[1])
@@ -614,7 +630,6 @@ class CreateFlowTest:
                 self.assertTrue(org.mappings["QuoteMap"]["default"], log)
                 self.assertTrue(org.active)
                 self.assertIn("context-node-mappings", str(org.writes[before:]))
-                self.assertEqual("description" in more, "not sent" in log, log)
 
     def test_a_lookup_that_fails_is_not_read_as_no_such_definition(self):
         for status, code in ((401, "INVALID_SESSION_ID"), (403, "INSUFFICIENT_ACCESS"), (500, "UNKNOWN_EXCEPTION")):

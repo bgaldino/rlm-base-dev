@@ -37,6 +37,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _node_mapping_ids,
     _node_mapping_ids_of_rules,
     _order_nodes_parent_first,
+    _keep_default,
     _own_fields,
     _refuse_unknown_parents,
     _refuse_unsafe_rows,
@@ -899,13 +900,13 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     if mapped_ctx_def:
                         for node_mapping_id in self._stored(_written_node_mapping_ids, normalized, answer, dry_run):
                             self._set_mapped_context_definition(node_mapping_id, mapped_ctx_def, dry_run)
-                mapping = _own_fields(mapping, bool(normalized), self.logger.warning)
+                mapping = _own_fields(mapping)
                 if not mapping:
                     continue
             remaining.append(mapping)
 
         if remaining:
-            self._patch_context_mappings(context_id, {"contextMappings": remaining}, dry_run)
+            self._patch_context_mappings(context_id, {"contextMappings": _keep_default(remaining, detail)}, dry_run)
 
     def _resolve_context_mapping_ids(self, detail: Dict[str, Any], payload: Dict[str, Any]):
         if not isinstance(payload, dict):
