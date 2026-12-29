@@ -172,7 +172,7 @@ class PermissionSetDependencies(unittest.TestCase):
         ps = "p.permissionset-meta.xml"
         with tempfile.TemporaryDirectory() as d:
             for cmd in (["init", "-q"], ["config", "user.email", "t@example.com"],
-                        ["config", "user.name", "t"]):
+                        ["config", "user.name", "t"], ["config", "commit.gpgsign", "false"]):
                 subprocess.run(["git", *cmd], cwd=d, check=True)
             for name in ("gone", "kept"):
                 with open(os.path.join(d, name + "." + ps), "w") as fh:
