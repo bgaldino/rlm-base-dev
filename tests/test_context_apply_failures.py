@@ -1161,13 +1161,20 @@ class LeftInactiveTest(unittest.TestCase):
         for code, plan, ends in (("DUPLICATE_VALUE", {}, ID), ("UNKNOWN_EXCEPTION", {"allow_skip_if_unavailable": True}, None)):
             answer = [{"errorCode": code}]
             raised = _client.ContextClientError("no", error_codes=[code], body=json.dumps(answer))
-            for refusal in (answer, raised):
+            for refusal, ends in ((answer, None), (raised, ends)):  # with HTTP 200, a duplicate is skipped
                 transport = mock.Mock(dry_run=False)
                 transport.request.side_effect = [
                     refusal, {"contextDefinitionList": [{"developerName": "Ctx", "contextDefinitionId": ID}]}]
                 with self.subTest(refusal=refusal):
                     self.assertEqual(ContextApplier(transport, logger=str).create_definition(
                         {"developerName": "Ctx", **plan}), ends)
+
+    def test_a_duplicate_reported_with_http_200_writes_nothing_on_the_existing_definition(self):
+        org = Org(known=False, fail_at=0, how=(200, [{"errorCode": "DUPLICATE_VALUE"}]))
+        log, error = run_script(org, {"developerName": "Ctx", "create": True, "contextNodeDefinitions": [{"name": "Quote"}]})
+        self.assertIsNone(error, log)
+        self.assertIn("already exists", log)
+        self.assertEqual(org.writes, [("POST", "connect/context-definitions")], log)
 
     def test_a_preview_that_fails_wrote_nothing(self):
         said = []

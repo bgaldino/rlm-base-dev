@@ -73,7 +73,7 @@ class ContextApplier:
             codes = [e["errorCode"] for e in (answer if isinstance(answer, list) else [answer])
                      if isinstance(e, dict) and e.get("errorCode")]
             raise _client.ContextClientError(f"The org refused {what}: {answer}", error_codes=codes or ["REFUSED"],
-                                             body=json.dumps(answer))
+                                             body=json.dumps(answer), returncode=0)
         if not self.dry_run:
             self._written.append(what)
         return answer
@@ -119,7 +119,7 @@ class ContextApplier:
             f"The lookup of context definition {developer_name} neither returned it nor said there is none: {direct}")
 
     def create_definition(self, plan: Dict[str, Any]) -> Optional[str]:
-        """POST a create payload; recover the id on DUPLICATE_VALUE alone.
+        """POST a create payload; recover the id on DUPLICATE_VALUE alone (with HTTP 200: skip).
 
         Mirrors ``_create_context_definition_record`` +
         ``ExtendStandardContext._recover_context_id`` (DUPLICATE_VALUE) and the
@@ -141,6 +141,9 @@ class ContextApplier:
                     )
                     return None
                 raise
+            if code == "DUPLICATE_VALUE" and exc.returncode == 0:  # in an HTTP 200 body
+                self.log(f"Context definition '{plan.get('developerName')}' already exists; skipping this entry.")
+                return None
             if code == "DUPLICATE_VALUE":
                 self.log(
                     f"Context definition '{plan.get('developerName')}' already "
