@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The managed assets list says why the platform refused an Amend, Renew or Cancel.
+"""The managed assets list says why the platform refused an action started from it.
 
 The list runs the flow RLM_ARC_Assets of unpackaged/post_utils. None of these rules gives an error at deploy time:
 - When the standard action fails, the flow keeps the reason and shows it on a screen. Without the screen the
@@ -7,7 +7,7 @@ The list runs the flow RLM_ARC_Assets of unpackaged/post_utils. None of these ru
 - The reason still goes back to the list (`errorMessage`), which marks the row with it.
 - An action that worked never reaches the screen. A successful Amend passes through `errorMessageAssignment`,
   so a screen after that element would show an error after every amendment.
-- Every other action that fails still hands its reason to the list.
+- The check before the actions is no refusal of the platform: when it fails, its reason goes to the list alone.
 
 Run from the repo root: python tests/test_managed_assets_refusal.py (no org, no dependencies).
 """
@@ -24,8 +24,9 @@ REPO = Path(__file__).resolve().parents[1]
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 FLOW = REPO / "unpackaged/post_utils/flows/RLM_ARC_Assets.flow-meta.xml"
 KEEP, LOOKUP, SCREEN = "Keep_Refusal_Reason", "Get_Refused_Asset", "Action_Refused"
-#: The standard actions behind the list's Amend, Renew and Cancel buttons.
-TYPES = {"initiateAmendment", "initiateRenewal", "initiateCancellation"}
+#: The standard actions behind the list's buttons. Each one makes a quote when it works.
+TYPES = {"initiateAmendment", "initiateRenewal", "initiateCancellation", "initiateSwap", "initiateUpgrade",
+         "initiateDowngrade", "initiateTransfer", "initiateRollBackLastAction"}
 
 
 def text(element, path):
@@ -54,9 +55,11 @@ def reachable(start):
 
 
 def test_a_refusal_is_shown_and_still_handed_back():
-    check("the six calls behind Amend, Renew and Cancel", SHOWN,
+    check("the fourteen calls behind the list's actions, from an account and from a contract", SHOWN,
           {"Amend_Assets", "Amend_From_Account", "Renew_Assets", "RenewalfromAccount", "Cancel_Assets",
-           "Cancel_FromAccount"})
+           "Cancel_FromAccount", "Swap_From_Contract", "Swap_Assets_from_Account", "Upgrade_From_Contract",
+           "Upgrade_Assets_from_Account", "Downgrade_From_Contract", "Downgrade_Assets_from_Account",
+           "Transfer_Assets", "Rollback_Last_Action"})
     for name in sorted(SHOWN):
         check(f"{name}: a failure keeps the reason", text(CALLS[name], "faultConnector/targetReference"), KEEP)
     keep, screen = ELEMENTS.get(KEEP), ELEMENTS.get(SCREEN)
@@ -86,7 +89,16 @@ def test_an_action_that_worked_never_shows_it():
     check("only the kept reason leads to the screen", into, {KEEP, LOOKUP})
 
 
-def test_every_other_failure_still_reaches_the_list():
+def test_the_screen_says_no_quote_because_the_flow_makes_quotes():
+    # With another output the screen's first line would be wrong.
+    check("what every action is asked to make", text(ELEMENTS["outputType"], "value/stringValue"), "Quote")
+    makes = {n: [text(p, "value/elementReference") for p in CALLS[n].findall(NS + "inputParameters")
+                 if "output" in text(p, "name").lower()] for n in SHOWN}
+    check("each action gets that variable", {n: v for n, v in makes.items() if v != ["outputType"]}, {})
+
+
+def test_a_failed_check_still_reaches_the_list():
+    check("the only other call", set(CALLS) - SHOWN, {"Check_Assets_for_Usage_or_Ramps"})
     for name in sorted(set(CALLS) - SHOWN):
         check(f"{name}: a failure hands the reason back", text(CALLS[name], "faultConnector/targetReference"),
               "errorMessageAssignment")

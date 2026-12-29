@@ -296,18 +296,21 @@ The platform deletes most of the `AssetizationFailed` rows of a refused second r
 
 Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).
 
-### The managed assets list doesn't amend, renew or cancel
+### The managed assets list refuses an action
 
-**See:** after Submit, a screen says "No quote was created.", gives the platform's reason and names the asset, when the platform says that exactly one was refused. Read it before you close it:
+**See:** after the last step of Amend, Renew, Cancel, Transfer, Rollback, or Swap (also as Upgrade or Downgrade), a screen says "No quote was created.", gives the platform's reason and names the asset, when the platform says that exactly one was refused. Read it before you close it:
 Finish takes you back to the list, which marks the refused asset's row; click the mark to read the reason again. For a bundle the mark can
 be on a component, which shows only when the bundle's row is open. Closing the screen with the X leaves no mark
-[Measured: 2026-12-27, 264, scratch, as an administrator].
+[Measured: 2026-12-27, 264, scratch, as an administrator, with Amend, Renew and Cancel; 2026-12-28 for the screen of the other actions, as an administrator and for Transfer and Rollback as a sales rep].
 
-**If the dialog just closes,** the org has the flow `RLM_ARC_Assets` from before this screen: the message at the top only counts the refused
+**If the dialog just closes,** the org has the flow `RLM_ARC_Assets` from before this screen, or from when only Amend, Renew and Cancel had it: the message at the top only counts the refused
 assets, so look for the mark on the row or inside the bundle. Get the screen with `cci task run deploy_post_utils --org <cci_alias>`.
+With the screen in the org, a dialog that just closes means that the list's own check of the assets (`RLM_ARC_AssetValidator`) failed; the check's refusals, for example of a swap of a ramped asset, have a screen of their own [Repo: RLM_ARC_Assets.flow-meta.xml].
 
 **Reasons seen:** a date before the asset's start (amend, renew and cancel), and a new start date for the renewal of a bundle with a
-usage-based component [Measured: 2026-12-27, 264, scratch]; an expired asset renewed without *Override Renewal Term* [Measured: 2026-12-27, 264, scratch].
+usage-based component [Measured: 2026-12-27, 264, scratch]; an expired asset renewed without *Override Renewal Term* [Measured: 2026-12-27, 264, scratch]; a transfer, swap, upgrade or downgrade
+dated before the asset's start (a swap's reason speaks of amending the asset), and a rollback of an asset that has nothing to roll back,
+or whose last change has already started [Measured: 2026-12-28, 264, scratch].
 A date after every selected asset's end gives "doesn't have an associated asset state period", with a record ID and no name [Measured: 2026-12-27, 264, scratch].
 
 ### The managed assets list renews an asset a second time without a remark

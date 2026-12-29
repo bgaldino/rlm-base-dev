@@ -1497,7 +1497,7 @@
 
 ### `configure_product_discovery_settings`
 
-**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). default_catalog names another one; prepare_pricing_discovery passes 'Badger Equipment' for the manufacturing data. Run it after the data that holds the catalog.
+**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' by a settings deploy, and turn on any optional toggle whose option is true (all off by default; Robot test, run only for a toggle). default_catalog names another one; prepare_pricing_discovery passes 'Badger Equipment' for the manufacturing data. Run it after the data that holds the catalog.
 
 **Class:** `tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings`
 

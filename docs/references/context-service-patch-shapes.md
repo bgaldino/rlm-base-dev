@@ -126,9 +126,11 @@ where the GET did not show the stored binding [Measured: 2026-12-24, 264, scratc
 > mapping, row or attribute id that the GET does not show in the same form (for a mapped
 > attribute, the id under `attributeMappings`). A row whose attribute id is not
 > the one its row id maps and a list that mixes node mappings with and without
-> `contextNodeMappingId` are refused too. A missing `contextAttributeMappingId` is not
-> by itself a reason to refuse: if such a row for a mapped attribute passes the checks above,
-> the apply sends it, with a warning that names the id of the stored row. A plan's
+> `contextNodeMappingId` are refused too, as are a second entry for one node mapping, an
+> attribute sent twice or of another node, and `hydrationDetails` that is not an object of
+> lists. So is a row for a
+> mapped attribute without its `contextAttributeMappingId`; a mapping rule finds that row
+> itself. A plan's
 > `mappingRules` are written before its `contextMappingUpdates` are checked.
 > (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`
@@ -235,8 +237,7 @@ All other entry keys (`baseReference`, `contextAttrHydrationDetailId`,
 
 **Relationship traversal (two hops).** This endpoint accepts both hops of an
 existing two-hop attribute mapping, when `childDetails` wraps its list the way
-`hydrationDetails` does. This is the body as measured; see the note on the parent
-`queryAttribute` below it:
+`hydrationDetails` does. This is the body as measured:
 
 ```json
 "hydrationDetails": {
@@ -261,9 +262,7 @@ already had both hops. Not tried in the wrapped form: adding a second hop to a r
 that has one, more than two hops, or a new attribute mapping. The
 `context-definitions/{id}/context-mappings` PATCH was not tried with a traversal
 [Measured: 2026-12-24, 264, scratch]. The binding was stored and read back; a runtime
-hydration through it was not tested. For the parent `queryAttribute`,
-`skills/context-service/references/authoring-and-lifecycle.md` records the relationship
-name (`Account`, not `AccountId`).
+hydration through it was not tested.
 
 **One kind of hydration per context mapping.** A context mapping cannot hold both
 SObject and `CONTEXT` hydration. Adding an SObject-hydrated row to a mapping that has
@@ -316,8 +315,9 @@ Active-version behavior: **a change is BLOCKED**. Changing `description`, or mov
 Deactivate first. Sending `isDefault: true` again for the mapping that is already the
 default succeeds on an active version and changes nothing
 [Measured: 2026-12-24, 264, scratch]. The CCI task sends it, so a plan that sets it can
-be applied twice. The script's active-version guard refuses every such PATCH before
-sending it, unless it is told to deactivate first (`--deactivate-first`).
+be applied twice. The script sends nothing when that is all a plan's mapping updates still
+ask. Its active-version guard refuses any other PATCH of a mapping before sending it, unless
+`apply_context_plan.py` is run with `--deactivate-before`.
 
 **Send `isDefault` on every PATCH of the default mapping.** On an inactive version, a
 body that left it out returned HTTP 200 and cleared the default; activating the

@@ -66,6 +66,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    OneOrg,
     eprint,
 )
 from scripts.context_service._resolve import (  # noqa: E402
@@ -109,7 +110,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--target-org",
-        required=True,
+        action=OneOrg, required=True,
         help="SF CLI alias or username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     source = parser.add_mutually_exclusive_group(required=True)

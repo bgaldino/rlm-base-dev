@@ -49,13 +49,14 @@
       "measured": "2026-12-27, 264, Enterprise scratch org"
     },
     "billing-license": {
-      "title": "the Billing license",
+      "title": "the Billing license and one billing setup object",
       "look_for": [
-        {"license": "RevLifecycleMgmtBillingPsl"}
+        {"license": "RevLifecycleMgmtBillingPsl"},
+        {"object": "BillingPolicy"}
       ],
-      "source": "the org's licenses",
+      "source": "the org's licenses; the object stands for billing being set up. On two scratch orgs the license was present and the billing setup objects were not, and what brings them is not measured",
       "basis": "measured",
-      "measured": "2026-12-27, 264, Enterprise scratch org"
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     },
     "billing-advanced-license": {
       "title": "the Billing Advanced license",
@@ -87,14 +88,15 @@
       "measured": "2026-12-27, 264, Enterprise scratch org"
     },
     "rate-management-license": {
-      "title": "the Rate Management licenses",
+      "title": "the Rate Management licenses and one rating object",
       "look_for": [
         {"license": "RatingDesignTimePsl"},
-        {"license": "RatingRunTimePsl"}
+        {"license": "RatingRunTimePsl"},
+        {"object": "RateCard"}
       ],
-      "source": "the org's licenses",
+      "source": "the org's licenses; the object stands for Rate Management being set up. On two scratch orgs the licenses were present and the rating objects were not, and what brings them is not measured",
       "basis": "measured",
-      "measured": "2026-12-27, 264, Enterprise scratch org"
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     },
     "usage-management-license": {
       "title": "the Usage Management license",

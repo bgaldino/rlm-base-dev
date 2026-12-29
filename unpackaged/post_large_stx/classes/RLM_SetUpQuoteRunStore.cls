@@ -20,6 +20,8 @@ public without sharing class RLM_SetUpQuoteRunStore {
     public static final String WAITING = 'Waiting';
     public static final String COMPLETED = 'Completed';
     public static final String FAILED = 'Failed';
+    public static final String ACTIVE_RUN_MESSAGE =
+        'Another run on this quote is still in progress. Wait for it to finish, then start again.';
     public static final Set<String> ACTIVE_STATUSES = new Set<String>{ QUEUED, WAITING };
 
     /** A run no one has touched for this long no longer blocks a new run on its quote. */
@@ -102,9 +104,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
             throw new RLM_FavoriteService.FavoriteConfigurationException('A valid quote Id is required.');
         }
         if (hasActiveRun(quoteId)) {
-            throw new RLM_FavoriteService.FavoriteConfigurationException(
-                'Another run on this quote is still in progress. Wait for it to finish, then start again.'
-            );
+            throw new RLM_FavoriteService.FavoriteConfigurationException(ACTIVE_RUN_MESSAGE);
         }
         RLM_Setup_Quote_Run__c run = new RLM_Setup_Quote_Run__c(
             RLM_Quote_Id__c = quoteIdText,
