@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from pathlib import Path
 import subprocess
 
@@ -125,7 +126,8 @@ def _action(row, operation, step=""):
     path = Path(row["job_dir"])
     current = launcher.status(path)
     if (operation not in current["actions"] or current["attempt"] != row["attempt"]
-            or current["host_alias"] != row["host_alias"]):
+            or current["host_alias"] != row["host_alias"] or current["run_id"] != row["run_id"]
+            or current["status"] != row["status"]):
         raise ValueError("Job changed. Refresh its status before acting.")
     context = current["context"]
     if operation in ("resume", "recover"):
@@ -151,16 +153,153 @@ def _action(row, operation, step=""):
         request_stop(path, after_step=int(step) if step.isdecimal() else "current", clear=step == "clear")
 
 
+def _duration(seconds):
+    if type(seconds) not in (int, float) or seconds < 0 or not math.isfinite(seconds):
+        return "—"
+    if seconds < 60:
+        return f"{seconds:.1f}s" if seconds % 1 else f"{int(seconds)}s"
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes:02}m" if hours else f"{minutes}m {seconds:02}s"
+
+
+def _overview(row):
+    """Keep readiness, worker disposition and login independent, including for old jobs."""
+    status = row["status"]
+    host = "verified" if row.get("host_verified") else "unverified"
+    ready = "verified" if row.get("verified") else "unverified"
+    worker = "released" if row.get("disposed") else "unreleased" if row.get("attempt") else "—"
+    lines = [
+        f"{row['host_alias']}  ·  {status}  ·  Attempt {row.get('attempt') or '—'}  ·  "
+        f"Elapsed {_duration(row.get('elapsed_seconds'))}",
+        f"Host access {host}  ·  Readiness {ready}  ·  Worker {worker}",
+    ]
+    if status == "running" and row.get("stop_after_step"):
+        target = row["stop_after_step"]
+        lines.append("Pause requested after " + ("current step" if target == "current" else f"step {target}"))
+    if status == "paused" and row.get("paused_after_step"):
+        lines.append(f"Paused after step {row['paused_after_step']}")
+    failure = " · ".join(str(item) for item in (row.get("reason"), row.get("failed_task")) if item)
+    if failure:
+        lines.append(failure)
+    if row.get("next_action"):
+        lines.append(f"Next  ·  {row['next_action']}")
+    return "\n".join(lines)
+
+
+def _timing_details(row):
+    def duration(key):
+        return _duration(row.get(key + "_seconds"))
+
+    phases = "  ·  ".join(f"{name} {_duration(seconds)}" for name, seconds in (row.get("phases") or {}).items())
+    return "\n".join([
+        _overview(row),
+        f"Phase {row.get('phase') or '—'}  ·  Last step {row.get('last_step') or '—'}  ·  "
+        f"Last task {row.get('task') or '—'}",
+        f"Active {duration('active')}  ·  Paused {duration('paused')}  ·  Latest attempt {duration('latest_attempt')}",
+        f"Signup {duration('signup')}  ·  All attempts  ·  Steps {duration('step')}  ·  "
+        f"{row.get('retries', 0)} retries  ·  Retry time {duration('retry')}",
+        f"Phase totals{' (partial)' if phases and row.get('timing_complete') is False else ''}  ·  {phases or '—'}",
+        f"Age  ·  Heartbeat {duration('heartbeat_age')}  ·  Task activity {duration('activity_age')}  ·  "
+        f"Metrics {duration('metrics_age')}",
+        f"Samples {row.get('sample_status') or '—'}  ·  RAM {row.get('ram_mib') if row.get('ram_mib') is not None else '—'} MiB"
+        f"  ·  Peak {row.get('peak_mib') if row.get('peak_mib') is not None else '—'} MiB",
+        row["job_dir"],
+    ])
+
+
+class JobDetailsScreen(Screen):
+    """Explicit read-only snapshot. Refreshing cannot switch to another job."""
+
+    DEFAULT_CSS = """
+    JobDetailsScreen #detail-panel { padding: 0 1; }
+    JobDetailsScreen #detail-scroll { height: 2fr; min-height: 4; }
+    JobDetailsScreen #detail-tasks { height: 3fr; min-height: 3; }
+    JobDetailsScreen #detail-note { height: auto; max-height: 2; color: $accent; }
+    JobDetailsScreen Horizontal { height: auto; }
+    JobDetailsScreen Button { width: 1fr; }
+    """
+
+    BINDINGS = [("escape", "back", "Back")]
+
+    def __init__(self, row):
+        super().__init__()
+        self.job = row
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        with Vertical(id="detail-panel"):
+            with VerticalScroll(id="detail-scroll"):
+                yield Static(_timing_details(self.job), id="detail-summary", markup=False)
+            yield Static("Reading task history…", id="detail-note", markup=False)
+            yield DataTable(id="detail-tasks", cursor_type="row")
+            with Horizontal():
+                yield Button("Back", id="detail-back")
+                yield Button("Refresh", id="detail-refresh")
+        yield Footer()
+
+    def on_mount(self):
+        self.query_one(DataTable).add_columns("Attempt", "Step", "Outcome", "Task", "Flow", "Call",
+                                             "Duration", "Source", "Observed UTC")
+        self.run_worker(self._reload())
+
+    def _read(self):
+        path = Path(self.job["job_dir"])
+        row = launcher.status(path)
+        if row["run_id"] != self.job["run_id"] or row["host_alias"] != self.job["host_alias"]:
+            raise ValueError("Job identity changed")
+        return row, launcher.timeline(path)
+
+    async def _reload(self):
+        button = self.query_one("#detail-refresh", Button)
+        note = self.query_one("#detail-note", Static)
+        table = self.query_one(DataTable)
+        button.disabled = True
+        try:
+            row, timeline = await asyncio.to_thread(self._read)
+            if not self.is_mounted:
+                return
+            self.query_one("#detail-summary", Static).update(_timing_details(row))
+            table.clear()
+            for event in timeline:
+                table.add_row(*(Text(str(event.get(key) or "—")) for key in
+                                ("attempt", "step", "status", "task", "flow", "invocation")),
+                              _duration(event.get("elapsed_seconds")), Text(event.get("source") or "—"),
+                              Text(event.get("time") or "—"))
+            if timeline:
+                table.move_cursor(row=len(timeline) - 1)
+                note.update("Task history  ·  Unknown means no task result was observed. Refresh for new events.")
+            else:
+                note.update("No recorded task history for this build.")
+        except (OSError, ValueError, KeyError, TypeError):
+            table.clear()
+            note.update("Could not read the job history. Refresh to try again.")
+        finally:
+            button.disabled = False
+
+    def action_back(self):
+        self.app.pop_screen()
+
+    def on_button_pressed(self, event: Button.Pressed):
+        if event.button.id == "detail-back":
+            self.action_back()
+        elif event.button.id == "detail-refresh" and not event.button.disabled:
+            self.run_worker(self._reload())
+
+
 class JobsScreen(Screen):
     """Selecting a row never starts, resumes or deletes any job."""
 
     DEFAULT_CSS = """
     JobsScreen #jobs-table { height: 1fr; min-height: 4; }
-    JobsScreen #jobs-details { height: auto; max-height: 7; }
+    JobsScreen #jobs-details { height: auto; max-height: 6; }
     JobsScreen Horizontal { height: auto; }
     JobsScreen Button { min-width: 8; width: 1fr; }
     JobsScreen #stop-step { width: 2fr; }
-    JobsScreen #jobs-note { height: auto; color: $warning; }
+    JobsScreen #jobs-note { height: auto; max-height: 3; color: $warning; }
+    JobsScreen.compact #output-panel { padding: 0 1; border: none; }
+    JobsScreen.compact Button, JobsScreen.compact Input { padding: 0; border: none; height: 1; min-width: 7; }
+    JobsScreen.compact #job-cleanup { width: 14; }
     """
 
     def __init__(self, paths=()):
@@ -171,6 +310,7 @@ class JobsScreen(Screen):
         self.busy = False
         self.refreshing = False
         self.confirming = None
+        self.generation = 0
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -186,55 +326,77 @@ class JobsScreen(Screen):
                 yield Button("Cancel queued", id="job-cancel")
             with Horizontal():
                 yield Button("Back", id="jobs-back")
+                yield Button("Details", id="job-details", disabled=True)
                 for action, label in (("open", "Open org"), ("recover", "Recover"), ("resume", "Resume"),
                                       ("cleanup", "Release worker")):
                     yield Button(label, id=f"job-{action}", disabled=True)
         yield Footer()
 
     def on_mount(self):
-        self.query_one(DataTable).add_columns("Salesforce alias", "State", "Steps", "Last task")
+        self.on_resize()
+        self.query_one(DataTable).add_columns("Salesforce alias", "State", "Steps", "Phase", "Elapsed",
+                                              "Attempt", "Last task", "Heartbeat age", "Updated ago")
         self.set_interval(3, self._refresh_jobs)
         self._buttons()
         self.run_worker(self._refresh_jobs())
 
+    def on_resize(self):
+        self.set_class(self.size.height < 27 or self.size.width < 100, "compact")
+
+    def _reset_confirmation(self):
+        self.confirming = None
+        self.query_one("#jobs-note", Static).update("")
+        self.query_one("#stop-step", Input).value = ""
+
     async def _refresh_jobs(self):
-        if self.refreshing or self.busy:
+        if self.refreshing or self.busy or self.app.screen is not self:
             return
         self.refreshing = True
+        generation = self.generation
         try:
             rows = await asyncio.to_thread(launcher.statuses, self.paths)
-            if not self.is_mounted:
+            if not self.is_mounted or generation != self.generation:
                 return
             table = self.query_one(DataTable)
+            previous = self.rows.get(self.selection)
             self.rows = {r["run_id"]: r for r in rows}
             if self.selection not in self.rows:
                 self.selection = next(iter(self.rows), None)
+            current = self.rows.get(self.selection)
+            if previous and (not current or any(previous.get(key) != current.get(key)
+                    for key in ("run_id", "attempt", "status", "actions", "host_alias", "stop_after_step"))):
+                self._reset_confirmation()
             table.clear()
             for row in rows:
                 table.add_row(Text(row["host_alias"]), row["status"] + (" · stale" if row["stale"] else ""),
-                              f"{row['steps']}/{row['planned_steps'] or '?'}", row["task"] or "—",
+                              f"{row['steps']}/{row['planned_steps'] or '?'}", Text(row.get("phase") or "—"),
+                              _duration(row.get("elapsed_seconds")), str(row.get("attempt") or "—"),
+                              Text(row.get("failed_task") or row.get("task") or "—"),
+                              _duration(row.get("heartbeat_age_seconds")), _duration(row.get("age_seconds")),
                               key=row["run_id"])
             if rows:
                 table.move_cursor(row=list(self.rows).index(self.selection))
             self._buttons()
         except (OSError, ValueError) as exc:
+            if not self.is_mounted or generation != self.generation:
+                return
             self.rows.clear()
-            self.confirming = None
+            self._reset_confirmation()
             self.query_one(DataTable).clear()
             self._buttons()
             self.query_one("#jobs-note", Static).update(str(exc))
         finally:
             self.refreshing = False
+            if generation != self.generation and not self.busy and self.is_mounted:
+                self.run_worker(self._refresh_jobs())
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted):
         # Table refresh can queue a transient highlight on the first row.
         index = self.query_one(DataTable).cursor_row
-        if 0 <= index < len(self.rows):
+        if not self.busy and 0 <= index < len(self.rows):
             selected = list(self.rows)[index]
             if self.selection != selected:
-                self.confirming = None
-                self.query_one("#jobs-note", Static).update("")
-                self.query_one("#stop-step", Input).value = ""
+                self._reset_confirmation()
             self.selection = selected
             self._buttons()
 
@@ -244,21 +406,11 @@ class JobsScreen(Screen):
         for action in ("stop", "clear", "cancel", "cleanup", "resume", "recover", "open"):
             self.query_one(f"#job-{action}", Button).disabled = (
                 self.busy or ("stop" if action == "clear" else action) not in actions)
-        detail = "No isolated jobs found."
-        if row:
-            detail = (f"{row['host_alias']}   ·   {row['status']}   ·   Updated {row['age_seconds']}s ago"
-                      f"   ·   Host access {'verified' if row['host_verified'] else 'pending'}\n"
-                      f"Steps {row['step_seconds']:.0f}s   ·   {row['retries']} retries   ·   "
-                      f"RAM {row['ram_mib'] or '—'} MiB   ·   Peak {row['peak_mib'] or '—'} MiB\n"
-                      f"{row['job_dir']}")
-            if row["status"] == "running" and row.get("stop_after_step"):
-                target = row["stop_after_step"]
-                detail += "\nPause requested after " + ("current step" if target == "current" else f"step {target}")
-            if row["reason"]:
-                detail += f"\n{row['reason']}"
-            if row.get("paused_after_step") and row["status"] == "paused":
-                detail += f"\nPaused after step {row['paused_after_step']}"
-        self.query_one("#jobs-details", Static).update(detail)
+        self.query_one("#job-details", Button).disabled = self.busy or not row
+        self.query_one("#jobs-back", Button).disabled = self.busy
+        self.query_one("#stop-step", Input).disabled = self.busy or "stop" not in actions
+        self.query_one(DataTable).disabled = self.busy
+        self.query_one("#jobs-details", Static).update(_overview(row) if row else "No isolated jobs found.")
 
     async def on_button_pressed(self, event: Button.Pressed):
         if self.busy:
@@ -270,6 +422,10 @@ class JobsScreen(Screen):
         if not row or event.button.disabled:
             return
         action = event.button.id.removeprefix("job-")
+        if action == "details":
+            self._reset_confirmation()
+            self.app.push_screen(JobDetailsScreen(row))
+            return
         step = self.query_one("#stop-step", Input).value.strip() if action == "stop" else ""
         if action == "clear":
             action, step = "stop", "clear"
@@ -286,6 +442,7 @@ class JobsScreen(Screen):
             return
         self.confirming = None
         self.busy = True
+        self.generation += 1
         self._buttons()
         note.update("Working…")
         try:

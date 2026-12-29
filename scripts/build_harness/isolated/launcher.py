@@ -16,7 +16,8 @@ from contextlib import ExitStack
 
 from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME, read_stop_request
 
-from . import admission, live, telemetry
+from . import admission, lifecycle, live, telemetry
+from .timeline import read_timeline
 
 ROOT = Path(__file__).resolve().parents[3]
 MODULE = "scripts.build_harness.isolated.launcher"
@@ -47,6 +48,36 @@ def _owned(path):
         except BlockingIOError:
             return True
     return False
+
+
+def timeline(directory):
+    """Read validated task observations on demand. Older snapshots may have none."""
+    directory = Path(directory).absolute()
+    job = _read_job(directory)
+    state = telemetry._load_json(directory / "live.json") or {}
+    monitor = telemetry.Monitor(directory, job, lambda _: None, summary_only=True)
+    return read_timeline(monitor, state)
+
+
+def _next_action(status, actions, disposed):
+    if "recover" in actions:
+        return "Recover this worker before starting another attempt."
+    if "resume" in actions:
+        if status == "paused":
+            return "Resume from the saved checkpoint when ready."
+        return "Check the failure and fix prerequisites before resuming."
+    if status == "failed" and disposed:
+        return "Check the failure and prepare a new job."
+    return {
+        "prepared": "Check and review before creating an org.",
+        "queued": "Waiting for a worker slot.",
+        "running": "Monitor progress or request a pause.",
+        "starting": "Wait for worker startup.",
+        "verifying": "Wait for host access and verification.",
+        "passed": "Open the verified org." if "open" in actions else "Check host access.",
+        "cancelled": "Prepare a new job to try again.",
+        "submission_failed": "Check admission and review the job again.",
+    }.get(status, "Inspect job state before taking action.")
 
 
 def status(directory):
@@ -105,14 +136,28 @@ def status(directory):
                 actions.append("resume")
             if verified and phase in ("failed", "paused", "recoverable") and "exit_code" in state:
                 actions.append("cleanup")
-    reason = state.get("reason") or submission.get("reason")
+    timing = lifecycle.summary(directory, state)
+    if not timing["reason"]:
+        timing["reason"] = lifecycle.safe_reason(submission.get("reason"))
+    heartbeat = timing["heartbeat_age_seconds"]
+    failed_task = None
+    if phase == "failed":
+        try:
+            failed_task = next((row["task"] for row in reversed(read_timeline(monitor, state))
+                                if row["attempt"] == state.get("attempt") and row["status"] == "failed"), None)
+        except (ValueError, OSError):
+            pass  # Optional task evidence must not block recovery.
     return dict(run_id=directory.name, job_dir=str(directory), host_alias=job["sf_alias"],
                 context=(pending or state).get("context"), status=phase, host_verified=verified,
-                reason=reason if isinstance(reason, str) and re.fullmatch(r"[\w.-]{1,100}", reason) else None,
+                verified=state.get("verified") is True, failed_task=failed_task,
+                next_action=_next_action(phase, actions, bool(state.get("disposed_at"))),
+                last_step=summary.get("last_step"), signup_seconds=summary.get("signup_seconds"),
+                retry_seconds=summary.get("retry_seconds"), **timing,
                 steps=summary["steps"], planned_steps=job.get("planned_steps"), retries=summary["retries"],
                 task=summary["last_activity"], ram_mib=sample.get("ram_mib"), peak_mib=sample.get("peak_mib"),
                 step_seconds=summary["step_seconds"], updated=last, age_seconds=age,
-                stale=phase == "detached" or (phase == "running" and age > 90),
+                stale=phase == "detached" or (phase == "running" and
+                                               (heartbeat if heartbeat is not None else age) > 90),
                 stop_after_step=stop if stop == "current" or type(stop) is int else None,
                 actions=actions, paused_after_step=checkpoint.get("paused_after_step"),
                 attempt=state.get("attempt"), disposed=bool(state.get("disposed_at")))

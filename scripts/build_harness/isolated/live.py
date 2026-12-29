@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .admission import pending_hubs, registry_lock, release, reservation, reserve
+from .lifecycle import Timeline, safe_reason
 from .features import stage_features, verify_features
 from .hub_compat import check_hub_compatibility
 from .rejection import confirmed_rejection
@@ -84,14 +85,19 @@ def _drop_checkout(directory):
 
 
 class Build:
-    def __init__(self, directory, job, docker, host, state, base, stop, timeout):
+    def __init__(self, directory, job, docker, host, state, base, stop, timeout, timeline=None):
         self.directory, self.job, self.docker = directory, job, docker
         self.host, self.state, self.base = host, state, base
         self.stop, self.timeout = stop, timeout
+        self.timeline = timeline or Timeline(directory, state.get("attempt", 1))
         self.phase = "admission"
         self.owner = state["owner"]
         self.alias = state["host_alias"]
         self.monitor = Monitor(directory, job, self.emit)
+
+    def set_phase(self, phase):
+        self.phase = phase
+        self.timeline.enter(phase)
 
     def emit(self, line):
         print(f"[{self.alias}] {line}", file=sys.stderr, flush=True)
@@ -107,7 +113,7 @@ class Build:
         return Salesforce(self.host, self.docker.worker_sf(self.job, self.owner))
 
     def start(self):
-        self.phase = "checkout"
+        self.set_phase("checkout")
         # Cancellation releases the reservation under this same lock. Once
         # live.json exists it is too late to cancel an undispatched job.
         with registry_lock(self.base):
@@ -116,20 +122,20 @@ class Build:
                 return False
             self.record("starting")
         shutil.copytree(self.directory / "source", self.directory / "work", symlinks=True)
-        self.phase = "container_start"
+        self.set_phase("container_start")
         # A second coordinator may have taken the last slot during checkout.
         # Hold the lock until the new container is visible to Docker.occupied().
         with registry_lock(self.base):
             _capacity(self.docker, 1)
             self.docker.start(self.directory, self.job, self.state["image_id"], self.owner)
-        self.phase = "hub_login"
+        self.set_phase("hub_login")
         self.sf().authorize(self.job["dev_hub"], self.state["hub_id"])
         if self.stop.is_set():
             raise RuntimeError("Interrupted before launch")
         return True
 
     def launch(self, attempt, stop_after_step=None, no_stop_after_step=False):
-        self.phase = "harness_launch"
+        self.set_phase("harness_launch")
         # Persist intent before the Docker call. An ambiguous CLI timeout must
         # never trigger a second creation, even if no log has arrived yet.
         for field in ("reason", "exit_code", "summary", "host_verified", "retained"):
@@ -157,6 +163,7 @@ class Build:
 
     def wait(self):
         self.phase = "monitor"
+        self.timeline.enter("build" if self.state.get("signup_completed_at") else "monitor")
         marker = f"work/.harness/attempt-{self.state['attempt']}.exit"
         started = time.monotonic()
         deadline = started + self.timeout
@@ -168,6 +175,8 @@ class Build:
             if now >= sample_at or finished:
                 try:
                     metrics = self.docker.metrics(self.job, self.owner)
+                    if self.state.pop("metrics_unavailable", None):
+                        write_state(self.directory, self.state)
                 except DockerError:
                     # An unavailable counter must not block handoff. If the
                     # worker itself is gone, fail closed and keep the evidence.
@@ -180,12 +189,13 @@ class Build:
             self.monitor.poll(metrics)
             if not self.state.get("signup_completed_at") and self._signup_complete():
                 self.state["signup_completed_at"] = stamp()
+                self.timeline.enter("build")
                 write_state(self.directory, self.state)
             if finished:
                 self.monitor.drain()
                 return int(_inside(self.directory, marker).read_text().strip())
             if now - started > 90 and not _inside(self.directory, marker[:-4] + "started").is_file():
-                self.phase = "missing_launch_marker"
+                self.set_phase("missing_launch_marker")
                 raise TimeoutError("Could not confirm harness startup")
             if self.stop.is_set():
                 raise InterruptedError("Operator detached")
@@ -194,7 +204,7 @@ class Build:
             self.stop.wait(2)
 
     def identify(self, sf):
-        self.phase = "scratch_identity"
+        self.set_phase("scratch_identity")
         identity = sf.identify(self.job, self.state["hub_id"])
         if self.state.get("identity", identity) != identity:
             raise ValueError("Scratch identity changed")
@@ -208,19 +218,19 @@ class Build:
             self.state.update(no_creation=True, reason="preflight")
             self.cleanup()
             return
-        self.phase = "worker_connection"
+        self.set_phase("worker_connection")
         sf = self.sf()
         if code and self.state["attempt"] == 1 and not self.state.get("identity"):
-            self.phase = "signup_evidence"
+            self.set_phase("signup_evidence")
             reason = confirmed_rejection(self.directory, self.job, self.state, self.host, sf.worker)
             if reason:
                 self.state.update(no_creation=True, reason=reason)
                 self.cleanup()
                 return
-        self.phase = "scratch_identity"
+        self.set_phase("scratch_identity")
         identity = self.identify(sf)
         # Preserve host access even when a later build step or readiness check fails.
-        self.phase = "scratch_handoff"
+        self.set_phase("scratch_handoff")
         with registry_lock(self.base):
             recover = self.state.get("import_started", False)
             self.record("verifying", identity=identity, import_started=True)
@@ -241,11 +251,11 @@ class Build:
         if code:
             self.record("failed", reason="harness", retained=True)
             return
-        self.phase = "readiness"
+        self.set_phase("readiness")
         proof = read_back(self.docker, self.directory, self.job, self.owner, identity)
         self.record("verifying", readiness=proof)
         if self.state.get("feature_checks"):
-            self.phase = "feature_checks"
+            self.set_phase("feature_checks")
             self.state["features"] = verify_features(self.directory, self.job, self.host, identity)
         self.record("verifying", verified=True)
         self.cleanup()
@@ -261,20 +271,20 @@ class Build:
                 and all(row.get("phase") == "preflight" for row in rows))
 
     def cleanup(self):
-        self.phase = "before_cleanup"
+        self.set_phase("before_cleanup")
         if self.state.get("dispatched") and not self.state.get("no_creation"):
             if not self.state.get("host_verified") or "exit_code" not in self.state:
                 raise ValueError("Worker may still be running or hold the only scratch login")
             Salesforce(self.host).verify(self.alias, self.state["identity"])
         self.state.update(cleanup_pending=True)
         write_state(self.directory, self.state)
-        self.phase = "worker_cleanup"
+        self.set_phase("worker_cleanup")
         self.docker.remove(self.job, self.owner)
-        self.phase = "post_cleanup_verification"
+        self.set_phase("post_cleanup_verification")
         if self.state.get("host_verified"):
             Salesforce(self.host).verify(self.alias, self.state["identity"])
         if self.state.get("verified") or self.state.get("no_creation"):
-            self.phase = "checkout_cleanup"
+            self.set_phase("checkout_cleanup")
             _drop_checkout(self.directory)
         self.record("passed" if self.state.get("verified") else "failed",
                     cleanup_pending=False, retained=False, disposed_at=stamp())
@@ -299,7 +309,7 @@ class Build:
                 self.finish(self.wait())
         except Exception as exc:
             # Never serialize a CLI exception, traceback, or raw log fragment.
-            reason = f"{self.phase}.{type(exc).__name__}"
+            reason = safe_reason(f"{self.phase}.{type(exc).__name__}")
             self.emit(f"{self.state['status']} stopped ({reason})")
             if self.state.get("cleanup_pending"):
                 self.record("cleanup_failed", reason=reason)
@@ -311,6 +321,7 @@ class Build:
                     self.record("cleanup_failed", cleanup_pending=True)
             else:
                 self.record("recoverable", reason=reason, retained=True)
+        self.timeline.enter(self.state["status"], self.state.get("reason"))
         return {k: self.state[k] for k in ("run_id", "host_alias", "status", "reason", "summary",
                                          "readiness", "features", "disposed_at") if k in self.state}
 
@@ -423,6 +434,14 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             items.append((directory, job, state))
         if len({j["sf_alias"].casefold() for _, j, _ in items}) != len(items):
             raise ValueError("Duplicate Salesforce aliases")
+        timelines = {}
+        if action != "check":
+            for directory, job, state in items:
+                attempt = state.get("attempt", 1) + int(action == "resume")
+                timeline = timelines[directory] = Timeline(directory, attempt)
+                if action == "run":
+                    timeline.enter("admission")
+                    locks[directory].callback(timeline.close_pending)
         docker = Docker(context)
         if action in {"check", "run"}:
             image_id = docker.image(image)
@@ -446,7 +465,10 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                         reserve(base, directory, job, state)
                         rollback.callback(release, base, job, state)
                     rollback.pop_all()
-        builds = [Build(d, j, docker, host, s, base, stop, timeout) for d, j, s in items]
+        builds = [Build(d, j, docker, host, s, base, stop, timeout, timelines[d]) for d, j, s in items]
+        if action == "run":
+            for build in builds:
+                build.timeline.enter("queued")
         # A detached or failed worker retains its memory allocation. Stop
         # admitting queued jobs instead of silently exceeding the VM budget.
         paused = threading.Event()
@@ -455,8 +477,13 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             with locks[build.directory]:
                 try:
                     if stop.is_set() or (action == "run" and paused.is_set()):
+                        build.timeline.enter("not_started", "retained_worker" if paused.is_set() else None)
                         return {"run_id": build.job["run_id"], "status": "not_started"}
+                    if action != "run":
+                        build.timeline.enter(action)
                     result = build.execute(action, stop_after_step, no_stop_after_step)
+                    if result.get("status") in {"cancelled", "not_started"}:
+                        build.timeline.enter(result["status"])
                     if not result.get("disposed_at") and result.get("status") != "cancelled":
                         paused.set()
                     return result

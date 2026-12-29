@@ -21,9 +21,10 @@ from typing import Any, Dict, Iterable, List, Optional
 from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult, SystemCommand
+from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Static
+from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Static
 
 from scripts.build_harness.harness.config import compose_flags
 from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
@@ -844,6 +845,9 @@ class BuildManagerApp(App[None]):
     BINDINGS = [
         ("ctrl+x", "safe_exit", "Quit"),
         ("escape", "safe_exit", "Quit"),
+        # Handle form navigation before a containing scroller takes the arrows.
+        *(Binding(key, f"navigate('{key}')", show=False, priority=True)
+          for key in ("up", "down", "left", "right", "space", "enter")),
     ]
     CSS_PATH = "app.tcss"
 
@@ -900,6 +904,47 @@ class BuildManagerApp(App[None]):
 
         self.set_interval(0.2, self._drain_events)
         self.push_screen(RunnerChoiceScreen())
+
+    def check_action(self, action, parameters):
+        if action != "navigate":
+            return super().check_action(action, parameters)
+        focus = self.focused
+        if not focus or self.screen.is_modal:
+            return False
+        key, = parameters
+        if key == "enter":
+            return isinstance(focus, DataTable) and focus.row_count > 0 and focus.id in (
+                "isolated-jobs", "jobs-table", "shape-table"
+            )
+        if key in ("left", "right"):
+            return isinstance(focus, Button) and isinstance(focus.parent, Horizontal)
+        if key == "space":
+            return isinstance(focus, Button) or isinstance(focus.parent, Collapsible)
+        return isinstance(focus, (Button, Input, Checkbox)) or isinstance(focus.parent, Collapsible)
+
+    def action_navigate(self, key: str) -> None:
+        """Move among controls without overriding text editing, menus or table selection."""
+        focus = self.focused
+        if key == "enter":
+            if focus.id == "isolated-jobs":
+                self.screen.query_one("#source-input", Input).focus()
+            else:
+                button = "#job-details" if focus.id == "jobs-table" else "#next-button"
+                self.screen.query_one(button, Button).press()
+        elif key == "space":
+            if isinstance(focus, Button):
+                focus.press()
+            elif isinstance(focus.parent, Collapsible):
+                focus.parent.collapsed = not focus.parent.collapsed
+        elif key in ("left", "right"):
+            siblings = [item for item in self.screen.focus_chain
+                        if item.parent is focus.parent and isinstance(item, Button)]
+            if focus in siblings:
+                offset = 1 if key == "right" else -1
+                siblings[(siblings.index(focus) + offset) % len(siblings)].focus()
+        else:
+            move = self.screen.focus_next if key == "down" else self.screen.focus_previous
+            move("Input, Checkbox, Button, CollapsibleTitle, DataTable")
 
     def load_local_configuration(self) -> None:
         """Load local CCI settings only after the user chooses the local workflow."""

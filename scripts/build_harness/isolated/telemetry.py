@@ -39,6 +39,11 @@ def _regular(path: Path) -> bool:
         return False
 
 
+def _number(value):
+    # Keep corrupt or untrusted artifacts out of displays, including NaN/Infinity.
+    return type(value) in (float, int) and 0 <= value < 1e15
+
+
 def _append(path: Path, row: dict[str, Any]) -> None:
     if not _regular(path):
         return
@@ -73,6 +78,7 @@ class Monitor:
         self._last_status: str | None = None
         self._last_activity: str | None = None
         self._last_warning: str | None = None
+        self._sampled_at = self._activity_at = None
         self._known_tasks = set() if summary_only else self._load_known_tasks()
         if not summary_only:
             self._restore()
@@ -110,6 +116,13 @@ class Monitor:
                 self._offset = max(0, int(data.get("offset", 0)))
                 self._last_step_line = max(0, int(data.get("step_line", 0)))
                 self._last_status = data.get("status")
+                for name in ("sampled_at", "activity_at"):
+                    value = data.get(name)
+                    if isinstance(value, str):
+                        try:
+                            setattr(self, "_" + name, datetime.fromisoformat(value).isoformat())
+                        except ValueError:
+                            pass
                 if data.get("activity") in self._known_tasks:
                     self._last_activity = data["activity"]
                 dev, ino = data.get("device"), data.get("inode")
@@ -128,7 +141,8 @@ class Monitor:
             persisted_offset = self._offset - len(self._partial)
             state = json.dumps({"run_id": self.run_id, "offset": max(0, persisted_offset),
                                 "step_line": self._last_step_line, "status": self._last_status,
-                                "activity": self._last_activity,
+                                "activity": self._last_activity, "heartbeat_at": _utc(),
+                                "sampled_at": self._sampled_at, "activity_at": self._activity_at,
                                 "device": self._log_identity[0] if self._log_identity else None,
                                 "inode": self._log_identity[1] if self._log_identity else None})
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -155,6 +169,8 @@ class Monitor:
                 self._offset = stream.tell()
         except OSError:
             return
+        if chunk:
+            self._activity_at = _utc()
         data = self._partial + chunk
         lines = data.split(b"\n")
         self._partial = lines.pop()[-4096:]
@@ -198,6 +214,7 @@ class Monitor:
                              "duration_seconds": round(float(row.get("duration_seconds", 0)), 2)
                              if isinstance(row.get("duration_seconds", 0), (int, float)) else None,
                              "retries": int(row.get("retries_used", 0)) if isinstance(row.get("retries_used", 0), int) else 0}
+                    self._activity_at = event["time"]
                     _append(self.events_path, event)
                     self.emit(f"Step {step}: {status}" + (f" ({target})" if target else ""))
         except OSError:
@@ -222,12 +239,13 @@ class Monitor:
             safe = {"time": _utc()}
             for key in ("ram_mib", "peak_mib", "oom_kills", "cpu_seconds"):
                 value = metrics.get(key)
-                if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                if _number(value):
                     safe[key] = round(value, 2) if isinstance(value, float) else value
             if len(safe) > 1:
                 if self._last_activity:
                     safe["activity"] = self._last_activity
                 _append(self.metrics_path, safe)
+                self._sampled_at = safe["time"]
         if self._last_status == "running":
             self._warn_if_stale()
         self._save()
@@ -251,19 +269,8 @@ class Monitor:
         except OSError:
             log_age = None
         metric_age = None
-        if _regular(self.metrics_path):
-            try:
-                with self.metrics_path.open(encoding="utf-8", errors="replace") as stream:
-                    last = None
-                    for line in stream:
-                        try:
-                            last = json.loads(line)
-                        except ValueError:
-                            continue
-                if last and isinstance(last.get("time"), str):
-                    metric_age = max(0, int(now - datetime.fromisoformat(last["time"]).timestamp()))
-            except (OSError, ValueError):
-                pass
+        if self._sampled_at:
+            metric_age = max(0, int(now - datetime.fromisoformat(self._sampled_at).timestamp()))
         warning = "log_stale" if log_age is not None and log_age > 180 else None
         if warning is None and metric_age is not None and metric_age > 90:
             warning = "metrics_stale"
@@ -277,6 +284,10 @@ class Monitor:
     def summary(self) -> dict:
         """Return safe totals from structured artifacts only."""
         outcomes = {}
+        last_step = None
+        signup = []
+        last_durations = {}
+        superseded = []
         retries = 0
         duration = 0.0
         if _regular(self.steps_path):
@@ -287,12 +298,27 @@ class Monitor:
                             row = json.loads(line)
                         except ValueError:
                             continue
-                        step = row.get("step_number")
-                        if row.get("status") not in {"success", "failed", "skipped"} or not isinstance(step, int) or step <= 0:
+                        if not isinstance(row, dict):
                             continue
+                        step = row.get("step_number")
+                        seconds = row.get("duration_seconds")
+                        if row.get("phase") in ("org_create", "org_materialize"):
+                            signup.append(seconds)
+                        if row.get("status") not in ("success", "failed", "skipped") or type(step) is not int or step <= 0:
+                            continue
+                        last_step = step
                         outcomes[step] = row["status"]
-                        retries += row.get("retries_used", 0) if isinstance(row.get("retries_used", 0), int) else 0
-                        duration += row.get("duration_seconds", 0) if isinstance(row.get("duration_seconds", 0), (int, float)) else 0
+                        count = row.get("retries_used", 0)
+                        retries += count if type(count) is int and count > 0 else 0
+                        duration += seconds if _number(seconds) else 0
+                        # A resumed step supersedes *all* tries of its previous
+                        # row. Only its latest row needs a separate retry split.
+                        if step in last_durations:
+                            superseded.append(last_durations[step][0])
+                        retry_seconds = row.get("retry_seconds") if count else 0
+                        if not _number(seconds) or not _number(retry_seconds) or retry_seconds > seconds:
+                            retry_seconds = None
+                        last_durations[step] = (seconds, retry_seconds)
             except OSError:
                 pass
         sample = {}
@@ -301,7 +327,13 @@ class Monitor:
                 with self.metrics_path.open(encoding="utf-8", errors="replace") as stream:
                     for line in stream:
                         try:
-                            sample = json.loads(line)
+                            data = json.loads(line)
+                            if not isinstance(data, dict):
+                                continue
+                            sample = {k: data[k] for k in ("ram_mib", "peak_mib", "oom_kills", "cpu_seconds")
+                                      if _number(data.get(k))}
+                            if isinstance(data.get("time"), str):
+                                sample["time"] = datetime.fromisoformat(data["time"]).isoformat()
                         except ValueError:
                             continue
             except OSError:
@@ -314,17 +346,20 @@ class Monitor:
                             event = json.loads(line)
                         except ValueError:
                             continue
-                        if event.get("event") == "task_started" and isinstance(event.get("task"), str) and _NAME.fullmatch(event["task"]):
+                        if (isinstance(event, dict) and event.get("event") == "task_started"
+                                and isinstance(event.get("task"), str) and _NAME.fullmatch(event["task"])):
                             self._last_activity = event["task"]
             except OSError:
                 pass
+        superseded.extend(prior for _, prior in last_durations.values())
         total = len(outcomes)
         passed, failed, skipped = (list(outcomes.values()).count(s) for s in ("success", "failed", "skipped"))
         return {"scenario_id": self.scenario_id, "status": self._last_status or "unknown",
-                "steps": total, "passed": passed, "failed": failed, "skipped": skipped,
+                "steps": total, "last_step": last_step, "passed": passed, "failed": failed, "skipped": skipped,
                 "retries": retries, "step_seconds": round(duration, 2),
-                "last_activity": self._last_activity, "metrics": {key: sample[key] for key in
-                ("ram_mib", "peak_mib", "oom_kills", "cpu_seconds", "time") if key in sample}}
+                "retry_seconds": round(sum(superseded), 3) if total and all(map(_number, superseded)) else None,
+                "signup_seconds": round(sum(signup), 3) if signup and all(map(_number, signup)) else None,
+                "last_activity": self._last_activity, "metrics": sample}
 
 
 def _load_json(path: Path) -> dict | None:
@@ -339,6 +374,8 @@ def _load_json(path: Path) -> dict | None:
 
 def watch(directories: list[Path], follow: bool, steps: bool) -> None:
     """Print local status and summaries from run artifacts; never probes services."""
+    from . import lifecycle
+
     while True:
         active = False
         print(datetime.now(timezone.utc).strftime("%H:%M:%S UTC   Isolated build status"))
@@ -356,8 +393,15 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
                       and isinstance(alias, str) and re.fullmatch(r"[A-Za-z0-9_.@+-]+", alias)) else ""
             print(f"{directory.name}{detail}: {status}")
             try:
-                monitor = Monitor(directory, job, lambda _: None)
+                monitor = Monitor(directory, job, lambda _: None, summary_only=True)
                 summary = monitor.summary()
+                timing = lifecycle.summary(directory, live)
+                if timing["phase"] != "unknown":
+                    heartbeat = timing["heartbeat_age_seconds"]
+                    age = "unknown" if heartbeat is None else f"{heartbeat}s ago"
+                    print(f"  Phase {timing['phase']} · elapsed {timing['elapsed_seconds']:.0f}s · "
+                          f"active {timing['active_seconds']:.0f}s · heartbeat {age} · "
+                          f"metrics {timing['sample_status']}")
                 total = live.get("planned_steps", summary["steps"])
                 if type(total) is not int:
                     total = summary["steps"]

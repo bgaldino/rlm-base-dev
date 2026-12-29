@@ -48,6 +48,18 @@ flag JSON** lets you edit those same values directly.
 Closing the isolated view leaves a submitted coordinator running. The local
 logging and delete-on-failure settings below do not control isolated workers.
 
+## Keyboard navigation
+
+Use Tab and Shift+Tab to move between controls. Up and Down move through the
+form or the selected table. Left and Right move between adjacent buttons.
+Enter or Space activates a focused button or toggle. In text fields, Space
+inserts a space and Left and Right move the cursor. Dropdowns keep their
+normal selection keys.
+
+On a job row, Enter moves to the job settings. In **Recent builds**, Enter
+opens read-only **Details**. Use Refresh for the latest task observations
+and Escape to return. Opening details never launches or resumes a build.
+
 ## Settings
 
 The TUI reads `scripts/build_harness/tui/settings.json` on startup for defaults,

@@ -22,6 +22,7 @@ from scripts.build_harness.harness.step_control import (
     should_pause,
     validate_stop_after_step,
 )
+from scripts.build_harness.harness.task_events import TaskEvents
 from tasks import flag_rules
 
 
@@ -529,11 +530,16 @@ def run_single_scenario(
                     can_resume=probe["state"] != "missing",
                 )
 
+        task_events = TaskEvents(
+            scenario_dir / "task-events.jsonl", run_dir.name, scenario_id, attempt_id, base_cci,
+            parent_flow="prepare_snapshot_org" if snapshot else "prepare_rlm_org",
+        )
         last_completed_step = 0
         for step in prepare_steps:
             if resume_from_step and step.step_number < resume_from_step:
                 continue
             if not evaluate_when(step.when, flags=flags, org_name=org_shape):
+                task_events.skip(step)
                 record_event(
                     {
                         "phase": "prepare_step",
@@ -559,14 +565,21 @@ def run_single_scenario(
             latest_result: Dict[str, Any] = {}
             total_attempt_duration = 0.0
             while attempt <= retry_budget:
-                latest_result = run_command(
-                    root,
-                    base_cmd,
-                    log_path,
-                    print_prefix=f"[{scenario_id}] ",
-                    cwd=project_root,
-                    emit_output=stream_output,
-                )
+                task_events.begin(step, attempt)
+                try:
+                    latest_result = run_command(
+                        root,
+                        base_cmd,
+                        log_path,
+                        print_prefix=f"[{scenario_id}] ",
+                        cwd=project_root,
+                        emit_output=stream_output,
+                        on_line=task_events.observe,
+                    )
+                except BaseException:
+                    task_events.finish(None)
+                    raise
+                task_events.finish(latest_result["exit_code"])
                 total_attempt_duration += float(latest_result.get("duration_seconds") or 0.0)
                 failure_class = latest_result["failure_class"]
                 if latest_result["exit_code"] == 0:
@@ -592,6 +605,9 @@ def run_single_scenario(
                 "failure_signature": latest_result.get("failure_signature", ""),
                 "failure_class": latest_result.get("failure_class", "unknown"),
                 "retries_used": attempt,
+                # Superseded command durations exclude the backoff between attempts.
+                "retry_seconds": max(0.0, total_attempt_duration - float(latest_result.get("duration_seconds") or 0.0))
+                if attempt else 0.0,
                 "when": step.when,
             }
             if step.target_name == "stamp_git_commit":

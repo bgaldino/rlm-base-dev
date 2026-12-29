@@ -415,6 +415,7 @@ def run_command(
     print_prefix: str = "",
     cwd: Optional[Path] = None,
     emit_output: bool = True,
+    on_line: Optional[Callable[[str], None]] = None,
 ) -> Dict[str, Any]:
     started_at = now_utc()
     # Line by line, also into a file or a pipe: a build that is being watched must not look dead.
@@ -423,6 +424,8 @@ def run_command(
 
         def _handle_line(line: str) -> None:
             log_handle.write(f"{line}\n")
+            if on_line is not None:
+                on_line(line)
             if emit_output:
                 print(f"{print_prefix}{line}" if print_prefix else line, flush=True)
 

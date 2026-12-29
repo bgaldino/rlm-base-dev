@@ -221,6 +221,8 @@ absolute directory. To find it again, look under `~/.rlm-builds/runs/`.
 ```bash
 isolated_build status
 isolated_build status "$JOB"
+isolated_build timeline "$JOB"
+isolated_build timeline --step 13 --task publish_community "$JOB"
 isolated_build watch --steps "$JOB"
 isolated_build watch --follow "$JOB"
 isolated_build logs --follow "$JOB"
@@ -229,6 +231,27 @@ isolated_build logs --follow "$JOB"
 `watch` shows steps, retries, elapsed time, activity and resource measurements.
 `logs` shows selected task and step events. Each follow command runs until the job
 ends or you leave it with Ctrl-C. Neither command owns the build.
+
+In Build Manager, open **Recent builds**, select a job and choose **Details**.
+The same information is available locally through `status` and `timeline` even
+when Docker is stopped. Supply several job directories to compare them.
+Use `--step`, `--attempt` or `--task` to filter the timeline. For example, use
+`--step 13` for the billing flow in this revision. Check the flow as well as
+the task name because other steps can publish different sites.
+
+| What you see | How to interpret it |
+|---|---|
+| Task outcome | Direct harness commands have an exit status. Nested CCI log observations identify starts, explicit skips and reported failures. An observed start without a confirmed result becomes `unknown`. Confirm deployed state in Salesforce. |
+| Missing timeline | An older snapshot or unavailable evidence can leave the list empty. This proves nothing about whether a task ran. |
+| Elapsed, active and paused | Elapsed includes waiting. Active covers measured worker setup, execution, verification and cleanup. Paused time is separate. An interruption can leave gaps in measured time. |
+| Retries and signup | Retry time includes superseded work and excludes backoff. Signup measures the recorded creation and materialization commands. These overlap with active time. |
+| Heartbeat, sample age and activity | A quiet log, a delayed monitor poll and a missing resource sample are separate signals. A long verification call can delay a poll. Check before recovering a job. |
+| Host access, verification and worker release | A failed build can have a verified login and a retained worker. Readiness and disposal are separate outcomes. |
+
+The harness writes local observations without changing CCI tasks or normal
+logs. It sends no telemetry off the machine. A captured revision must include
+the task writer to report nested outcomes. A newer coordinator can still
+report lifecycle phases for older revisions.
 
 **Ctrl-C in the foreground coordinator detaches monitoring.** The worker continues its current
 build. Raw logs still land on disk. Sampling, login transfer and cleanup need
@@ -354,6 +377,8 @@ after all workers have been released.
 | Under the job directory | Use |
 |---|---|
 | `job.json`, `effective-flags.yml`, `scenario.json` | Revision, captured edits, shape, Hub, alias, days and final configuration |
+| `lifecycle.jsonl`, `.telemetry_state.json` | Coordinator phases, observed duration, heartbeat and freshness of log activity and resource samples |
+| `work/.harness/runs/<run_id>/scenarios/<scenario_id>/task-events.jsonl` | Per-attempt task observations and conditional decisions, without raw log lines |
 | `submission.json` | Acknowledgment and outcome of a detached submission |
 | `live.json`, `events.jsonl`, `metrics.jsonl` | State, selected log events, CPU and memory evidence |
 | `.readback/` | Optional feature expectations staged before launch and comparison receipts |

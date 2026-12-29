@@ -139,6 +139,11 @@ def main(argv=None) -> int:
     stop_choice = stop.add_mutually_exclusive_group()
     stop_choice.add_argument("--after-step", nargs="?", const="current", default="current")
     stop_choice.add_argument("--clear", action="store_true")
+    timeline = commands.add_parser("timeline", help="Compare task decisions and outcomes from local job artifacts")
+    timeline.add_argument("job", type=Path, nargs="+")
+    timeline.add_argument("--step", type=int, help="Top-level step number")
+    timeline.add_argument("--attempt", type=int, help="Attempt number")
+    timeline.add_argument("--task", help="Exact task name")
     status = commands.add_parser("status", help="Read safe status for prepared isolated jobs")
     status.add_argument("job", type=Path, nargs="*")
     status.add_argument("--jobs-dir", type=Path)
@@ -168,6 +173,14 @@ def main(argv=None) -> int:
             from .telemetry import watch
             watch(args.job, args.follow, args.steps)
             return 0
+        elif args.command == "timeline":
+            from .launcher import timeline
+            filters = {k: getattr(args, k) for k in ("step", "attempt", "task") if getattr(args, k) is not None}
+            result = []
+            for path in args.job:
+                tasks = timeline(path)
+                result.append(dict(run_id=path.absolute().name, has_evidence=bool(tasks),
+                                   tasks=[row for row in tasks if all(row[k] == v for k, v in filters.items())]))
         elif args.command == "status":
             from .launcher import statuses
             result = statuses(args.job, args.jobs_dir)
