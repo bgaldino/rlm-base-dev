@@ -1139,12 +1139,13 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Id csvPricebook2Id = null;
         String csvCurrency = null;
         CsvImportResolution csvResolution = null;
+        Boolean plannedRowsNameAGroup = false;
         if (String.isNotBlank(in0.csvImportLineItemsJson)) {
             csvPricebook2Id = getRequestedPricebookId(in0);
             csvCurrency = hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null;
             csvResolution = resolveCsvImportRows(in0.csvImportLineItemsJson, csvPricebook2Id, csvCurrency);
         } else if (!isCreate && String.isNotBlank(in0.planCsvImportLineItemsJson)) {
-            checkPlannedCsvRows(in0);
+            plannedRowsNameAGroup = checkPlannedCsvRows(in0);
         }
         // The group edits are DML that a later refusal or failure (a file row naming a group the
         // hierarchy lacks, duplicate group paths, the platform refusing the lines) must undo.
@@ -1153,7 +1154,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
         // result and the transaction would otherwise commit the edits.
         groupEditsSavepoint = null;
         try {
-            return runFromHierarchyJsonAfterGroupEdits(in0, csvLinesAddedOut, csvResolution, isCreate, largeDeal, productSetMode, csvPricebook2Id, csvCurrency);
+            String result = runFromHierarchyJsonAfterGroupEdits(in0, csvLinesAddedOut, csvResolution, isCreate, largeDeal, productSetMode, csvPricebook2Id, csvCurrency);
+            // A removal ahead of a file whose rows name groups: the first add matches the rows to the
+            // groups the removal leaves and refuses duplicate group paths, so that check runs here,
+            // on the quote as the removal left it, and a refusal undoes the removal. One read.
+            if (plannedRowsNameAGroup) buildExistingCsvMergeState(Id.valueOf(in0.quoteId));
+            return result;
         } catch (Exception e) {
             if (groupEditsSavepoint != null) Database.rollback(groupEditsSavepoint);
             throw e;
@@ -1165,23 +1171,31 @@ public with sharing class RLM_SetUpQuoteInvocable {
     /**
      * Resolves the rows a later call will add, with today's date and the quote's own price book and currency,
      * so a removal is refused here when that add would refuse them. Nothing is added from them.
+     * Returns whether any row names a group, so the caller can check the group paths after the removal.
      */
-    private static void checkPlannedCsvRows(Input in0) {
+    private static Boolean checkPlannedCsvRows(Input in0) {
         String planned = in0.planCsvImportLineItemsJson;
         // A file of the earlier layout is only checked for rows: hasStrictPortableRows has already
         // parsed it (null when it is not a JSON list), so this costs no read.
-        if (!hasStrictPortableRows(planned)) {
-            if (strictCheckedRows == null || strictCheckedRows.isEmpty()) {
-                throw new RLM_SetUpQuoteException('The CSV that follows the removal has no rows to add.');
-            }
-            return;
+        Boolean strict = hasStrictPortableRows(planned);
+        if (strictCheckedRows == null || strictCheckedRows.isEmpty()) {
+            throw new RLM_SetUpQuoteException('The CSV that follows the removal has no rows to add.');
         }
+        Boolean namesAGroup = false;
+        for (Object rowObj : strictCheckedRows) {
+            if (csvString(csvRow(rowObj), 'path') != null) {
+                namesAGroup = true;
+                break;
+            }
+        }
+        if (!strict) return namesAGroup;
         in0.csvImportLineItemsJson = planned;
         try {
             resolveCsvImportRows(planned, getRequestedPricebookId(in0), requestedCurrency(in0));
         } finally {
             in0.csvImportLineItemsJson = null;
         }
+        return namesAGroup;
     }
 
     private static Savepoint groupEditsSavepoint;

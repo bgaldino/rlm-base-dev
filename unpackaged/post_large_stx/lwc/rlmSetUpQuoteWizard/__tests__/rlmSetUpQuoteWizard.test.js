@@ -1669,6 +1669,35 @@ describe("guards on the paths that send or delete", () => {
     expect(runs).not.toHaveBeenCalled();
   });
 
+  test("the removal's own read finds a run on the quote: the removal is not sent", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(100, { activeRun: true }));
+    const wiz = withDelete({ largeDeal: true, importMethod: "manual" });
+    const result = await wiz.deleteGroupsBeforeRun(
+      { quoteId: QUOTE_ID, groupsToDeleteJson: JSON.stringify([GROUP_ID]) },
+      40
+    );
+    expect(getSetUpQuoteStatus).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    expect(result.errorMessage).toBe(
+      "Another run on this quote is still in progress. Wait for it to finish, then start again."
+    );
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+  });
+
+  test("the removal's own read comes before the removal", async () => {
+    removalThenStatus(100, 60);
+    const wiz = withDelete({ largeDeal: true, importMethod: "manual" });
+    const result = await wiz.deleteGroupsBeforeRun(
+      { quoteId: QUOTE_ID, groupsToDeleteJson: JSON.stringify([GROUP_ID]) },
+      40
+    );
+    expect(result.success).toBe(true);
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    expect(getSetUpQuoteStatus.mock.invocationCallOrder[0]).toBeLessThan(
+      runSetUpQuoteFromLWC.mock.invocationCallOrder[0]
+    );
+  });
+
   test("the builder closed during the read before a removal: no removal is sent", async () => {
     let wiz;
     getSetUpQuoteStatus.mockImplementation(async () => {

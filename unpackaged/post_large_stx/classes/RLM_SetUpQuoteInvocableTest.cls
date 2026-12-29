@@ -1403,6 +1403,59 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
+    static void testExecute_ARemovalWhosePlanHasNoPriceBookEntryLeavesTheGroup() {
+        // A product the quote's price book does not sell.
+        insert new Product2(Name = 'Unpriced PLAN-4', ProductCode = 'PLAN-4', IsActive = true);
+        Quote q = insertTestQuote('Plan Unpriced Quote');
+        QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me priced', QuoteId = q.Id, SortOrder = 1);
+        insert grp;
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(q.Id, grp.Id, '[' + portableRow('PLAN-4', 'OneTime', null, null, '1') + ']')
+        });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'the plan is refused');
+        System.assert(out[0].errorMessage != null && out[0].errorMessage.contains('PLAN-4'), 'it names the product: ' + out[0].errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
+    }
+
+    @IsTest
+    static void testExecute_ARemovalThatLeavesDuplicateGroupPathsRemovesNothing() {
+        insertPortableProduct('PLAN-5');
+        Quote q = insertTestQuote('Plan Duplicate Quote');
+        QuoteLineGroup hardware = new QuoteLineGroup(Name = 'Hardware', QuoteId = q.Id, SortOrder = 1);
+        QuoteLineGroup hardwareAgain = new QuoteLineGroup(Name = 'hardware ', QuoteId = q.Id, SortOrder = 2);
+        QuoteLineGroup software = new QuoteLineGroup(Name = 'Software', QuoteId = q.Id, SortOrder = 3);
+        insert new List<QuoteLineGroup>{ hardware, hardwareAgain, software };
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(q.Id, software.Id, '[' + groupedRow('0', 'PLAN-5') + ']')
+        });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'the add that follows would refuse the duplicate paths, so the removal does');
+        System.assert(out[0].errorMessage != null && out[0].errorMessage.contains('duplicate group paths'), out[0].errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :software.Id], 'the marked group is still there');
+    }
+
+    @IsTest
+    static void testExecute_ARemovalWhosePlanNamesNoGroupSkipsTheGroupPathCheck() {
+        insertPortableProduct('PLAN-6');
+        Quote q = insertTestQuote('Plan Ungrouped Quote');
+        QuoteLineGroup hardware = new QuoteLineGroup(Name = 'Hardware', QuoteId = q.Id, SortOrder = 1);
+        QuoteLineGroup hardwareAgain = new QuoteLineGroup(Name = 'hardware ', QuoteId = q.Id, SortOrder = 2);
+        QuoteLineGroup software = new QuoteLineGroup(Name = 'Software', QuoteId = q.Id, SortOrder = 3);
+        insert new List<QuoteLineGroup>{ hardware, hardwareAgain, software };
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(q.Id, software.Id, '[' + portableRow('PLAN-6', 'OneTime', null, null, '1') + ']')
+        });
+        Test.stopTest();
+        // Ungrouped rows are added without matching group paths, so the add would not refuse them.
+        System.assertEquals(true, out[0].success, '' + out[0].errorMessage);
+        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :software.Id], 'the group is removed');
+    }
+
+    @IsTest
     static void testPricingTermCount_TheDigitsOfAFractionDecideTheEndDay() {
         Date start = Date.newInstance(2026, 12, 28);
         Map<String, Object> nearHalf = new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '1.4999999999999999' };
