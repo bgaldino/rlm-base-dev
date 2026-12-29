@@ -318,8 +318,9 @@ Active-version behavior: **a change is BLOCKED**. Changing `description`, or mov
 Deactivate first. Sending `isDefault: true` again for the mapping that is already the
 default succeeds on an active version and changes nothing
 [Measured: 2026-12-24, 264, scratch]. The CCI task sends it, so a plan that sets it can
-be applied twice. The script's active-version guard refuses every such PATCH before
-sending it, unless it is told to deactivate first (`--deactivate-first`).
+be applied twice. The script sends nothing when that is all a plan's mapping updates still
+ask. Its active-version guard refuses any other PATCH of a mapping before sending it, unless
+`apply_context_plan.py` is run with `--deactivate-before`.
 
 **Send `isDefault` on every PATCH of the default mapping.** On an inactive version, a
 body that left it out returned HTTP 200 and cleared the default; activating the
