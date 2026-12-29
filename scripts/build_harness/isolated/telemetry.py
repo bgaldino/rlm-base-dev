@@ -9,12 +9,11 @@ import time
 from typing import Callable, Any
 
 from ..harness.config import load_cci
-from ..harness.task_events import declared_names
+from ..harness.task_events import EVENT_ID, declared_names
 from .statuses import LIVE
 from .fsutil import RUN_ID, atomic_write_json, load_json, regular
 
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,79}$")
-_SCENARIO = re.compile(r"^[a-z][a-z0-9_-]{0,79}$")
 _TASK_PATTERNS = (
     re.compile(r"(?:Beginning|Running) task:\s*([a-z][a-z0-9_]{0,79})\b"),
     re.compile(r"COMMAND:\s*cci\s+task\s+run\s+([a-z][a-z0-9_]{0,79})\b"),
@@ -77,7 +76,7 @@ class Monitor:
         if not isinstance(self.run_id, str) or not RUN_ID.fullmatch(self.run_id):
             raise ValueError("job.run_id must be a run-<32 hex> identifier")
         self.scenario_id = self.job.get("scenario_id")
-        if not isinstance(self.scenario_id, str) or not _SCENARIO.fullmatch(self.scenario_id):
+        if not isinstance(self.scenario_id, str) or not EVENT_ID.fullmatch(self.scenario_id):
             raise ValueError("job.scenario_id must be a safe identifier")
         self.scenario_dir = self.directory / "work" / ".harness" / "runs" / self.run_id / "scenarios" / self.scenario_id
         self.log_path = self.scenario_dir / "scenario.log"
@@ -99,6 +98,11 @@ class Monitor:
 
     def _load_known_tasks(self) -> set[str]:
         """Read declared CCI names from the job's source snapshot, if present."""
+        state = load_json(self.directory / "live.json") or {}
+        if state.get("source_released"):
+            from .spec import validate_released_inputs
+            job = validate_released_inputs(self.directory, state)
+            return set(job["build_inputs"]["names"])
         candidates = (self.directory / "source" / "cumulusci.yml",
                       self.directory / "work" / "cumulusci.yml",
                       self.scenario_dir / "cci_project" / "cumulusci.yml")
@@ -345,7 +349,7 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
             active |= status in {"queued", "starting", "running", "verifying"}
             name = job.get("org_shape", "")
             alias = live.get("host_alias", job.get("sf_alias", ""))
-            detail = f" {name} {alias}" if (isinstance(name, str) and _SCENARIO.fullmatch(name)
+            detail = f" {name} {alias}" if (isinstance(name, str) and EVENT_ID.fullmatch(name)
                       and isinstance(alias, str) and re.fullmatch(r"[A-Za-z0-9_.@+-]+", alias)) else ""
             print(f"{directory.name}{detail}: {status}")
             try:

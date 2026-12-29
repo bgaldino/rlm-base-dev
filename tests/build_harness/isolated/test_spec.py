@@ -180,3 +180,16 @@ def test_old_revision_uses_frozen_runner_without_changing_source_or_scenarios(ch
     (directory / "runner/harness.py").write_text("edited")
     with pytest.raises(ValueError, match="runner changed"):
         spec.validate_job(directory)
+
+
+def test_scenario_id_limits_match_worker_and_status(checkout):
+    from scripts.build_harness.isolated import launcher
+
+    profiles = checkout / "scripts/build_harness/scenarios.json"
+    chosen = "2Dev-" + "a" * 95
+    profiles.write_text(profiles.read_text().replace('"small"', json.dumps(chosen)))
+    folder = spec.prepare_job(checkout, checkout.parent / "jobs", scenario_id=chosen,
+                              dev_hub="hub-one", include_local=True)
+    assert launcher.status(folder)["status"] == "prepared"
+    with pytest.raises(ValueError, match="100 characters"):
+        spec.resolve_scenario(checkout, chosen + "x", {}, 7, folder.name)

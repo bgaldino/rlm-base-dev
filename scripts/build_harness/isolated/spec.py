@@ -16,7 +16,7 @@ import yaml
 from scripts.build_harness.harness import config
 from ..harness.step_control import validate_stop_after_step
 from .fsutil import RUN_ID
-from scripts.build_harness.harness.task_events import declared_names
+from scripts.build_harness.harness.task_events import EVENT_ID, declared_names
 from tasks import flag_rules
 
 from .source import DEFAULT_EXCLUDES, capture_source, clone_tree, tree_digest
@@ -55,6 +55,8 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
                      shape_override: str | None = None, stop_after_step: int | None = None,
                      no_stop_after_step: bool = False):
     """Use only data from the captured revision. The host provides the parsers."""
+    if not isinstance(scenario_id, str) or not EVENT_ID.fullmatch(scenario_id):
+        raise ValueError("Isolated scenario ID must start with a letter or digit and fit in 100 characters")
     if type(days) is not int or not 1 <= days <= 30:
         raise ValueError("Lifetime must be between 1 and 30 days")
     cci = config.load_cci(_file(root, "cumulusci.yml"))

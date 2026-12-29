@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import LEGACY_WORKER_LABEL, WORKER_LABEL
+from ..harness.task_events import EVENT_ID
 from .fsutil import RUN_ID
 
 MAX_WORKERS = 4
@@ -281,9 +282,9 @@ mv "$exitfile.tmp" "$exitfile"
 exit 0
 '''
         scenario = job.get("scenario_id")
-        if not isinstance(scenario, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", scenario):
+        if not isinstance(scenario, str) or not EVENT_ID.fullmatch(scenario):
             raise DockerError("Invalid scenario ID")
-        if no_stop_after_step and "stop_after_step" in job:
+        if no_stop_after_step:
             stop_mode, stop_step = "clear", ""
         elif stop_after_step is not None:
             stop_mode, stop_step = "step", str(stop_after_step)

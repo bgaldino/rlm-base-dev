@@ -30,7 +30,7 @@ anything.
 | `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
 | `workstation` | Open only when all of these are present: the `sf` CLI with an unexpired org listed, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
-| `build` | A clone of this repository with CumulusCI found: the place builds run from (a regular git clone with a `.git` directory, not a git worktree or a plugin's copy; `build` includes `workstation`). The toolchain's versions are confirmed by `cci task run validate_setup` (needs no org), which is the authority. |
+| `build` | A clone of this repository with CumulusCI found: the place to run direct CCI commands (a regular git clone with a `.git` directory; `build` includes `workstation`). The toolchain's versions are confirmed by `cci task run validate_setup` (needs no org), which is the authority. |
 
 ## Quick Rules
 
@@ -62,7 +62,7 @@ anything.
    reason names the missing parts, and a workstation skill is usable when its steps use only
    parts that are present (a skill whose steps are Python scripts and tests over repository
    files needs no org). For each workstation skill the person asks about, read its steps and
-   say which missing part, if any, it needs. A clone of this repository (not a git worktree) with CumulusCI found = `build`; `cci task run validate_setup` confirms the toolchain's versions. The router (`skills/README.md`, Needs column) shows the same as
+   say which missing part, if any, it needs. A regular clone of this repository with CumulusCI found = `build`; `cci task run validate_setup` confirms the toolchain's versions. The router (`skills/README.md`, Needs column) shows the same as
    `minimum → full` (one door when they are equal), with a legend above the table, but it
    may be absent in a skills-only install; the Needs lines are the source. Do not keep
    your own list of skills.
@@ -136,8 +136,9 @@ Run these yourself, in order, and write down yes or no for each.
    - a `.git` **directory** beside a `cumulusci.yml` and `scripts/verify_org_state.py`: a
      clone. A plain subfolder of a clone has no `.git` of its own and belongs to it.
    - a `.git` **file** (a worktree or a submodule, even one nested under a main clone, such as
-     `<main>/.claude/worktrees/x`): not a build root, because CumulusCI could load another
-     checkout's configuration: say to run from the main checkout. The repository files are
+     `<main>/.claude/worktrees/x`): unsafe for direct CCI because it could load another
+     checkout's configuration. The build harness and Build Manager can run from a registered
+     linked worktree using a private CCI project. Use a regular clone for direct CCI. The repository files are
      still there, so `workstation` is unaffected.
    - a `cumulusci.yml` without that marker is another project's clone, not this repository's.
    - a copy a client keeps for a plugin is never a clone, even with a `.git` directory: its

@@ -40,7 +40,8 @@ def _build(checkout, monkeypatch, *, include_local=False):
     return build, evidence
 
 
-def test_verified_release_preserves_replay_timeline_and_verification(checkout, monkeypatch):
+def test_verified_release_preserves_replay_timeline_and_verification(checkout, monkeypatch, capsys):
+    from scripts.build_harness.isolated.telemetry import logs
     build, evidence = _build(checkout, monkeypatch)
     path = build.directory
     assert (path / "runner").exists()
@@ -49,6 +50,15 @@ def test_verified_release_preserves_replay_timeline_and_verification(checkout, m
     assert (checkout / "cumulusci.yml").exists()
     assert launcher.status(path)["status"] == "passed"
     assert launcher.timeline(path)[0]["task"] == "validate_setup"
+    events = [dict(event="task_started", task="validate_setup"),
+              dict(event="step_result", step=1, target="validate_setup", status="success"),
+              dict(event="task_started", task="untrusted_name")]
+    (path / "events.jsonl").write_text("".join(
+        json.dumps(dict(row, time="2026-01-01T00:00:00+00:00")) + "\n" for row in events))
+    logs([path], follow=False)
+    output = capsys.readouterr().out
+    assert "started validate_setup" in output and "step 1 success validate_setup" in output
+    assert "untrusted_name" not in output
     assert completed.verify(path)["steps"] == 1
     for action in ("run", "cleanup"):
         result = live.coordinate([path], action=action, context="test", image="image")

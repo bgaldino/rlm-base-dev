@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ast
 import copy
+from contextlib import contextmanager
+import tempfile
 import json
 import os
 import re
@@ -356,6 +358,26 @@ def _materialize_worktree_git(root: Path, destination: Path) -> None:
     for name in ("config", "refs", "packed-refs"):
         if (common / name).exists():
             (destination / name).symlink_to(common / name, target_is_directory=name == "refs")
+
+
+@contextmanager
+def org_command_root(root: Path):
+    """Scope post-build CCI commands to the original checkout after scenario cleanup."""
+    git = root / ".git"
+    if git.is_symlink() or not (root / "cumulusci.yml").is_file():
+        raise ValueError("Cannot identify this CCI project")
+    if git.is_dir():
+        yield root
+        return
+    with tempfile.TemporaryDirectory(prefix="rlm-cci-org-") as temporary:
+        project = Path(temporary)
+        _materialize_worktree_git(root, project / ".git")
+        if not (project / ".git").is_dir():
+            raise ValueError("Cannot verify this linked Git worktree")
+        for item in root.iterdir():
+            if item.name not in {".git", ".harness"}:
+                (project / item.name).symlink_to(item, target_is_directory=item.is_dir())
+        yield project
 
 
 def prepare_scenario_project_root(

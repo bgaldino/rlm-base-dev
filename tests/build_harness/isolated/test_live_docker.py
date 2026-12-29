@@ -144,10 +144,11 @@ def test_launch_marks_attempt_and_uses_resume_for_later_attempt(monkeypatch):
         return completed(json.dumps(info)) if "inspect" in args else completed()
 
     instance = docker(monkeypatch, run)
-    instance.launch({"run_id": RUN, "scenario_id": "dev-r1"}, OWNER, 2)
+    # Command-only schedules can live in the checkpoint without a job default.
+    instance.launch({"run_id": RUN, "scenario_id": "Dev-A"}, OWNER, 2, no_stop_after_step=True)
     args = calls[-1]
     assert "-d" in args
-    assert "resume" in args
+    assert args[-4:] == ["resume", "2", "clear", ""]
     assert ".harness/attempt-$attempt.console" in args[args.index("-c") + 1]
 
 

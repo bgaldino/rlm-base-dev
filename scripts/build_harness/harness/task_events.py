@@ -13,7 +13,7 @@ from .io import now_utc
 
 
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,79}")
-_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
+EVENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
 # Rich's CCI console may omit a repeated timestamp. Match execution lines only,
 # never the list of scheduled tasks printed before the flow starts.
 _PREFIX = r"^\s*(?:\[\d\d/\d\d/\d\d \d\d:\d\d:\d\d\]\s*)?"
@@ -83,7 +83,7 @@ class TaskEvents:
         self.cci = cci
         self.parent_flow = parent_flow
         self.identity = dict(schema_version=1, run_id=run_id, scenario_id=scenario_id, attempt=attempt)
-        self.disabled = not (_ID.fullmatch(run_id) and _ID.fullmatch(scenario_id))
+        self.disabled = not (EVENT_ID.fullmatch(run_id) and EVENT_ID.fullmatch(scenario_id))
         self.allowed = set()
         self.sequence = 0
         self.partial = False

@@ -26,7 +26,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Static
 
-from scripts.build_harness.harness.config import compose_flags
+from scripts.build_harness.harness.config import compose_flags, org_command_root
 from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
@@ -1366,13 +1366,14 @@ class BuildManagerApp(App[None]):
         action_label: str,
     ) -> Optional[subprocess.CompletedProcess[str]]:
         try:
-            return subprocess.run(
-                command,
-                cwd=str(REPO_ROOT),
-                capture_output=True,
-                text=True,
-                timeout=CCI_UI_COMMAND_TIMEOUT_SECONDS,
-            )
+            with org_command_root(REPO_ROOT) as project:
+                return subprocess.run(
+                    command,
+                    cwd=str(project),
+                    capture_output=True,
+                    text=True,
+                    timeout=CCI_UI_COMMAND_TIMEOUT_SECONDS,
+                )
         except subprocess.TimeoutExpired:
             self.notify(
                 f"{action_label} timed out after {CCI_UI_COMMAND_TIMEOUT_SECONDS}s.",

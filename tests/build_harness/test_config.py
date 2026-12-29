@@ -542,11 +542,21 @@ class TestPrepareScenarioProjectRoot:
         assert git(linked, "status", "--porcelain", "--untracked-files=no") == "M force-app/marker.txt"
         assert (fake_repo / "force-app" / "marker.txt").read_text(encoding="utf-8") == "hi\n"
 
+        from scripts.build_harness.harness.config import org_command_root
+        with org_command_root(linked) as scope:
+            assert (scope / ".git").is_dir()
+            assert (scope / "cumulusci.yml").samefile(linked / "cumulusci.yml")
+            assert git(scope, "rev-parse", "HEAD") == git(linked, "rev-parse", "HEAD")
+        assert not scope.exists()
+
         # Even a .git file pointing to a live worktree must fail if the
         # registration points back to a different checkout.
         stale = tmp_path / "moved"
         stale.mkdir()
         shutil.copyfile(linked / ".git", stale / ".git")
+        shutil.copyfile(linked / "cumulusci.yml", stale / "cumulusci.yml")
+        with pytest.raises(ValueError, match="linked Git worktree"), org_command_root(stale):
+            pytest.fail("Stale worktree must never launch CCI")
         project = prepare_scenario_project_root(stale, scenario, base, flags)
         assert not (project / ".git").is_dir()
 
