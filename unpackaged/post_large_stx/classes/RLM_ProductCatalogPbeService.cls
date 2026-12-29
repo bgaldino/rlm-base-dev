@@ -20,7 +20,7 @@ public with sharing class RLM_ProductCatalogPbeService {
         return pbs[0].Id;
     }
 
-    /** Resolve product identifier (code or name) to a PricebookEntry for the given price book. Tries ProductCode first, then Name. PBE order: OneTime → Evergreen → TermDefined. If the identifier names no active product and contains a comma, retries with the part before the last comma. */
+    /** Resolve product identifier (code or name) to a PricebookEntry for the given price book. Tries ProductCode first, then Name. PBE order: OneTime → Evergreen → TermDefined. If the identifier names no active product in any case and contains a comma, retries with the part before the last comma. */
     public static PricebookEntry resolveProductToPBE(String productIdentifier, Id pricebook2Id) {
         if (String.isBlank(productIdentifier) || pricebook2Id == null) {
             return null;
@@ -36,8 +36,9 @@ public with sharing class RLM_ProductCatalogPbeService {
     /**
      * Each requested identifier (trimmed) mapped to its entry, by the same rules, with the comma
      * fallback applied: an identifier that names no active product by code or name and contains a
-     * comma takes the entry of the part before the last comma. An identifier that names an active
-     * product with no active entry gets none, so another product is never put in its place.
+     * comma takes the entry of the part before the last comma. An identifier matches with its exact
+     * case, but one that names an active product in any case, or names one with no active entry,
+     * takes no fallback and gets none, so another product is never put in its place.
      */
     public static Map<String, PricebookEntry> resolveIdentifiers(List<String> identifiers, Id pricebook2Id) {
         return withFallback(identifiers, lookup(identifiers, pricebook2Id, true));
@@ -74,8 +75,12 @@ public with sharing class RLM_ProductCatalogPbeService {
 
     private class Lookup {
         Map<String, PricebookEntry> entryByIdentifier = new Map<String, PricebookEntry>();
-        /** Identifiers that name an active product, with or without an entry. */
-        Set<String> named = new Set<String>();
+        /**
+         * The codes and names, in lower case, of the active products the queries returned. The
+         * queries match without regard to case, so an identifier in this set names an active
+         * product in some case, with or without an entry.
+         */
+        Set<String> namedInAnyCase = new Set<String>();
     }
 
     private static Map<String, PricebookEntry> withFallback(List<String> identifiers, Lookup found) {
@@ -89,7 +94,7 @@ public with sharing class RLM_ProductCatalogPbeService {
             }
             String trimmed = raw.trim();
             PricebookEntry pbe = found.entryByIdentifier.get(trimmed);
-            if (pbe == null && !found.named.contains(trimmed) && trimmed.contains(',')) {
+            if (pbe == null && !found.namedInAnyCase.contains(trimmed.toLowerCase()) && trimmed.contains(',')) {
                 String prefix = trimmed.substring(0, trimmed.lastIndexOf(',')).trim();
                 if (String.isNotBlank(prefix)) {
                     pbe = found.entryByIdentifier.get(prefix);
@@ -132,14 +137,28 @@ public with sharing class RLM_ProductCatalogPbeService {
         // identifier resolves in O(1) below instead of re-scanning the result lists.
         Map<String, Id> productIdByCode = new Map<String, Id>();
         Map<String, Id> productIdByName = new Map<String, Id>();
-        for (Product2 p : [SELECT Id, ProductCode, Name FROM Product2 WHERE ProductCode IN :idList AND IsActive = true WITH USER_MODE]) {
-            if (String.isNotBlank(p.ProductCode) && !productIdByCode.containsKey(p.ProductCode)) {
-                productIdByCode.put(p.ProductCode, p.Id);
+        // Ordered so that, of two active products with the same code or name, the same one wins on
+        // every call (the oldest).
+        for (Product2 p : [
+            SELECT Id, ProductCode, Name FROM Product2 WHERE ProductCode IN :idList AND IsActive = true
+            WITH USER_MODE ORDER BY CreatedDate, Id
+        ]) {
+            if (String.isNotBlank(p.ProductCode)) {
+                out.namedInAnyCase.add(p.ProductCode.toLowerCase());
+                if (!productIdByCode.containsKey(p.ProductCode)) {
+                    productIdByCode.put(p.ProductCode, p.Id);
+                }
             }
         }
-        for (Product2 p : [SELECT Id, ProductCode, Name FROM Product2 WHERE Name IN :idList AND IsActive = true WITH USER_MODE]) {
-            if (String.isNotBlank(p.Name) && !productIdByName.containsKey(p.Name)) {
-                productIdByName.put(p.Name, p.Id);
+        for (Product2 p : [
+            SELECT Id, ProductCode, Name FROM Product2 WHERE Name IN :idList AND IsActive = true
+            WITH USER_MODE ORDER BY CreatedDate, Id
+        ]) {
+            if (String.isNotBlank(p.Name)) {
+                out.namedInAnyCase.add(p.Name.toLowerCase());
+                if (!productIdByName.containsKey(p.Name)) {
+                    productIdByName.put(p.Name, p.Id);
+                }
             }
         }
         Set<Id> product2Ids = new Set<Id>();
@@ -157,7 +176,6 @@ public with sharing class RLM_ProductCatalogPbeService {
             if (product2Id == null) {
                 continue;
             }
-            out.named.add(iden);
             List<PricebookEntry> listPbe = pbeByProduct.get(product2Id);
             if (listPbe == null || listPbe.isEmpty()) {
                 continue;

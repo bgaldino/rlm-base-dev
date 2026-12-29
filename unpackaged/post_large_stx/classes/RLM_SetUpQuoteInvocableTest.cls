@@ -2321,4 +2321,52 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(true, res.get('success'), String.valueOf(res));
         System.assert(validation < withEntries, 'the check reads products, not each entry: ' + validation + ' rows against ' + withEntries);
     }
+
+    @IsTest
+    static void testValidatePortableCsvImport_RepeatedRowsAreCountedAsEveryRow() {
+        String formatRows = '[' + portableRow('NOPE-A', 'OneTime', null, null, '1') + ',' + portableRow('NOPE-B', 'Monthly', null, null, '1') + ','
+            + portableRow('NOPE-B', 'Monthly', null, null, '1') + ',' + portableRow('NOPE-A', 'OneTime', null, null, '1') + ']';
+        String message = String.valueOf(((Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(formatRows, null, null, null))).get('errorMessage'));
+        System.assert(message.contains('Selling model type must be OneTime, Evergreen or TermDefined (2 rows, first at row 2: \'NOPE-B\')'), message);
+
+        String productRows = '[' + portableRow('NOPE-A', 'OneTime', null, null, '1') + ',' + portableRow('NOPE-B', 'OneTime', null, null, '1') + ','
+            + portableRow('NOPE-B', 'OneTime', null, null, '2') + ',' + portableRow('NOPE-B', 'OneTime', null, null, '1') + ']';
+        message = String.valueOf(((Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(productRows, null, null, null))).get('errorMessage'));
+        System.assert(message.contains('No active product matches the identifier (4 rows, first at row 1: \'NOPE-A\')'), message);
+
+        String unnamed = '[{"productIdentifier":"X"},{"productIdentifier":""},{"productIdentifier":" "},{"quantity":1}]';
+        message = String.valueOf(((Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(unnamed, null, null, null))).get('errorMessage'));
+        System.assert(message.contains('3 row(s) name no product'), message);
+
+        insertPortableProduct('REPEAT-1');
+        insertPortableProduct('REPEAT-2');
+        String legacy = '[{"productIdentifier":"REPEAT-1"},{"productIdentifier":"REPEAT-2"},{"productIdentifier":"REPEAT-1"},'
+            + '{"productIdentifier":"REPEAT-1","quantity":3},{"productIdentifier":"REPEAT-2"}]';
+        Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(legacy, null, null, null));
+        System.assertEquals(true, res.get('success'), String.valueOf(res));
+        System.assertEquals(5, res.get('lineItemCount'), 'every row is a line, repeated or not');
+    }
+
+    @IsTest
+    static void testValidatePortableCsvImport_ALongFileOfRepeatedRowsKeepsNoCopy() {
+        insertPortableProduct('HEAP-1');
+        String row = '{"path":"Group A","productIdentifier":"HEAP-1","quantity":1}';
+        List<String> parts = new List<String>();
+        for (Integer i = 0; i < 15000; i++) {
+            parts.add(row);
+        }
+        String rowsJson = '[' + String.join(parts, ',') + ']';
+        parts = null;
+        Integer heapBefore = Limits.getHeapSize();
+        Map<String, Object> res = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(rowsJson, null, null, null));
+        Integer kept = Limits.getHeapSize() - heapBefore;
+        System.assertEquals(true, res.get('success'), String.valueOf(res));
+        System.assertEquals(15000, res.get('lineItemCount'), 'every row is counted');
+        System.assert(kept < rowsJson.length() / 10, 'the check keeps no copy of the file: ' + kept + ' bytes kept for a file of ' + rowsJson.length());
+    }
 }

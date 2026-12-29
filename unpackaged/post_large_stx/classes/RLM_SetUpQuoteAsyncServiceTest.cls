@@ -1202,4 +1202,31 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         Map<String, Object> started = start(p);
         System.assertEquals(true, started.get('success'), String.valueOf(started));
     }
+
+    private static String strictRows(List<String> codes, String modelType) {
+        List<Object> rows = new List<Object>();
+        for (String code : codes) {
+            rows.add(new Map<String, Object>{ 'portableVersion' => 2, 'productIdentifier' => code, 'sellingModelType' => modelType, 'quantity' => '1' });
+        }
+        return JSON.serialize(JSON.serialize(rows));
+    }
+
+    @IsTest
+    static void theStartCheckCountsRepeatedRowsAndNumbersThemAcrossBatches() {
+        Fixture f = buildFixture('SqCsvRepeat', false);
+        RLM_SetUpQuoteAsyncService.batchGateway = new StubBatches();
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        RLM_SetUpQuoteAsyncService.RunPlan p = plan('CSV', f.quote.Id, 0, new List<Integer>{ 1, 2 });
+        p.batches[0].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":' + strictRows(new List<String>{ 'SQ-NOPE-A' }, 'OneTime'));
+        p.batches[1].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":' + strictRows(new List<String>{ 'SQ-NOPE-B', 'SQ-NOPE-B' }, 'OneTime'));
+
+        String message = String.valueOf(start(p).get('errorMessage'));
+        System.assert(message.contains('No active product matches the identifier (3 rows, first at row 1: \'SQ-NOPE-A\')'), message);
+
+        // A row of the second batch is numbered after the rows of the first.
+        p.batches[1].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":' + strictRows(new List<String>{ 'SQ-NOPE-A', 'SQ-NOPE-A' }, 'Monthly'));
+        message = String.valueOf(start(p).get('errorMessage'));
+        System.assert(message.contains('Selling model type must be OneTime, Evergreen or TermDefined (2 rows, first at row 2: \'SQ-NOPE-A\')'), message);
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Setup_Quote_Run__c WITH SYSTEM_MODE], 'no run is created');
+    }
 }

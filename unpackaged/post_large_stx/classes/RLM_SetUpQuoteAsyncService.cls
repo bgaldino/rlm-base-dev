@@ -248,19 +248,15 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     }
 
     /**
-     * A quote with no price book cannot be configured, so the run gives it the standard one, as the
-     * builder's own save does when it picks a price book entry. A quote that has one is left alone.
-     */
-    /**
      * Each batch checks its own rows only when it is sent, after earlier batches have saved theirs.
      * The rows of every batch are checked together here, before the run writes anything, by the
-     * rules the batches apply to the quote as it is at the start.
+     * rules the batches apply to the quote as it is at the start. Each batch's rows are read once and
+     * only the distinct ones are kept, so a long file of repeated rows is checked in little memory.
      */
     private static void refuseUnaddableCsvRows(RunPlan plan, Id quoteId) {
-        List<Object> rows = new List<Object>();
+        RLM_SetUpQuoteInvocable.CsvRowCheck rows = new RLM_SetUpQuoteInvocable.CsvRowCheck();
         for (BatchPlan batch : plan.batches) {
-            Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(batch.inputJson);
-            Object batchRows = input.get('csvImportLineItemsJson');
+            Object batchRows = ((Map<String, Object>) JSON.deserializeUntyped(batch.inputJson)).get('csvImportLineItemsJson');
             if (batchRows == null || String.isBlank(String.valueOf(batchRows))) continue;
             Object parsed;
             try {
@@ -271,18 +267,22 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             if (!(parsed instanceof List<Object>)) {
                 throw new RunException(BAD_PLAN_MESSAGE);
             }
-            rows.addAll((List<Object>) parsed);
+            rows.add((List<Object>) parsed);
         }
-        if (rows.isEmpty()) {
+        if (rows.size() == 0) {
             return;
         }
         try {
-            RLM_SetUpQuoteInvocable.checkCsvRowsForQuote(quoteId, JSON.serialize(rows));
+            RLM_SetUpQuoteInvocable.checkCsvRowsForQuote(quoteId, rows);
         } catch (RLM_SetUpQuoteInvocable.RLM_SetUpQuoteException e) {
             throw new RunException(e.getMessage());
         }
     }
 
+    /**
+     * A quote with no price book cannot be configured, so the run gives it the standard one, as the
+     * builder's own save does when it picks a price book entry. A quote that has one is left alone.
+     */
     private static void ensureQuotePriceBook(Id quoteId) {
         Quote row = [SELECT Id, Pricebook2Id FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1];
         if (row.Pricebook2Id != null) {
