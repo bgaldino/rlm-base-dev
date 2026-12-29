@@ -33,15 +33,15 @@ def resolve_definition_id(
     still resolves) and matches on ``developerName`` via the shared normalizer /
     name reader — the same path ``describe_context._resolve_id`` and
     ``ContextApplier.resolve_definition_id`` use, so all three see the same set.
-    Returns ``None`` when no definition matches.
+    Returns ``None`` when no definition matches; a refused list, or a match without an id, raises.
     """
     response = _client.connect_get(
         f"{ep.DEFINITION_COLLECTION}?includeInactive=true", target_org, api_version
     )
-    for item in _client.normalize_definition_list(response):
-        if _client.definition_developer_name(item) == developer_name:
-            return item.get("contextDefinitionId") or item.get("id")
-    return None
+    context_id = _client.listed_definition_id(response, developer_name)
+    if context_id == "":
+        raise _client.ContextClientError(_client.no_id_text(developer_name))
+    return context_id
 
 
 def fetch_detail(

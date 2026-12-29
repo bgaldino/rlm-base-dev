@@ -253,6 +253,19 @@ elsewhere = sorted(str(f.relative_to(REPO)) for top in ("unpackaged", "force-app
 check("no file outside post_integrations carries the account-id placeholder", not elsewhere, elsewhere)
 
 
+# The mock integrations send nothing outside the org: no address the bundle ships can resolve, and the
+# mock DRO provider holds no code that sends (its Apex tests do not run in CI).
+urls = {f.name: re.findall(r"<parameterType>Url</parameterType>\s*<parameterValue>([^<]*)</parameterValue>", f.read_text())
+        for f in sorted((REPO / BUNDLE / "namedCredentials").glob("*.namedCredential-meta.xml"))}
+check("every named credential in the bundle names one host under the reserved .invalid domain",
+      urls and all(len(u) == 1 and re.fullmatch(r"https://[a-z0-9.-]+\.invalid", u[0]) for u in urls.values()), urls)
+SENDS = re.compile(r"callout:|\bnew\s+(?:System\s*\.\s*)?Http(?:Request)?\b|\bhttpProvider\s*\.", re.I)
+mock = (REPO / "force-app/main/default/classes/DFOApexMockService.cls").read_text()
+check("the mock DRO provider holds no code that sends", not SENDS.search(mock), SENDS.findall(mock))
+check("that scan sees each way of sending", all(SENDS.search(s) for s in (
+    "'callout:X'", "new Http().send(r)", "new System.HttpRequest()", "httpProvider.httpCallout(r)")))
+
+
 def in_bundle(path):
     """Whether a value names the bundle or anything under it (a subfolder deploy skips the transform too)."""
     if not isinstance(path, str):

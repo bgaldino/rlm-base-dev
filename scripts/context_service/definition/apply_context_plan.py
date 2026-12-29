@@ -45,6 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
+from scripts.context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
 from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
@@ -125,6 +126,8 @@ def _render_verification(verification: dict) -> None:
                f"but org has {json.dumps(bm['actual'])}")
     if verification.get("missing_nodes"):
         eprint("Verification: nodes MISSING: " + ", ".join(verification["missing_nodes"]))
+    if verification.get("misplaced_nodes"):
+        eprint("Verification: parents of nodes MISSING: " + ", ".join(verification["misplaced_nodes"]))
     if verification.get("missing_mappings"):
         eprint("Verification: mapping shells MISSING: "
                + ", ".join(verification["missing_mappings"]))
@@ -207,6 +210,16 @@ def main(argv=None) -> int:
         eprint(f"Failed to load plan: {exc}")
         return 2
 
+    # Every plan's entries, before the first plan is applied.
+    for plan in plans:
+        try:
+            refuse_unreadable_entries(plan)
+            if not args.no_translate_plan:
+                refuse_rules_given_twice(plan)
+        except ValueError as exc:
+            eprint(f"FAILED for {args.developer_name or plan.get('developerName') or '(inline)'}: {exc}")
+            return 1
+
     activate = None
     if args.activate:
         activate = True
@@ -219,11 +232,14 @@ def main(argv=None) -> int:
     )
     applier = ContextApplier(transport, logger=eprint)
 
+    def name_of(plan):
+        return args.developer_name or plan.get("developerName") or "(inline)"
+
     exit_code = 0
-    for plan in plans:
+    for number, plan in enumerate(plans, start=1):
         if args.default_mapping:
             plan = {**plan, "defaultMapping": args.default_mapping}
-        dev = args.developer_name or plan.get("developerName") or "(inline)"
+        dev = name_of(plan)
         eprint(f"\n=== Applying plan for: {dev} ===")
         try:
             result = applier.apply_plan(
@@ -235,16 +251,15 @@ def main(argv=None) -> int:
                 deactivate_before=args.deactivate_before,
                 verify=args.verify,
             )
-        except ContextClientError as exc:
+        except (ContextClientError, ValueError) as exc:
             eprint(f"FAILED for {dev}: {exc}")
             applier.after_failure()
             exit_code = 1
-            continue
-        except ValueError as exc:
-            eprint(f"FAILED for {dev}: {exc}")
-            applier.after_failure()
-            exit_code = 1
-            continue
+            # Stop, as the task does: a later entry can activate the definition that failed.
+            left = [f"entry {i} ({name_of(p)})" for i, p in enumerate(plans[number:], start=number + 1)]
+            if left:
+                eprint(f"Not attempted after that failure: {', '.join(left)}")
+            break
         except BaseException:  # Ctrl-C too
             applier.after_failure()
             raise

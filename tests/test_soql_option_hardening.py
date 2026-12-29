@@ -1207,6 +1207,7 @@ def ctx_run(options, plan, resolve_id="CTX"):
         t._is_context_active = lambda cid: calls.append("is_active") or True
         t._set_context_active = lambda cid, active, dry_run: calls.append(("deactivate", dry_run))
         t._fetch_context_definition = lambda cid: calls.append("fetch") or {}
+        t._check_stored = lambda *a: None  # test_context_stored_state.py covers it
         t._post_context_tags = lambda cid, payload, dry_run: calls.append(("tags", dry_run))
         t._log_verification = lambda detail, p: calls.append("verify")
         t._activate_context_definition = lambda cid, dry_run: calls.append(("activate", dry_run))

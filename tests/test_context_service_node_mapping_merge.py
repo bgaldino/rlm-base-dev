@@ -154,8 +154,10 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
     def test_reemitted_row_is_not_duplicated(self):
         detail = _detail([_bound(_row("11cAPR", "11eAttr3", "RLM_Approval__c"), "Approval__c")])
         payload = _payload("11eAttr3", "RLM_Approval__c")
-        payload["contextMappings"][0]["contextNodeMappings"][0]["attributeMappings"][0]["hydrationDetails"] = {
+        row = payload["contextMappings"][0]["contextNodeMappings"][0]["attributeMappings"][0]
+        row["hydrationDetails"] = {
             "contextAttrHydrationDetails": [{"sObjectDomain": "QuoteLineItem", "queryAttribute": "Approval__c"}]}
+        row["contextAttributeMappingId"] = "11cAPR"
         self._apply(payload, detail)
         self.assertEqual(len(self._sent_rows()), 1)
 
@@ -304,6 +306,12 @@ class NewNodeMappingTraversalTest(unittest.TestCase):
             writes.append((url, json))
             if url.endswith("context-node-mappings"):
                 state["detail"] = after
+            elif url.endswith("ContextAttrHydrationDetail"):
+                row = after["contextDefinitionVersionList"][0]["contextMappings"][0][
+                    "contextNodeMappings"][0]["attributeMappings"][0]
+                row.setdefault("contextAttrHydrationDetailList", []).append({
+                    "contextAttrHydrationDetailId": f"new{len(writes)}", "sObjectDomain": json["ObjectName"],
+                    "queryAttribute": json["QueryAttribute"], "childDetails": []})
             return {"id": f"new{len(writes)}"}
 
         task._build_url_and_headers = lambda path: (path, {})
@@ -393,6 +401,7 @@ class FlowSnapshotTest(unittest.TestCase):
     def setUp(self):
         self.task = ManageContextDefinition.__new__(ManageContextDefinition)
         self.task.logger = logging.getLogger("test")
+        self.task._check_stored = lambda *a: None  # the snapshots below are only a version number
 
     def _snapshot_given_to_later_updates(self, run):
         # The merge re-sends siblings from the snapshot it is given. One taken
@@ -463,12 +472,17 @@ REFUSALS = {
 
 
 class _FakeOrg:
-    """Answers the task's HTTP requests, and refuses the one at index ``refuse_at``."""
+    """Answers the task's HTTP requests, and refuses the one at index ``refuse_at``.
+
+    It stores what is written, which the task reads back at the end.
+    """
 
     def __init__(self, refuse_at=None, refusal=None, active=True, known=True):
         self.refuse_at, self.refusal, self.active, self.known = refuse_at, refusal, active, known
         self.calls = []
         self.context_rows = []  # what the CONTEXT rule's write maps
+        self.nodes, self.attributes, self.tags, self.shells, self.definition = [], [], [], [], None
+        self.rows = {"Total": _row("11cTotal", "11eTotal", "Total")}
 
     def request(self, method, url, **kwargs):
         path = url.split("/v68.0/")[1]
@@ -481,14 +495,17 @@ class _FakeOrg:
             if path == "query":
                 query = kwargs["params"]["q"]
                 if "FROM ContextNodeMapping " in query:
-                    return _Response({"records": [{"Id": "11bC", "MappedContextDefinition": None}]})
+                    return _Response({"records": [{"Id": "11bC", "MappedContextDefinition": self.definition}]})
                 return _Response({"records": _stored_rows(self.detail())
                                   if "ContextAttrHydrationDetails" in query else []})
             if path == "connect/context-definitions":
                 return _Response({"contextDefinitionList": [], "isSuccess": True})
             if not self.known or path.endswith("dry-run-id"):
-                return _Response({"contextDefinitionVersionList": [], "isSuccess": False})
+                return _Response({"contextDefinitionVersionList": [], "isSuccess": False,
+                                  "contextDefinitionId": path.rpartition("/")[2]})
             return _Response(self.detail())
+        new_id = f"new{len(self.calls)}"
+        self.store(method, path, kwargs["json"], new_id)
         if path == "connect/context-definitions/11OCTX" and method == "patch":
             self.active = kwargs["json"]["isActive"] == "true"
         if path == "connect/context-mappings/11jC/context-node-mappings":
@@ -497,8 +514,36 @@ class _FakeOrg:
         if path.startswith("sobjects/"):
             if method == "patch":
                 return _Response(None, 204)
-            return _Response({"id": f"new{len(self.calls)}", "success": True, "errors": []}, 201)
+            return _Response({"id": new_id, "success": True, "errors": []}, 201)
         return _Response({"isSuccess": True, "contextDefinitionId": "11OCTX"})
+
+    def store(self, method, path, body, new_id):
+        kind = path.rpartition("/")[2]
+        if kind == "context-nodes":
+            self.nodes += [n["name"] for n in body["contextNodes"]]
+        elif kind == "context-attributes":
+            self.attributes += [a["name"] for a in body["contextAttributes"]]
+        elif kind == "context-tags":
+            self.tags += [t for t in body["contextTags"] if t.get("contextNodeId")]
+        elif kind == "context-mappings" and method == "post":
+            self.shells += [m["name"] for m in body["contextMappings"]]
+        elif path == "connect/context-mappings/11jM/context-node-mappings":
+            for sent in body["contextNodeMappings"][0]["attributeMappings"]["contextAttributeMappings"]:
+                name = sent["contextInputAttributeName"]
+                self.rows[name] = _row(f"11c{name}", sent["contextAttributeId"], name)
+                for hop in (sent.get("hydrationDetails") or {}).get("contextAttrHydrationDetails", []):
+                    self.rows[name] = _bound(self.rows[name], hop["queryAttribute"])
+        elif kind == "ContextAttributeMapping":
+            name = body["ContextInputAttributeName"]
+            self.rows[name] = _row(new_id, body["ContextAttributeId"], name)
+        elif kind == "ContextAttrHydrationDetail":
+            row = next(r for r in self.rows.values() if r["contextAttributeMappingId"] == body["ContextAttributeMappingId"])
+            hop = {"contextAttrHydrationDetailId": new_id, "sObjectDomain": body["ObjectName"],
+                   "queryAttribute": body["QueryAttribute"], "childDetails": []}
+            hops = row.setdefault("contextAttrHydrationDetailList", [])
+            (hops[0]["childDetails"] if body.get("ParentHydrationDetailId") else hops).append(hop)
+        elif path == "sobjects/ContextNodeMapping/11bC":
+            self.definition = body["MappedContextDefinition"]
 
     def detail(self):
         def attrs(*names):
@@ -508,16 +553,18 @@ class _FakeOrg:
             "isSuccess": True, "contextDefinitionId": "11OCTX", "isActive": self.active,
             "contextDefinitionVersionList": [{
                 "contextNodes": [
-                    {"name": "Quote", "contextNodeId": "11oQ",
-                     "attributes": attrs("Plain", "Trav", "Ctx", "Total")}],
+                    {"name": "Quote", "contextNodeId": "11oQ", "tags": self.tags,
+                     "attributes": attrs("Plain", "Trav", "Ctx", "Total", *self.attributes),
+                     "childNodes": [{"name": n, "contextNodeId": f"11o{n}"} for n in self.nodes]}],
                 "contextMappings": [
                     {"name": "M", "contextMappingId": "11jM", "contextNodeMappings": [
                         {"contextNodeMappingId": NM_ID, "contextNodeName": "Quote",
-                         "contextNodeId": "11oQ", "sObjectName": "Quote", "attributeMappings": [
-                             _row("11cTotal", "11eTotal", "Total")]}]},
+                         "contextNodeId": "11oQ", "sObjectName": "Quote",
+                         "attributeMappings": list(self.rows.values())}]},
                     {"name": "C", "contextMappingId": "11jC", "contextNodeMappings": [
                         {"contextNodeMappingId": "11bC", "contextNodeName": "Quote",
                          "contextNodeId": "11oQ", "attributeMappings": self.context_rows}]},
+                    *({"name": n, "contextMappingId": f"11j{n}", "contextNodeMappings": []} for n in self.shells),
                 ]}],
         }
 
@@ -738,7 +785,8 @@ class LookupByNameTest(unittest.TestCase):
                     self.assertEqual(len(org.calls), 2)
 
     def test_a_404_for_the_name_is_no_such_definition(self):
-        org = _FakeOrg(refuse_at=1, refusal=lambda: _Response(ERRORS, 404), known=False)
+        none = [{"errorCode": "NOT_FOUND", "message": "The requested resource does not exist"}]
+        org = _FakeOrg(refuse_at=1, refusal=lambda: _Response(none, 404), known=False)
         with mock.patch.object(ManageContextDefinition, "_run_create_flow"):
             _run_task(self.PLAN, org)
         self.assertIn(("post", "connect/context-definitions"), org.calls)

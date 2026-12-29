@@ -219,7 +219,7 @@ The typical order when standing up context configuration on an org:
   |---|---|---|
   | Insert new node/attr/tag/mapping-shell/node-mapping-shell | Connect POST children of definition | **Allowed** |
   | `IsTransient` PATCH | SObject REST PATCH `ContextAttribute` | **Blocked** — `RECORD_UPDATE_FAILED` |
-  | `isDefault` / mapping metadata PATCH | Connect PATCH `context-definitions/{id}/context-mappings` | **Blocked** — `RECORD_UPDATE_FAILED`. On an inactive version, send `isDefault` every time: a PATCH of the default mapping without it clears the default |
+  | `isDefault` / mapping metadata PATCH | Connect PATCH `context-definitions/{id}/context-mappings` | **Blocked** — `RECORD_UPDATE_FAILED`, except that sending `isDefault: true` again for the mapping that is the default already is accepted. On an inactive version, send `isDefault` every time: a PATCH of the default mapping without it clears the default |
   | Node-mappings PATCH (with partial children) | Connect PATCH `context-mappings/{id}/context-node-mappings` | **Allowed**; sibling rows left out of `contextAttributeMappings` are kept, on an active and an inactive version. ⚠ A row sent **without `hydrationDetails`** loses its own field binding, with HTTP 200 |
   | One attribute mapping, POST | Connect POST `context-node-mappings/{id}/context-attribute-mappings` | **Allowed**; siblings kept |
   | One attribute mapping, PATCH | Connect PATCH `context-node-mappings/{id}/context-attribute-mappings` | **Allowed** for the input name, or to add hydration to a row that has none (a row sent without `hydrationDetails` keeps its binding here). Cannot re-point a row bound to an SObject field: `INVALID_INPUT`; `isDeleteExistingHydrationDetail` is refused as an unrecognized field |
@@ -440,16 +440,21 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
   standard base). Any field↔tag tooling must read the hydration detail; a join on
   `mappedField` returns zero rows. This is what `trace_context.py` and `_model.py`
   read.
-- **Hydration silently no-ops when the mapped SObject field is absent** — the
-  big gotcha. Writing a `ContextAttrHydrationDetail` — via either the inline
-  Connect node-mapping PATCH **or** a direct `ContextAttrHydrationDetail`
-  SObject-REST POST — returns `success:true` with an id **but persists nothing**
-  when the target `sObjectField` does not exist on the org. The GET then reports
-  `hasHydrationDetail:false` even though the write "succeeded", and this happens
-  identically whether the write came from the standalone scripts or the CCI task
-  (it is a platform behavior, not a mapping-code bug). **Lesson:** a "hydration
-  didn't take" failure is almost always a **missing field / build-order** problem
-  — query `FieldDefinition` for the mapped field before blaming the mapping.
+- **A mapping to an SObject field that does not exist can look written** — the
+  big gotcha. On a definition that extends a standard one, the inline Connect
+  node-mapping PATCH returns success when the target `sObjectField` does not
+  exist on the org. On 264 the hydration row is then stored and names the field,
+  but the GET leaves it out; on v67.0, and once on 264, nothing was found stored.
+  Either way the GET shows the attribute mapped with no hydration. On a definition
+  made from nothing the same PATCH or POST is refused (`INSUFFICIENT_ACCESS`,
+  "Cannot access field … of entity …"), and so is a `ContextAttrHydrationDetail`
+  SObject-REST POST, the way a traversal's second hop is written
+  (`UNKNOWN_EXCEPTION`) [Measured: 2026-12-28, 264, scratch].
+  **Lesson:** a "hydration didn't take" failure is almost always a **missing
+  field / build-order** problem. A field without field-level access is left out of
+  the GET too, so ask the **Tooling API** for `EntityParticle`: it lists that
+  field and the parts of an address; a plain query for `FieldDefinition` lists
+  neither [Measured: 2026-12-28, 264, scratch].
 
 ## Gotchas
 
@@ -457,7 +462,7 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 |---------|-------|-----|
 | `JSON_PARSER_ERROR` on create | `primaryDomainObject` / `primaryObject` in the create payload — **or** a bare-date `startDate` | Remove the domain-object key; make `startDate` an **xsd:dateTime** (`"2020-01-01T00:00:00.000Z"`), not `"2020-01-01"` |
 | `DATA_MAPPING_NOT_FOUND` on activate | No mapping is flagged `isDefault:true` on the version | PATCH the default mapping before `isActive:"true"` (see *Activation & deactivation*); with the scripts, pass `--default-mapping <name>` or set `defaultMapping` in the plan |
-| Hydration write "succeeds" but no rows persist | Mapped `sObjectField` does not exist on the org (phantom no-op) | Deploy the field / fix build order; verify with `FieldDefinition` (see *Hydration, persistence & the mapping intents*) |
+| Hydration write "succeeds" but the GET shows no hydration | Mapped `sObjectField` does not exist on the org, or the user has no access to it | Deploy the field / fix build order; tell the two apart with `EntityParticle` in the Tooling API (see *Hydration, persistence & the mapping intents*). `manage_context_definition` and `apply_context_plan.py` fail when the field does not exist, and name it; a direct request does not |
 | New field binds but the Connect GET / Setup picker shows no field (`contextAttrHydrationDetailList: []`) | **Running user lacks FLS on the mapped field.** The binding is stored; the Connect GET honors FLS and leaves it out [Measured: 2026-12-24, 264, scratch]. A deactivate/activate cycle does not change that | Grant read on the field: the GET shows the binding with no definition change. `trace_context.py` and `describe_context.py` read the stored rows too and mark such a binding "(stored; not shown by the Connect GET)". Never re-send a row as the GET shows it: that clears the hidden binding. The apply scripts and the CCI task leave it out and name it in a warning. At run time the user's access counts too: a context instance hydrated the field's value for a user with access and left it empty for the same user without [Measured: 2026-12-24, 264, scratch]. Whether pricing or another engine reads it the same way is not measured |
 | `apply_context_plan.py --verify` reports "missing hydration detail" | Verify flags a matched SOBJECT rule that names `sObjectField`/`childSObjectField` while the attribute mapping has no stored binding (one the GET leaves out counts as bound), and a CONTEXT rule whose row has no context source; input-only rules are exempt [Repo: scripts/context_service/_payload.py, scripts/context_service/definition/apply_context_plan.py] | Re-send the field or apply traversal hydration via SObject REST. Setting `sObjectField` on a shipped Order rule on an active definition wrote the detail and verify passed; mapping to `Order.Name` was refused ("Many-to-one mapping isn't allowed") [Measured: 2026-11-30, 264, fresh default scratch build]. [Open: rerun verify with the plan that first reported it; control: the shipped plan, which passes] |
 | Hydration disappears after a PATCH that returned 200 | The row was sent without `hydrationDetails` on the `context-node-mappings` PATCH, for `SOBJECT` and `CONTEXT` rows alike [Measured: 2026-12-24, 264, scratch] | Re-send the row with its full `hydrationDetails` and its `contextAttributeMappingId`; next time leave the row out of the body |
@@ -502,8 +507,9 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 - **Source needs API 68.0** for a `ContextDefinition` that sets `localizationDisabled`.
 - **PICKLIST attributes are insert-only**, and a many-to-one mapping (several attributes bound to
   one field) is refused.
-- **Extended attributes carry the `__c` suffix.** In traversal hydration the parent
-  `QueryAttribute` is the relationship name (`Account`, not `AccountId`).
+- **Extended attributes carry the `__c` suffix.** The recorded form of the parent
+  `QueryAttribute` in traversal hydration is the relationship name (`Account`). 264 stored the ID field (`AccountId`)
+  there too; run-time hydration through it was not measured.
 - **A procedure that writes a context attribute with no field binding on the mapping in use fails
   the whole pricing call** with the generic "couldn't fetch the data for <context> context
   definition" `UNKNOWN_EXCEPTION`. Bind the attribute on every mapping the procedure runs on.

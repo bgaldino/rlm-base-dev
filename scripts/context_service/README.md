@@ -450,8 +450,8 @@ Two op-specific guards, both **live-verified** on v67.0:
   modify/delete an active context definition"). So the pure inserts — `--add-tag`
   and `--add-mapping` — run on an active version, while `--set-transient`,
   `--set-default-mapping`, and `--remove-tag` require `--deactivate-first` (pair
-  with `--reactivate` to restore active state after). No-op edits (a binding or
-  value that already holds) are detected and skipped.
+  with `--reactivate` to restore active state after, also when the edit fails). No-op edits (a binding or
+  value that already holds) are detected and skipped, without a deactivation.
 
 ## Runtime instance scripts (verify-live, gate caveats)
 

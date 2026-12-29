@@ -21,6 +21,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 from unittest import mock
@@ -32,8 +33,11 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 import scripts.context_service._delete as _delete  # noqa: E402
 import scripts.context_service._client as _client  # noqa: E402
 from scripts.context_service.definition import (  # noqa: E402
-    apply_context_plan, delete_context, link_transformation, manage_context_filter, mutate_context)
-
+    apply_context_plan, delete_context, describe_context, diff_context, export_context, link_transformation,
+    list_context_interfaces, list_contexts, manage_context_filter, mutate_context, patch_context, trace_context)
+from scripts.context_service.instance import (  # noqa: E402
+    build_hydration_data, context_session, create_context_instance, delete_context_instance,
+    persist_context_instance, query_context_instance)
 
 
 harness = Harness("delete")
@@ -402,6 +406,14 @@ def test_a_failed_run_says_what_it_left_inactive():
         except KeyboardInterrupt:
             code = "stopped"
     check("apply: Ctrl-C names it", code == "stopped" and len(left(org)) == 1, repr(org.events))
+    org = LinkedOrg(fail=[("ContextAttribute", KeyboardInterrupt())])
+    try:
+        code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    except KeyboardInterrupt:
+        code = "stopped"
+    check("mutate --reactivate: Ctrl-C activates it again",
+          code == "stopped" and [e for e in org.events if e.startswith("PATCH")][-1].endswith("true") and not left(org),
+          repr(org.events))
     org = LinkedOrg(fail=[edit, ("11O1true", KeyboardInterrupt())])
     code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
     check("Ctrl-C while it is activated again names it", code == 1 and len(left(org)) == 1, repr(org.events))
@@ -429,12 +441,55 @@ def test_a_failed_run_says_what_it_left_inactive():
     check("one whose answer was lost may have", len(left(org)) == 1, repr(org.events))
 
 
+def test_an_edit_that_changes_nothing_leaves_the_definition_alone():
+    same = ("--set-transient", "Node__c.Attr__c", "false")
+    for more in ((), ("--deactivate-first",), ("--deactivate-first", "--reactivate")):
+        for confirm in ((), ("--confirm",)):
+            org = LinkedOrg()
+            code = org.run(mutate_context, *same, *more, *confirm)
+            check(f"mutate no-op {' '.join(more + confirm)}: no write, and nothing about a deactivation",
+                  code == 0 and not org.writes and not org.warned
+                  and not any("--deactivate-first" in e or "INACTIVE" in e for e in org.events), repr((code, org.events)))
+    org = LinkedOrg()
+    with mock.patch.dict(DETAIL["contextDefinitionVersionList"][0], {"isActive": False}):
+        code = org.run(mutate_context, *same, "--deactivate-first", "--reactivate", "--confirm")
+    check("one on an inactive definition still activates it when asked",
+          code == 0 and [org.events[i] for i in org.writes] == ["PATCH 11O1true"], repr((code, org.events)))
+
+
+def test_what_a_preview_and_a_done_edit_say_about_the_deactivation():
+    org = LinkedOrg()
+    org.run(mutate_context, *TRANSIENT)
+    preview = [e for e in org.events if "[preview]" in e]
+    check("a preview that was given --deactivate-first does not ask for it",
+          len(preview) == 1 and "--confirm" in preview[0] and "--deactivate-first" not in preview[0], repr(org.events))
+    org = LinkedOrg()
+    org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("an edit that leaves the definition inactive says so", any("11O1 is INACTIVE" in e for e in org.events), repr(org.events))
+    org = LinkedOrg()
+    org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    check("one that activates it again does not", not any("INACTIVE" in e for e in org.events), repr(org.events))
+
+
 ORG_COMMANDS = {
     delete_context: ("--developer-name", "Ctx"),
     mutate_context: ("--developer-name", "Ctx", *TRANSIENT),
     apply_context_plan: ("--plan-file", "none.json"),
     link_transformation: ("--context", "Ctx", "--list"),
     manage_context_filter: ("--context", "Ctx", "--list"),
+    describe_context: ("--developer-name", "Ctx"),
+    diff_context: ("--plan-file", "none.json"),
+    export_context: ("--developer-name", "Ctx"),
+    list_context_interfaces: (),
+    list_contexts: (),
+    patch_context: ("--plan-file", "none.json"),
+    trace_context: ("--developer-name", "Ctx"),
+    build_hydration_data: ("--record-id", "0Q0000000000000"),
+    context_session: (),
+    create_context_instance: (),
+    delete_context_instance: ("--context-id", "x"),
+    persist_context_instance: ("--context-id", "x"),
+    query_context_instance: ("--context-id", "x"),
 }
 
 
@@ -450,6 +505,48 @@ def test_the_org_is_named_once():
                 except SystemExit as exc:
                     code = exc.code
             check(f"{name}: {label} is refused", code == 2 and words in err.getvalue(), err.getvalue()[-200:])
+
+
+def test_two_rows_with_one_name_are_told_apart_by_id():
+    catalog = [{**_art("attr-mapping", "M/N.A", i, path=f"/attr-mapping/{i}"), "object": o, "baseReference": b}
+               for i, o, b in (("11R1", "Quote", "Base/A"), ("11R2", "Cache", None))]
+    plan = _deleter(FakeTransport()).plan_target_deletion
+    try:
+        plan(catalog, kind="attr-mapping", name="M/N.A")
+        text = ""
+    except _delete.DeletePreflightError as exc:
+        text = str(exc)
+    check("a name that two rows have is refused, with their ids and objects", "M/N.A 11R1 for Quote (inherited), M/N.A 11R2 for Cache" in text, text)
+    detail = {"contextDefinitionVersionList": [{"contextMappings": [{"contextMappingId": "11j1", "name": "M", "contextNodeMappings": [
+        {"contextNodeMappingId": "11b1", "contextNodeName": "N", "sObjectName": "Quote", "attributeMappings": [
+            {"contextAttributeMappingId": "11R1", "contextAttributeName": "A"}]}]}]}]}
+    check("the catalog has the object of a node mapping and of its rows",
+          {a["kind"]: a.get("object") for a in _delete.build_artifact_catalog(detail, "11O1")} ==
+          {"mapping": None, "node-mapping": "Quote", "attr-mapping": "Quote"})
+    check("the id picks one", [a["id"] for a in plan(catalog, kind="attr-mapping", name="11R2")] == ["11R2"])
+    check("an id of another kind picks nothing", _delete._match_targets(catalog, "attribute", "11R2") == [])
+
+
+def test_no_script_reads_the_org_another_way():
+    folder = os.path.dirname(os.path.dirname(os.path.abspath(delete_context.__file__)))
+    names = {f"{sub}/{name}" for sub in ("definition", "instance") for name in os.listdir(os.path.join(folder, sub))
+             if name.endswith(".py")}
+    takes_org = set()
+    for name in names:
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:
+            if re.search(r'add_argument\(\s*"--target-org"', fh.read()):
+                takes_org.add(name)
+    tested = {"/".join(m.__name__.split(".")[-2:]) + ".py" for m in ORG_COMMANDS}
+    check("every script that takes an org is in the list above", takes_org == tested, repr(takes_org ^ tested))
+    for module in (diff_context, patch_context):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            try:
+                module.main(["--target-org", "a", "--source-org", "b", "--source-org", "c"])
+            except SystemExit:
+                pass
+        check(f"{module.__name__.rsplit('.', 1)[1]}: a second --source-org is refused by its own name",
+              "--source-org is given more than once" in err.getvalue(), err.getvalue()[-200:])
 
 
 def main():
