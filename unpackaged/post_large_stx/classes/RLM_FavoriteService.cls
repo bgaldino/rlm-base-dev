@@ -234,9 +234,9 @@ public with sharing class RLM_FavoriteService {
             if (needingAChoice.isEmpty()) return;
             for (Integer index = 0; index < options.size(); index++) {
                 List<String> labels = new List<String>();
-                for (String pbeId : collectPbeIds(recipes[index])) {
-                    PricebookEntry pbe = isId(pbeId) ? pbes.get(fullId(pbeId)) : null;
-                    if (pbe != null && needingAChoice.containsKey(pbe.Product2Id)) {
+                // Only the entries the run itself would add: active, on the recipe's price book and currency.
+                for (PricebookEntry pbe : filterValidPbes(recipes[index], pbes).values()) {
+                    if (needingAChoice.containsKey(pbe.Product2Id)) {
                         String label = needingAChoice.get(pbe.Product2Id);
                         if (!labels.contains(label)) labels.add(label);
                     }

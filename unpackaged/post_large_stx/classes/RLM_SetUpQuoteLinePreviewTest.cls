@@ -358,7 +358,7 @@ private class RLM_SetUpQuoteLinePreviewTest {
     }
 
     @IsTest
-    static void testPreview_ExpandedCsvValueThatNamesTwoProducts_AddsNothingSoWarnsOfNothing() {
+    static void testPreview_ExpandedCsvValueMatchingOneCodeAndAnotherName_CodeWinsAndWarns() {
         Product2 byCode = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-AMBIG');
         insertCsvEntry(byCode);
         Product2 byName = new Product2(Name = 'PREVIEW-AMBIG', ProductCode = 'PREVIEW-AMBIG-OTHER', IsActive = true);
@@ -368,6 +368,18 @@ private class RLM_SetUpQuoteLinePreviewTest {
         // The code wins over the name, as import does: one product, so it warns.
         String warning = csvWarningFor(new List<Map<String, Object>>{ expandedRow('PREVIEW-AMBIG') });
         System.assert(warning != null && warning.contains('PREVIEW-AMBIG'), warning);
+    }
+
+    @IsTest
+    static void testPreview_ExpandedCsvValueMatchingTwoProductsByCode_AddsNothingSoDoesNotWarn() {
+        Product2 first = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-SHARED-CODE');
+        insertCsvEntry(first);
+        Product2 second = new Product2(Name = 'PREVIEW-SHARED-CODE-TWO', ProductCode = 'PREVIEW-SHARED-CODE', IsActive = true);
+        insert second;
+        insertCsvEntry(second);
+
+        System.assertEquals(null, csvWarningFor(new List<Map<String, Object>>{ expandedRow('PREVIEW-SHARED-CODE') }),
+            'Two products share the code, so the expanded import leaves the identifier out');
     }
 
     @IsTest

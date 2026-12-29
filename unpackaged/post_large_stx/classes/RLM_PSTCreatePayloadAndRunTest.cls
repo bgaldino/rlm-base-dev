@@ -544,6 +544,33 @@ private class RLM_PSTCreatePayloadAndRunTest {
     }
 
     @IsTest
+    static void aProductNeedingAChoiceWithSeveralSampledEntriesIsCountedOnce() {
+        update new Pricebook2(Id = Test.getStandardPricebookId(), IsActive = true);
+        ProductSellingModel monthly = new ProductSellingModel(
+            Name = 'PST Sample Term Monthly', SellingModelType = 'TermDefined',
+            PricingTerm = 1, PricingTermUnit = 'Months', Status = 'Active'
+        );
+        ProductSellingModel annual = new ProductSellingModel(
+            Name = 'PST Sample Term Annual', SellingModelType = 'TermDefined',
+            PricingTerm = 1, PricingTermUnit = 'Annual', Status = 'Active'
+        );
+        insert new List<ProductSellingModel>{ monthly, annual };
+        Product2 needsAChoice = RLM_ProductConfigShapeTest.productNeedingAChoice('PST-EMPTY-TWICE');
+        insertSampledEntry(needsAChoice, monthly);
+        insertSampledEntry(needsAChoice, annual);
+
+        RLM_PSTAddPayloadRequest request = RLM_PSTAddPayloadRequest.builder()
+            .withHeaderType(RLM_PSTAddPayloadRequest.HeaderType.Quote)
+            .withHeaderId('0Q0000000000001CAA')
+            .withTermedCount(1)
+            .build();
+        assertRefused(
+            request,
+            'No termed product is left to sample. Left out because they need a choice with no default: 1.'
+        );
+    }
+
+    @IsTest
     static void aSampledRoleIsRefusedWhenAnotherRoleNamesItsEntries() {
         PricebookEntry pbe = insertEntry('PST-OTHER-NAMED');
         RLM_PSTAddPayloadRequest request = RLM_PSTAddPayloadRequest.builder()

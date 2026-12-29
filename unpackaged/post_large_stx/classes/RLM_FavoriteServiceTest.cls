@@ -752,6 +752,38 @@ private class RLM_FavoriteServiceTest {
     }
 
     @IsTest
+    static void aFavoriteWhoseOnlyChoiceProductIsOnAnInactiveEntryCarriesNoWarning() {
+        Id priceBookId = Test.getStandardPricebookId();
+        Product2 needsAChoice = RLM_ProductConfigShapeTest.productNeedingAChoice('FAVORITE-LIST-INACTIVE');
+        PricebookEntry inactive = new PricebookEntry(
+            Pricebook2Id = priceBookId,
+            Product2Id = needsAChoice.Id,
+            UnitPrice = 1,
+            IsActive = false
+        );
+        insert inactive;
+        RLM_FavoriteService.activeRowOverrides = new List<RLM_Favorite__mdt>{
+            new RLM_Favorite__mdt(
+                DeveloperName = 'ListInactive',
+                RLM_Display_Name__c = 'List Inactive',
+                RLM_Active__c = true,
+                RLM_Recipe_JSON__c = JSON.serialize(makeValidRecipe(priceBookId, inactive.Id))
+            )
+        };
+
+        List<Object> favorites = (List<Object>) JSON.deserializeUntyped(
+            RLM_FavoriteService.getActiveFavorites()
+        );
+
+        System.assertEquals(1, favorites.size());
+        System.assertEquals(
+            false,
+            ((Map<String, Object>) favorites[0]).containsKey('configurationWarning'),
+            'The run skips an inactive entry, so the list does not warn about it'
+        );
+    }
+
+    @IsTest
     static void getActiveProductSetsReturnsParseableOptions() {
         Id priceBookId = Test.getStandardPricebookId();
         Product2 setProduct = new Product2(
@@ -1115,7 +1147,7 @@ private class RLM_FavoriteServiceTest {
         System.assertEquals(favoriteCount, options.size());
         // Three for the list and at most five for the configuration check; with no required
         // attribute in this data the check stops after two. None grows with the number of Favorites.
-        System.assert(queriesUsed <= 6, 'Expected at most one query per object, used ' + queriesUsed);
+        System.assert(queriesUsed <= 6, 'Expected at most 6 queries for the list and its configuration check, used ' + queriesUsed);
         Set<String> values = new Set<String>();
         for (Object option : options) {
             values.add(String.valueOf(((Map<String, Object>) option).get('value')));
