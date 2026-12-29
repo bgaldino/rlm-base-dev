@@ -21,7 +21,7 @@ Safety model (see ``_mutate.py``, all live-verified on v67.0):
     ``set-transient`` / ``set-default-mapping`` (modifies) and ``remove-tag``
     (a delete) are blocked while active and need ``--deactivate-first``.
   * **No-op detection.** Setting a value that already holds is reported and
-    skipped, not re-PATCHed.
+    skipped, not re-PATCHed; the definition is not deactivated for it.
   * **Preview by default.** Without ``--confirm`` every op prints the planned
     change and exits (dry-run) — nothing is mutated.
 
@@ -33,6 +33,8 @@ Ops (mutually exclusive):
   --add-mapping NODE.ATTR MAPPING FIELD    Bind an attribute to an SObject field
                                            on an existing node mapping (granular,
                                            sibling-safe insert; runs while active).
+                                           FIELD is Object.Field where the mapping
+                                           has two node mappings for the node.
   --remove-tag TAGNAME                     Remove a custom tag (delete; blocked
                                            while active — use --deactivate-first).
 
@@ -88,6 +90,7 @@ from scripts.context_service._apply import Transport  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    LEFT_INACTIVE,
     OneOrg,
     eprint,
     warn_linked_transformations,
@@ -159,7 +162,8 @@ def main(argv=None) -> int:
     op.add_argument("--add-mapping", nargs=3,
                     metavar=("NODE.ATTR", "MAPPING", "SOBJECT_FIELD"),
                     help="Bind an attribute to an SObject field on an existing node "
-                         "mapping (granular, sibling-safe insert; runs while active).")
+                         "mapping (granular, sibling-safe insert; runs while active). Give "
+                         "Object.Field where the mapping has two node mappings for the node.")
     op.add_argument("--remove-tag", metavar="TAGNAME",
                     help="Remove a custom tag (a delete; blocked while active).")
 
@@ -168,8 +172,8 @@ def main(argv=None) -> int:
                              "active definition). Linked DPE definitions become "
                              "inactive too: deploy each one again.")
     parser.add_argument("--reactivate", action="store_true",
-                        help="Reactivate the definition after the op (pairs with "
-                             "--deactivate-first).")
+                        help="Reactivate the definition after the op, also after one that "
+                             "failed (pairs with --deactivate-first).")
     parser.add_argument("--confirm", action="store_true",
                         help="Actually perform the mutation. Without it, the op only "
                              "PREVIEWS the planned change (no mutation).")
@@ -238,30 +242,31 @@ def main(argv=None) -> int:
             for art in remove_plan:
                 eprint(f"    - {art['kind']:12s} {art['name']}  (id={art['id']})")
 
+        # An op that changes nothing needs no deactivation, which would take the linked DPE definitions down.
+        noop = remove_plan is None and change["noop"]
+        deactivate = active and args.deactivate_first and not noop
         # In a preview also without --deactivate-first, when the confirmed run then needs it.
-        needs_inactive = active and OP_RULES[op_name]["requires_inactive"]
-        if (active and args.deactivate_first) or (preview and needs_inactive):
+        needs_inactive = active and OP_RULES[op_name]["requires_inactive"] and not noop
+        if deactivate or (preview and needs_inactive):
             warn_linked_transformations(transport, context_id)
 
         # ---- preview stops here ------------------------------------------ #
         if preview:
             hint = ""
-            if needs_inactive:
+            if needs_inactive and not args.deactivate_first:
                 hint = f" (and --deactivate-first, since {op_name} is blocked while active)"
             eprint(f"\n[preview] No mutation performed. Re-run with --confirm{hint}.")
             return 0
 
         # ---- active-state guard (op-specific) ---------------------------- #
-        detail = mut.guard_active_state(
-            op_name, detail, context_id=context_id,
-            auto_deactivate=args.deactivate_first)
+        if not noop:
+            detail = mut.guard_active_state(
+                op_name, detail, context_id=context_id,
+                auto_deactivate=args.deactivate_first)
         # Belt-and-suspenders: honor --deactivate-first for in-place ops too.
-        deactivated = False
-        if args.deactivate_first and mut.is_active(detail):
+        if deactivate and mut.is_active(detail):
             mut.deactivate(context_id)
-            deactivated = True
-            if not mut.dry_run:
-                detail = mut.fetch_detail(context_id)
+            detail = mut.fetch_detail(context_id)
 
         # ---- execute ----------------------------------------------------- #
         if op_name == "set-transient":
@@ -276,9 +281,11 @@ def main(argv=None) -> int:
             summary = mut.execute_remove_tag(remove_plan)
 
         # ---- optional reactivate ----------------------------------------- #
-        if args.reactivate and (deactivated or args.deactivate_first):
+        if args.reactivate and args.deactivate_first and not (noop and active):
             mut.activate(context_id)
             summary["reactivated"] = True
+        elif deactivate:
+            eprint(LEFT_INACTIVE.format(context_id))
 
         summary["context_id"] = context_id
         eprint(f"\nDone. {json.dumps(_clean(summary))}")

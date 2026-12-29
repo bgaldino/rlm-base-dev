@@ -85,6 +85,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    OneOrg,
     active_version,
     attr_tag_list,
     connect_get,
@@ -525,7 +526,7 @@ def main(argv=None) -> int:
                     "(hydration) and back (persistence). Read-only."
     )
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     group = parser.add_mutually_exclusive_group(required=True)

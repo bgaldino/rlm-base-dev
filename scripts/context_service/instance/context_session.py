@@ -60,7 +60,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._resolve import fetch_detail, resolve_definition_id  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, RuntimeSession  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
@@ -167,7 +167,7 @@ def main(argv=None) -> int:
         description="Run a full runtime Context Service lifecycle in one process "
                     "(EXPERIMENTAL)."
     )
-    parser.add_argument("--target-org", required=True,
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     # Create source (mapping + records) OR reuse an existing instance.
     add_mapping_source_args(parser)
