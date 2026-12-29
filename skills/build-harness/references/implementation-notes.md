@@ -13,20 +13,20 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 - `scripts/build_harness/harness/reporting.py` - reports and analysis artifacts
 - `scripts/build_harness/harness/io.py` - JSON/JSONL/time/directory helpers
 - `scripts/build_harness/tui/` - Textual CCI Build Manager TUI
-- `scripts/build_harness/parallel/` - isolated capture, Docker probes and live builds. See the
-  [parallel command guide](../../../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers),
-  `tests/build_harness/parallel/` and `docker/test/parallel_smoke.py`. A worktree
+- `scripts/build_harness/isolated/` - isolated capture, Docker probes and live builds. See the
+  [isolated build guide](../../../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers),
+  `tests/build_harness/isolated/` and `docker/test/isolated_smoke.py`. A worktree
   is a source input only. CCI runs in a disposable regular clone.
   [Auth rehearsals](../../../docs/guides/build-harness.md#rehearse-scratch-authentication-offline)
   use synthetic CLI registries. `docker/test/auth_smoke.py` tests their pipe
   across Docker. Neither rehearsal authorizes creation or verifies a live login.
 
-- `parallel/live.py` coordinates admissions, attempts, recovery and cleanup.
+- `isolated/live.py` coordinates admissions, attempts, recovery and cleanup.
   `live_docker.py` owns pinned local workers, `live_auth.py` checks aliases, hub
   quotas and scratch identity, `readiness.py` verifies the actual table set and
   strict catalog status, and `telemetry.py` records safe progress events and resource
-  samples. See the [live commands](../../../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
-  and `tests/build_harness/parallel/test_live*.py` and `test_telemetry.py`.
+  samples. See the [live commands](../../../docs/guides/build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
+  and `tests/build_harness/isolated/test_live*.py` and `test_telemetry.py`.
 
 ## Scenarios and profiles
 

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.build_harness.parallel import live_docker
+from scripts.build_harness.isolated import live_docker
 
 
 OWNER = "owner-test"

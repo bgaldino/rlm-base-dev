@@ -7,9 +7,9 @@ import threading
 
 import pytest
 
-from scripts.build_harness.parallel import live
-from scripts.build_harness.parallel.readiness import check_tables
-from scripts.build_harness.parallel.__main__ import main
+from scripts.build_harness.isolated import live
+from scripts.build_harness.isolated.readiness import check_tables
+from scripts.build_harness.isolated.__main__ import main
 
 
 @pytest.fixture
@@ -455,7 +455,7 @@ def test_signup_signal_must_match_job_and_never_depends_on_step_log(batch, monke
 
 def test_restart_same_unused_job_reclaims_pre_dispatch_reservation(batch):
     paths, fake = batch
-    from scripts.build_harness.parallel.admission import reserve
+    from scripts.build_harness.isolated.admission import reserve
     base = Path.home() / ".rlm-builds"
     base.mkdir()
     fake.limit = 1
@@ -467,7 +467,7 @@ def test_restart_same_unused_job_reclaims_pre_dispatch_reservation(batch):
 
 def test_pending_quota_waits_for_monitor_and_hub_limits(batch):
     paths, fake = batch
-    from scripts.build_harness.parallel.admission import pending_hubs, reserve
+    from scripts.build_harness.isolated.admission import pending_hubs, reserve
     base = Path.home() / ".rlm-builds"
     base.mkdir()
     job = {"run_id": paths[0].name}

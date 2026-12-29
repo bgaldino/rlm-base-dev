@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_harness.parallel import worker
+from scripts.build_harness.isolated import worker
 
 
 IMAGE_ID = "sha256:" + "a" * 64

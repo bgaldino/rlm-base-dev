@@ -85,7 +85,7 @@ The functions below are local Bash shortcuts.
 PY="$HOME/.rlm-builds/venv/bin/python"
 HUB=my-build-hub
 CTX=$(docker context show)
-parallel_build() { "$PY" -m scripts.build_harness.parallel "$@"; }
+isolated_build() { "$PY" -m scripts.build_harness.isolated "$@"; }
 job_path() { "$PY" -c 'import json,sys; print(json.load(sys.stdin)["job_dir"])'; }
 docker --context "$CTX" info --format '{{.NCPU}} CPUs, {{.MemTotal}} bytes'
 sf org list limits --target-org "$HUB"
@@ -114,12 +114,12 @@ Prepare the current commit with default flags and a seven-day lifetime. Run the
 checks separately so you can review the plan before using any scratch capacity.
 
 ```bash
-JOB=$(parallel_build prepare --source . --scenario ent-default --shape ent \
+JOB=$(isolated_build prepare --source . --scenario ent-default --shape ent \
   --dev-hub "$HUB" --days 7 | job_path)
 printf 'Keep this job path for later: %s\n' "$JOB"
 cat "$JOB/job.json"
 cat "$JOB/effective-flags.yml"
-parallel_build check --context "$CTX" --image "$IMAGE" --workers 1 "$JOB"
+isolated_build check --context "$CTX" --image "$IMAGE" --workers 1 "$JOB"
 ```
 
 `prepare` runs offline. `check` reads live Hub and Docker state without launching a
@@ -129,13 +129,13 @@ build or a changed exclusion list, try the optional
 It uses the Docker CLI's context, so select it for this command only.
 
 ```bash
-DOCKER_CONTEXT="$CTX" "$PY" -m scripts.build_harness.parallel smoke --image "$IMAGE" "$JOB"
+DOCKER_CONTEXT="$CTX" "$PY" -m scripts.build_harness.isolated smoke --image "$IMAGE" "$JOB"
 ```
 
 Only continue with a reviewed job and a trusted image.
 
 ```bash
-parallel_build run --context "$CTX" --image "$IMAGE" --workers 1 --allow-create "$JOB"
+isolated_build run --context "$CTX" --image "$IMAGE" --workers 1 --allow-create "$JOB"
 ```
 
 This repeats admission, creates the scratch org and streams progress. Leave the
@@ -153,13 +153,13 @@ Keep using explicit targets to avoid changing your normal Salesforce defaults.
 
 ## Monitor or reconnect
 
-In another terminal set `PY`, define `parallel_build` as above and set `JOB` to the saved
+In another terminal set `PY`, define `isolated_build` as above and set `JOB` to the saved
 absolute directory. To find it again, look under `~/.rlm-builds/runs/`.
 
 ```bash
-parallel_build watch --steps "$JOB"
-parallel_build watch --follow "$JOB"
-parallel_build logs --follow "$JOB"
+isolated_build watch --steps "$JOB"
+isolated_build watch --follow "$JOB"
+isolated_build logs --follow "$JOB"
 ```
 
 `watch` shows steps, retries, elapsed time, activity and resource measurements.
@@ -171,13 +171,13 @@ build. Raw logs still land on disk. Sampling, login transfer and cleanup need
 an attached coordinator. Leave Docker running and reconnect with the original context.
 
 ```bash
-parallel_build recover --context "$CTX" "$JOB"
+isolated_build recover --context "$CTX" "$JOB"
 ```
 
 ## Control snapshot size
 
 The coordinator uses a shallow Git clone. It skips the directories in the trusted
-launcher's [exclusion list](../../config/parallel-build-excludes.txt) when checking
+launcher's [exclusion list](../../config/isolated-build-excludes.txt) when checking
 out the commit and when applying local edits. The writable copy inherits those
 omissions. This reduces file count, disk usage and copy time. The shallow Git
 database still contains the selected commit's blobs. Exclusions are not a way
@@ -191,9 +191,9 @@ traversal and Git control directories are rejected. The custom list **replaces**
 the defaults, so copy the default file before adding exclusions.
 
 ```bash
-cp config/parallel-build-excludes.txt "$HOME/.rlm-builds/my-excludes.txt"
+cp config/isolated-build-excludes.txt "$HOME/.rlm-builds/my-excludes.txt"
 # Edit your copy, then prepare a new job.
-parallel_build prepare --scenario ent-default --dev-hub "$HUB" \
+isolated_build prepare --scenario ent-default --dev-hub "$HUB" \
   --exclude-file "$HOME/.rlm-builds/my-excludes.txt"
 ```
 
@@ -214,13 +214,13 @@ tag or commit. Review eligible untracked files before including local edits.
 The command does not fetch remotes or switch your branch.
 
 ```bash
-FIRST=$(parallel_build prepare --source . --ref main --scenario ent-default \
+FIRST=$(isolated_build prepare --source . --ref main --scenario ent-default \
   --shape ent --dev-hub "$HUB" | job_path)
-SECOND=$(parallel_build prepare --source ../pricing-worktree --include-local \
+SECOND=$(isolated_build prepare --source ../pricing-worktree --include-local \
   --scenario ent-default --shape ent --dev-hub another-hub \
   --flag large_stx=true --days 5 | job_path)
-parallel_build check --context "$CTX" --image "$IMAGE" --workers 2 "$FIRST" "$SECOND"
-parallel_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create --verify-features "$FIRST" "$SECOND"
+isolated_build check --context "$CTX" --image "$IMAGE" --workers 2 "$FIRST" "$SECOND"
+isolated_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create --verify-features "$FIRST" "$SECOND"
 ```
 
 You can also start the second job in a separate terminal while the first is running.
@@ -240,7 +240,7 @@ share its quota. To monitor multiple jobs, pass all their paths to `watch` or `l
 | Job already in use | Use `watch` to follow its existing coordinator. Wait for that job to release its lock before resuming. |
 
 ```bash
-parallel_build resume --context "$CTX" "$JOB"
+isolated_build resume --context "$CTX" "$JOB"
 ```
 
 Resume keeps the original scratch org, flags and checkpoint. Use a separate disposable
@@ -250,7 +250,7 @@ requires a new job. A failed sibling can be resumed while the rest of the batch 
 The original batch result still describes its own attempt.
 
 If you decide to abandon a failed build with verified host access, release that
-worker with `parallel_build cleanup --context "$CTX" "$JOB"`. This ends its ability to
+worker with `isolated_build cleanup --context "$CTX" "$JOB"`. This ends its ability to
 resume. Cleanup checks ownership and host access. It never deletes the Salesforce org.
 Do not stop the VM, prune containers or remove workers holding the only login.
 Use the [VM shutdown instructions](build-harness.md#size-a-local-docker-vm-for-two-builds)
@@ -278,5 +278,5 @@ Keep job directories private. They contain source snapshots, org identifiers and
 potentially sensitive raw output. When sharing a failure, prefer the relevant sanitized
 event and status. Keep the job directory until you have verified access, saved required
 evidence and decided you will never need to resume. See the
-[coordinator reference](build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
+[coordinator reference](build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
 for timeouts, retries and log behavior.

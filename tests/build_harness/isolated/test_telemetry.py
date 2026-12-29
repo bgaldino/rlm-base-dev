@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_harness.parallel.telemetry import Monitor, watch
+from scripts.build_harness.isolated.telemetry import Monitor, watch
 
 
 RUN = "run-" + "a" * 32
@@ -91,7 +91,7 @@ def test_rejects_invalid_job_identifiers(tmp_path):
 
 
 def test_event_replay_does_not_emit_raw_log_or_unrecognized_fields(tmp_path, capsys):
-    from scripts.build_harness.parallel.telemetry import logs
+    from scripts.build_harness.isolated.telemetry import logs
 
     monitor, root = make_monitor(tmp_path)
     (tmp_path / "job.json").write_text(json.dumps(monitor.job))
@@ -117,7 +117,7 @@ def test_summary_counts_last_result_per_step_across_resume(tmp_path):
 
 
 def test_drain_detached_log_backlog_in_bounded_chunks(tmp_path, monkeypatch):
-    from scripts.build_harness.parallel import telemetry
+    from scripts.build_harness.isolated import telemetry
 
     monkeypatch.setattr(telemetry, "_MAX_READ", 32)
     output = []

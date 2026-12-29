@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_harness.parallel import _fake_sf, auth
-from scripts.build_harness.parallel.__main__ import main
+from scripts.build_harness.isolated import _fake_sf, auth
+from scripts.build_harness.isolated.__main__ import main
 
 
 @pytest.fixture

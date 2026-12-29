@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_harness.parallel import source as source_module
-from scripts.build_harness.parallel.source import capture_source, tree_digest
+from scripts.build_harness.isolated import source as source_module
+from scripts.build_harness.isolated.source import capture_source, tree_digest
 
 
 def _git(root: Path, *args: str) -> str:

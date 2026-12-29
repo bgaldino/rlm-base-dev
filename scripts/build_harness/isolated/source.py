@@ -109,7 +109,7 @@ def _resolve_commit(source: Path, ref: str | None) -> tuple[str, str | None]:
     return commit.lower(), branch or None
 
 
-DEFAULT_EXCLUDES = Path(__file__).resolve().parents[3] / "config/parallel-build-excludes.txt"
+DEFAULT_EXCLUDES = Path(__file__).resolve().parents[3] / "config/isolated-build-excludes.txt"
 
 
 def read_exclusions(path: Path | None) -> tuple[str, ...]:

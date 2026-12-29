@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts.build_harness.parallel import features
+from scripts.build_harness.isolated import features
 
 
 @pytest.fixture

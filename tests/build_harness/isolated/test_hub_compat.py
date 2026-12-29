@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from scripts.build_harness.parallel import hub_compat, live_auth
+from scripts.build_harness.isolated import hub_compat, live_auth
 
 
 def _job_dir(tmp_path, *, shape="pinned", instance="USA1234"):

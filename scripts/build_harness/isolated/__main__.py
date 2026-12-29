@@ -67,7 +67,7 @@ def smoke(directories: list[Path], image: str) -> list[dict]:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m scripts.build_harness.parallel",
+        prog="python -m scripts.build_harness.isolated",
         description="Prepare jobs, run offline checks or coordinate live scratch builds.",
     )
     commands = parser.add_subparsers(dest="command", required=True)

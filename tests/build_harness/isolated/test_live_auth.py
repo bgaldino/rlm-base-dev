@@ -4,8 +4,8 @@ import subprocess
 
 import pytest
 
-from scripts.build_harness.parallel import live_auth
-from scripts.build_harness.parallel.live_auth import Salesforce, SalesforceError
+from scripts.build_harness.isolated import live_auth
+from scripts.build_harness.isolated.live_auth import Salesforce, SalesforceError
 
 
 ORG = "00D123456789012AAA"

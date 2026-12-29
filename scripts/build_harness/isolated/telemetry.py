@@ -1,4 +1,4 @@
-"""Safe, local-only telemetry for parallel harness jobs."""
+"""Safe, local-only telemetry for isolated harness jobs."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -340,7 +340,7 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
     """Print local status and summaries from run artifacts; never probes services."""
     while True:
         active = False
-        print(datetime.now(timezone.utc).strftime("%H:%M:%S UTC   Parallel build status"))
+        print(datetime.now(timezone.utc).strftime("%H:%M:%S UTC   Isolated build status"))
         for directory in directories:
             directory = Path(directory).absolute()
             live = _load_json(directory / "live.json") or {}

@@ -19,20 +19,20 @@ need Docker and a friendly command called `rlm`.
 
 This optional workflow reuses the same image. Start with
 [one isolated build](../docs/guides/isolated-docker-builds.md)
-or use the [live build coordinator reference](../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
+or use the [live build coordinator reference](../docs/guides/build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
 to run trusted revisions in isolated workers, stream progress and keep the
 completed orgs in your host Salesforce CLI. The guide covers local Docker
 resources, credentials, recovery and automatic worker cleanup.
 
-## Offline parallel worker test
+## Offline isolated worker test
 
 From a trusted checkout, use Python 3.13 with PyYAML and the current local RLM
 image. Run one worker first, then two together. Substitute your installed image
 reference or content ID if you built it locally.
 
 ```bash
-python docker/test/parallel_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 1
-python docker/test/parallel_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 2
+python docker/test/isolated_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 1
+python docker/test/isolated_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 2
 ```
 
 This test makes temporary regular clones of the selected commit (`--ref`, default
@@ -48,7 +48,7 @@ the same inputs. The printed JSON is the evidence. Temporary jobs are removed
 on exit.
 
 To keep inputs and reports or test local worktree changes, use the
-[parallel harness commands](../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers).
+[isolated build commands](../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers).
 
 ## Offline authentication handoff test
 

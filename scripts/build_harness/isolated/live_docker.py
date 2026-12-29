@@ -1,4 +1,4 @@
-"""Manage long-lived, isolated Docker workers for parallel harness builds."""
+"""Manage long-lived, Docker workers for isolated harness builds."""
 
 from __future__ import annotations
 
@@ -9,11 +9,12 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from . import WORKER_LABEL
+
 
 _RUN_ID_RE = re.compile(r"^run-[0-9a-f]{32}$")
 _IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _OWNER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$")
-_LABEL = "org.rlm-base.parallel"
 _PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY")
 
 
@@ -110,8 +111,8 @@ class Docker:
         return cpus, memory // (1024 * 1024)
 
     def occupied(self) -> int:
-        """Count containers carrying a parallel-build run label, including stopped ones."""
-        raw = self._run("ps", "--all", "--quiet", "--filter", f"label={_LABEL}.run-id")
+        """Count containers carrying a isolated build run label, including stopped ones."""
+        raw = self._run("ps", "--all", "--quiet", "--filter", f"label={WORKER_LABEL}.run-id")
         return len([line for line in raw.splitlines() if line.strip()])
 
     def _inspect(self, container: str) -> dict[str, Any] | None:
@@ -138,7 +139,7 @@ class Docker:
         if info is None:
             raise DockerError("Worker container does not exist")
         labels = (info.get("Config") or {}).get("Labels") or {}
-        if labels.get(f"{_LABEL}.owner") != owner or labels.get(f"{_LABEL}.run-id") != run_id:
+        if labels.get(f"{WORKER_LABEL}.owner") != owner or labels.get(f"{WORKER_LABEL}.run-id") != run_id:
             raise DockerError("Worker ownership check failed")
         if running and not (info.get("State") or {}).get("Running"):
             raise DockerError("Worker container is not running")
@@ -156,7 +157,7 @@ class Docker:
         if self._inspect(container) is not None:
             raise DockerError("Refusing to replace a pre-existing worker container")
         args = ["run", "--detach", "--pull", "never", "--name", container,
-                "--label", f"{_LABEL}.owner={owner}", "--label", f"{_LABEL}.run-id={run_id}",
+                "--label", f"{WORKER_LABEL}.owner={owner}", "--label", f"{WORKER_LABEL}.run-id={run_id}",
                 "--network", "bridge", "--cpus", "2", "--memory", "4g", "--shm-size", "1g",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--log-driver", "none",
                 "--workdir", "/work", "--mount", f"type=bind,src={work},dst=/work",
@@ -246,7 +247,7 @@ exit 0
         if info is None:
             return
         labels = (info.get("Config") or {}).get("Labels") or {}
-        if labels.get(f"{_LABEL}.owner") != owner or labels.get(f"{_LABEL}.run-id") != job["run_id"]:
+        if labels.get(f"{WORKER_LABEL}.owner") != owner or labels.get(f"{WORKER_LABEL}.run-id") != job["run_id"]:
             raise DockerError("Worker ownership check failed; refusing removal")
         container_id = info.get("Id")
         if not isinstance(container_id, str) or not container_id:

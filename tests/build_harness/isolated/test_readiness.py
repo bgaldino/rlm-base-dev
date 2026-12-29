@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from scripts.build_harness.parallel import readiness
+from scripts.build_harness.isolated import readiness
 
 
 @pytest.fixture

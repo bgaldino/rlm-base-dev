@@ -13,8 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.build_harness.parallel import _fake_sf, auth, worker  # noqa: E402
-from scripts.build_harness.parallel.auth_pipe import transfer  # noqa: E402
+from scripts.build_harness.isolated import WORKER_LABEL  # noqa: E402
+from scripts.build_harness.isolated import _fake_sf, auth, worker  # noqa: E402
+from scripts.build_harness.isolated.auth_pipe import transfer  # noqa: E402
 
 
 def check_identity(command: list[str], alias: str, expected: str) -> None:
@@ -43,7 +44,7 @@ def run(image: str, mode: str, host: Path, endpoint: str) -> dict:
     try:
         worker._docker(
             "run", "--detach", "--rm", "--pull", "never", "--name", container,
-            "--label", f"org.rlm-base.parallel.owner={owner}", "--network", "none",
+            "--label", f"{WORKER_LABEL}.owner={owner}", "--network", "none",
             "--user", "rlm", "--read-only", "--tmpfs", "/tmp:rw,nosuid,noexec,mode=1777",
             "--log-driver", "none", "--entrypoint", "/usr/bin/tini",
             "--mount", f"type=bind,src={Path(_fake_sf.__file__).resolve()},dst=/fake_sf.py,readonly",

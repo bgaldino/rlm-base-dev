@@ -57,7 +57,7 @@ def check_hub_compatibility(host: list[str], directory: str | Path, job: dict,
     incompatibility.
     """
     if not isinstance(job, dict):
-        raise ValueError("Invalid parallel job")
+        raise ValueError("Invalid isolated job")
     shape = job.get("org_shape")
     config = _shape_config(directory, shape)
     instance = config.get("instance")

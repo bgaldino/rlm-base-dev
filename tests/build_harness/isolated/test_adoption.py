@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.build_harness.parallel.adoption import check_scratch_steps
+from scripts.build_harness.isolated.adoption import check_scratch_steps
 
 
 ROOT = Path(__file__).resolve().parents[3]

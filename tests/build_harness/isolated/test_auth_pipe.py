@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_harness.parallel.auth_pipe import HandoffError, transfer
+from scripts.build_harness.isolated.auth_pipe import HandoffError, transfer
 
 
 FAKE_CLI = r'''import json, pathlib, sys

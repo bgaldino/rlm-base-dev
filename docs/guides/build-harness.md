@@ -14,16 +14,16 @@ Docker isolation is optional. For setup and a first run, follow the
 skip to [Before the first build](#before-the-first-build).
 
 The commands `prepare`, `smoke` and `auth-smoke` work offline. For real orgs use
-[the live coordinator](#run-parallel-builds-with-worker-native-scratch-creation).
+[the live coordinator](#run-isolated-builds-with-worker-native-scratch-creation).
 Existing harness and TUI commands keep their current behavior. Run from the trusted main
 checkout with Python 3.13 and PyYAML. A linked worktree can supply source files.
 
 ### Capture the inputs
 
 ```bash
-python -m scripts.build_harness.parallel prepare --source . --ref main \
+python -m scripts.build_harness.isolated prepare --source . --ref main \
   --scenario ent-default --dev-hub hub-a
-python -m scripts.build_harness.parallel prepare --source ../pricing-worktree \
+python -m scripts.build_harness.isolated prepare --source ../pricing-worktree \
   --include-local --scenario ent-lightweight --dev-hub hub-b \
   --flag analytics=true --days 5
 ```
@@ -51,7 +51,7 @@ alias and lifetime (default seven days) are recorded locally. They have not been
 checked against Salesforce. Treat the directory as read-only input. Prepare a new
 job to change the inputs.
 
-### Run parallel builds with worker-native scratch creation
+### Run isolated builds with worker-native scratch creation
 
 Use the trusted main checkout to run the coordinator. A job may capture a
 branch or another worktree. Review that source, including local changes, and
@@ -70,11 +70,11 @@ Set `HUB` to your existing alias and `IMAGE` to the trusted image ID.
 
 ```bash
 CTX=colima-rlm-builds
-parallel_build() { python -m scripts.build_harness.parallel "$@"; }
+isolated_build() { python -m scripts.build_harness.isolated "$@"; }
 job_path() { python -c 'import json,sys; print(json.load(sys.stdin)["job_dir"])'; }
-DEV=$(parallel_build prepare --scenario dev-default --shape dev-r1 --dev-hub "$HUB" | job_path)
-ENT=$(parallel_build prepare --scenario ent-default --shape ent-r1 --dev-hub "$HUB" | job_path)
-parallel_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create "$DEV" "$ENT"
+DEV=$(isolated_build prepare --scenario dev-default --shape dev-r1 --dev-hub "$HUB" | job_path)
+ENT=$(isolated_build prepare --scenario ent-default --shape ent-r1 --dev-hub "$HUB" | job_path)
+isolated_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create "$DEV" "$ENT"
 ```
 
 `--shape` changes just the scratch definition. Each job retains its profile
@@ -124,9 +124,9 @@ Progress goes to stderr. The final JSON array on stdout reports one
 result per job. In a second terminal use the same job paths:
 
 ```bash
-python -m scripts.build_harness.parallel watch --follow "$DEV" "$ENT"
-python -m scripts.build_harness.parallel logs --follow "$DEV" "$ENT"
-python -m scripts.build_harness.parallel watch --steps "$DEV" "$ENT"
+python -m scripts.build_harness.isolated watch --follow "$DEV" "$ENT"
+python -m scripts.build_harness.isolated logs --follow "$DEV" "$ENT"
+python -m scripts.build_harness.isolated watch --steps "$DEV" "$ENT"
 ```
 
 `logs` replays timestamped task, step, warning and state events and can
@@ -154,7 +154,7 @@ the coordinator's samples, event stream, login transfer and cleanup pause.
 Leave the VM running. Reattach to the same job as soon as possible:
 
 ```bash
-python -m scripts.build_harness.parallel recover --context "$CTX" "$DEV"
+python -m scripts.build_harness.isolated recover --context "$CTX" "$DEV"
 ```
 
 | State | Action |
@@ -182,7 +182,7 @@ an installed tag. Each worker resolves the tag to a local content ID before
 launch. Pass one or two paths from the preceding commands.
 
 ```bash
-python -m scripts.build_harness.parallel smoke --image ghcr.io/bgaldino/rlm-base:latest \
+python -m scripts.build_harness.isolated smoke --image ghcr.io/bgaldino/rlm-base:latest \
   "$JOB_A" "$JOB_B"
 ```
 
@@ -196,7 +196,7 @@ prepared folders remain until you remove them. These checks cannot verify
 Salesforce UI behavior, host authentication handoff or live build capacity.
 
 For a repeatable test that prepares its own inputs, verifies overlap and checks
-cleanup, use [the Docker isolation test](../../docker/README.md#offline-parallel-worker-test).
+cleanup, use [the Docker isolation test](../../docker/README.md#offline-isolated-worker-test).
 
 ### Rehearse scratch authentication offline
 
@@ -206,9 +206,9 @@ stand-in for the Salesforce CLI. No real credentials, Dev Hubs or orgs are used.
 There is no live mode.
 
 ```bash
-python -m scripts.build_harness.parallel auth-smoke "$JOB_A"
-python -m scripts.build_harness.parallel auth-smoke "$JOB_A" --fault interrupted
-python -m scripts.build_harness.parallel auth-smoke "$JOB_A" --path worker --fault missing-export
+python -m scripts.build_harness.isolated auth-smoke "$JOB_A"
+python -m scripts.build_harness.isolated auth-smoke "$JOB_A" --fault interrupted
+python -m scripts.build_harness.isolated auth-smoke "$JOB_A" --path worker --fault missing-export
 ```
 
 | Path | Where the mock hub is used | Which login moves | Check before step one |

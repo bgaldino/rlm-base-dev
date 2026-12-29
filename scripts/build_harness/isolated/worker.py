@@ -1,6 +1,6 @@
-"""Run one parallel-build probe in an isolated Docker container.
+"""Run one offline probe in an isolated Docker container.
 
-The job payload is prepared and verified by the parallel coordinator. This
+The job payload is prepared and verified by the isolated build coordinator. This
 module owns only the container, temporary writable checkout, and state volume
 for one attempt; it never reads host Salesforce credentials.
 """
@@ -18,10 +18,11 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from . import WORKER_LABEL
+
 
 _RUN_ID_RE = re.compile(r"^run-[0-9a-f]{32}$")
 _IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_LABEL_PREFIX = "org.rlm-base.parallel"
 _DOCKER_COMMAND_TIMEOUT = 30
 
 
@@ -143,7 +144,7 @@ def _cleanup_container(container: str, owner: str) -> None:
     labels = _container_labels(container)
     if labels is None:
         return
-    if labels.get(f"{_LABEL_PREFIX}.owner") != owner:
+    if labels.get(f"{WORKER_LABEL}.owner") != owner:
         raise WorkerError(f"Refusing to remove container {container}: ownership label mismatch")
     _docker("container", "rm", "--force", container)
 
@@ -152,7 +153,7 @@ def _cleanup_volume(volume: str, owner: str) -> None:
     labels = _volume_labels(volume)
     if labels is None:
         return
-    if labels.get(f"{_LABEL_PREFIX}.owner") != owner:
+    if labels.get(f"{WORKER_LABEL}.owner") != owner:
         raise WorkerError(f"Refusing to remove volume {volume}: ownership label mismatch")
     _docker("volume", "rm", volume)
 
@@ -244,21 +245,21 @@ def run_worker(job_dir: Path, image: str, *, timeout: int = 300) -> dict[str, An
         # The random suffix makes retries distinct while run-id labels retain
         # useful ownership and traceability.
         attempt = uuid.uuid4().hex[:12]
-        volume = f"rlm-parallel-{run_id[4:]}-{attempt}"
-        container = f"rlm-parallel-{run_id[4:]}-{attempt}"
+        volume = f"rlm-isolated-{run_id[4:]}-{attempt}"
+        container = f"rlm-isolated-{run_id[4:]}-{attempt}"
         labels = [
-            "--label", f"{_LABEL_PREFIX}.owner={owner}",
-            "--label", f"{_LABEL_PREFIX}.run-id={run_id}",
-            "--label", f"{_LABEL_PREFIX}.image-id={image_id}",
+            "--label", f"{WORKER_LABEL}.owner={owner}",
+            "--label", f"{WORKER_LABEL}.run-id={run_id}",
+            "--label", f"{WORKER_LABEL}.image-id={image_id}",
         ]
         if _volume_labels(volume) is not None:
             raise WorkerError(f"Refusing pre-existing worker state volume: {volume}")
         _docker("volume", "create", *labels, volume)
         volume_created = True
         created_labels = _volume_labels(volume)
-        if created_labels is None or created_labels.get(f"{_LABEL_PREFIX}.owner") != owner:
+        if created_labels is None or created_labels.get(f"{WORKER_LABEL}.owner") != owner:
             raise WorkerError("Created worker volume is missing its ownership label")
-        if created_labels.get(f"{_LABEL_PREFIX}.run-id") != run_id:
+        if created_labels.get(f"{WORKER_LABEL}.run-id") != run_id:
             raise WorkerError("Created worker volume is missing its run-id label")
 
         with tempfile.TemporaryDirectory(prefix=f".worker-{run_id[4:]}-", dir=job_dir) as scratch:

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.build_harness.parallel import spec
-from scripts.build_harness.parallel.__main__ import main, parse_flags, smoke
+from scripts.build_harness.isolated import spec
+from scripts.build_harness.isolated.__main__ import main, parse_flags, smoke
 
 
 @pytest.fixture
@@ -121,7 +121,7 @@ def test_reject_changed_snapshot_before_docker(checkout, name):
 
 
 def test_pair_runs_in_parallel_and_rejects_reentry(checkout, monkeypatch):
-    from scripts.build_harness.parallel import worker
+    from scripts.build_harness.isolated import worker
 
     jobs = [prepare(checkout), prepare(checkout, days=4)]
     barrier = threading.Barrier(2, timeout=10)
@@ -175,7 +175,7 @@ def test_concurrent_captures_survive_moved_branch_and_removed_worktree(checkout)
 
 
 def test_alias_collision_prevents_both_launches(checkout, monkeypatch):
-    from scripts.build_harness.parallel import worker
+    from scripts.build_harness.isolated import worker
 
     monkeypatch.setattr(spec.config, "alias_for_scenario", lambda *_: "same")
     jobs = [prepare(checkout), prepare(checkout)]

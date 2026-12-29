@@ -1,4 +1,4 @@
-"""Short cross-process critical sections for local parallel builds."""
+"""Short cross-process critical sections for local isolated builds."""
 
 from __future__ import annotations
 

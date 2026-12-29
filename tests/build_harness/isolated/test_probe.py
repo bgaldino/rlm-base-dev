@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 
-PROBE_PATH = Path(__file__).resolve().parents[3] / "scripts" / "build_harness" / "parallel" / "probe.py"
-SPEC = importlib.util.spec_from_file_location("parallel_probe", PROBE_PATH)
+PROBE_PATH = Path(__file__).resolve().parents[3] / "scripts" / "build_harness" / "isolated" / "probe.py"
+SPEC = importlib.util.spec_from_file_location("isolated_probe", PROBE_PATH)
 assert SPEC and SPEC.loader
 probe = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = probe
@@ -70,7 +70,7 @@ def test_output_markers_are_written_back_in_separate_private_paths(tmp_path):
     plan.parent.mkdir(parents=True)
     plan.write_text("{}")
     proof = probe._write_separation_markers(tmp_path, "run-example", project)
-    foreign = results / ".parallel-probe-another.txt"
+    foreign = results / ".isolated-probe-another.txt"
     foreign.write_text("other")
     with pytest.raises(RuntimeError, match="already exists"):
         probe._write_separation_markers(tmp_path, "run-example", project)
@@ -79,8 +79,8 @@ def test_output_markers_are_written_back_in_separate_private_paths(tmp_path):
     assert proof["output_paths_distinct"] is True
     assert proof["markers_inside_work"] is True
     assert proof["ux_directory_private_and_writable"] is True
-    assert not list(tmp_path.rglob(".parallel-probe-run-example.txt"))
-    assert not (tmp_path / "unpackaged/post_ux/.parallel-probe-run-example.txt").exists()
+    assert not list(tmp_path.rglob(".isolated-probe-run-example.txt"))
+    assert not (tmp_path / "unpackaged/post_ux/.isolated-probe-run-example.txt").exists()
 
 
 def test_sfdmu_version_floor_is_enforced(monkeypatch):

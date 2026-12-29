@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline smoke probe for an isolated parallel-build container.
+"""Offline smoke probe for an isolated build container.
 
 This is mounted into a worker as ``/input/probe.py``. It deliberately performs no
 Salesforce authentication or org operations; its only CCI invocation is the
@@ -126,7 +126,7 @@ def _materialize(work: Path, job: dict[str, Any], scenario_doc: dict[str, Any]):
     if scenario.get("org_shape") != job.get("org_shape"):
         _fail("job org_shape does not match the selected scenario")
     base_cci = load_cci(work / "cumulusci.yml")
-    scenario_dir = work / ".harness" / "parallel-probes" / job["run_id"] / job["scenario_id"]
+    scenario_dir = work / ".harness" / "isolated-probes" / job["run_id"] / job["scenario_id"]
     project_root = prepare_scenario_project_root(
         work,
         scenario_dir,
@@ -350,8 +350,8 @@ def _write_separation_markers(work: Path, run_id: str, project_root: Path) -> di
     all_dirs = [path.resolve() for path in candidates.values()] + [ux.resolve()]
     if len(set(all_dirs)) != len(all_dirs):
         _fail("settings, UX, SFDMU reports, and Robot output paths are not separate")
-    markers = [directory / f".parallel-probe-{run_id}.txt" for directory in candidates.values()]
-    if any(list(directory.glob(".parallel-probe-*")) for directory in candidates.values()):
+    markers = [directory / f".isolated-probe-{run_id}.txt" for directory in candidates.values()]
+    if any(list(directory.glob(".isolated-probe-*")) for directory in candidates.values()):
         _fail("a per-run output marker already exists; refusing to overwrite it")
     owned = []
     try:
@@ -363,9 +363,9 @@ def _write_separation_markers(work: Path, run_id: str, project_root: Path) -> di
             try:
                 path.resolve().relative_to(work.resolve())
             except ValueError:
-                _fail("parallel output marker escaped the private clone")
+                _fail("isolated output marker escaped the private clone")
             if path.read_text(encoding="utf-8").strip() != f"{run_id}:{path.parent.name}":
-                _fail("parallel output marker read-back failed")
+                _fail("isolated output marker read-back failed")
     finally:
         for path in owned:
             path.unlink(missing_ok=True)
@@ -420,7 +420,7 @@ def run_probe(job_path: Path, scenario_path: Path, *, work: Path = Path("/work")
     project_root, config_proof = _materialize(work, job, scenario_doc)
     config_proof["ux_applications_assembled"] = _assemble_ux(work, project_root, job["effective_flags"])
     versions = _versions()
-    with tempfile.TemporaryDirectory(prefix="parallel-probe-") as temp:
+    with tempfile.TemporaryDirectory(prefix="isolated-probe-") as temp:
         browser_proof = _browser_smoke(Path(temp), str(job["run_id"]))
     output_proof = _write_separation_markers(work, str(job["run_id"]), project_root)
     return {

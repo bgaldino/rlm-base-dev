@@ -111,7 +111,7 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 
 ### Run several builds at once
 
-Use [isolated Docker builds](../../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
+Use [isolated Docker builds](../../docs/guides/build-harness.md#run-isolated-builds-with-worker-native-scratch-creation)
 for independent workspaces. Local concurrent builds still share settings and UX output.
 Read [parallel runs](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
 first for the alias collision rule and isolation limits.

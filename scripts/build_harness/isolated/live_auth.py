@@ -1,6 +1,6 @@
-"""Guarded Salesforce CLI operations for parallel scratch-org builds.
+"""Guarded Salesforce CLI operations for isolated scratch-org builds.
 
-This module is deliberately the only live CLI boundary for the parallel
+This module is deliberately the only live CLI boundary for the isolated
 runner. It keeps CLI output private and returns only validated identity data.
 """
 

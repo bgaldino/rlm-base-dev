@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timezone
 
-from scripts.build_harness.parallel import rejection
+from scripts.build_harness.isolated import rejection
 
 
 def _fixture(tmp_path):

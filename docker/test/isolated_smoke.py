@@ -1,4 +1,4 @@
-"""Offline integration test for the parallel harness. Requires a local RLM image."""
+"""Offline integration test for the isolated harness. Requires a local RLM image."""
 
 import argparse
 import hashlib
@@ -11,8 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.build_harness.parallel.__main__ import smoke  # noqa: E402
-from scripts.build_harness.parallel.spec import prepare_job  # noqa: E402
+from scripts.build_harness.isolated import WORKER_LABEL  # noqa: E402
+from scripts.build_harness.isolated.__main__ import smoke  # noqa: E402
+from scripts.build_harness.isolated.spec import prepare_job  # noqa: E402
 
 
 def host_fingerprints() -> dict[str, str]:
@@ -32,7 +33,7 @@ def host_fingerprints() -> dict[str, str]:
 
 
 def check_timeout(job: Path, image: str) -> None:
-    from scripts.build_harness.parallel.worker import WorkerError, run_worker
+    from scripts.build_harness.isolated.worker import WorkerError, run_worker
 
     try:
         run_worker(job, image, timeout=1)
@@ -47,7 +48,7 @@ def check_timeout(job: Path, image: str) -> None:
 
 
 def check_cleanup(job: Path) -> None:
-    label = f"label=org.rlm-base.parallel.run-id={job.name}"
+    label = f"label={WORKER_LABEL}.run-id={job.name}"
     for command in (["container", "ls", "--all"], ["volume", "ls"]):
         remaining = subprocess.check_output(
             ["docker", *command, "--filter", label, "--quiet"], text=True, timeout=30,
