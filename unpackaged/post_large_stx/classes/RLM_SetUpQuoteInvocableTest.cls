@@ -1285,6 +1285,101 @@ private class RLM_SetUpQuoteInvocableTest {
         );
     }
 
+    private static RLM_SetUpQuoteInvocable.Input removalWithPlan(Id quoteId, Id groupId, String planRowsJson) {
+        return RLM_SetUpQuoteInvocable.inputFromMap(new Map<String, Object>{
+            'isCreate' => false, 'quoteId' => quoteId, 'hierarchyJson' => '{"parents":[]}',
+            'groupsToDeleteJson' => JSON.serialize(new List<Id>{ groupId }), 'planCsvImportLineItemsJson' => planRowsJson
+        });
+    }
+
+    @IsTest
+    static void testExecute_ARemovalChecksThePlanThatFollowsBeforeItDeletesAnything() {
+        insertPortableProduct('PLAN-1');
+        Quote q = insertTestQuote('Plan Quote');
+        QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me', QuoteId = q.Id, SortOrder = 1);
+        insert grp;
+        // A count that rounds to no days today: the add would refuse it, so the removal must.
+        String shortRow = JSON.serialize(new Map<String, Object>{
+            'portableVersion' => 3, 'path' => '0', 'productIdentifier' => 'PLAN-1', 'sellingModelType' => 'TermDefined',
+            'pricingTerm' => '1', 'pricingTermUnit' => 'Weekly', 'quantity' => '1', 'pricingTermCount' => '0.0001'
+        });
+        Test.startTest();
+        Integer dmlBefore = Limits.getDmlStatements();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(q.Id, grp.Id, '[' + shortRow + ']')
+        });
+        Integer dmlAfter = Limits.getDmlStatements();
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'the plan is refused');
+        System.assert(out[0].errorMessage.contains('shorter than one day'), out[0].errorMessage);
+        System.assertEquals(dmlBefore, dmlAfter, 'nothing was written before the refusal');
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
+    }
+
+    @IsTest
+    static void testExecute_ARemovalWhosePlanChecksOutRemovesTheGroupAndAddsNothing() {
+        insertPortableProduct('PLAN-2');
+        Quote q = insertTestQuote('Plan Ok Quote');
+        QuoteLineGroup grp = new QuoteLineGroup(Name = 'Remove me', QuoteId = q.Id, SortOrder = 1);
+        insert grp;
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(q.Id, grp.Id, '[' + portableRow('PLAN-2', 'OneTime', null, null, '1') + ']')
+        });
+        Test.stopTest();
+        System.assertEquals(true, out[0].success, 'a plan that checks out lets the removal run: ' + out[0].errorMessage);
+        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is removed');
+        System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'the rows are checked, not added');
+    }
+
+    @IsTest
+    static void testExecute_ARemovalWhosePlanNamesNoProductLeavesTheGroup() {
+        insertPortableProduct('PLAN-3');
+        Quote q = insertTestQuote('Plan Missing Quote');
+        QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me too', QuoteId = q.Id, SortOrder = 1);
+        insert grp;
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{
+            removalWithPlan(q.Id, grp.Id, '[' + portableRow('NO-SUCH', 'OneTime', null, null, '1') + ']')
+        });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'the plan is refused');
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
+    }
+
+    @IsTest
+    static void testPricingTermCount_IsReadFromItsTextNotRoundedToADouble() {
+        Date start = Date.newInstance(2026, 12, 28);
+        Map<String, Object> nearHalf = new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '1.4999999999999999' };
+        // 0.4999999999999999 of seven days is 3.4999999999999993: three days, not four.
+        System.assertEquals(Date.newInstance(2027, 1, 6), RLM_SetUpQuoteInvocable.termEndDate(start, RLM_SetUpQuoteInvocable.lineTermCount(nearHalf), 'Weekly'), 'the digits decide the day');
+        System.assertEquals(Date.newInstance(2027, 1, 7), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Weekly'), 'while 1.5 is a day later');
+        System.assertEquals(
+            'Pricing term count is too long to place an end date',
+            RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '10000.0000000000001' }, 'TermDefined', 'Weekly'),
+            'a count over the ceiling by a fraction'
+        );
+        for (String notDecimal : new List<String>{ '0x10', '0b11', '0o10' }) {
+            System.assertEquals(
+                'Pricing term count must be a number greater than zero',
+                RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => notDecimal }, 'TermDefined', 'Weekly'),
+                notDecimal
+            );
+        }
+    }
+
+    @IsTest
+    static void testLineTermCount_AnUnversionedRowKeepsTheEarlierWholeTermOrOneYear() {
+        Date start = Date.newInstance(2026, 12, 28);
+        Map<String, Object> fractional = new Map<String, Object>{ 'productIdentifier' => 'A', 'pricingTerm' => 0.01, 'pricingTermUnit' => 'Weekly' };
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.lineTermCount(fractional), 'a fractional term on an unversioned row is not a length');
+        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(start, RLM_SetUpQuoteInvocable.lineTermCount(fractional), 'Weekly'), 'it runs one year, as before');
+        Map<String, Object> whole = new Map<String, Object>{ 'productIdentifier' => 'A', 'pricingTerm' => 2, 'pricingTermUnit' => 'Weekly' };
+        System.assertEquals(2, RLM_SetUpQuoteInvocable.lineTermCount(whole), 'a whole term is kept');
+        Map<String, Object> v2 = new Map<String, Object>{ 'portableVersion' => 2, 'pricingTerm' => '3', 'pricingTermUnit' => 'Annual' };
+        System.assertEquals(3, RLM_SetUpQuoteInvocable.lineTermCount(v2), 'a version 2 row keeps its term');
+    }
+
     @IsTest
     static void testStrictFile_ACountIsRefusedByNameAndABlankOneIsNot() {
         Product2 prod = new Product2(Name = 'Count fixture', ProductCode = 'COUNT-1', IsActive = true);

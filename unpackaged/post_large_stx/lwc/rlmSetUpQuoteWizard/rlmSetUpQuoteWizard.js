@@ -110,6 +110,17 @@ const EXPORT_MAX_AUTO_POLLS = 200;
 // Background work queued this long before a run's first status read still counts as the run's.
 const RUN_WINDOW_MARGIN_MS = 10000;
 
+/**
+ * A Pricing Term Count as plain decimal text, or null when it is not a positive decimal number.
+ * The count stays text because the end date depends on its exact digits, which a JavaScript
+ * number would round; only the server turns it into a number.
+ */
+function pricingTermCountText(value) {
+  const text = (value || "").trim();
+  if (!/^(\d+(\.\d+)?|\.\d+)$/.test(text) || !/[1-9]/.test(text)) return null;
+  return text.startsWith(".") ? `0${text}` : text;
+}
+
 export default class RlmSetUpQuoteWizard extends NavigationMixin(
   LightningElement,
 ) {
@@ -3050,8 +3061,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         )
           addIssue("Pricing Term must be a positive whole number when supplied.");
         if (pricingTermCount) {
-          const numericCount = Number(pricingTermCount);
-          if (!Number.isFinite(numericCount) || numericCount <= 0)
+          if (pricingTermCountText(pricingTermCount) === null)
             addIssue(
               "Pricing Term Count must be a number greater than zero when supplied.",
             );
@@ -3147,20 +3157,22 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         const parent2 = po.g2 ? getOrCreate(k2, po.g2) : null;
         const parent1 = getOrCreate(k1, po.g1 || "Group 1");
         if (leaf === parent1) return;
-        const g2 = (po.g2 || "").trim();
-        const g3 = (po.g3 || "").trim();
-        const g4 = (po.g4 || "").trim();
-        const g5 = (po.g5 || "").trim();
-        const p4 = g5 && parent4;
-        const p3 = g4 && parent3;
-        const p2 = g3 && parent2;
-        const p1 = g2 && parent1;
-        if (p4 && p4.children.indexOf(leaf) < 0) p4.children.push(leaf);
-        else if (p3 && p3.children.indexOf(leaf) < 0) p3.children.push(leaf);
-        else if (p2 && p2.children.indexOf(leaf) < 0) p2.children.push(leaf);
-        else if (p1 && p1.children.indexOf(leaf) < 0) p1.children.push(leaf);
-        else if (parent1 && parent1.children.indexOf(leaf) < 0)
-          parent1.children.push(leaf);
+        // Link every named level under the one above it, so a leaf deeper than two levels
+        // reaches the root even when its parents have no row of their own.
+        const levels = [
+          [parent1, po.g1],
+          [parent2, po.g2],
+          [parent3, po.g3],
+          [parent4, po.g4],
+          [leaf, po.g5],
+        ];
+        let above = null;
+        levels.forEach(([node, name]) => {
+          if (!node || !(name || "").trim()) return;
+          if (above && above !== node && above.children.indexOf(node) < 0)
+            above.children.push(node);
+          above = node;
+        });
       });
       const assignPaths = (nodes, prefix) => {
         nodes.forEach((n, i) => {
@@ -3242,7 +3254,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         lineItem.pricingTerm = pricingTerm ? Number(pricingTerm) : null;
         lineItem.pricingTermUnit = (cells[9] || "").trim() || null;
         const pricingTermCount = hasLength ? (cells[11] || "").trim() : "";
-        if (pricingTermCount) lineItem.pricingTermCount = Number(pricingTermCount);
+        if (pricingTermCount)
+          lineItem.pricingTermCount = pricingTermCountText(pricingTermCount);
         lineItem.rowNumber = r + 1;
       }
       lineItemsWithPath.push(lineItem);
@@ -5423,6 +5436,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       productCountsJson: "{}",
       ungroupedProductCount: 0,
       csvImportLineItemsJson: null,
+      // The server checks these rows, as the later add will, before it removes anything.
+      planCsvImportLineItemsJson: payload.csvImportLineItemsJson || null,
       repeatBuyAssignmentsJson: null,
       groupRenamesJson: null,
       newSubgroupsJson: null,

@@ -909,7 +909,7 @@
                         <div class="wizard-card export-wizard-card">
                             <h3 class="wizard-card-title" data-step-heading tabindex="-1">Generate portable quote export</h3>
                             <p class="export-intro">
-                                We are creating one complete file with quote structure and selling-model semantics. Pricing and other commercial fields are excluded. The file does not record how long each line runs, so every imported line with a fixed term runs for one pricing term from the day it is imported.
+                                We are creating one complete file with quote structure and selling-model semantics. Pricing and other commercial fields are excluded. Each fixed-term line carries its length, the Pricing Term Count, so it imports for that many units from the day it is imported. A line whose length was not stored runs for one pricing term.
                             </p>
                             <section
                                 class={exportStatusClass}

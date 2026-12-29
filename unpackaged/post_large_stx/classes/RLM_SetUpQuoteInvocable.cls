@@ -40,12 +40,17 @@ public with sharing class RLM_SetUpQuoteInvocable {
         /** A certified Favorite whose price book and currency a new quote takes. */
         @InvocableVariable(label='Favorite Developer Name for certified quote context')
         public String favoriteDeveloperName;
-        /** CSV import: JSON array of { "path": "0-0", "productIdentifier": "QB-NETSECURE-10G", "quantity": 2 }. When set, used instead of productCountsJson (resolve by ProductCode then Name; PBE order OneTime→Evergreen→TermDefined; skip row if not found). Rows that carry "portableVersion": 2 and the selling model columns are resolved exactly and refused when they do not match (see the bundle README). */
+        /** CSV import: JSON array of { "path": "0-0", "productIdentifier": "QB-NETSECURE-10G", "quantity": 2 }. When set, used instead of productCountsJson (resolve by ProductCode then Name; PBE order OneTime→Evergreen→TermDefined; skip row if not found). Rows that carry "portableVersion": 2 or 3 and the selling model columns are resolved exactly and refused when they do not match (see the bundle README). */
         @InvocableVariable(label='CSV import line items JSON (array of path, productIdentifier, quantity)')
         public String csvImportLineItemsJson;
         /** When modifying: JSON array of QuoteLineGroup Ids to delete (group + descendants + line items). */
         @InvocableVariable(label='Group IDs to delete (modify only; JSON array of QuoteLineGroup Ids)')
         public String groupsToDeleteJson;
+        /**
+         * When modifying: the CSV rows a later call will add, given to a call that only removes groups. They are checked
+         * as that add would check them, today, before anything is removed; none is added. Not a Flow input.
+         */
+        public String planCsvImportLineItemsJson;
         /** When modifying: JSON object { "groupId": "newName", ... } to rename groups. */
         @InvocableVariable(label='Group renames (modify only; JSON object groupId -> new name)')
         public String groupRenamesJson;
@@ -731,6 +736,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         in0.favoriteDeveloperName = (String) m.get('favoriteDeveloperName');
         in0.csvImportLineItemsJson = (String) m.get('csvImportLineItemsJson');
         in0.groupsToDeleteJson = (String) m.get('groupsToDeleteJson');
+        in0.planCsvImportLineItemsJson = (String) m.get('planCsvImportLineItemsJson');
         in0.groupRenamesJson = (String) m.get('groupRenamesJson');
         in0.newSubgroupsJson = (String) m.get('newSubgroupsJson');
         in0.existingGroupCountsJson = (String) m.get('existingGroupCountsJson');
@@ -1137,6 +1143,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
             csvPricebook2Id = getRequestedPricebookId(in0);
             csvCurrency = hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null;
             csvResolution = resolveCsvImportRows(in0.csvImportLineItemsJson, csvPricebook2Id, csvCurrency);
+        } else if (!isCreate && String.isNotBlank(in0.planCsvImportLineItemsJson)) {
+            checkPlannedCsvRows(in0);
         }
         // The group edits are DML that a later refusal or failure (a file row naming a group the
         // hierarchy lacks, duplicate group paths, the platform refusing the lines) must undo.
@@ -1151,6 +1159,20 @@ public with sharing class RLM_SetUpQuoteInvocable {
             throw e;
         } finally {
             groupEditsSavepoint = null;
+        }
+    }
+
+    /**
+     * Resolves the rows a later call will add, with today's date and the quote's own price book and currency,
+     * so a removal is refused here when that add would refuse them. Nothing is added from them.
+     */
+    private static void checkPlannedCsvRows(Input in0) {
+        String planned = in0.planCsvImportLineItemsJson;
+        in0.csvImportLineItemsJson = planned;
+        try {
+            resolveCsvImportRows(planned, getRequestedPricebookId(in0), hasStrictPortableRows(planned) ? requestedCurrency(in0) : null);
+        } finally {
+            in0.csvImportLineItemsJson = null;
         }
     }
 
@@ -1741,9 +1763,13 @@ public with sharing class RLM_SetUpQuoteInvocable {
      * The row's line length (Pricing Term Count) when a version 3 row gives one, else its pricing term as
      * before. Only version 3 rows are checked for a count, so only they are read for one.
      */
+    @TestVisible
     private static Decimal lineTermCount(Map<String, Object> item) {
         Decimal count = isLengthVersion(item.get('portableVersion')) ? csvDecimal(csvString(item, 'pricingTermCount')) : null;
-        return count != null ? count : csvDecimal(csvString(item, 'pricingTerm'));
+        if (count != null) return count;
+        // An unversioned row is not checked, so only a whole term is a length; any other keeps the one-year span.
+        Decimal term = csvDecimal(csvString(item, 'pricingTerm'));
+        return isPositiveWholeNumber(term) ? term : null;
     }
 
     /** True for a portableVersion of 3, the one that carries each line's length, written as 3, 3.0 or "3". */

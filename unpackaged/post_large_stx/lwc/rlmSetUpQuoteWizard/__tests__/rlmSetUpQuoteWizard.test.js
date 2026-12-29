@@ -2598,14 +2598,14 @@ describe("a 12-column CSV carries each term-defined line's Pricing Term Count", 
   };
   const rowsOf = (wiz) => JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
 
-  test("the count is read as a number and the file is marked version 3", async () => {
+  test("the count is carried as the text the file gives, and the file is marked version 3", async () => {
     const wiz = await read(
       `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,2,1.5`
     );
     expect(wiz.csvFileError).toBeNull();
     const [row] = rowsOf(wiz);
     expect(row.portableVersion).toBe(3);
-    expect(row.pricingTermCount).toBe(1.5);
+    expect(row.pricingTermCount).toBe("1.5");
     expect(row.pricingTerm).toBe(1);
   });
 
@@ -2619,11 +2619,11 @@ describe("a 12-column CSV carries each term-defined line's Pricing Term Count", 
     expect(rows.every((r) => r.pricingTermCount === undefined)).toBe(true);
   });
 
-  test("a count is not rounded when read", async () => {
+  test("a count is kept exactly as written", async () => {
     const wiz = await read(
       `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Months,1,2.392857142857143`
     );
-    expect(rowsOf(wiz)[0].pricingTermCount).toBe(2.392857142857143);
+    expect(rowsOf(wiz)[0].pricingTermCount).toBe("2.392857142857143");
   });
 
   test.each([
@@ -2671,5 +2671,180 @@ describe("a 12-column CSV carries each term-defined line's Pricing Term Count", 
       `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,1,1.5`
     );
     expect(validatePortableCsvImport).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a count a JavaScript number cannot hold keeps its text", () => {
+  const LENGTH_HEADER = `${PORTABLE_HEADER},Pricing Term Count`;
+  const read = async (content) => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    return wiz;
+  };
+  const row = (count) =>
+    `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Weekly,1,${count}`;
+
+  test.each([
+    "1.4999999999999999",
+    "0.99999999999999999",
+    "10000.0000000000001"
+  ])("%s reaches the check and the run as written", async (count) => {
+    const wiz = await read(row(count));
+    expect(wiz.csvFileError).toBeNull();
+    const sent = JSON.parse(
+      validatePortableCsvImport.mock.calls[0][0].csvImportLineItemsJson
+    );
+    expect(sent[0].pricingTermCount).toBe(count);
+    expect(
+      JSON.parse(wiz.csvImportData.csvImportLineItemsJson)[0].pricingTermCount
+    ).toBe(count);
+  });
+
+  test.each(["0x10", "0b11", "0o10", "1e3", "Infinity", "1_0", "1,5", "-1"])(
+    "%s is not a decimal count and is refused",
+    async (count) => {
+      const wiz = await read(
+        count.includes(",") ? row(`"${count}"`) : row(count)
+      );
+      expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+      expect(wiz.csvImportData).toBeFalsy();
+    }
+  );
+
+  test("a count written .5 is read as 0.5", async () => {
+    const wiz = await read(row(".5"));
+    expect(wiz.csvFileError).toBeNull();
+    expect(
+      JSON.parse(wiz.csvImportData.csvImportLineItemsJson)[0].pricingTermCount
+    ).toBe("0.5");
+  });
+
+  test("a count of zero in any written form is refused", async () => {
+    for (const zero of ["0", "0.0", "0.000"]) {
+      // eslint-disable-next-line no-await-in-loop
+      const wiz = await read(row(zero));
+      expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+    }
+  });
+});
+
+describe("the groups are removed only after the server has checked the plan that follows", () => {
+  const status = (qliCount) => ({
+    success: true,
+    qliCount,
+    groupCount: 1,
+    calculationStatus: "Completed",
+    pendingAsyncCount: 0
+  });
+  const planRows = JSON.stringify([
+    {
+      path: "0",
+      productIdentifier: "A",
+      quantity: 1,
+      portableVersion: 3,
+      sellingModelType: "TermDefined",
+      pricingTerm: 1,
+      pricingTermUnit: "Months",
+      pricingTermCount: "0.017"
+    }
+  ]);
+  const wizard = () =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      largeDeal: true,
+      groupsToDelete: [GROUP_ID],
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 3, children: [] }]
+      },
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: planRows }
+    });
+
+  test("the removal call carries the plan's rows to be checked, and adds none", async () => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () =>
+      status(removed ? 0 : 3)
+    );
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn(async () => ({
+      quoteId: QUOTE_ID,
+      success: true
+    }));
+    await wiz.handleSubmit();
+    const removal = csvPayloads().filter((p) => p.groupsToDeleteJson);
+    expect(removal).toHaveLength(1);
+    expect(removal[0].planCsvImportLineItemsJson).toBe(planRows);
+    expect(removal[0].csvImportLineItemsJson).toBeNull();
+    expect(wiz.result.success).toBe(true);
+  });
+
+  test("a plan the server refuses leaves the groups, and the message does not say they were removed", async () => {
+    runSetUpQuoteFromLWC.mockResolvedValue({
+      quoteId: QUOTE_ID,
+      success: false,
+      errorMessage:
+        "Quote creation failed: Pricing term count is shorter than one day"
+    });
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/shorter than one day/);
+    expect(wiz.result.errorMessage).not.toMatch(/already removed/);
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+  });
+});
+
+describe("a leaf group three to five levels deep is placed by its whole path", () => {
+  const LENGTH_HEADER = `${PORTABLE_HEADER},Pricing Term Count`;
+  const read = async (content) => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    return wiz;
+  };
+
+  test.each([
+    ["A,B,C,,,,PROD,OneTime,,,1,", "0-0-0", 3],
+    ["A,B,C,D,,,PROD,OneTime,,,1,", "0-0-0-0", 4],
+    ["A,B,C,D,E,,PROD,OneTime,,,1,", "0-0-0-0-0", 5]
+  ])("%s", async (row, expectedPath, depth) => {
+    const wiz = await read(`${LENGTH_HEADER}\n${row}`);
+    expect(wiz.csvFileError).toBeNull();
+    const rows = JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
+    expect(rows[0].path).toBe(expectedPath);
+    let node = JSON.parse(wiz.csvImportData.hierarchyJson).parents[0];
+    for (let level = 1; level < depth; level += 1) {
+      expect(node.children).toHaveLength(1);
+      [node] = node.children;
+    }
+    expect(node.children).toHaveLength(0);
+  });
+
+  test("a file with a group row and a deeper leaf under it keeps one chain", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nA,B,C,,,,PROD-1,OneTime,,,1,\nA,B,,,,,PROD-2,OneTime,,,1,`
+    );
+    expect(wiz.csvFileError).toMatch(/group that also has child groups/);
   });
 });
