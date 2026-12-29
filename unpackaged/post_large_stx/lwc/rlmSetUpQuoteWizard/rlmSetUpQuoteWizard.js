@@ -6245,6 +6245,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           newSubgroupsJson: null,
           existingGroupCountsJson: null,
           repeatBuyAssignmentsJson: null,
+          largeDeal: false,
         };
         this.result = runsInBackground
           ? await this.removeGroupsInBackground(removal, runSession)

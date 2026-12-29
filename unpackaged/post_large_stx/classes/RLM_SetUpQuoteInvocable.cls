@@ -1659,7 +1659,10 @@ public with sharing class RLM_SetUpQuoteInvocable {
                     }
                     return runHierarchyEmptyCsvModifyQuote(in0, csvLinesAddedOut, csvResolution);
                 }
-                if (largeDeal && String.isNotBlank(in0.quoteId)) update as user new Quote(Id = in0.quoteId, IsLargeDeal = true);
+                // A removal Run writes only the removal; the next Run sets the Large Deal mark.
+                if (largeDeal && String.isNotBlank(in0.quoteId) && !isRealEdit(in0.groupsToDeleteJson)) {
+                    update as user new Quote(Id = in0.quoteId, IsLargeDeal = true);
+                }
                 return in0.quoteId;
             }
         }

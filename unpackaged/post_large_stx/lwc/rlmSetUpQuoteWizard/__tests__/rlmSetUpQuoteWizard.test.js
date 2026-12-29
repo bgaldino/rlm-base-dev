@@ -161,7 +161,6 @@ const DEFAULT_STATE = {
   _csvReadToken: 0,
   _csvPreflightToken: null,
   _csvCurrentLineCount: 0,
-  _groupDeletesApplied: false,
   _statusReadToken: 0,
   _statusReadPending: null,
   _runSession: 0,
@@ -2613,6 +2612,8 @@ describe("a Run that removes groups does nothing else", () => {
     });
     expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
     expect(JSON.parse(csvPayloads()[0].groupsToDeleteJson)).toEqual([GROUP_ID]);
+    // The removal writes nothing else: the next Run sets the Large Deal mark.
+    expect(csvPayloads()[0].largeDeal).toBe(false);
     expect(startAsyncRun).not.toHaveBeenCalled();
   });
 

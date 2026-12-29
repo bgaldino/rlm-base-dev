@@ -1958,6 +1958,24 @@ private class RLM_SetUpQuoteInvocableTest {
         RLM_SetUpQuoteInvocable.Input withPlan = makeModifyInput(q.Id, '{"parents":[]}');
         withPlan.planCsvImportLineItemsJson = row;
         combined.add(withPlan);
+        RLM_SetUpQuoteInvocable.Input withRepeatBuyPlan = makeModifyInput(q.Id, '{"parents":[]}');
+        withRepeatBuyPlan.planRepeatBuyAssignmentsJson = withRepeatBuy.repeatBuyAssignmentsJson;
+        combined.add(withRepeatBuyPlan);
+        RLM_SetUpQuoteInvocable.Input withFavorite = makeModifyInput(q.Id, '{"parents":[]}');
+        withFavorite.favoriteDeveloperName = 'Any_Favorite';
+        combined.add(withFavorite);
+        RLM_SetUpQuoteInvocable.Input withGroupCounts = makeModifyInput(q.Id, '{"parents":[]}');
+        withGroupCounts.existingGroupCountsJson = JSON.serialize(new Map<String, Object>{ String.valueOf(stays.Id) => 2 });
+        combined.add(withGroupCounts);
+        RLM_SetUpQuoteInvocable.Input withProductCounts = makeModifyInput(q.Id, '{"parents":[]}');
+        withProductCounts.productCountsJson = '{"QB-SRV-IMP":1}';
+        combined.add(withProductCounts);
+        RLM_SetUpQuoteInvocable.Input withUngrouped = makeModifyInput(q.Id, '{"parents":[]}');
+        withUngrouped.ungroupedProductCount = 1;
+        combined.add(withUngrouped);
+        RLM_SetUpQuoteInvocable.Input withParentNames = makeModifyInput(q.Id, '{"parents":[]}');
+        withParentNames.parentGroupNames = new List<String>{ 'New' };
+        combined.add(withParentNames);
 
         for (RLM_SetUpQuoteInvocable.Input inp : combined) {
             inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
@@ -1974,10 +1992,13 @@ private class RLM_SetUpQuoteInvocableTest {
         RLM_SetUpQuoteInvocable.Input alone = makeModifyInput(q.Id, '{"parents":[]}');
         alone.groupsToDeleteJson = JSON.serialize(new List<Id>{ doomed.Id });
         alone.groupRenamesJson = '{}';
+        alone.largeDeal = true;
         RLM_SetUpQuoteInvocable.Output aloneOut = runOne(alone);
         System.assertEquals(true, aloneOut.success, 'a removal on its own goes ahead: ' + aloneOut.errorMessage);
         System.assertEquals(0, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :doomed.Id], 'the group is removed');
         System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'with its line');
+        System.assertEquals(false, [SELECT IsLargeDeal FROM Quote WHERE Id = :q.Id].IsLargeDeal,
+            'a removal writes nothing else, not even the Large Deal mark');
     }
 
     @IsTest
