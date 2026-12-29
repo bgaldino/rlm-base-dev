@@ -835,8 +835,8 @@ def test_apply_mapping_updates_post_branch_is_untouched():
                     {
                         "contextNodeName": "SalesTransaction",
                         "attributeMappings": [
-                            {"contextAttributeName": "New__c",
-                             "contextAttributeId": "11n9"},
+                            {"contextAttributeName": "RampMode__c",
+                             "contextAttributeId": "11n1"},
                         ],
                     }
                 ],
@@ -854,7 +854,7 @@ def test_apply_mapping_updates_post_branch_is_untouched():
         return
     inner = post[2]["contextNodeMappings"][0]["attributeMappings"]["contextAttributeMappings"]
     check("POST body carries exactly the caller's rows (no merge)",
-          len(inner) == 1 and inner[0].get("contextAttributeName") == "New__c")
+          len(inner) == 1 and inner[0].get("contextAttributeName") == "RampMode__c")
 
 
 def test_apply_mapping_updates_patch_shape_violation_raises_before_wire():
@@ -911,8 +911,8 @@ def test_apply_mapping_updates_post_shape_violation_does_not_raise():
                     {   # no contextNodeMappingId → POST branch
                         "contextNodeName": "SalesTransaction",
                         "attributeMappings": [
-                            {"contextAttributeId": "11n9",
-                             "contextInputAttributeName": "New__c"},
+                            {"contextAttributeId": "11n1",
+                             "contextInputAttributeName": "RampMode__c"},
                         ],
                     }
                 ],

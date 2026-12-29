@@ -1170,7 +1170,7 @@ def _refuse_traversals_from_another_object(detail: Dict[str, Any], rules: List[D
 def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -> None:
     """Raise if a payload's row would clear a stored binding or map an attribute twice, or if that cannot be told.
 
-    ``detail`` is the definition read with its stored bindings. The node mapping, row and
+    ``detail`` is the definition read with its stored bindings. The node, node mapping, row and
     attribute ids that the payload gives must be ones that the read has, in the same form:
     there is no matching of other forms, because a row that is not recognised would be sent
     without a check. A row for an attribute that is mapped must give the id of its row, or the platform may
@@ -1180,7 +1180,9 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
     platform refuses another one when it sees a row bound from the old one, but a row that is not sent it does not see.
     """
     existing = _existing_node_mapping_children(detail)
-    node_of_attribute = {i: node for (node, _), i in _payload.collect_context_indexes(detail)[1].items()}
+    nodes, attributes = _payload.collect_context_indexes(detail)
+    node_of_attribute = {i: node for (node, _), i in attributes.items()}
+    readable = bool(_payload._version0(detail or {}))  # not in a dry run that would create the definition
     # By id, because one mapping can have two node mappings for one node.
     node_of_mapping = {
         n["contextNodeMappingId"]: (m.get("name") or m.get("title") or "?", n.get("contextNodeName") or "?")
@@ -1192,8 +1194,8 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
 
     def unknown(what: str) -> None:
         raise _client.ContextClientError(
-            f"The plan names {what}, which the mappings in the definition read do not show, so what it is "
-            f"bound to cannot be told. None of these mapping updates was sent. Use the id exactly as the read "
+            f"The plan names {what}, which the nodes and mappings in the definition read do not show, so what it "
+            f"is bound to cannot be told. None of these mapping updates was sent. Use the id exactly as the read "
             f"returns it, for a mapped attribute the one under attributeMappings.")
 
     for mapping in mappings:
@@ -1204,7 +1206,7 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                 f"{mapping.get('name') or mapping.get('contextMappingId')}. None of these mapping updates was "
                 f"sent. Give the new node mappings an entry of their own.")
 
-    node_of_id = {i: node for node, i in _index_node_ids(detail or {}).items()}
+    node_of_id = {i: node for node, i in {**nodes, **_index_node_ids(detail or {})}.items()}
     seen = set()
     for mapping, node_map in ((m, n) for m in mappings for n in _node_maps(m)):
         nm_id = node_map.get("contextNodeMappingId")
@@ -1217,6 +1219,8 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
             mapping_name = mapping.get("name") or mapping.get("contextMappingId")
             node = node_of_id.get(node_map.get("contextNodeId"))
             where = "the new node mapping"
+            if readable and not node and node_map.get("contextNodeId"):
+                unknown(f"ContextNode {node_map['contextNodeId']} on a new node mapping for {mapping_name}")
         label = f"{mapping_name}/{node or node_map.get('contextNodeId')}"
         if nm_id in seen:
             raise _client.ContextClientError(
@@ -1233,12 +1237,12 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
         by_attribute = {r.get("contextAttributeId"): r for r in existing.get(nm_id, [])}
         for row in _attribute_rows(node_map):
             row_id, attribute_id = row.get("contextAttributeMappingId"), row.get("contextAttributeId")
-            if nm_id and not row_id and not attribute_id:
-                unknown(f"an attribute mapping with no id on ContextNodeMapping {nm_id}")
+            if (nm_id or readable) and not row_id and not attribute_id:
+                unknown(f"an attribute mapping with no id on {where}")
             if row_id and row_id not in by_row:
                 unknown(f"ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id}")
-            if nm_id and attribute_id and attribute_id not in node_of_attribute:
-                unknown(f"ContextAttribute {attribute_id} on ContextNodeMapping {nm_id}")
+            if (nm_id or readable) and attribute_id and attribute_id not in node_of_attribute:
+                unknown(f"ContextAttribute {attribute_id} on {where}")
             if row_id and attribute_id and by_row[row_id].get("contextAttributeId") != attribute_id:
                 raise _client.ContextClientError(
                     f"The plan sends ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id} with "

@@ -1073,6 +1073,45 @@ class UnsafePayloadTest:
             with self.subTest(named=named):
                 self.refused(FakePlatform(), self.updates([entry]), *named)
 
+    def test_the_ids_of_a_new_node_mapping_are_checked_before_any_is_written(self):
+        """A valid new node mapping comes first, in an entry of its own: it would stay if the second were refused later."""
+        def new(node="11oItem", *rows):
+            return {"contextNodeId": node, "sObjectName": "QuoteLineItem", "attributeMappings": [
+                {**self.entry("Status")["attributeMappings"][0], "contextAttributeMappingId": None,
+                 "contextAttributeId": i} for i in rows]}
+
+        def apply(platform, second, **more):
+            for name in ("M1", "M2"):
+                platform.mappings[f"11j{name}"] = name
+            return self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
+                {"name": "M1", "contextNodeMappings": [new("11oItem", "11nStatus")]},
+                {"name": "M2", "contextNodeMappings": [second]}]}}, **more)
+
+        for second, named in ((new("11oItem", "11nStatu"), "ContextAttribute 11nStatu on"),
+                              (new("11oItem", "11nGone"), "ContextAttribute 11nGone on"),
+                              (new("11oItem", "11nStatus", "11nStatu"), "ContextAttribute 11nStatu on"),
+                              (new("11oItem", None), "an attribute mapping with no id"),
+                              (new("11oIte", "11nStatus"), "ContextNode 11oIte"),
+                              (new("11oGone"), "ContextNode 11oGone")):
+            for dry_run in (False, True):
+                platform = FakePlatform()
+                with self.subTest(named=named, dry_run=dry_run):
+                    with self.assertRaisesRegex(FAILURES, f"{named}.*None of these mapping updates was sent"):
+                        apply(platform, second, dry_run=dry_run)
+                    self.assertEqual(platform.writes, [])
+        for second in (new("11oItem", "11nStatus", "11nTotal"), new("11oAsset", "11nAssetStatus"), new("11oItem")):
+            platform = FakePlatform()
+            with self.subTest(second=second):
+                apply(platform, second)
+                self.assertEqual(len(platform.writes), 2)
+
+    def test_the_ids_of_a_new_node_mapping_are_not_checked_without_a_definition_to_read(self):
+        platform = FakePlatform()  # as in a dry run that would create the definition
+        platform.detail = lambda: {"isSuccess": True, "contextDefinitionId": CONTEXT_ID, "contextDefinitionVersionList": []}
+        entry = {**self.entry("Status"), "contextNodeMappingId": None}
+        self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
+            {"contextMappingId": "11jQuote", "contextNodeMappings": [entry]}]}}, dry_run=True)
+
     def test_an_attribute_of_another_node(self):
         self.refused(FakePlatform(), self.updates([self.entry("AssetQuantity")]),
                      "11nAssetQuantity", "QuoteMap/Item", "node Asset")
