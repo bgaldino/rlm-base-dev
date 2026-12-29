@@ -217,6 +217,7 @@ It does not cover:
 - When the list of definitions holds two ids for one developer name, the first is used.
 - For an existing node mapping in `contextMappingUpdates`, the `contextNodeId` and the `contextMappingId` beside its `contextNodeMappingId` are not checked against it.
 - When the definition read returns no version, a new node mapping can be written before the run fails for that reason.
+- On an active definition, if node mappings and a mapping edit are in separate entries of the same `contextMappingUpdates` list, the node mappings can be stored before the edit is refused, in either entry order.
 
 ### Undoing a Failed Run
 
