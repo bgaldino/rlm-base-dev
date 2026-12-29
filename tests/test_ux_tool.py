@@ -4712,6 +4712,23 @@ def test_the_list_of_an_unplaced_entry_built_again_by_hand_stops(tmp_path, value
     assert "by_hand" in one.template() and not _list_values_of(one.template(), "by_hand")
 
 
+def test_an_entry_on_a_component_that_has_the_property_in_the_template_stops(tmp_path):
+    """Taken as it is, the entry did nothing, and its values were in every build."""
+    entry = {**COLUMNS, "values": ["Name", "Type"]}
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+    def edit(page):
+        values = _list_of(page, "lst_dynamicRelatedList6", "relatedListFieldAliases")
+        values.remove(next(item for item in values if item.findtext(_tag("value")) == "SummarySubtotal"))
+    with pytest.raises(UxError, match="the org has the same list on lst_dynamicRelatedList6, which has "
+                                      "relatedListFieldAliases in the template") as first:
+        one.write_back(edit, stops=False)
+    assert "component_identifier" not in str(first.value)
+    _set_last_entry(one, {**entry, "component_identifier": "lst_dynamicRelatedList6"})
+    with pytest.raises(UxError, match="utils: .*lst_dynamicRelatedList6 has relatedListFieldAliases in the template, so the entry does nothing"):
+        one.write_back(lambda page: None, stops=False)
+
+
 @pytest.mark.parametrize("prop, values", [
     ("relatedListFieldAliases", ("Name",)), ("relatedListFieldAliases", ("Name", "Status", "Id")), ("actionNames", ("Name", "Status")),
 ], ids=["fewer columns", "more columns", "another property"])

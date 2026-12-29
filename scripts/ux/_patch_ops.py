@@ -885,6 +885,14 @@ def _component_property(ci: Optional[ET.Element], patch: Patch) -> Optional[ET.E
                  if child_text(prop, "name") == patch.get("property")), None)
 
 
+def property_of(root: ET.Element, patch: Patch, identifier: Optional[str]) -> Optional[ET.Element]:
+    """The property that an ``add_component_property`` patch adds, as ``root`` gives it to the component."""
+    if patch.get("type") != "add_component_property":
+        return None
+    named = {**patch, "component_identifier": identifier}
+    return _component_property(_component(root, named), named)
+
+
 def _apply_add_component_property(root: ET.Element, patch: Patch, logger) -> None:
     """Give a component a list property it does not have, in name order: an org returns them so, and an
     unchanged one then shows no drift. The patch owns the whole property: one the component already has
