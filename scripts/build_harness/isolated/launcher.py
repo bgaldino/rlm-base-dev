@@ -41,8 +41,11 @@ def doctor(context, image, dev_hub):
     docker = Docker(context)
     image_id = docker.image(image)
     cpus, memory = docker.capacity()
-    available = max(0, min(4, cpus // 2, memory // 4096) - docker.occupied())
-    return {"context": context, "image_id": image, "worker_slots": available,
+    total = min(4, cpus // 2, memory // 4096)
+    occupied = docker.occupied()
+    available = max(0, total - occupied)
+    return {"context": context, "image_id": image_id, "worker_slots": available,
+            "worker_total": total, "worker_occupied": occupied,
             "active_remaining": limits["active"], "daily_remaining": limits["daily"], "checks": [
         {"name": "salesforce_cli", "status": "ready"},
         {"name": "dev_hub", "status": "connected"},

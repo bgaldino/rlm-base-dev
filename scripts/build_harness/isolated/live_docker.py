@@ -53,17 +53,20 @@ class Docker:
             contexts = cls._call(executable, "context", "ls", "--format", "{{.Name}}").splitlines()
             dedicated = "colima-rlm-builds"
             context = dedicated if dedicated in contexts else cls._call(executable, "context", "show")
-        if not image:
+        if not _IMAGE_ID_RE.fullmatch(image):
+            reference = image or "rlm-base:latest"
+            if reference.startswith("-") or any(c.isspace() for c in reference):
+                raise DockerError("Enter a local image name:tag, digest or full image ID")
             docker = cls(context)  # Reject remote endpoints before inspecting an image.
             try:
-                image = docker._run("image", "inspect", "rlm-base:latest", "--format", "{{.Id}}")
+                image = docker._run("image", "inspect", reference, "--format", "{{.Id}}")
             except DockerError as exc:
                 raise DockerError(
-                    f"Could not find rlm-base:latest on {context}. Start that Docker engine and install "
-                    "the RLM image, or choose Advanced Docker settings. See docs/guides/isolated-docker-builds.md."
+                    f"Could not find the selected RLM image on {context}. Start the engine and install "
+                    "the local image, or check Advanced Docker settings."
                 ) from exc
             if not _IMAGE_ID_RE.fullmatch(image):
-                raise DockerError("Docker did not return a pinned image ID for rlm-base:latest.")
+                raise DockerError("Docker did not return a pinned image ID.")
         # The coordinator checks image compatibility and capacity again at check and launch.
         return context, image
 

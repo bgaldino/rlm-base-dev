@@ -43,10 +43,21 @@ CLI default Hub. Pick another authenticated Hub or type its alias to change
 only this build.
 
 **Isolated build** gives each job a private Docker workspace. **Check setup**
-runs the same read-only checks as the isolated CLI's `doctor` for your default
-Hub, Docker context and image. It reports free workers and remaining Hub quotas.
-With no default Hub, choose one in the isolated form and use **Check and review**.
-**Recent builds** opens the isolated dashboard. Starting the TUI runs no checks.
+opens a dedicated page with the same read-only checks as the isolated CLI's
+`doctor` for your selected Hub, Docker context and image. Choose an authenticated
+Hub or enter an alias. The page reports worker capacity and remaining Hub quotas;
+**Check** runs or repeats the checks without changing saved defaults.
+The Docker section reports free, occupied and total worker slots for the selected
+engine. **Image tag or ID** accepts a local `name:tag`, a digest or a full image ID.
+Leave it blank for `rlm-base:latest`. Review pins the resolved ID before launch.
+
+**Recent builds** combines isolated jobs on this computer with local CLI and
+TUI history from the current checkout. Local rows show the CCI alias. Select
+**Details** to see recorded steps from the latest 8 MiB of local events.
+An incomplete row has no confirmed final result. Local history is read-only.
+The local CLI stores scenario records in `.harness/runs` and the local TUI
+uses `.harness/tui-runs` when persistent logging is enabled. Isolated jobs
+retain their existing controls. Starting the TUI runs no checks.
 
 Start either mode from a clone or a registered linked worktree. Local builds
 see edits in this checkout. Isolated builds use the selected commit unless you

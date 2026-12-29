@@ -122,7 +122,7 @@ def test_review_uses_frozen_job_and_requires_consent(job, monkeypatch):
 
     class Demo(App):
         def on_mount(self):
-            self.push_screen(ui.ReviewScreen([dict(source=".")], context="vm", image="image",
+            self.push_screen(ui.ReviewScreen([dict(source=".")], context="vm", image="sha256:" + "a" * 64,
                                              workers=1, verification=plan))
 
     async def exercise():
@@ -130,7 +130,7 @@ def test_review_uses_frozen_job_and_requires_consent(job, monkeypatch):
         async with app.run_test(size=(110, 34)) as pilot:
             await pilot.pause()
             assert not submitted
-            assert checked == [dict(action="check", context="vm", image="image", workers=1, verification=plan)]
+            assert checked == [dict(action="check", context="vm", image="sha256:" + "a" * 64, workers=1, verification=plan)]
             details = str(app.screen.query_one("#review-details", Static).content)
             assert "rlm__demo" in details and "custom" in details and "Billing Portal" in details
             assert not app.screen.query_one("#create-jobs", Button).disabled
@@ -139,7 +139,7 @@ def test_review_uses_frozen_job_and_requires_consent(job, monkeypatch):
             assert isinstance(app.screen, ui.JobsScreen)
             assert app.screen.query_one("#job-open", Button).disabled
             assert app.screen.query_one("#job-cleanup", Button).disabled
-            assert submitted == [([job], dict(action="run", context="vm", image="image",
+            assert submitted == [([job], dict(action="run", context="vm", image="sha256:" + "a" * 64,
                                                workers=1, verification=plan, reviewed=[launcher.digest(job)]))]
 
     asyncio.run(exercise())
@@ -295,3 +295,20 @@ def test_recoverable_timeout_identifies_only_the_original_signup(job):
     assert f"--job-id {request}" in launcher.status(job)["next_action"]
     state(job, status="recoverable", host_create=True, dispatched=False, signup_id=request + " secret")
     assert "secret" not in launcher.status(job)["next_action"]
+
+
+def test_review_pins_custom_local_tag_before_launch(monkeypatch):
+    from scripts.build_harness.isolated.live_docker import Docker, DockerError
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/docker")
+    calls = []
+    def call(*args, **kwargs):
+        calls.append(args)
+        if "context" in args:
+            return '"unix:///var/run/docker.sock"'
+        assert args[-5:] == ("image", "inspect", "rlm-base:trial", "--format", "{{.Id}}")
+        return "sha256:" + "b" * 64
+    monkeypatch.setattr(Docker, "_call", staticmethod(call))
+    assert Docker.review_defaults("engine", "rlm-base:trial") == ("engine", "sha256:" + "b" * 64)
+    with pytest.raises(DockerError):
+        Docker.review_defaults("engine", "--help")
+    assert len(calls) == 2

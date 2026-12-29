@@ -185,11 +185,10 @@ class IsolatedWizardScreen(Screen[None]):
                         yield Static(id="verify-help", markup=False)
                         with Vertical(id="verify-checks"):
                             for key, check in verification.CHECKS.items():
-                                label = check.label
-                                yield Checkbox(label, id=f"verify-{key}", compact=True)
+                                yield StateToggle(check.label, id=f"verify-{key}", compact=True)
                         with Collapsible(title="Advanced Docker settings", id="docker-options"):
                             yield self._field("Docker context", "context-input", placeholder="Auto · local Docker")
-                            yield self._field("Image ID", "image-input", placeholder="Auto · rlm-base:latest")
+                            yield self._field("Image tag or ID", "image-input", placeholder="Auto · rlm-base:latest")
             yield Static("", id="isolated-error", markup=False)
             with Horizontal(id="isolated-actions"):
                 yield Button("Back", id="back-button")
@@ -479,7 +478,7 @@ class IsolatedWizardScreen(Screen[None]):
             self.app.push_screen(IsolatedFlagsScreen(draft.copy()), apply_flags)
         elif button == "recent-button":
             from .isolated_dashboard import JobsScreen
-            self.app.push_screen(JobsScreen())
+            self.app.push_screen(JobsScreen(include_local=True))
         elif button == "review-button":
             self.action_review()
         elif button in {"add-button", "duplicate-button", "remove-button"}:

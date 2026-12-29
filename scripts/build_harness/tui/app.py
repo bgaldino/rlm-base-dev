@@ -1,4 +1,4 @@
-"""Textual application for the CCI build manager."""
+"""Textual application for the RLM Build Manager."""
 
 from __future__ import annotations
 
@@ -302,30 +302,6 @@ class OrgSelectionScreen(Screen[None]):
         self.app.push_screen(AliasDaysScreen())
 
 
-def _check_isolated_setup(settings: dict, compact: bool = False) -> str:
-    """Run the CLI's read-only checks only when explicitly requested."""
-    from ..isolated.launcher import doctor
-    from ..isolated.live_docker import DockerError
-
-    hub = default_hub()
-    if not hub:
-        if compact:
-            return "Choose a Hub in Isolated build."
-        return "No default Dev Hub found. Check sf login or choose a Hub in Isolated build and use Check and review."
-    try:
-        result = doctor(settings.get("isolated_context", ""), settings.get("isolated_image", ""), hub)
-    except DockerError as exc:
-        return "Check Docker and the image." if compact else f"Docker setup needed. {exc}"
-    except (ValueError, OSError):
-        return "Check sf login and Hub access."
-    workers, active, daily = (result[k] for k in ("worker_slots", "active_remaining", "daily_remaining"))
-    ready = "Ready" if min(workers, active, daily) > 0 else "No capacity"
-    if compact:
-        return f"{ready}\n{workers} free workers\n{active} slots\n{daily} daily left"
-    return (f"{ready} · {workers} free workers\n{result['context']} · Image verified"
-            f"\n{hub} · {active} slots\n{daily} daily signups left")
-
-
 class RunnerChoiceScreen(Screen[None]):
     """Choose a runner, check isolated setup or return to previous jobs."""
 
@@ -346,30 +322,12 @@ class RunnerChoiceScreen(Screen[None]):
                     yield Button("Exit", id="exit-button")
                 with Horizontal(classes="home-row", id="home-info"):
                     yield Static("Check Docker and Dev Hub capacity.", id="setup-result", markup=False)
-                    yield Static("View logs or resume isolated jobs.", id="recent-info")
+                    yield Static("See local and isolated builds.", id="recent-info")
                     yield Static("Isolated builds keep running.", id="exit-info")
         yield Footer()
 
     def on_resize(self, event: events.Resize) -> None:
         self.set_class(event.size.height < 25 or event.size.width < 72, "compact-home")
-
-    async def _check_setup(self):
-        button = self.query_one("#check-setup", Button)
-        status = self.query_one("#setup-result", Static)
-        button.disabled = True
-        status.update("Checking Docker, image and Dev Hub…")
-        try:
-            message = await asyncio.to_thread(_check_isolated_setup, self.app.settings, self.size.width < 82)
-        except ImportError:
-            message = "Setup module missing. Restart ./tui-cci from the updated checkout."
-        except Exception as exc:
-            # Never display raw subprocess output or credentials in the launcher.
-            message = f"Setup failed ({type(exc).__name__}). Run isolated doctor for details."
-        finally:
-            if button.is_attached:
-                button.disabled = False
-        if status.is_attached:
-            status.update(message)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit-button":
@@ -380,10 +338,11 @@ class RunnerChoiceScreen(Screen[None]):
             from .isolated_wizard import IsolatedWizardScreen
             self.app.push_screen(IsolatedWizardScreen())
         elif event.button.id == "check-setup":
-            self.run_worker(self._check_setup(), exclusive=True)
+            from .setup_screen import SetupScreen
+            self.app.push_screen(SetupScreen())
         elif event.button.id == "home-recent":
             from .isolated_dashboard import JobsScreen
-            self.app.push_screen(JobsScreen())
+            self.app.push_screen(JobsScreen(include_local=True))
 
 
 class AliasDaysScreen(Screen[None]):
@@ -878,11 +837,20 @@ class BuildManagerApp(App[None]):
     TITLE = "RLM Build Manager"
     SUB_TITLE = "Scratch Org + prepare_rlm_org"
     BINDINGS = [
-        ("ctrl+x", "safe_exit", "Quit"),
-        ("escape", "safe_exit", "Quit"),
+        ("ctrl+x", "safe_exit", "Exit"),
+        ("escape", "safe_exit", "Exit"),
+        Binding("ctrl+q", "quit", "Exit", show=False, priority=True,
+                tooltip="Exit the app and return to the command prompt."),
         # Handle form navigation before a containing scroller takes the arrows.
-        *(Binding(key, f"navigate('{key}')", show=False, priority=True)
-          for key in ("up", "down", "left", "right", "space", "enter")),
+        *(Binding(key, f"navigate('{key}')", description, show=False, priority=True)
+          for key, description in (
+              ("up", "Previous control"),
+              ("down", "Next control"),
+              ("left", "Previous button"),
+              ("right", "Next button"),
+              ("space", "Press button or toggle section"),
+              ("enter", "Open selected row"),
+          )),
     ]
     CSS_PATH = "app.tcss"
 
@@ -1182,9 +1150,16 @@ class BuildManagerApp(App[None]):
             self._drain_events(everything=True)
         await super().action_quit()
 
+    def action_help_quit(self) -> None:
+        """Use the same wording as the Exit button when Ctrl+C isn't copying text."""
+        self.notify("Press [b]Ctrl+X[/b] to exit the app.", title="Exit")
+
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
         """Register custom app actions in the command palette."""
-        yield from super().get_system_commands(screen)
+        for command in super().get_system_commands(screen):
+            if command.title == "Quit":
+                command = SystemCommand("Exit", "Exit the app and return to the command prompt.", self.action_quit)
+            yield command
         yield SystemCommand(
             "Set Default Org",
             "Persist the highlighted/current org shape as default",

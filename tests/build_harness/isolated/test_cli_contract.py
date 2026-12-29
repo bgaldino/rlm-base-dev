@@ -198,7 +198,9 @@ def test_doctor_checks_read_only_components_without_printing_auth(monkeypatch, c
     output = capsys.readouterr().out
     assert code == 0
     assert "secret-token-must-not-appear" not in output
-    assert json.loads(output)["result"]["worker_slots"] == 3
+    result = json.loads(output)["result"]
+    assert (result["worker_slots"], result["worker_occupied"], result["worker_total"]) == (3, 1, 4)
+    assert result["image_id"] == "sha256:" + "b" * 64
     assert json.loads(output)["result"]["checks"][1] == {"name": "dev_hub", "status": "connected"}
 
 

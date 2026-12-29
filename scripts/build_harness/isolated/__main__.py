@@ -198,7 +198,7 @@ def main(argv=None) -> int:
     doctor = commands.add_parser("doctor", help="Read-only preflight of Salesforce, Dev Hub and Docker")
     add_format(doctor)
     doctor.add_argument("--context", default="", help="Local Docker context")
-    doctor.add_argument("--image", default="", help="Pinned local RLM worker image")
+    doctor.add_argument("--image", default="", help="Local RLM worker name:tag, digest or image ID")
     doctor.add_argument("--dev-hub", required=True, help="Connected Dev Hub alias or username")
 
     for name, help_text in (

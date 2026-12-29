@@ -136,3 +136,48 @@ def test_older_job_and_missing_or_changed_history(monkeypatch):
             assert "Could not read" in str(app.screen.query_one("#detail-note").content)
 
     asyncio.run(scenario())
+
+
+def test_combined_history_preserves_scenario_identity_and_is_read_only(monkeypatch):
+    isolated = job("worker", updated=4)
+    local = [job("same-run", job_dir=f"/runs/same-run/scenarios/{scenario}",
+                 scenario_id=scenario, org_alias="cci-" + scenario, updated=updated,
+                 source=source, status="passed", actions=[])
+             for scenario, updated, source in (("first", 3, "local-cli"), ("second", 1, "local-cli"),
+                                               ("tui", 2, "local-tui"))]
+    monkeypatch.setattr(dashboard.launcher, "statuses", lambda paths: [isolated])
+    monkeypatch.setattr(dashboard.local_history, "statuses", lambda: local)
+    calls = []
+    monkeypatch.setattr(dashboard.local_history, "timeline", lambda row: calls.append(row["job_dir"]) or [])
+    monkeypatch.setattr(dashboard.launcher, "status", lambda *_: pytest.fail("local path passed to isolated"))
+    monkeypatch.setattr(dashboard, "_action", lambda *_: pytest.fail("local row action"))
+
+    async def scenario():
+        app = App()
+        async with app.run_test(size=(100, 24)) as pilot:
+            screen = dashboard.JobsScreen(include_local=True)
+            app.push_screen(screen)
+            await pilot.pause()
+            table = screen.query_one("#jobs-table")
+            assert table.row_count == 4
+            assert [str(table.get_row_at(i)[0]) for i in range(4)] == [
+                "Isolated", "Local CLI", "Local TUI", "Local CLI"]
+            assert not screen.query_one("#job-cleanup").disabled
+            table.move_cursor(row=3)
+            await pilot.pause()
+            assert screen.selection == local[1]["job_dir"]
+            assert "cci-second" in str(screen.query_one("#jobs-details").content)
+            assert "Worker" not in str(screen.query_one("#jobs-details").content)
+            for action in ("cleanup", "resume", "open", "stop", "cancel", "recover"):
+                assert screen.query_one("#job-" + action).disabled
+            assert await pilot.click("#job-details")
+            await pilot.pause()
+            assert calls == [local[1]["job_dir"]]
+            assert "cci-second" in str(app.screen.query_one("#detail-summary").content)
+            await pilot.press("escape")
+            await pilot.pause()
+            local[1]["updated"] = 10
+            await screen._refresh_jobs()
+            await pilot.pause()
+            assert screen.selection == local[1]["job_dir"] and table.cursor_row == 0
+    asyncio.run(scenario())

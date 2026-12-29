@@ -203,6 +203,7 @@ def test_dashboard_refresh_error_is_visible_and_keeps_actions_disabled(monkeypat
 
 
 def test_review_requires_successful_check_and_explicit_create(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults", lambda context, image: (context, image))
     checked = []
     submitted = []
     path = tmp_path / "run-test"
@@ -237,6 +238,7 @@ def test_review_requires_successful_check_and_explicit_create(monkeypatch, tmp_p
 
 
 def test_review_check_failure_never_enables_create(monkeypatch) -> None:
+    monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults", lambda context, image: (context, image))
     def reject(*_args):
         raise ValueError("Hub capacity unavailable")
 
@@ -255,5 +257,38 @@ def test_review_check_failure_never_enables_create(monkeypatch) -> None:
             assert "Check failed" in str(screen.query_one("#review-header").content)
             assert "Hub capacity unavailable" in str(screen.query_one("#review-details").content)
             assert screen.query_one("#create-jobs").disabled
+
+    asyncio.run(scenario())
+
+
+def test_keyboard_help_describes_navigation_and_uses_exit(monkeypatch) -> None:
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(120, 32)) as pilot:
+            # The key panel lists active bindings even when hidden from the footer.
+            bindings = {key: active.binding for key, active in manager.screen.active_bindings.items()}
+            assert {key: bindings[key].description for key in ("up", "down", "left", "right", "space")} == {
+                "up": "Previous control",
+                "down": "Next control",
+                "left": "Previous button",
+                "right": "Next button",
+                "space": "Press button or toggle section",
+            }
+            for key in ("ctrl+x", "escape", "ctrl+q"):
+                assert bindings[key].description == "Exit"
+                assert "quit" not in bindings[key].tooltip.lower()
+            assert bindings["ctrl+x"].action == bindings["escape"].action == "safe_exit"
+            assert bindings["ctrl+q"].action == "quit" and bindings["ctrl+q"].priority
+            commands = {cmd.title: cmd.help for cmd in manager.get_system_commands(manager.screen)}
+            assert "Exit" in commands and "Quit" not in commands
+            notices = []
+            monkeypatch.setattr(manager, "notify", lambda message, *, title: notices.append((title, message)))
+            manager.action_help_quit()
+            assert notices[0][0] == "Exit" and "Ctrl+X" in notices[0][1]
+            await pilot.press("right", "space")
+            await pilot.pause()
+            manager.screen.query_one("#isolated-jobs").focus()
+            await pilot.pause()
+            assert manager.screen.active_bindings["enter"].binding.description == "Open selected row"
 
     asyncio.run(scenario())

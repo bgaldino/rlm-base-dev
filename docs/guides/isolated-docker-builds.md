@@ -221,9 +221,21 @@ host storage with `df -h "$HOME/.rlm-builds"`.
 ## Start in Build Manager
 
 Launch `./tui-cci` from the clone root. **Local** stays selected by default.
-Use **Check setup** to run the read-only `doctor` checks with the default Dev Hub
-and the TUI's Docker settings. **Recent builds** opens the isolated dashboard.
-With no default Hub, choose one in **Isolated build** and use **Check and review**.
+**Check setup** opens a read-only check of the selected Dev Hub and Docker
+engine. It suggests your Salesforce CLI default and lets you choose another
+authenticated Hub or enter its alias. The selection only applies to that check.
+The Docker section shows the resolved image ID, CPUs, memory and free, occupied
+and total worker slots. Retained workers also occupy slots. The Dev Hub section
+shows active slots and daily signups remaining.
+
+**Recent builds** shows isolated jobs from either interface alongside local CLI
+and TUI runs recorded in this checkout. The **Runner** column distinguishes
+them. Local rows show the CCI org alias and read-only step details. Isolated
+rows show the Salesforce alias and retain their worker controls. Local runs
+without completion evidence are marked incomplete, which can include runs
+still in progress. A TUI session with persistent logging disabled has no
+saved history to display.
+
 Start with one job. An asterisk (\*) marks
 required fields. Each job needs a Dev Hub, build profile and number of days.
 All other fields are optional. Build Manager uses the [standard exclusion list](../../config/isolated-build-excludes.txt).
@@ -237,8 +249,10 @@ stay unchanged.
 
 **Check and review** uses the dedicated `colima-rlm-builds` context if installed,
 otherwise your current Docker context. Only local Unix sockets are accepted.
-It resolves the installed `rlm-base:latest` image to its immutable ID for the
-whole batch. Check the context and ID on the review screen. If the selected
+Leave **Image tag or ID** blank for `rlm-base:latest`, or enter an installed
+`name:tag`, digest or full image ID. Setup and review resolve the local image
+to an immutable ID for the whole batch without pulling anything. CLI `run` and
+`check` still require a pinned image. Check the context and ID on the review screen. If the selected
 engine is stopped or the image is missing, start it or follow the setup above.
 Build Manager never switches contexts, starts a VM or pulls an image.
 The shell variable `CTX` does not configure the TUI. If review selects a different

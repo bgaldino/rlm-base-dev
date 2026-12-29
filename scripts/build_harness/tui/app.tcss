@@ -276,3 +276,12 @@ RunnerChoiceScreen #wizard-panel { align: center middle; }
 RunnerChoiceScreen.compact-home #wizard-panel { padding: 0; }
 RunnerChoiceScreen.compact-home #build-home #build-options Static { padding: 0 1 1 1; }
 RunnerChoiceScreen.compact-home #build-home Button { margin: 0; padding: 0; height: 1; border: none; }
+
+SetupScreen #setup-panel { width: 100%; height: 1fr; padding: 1 2; }
+SetupScreen #setup-fields { height: 1fr; max-width: 90; }
+SetupScreen #setup-hub-row { height: auto; }
+SetupScreen #setup-hub { width: 1fr; }
+SetupScreen #setup-hubs { width: 24; }
+SetupScreen #setup-status { height: auto; padding: 1 0; }
+SetupScreen #setup-actions { height: auto; }
+SetupScreen #setup-actions Button { margin-right: 1; }
