@@ -1344,11 +1344,12 @@ private class RLM_SetUpQuoteInvocableTest {
         });
         Test.stopTest();
         System.assertEquals(false, out[0].success, 'the plan is refused');
+        System.assert(out[0].errorMessage != null && out[0].errorMessage.contains('NO-SUCH'), 'it names the product: ' + out[0].errorMessage);
         System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
     }
 
     @IsTest
-    static void testPricingTermCount_IsReadFromItsTextNotRoundedToADouble() {
+    static void testPricingTermCount_TheDigitsOfAFractionDecideTheEndDay() {
         Date start = Date.newInstance(2026, 12, 28);
         Map<String, Object> nearHalf = new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '1.4999999999999999' };
         // 0.4999999999999999 of seven days is 3.4999999999999993: three days, not four.
@@ -1366,6 +1367,15 @@ private class RLM_SetUpQuoteInvocableTest {
                 notDecimal
             );
         }
+    }
+
+    @IsTest
+    static void testTermEndDate_FractionalCountsFallOnTheseDates() {
+        // Worked by hand, not by the formula the code uses.
+        System.assertEquals(Date.newInstance(2028, 6, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1.5, 'Annual'), '1.5 annual terms');
+        System.assertEquals(Date.newInstance(2027, 3, 15), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 31), 1.5, 'Months'), '1.5 months from a month end');
+        System.assertEquals(Date.newInstance(2031, 5, 30), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 2, 29), 3.25, 'Annual'), '3.25 annual terms from a leap day');
+        System.assertEquals(Date.newInstance(2027, 1, 7), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1.5, 'Weekly'), '1.5 weeks');
     }
 
     @IsTest
