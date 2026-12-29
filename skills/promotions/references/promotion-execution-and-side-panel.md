@@ -242,7 +242,12 @@ Measured with one automatic 12.5 percent promotion on an annual product, list pr
 [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] The procedure was a copy of the default with a
 Promotion Execution step that had no condition, so check the net price of the first amendment and the first
 renewal before relying on a setup like it. The renewal row got its discount with no other edit recorded,
-which doesn't match Help's rule above that another change is needed. [Open: repeat the last transaction rows
-with the step kept off those lines; expect 315 and no second adjustment]
+which doesn't match Help's rule above that another change is needed.
+
+**With the step this repo's flow adds, there was no second discount.** Its filter leaves out lines priced at the last
+transaction price. A monthly product, list price 1,500, sold at 1,275 with one automatic 15 percent promotion: amended by
++1 at the last transaction price it stayed 1,275, and renewed it came to 6,375 a month for 5, which is 1,275 each. Neither line
+got a Promotion adjustment row. The renewal line's `PricingSource` and `NetUnitPrice` were empty.
+[Measured: 2026-12-29, 264, one Enterprise scratch org]
 
 [arc-help]: https://help.salesforce.com/s/articleView?id=ind.rev_promotions_amend_renew_or_cancel_assets.htm&type=5

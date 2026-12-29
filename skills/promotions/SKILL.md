@@ -47,7 +47,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 > `enableGlobalPromotionsForRevenueCloud` is on: Configure stops with "We couldn't show promotions because
 > there's no active Promotions Rule Library." An org where an older version of the flow ran is in that state;
 > [run the new step there](references/post-spin-runbook.md#open-the-configurator-again). **A rebuild takes the
-> step out without an error, and discounts stop:** run `prepare_promotions_default` again. To switch promotions
+> step out with only a warning in its log, and discounts stop:** run `prepare_promotions_default` again. To switch promotions
 > off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off). [Measured: 2026-12-28,
 > 264, one Enterprise scratch org]
 

@@ -192,12 +192,14 @@ step 6**, the first time. If the flow stops, run it again. Seven steps, each saf
    [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here, with
    the setup of steps 1 to 6 done. Run the standalone task afterwards for later promotions or a revert.
 
-**A rebuild over the org takes the pricing step out.** `prepare_rlm_org` deploys the shipped procedure, and no error
-says that the step went: discounts stop, the old Promotion adjustment rows stay on the lines, and Configure still
+**A rebuild over the org takes the pricing step out.** `prepare_rlm_org` deploys the shipped procedure, and nothing
+fails. `activate_and_deploy_expression_sets` prints one warning, when the org's default library is the one this flow
+makes. Discounts stop, the old Promotion adjustment rows stay on the lines, and Configure still
 opens. The next save of the default procedure on the Revenue Settings page is refused, which leaves the org without
-one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)). Run
-`prepare_promotions_default` again. [Measured: 2026-12-28, 264, one Enterprise scratch org, by deactivating and
-deploying the expression sets, not a whole rebuild]
+one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)). The task
+`configure_revenue_settings` makes no such save while the page already shows the procedure. Run
+`prepare_promotions_default` again. [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs, by running
+the expression set steps of the build, not a whole rebuild]
 
 Why Python and REST, not an Apex script like the DRO and Configurator libraries: the platform service that
 creates the promotions library and its mappings in one call is reachable only from Setup home, and its
@@ -227,6 +229,7 @@ calls, the library step took the reuse branch. [Measured: 2026-11-30, 264, scrat
 **A full template org for testing** is a build with the `tso` flag, followed by the post-spin steps, `prepare_promotions`
 among them. It goes through what a spun org goes through. It is then not a clean source: a spun org could inherit the
 pricing step without the library the step needs. Before others are made from it, [switch promotions off](#switch-promotions-off).
+Its rule libraries, its promotions and `enableUnifiedPromotions` stay: keep a separate org as the clean source.
 With the `tso` flag on, `add_promotion_execution_step` logs one line that says so, and goes on.
 
 On a spun org that did inherit the step, run `prepare_promotions`. The step names this flow's own library, so nothing
@@ -250,8 +253,8 @@ an org where an older version of `prepare_promotions` ran, and any org where onl
 | does not need promotions | [Switch promotions off](#switch-promotions-off) |
 
 With such a default and the pricing step, Configure opened from the line and from the catalog, a configured line was
-saved, and the side panel's Promotions tab listed a promotion and applied it. [Measured: 2026-12-28, 264, one
-Enterprise scratch org, set up by hand, as the administrator]
+saved, and the side panel's Promotions tab listed a promotion and applied it. [Measured: 2026-12-28 and 2026-12-29, 264,
+two Enterprise scratch orgs, one set up by hand and one by this flow, as the administrator]
 
 ## Switch promotions off
 
@@ -272,6 +275,12 @@ looks as if promotions were off and nobody can see or manage them. [Measured: 20
 
 While the switch is off, the org has no permission set `RevPromotionsManagement`, and the quote line's side panel has no
 Promotions tab. The rule libraries and the promotions stay on the org. To have promotions again, run `prepare_promotions`.
+
+**`enableUnifiedPromotions` stays on.** Once on, it can't be switched off: a deploy that set it to false was refused with
+"There was an error enabling or disabling a setting", also with the other promotions settings off, and its switch on the
+Setup page Global Promotions Management Settings is on and greyed out. It does not block Configure.
+`enableGlobalPromotionsProductCatalogManagement` and `enableGlobalPromotionsEvaluation` went off and on again by a
+deploy, before and after this flow ran, and prices did not change. [Measured: 2026-12-29, 264, one Enterprise scratch org]
 
 ### By a deploy, on an org with no default library
 
@@ -421,7 +430,7 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 |---------|-------|-----|
 | Configure stops with "there's no active Promotions Rule Library" | `enableGlobalPromotionsForRevenueCloud` is on and no default library is set | [Open the configurator again](#open-the-configurator-again) |
 | Configure hangs behind a spinner | The default library is on the cart context | The same section |
-| Discounts from promotions stopped, and no error says why | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>` |
+| Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>` |
 | Prices keep a discount although promotions are off | The pricing step is still there | [Switch promotions off](#switch-promotions-off), step 1 |
 | "which this flow did not make" or "already runs promotions from another library" | The org has its own promotions setup | Use `manage_promotions` on its own, or follow the message to replace it |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
