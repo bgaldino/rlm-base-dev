@@ -17,14 +17,14 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .admission import pending_hubs, registry_lock, release, reserve
+from .admission import pending_hubs, registry_lock, release, reservation, reserve
 from .features import stage_features, verify_features
 from .hub_compat import check_hub_compatibility
 from .rejection import confirmed_rejection
 from .live_auth import Salesforce
 from .live_docker import Docker, DockerError
 from .readiness import read_back
-from .spec import validate_job
+from .spec import step_names, validate_job
 from .telemetry import Monitor
 
 
@@ -108,7 +108,13 @@ class Build:
 
     def start(self):
         self.phase = "checkout"
-        self.record("starting")
+        # Cancellation releases the reservation under this same lock. Once
+        # live.json exists it is too late to cancel an undispatched job.
+        with registry_lock(self.base):
+            claim = reservation(self.base, self.directory)
+            if not claim or claim["owner"] != self.owner:
+                return False
+            self.record("starting")
         shutil.copytree(self.directory / "source", self.directory / "work", symlinks=True)
         self.phase = "container_start"
         # A second coordinator may have taken the last slot during checkout.
@@ -120,16 +126,20 @@ class Build:
         self.sf().authorize(self.job["dev_hub"], self.state["hub_id"])
         if self.stop.is_set():
             raise RuntimeError("Interrupted before launch")
-        self.launch(1)
+        return True
 
-    def launch(self, attempt):
+    def launch(self, attempt, stop_after_step=None, no_stop_after_step=False):
         self.phase = "harness_launch"
         # Persist intent before the Docker call. An ambiguous CLI timeout must
         # never trigger a second creation, even if no log has arrived yet.
         for field in ("reason", "exit_code", "summary", "host_verified", "retained"):
             self.state.pop(field, None)
         self.record("running", attempt=attempt, launch_time=stamp(), dispatched=True)
-        self.docker.launch(self.job, self.owner, attempt)
+        if stop_after_step is None and not no_stop_after_step:
+            self.docker.launch(self.job, self.owner, attempt)
+        else:
+            self.docker.launch(self.job, self.owner, attempt, stop_after_step=stop_after_step,
+                               no_stop_after_step=no_stop_after_step)
 
     def _signup_complete(self):
         # Older harness revisions omit the marker. Keep their reservation
@@ -216,6 +226,18 @@ class Build:
             self.record("verifying", identity=identity, import_started=True)
             sf.handoff(self.job, identity, self.alias, recover=recover)
             self.record("verifying", host_verified=True)
+        if code == 4:
+            checkpoint_path = _inside(self.directory, f"work/.harness/runs/{self.job['run_id']}/scenarios/"
+                                                      f"{self.job['scenario_id']}/checkpoint.json")
+            try:
+                checkpoint = json.loads(checkpoint_path.read_text())
+            except (OSError, ValueError) as exc:
+                raise ValueError("Harness reported pause without a valid checkpoint") from exc
+            if checkpoint.get("paused") is not True or checkpoint.get("attempt") != self.state["attempt"]:
+                raise ValueError("Harness pause checkpoint does not match this attempt")
+            self.record("paused", paused_after_step=checkpoint.get("paused_after_step"),
+                        resume_from_step=checkpoint.get("resume_from_step"), retained=True)
+            return
         if code:
             self.record("failed", reason="harness", retained=True)
             return
@@ -257,7 +279,7 @@ class Build:
         self.record("passed" if self.state.get("verified") else "failed",
                     cleanup_pending=False, retained=False, disposed_at=stamp())
 
-    def execute(self, action):
+    def execute(self, action, stop_after_step=None, no_stop_after_step=False):
         try:
             if action == "cleanup" or self.state.get("cleanup_pending"):
                 self.cleanup()
@@ -265,10 +287,12 @@ class Build:
                 if action == "run":
                     if self.stop.is_set():
                         return {"run_id": self.job["run_id"], "status": "not_started"}
-                    self.start()
+                    if not self.start():
+                        return {"run_id": self.job["run_id"], "status": "cancelled"}
+                    self.launch(1, stop_after_step, no_stop_after_step)
                 elif action == "resume":
                     self.identify(self.sf())
-                    self.launch(self.state["attempt"] + 1)
+                    self.launch(self.state["attempt"] + 1, stop_after_step, no_stop_after_step)
                 elif action == "recover":
                     self.state.pop("reason", None)
                     self.record("running", reattached_at=stamp())
@@ -317,11 +341,16 @@ def _preflight(items, host, docker, workers, base):
 
 def coordinate(directories: list[Path], *, action: str, context: str, image: str | None = None,
                workers: int = 2, timeout: int = 10800, allow_unverified: bool = False,
-               verify_rlm: bool = False) -> list[dict]:
+               verify_rlm: bool = False, stop_after_step: int | None = None,
+               no_stop_after_step: bool = False) -> list[dict]:
     if not directories or not 1 <= workers <= 4 or timeout < 1:
         raise ValueError("Choose 1–4 workers, at least one job and a positive timeout")
     if action not in {"check", "run", "recover", "resume", "cleanup"}:
         raise ValueError("Unknown live command")
+    if stop_after_step is not None and (type(stop_after_step) is not int or stop_after_step < 1):
+        raise ValueError("stop_after_step must be a positive integer")
+    if no_stop_after_step and stop_after_step is not None:
+        raise ValueError("Choose either stop_after_step or no_stop_after_step")
     if action in {"check", "run"} and not image:
         raise ValueError("An installed image is required")
     host = host_sf()
@@ -340,6 +369,19 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             _lock(lease, directory / "job.json", "rb")
             locks[directory] = lease
             job = validate_job(directory)
+            resolved_stop = None if no_stop_after_step else (
+                stop_after_step if stop_after_step is not None else job.get("stop_after_step")
+            )
+            stop_origin = ("cleared" if no_stop_after_step else "command" if stop_after_step is not None
+                           else "scenario" if resolved_stop is not None else "none")
+            stop_name = None
+            if resolved_stop is not None and action in {"check", "run", "resume"}:
+                hook = directory / "source/scripts/build_harness/harness/step_control.py"
+                if hook.is_symlink() or not hook.is_file():
+                    raise ValueError("Captured revision does not support cooperative boundary stops")
+                stop_name = step_names(directory / "source").get(resolved_stop)
+                if stop_name is None:
+                    raise ValueError(f"Step {resolved_stop} is not a top-level build step in this captured revision")
             alias_key = hashlib.sha256(job["sf_alias"].casefold().encode()).hexdigest()
             _lock(lease, base / f"alias-{alias_key}.lock", "a")
             digest = hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
@@ -349,7 +391,10 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                     raise ValueError("Job already used. Recover or resume it instead.")
                 state = dict(version=2, feature_checks=verify_rlm, job_digest=digest, run_id=job["run_id"],
                              host_alias=job["sf_alias"], context=context,
-                             owner=uuid.uuid4().hex, status="queued", created_at=stamp())
+                             owner=uuid.uuid4().hex, status="queued", created_at=stamp(),
+                             stop_after_step=resolved_stop,
+                             stop_after_step_name=stop_name,
+                             stop_origin=stop_origin, source_commit=job.get("source", {}).get("commit"))
             else:
                 state = json.loads(state_path.read_text())
                 if (state.get("job_digest") != digest or state["run_id"] != job["run_id"] or state["host_alias"] != job["sf_alias"]
@@ -358,9 +403,17 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                 if action == "resume":
                     checkpoint = _inside(directory, f"work/.harness/runs/{job['run_id']}/scenarios/"
                                                     f"{job['scenario_id']}/checkpoint.json")
-                    if (state["status"] != "failed" or not state.get("host_verified")
+                    if (state["status"] not in {"failed", "paused"} or not state.get("host_verified")
                             or not state.get("exit_code") or not checkpoint.is_file()):
-                        raise ValueError("Resume requires a failed build, verified login and checkpoint")
+                        raise ValueError("Resume requires a failed or paused build, verified login and checkpoint")
+                    checkpoint_data = json.loads(checkpoint.read_text())
+                    if state["status"] == "paused" and checkpoint_data.get("paused") is not True:
+                        raise ValueError("Paused checkpoint is no longer resumable")
+                    if checkpoint_data.get("paused") and stop_after_step is None:
+                        resolved_stop, stop_name, stop_origin = None, None, "cleared"
+                    if resolved_stop is not None and resolved_stop < (checkpoint_data.get("resume_from_step") or 1):
+                        raise ValueError(f"Step {resolved_stop} is before the resume boundary")
+                    state.update(stop_after_step=resolved_stop, stop_after_step_name=stop_name, stop_origin=stop_origin)
                 if action == "recover" and not (state.get("dispatched") or state.get("cleanup_pending")):
                     raise ValueError("No launched worker to recover")
                 if (action == "cleanup" and state.get("dispatched") and not state.get("no_creation")
@@ -403,8 +456,8 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                 try:
                     if stop.is_set() or (action == "run" and paused.is_set()):
                         return {"run_id": build.job["run_id"], "status": "not_started"}
-                    result = build.execute(action)
-                    if not result.get("disposed_at"):
+                    result = build.execute(action, stop_after_step, no_stop_after_step)
+                    if not result.get("disposed_at") and result.get("status") != "cancelled":
                         paused.set()
                     return result
                 finally:

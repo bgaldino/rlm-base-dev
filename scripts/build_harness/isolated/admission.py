@@ -39,8 +39,21 @@ def reserve(base, directory, job, state):
     temp = root / (uuid.uuid4().hex + ".tmp")
     with temp.open("x") as stream:
         json.dump(dict(directory=str(directory), owner=state["owner"],
-                       hub_id=state["hub_id"]), stream)
+                       hub_id=state["hub_id"], context=state.get("context")), stream)
     os.replace(temp, target)
+
+
+def reservation(base, directory):
+    """Return only this exact job's reservation. Serialize changes with registry_lock."""
+    path = _pending(base) / (directory.name + ".json")
+    if path.is_symlink():
+        raise ValueError("Unsafe signup reservation")
+    if not path.is_file():
+        return None
+    claim = json.loads(path.read_text())
+    if claim.get("directory") != str(directory):
+        raise ValueError("Signup reservation directory mismatch")
+    return claim
 
 
 def release(base, job, state):

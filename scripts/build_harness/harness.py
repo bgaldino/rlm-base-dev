@@ -62,6 +62,7 @@ EXIT_SUCCESS = 0
 EXIT_BUILD_FAILED = 10
 EXIT_CONFIG_ERROR = 20
 EXIT_RESUME_BLOCKED = 30
+EXIT_BUILD_PAUSED = 4
 
 
 def _prepare_steps_signature(steps: List[Any]) -> List[Dict[str, Any]]:
@@ -146,6 +147,17 @@ def cmd_run(args: argparse.Namespace) -> int:
     steps = load_prepare_steps(cci, _flow_for(args.snapshot))
     all_scenarios = load_scenarios_from_file(Path(args.scenarios_file))
     selected = select_scenarios(all_scenarios, args.scenario)
+    from scripts.build_harness.harness.step_control import validate_stop_after_step
+    valid_steps = {step.step_number for step in steps}
+    stop_after_step = getattr(args, "stop_after_step", None)
+    no_stop_after_step = getattr(args, "no_stop_after_step", False)
+    if stop_after_step is not None:
+        validate_stop_after_step(stop_after_step, valid_steps)
+    if not no_stop_after_step:
+        for scenario in selected:
+            configured_stop = stop_after_step if stop_after_step is not None else scenario.get("stop_after_step")
+            if configured_stop is not None:
+                validate_stop_after_step(configured_stop, valid_steps)
 
     run_id = args.run_id or make_run_id()
     if not args.run_id:
@@ -196,10 +208,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             is_resume=False,
             stream_output=not json_output,
             snapshot=args.snapshot,
+            stop_after_step=stop_after_step,
+            no_stop_after_step=no_stop_after_step,
         )
         scenario_results.append(result)
-        if result["status"] != "success":
+        if result["status"] == "failed" or result["status"] == "resume_blocked":
             overall_status = "failed"
+        elif result["status"] == "paused" and overall_status != "failed":
+            overall_status = "paused"
 
     summary = {
         "run_id": run_id,
@@ -219,7 +235,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         print(render_report(run_dir, summary))
 
-    return EXIT_SUCCESS if overall_status == "success" else EXIT_BUILD_FAILED
+    return EXIT_SUCCESS if overall_status == "success" else EXIT_BUILD_PAUSED if overall_status == "paused" else EXIT_BUILD_FAILED
 
 
 def cmd_resume(args: argparse.Namespace) -> int:
@@ -250,7 +266,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
     checkpoint = load_json(checkpoint_path)
     failed_step = checkpoint.get("failed_step")
     last_successful_step = int(checkpoint.get("last_successful_step", 0))
-    resume_from = int(failed_step or (last_successful_step + 1))
+    resume_from = int(checkpoint.get("resume_from_step") or failed_step or (last_successful_step + 1))
     org_alias = checkpoint.get("org_alias")
     if not org_alias:
         print("Checkpoint missing org alias", file=sys.stderr)
@@ -312,6 +328,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
         existing_alias=org_alias,
         stream_output=not json_output,
         snapshot=snapshot,
+        stop_after_step=getattr(args, "stop_after_step", None),
+        no_stop_after_step=getattr(args, "no_stop_after_step", False) or (bool(checkpoint.get("paused")) and getattr(args, "stop_after_step", None) is None),
     )
 
     summary_path = run_dir / "run_summary.json"
@@ -333,7 +351,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         summary["scenario_results"].append(result)
 
     summary["finished_at"] = now_utc()
-    summary["status"] = "success" if all(s.get("status") == "success" for s in summary["scenario_results"]) else "failed"
+    summary["status"] = "paused" if result.get("status") == "paused" else "success" if all(s.get("status") == "success" for s in summary["scenario_results"]) else "failed"
     analysis = write_analysis_artifacts(run_dir, summary)
     _attach_analysis_artifacts(summary, analysis)
     write_json(summary_path, summary)
@@ -347,6 +365,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
     if result["status"] == "resume_blocked":
         return EXIT_RESUME_BLOCKED
+    if result["status"] == "paused":
+        return EXIT_BUILD_PAUSED
     if result["status"] != "success":
         return EXIT_BUILD_FAILED
     return EXIT_SUCCESS
@@ -454,6 +474,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--skip-validate", action="store_true", help="Skip validate_setup preflight.")
     run.add_argument("--keep-orgs", action="store_true", help="Keep orgs after success (default is delete on success).")
+    run_stop = run.add_mutually_exclusive_group()
+    run_stop.add_argument("--stop-after-step", type=int, help="Pause after this top-level step.")
+    run_stop.add_argument("--no-stop-after-step", action="store_true", help="Clear the scenario's configured stop.")
     run.add_argument(
         "--prune-older-than",
         help="Optional retention window for pruning old .harness/runs dirs (e.g. 7d, 24h).",
@@ -470,6 +493,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to scenario manifest JSON.",
     )
     resume.add_argument("--keep-orgs", action="store_true", help="Keep org after successful resume.")
+    resume_stop = resume.add_mutually_exclusive_group()
+    resume_stop.add_argument("--stop-after-step", type=int, help="Pause after this top-level step.")
+    resume_stop.add_argument("--no-stop-after-step", action="store_true", help="Clear any configured stop.")
     resume.add_argument("--format", choices=("markdown", "json"), default="markdown")
     resume.set_defaults(func=cmd_resume)
 

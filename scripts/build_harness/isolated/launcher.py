@@ -1,0 +1,241 @@
+"""Submit one finite coordinator and inspect its jobs without contacting Docker."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+import sys
+import threading
+import time
+from contextlib import ExitStack
+
+from scripts.build_harness.harness.step_control import STOP_REQUEST_FILENAME, read_stop_request
+
+from . import admission, live, telemetry
+
+ROOT = Path(__file__).resolve().parents[3]
+MODULE = "scripts.build_harness.isolated.launcher"
+
+
+def jobs_root():
+    return Path.home() / ".rlm-builds" / "runs"
+
+
+def _read_job(directory):
+    if (not telemetry._RUN.fullmatch(directory.name) or directory.resolve() != directory
+            or directory.stat().st_mode & 0o077 or directory.stat().st_uid != os.getuid()):
+        raise ValueError("Select a private isolated job directory")
+    job = telemetry._load_json(directory / "job.json") or {}
+    if job.get("run_id") != directory.name or not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9_.@+-]*", str(job.get("sf_alias") or "")):
+        raise ValueError("Invalid job identity")
+    return job
+
+
+def _owned(path):
+    """An exclusive file lock survives terminal exit but disappears on process death."""
+    if not path.is_file() or not telemetry._regular(path):
+        return False
+    with path.open("rb") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def status(directory):
+    directory = Path(directory).absolute()
+    job = _read_job(directory)
+    state = telemetry._load_json(directory / "live.json") or {}
+    submission = telemetry._load_json(directory / "submission.json") or {}
+    if state and (state.get("run_id") != directory.name or state.get("host_alias") != job["sf_alias"]):
+        raise ValueError("Live state belongs to a different job")
+    monitor = telemetry.Monitor(directory, job, lambda _: None, summary_only=True)
+    summary = monitor.summary()
+    sample = summary["metrics"]
+    active = _owned(directory / "job.json")
+    pending = None
+    if not state and active:
+        pending = admission.reservation(Path.home() / ".rlm-builds", directory)
+    queued = not state and (pending or (submission.get("status") == "submitted"
+                                        and _owned(directory / ".submission.lock")))
+    phase = state.get("status", "prepared")
+    if not state and queued:
+        phase = "queued"
+    elif not state and submission:
+        phase = submission.get("status", "not_started") if not queued else "queued"
+        if phase == "submitted":
+            phase = "interrupted"
+    elif phase in ("starting", "running", "verifying") and not active:
+        phase = "detached"
+    if phase not in telemetry._STATUSES | {"prepared", "not_started", "detached", "interrupted", "queued",
+                                          "submission_failed", "paused", "cancelled"}:
+        phase = "unknown"
+    last = max((p.stat().st_mtime for p in (monitor.events_path, monitor.metrics_path,
+                                         directory / "live.json", directory / "submission.json")
+                if telemetry._regular(p) and p.is_file()), default=directory.stat().st_mtime)
+    age = max(0, int(time.time() - last))
+    checkpoint = telemetry._load_json(monitor.scenario_dir / "checkpoint.json") or {}
+    stop = state.get("stop_after_step", job.get("stop_after_step"))
+    request_path = monitor.scenario_dir / STOP_REQUEST_FILENAME
+    if phase == "running" and telemetry._regular(request_path):
+        request = read_stop_request(request_path, run_id=directory.name, scenario_id=job["scenario_id"],
+                                    attempt=state.get("attempt"))
+        if request:
+            stop = request["after_step"]
+    actions = ["cancel"] if pending else []
+    verified = bool(state.get("host_verified"))
+    if verified:
+        actions.append("open")
+    if not state.get("disposed_at"):
+        if phase == "running" and (directory / "source/scripts/build_harness/harness/step_control.py").is_file():
+            actions.append("stop")
+        if not active and not queued:
+            if phase in ("recoverable", "cleanup_failed", "detached") and (
+                    state.get("dispatched") or state.get("cleanup_pending")):
+                actions.append("recover")
+            if (phase in ("failed", "paused") and verified and checkpoint
+                    and state.get("exit_code")):
+                actions.append("resume")
+            if verified and phase in ("failed", "paused", "recoverable") and "exit_code" in state:
+                actions.append("cleanup")
+    reason = state.get("reason") or submission.get("reason")
+    return dict(run_id=directory.name, job_dir=str(directory), host_alias=job["sf_alias"],
+                context=(pending or state).get("context"), status=phase, host_verified=verified,
+                reason=reason if isinstance(reason, str) and re.fullmatch(r"[\w.-]{1,100}", reason) else None,
+                steps=summary["steps"], planned_steps=job.get("planned_steps"), retries=summary["retries"],
+                task=summary["last_activity"], ram_mib=sample.get("ram_mib"), peak_mib=sample.get("peak_mib"),
+                step_seconds=summary["step_seconds"], updated=last, age_seconds=age,
+                stale=phase == "detached" or (phase == "running" and age > 90),
+                stop_after_step=stop if stop == "current" or type(stop) is int else None,
+                actions=actions, paused_after_step=checkpoint.get("paused_after_step"),
+                attempt=state.get("attempt"), disposed=bool(state.get("disposed_at")))
+
+
+def cancel(directory, *, context):
+    """Withdraw one admitted job before checkout. Never stop a running worker."""
+    directory = Path(directory).resolve(strict=True)
+    job = _read_job(directory)
+    base = Path.home() / ".rlm-builds"
+    with admission.registry_lock(base):
+        if (directory / "live.json").exists():
+            raise ValueError("Checkout has started. Use stop at a step boundary instead.")
+        claim = admission.reservation(base, directory)
+        if not claim or claim["context"] != context or not _owned(directory / "job.json"):
+            raise ValueError("No active queue reservation in this context")
+        admission.release(base, job, claim)
+        _record(directory, "cancelled")
+    return dict(run_id=directory.name, status="cancelled")
+
+
+def _discover(root, depth=2):
+    """Include grouped batches without traversing job snapshots or linked directories."""
+    if not telemetry._regular(root) or not root.is_dir():
+        return
+    for child in root.iterdir():
+        if child.name.startswith(".") or child.is_symlink() or not child.is_dir():
+            continue
+        if telemetry._RUN.fullmatch(child.name):
+            yield child
+        elif depth and child.stat().st_uid == os.getuid() and not (child / "job.json").exists():
+            yield from _discover(child, depth - 1)
+
+
+def statuses(directories=(), jobs_dir=None):
+    """Discover recent jobs. Ignore incomplete siblings only during discovery."""
+    root = Path(jobs_dir or jobs_root()).expanduser()
+    rows = []
+    for directory in directories or _discover(root):
+        try:
+            rows.append(status(directory))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            if directories:
+                raise
+    return sorted(rows, key=lambda row: row["updated"], reverse=True)
+
+
+def digest(directory):
+    return hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
+
+
+def submit(directories, *, reviewed=None, **options):
+    """Return only after the independent coordinator has acknowledged the submission."""
+    paths = [Path(d).resolve(strict=True) for d in directories]
+    if not paths or len(set(paths)) != len(paths) or options.get("action") not in {"run", "resume", "recover"}:
+        raise ValueError("Choose distinct jobs and a supported launch action")
+    for directory in paths:
+        _read_job(directory)
+    request = dict(paths=list(map(str, paths)), options=options,
+                   reviewed=reviewed if reviewed is not None else [digest(d) for d in paths])
+    read_fd, write_fd = os.pipe()
+    try:
+        process = subprocess.Popen(
+            [sys.executable, "-m", MODULE, str(write_fd)], cwd=ROOT, stdin=subprocess.PIPE,
+            start_new_session=True, pass_fds=(write_fd,), stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        os.close(write_fd)
+        write_fd = None
+        threading.Thread(target=process.wait, daemon=True).start()
+        with process.stdin as stream:
+            stream.write(json.dumps(request).encode())
+        if not select.select([read_fd], [], [], 30)[0]:
+            raise RuntimeError("Submission unconfirmed. Check status before retrying.")
+        if os.read(read_fd, 1) != b"1":
+            raise RuntimeError("Submission refused. Check job ownership and the reviewed inputs.")
+    finally:
+        os.close(read_fd)
+        if write_fd is not None:
+            os.close(write_fd)
+    return [dict(run_id=p.name, job_dir=str(p), status="submitted") for p in paths]
+
+
+def _record(directory, status, reason=None):
+    path = directory / "submission.json"
+    tmp = directory / f".submission-{os.getpid()}.tmp"
+    with tmp.open("x") as stream:
+        json.dump(dict(status=status, updated_at=live.stamp(), reason=reason), stream)
+    tmp.replace(path)
+
+
+def _coordinate(request, ack):
+    directories = [Path(p) for p in request["paths"]]
+    options = request["options"]
+    with ExitStack() as stack:
+        for directory in directories:
+            _read_job(directory)
+            # The batch submitter may still be monitoring a sibling after
+            # this job's own coordinator lease has been released.
+            lock = ".submission.lock" if options["action"] == "run" else ".reconnect.lock"
+            live._lock(stack, directory / lock, "a")
+            if _owned(directory / "job.json"):
+                raise ValueError("Already running")
+            if options["action"] == "run" and (directory / "live.json").exists():
+                raise ValueError("Already started")
+        if [digest(d) for d in directories] != request["reviewed"]:
+            raise ValueError("Reviewed job changed")
+        for directory in directories:
+            _record(directory, "submitted")
+        os.write(ack, b"1")
+        os.close(ack)
+        try:
+            results = live.coordinate(directories, **options)
+        except Exception as exc:
+            # Never persist a CLI exception message. The foreground check
+            # command can explain an admission refusal without exposing auth.
+            for directory in directories:
+                _record(directory, "submission_failed", type(exc).__name__)
+            return
+        for directory, result in zip(directories, results, strict=True):
+            _record(directory, result["status"], result.get("reason"))
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    _coordinate(json.load(sys.stdin), int(sys.argv[1]))

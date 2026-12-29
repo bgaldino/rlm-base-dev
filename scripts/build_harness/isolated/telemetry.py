@@ -17,7 +17,7 @@ _TASK_PATTERNS = (
     re.compile(r"COMMAND:\s*cci\s+task\s+run\s+([a-z][a-z0-9_]{0,79})\b"),
     re.compile(r"COMMAND:\s*cci\s+flow\s+run\s+([a-z][a-z0-9_]{0,79})\b"),
 )
-_STATUSES = {"queued", "starting", "running", "verifying", "recoverable", "failed", "passed", "cleanup_failed"}
+_STATUSES = {"queued", "starting", "running", "verifying", "recoverable", "failed", "paused", "passed", "cleanup_failed"}
 _MAX_READ = 256 * 1024
 
 
@@ -50,7 +50,7 @@ def _append(path: Path, row: dict[str, Any]) -> None:
 class Monitor:
     """Poll one job's safe live progress. ``directory`` is the job directory."""
 
-    def __init__(self, directory: Path, job: dict, emit: Callable[[str], None]):
+    def __init__(self, directory: Path, job: dict, emit: Callable[[str], None], *, summary_only=False):
         self.directory = Path(directory).absolute()
         self.job = dict(job)
         self.emit = emit
@@ -73,8 +73,9 @@ class Monitor:
         self._last_status: str | None = None
         self._last_activity: str | None = None
         self._last_warning: str | None = None
-        self._known_tasks = self._load_known_tasks()
-        self._restore()
+        self._known_tasks = set() if summary_only else self._load_known_tasks()
+        if not summary_only:
+            self._restore()
 
     def _load_known_tasks(self) -> set[str]:
         """Read declared CCI names from the job's source snapshot, if present."""

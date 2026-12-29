@@ -1,0 +1,256 @@
+"""Additional headless navigation and dashboard regressions for isolated builds."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import subprocess
+import time
+from pathlib import Path
+import pytest
+
+from scripts.build_harness.tui import isolated_dashboard, isolated_wizard
+from scripts.build_harness.tui.app import BuildManagerApp
+
+
+def _git(cwd: Path, *args: str) -> None:
+    result = subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=cwd,
+                            check=False, capture_output=True, text=True)
+    if result.returncode:
+        raise AssertionError(result.stderr)
+
+
+def _profile_json(*ids: str) -> str:
+    return json.dumps({"scenarios": [{"scenario_id": item} for item in ids]})
+
+
+def test_profile_choices_follow_ref_and_only_use_checked_local_edits(tmp_path) -> None:
+    from scripts.build_harness.tui.isolated_wizard import load_profiles
+
+    source = tmp_path / "checkout"
+    source.mkdir()
+    _git(source, "init", "-q")
+    _git(source, "config", "user.email", "test@example.invalid")
+    _git(source, "config", "user.name", "test")
+    target = source / "scripts/build_harness/scenarios.json"
+    target.parent.mkdir(parents=True)
+    target.write_text(_profile_json("ent-default", "small-dev"))
+    _git(source, "add", "scripts/build_harness/scenarios.json")
+    _git(source, "commit", "-qm", "initial profiles")
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=source, check=True,
+                            text=True, capture_output=True).stdout.strip()
+    target.write_text(_profile_json("local-only"))
+
+    assert load_profiles(source, commit, include_local=False) == ["ent-default", "small-dev"]
+    assert load_profiles(source, commit, include_local=True) == ["local-only"]
+
+    target.unlink()
+    target.symlink_to("../../../../outside.json")
+    with pytest.raises(ValueError, match="symlink"):
+        load_profiles(source, commit, include_local=True)
+
+
+def test_profile_dropdown_updates_manual_field_and_missing_profile_is_reported(monkeypatch) -> None:
+    monkeypatch.setattr(isolated_wizard, "load_profiles", lambda source, ref, local: ["ent-default", "small-dev"])
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(140, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause(0.5)
+            screen = manager.screen
+            picker = screen.query_one("#profile-list")
+            assert picker.disabled is False
+            assert picker._options
+            picker.value = "small-dev"
+            await pilot.pause()
+            assert screen.query_one("#scenario-input").value == "small-dev"
+            screen.query_one("#hub-input").value = "hub-main"
+            screen.query_one("#context-input").value = "desktop"
+            screen.query_one("#image-input").value = "sha256:test"
+            screen.query_one("#scenario-input").value = "missing-profile"
+            await pilot.click("#review-button")
+            await pilot.pause()
+            assert "missing from the selected source" in str(screen.query_one("#isolated-error").content)
+            assert manager.focused.id == "scenario-input"
+
+    asyncio.run(scenario())
+
+
+def test_profile_dropdown_discards_stale_source_load(monkeypatch) -> None:
+    def profiles(_source, ref, _local):
+        if ref == "older":
+            time.sleep(0.55)
+            return ["stale-profile"]
+        return [f"profile-{ref or 'head'}"]
+
+    monkeypatch.setattr(isolated_wizard, "load_profiles", profiles)
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(140, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause(0.5)
+            screen = manager.screen
+            ref = screen.query_one("#ref-input")
+            ref.value = "older"
+            await pilot.pause(0.4)
+            ref.value = "newer"
+            await pilot.pause(0.8)
+            picker = screen.query_one("#profile-list")
+            assert [label for label, _value in picker._options if label] == ["profile-newer"]
+
+    asyncio.run(scenario())
+
+
+@pytest.fixture(autouse=True)
+def isolated_cli_reads_are_offline(monkeypatch):
+    monkeypatch.setattr(isolated_wizard, "_sf_rows", lambda *_args: [])
+
+
+def test_job_editor_keyboard_switch_keeps_text_and_routes_validation(monkeypatch) -> None:
+    monkeypatch.setattr(isolated_wizard, "default_hub", lambda: "hub-main")
+    monkeypatch.setattr(isolated_wizard, "authorized_hubs", lambda: ["hub-main", "hub-alt"])
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(115, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            # Parallel rows can be selected with the keyboard after entering a value.
+            await pilot.pause()
+            await pilot.click("#add-button")
+            await pilot.pause()
+            screen.query_one("#source-input").value = "/tmp/second-source"
+            screen.query_one("#hub-input").value = "hub-alt"
+            table = screen.query_one("#isolated-jobs")
+            table.focus()
+            await pilot.press("up")
+            await pilot.pause()
+            assert screen.selected == 0
+            assert screen.query_one("#hub-input").value == "hub-main"
+            await pilot.press("down")
+            await pilot.pause()
+            assert screen.selected == 1
+            assert screen.query_one("#source-input").value == "/tmp/second-source"
+            assert screen.query_one("#hub-input").value == "hub-alt"
+
+            screen.query_one("#overrides-input").value = "not-json"
+            await pilot.click("#review-button")
+            await pilot.pause()
+            assert str(screen.query_one("#isolated-error").content).startswith("Job 2")
+            assert manager.focused.id == "overrides-input"
+
+    asyncio.run(scenario())
+
+
+def _status(run_id: str, alias: str, actions: list[str]) -> dict:
+    return {
+        "run_id": run_id, "host_alias": alias, "status": "queued", "stale": False,
+        "steps": 0, "planned_steps": 14, "task": "", "age_seconds": 2,
+        "host_verified": False, "step_seconds": 0, "retries": 0, "ram_mib": None,
+        "peak_mib": None, "job_dir": f"/private/jobs/{run_id}", "reason": "",
+        "paused_after_step": None, "actions": actions, "attempt": 1,
+    }
+
+
+def test_dashboard_selects_jobs_and_requires_confirmation_before_cancel(monkeypatch) -> None:
+    rows = [_status("run-a", "sf-a", ["cancel"]), _status("run-b", "sf-b", ["resume"])]
+    monkeypatch.setattr(isolated_dashboard.launcher, "statuses", lambda paths: rows)
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(120, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            manager.push_screen(isolated_dashboard.JobsScreen())
+            await pilot.pause()
+            screen = manager.screen
+            assert "sf-a" in str(screen.query_one("#jobs-details").content)
+            await pilot.click("#job-cancel")
+            await pilot.pause()
+            assert "Press again to confirm" in str(screen.query_one("#jobs-note").content)
+            table = screen.query_one("#jobs-table")
+            table.move_cursor(row=1)
+            await pilot.pause()
+            assert "sf-b" in str(screen.query_one("#jobs-details").content)
+            assert screen.query_one("#job-resume").disabled is False
+            assert screen.query_one("#job-cancel").disabled is True
+
+    asyncio.run(scenario())
+
+
+def test_dashboard_refresh_error_is_visible_and_keeps_actions_disabled(monkeypatch) -> None:
+    def fail(_paths):
+        raise ValueError("status unavailable")
+
+    monkeypatch.setattr(isolated_dashboard.launcher, "statuses", fail)
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(100, 28)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            manager.push_screen(isolated_dashboard.JobsScreen())
+            await pilot.pause()
+            screen = manager.screen
+            assert str(screen.query_one("#jobs-note").content) == "status unavailable"
+            assert screen.query_one("#job-open").disabled
+            assert "No isolated jobs found" in str(screen.query_one("#jobs-details").content)
+
+    asyncio.run(scenario())
+
+
+def test_review_requires_successful_check_and_explicit_create(monkeypatch, tmp_path) -> None:
+    checked = []
+    submitted = []
+    path = tmp_path / "run-test"
+    monkeypatch.setattr(isolated_dashboard, "prepare_review",
+                        lambda drafts, options: (checked.append((drafts, options)) or ([path], ["digest"], "Review details")))
+    monkeypatch.setattr(isolated_dashboard.launcher, "submit",
+                        lambda paths, **options: submitted.append((paths, options)))
+    monkeypatch.setattr(isolated_dashboard.launcher, "statuses", lambda paths: [])
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(120, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            manager.push_screen(isolated_dashboard.ReviewScreen(
+                [{"scenario_id": "ent-default"}], context="desktop", image="sha256:test",
+                workers=1, verify_features=False))
+            await pilot.pause()
+            screen = manager.screen
+            assert len(checked) == 1
+            assert screen.query_one("#create-jobs").disabled is False
+            assert not submitted
+            assert await pilot.click("#create-jobs")
+            await pilot.pause(0.1)
+            assert len(submitted) == 1
+            assert submitted[0][0] == [path]
+
+    asyncio.run(scenario())
+
+
+def test_review_check_failure_never_enables_create(monkeypatch) -> None:
+    def reject(*_args):
+        raise ValueError("Hub capacity unavailable")
+
+    monkeypatch.setattr(isolated_dashboard, "prepare_review", reject)
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(120, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            manager.push_screen(isolated_dashboard.ReviewScreen(
+                [{"scenario_id": "ent-default"}], context="desktop", image="sha256:test",
+                workers=1, verify_features=False))
+            await pilot.pause()
+            screen = manager.screen
+            assert "Check failed" in str(screen.query_one("#review-header").content)
+            assert "Hub capacity unavailable" in str(screen.query_one("#review-details").content)
+            assert screen.query_one("#create-jobs").disabled
+
+    asyncio.run(scenario())

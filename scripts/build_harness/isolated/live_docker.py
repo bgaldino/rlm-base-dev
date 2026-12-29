@@ -193,14 +193,19 @@ class Docker:
             raise DockerError(f"Worker command failed (exit {result.returncode})")
         return result.stdout
 
-    def launch(self, job: dict[str, Any], owner: str, attempt: int) -> None:
+    def launch(self, job: dict[str, Any], owner: str, attempt: int, *,
+               stop_after_step: int | None = None, no_stop_after_step: bool = False) -> None:
         run_id, container = self._owned(job, owner, running=True)
         if type(attempt) is not int or attempt < 1:
             raise DockerError("Attempt number must be a positive integer")
+        if stop_after_step is not None and (type(stop_after_step) is not int or stop_after_step < 1):
+            raise DockerError("Stop step must be a positive integer")
+        if no_stop_after_step and stop_after_step is not None:
+            raise DockerError("Choose either a stop step or no stop")
         mode = "resume" if attempt > 1 else "run"
         script = r'''set -eu
 umask 077
-id=$1; scenario=$2; action=$3; attempt=$4
+id=$1; scenario=$2; action=$3; attempt=$4; stop_mode=$5; stop_step=$6
 test -s /home/rlm/.rlm-env
 mkdir -p .harness
 started=.harness/attempt-$attempt.started
@@ -210,7 +215,11 @@ if test -e "$started" || test -e "$finished" || test -e "$exitfile"; then exit 1
 date -u +%Y-%m-%dT%H:%M:%SZ > "$started.tmp"
 mv "$started.tmp" "$started"
 set +e
-python3 -u scripts/build_harness/harness.py "$action" --scenario "$scenario" --scenarios-file /scenario.json --run-id "$id" --keep-orgs --format json > ".harness/attempt-$attempt.console" 2>&1
+export RLM_BUILD_ATTEMPT="$attempt"
+set -- "$action" --scenario "$scenario" --scenarios-file /scenario.json --run-id "$id" --keep-orgs --format json
+if test "$stop_mode" = step; then set -- "$@" --stop-after-step "$stop_step"; fi
+if test "$stop_mode" = clear; then set -- "$@" --no-stop-after-step; fi
+python3 -u scripts/build_harness/harness.py "$@" > ".harness/attempt-$attempt.console" 2>&1
 code=$?
 set -e
 date -u +%Y-%m-%dT%H:%M:%SZ > "$finished.tmp"
@@ -222,8 +231,14 @@ exit 0
         scenario = job.get("scenario_id")
         if not isinstance(scenario, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", scenario):
             raise DockerError("Invalid scenario ID")
+        if no_stop_after_step and "stop_after_step" in job:
+            stop_mode, stop_step = "clear", ""
+        elif stop_after_step is not None:
+            stop_mode, stop_step = "step", str(stop_after_step)
+        else:
+            stop_mode, stop_step = "default", ""
         self._run("exec", "-d", "-w", "/work", container, "bash", "-c", script,
-                  "rlm-worker", run_id, scenario, mode, str(attempt), timeout=30)
+                  "rlm-worker", run_id, scenario, mode, str(attempt), stop_mode, stop_step, timeout=30)
 
     def metrics(self, job: dict[str, Any], owner: str) -> dict[str, int | float]:
         _, container = self._owned(job, owner, running=True)

@@ -85,6 +85,9 @@ def main(argv=None) -> int:
     prepare.add_argument("--dev-hub", required=True, help="Intended hub alias or username (recorded only)")
     prepare.add_argument("--shape", help="Use another scratch shape with the profile’s settings")
     prepare.add_argument("--days", type=int, default=7)
+    stop_choice = prepare.add_mutually_exclusive_group()
+    stop_choice.add_argument("--stop-after-step", type=int)
+    stop_choice.add_argument("--no-stop-after-step", action="store_true")
     prepare.add_argument("--flag", action="append", default=[], metavar="NAME=VALUE",
                          help="Override a project.custom value, e.g. analytics=false. Repeat as needed.")
     probe = commands.add_parser("smoke", help="Run one or two offline Docker workers")
@@ -107,6 +110,12 @@ def main(argv=None) -> int:
         live.add_argument("--workers", type=int, choices=range(1, 5), default=2)
         live.add_argument("--timeout", type=int, default=10800,
                           help="Detach after this many seconds per harness invocation")
+        if name in {"check", "run", "resume"}:
+            stop_choice = live.add_mutually_exclusive_group()
+            stop_choice.add_argument("--stop-after-step", type=int)
+            stop_choice.add_argument("--no-stop-after-step", action="store_true")
+        if name in {"run", "resume", "recover"}:
+            live.add_argument("--detach", action="store_true", help="Return after submitting the host coordinator")
         if name in {"check", "run"}:
             live.add_argument("--image", required=True)
             live.add_argument("--allow-unverified-instance", action="store_true",
@@ -123,6 +132,18 @@ def main(argv=None) -> int:
     watch.add_argument("job", type=Path, nargs="+")
     watch.add_argument("--follow", action="store_true")
     watch.add_argument("--steps", action="store_true")
+    stop = commands.add_parser("stop", help="Request a cooperative stop at a top-level step boundary")
+    stop.add_argument("job", type=Path, nargs="+")
+    stop.add_argument("--context", required=True, help="Docker context recorded for the active job")
+    stop_choice = stop.add_mutually_exclusive_group()
+    stop_choice.add_argument("--after-step", nargs="?", const="current", default="current")
+    stop_choice.add_argument("--clear", action="store_true")
+    status = commands.add_parser("status", help="Read safe status for prepared isolated jobs")
+    status.add_argument("job", type=Path, nargs="*")
+    status.add_argument("--jobs-dir", type=Path)
+    cancel = commands.add_parser("cancel", help="Cancel one job that has not started worker creation")
+    cancel.add_argument("job", type=Path)
+    cancel.add_argument("--context", required=True, help="Docker context recorded for the job")
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
@@ -130,6 +151,7 @@ def main(argv=None) -> int:
                 args.source, args.jobs_dir, ref=args.ref, include_local=args.include_local,
                 scenario_id=args.scenario, dev_hub=args.dev_hub, days=args.days,
                 overrides=parse_flags(args.flag), shape=args.shape, exclude_file=args.exclude_file,
+                stop_after_step=args.stop_after_step, no_stop_after_step=args.no_stop_after_step,
             )
             job = json.loads((directory / "job.json").read_text(encoding="utf-8"))
             result = {key: job[key] for key in (
@@ -145,13 +167,39 @@ def main(argv=None) -> int:
             from .telemetry import watch
             watch(args.job, args.follow, args.steps)
             return 0
+        elif args.command == "status":
+            from .launcher import statuses
+            result = statuses(args.job, args.jobs_dir)
+        elif args.command == "cancel":
+            from .launcher import cancel
+            result = cancel(args.job, context=args.context)
+        elif args.command == "stop":
+            from .stop import request_stop
+            values = []
+            for directory in args.job:
+                raw = args.after_step
+                after_step = int(raw) if raw.isdecimal() else raw
+                values.append(request_stop(directory, after_step=after_step, clear=args.clear,
+                                           context=args.context))
+            result = values
         elif args.command in {"check", "run", "recover", "resume", "cleanup"}:
             from .live import coordinate
-            result = coordinate(args.job, action=args.command, context=args.context,
-                                image=getattr(args, "image", None), workers=args.workers, timeout=args.timeout,
-                                allow_unverified=getattr(args, "allow_unverified_instance", False),
-                                verify_rlm=getattr(args, "verify_features", False))
+            options = dict(action=args.command, context=args.context, image=getattr(args, "image", None),
+                           workers=args.workers, timeout=args.timeout,
+                           allow_unverified=getattr(args, "allow_unverified_instance", False),
+                           verify_rlm=getattr(args, "verify_features", False),
+                           stop_after_step=getattr(args, "stop_after_step", None),
+                           no_stop_after_step=getattr(args, "no_stop_after_step", False))
+            if getattr(args, "detach", False):
+                from .launcher import submit
+                result = submit(args.job, **options)
+            else:
+                result = coordinate(args.job, **options)
             print(json.dumps(result, indent=2))
+            if any(r.get("status") == "paused" for r in result):
+                return 4
+            if getattr(args, "detach", False) and all(r.get("status") == "submitted" for r in result):
+                return 0
             return 0 if all(r["status"] in {"ready", "passed"} or
                             (args.command == "cleanup" and r.get("disposed_at")) for r in result) else 1
         elif args.command == "auth-smoke":

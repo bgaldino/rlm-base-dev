@@ -35,10 +35,26 @@ The wrapper loads gitignored `.env.local` at the repo root before starting the
 TUI, for variables the shell has not already set. That is how `CHROME_BINARY`
 and `CHROMEDRIVER_PATH` reach Robot when the direnv hook has not exported them.
 
+## Optional isolated runs
+
+The default runner is **Local**. Select **Isolated** for a disposable Docker
+worker and a private source snapshot. Use **Add** or **Duplicate** for more jobs. They run in parallel by
+default, up to four at a time. The [isolated build guide](../../../docs/guides/isolated-docker-builds.md)
+covers setup, review, scheduled pauses, recovery and opening a verified org.
+Closing the isolated view leaves a submitted coordinator running. The local
+logging and delete-on-failure settings below do not control isolated workers.
+
 ## Settings
 
 The TUI reads `scripts/build_harness/tui/settings.json` on startup for defaults,
 then overlays `scripts/build_harness/tui/settings.local.json` if present.
+
+For **Isolated**, you can prefill the two shared Docker fields by setting
+`isolated_context` to your local Docker context name and `isolated_image` to
+the full `sha256:` image ID in `settings.local.json`. An asterisk marks
+required fields. The Dev Hub defaults to the Salesforce CLI selection.
+You can choose a different saved Hub or enter its alias. The build profile
+picker reads scenarios from the selected revision.
 
 Set `default_org_shape` to preselect a shape in step 1.
 Set `theme_mode` to control the palette:

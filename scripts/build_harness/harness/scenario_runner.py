@@ -14,8 +14,14 @@ from scripts.build_harness.harness.config import (
     prepare_scenario_project_root,
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
-from scripts.build_harness.harness.io import append_jsonl, now_utc, write_json
+from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, write_json
 from scripts.build_harness.harness.provenance import write_build_provenance
+from scripts.build_harness.harness.step_control import (
+    attempt_number,
+    read_stop_request,
+    should_pause,
+    validate_stop_after_step,
+)
 from tasks import flag_rules
 
 
@@ -120,6 +126,9 @@ def run_single_scenario(
     resume_from_step: Optional[int] = None,
     existing_alias: Optional[str] = None,
     snapshot: Optional[str] = None,
+    stop_after_step: Optional[int] = None,
+    no_stop_after_step: bool = False,
+    attempt: Optional[int] = None,
 ) -> Dict[str, Any]:
     scenario_id = scenario["scenario_id"]
     scenario_dir = run_dir / "scenarios" / scenario_id
@@ -129,6 +138,28 @@ def run_single_scenario(
     checkpoint_path = scenario_dir / "checkpoint.json"
     step_results_path = scenario_dir / "step_results.jsonl"
     metadata_path = scenario_dir / "scenario_manifest.json"
+
+    try:
+        attempt_id = attempt_number(attempt)
+        configured_target = None if no_stop_after_step else (
+            stop_after_step if stop_after_step is not None else scenario.get("stop_after_step")
+        )
+        stop_target = (
+            validate_stop_after_step(configured_target, {step.step_number for step in prepare_steps})
+            if configured_target is not None else None
+        )
+        if is_resume and resume_from_step is not None and stop_target is not None and stop_target < resume_from_step:
+            raise ValueError(f"stop_after_step {stop_target} is already before the resume boundary {resume_from_step}")
+    except ValueError as exc:
+        return {
+            "scenario_id": scenario_id, "status": "failed", "failed_step": None,
+            "failed_target": "step_control", "failure_phase": "configuration",
+            "failure_signature": str(exc), "failure_class": "deterministic",
+            "retry_count": 0, "total_retry_count": 0, "can_resume": False,
+            "org_alias": existing_alias or alias_for_scenario(scenario, run_dir.name),
+            "snapshot": snapshot,
+            "policy": summarize_policy("failed", False, "deterministic", None, 0),
+        }
 
     flags = compose_flags(default_flags, scenario.get("flag_overrides", {}))
     project_root = prepare_scenario_project_root(
@@ -154,6 +185,8 @@ def run_single_scenario(
             "days": days,
             "flag_overrides": scenario.get("flag_overrides", {}),
             "effective_flags": flags,
+            "stop_after_step": stop_target,
+            "attempt": attempt_id,
             "started_at": now_utc(),
             "mode": "resume" if is_resume else "run",
         },
@@ -168,6 +201,53 @@ def run_single_scenario(
     last_failure_signature = ""
     total_retries = 0
     failed_step_retries = 0
+    paused_after_step: Optional[int] = None
+
+    def pause_at_boundary(step_number: int) -> bool:
+        nonlocal scenario_status, paused_after_step, cleanup_workspace
+        request = read_stop_request(
+            scenario_dir / "stop-request.json", run_id=run_dir.name,
+            scenario_id=scenario_id, attempt=attempt_id,
+        )
+        target = request.get("after_step") if request is not None else stop_target
+        requested_numbers = {s.step_number for s in prepare_steps}
+        invalid_request = (
+            request is not None and target is not None and target != "current"
+            and (target not in requested_numbers or target < step_number)
+        )
+        if invalid_request:
+            record_event({
+                "phase": "stop_control", "step_number": step_number,
+                "target_type": "control", "target_name": "stop_request",
+                "status": "rejected", "duration_seconds": 0, "exit_code": 1,
+                "failure_signature": f"Requested stop target {target} is not a future step boundary in this flow.",
+                "failure_class": "deterministic", "retries_used": 0,
+            })
+            try:
+                (scenario_dir / "stop-request.json").unlink()
+            except FileNotFoundError:
+                pass
+            return False
+        if not should_pause(target, step_number) or step_number == prepare_steps[-1].step_number:
+            return False
+        paused_after_step = step_number
+        scenario_status = "paused"
+        cleanup_workspace = False
+        checkpoint = load_json(checkpoint_path) if checkpoint_path.exists() else {}
+        checkpoint.update({
+            "scenario_id": scenario_id, "org_alias": org_alias, "org_shape": org_shape,
+            "effective_flags": flags, "last_successful_step": int(checkpoint.get("last_successful_step", 0)),
+            "paused": True, "paused_after_step": step_number,
+            "resume_from_step": next((s.step_number for s in prepare_steps if s.step_number > step_number), None),
+            "attempt": attempt_id, "updated_at": now_utc(),
+        })
+        write_json(checkpoint_path, checkpoint)
+        if request is not None:
+            try:
+                (scenario_dir / "stop-request.json").unlink()
+            except FileNotFoundError:
+                pass
+        return True
 
     def record_event(event: Dict[str, Any]) -> None:
         base = {"scenario_id": scenario_id, "org_alias": org_alias, "recorded_at": now_utc()}
@@ -469,6 +549,8 @@ def run_single_scenario(
                         "when": step.when,
                     }
                 )
+                if pause_at_boundary(step.step_number):
+                    break
                 continue
 
             base_cmd = ["cci", step.target_type, "run", step.target_name, "--org", org_alias]
@@ -527,9 +609,15 @@ def run_single_scenario(
                         "effective_flags": flags,
                         "last_successful_step": step.step_number,
                         "last_successful_target": f"{step.target_type}:{step.target_name}",
+                        "failed_step": None,
+                        "failed_target": None,
+                        "attempt": attempt_id,
+                        "paused": False,
                         "updated_at": now_utc(),
                     },
                 )
+                if pause_at_boundary(step.step_number):
+                    break
                 continue
 
             scenario_status = "failed"
@@ -546,6 +634,8 @@ def run_single_scenario(
                     "org_shape": org_shape,
                     "effective_flags": flags,
                     "last_successful_step": last_completed_step,
+                    "attempt": attempt_id,
+                    "paused": False,
                     "failed_step": step.step_number,
                     "failed_target": first_failed_target,
                     "failure_signature": last_failure_signature,
@@ -579,6 +669,18 @@ def run_single_scenario(
                     "retries_used": 0,
                 }
             )
+
+        if scenario_status == "paused":
+            return {
+                "scenario_id": scenario_id, "status": "paused", "failed_step": None,
+                "failed_target": None, "failure_phase": "none", "failure_signature": "",
+                "failure_class": "none", "retry_count": 0, "total_retry_count": total_retries,
+                "can_resume": True, "org_alias": org_alias, "snapshot": snapshot,
+                "paused_after_step": paused_after_step,
+                "resume_from_step": next((s.step_number for s in prepare_steps if s.step_number > (paused_after_step or 0)), None),
+                "org_deleted": False,
+                "policy": {"recommended_action": "resume", "operator_message": f"Paused after step {paused_after_step}; resume to continue.", "confidence": "high"},
+            }
 
         can_resume = (
             scenario_status == "failed"

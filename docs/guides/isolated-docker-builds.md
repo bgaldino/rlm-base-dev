@@ -7,7 +7,7 @@ flags, revisions or Dev Hubs. Your finished org stays available in your host Sal
 Already using the [local harness](build-harness.md#before-the-first-build),
 the [Build Manager](../../scripts/build_harness/tui/README.md) or the
 [regular Docker environment](../../docker/README.md)? You can keep using it unchanged.
-This guide runs a separate command on the host and reuses the RLM Docker image.
+Choose **Isolated** in Build Manager or use the command line. Both reuse the RLM Docker image.
 It needs no persistent development container, replacement checkout or background service.
 
 ## What runs where
@@ -108,7 +108,35 @@ IMAGE=$(docker --context "$CTX" image inspect rlm-base:latest --format '{{.Id}}'
 printf '%s\n' "$IMAGE"
 ```
 
-## Build one org
+## Start in Build Manager
+
+Launch `./tui-cci` from the clone root. **Local** stays selected by default.
+Choose **Isolated** to use Docker. Start with one job. An asterisk (\*) marks
+required fields. Each job needs a Dev Hub, build profile and number of days.
+Docker context and image ID are required once for the whole batch. All other
+fields are optional. Build Manager uses the [standard exclusion list](../../config/isolated-build-excludes.txt).
+Use the command line for a custom list.
+
+The project folder defaults to this checkout. Keep the branch blank to build its
+latest commit or choose another branch or worktree. Pick a build profile from
+that revision. The Dev Hub field starts with the current Salesforce CLI default
+when available. Pick a saved Hub or enter an alias manually. Your CLI defaults
+stay unchanged. Enter the Docker context and pinned image ID from setup.
+The default is a committed checkout for seven days. Include local changes explicitly.
+Supply flag overrides as a JSON object such as `{"large_stx": true}`.
+
+For multiple orgs, use **Add** or **Duplicate** in the Jobs panel. Select a row to edit it. Review
+each source, Hub, shape, lifetime and flags separately. Jobs run concurrently by default, up to four at a time. Lower **Max running**
+to limit resource use or set it to one for a sequential batch. All rows use the same daemon
+and image. Leave feature verification off for an ordinary build.
+
+Check and review the frozen jobs, especially the Hub, commit, local edits, flags
+and generated Salesforce aliases. Only the final creation button authorizes
+scratch creation. Closing the screen after submission leaves the coordinator
+running. Return to recent jobs to see progress, open an org with a verified
+host login or act on a single row. Local cleanup preferences apply only to Local.
+
+## Build one org from the command line
 
 Prepare the current commit with default flags and a seven-day lifetime. Run the
 checks separately so you can review the plan before using any scratch capacity.
@@ -153,10 +181,18 @@ Keep using explicit targets to avoid changing your normal Salesforce defaults.
 
 ## Monitor or reconnect
 
+To leave the terminal after launch, add `--detach` to the reviewed `run`
+command. You can use this option with `recover` and `resume` too. A
+`submitted` result means an independent coordinator acknowledged the jobs.
+The coordinator repeats admission before creating orgs. Keep Docker and the
+host running. Check for admission failures or a stale monitor using `status`.
+
 In another terminal set `PY`, define `isolated_build` as above and set `JOB` to the saved
 absolute directory. To find it again, look under `~/.rlm-builds/runs/`.
 
 ```bash
+isolated_build status
+isolated_build status "$JOB"
 isolated_build watch --steps "$JOB"
 isolated_build watch --follow "$JOB"
 isolated_build logs --follow "$JOB"
@@ -166,13 +202,42 @@ isolated_build logs --follow "$JOB"
 `logs` shows selected task and step events. Each follow command runs until the job
 ends or you leave it with Ctrl-C. Neither command owns the build.
 
-**Ctrl-C in the coordinator detaches monitoring.** The worker continues its current
+**Ctrl-C in the foreground coordinator detaches monitoring.** The worker continues its current
 build. Raw logs still land on disk. Sampling, login transfer and cleanup need
 an attached coordinator. Leave Docker running and reconnect with the original context.
 
 ```bash
 isolated_build recover --context "$CTX" "$JOB"
 ```
+
+## Pause at a step and resume
+
+For revisions that support pausing, select a top-level step number from the
+captured `prepare_rlm_org` flow. Step numbers can have gaps and change between
+revisions. Set the optional stop in the wizard or pass `--stop-after-step N`
+to `prepare`. An optional scenario property such as `"stop_after_step": 12`
+sets a default. Omit it for a normal build. An explicit number on `run`
+overrides the prepared setting. Use `--no-stop-after-step` to clear it.
+Use matching options on `check` and `run`. A command-line override applies
+to all jobs named on that command.
+
+For an active build, choose **one** of these actions. A request waits for
+the harness. It cannot interrupt a stuck task or undo writes.
+
+| Action | Command |
+|---|---|
+| Cancel an admitted job before checkout | `isolated_build cancel --context "$CTX" "$JOB"` |
+| Pause after the current top-level step | `isolated_build stop --context "$CTX" "$JOB"` |
+| Schedule a pause after step 12 | `isolated_build stop --context "$CTX" --after-step 12 "$JOB"` |
+| Clear the pending request | `isolated_build stop --context "$CTX" --clear "$JOB"` |
+| Continue a confirmed pause | `isolated_build resume --context "$CTX" "$JOB"` |
+
+Wait for `paused` and verified host access. A skipped step still counts as
+a boundary. A failed step follows normal failure handling. The last step
+finishes the build. A paused worker holds a slot until you resume or release
+it. Resume continues on the same org at the next unprocessed step. Supply
+a new `--stop-after-step` to pause again later. Revisions without the
+cooperative hook can still build normally. They cannot accept a scheduled pause.
 
 ## Control snapshot size
 
@@ -261,6 +326,7 @@ after all workers have been released.
 | Under the job directory | Use |
 |---|---|
 | `job.json`, `effective-flags.yml`, `scenario.json` | Revision, captured edits, shape, Hub, alias, days and final configuration |
+| `submission.json` | Acknowledgment and outcome of a detached submission |
 | `live.json`, `events.jsonl`, `metrics.jsonl` | State, selected log events, CPU and memory evidence |
 | `.readback/` | Optional feature expectations staged before launch and comparison receipts |
 | `work/.harness/runs/<run_id>/` | Reports, checkpoint, scenario log, Robot results and step records |

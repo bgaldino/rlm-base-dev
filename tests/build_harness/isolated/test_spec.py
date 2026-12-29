@@ -47,6 +47,8 @@ rules:
             "org_alias_prefix": "x" * 80, "flag_overrides": {"analytics": False},
         }],
     }))
+    (source / "scripts/build_harness/harness").mkdir(parents=True)
+    (source / "scripts/build_harness/harness/step_control.py").write_text("# cooperative stop hook fixture\n")
     for args in [
         ["init", "-q"], ["add", "."],
         ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",

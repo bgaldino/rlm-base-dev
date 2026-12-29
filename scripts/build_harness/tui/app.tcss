@@ -28,6 +28,40 @@
     min-height: 4;
     margin: 1 0;
 }
+#isolated-panel { height: 1fr; padding: 0 1; }
+#isolated-columns { height: 1fr; }
+#job-sidebar { width: 33%; min-width: 36; max-width: 54; height: 1fr; border-right: solid $primary; padding-right: 1; }
+#job-editor { width: 1fr; height: 1fr; padding-left: 2; }
+#isolated-jobs { height: 1fr; }
+#isolated-fields { height: 1fr; }
+#isolated-panel .column-title { height: 1; color: $accent; text-style: bold; }
+#source-help { height: auto; color: $text-muted; }
+#isolated-panel .job-field, #parallel-options, #job-tools, #isolated-actions { height: 3; align-vertical: middle; }
+#isolated-panel .job-field Label { width: 18; height: 3; content-align: left middle; }
+#isolated-panel .job-field Input { width: 1fr; }
+#hub-list { width: 42%; min-width: 14; height: 1; }
+#profile-list { width: 42%; min-width: 14; height: 1; }
+#isolated-fields StateToggle { width: 100%; }
+#workers-label { width: 1fr; height: 3; content-align: left middle; }
+#workers-input { width: 14; }
+#job-tools Button, #isolated-actions Button { width: 1fr; min-width: 7; }
+#isolated-error { height: auto; max-height: 2; color: $warning; text-style: bold; }
+IsolatedWizardScreen.stacked #isolated-columns { layout: vertical; }
+IsolatedWizardScreen.stacked #job-sidebar { width: 100%; min-width: 0; max-width: 100%; height: auto; border-right: none; padding-right: 0; }
+IsolatedWizardScreen.stacked #isolated-jobs { height: 3; }
+IsolatedWizardScreen.stacked #job-editor { padding-left: 0; width: 100%; }
+IsolatedWizardScreen.compact-form #isolated-panel .job-field,
+IsolatedWizardScreen.compact-form #isolated-panel .job-field Label,
+IsolatedWizardScreen.compact-form #isolated-panel Input,
+IsolatedWizardScreen.compact-form #isolated-panel Checkbox,
+IsolatedWizardScreen.compact-form #workers-label,
+IsolatedWizardScreen.compact-form #parallel-options { height: 1; border: none; }
+IsolatedWizardScreen.compact-form #isolated-panel Input { padding: 0 1; }
+IsolatedWizardScreen.compact-form #isolated-panel Input:focus { background: $primary 35%; }
+IsolatedWizardScreen.compact-form #job-tools,
+IsolatedWizardScreen.compact-form #job-tools Button { height: 1; border: none; }
+IsolatedWizardScreen.small-form #isolated-panel .job-field Label { width: 17; }
+IsolatedWizardScreen.small-form #isolated-actions Button { padding: 0; }
 .theme-light #log {
     height: 1fr;
     border: round #8fa8c2;

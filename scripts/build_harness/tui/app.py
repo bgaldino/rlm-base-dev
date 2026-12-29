@@ -297,6 +297,30 @@ class OrgSelectionScreen(Screen[None]):
         self.app.push_screen(AliasDaysScreen())
 
 
+class RunnerChoiceScreen(Screen[None]):
+    """Choose the local runner or the opt-in isolated job manager."""
+
+    def compose(self) -> ComposeResult:
+        yield Header(show_clock=True)
+        with Vertical(id="wizard-panel"):
+            yield Static("Build Manager", classes="section-title")
+            yield Static("Choose how this build runs. Local keeps the existing scratch org workflow.")
+            with Horizontal(id="wizard-actions"):
+                yield Button("Local build", id="local-runner", variant="primary")
+                yield Button("Isolated build", id="isolated-runner", variant="success")
+                yield Button("Exit", id="exit-button", variant="error")
+        yield Footer()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "exit-button":
+            self.app.exit()
+        elif event.button.id == "local-runner":
+            self.app.load_local_configuration()
+        elif event.button.id == "isolated-runner":
+            from .isolated_wizard import IsolatedWizardScreen
+            self.app.push_screen(IsolatedWizardScreen())
+
+
 class AliasDaysScreen(Screen[None]):
     """Wizard step 2: set alias and days."""
 
@@ -870,16 +894,25 @@ class BuildManagerApp(App[None]):
         self.delete_org_on_failure = _parse_bool_setting(self.settings, "delete_org_on_failure", True)
         self._apply_theme_mode()
 
-        shapes, bool_flags, default_flags, flag_groups, flag_comments = load_tui_config()
+        self.set_interval(0.2, self._drain_events)
+        self.push_screen(RunnerChoiceScreen())
+
+    def load_local_configuration(self) -> None:
+        """Load local CCI settings only after the user chooses the local workflow."""
+        try:
+            shapes, bool_flags, default_flags, flag_groups, flag_comments = load_tui_config()
+        except Exception as exc:
+            self.notify(f"Could not load local build settings: {exc}", severity="error", timeout=10)
+            return
         self.org_shapes = shapes
         self.bool_flags = bool_flags
         self.default_flags = default_flags
         self.flag_groups = flag_groups
         self.flag_comments = flag_comments
+        default_shape_raw = str(self.settings.get("default_org_shape", "")).strip()
         known_shapes = {shape.name for shape in shapes}
         self.default_org_shape = default_shape_raw if default_shape_raw in known_shapes else ""
-        self.set_interval(0.2, self._drain_events)
-        self.push_screen(OrgSelectionScreen())
+        self.switch_screen(OrgSelectionScreen())
 
     def _apply_theme_mode(self) -> None:
         self.set_class(False, "theme-light")
@@ -1129,13 +1162,8 @@ class BuildManagerApp(App[None]):
         self.alias = ""
         self._unexpected_runner_exit_reported = False
 
-        safety_counter = 0
-        while not isinstance(self.screen, OrgSelectionScreen) and safety_counter < 10:
-            self.pop_screen()
-            safety_counter += 1
-
-        if not isinstance(self.screen, OrgSelectionScreen):
-            self.push_screen(OrgSelectionScreen())
+        if self._output_screen is not None:
+            self.switch_screen(OrgSelectionScreen())
 
     def update_progress(self, completed_steps: int) -> None:
         self._completed_steps = completed_steps

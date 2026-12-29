@@ -41,8 +41,15 @@ def _check_overrides(defaults: dict, overrides: dict) -> None:
             raise ValueError(f"Wrong type for {key}, expected {type(defaults[key]).__name__}")
 
 
+def step_names(root: Path) -> dict[int, str]:
+    """Use the harness step parser for both admission and live pause requests."""
+    steps = config.load_prepare_steps(config.load_cci(_file(root, "cumulusci.yml")))
+    return {step.step_number: step.target_name for step in steps}
+
+
 def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, run_id: str,
-                     shape_override: str | None = None):
+                     shape_override: str | None = None, stop_after_step: int | None = None,
+                     no_stop_after_step: bool = False):
     """Use only data from the captured revision. The host provides the parsers."""
     if type(days) is not int or not 1 <= days <= 30:
         raise ValueError("Lifetime must be between 1 and 30 days")
@@ -57,6 +64,12 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
     if len(selected) != 1:
         raise ValueError(f"Expected one scenario named {scenario_id}, found {len(selected)}")
     profile = selected[0]
+    if "stop_after_step" in profile and (type(profile["stop_after_step"]) is not int or profile["stop_after_step"] < 1):
+        raise ValueError(f"{scenario_id}: stop_after_step must be a positive integer")
+    if stop_after_step is not None and (type(stop_after_step) is not int or stop_after_step < 1):
+        raise ValueError("stop_after_step must be a positive integer")
+    if no_stop_after_step and stop_after_step is not None:
+        raise ValueError("Choose either stop_after_step or no_stop_after_step")
     shape = _token(profile.get("org_shape") if shape_override is None else shape_override, "org shape")
     if shape not in cci.get("orgs", {}).get("scratch", {}):
         raise ValueError(f"Unknown scratch org shape: {shape}")
@@ -80,6 +93,17 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
         "days": days,
         "flag_overrides": merged,
     }
+    # CLI override is recorded in the isolated scenario, so old harnesses can
+    # consume the same immutable job without inspecting host-side state.
+    if no_stop_after_step and "stop_after_step" in profile:
+        scenario["stop_after_step"] = None
+    elif stop_after_step is not None:
+        scenario["stop_after_step"] = stop_after_step
+    elif "stop_after_step" in profile:
+        scenario["stop_after_step"] = profile["stop_after_step"]
+    selected_stop = scenario.get("stop_after_step")
+    if selected_stop is not None and selected_stop not in {step.step_number for step in steps}:
+        raise ValueError(f"{scenario_id}: stop_after_step {selected_stop} is not a top-level prepare_rlm_org step")
     alias = config.alias_for_scenario(scenario, run_id)
     project = _token(cci["project"].get("name"), "project name")
     return scenario, {
@@ -104,6 +128,7 @@ def prepare_job(
     source: Path, jobs_dir: Path, *, scenario_id: str, dev_hub: str,
     ref: str | None = None, include_local: bool = False, days: int = 7,
     overrides: dict | None = None, shape: str | None = None,
+    stop_after_step: int | None = None, no_stop_after_step: bool = False,
     exclude_file: Path | None = DEFAULT_EXCLUDES,
 ) -> Path:
     """Publish only complete jobs. A failed capture never leaves a runnable job."""
@@ -120,12 +145,17 @@ def prepare_job(
     try:
         root = stage / "source"
         captured = capture_source(source, root, ref=ref, include_local=include_local, exclude_file=exclude_file)
-        scenario, settings = resolve_scenario(root, scenario_id, overrides or {}, days, run_id, shape)
+        scenario, settings = resolve_scenario(root, scenario_id, overrides or {}, days, run_id, shape,
+                                              stop_after_step, no_stop_after_step)
+        if scenario.get("stop_after_step") is not None and not (root / "scripts/build_harness/harness/step_control.py").is_file():
+            raise ValueError("Captured revision does not support cooperative boundary stops")
         job = {
             "version": 1, "run_id": run_id, "source": captured,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "dev_hub": dev_hub, "shape_override": shape, **settings,
         }
+        if "stop_after_step" in scenario:
+            job["stop_after_step"] = scenario["stop_after_step"]
         (stage / "job.json").write_text(_json(job), encoding="utf-8")
         (stage / "scenario.json").write_text(_json({"scenarios": [scenario]}), encoding="utf-8")
         (stage / "effective-flags.yml").write_text(
@@ -152,7 +182,8 @@ def validate_job(directory: Path) -> dict:
         raise ValueError("Captured source changed. Prepare a new job.")
     scenario, settings = resolve_scenario(
         root, job["scenario_id"], job["job_overrides"], job["days"], job["run_id"],
-        job.get("shape_override"),
+        job.get("shape_override"), job.get("stop_after_step"),
+        "stop_after_step" in job and job.get("stop_after_step") is None,
     )
     if any(job[key] != value for key, value in settings.items()
            if key != "planned_steps" or key in job):
