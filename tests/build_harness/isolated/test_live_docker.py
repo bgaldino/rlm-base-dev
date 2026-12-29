@@ -168,3 +168,22 @@ def test_dispose_by_exact_id_for_both_label_families(monkeypatch, label):
     monkeypatch.setattr(instance, "_run", lambda *args: calls.append(args))
     instance.remove({"run_id": RUN}, OWNER)
     assert calls == [("rm", "--force", "owned-id")]
+
+
+def test_worker_cannot_overwrite_a_cleanup_claim(monkeypatch, tmp_path):
+    # Run the actual worker shell with a local stand-in for its private env.
+    # Simulate cleanup winning immediately after the shell's existence check.
+    worker = object.__new__(live_docker.Docker)
+    monkeypatch.setattr(worker, "_owned", lambda *args, **kwargs: (RUN, "worker"))
+    commands = []
+    monkeypatch.setattr(worker, "_run", lambda *args, **kwargs: commands.append(args))
+    worker.launch({"run_id": RUN, "scenario_id": "small"}, OWNER, 1)
+    command = list(commands[0][commands[0].index("bash"):])
+    (tmp_path / ".rlm-env").write_text("fixture")
+    command[2] = command[2].replace("/home/rlm/.rlm-env", ".rlm-env").replace(
+        "start_time=$(date", 'echo cancelled > "$started"\nstart_time=$(date'
+    )
+    result = subprocess.run(command, cwd=tmp_path, capture_output=True)
+    assert result.returncode == 1
+    assert (tmp_path / ".harness/attempt-1.started").read_text().strip() == "cancelled"
+    assert not (tmp_path / ".harness/attempt-1.console").exists()

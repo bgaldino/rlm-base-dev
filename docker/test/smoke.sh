@@ -80,11 +80,11 @@ if live_has_orgs; then
   # READ-ONLY just long enough to copy it into a throwaway, then run every check
   # against the copy so the original is never touched. The copy MUST run as root
   # (--user 0:0): a fresh named volume's root is root-owned, so the non-root rlm
-  # user can't write to /dst — copy, then chown to uid 1000 so the later rlm-user
+  # user can't write to /dst — copy, then chown to rlm so the later rlm-user
   # containers can read the creds and wire state. The copy carries
   # cumulusci/.rlm_cci_key so CCI/sf can decrypt the saved orgs.
   docker run --rm -v "$LIVE:/src:ro" -v "$COPY:/dst" --user 0:0 --entrypoint bash "$IMG" \
-    -c 'cp -a /src/. /dst/ 2>/dev/null; chown -R 1000:1000 /dst' >/dev/null 2>&1
+    -c 'cp -a /src/. /dst/ 2>/dev/null; chown -R rlm:rlm /dst' >/dev/null 2>&1
   # Guard: prove the copy actually carried the creds. Bypass the entrypoint so a
   # freshly *generated* key can't mask an empty copy as success.
   if has "$(braw "$COPY" 'test -s ~/.rlm-state/cumulusci/.rlm_cci_key && echo OK')" "OK"; then

@@ -587,3 +587,62 @@ def test_one_hub_counter_change_cannot_release_two_new_logins(batch):
     for remaining in (2, 1, 1, 0):
         limits = {"hub": dict(hub_id="same-hub", active=remaining, daily=remaining)}
         assert pending_hubs(base, limits)["same-hub"] == remaining
+
+
+def test_unresolved_host_signup_blocks_alias_reuse_even_with_other_slots(batch, monkeypatch):
+    paths, fake = batch
+
+    def uncertain(*args, before_request):
+        before_request()
+        raise TimeoutError
+
+    monkeypatch.setattr(live, "create_scratch", uncertain)
+    assert run(paths[:1])[0]["status"] == "recoverable"
+    live.validate_job(paths[1])["sf_alias"] = "ALIAS-1"
+    with pytest.raises(ValueError, match="reserved by another signup"):
+        run(paths[1:], "check")
+    assert not fake.launches
+
+
+def test_cleared_scenario_pause_survives_failure_and_resume(batch, monkeypatch):
+    paths, fake = batch
+    path = paths[0]
+    live.validate_job(path)["stop_after_step"] = 2
+    launches = []
+    original = fake.launch
+
+    def launch(self, job, owner, attempt, **options):
+        launches.append(options)
+        original(self, job, owner, attempt, **options)
+
+    monkeypatch.setattr(fake, "launch", launch)
+    fake.code = 10
+    assert run([path], no_stop_after_step=True)[0]["status"] == "failed"
+    checkpoint = path / "work/.harness/runs" / path.name / "scenarios/small/checkpoint.json"
+    checkpoint.write_text('{"resume_from_step":5}')
+    fake.code = 0
+    assert run([path], "resume")[0]["status"] == "passed"
+    assert [options["no_stop_after_step"] for options in launches] == [True, True]
+
+
+@pytest.mark.parametrize("already_started", [False, True])
+def test_cleanup_after_uncertain_docker_launch_never_stops_started_work(batch, monkeypatch, already_started):
+    paths, fake = batch
+    path = paths[0]
+    marker = path / "work/.harness/attempt-1.started"
+
+    def uncertain(*args, **kwargs):
+        marker.parent.mkdir(exist_ok=True)
+        if already_started:
+            marker.write_text("started")
+        raise TimeoutError
+
+    monkeypatch.setattr(fake, "launch", uncertain)
+    assert run([path])[0]["status"] == "recoverable"
+    result = run([path], "cleanup")[0]
+    if already_started:
+        assert result["status"] == "recoverable" and not fake.removed
+        assert marker.read_text() == "started"
+    else:
+        assert result["disposed_at"] and fake.removed == ["alias-1"]
+        assert marker.read_text().strip() == "cancelled"

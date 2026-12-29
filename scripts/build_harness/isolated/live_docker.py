@@ -202,6 +202,10 @@ class Docker:
         self._run(*args, timeout=60)
         self._owned(job, owner, running=True)
         # The entrypoint wires up the CLI homes and generates the CCI key.
+        # Verify mounts as the image user before consuming a Hub signup.
+        self._run("exec", container, "sh", "-ec",
+                  "test -r /scenario.json && test -r /work/cumulusci.yml && test -w /work && "
+                  "mkdir -p /work/.harness && test -w /work/.harness")
         # Do not transfer scratch credentials until startup has finished.
         self._run("exec", container, "sh", "-c",
                   'for n in $(seq 1 50); do test -s "$HOME/.rlm-env" && '
@@ -250,8 +254,10 @@ started=.harness/attempt-$attempt.started
 finished=.harness/attempt-$attempt.finished
 exitfile=.harness/attempt-$attempt.exit
 if test -e "$started" || test -e "$finished" || test -e "$exitfile"; then exit 1; fi
-date -u +%Y-%m-%dT%H:%M:%SZ > "$started.tmp"
-mv "$started.tmp" "$started"
+# Bash noclobber uses exclusive creation for a missing regular file.
+# A concurrent cleanup can win this race and prevent a delayed launch.
+start_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+(set -C; printf '%s\n' "$start_time" > "$started") || exit 1
 set +e
 export RLM_BUILD_ATTEMPT="$attempt"
 export RLM_CCI_PYTHON=/opt/pipx/venvs/cumulusci/bin/python

@@ -147,7 +147,9 @@ def status(directory):
             if (phase in ("failed", "paused") and verified and checkpoint
                     and state.get("exit_code")):
                 actions.append("resume")
-            if verified and phase in ("failed", "paused", "recoverable") and "exit_code" in state:
+            unstarted = (phase == "recoverable" and state.get("exclusive_start")
+                         and not (directory / f"work/.harness/attempt-{state.get('attempt')}.started").exists())
+            if verified and phase in ("failed", "paused", "recoverable") and ("exit_code" in state or unstarted):
                 actions.append("cleanup")
     # Keep the previous worker's valid recovery actions when admission failed.
     if reconnect_error:

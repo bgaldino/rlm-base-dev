@@ -39,7 +39,8 @@ def reserve(base, directory, job, state):
     temp = root / (uuid.uuid4().hex + ".tmp")
     with temp.open("x") as stream:
         json.dump(dict(directory=str(directory), owner=state["owner"],
-                       hub_id=state["hub_id"], context=state.get("context")), stream)
+                       hub_id=state["hub_id"], context=state.get("context"),
+                       host_alias=job.get("sf_alias")), stream)
     os.replace(temp, target)
 
 
@@ -64,7 +65,7 @@ def release(base, job, state):
         path.unlink()
 
 
-def pending_hubs(base, hubs, *, locked_unused=()):
+def pending_hubs(base, hubs, *, locked_unused=(), aliases=()):
     """Count requests that are still in flight, including detached workers.
 
     Release a completed signup after the Hub counters have moved. If a monitor
@@ -109,5 +110,8 @@ def pending_hubs(base, hubs, *, locked_unused=()):
         if done:
             path.unlink()
         else:
+            alias = claim.get("host_alias") or state.get("host_alias")
+            if alias and alias.casefold() in aliases:
+                raise ValueError("Scratch alias reserved by another signup. Recover the original job first.")
             totals[claim["hub_id"]] += 1
     return totals

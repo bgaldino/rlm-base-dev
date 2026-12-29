@@ -66,6 +66,22 @@ slot after propagation but does not replenish the daily signup allowance. Normal
 cleanup never deletes Salesforce orgs; explicit `delete-org` needs a matching
 `--confirm-alias` after ownership checks.
 
+### Decide what can be cleaned up
+
+From the clone root, use `python -m scripts.build_harness.isolated status "$JOB" --format json`.
+Read each job's `actions` and `disposed` fields. A successful status query alone
+does not establish that a build passed. For a passed job, run `verify` against
+that directory. A pending signup uses `cancel` only when offered. If the job
+offers `recover`, reconcile it before considering another signup. For paused or
+failed jobs, preserve resume unless explicitly asked to release the worker.
+
+Use [cleanup and retention](../../../docs/guides/isolated-docker-builds.md#clean-up-an-isolated-build)
+for the exact commands. Run `delete-org` in preview mode before removing local
+evidence. Require explicit authorization for that specific org before confirming.
+For `prune --format json`, report `result.eligible` and `result.skipped` first.
+Apply only with authorization for those artifacts and compare `result.removed`
+with the preview. Never infer eligibility from age or a quiet log.
+
 ## Current TUI fidelity behavior
 
 The TUI now materializes a per-run `cci_project/` via

@@ -93,7 +93,7 @@ def test_include_local_honors_global_git_ignore(repo, tmp_path, monkeypatch, cus
     assert result["changed_files"] == ["tracked.txt", "visible.json"]
     assert not (destination / "private.json").exists()
     assert (destination / "tracked.txt").read_text() == "updated"
-    assert "excludesfile" not in (destination / ".git/config").read_text().lower()
+    assert "excludesfile" not in _git(destination, "config", "--local", "--list").lower()
 
 
 def test_include_local_rejects_unreadable_git_settings(repo, tmp_path, monkeypatch):

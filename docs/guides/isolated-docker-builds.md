@@ -27,7 +27,12 @@ org ID and no config file that could trigger lazy signup. The coordinator never 
 your home or a shared Salesforce or CumulusCI credential directory. Treat local logs and
 browser output as sensitive.
 
-A worker reserves its Docker slot before the host spends a signup. Salesforce URL
+Before the host requests a signup, the worker reserves its Docker slot and checks
+that it can read the scenario and write to the private checkout. On Linux, the image
+user needs access to the bind mounts. Match the worker UID to your host account
+when building the image and keep the job directory private.
+
+Salesforce URL
 login alone can leave the CLI treating the scratch org as a regular org. After
 matching its identity to the active Hub record, the coordinator restores the scratch
 flag and expiration using the worker CLI’s bundled library. The worker starts with
@@ -112,6 +117,17 @@ published image with the worker entrypoint. Find its tag or ID using
 ```bash
 # Only if you need a new image
 docker --context "$CTX" build -f docker/Dockerfile -t rlm-base:latest .
+```
+
+On native Linux with standard Docker bind mounts, check `id -u`. If it differs
+from the image default of 1000, build a local image with a matching non-root UID.
+Use a separate tag if you share the daemon. Docker Desktop normally handles file
+ownership translation. If your daemon remaps user IDs, check that the worker can
+read the private files and write the checkout before starting a build. Keep the
+job folder at mode 0700.
+
+```bash
+docker --context "$CTX" build --build-arg RLM_UID="$(id -u)" -f docker/Dockerfile -t rlm-base:local .
 ```
 
 Resolve the installed image to an immutable ID. Substitute your tag or full ID if different.
@@ -412,7 +428,8 @@ If signup times out, the Hub might already have accepted it. Run `status` first.
 For a recoverable signup, use `recover` with the same job and Docker context.
 It checks the original alias, Hub registration, creation time and duration, then
 releases the unused worker without replaying creation. If it cannot establish
-identity, the job stays recoverable and the pending signup remains reserved.
+identity, the job stays recoverable. Its alias and signup slot stay reserved
+until reconciliation. Reusing the alias for a new job could confuse recovery.
 Check the Hub before issuing another request. A recovered signup without a
 checkpoint has no build to resume. Its org requires manual review.
 
@@ -439,6 +456,10 @@ The original batch result still describes its own attempt.
 If you decide to abandon a failed build with verified host access, release that
 worker with `isolated_build cleanup --context "$CTX" "$JOB"`. This ends its ability to
 resume. Cleanup checks ownership and host access. It never deletes the Salesforce org.
+If Docker times out during launch, check the actions in `status` first. For a
+verified login and a launch that never started, `cleanup` can block a delayed
+start and release the worker. If the worker started first, use `recover` to
+collect its result. Older workers without this protection require an exit record.
 Do not stop the VM, prune containers or remove workers holding the only login.
 Keep the selected Docker context available until all workers have been released.
 
@@ -472,24 +493,60 @@ evidence and decided you will never need to resume. See the
 [coordinator and monitoring guidance](#monitor-or-reconnect) for timeouts, retries
 and log behavior.
 
-Use the isolated `prune` command to review old job artifacts. It defaults to a
-dry run and enforces a 30-day minimum. It considers only private, current-user
-jobs that are prepared but never dispatched; cancelled or submission-failed
-without a worker; passed with verified host access and a disposal timestamp; or
-failed with a verified host login, exit evidence and a disposed worker. It skips
-pending signup claims, active locks, unverified orgs, retained workers, cleanup
-pending state and resumable failures. `--apply` removes eligible job artifact
-directories only. It never calls Salesforce or Docker.
+## Clean up an isolated build
 
-The coordinator never deletes Salesforce orgs automatically. After verifying the
-job, Hub ownership and a released worker, the separate `delete-org` action offers
-a dry run. Actually deleting an org requires the job's exact alias in
-`--confirm-alias`; do not use it for an ambiguous alias or an org still needed for
-resume or evidence.
+Start with `isolated_build status "$JOB" --format json`. Review the job's
+`host_alias`, `actions` and `disposed` fields. A disposed worker has already been
+released. Its Salesforce org can still be active.
+
+| What you want to release | What to do | What remains |
+|---|---|---|
+| A pending signup reservation | Use `cancel` when listed, before checkout starts | The saved job and its source |
+| A Docker worker | Successful builds release it automatically. For a failed or paused build, use `cleanup` only if listed and you have finished investigating | Host login, org, source, reports and logs. Resume is no longer possible |
+| A scratch org | Let it expire or preview `delete-org` and confirm the exact alias | Local job evidence. Deletion does not restore daily signups |
+| Old source snapshots and logs | Preview `prune`, then apply after reviewing every eligible path | Other jobs, Docker resources and Salesforce orgs |
+
+Workers use temporary credential storage. Their removal discards it. The shared
+Docker image, VM, host Dev Hub login and other projects are outside job cleanup.
+Never run a Docker-wide prune to clean up a build.
+
+### Retire one org early
+
+Do this **before** pruning its job folder. The saved identity is required for
+verification. The command checks the original Hub and released job, then
+previews the target. It refuses an uncertain signup or changed alias.
+
+```bash
+isolated_build delete-org "$JOB" --format json
+```
+
+Only if you want to permanently delete this org, set `ALIAS` to the reviewed
+`host_alias` and run the confirmation separately. The command checks the Hub
+for a matching deleted record. If deletion is unconfirmed, check the original
+Hub before trying anything else.
+
+```bash
+isolated_build delete-org "$JOB" --confirm-alias "$ALIAS" --format json
+```
+
+### Remove old local files
+
+`prune` covers private job directories owned by you under
+`~/.rlm-builds/runs/`, including batches nested up to two folders deep.
+Jobs stored elsewhere are outside its scope. The minimum age is 30 days
+from preparation, cancellation, submission failure or worker disposal.
 
 ```bash
 isolated_build prune --format json
+```
+
+Review `eligible` and `skipped`. Eligible jobs were never launched or have
+a released worker and a confirmed outcome. A signup requires a verified host
+login. Pending claims, active locks, ambiguous outcomes and resumable jobs
+are protected. Save anything you need before applying. The command rechecks
+eligibility and deletes **all** qualifying job directories, including source,
+logs and receipts. Compare `removed` with the preview.
+
+```bash
 isolated_build prune --older-than-days 30 --apply --format json
-isolated_build delete-org "$JOB" --format json
-isolated_build delete-org "$JOB" --confirm-alias "$ALIAS" --format json
 ```

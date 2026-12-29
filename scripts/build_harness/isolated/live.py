@@ -168,7 +168,7 @@ class Build:
         extra = {}
         if attempt == 1:
             extra["adopt_scratch_id"] = self.state["identity"]["org_id"]
-        self.record("running", attempt=attempt, launch_time=stamp(), dispatched=True)
+        self.record("running", attempt=attempt, launch_time=stamp(), dispatched=True, exclusive_start=True)
         if stop_after_step is not None or no_stop_after_step:
             extra.update(stop_after_step=stop_after_step, no_stop_after_step=no_stop_after_step)
         self.docker.launch(self.job, self.owner, attempt, **extra)
@@ -256,9 +256,24 @@ class Build:
     def cleanup(self):
         self.set_phase("before_cleanup")
         if self.state.get("dispatched") and not self.state.get("no_creation"):
-            if not self.state.get("host_verified") or "exit_code" not in self.state:
-                raise ValueError("Worker may still be running or hold the only scratch login")
+            if not self.state.get("host_verified"):
+                raise ValueError("Worker may hold the only scratch login")
             Salesforce(self.host).verify(self.alias, self.state["identity"])
+            if "exit_code" not in self.state and not self.state.get("launch_cancelled"):
+                if not self.state.get("exclusive_start"):
+                    raise ValueError("Worker may still be running")
+                # Compete atomically with the worker shell for this attempt's
+                # start marker. A delayed docker exec must never start after
+                # cleanup was authorized, and a running attempt always wins.
+                prefix = f"work/.harness/attempt-{self.state['attempt']}"
+                if _inside(self.directory, prefix + ".exit").exists():
+                    raise ValueError("Collect the worker result with recover")
+                try:
+                    with _inside(self.directory, prefix + ".started").open("x") as marker:
+                        marker.write("cancelled\n")
+                except FileExistsError:
+                    raise ValueError("Worker has started. Use recover before cleanup.") from None
+                self.state["launch_cancelled"] = True
         self.state.update(cleanup_pending=True)
         write_state(self.directory, self.state)
         self.set_phase("worker_cleanup")
@@ -365,7 +380,8 @@ def _preflight(items, host, docker, workers, base):
     _capacity(docker, min(workers, len(jobs)))
     sf = Salesforce(host)
     hubs = {name: sf.preflight(name) for name in dict.fromkeys(j["dev_hub"] for j in jobs)}
-    pending = pending_hubs(base, hubs, locked_unused={directory for directory, _, _ in items})
+    pending = pending_hubs(base, hubs, locked_unused={directory for directory, _, _ in items},
+                           aliases={job["sf_alias"].casefold() for job in jobs})
     requested = Counter(hubs[j["dev_hub"]]["hub_id"] for j in jobs)
     for job in jobs:
         info = hubs[job["dev_hub"]]
@@ -422,14 +438,6 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
             )
             stop_origin = ("cleared" if no_stop_after_step else "command" if stop_after_step is not None
                            else "scenario" if resolved_stop is not None else "none")
-            stop_name = None
-            if resolved_stop is not None and action in {"check", "run", "resume"}:
-                hook = runner_path(directory, job) / "harness/step_control.py"
-                if hook.is_symlink() or not hook.is_file():
-                    raise ValueError("Captured revision does not support cooperative boundary stops")
-                names = step_names(directory / "source")
-                validate_stop_after_step(resolved_stop, set(names))
-                stop_name = names[resolved_stop]
             alias_key = hashlib.sha256(job["sf_alias"].casefold().encode()).hexdigest()
             _lock(lease, base / f"alias-{alias_key}.lock", "a")
             digest = hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
@@ -458,9 +466,7 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                 state = dict(version=2, feature_checks=verify_rlm, job_digest=digest, run_id=job["run_id"],
                              host_alias=job["sf_alias"], context=context,
                              owner=uuid.uuid4().hex, status="queued", created_at=stamp(), host_create=True,
-                             stop_after_step=resolved_stop,
-                             stop_after_step_name=stop_name,
-                             stop_origin=stop_origin, source_commit=job.get("source", {}).get("commit"))
+                             source_commit=job.get("source", {}).get("commit"))
             else:
                 raise ValueError("No live job to manage")
             if action not in {"run", "check"}:
@@ -474,10 +480,9 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                     if state["status"] == "paused" and checkpoint_data.get("paused") is not True:
                         raise ResumeBlockedError("Paused checkpoint is no longer resumable")
                     if stop_after_step is None and (checkpoint_data.get("paused") or state.get("stop_origin") == "cleared"):
-                        resolved_stop, stop_name, stop_origin = None, None, "cleared"
+                        resolved_stop, stop_origin = None, "cleared"
                     if resolved_stop is not None and resolved_stop < (checkpoint_data.get("resume_from_step") or 1):
                         raise ResumeBlockedError(f"Step {resolved_stop} is before the resume boundary")
-                    state.update(stop_after_step=resolved_stop, stop_after_step_name=stop_name, stop_origin=stop_origin)
                 if (action == "cleanup" and state.get("host_create") and state.get("signup_started_at")
                         and not state.get("host_verified")):
                     raise ValueError("Recover the host signup before cleanup")
@@ -487,6 +492,16 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                 if (action == "cleanup" and state.get("dispatched") and not state.get("no_creation")
                         and not state.get("host_verified")):
                     raise ValueError("Recover the scratch login before cleanup")
+            stop_name = None
+            if resolved_stop is not None and action in {"check", "run", "resume"}:
+                hook = runner_path(directory, job) / "harness/step_control.py"
+                if hook.is_symlink() or not hook.is_file():
+                    raise ValueError("Captured revision does not support cooperative boundary stops")
+                names = step_names(directory / "source")
+                validate_stop_after_step(resolved_stop, set(names))
+                stop_name = names[resolved_stop]
+            if action in {"check", "run", "resume"}:
+                state.update(stop_after_step=resolved_stop, stop_after_step_name=stop_name, stop_origin=stop_origin)
             state["planned_steps"] = job.get("planned_steps")
             items.append((directory, job, state))
         if completed:
@@ -546,7 +561,8 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                         return {"run_id": build.job["run_id"], "status": "not_started"}
                     if action != "run":
                         build.timeline.enter(action)
-                    result = build.execute(action, stop_after_step, no_stop_after_step)
+                    clear = no_stop_after_step or build.state.get("stop_origin") == "cleared"
+                    result = build.execute(action, stop_after_step, clear)
                     if result.get("status") in {"cancelled", "not_started"}:
                         build.timeline.enter(result["status"])
                     if not result.get("disposed_at") and result.get("status") != "cancelled":

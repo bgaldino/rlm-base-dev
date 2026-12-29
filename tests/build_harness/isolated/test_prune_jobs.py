@@ -200,8 +200,8 @@ def test_normal_source_and_workspace_links_removed_without_following(monkeypatch
     job = _job(_root(monkeypatch, tmp_path), "1")
     source = job / "source"
     source.mkdir()
-    (source / "AGENTS.md").touch()
-    (source / "CLAUDE.md").symlink_to("AGENTS.md")
+    (source / "sample.txt").touch()
+    (source / "sample-link.txt").symlink_to("sample.txt")
     outside = tmp_path / "other-project"
     outside.mkdir()
     (outside / "notes").write_text("keep")
@@ -220,3 +220,23 @@ def test_unconfirmed_or_wrong_job_receipts_are_never_pruned(monkeypatch, tmp_pat
     path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
     assert not prune_jobs.prune_jobs(apply=True)["removed"]
     assert path.exists()
+
+
+@pytest.mark.parametrize(("details", "eligible"), [
+    ({}, True),
+    ({"signup_started_at": "started"}, False),
+    ({"signup_started_at": "started", "host_verified": True}, True),
+    ({"dispatched": True, "host_verified": True}, False),
+    ({"dispatched": True, "host_verified": True, "launch_cancelled": True}, False),
+    ({"dispatched": True, "host_verified": True, "exclusive_start": True, "launch_cancelled": True}, True),
+])
+def test_disposed_setup_failure_needs_proof_of_safe_release(monkeypatch, tmp_path, details, eligible):
+    job = _job(_root(monkeypatch, tmp_path), "b", status="failed", verified=False)
+    path = job / "live.json"
+    state = json.loads(path.read_text())
+    for key in ("exit_code", "dispatched", "verified"):
+        state.pop(key)
+    path.write_text(json.dumps({**state, "host_create": True, **details}))
+    result = prune_jobs.prune_jobs(apply=True)
+    assert result["removed"] == ([job.name] if eligible else [])
+    assert job.exists() != eligible

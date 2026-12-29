@@ -96,8 +96,16 @@ def _eligible(directory: Path, cutoff: datetime, base: Path) -> tuple[bool, str 
             status = state.get("status")
             passed = (status == "passed" and state.get("verified") is True
                       and state.get("host_verified") is True)
-            released_failed = (status == "failed" and state.get("dispatched") is True
-                               and state.get("host_verified") is True and state.get("exit_code") is not None)
+            # A host-created job can fail before signup, during adoption or
+            # between dispatch and the worker taking the exclusive start marker.
+            before_launch = state.get("host_create") is True and not state.get("dispatched")
+            before_signup = (before_launch and not state.get("signup_started_at")
+                             and not state.get("identity") and not state.get("signup_completed_at"))
+            cancelled = state.get("exclusive_start") is True and state.get("launch_cancelled") is True
+            stopped = state.get("dispatched") is True and (state.get("exit_code") is not None or cancelled)
+            released_failed = status == "failed" and (
+                before_signup or (state.get("host_verified") is True and (before_launch or stopped))
+            )
             if (not (passed or released_failed) or not state.get("disposed_at")
                     or state.get("retained") or state.get("cleanup_pending")):
                 return False, "not_verified_and_released"

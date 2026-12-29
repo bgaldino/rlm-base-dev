@@ -122,8 +122,11 @@ RUN set -eux; \
 # required_sfdmu_version) — `sort -V -C` exits non-zero, failing the build,
 # if the installed version sorts below 5.6.4.
 # ---------------------------------------------------------------------------
+# Native Linux bind mounts preserve numeric ownership. Keep the published default.
+ARG RLM_UID=1000
 RUN set -eux; \
-    useradd --create-home --uid 1000 --shell /bin/bash rlm; \
+    test "$RLM_UID" -gt 0; \
+    useradd --create-home --uid "$RLM_UID" --shell /bin/bash rlm; \
     su -s /bin/bash rlm -c 'mkdir -p ~/.config/sf && printf "%s" "[\"sfdmu\"]" > ~/.config/sf/unsignedPluginAllowList.json'; \
     su -s /bin/bash rlm -c 'sf plugins install sfdmu'; \
     su -s /bin/bash rlm -c 'v=$(sf plugins | grep -i sfdmu | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1); echo "sfdmu $v"; printf "5.6.4\n%s\n" "$v" | sort -V -C'
@@ -139,7 +142,7 @@ COPY docker/motd.sh        /etc/profile.d/zz-rlm-motd.sh
 RUN chmod +x /usr/local/bin/rlm /usr/local/bin/rlm-entrypoint /usr/local/bin/rlm-setup-state; \
     # Pre-create the state dir owned by rlm so a fresh *named* volume mounted
     # here inherits rlm ownership (Docker seeds an empty volume from the image
-    # dir's perms). Without this, uid-1000 can't write to the root-owned volume.
+    # dir's perms). Without this, rlm can't write to the root-owned volume.
     mkdir -p /home/rlm/.rlm-state; \
     chown -R rlm:rlm /home/rlm/.rlm-state
 
