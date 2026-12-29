@@ -4764,9 +4764,9 @@ def test_what_another_entry_adds_to_the_templates_list_is_not_read_as_an_edit(tm
         data["patches"].insert(0, entry)
         path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
-    before = _snapshot(one.root / "templates")
+    before = _snapshot(one.root)
     assert one.write_back(lambda page: None, stops=False)
-    assert _snapshot(one.root / "templates") == before
+    assert _snapshot(one.root) == before
 
 
 @pytest.mark.parametrize("prop, values", [
