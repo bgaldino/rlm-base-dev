@@ -878,12 +878,18 @@ CHECKS = [
         # Offline definition, payload and apply/revert flow of manage_promotions (todo 186).
         # Run through pytest (its `__main__` calls pytest.main); FlowWiringTests reads
         # cumulusci.yml with PyYAML. pyproject.toml shapes pytest collection.
-        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py", "tests/test_promotions_setup.py"],
         # tasks/soql_utils.py: the task reads its options through it (todo 488).
+        # The setup tasks build on the overlay task and the settings helpers. FlowWiringTests also reads
+        # every shipped expression set, settings file and org definition.
         triggers=["tasks/rlm_promotions.py", "scripts/promotions/", "tests/test_promotions_task.py",
+                  "tasks/rlm_promotions_setup.py", "tests/test_promotions_setup.py",
+                  "tasks/rlm_expression_set_connect.py", "tasks/rlm_configure_product_discovery_settings.py",
+                  "skills/expression-sets/scripts/", "datasets/expression_set_overlays/",
+                  "force-app/main/default/expressionSetDefinition/", "unpackaged/", "orgs/",
                   "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py"],
-        deps=["pytest", "PyYAML"], gating=True,
+        deps=["pytest", "PyYAML", "requests"], gating=True,
     ),
     dict(
         name="cci_task_option_values",

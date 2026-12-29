@@ -23,6 +23,7 @@ from typing import Dict, List, Optional
 
 # Import before CumulusCI: cumulusci replaces the tasks package path.
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
+from tasks.rlm_configure_product_discovery_settings import read_settings
 
 try:
     import requests
@@ -38,6 +39,8 @@ REQUEST_TIMEOUT = 120
 LIBRARY_USAGE_TYPE = "GlobalPromotionsForRLM"
 LIBRARY_NAME = "GlobalPromotionsManagement"  # the name the Setup home step "Create Rule Library" uses
 LIBRARY_CONTEXT = "ExtendedCartEligiblePromotion"
+TRANSACTION_LIBRARY = "RLM_SalesTransactionPromotions"  # made by tasks/rlm_promotions_setup.py; the flow's default library
+DEFAULT_LIBRARY_FIELD = "promoRuleLibraryNameOrgValue"  # Product Discovery settings field; holds a library's ApiName
 # (mapping name, tag name): the subset of the Setup home mappings that usage type GlobalPromotionsForRLM accepts,
 # plus productSellingModel, which the GetRewardsBasedOnSellingModel template needs and which only a custom __c
 # tag can supply on an extended context definition.
@@ -232,13 +235,13 @@ class PromotionsOrgApi(BaseSalesforceTask):
             f"WHERE RuleLibraryId = {soql_quote(library_id)} ORDER BY VersionNumber DESC"
         )
 
-    def _is_complete(self, lib: Dict) -> bool:
+    def _is_complete(self, lib: Dict, required=REQUIRED_MAPPINGS) -> bool:
         """Active latest version carrying every mapping the promotion create and activate calls need."""
         versions = self._versions(lib["Id"])
         if not versions or versions[0]["Status"] != "Active":
             return False
         have = self._mappings(lib["ApiName"], str(int(float(versions[0]["VersionNumber"]))))
-        return all(name in have for name in REQUIRED_MAPPINGS)
+        return all(name in have for name in required)
 
     def _pick_library(self, libs: List[Dict]) -> List[Dict]:
         """The one selection rule for both tasks: complete libraries first, then ApiName GlobalPromotionsManagement.
@@ -247,9 +250,13 @@ class PromotionsOrgApi(BaseSalesforceTask):
         libs = [l for l in libs if self._is_complete(l)] or libs
         return [l for l in libs if l["ApiName"] == LIBRARY_NAME] or libs
 
+    def _default_library(self) -> str:
+        """ApiName of the org's default promotions library, "" when none is set; an unreadable setting raises."""
+        return read_settings(self.org_config.username, str(self.project_config.repo_root)).get(DEFAULT_LIBRARY_FIELD, "")
+
 
 class ManagePromotions(PromotionsOrgApi):
-    """Apply, revert or report one promotion from a definition file (manual; in no default build flow; step 6 of the on-demand prepare_promotions flow)."""
+    """Apply, revert or report one promotion from a definition file (manual; in no default build flow; step 7 of the on-demand prepare_promotions flow)."""
 
     task_options = {
         "operation": {"description": "apply (default), revert or status.", "required": False},
@@ -305,9 +312,19 @@ class ManagePromotions(PromotionsOrgApi):
                 "or pass another quote" + (", or revert without -o quote_id (no refresh)." if operation == "revert"
                                            else "."))
 
-    def _resolve(self, defn: Dict):
+    def _resolve(self, defn: Dict, quote_id: Optional[str] = None):
+        """The library, product and selling model. The library is the one the definition names, else the org's
+        default. With quote_id (quote recommendations), or with no default, it is the one _pick_library prefers."""
         libs = self._query("SELECT Id, ApiName, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'")
         wanted = defn.get("ruleLibraryName")
+        default = "" if wanted or quote_id else self._default_library()
+        if default:
+            libs = [l for l in libs if l["ApiName"] == default]
+            if not libs:
+                raise CommandException(
+                    f"The org's default promotions library is {default}, and no such library is on this org. Run the "
+                    "prepare_promotions_default flow, which makes one and sets it, or name a library with "
+                    "ruleLibraryName. Nothing was changed.")
         libs = [l for l in libs if not wanted or l["Name"] == wanted]
         if not wanted and len(libs) > 1:
             libs = self._pick_library(libs)
@@ -328,6 +345,16 @@ class ManagePromotions(PromotionsOrgApi):
             product,
             {"id": models[0]["Id"], "name": models[0]["Name"]},
         )
+
+    def _warn_other_library(self, promo_id: str, name: str, library: Dict):
+        """A reused promotion stays in the library it was made in, so say when that is not the one resolved now."""
+        rows = self._query(f"SELECT RuleLibraryId, RuleLibrary.Name FROM Promotion WHERE Id = {soql_quote(promo_id)}")
+        held = rows[0].get("RuleLibraryId") if rows else None
+        if held and held != library["id"]:
+            self.logger.warning(
+                "Promotion %r was made in rule library %s and stays there, not in %s, so pricing that runs %s never "
+                "applies it. To have it there, give the definition a new name and a new promotionCode.",
+                name, (rows[0].get("RuleLibrary") or {}).get("Name", held), library["name"], library["name"])
 
     def _promotion(self, name: str) -> Optional[Dict]:
         rows = self._query(f"SELECT Id, Name, IsActive FROM Promotion WHERE Name = {soql_quote(name)}")
@@ -406,7 +433,7 @@ class ManagePromotions(PromotionsOrgApi):
 
     def _apply(self, defn, promo, incumbents, quote_id, dry_run, spath):
         state = state_for(spath, defn["name"], CommandException) or {"deactivated": [], "activated": False}
-        library, product, model = self._resolve(defn)
+        library, product, model = self._resolve(defn, quote_id)
         self.logger.info("Resolved library %s, product %s, selling model %s", library["name"], product["code"], model["name"])
         if dry_run:
             self.logger.info("Dry run: would %s promotion %r", "reuse" if promo else "create", defn["name"])
@@ -419,6 +446,7 @@ class ManagePromotions(PromotionsOrgApi):
         if promo:
             self.logger.info("Reusing existing promotion %s (IsActive=%s); its configuration is not changed", promo["Id"], promo["IsActive"])
             promo_id, active = promo["Id"], promo["IsActive"]
+            self._warn_other_library(promo_id, defn["name"], library)
         else:
             resp = self._api("POST", "/global-promotions-management/promotions", json=build_payload(defn, product, model, library))
             body = self._check(resp, "Create promotion") or {}
@@ -510,15 +538,17 @@ class ManagePromotions(PromotionsOrgApi):
 
 
 class CreatePromotionsRuleLibrary(PromotionsOrgApi):
-    """Create the promotions rule library with its tag mappings and an Active version, or reuse one (on demand)."""
+    """Create the promotions rule library with its tag mappings and an Active version, or reuse one (on demand).
+
+    The library on the sales transaction context (TRANSACTION_LIBRARY) is a different one and is never counted here."""
 
     task_options = {}
 
-    def _finish(self, lib: Dict, version: Dict):
+    def _finish(self, lib: Dict, version: Dict, mappings=LIBRARY_TAG_MAPPINGS):
         """Add the missing mappings to a Draft version and activate it (a Draft was never usable)."""
         number = str(int(float(version["VersionNumber"])))
         have = self._mappings(lib["ApiName"], number)
-        missing = [m for m in LIBRARY_TAG_MAPPINGS if m[0] not in have]
+        missing = [m for m in mappings if m[0] not in have]
         if missing:
             body = {"contextTagMappings": {"ruleLibraryTagMappingInputList": [
                 {"mappingName": m, "tagName": t} for m, t in missing]}}
@@ -530,12 +560,16 @@ class CreatePromotionsRuleLibrary(PromotionsOrgApi):
                     f"Activate version {number} of {lib['ApiName']}")
         self.logger.info("Activated version %s of %s", number, lib["ApiName"])
 
+    def _cart_libraries(self) -> List[Dict]:
+        rows = self._query("SELECT Id, ApiName, Name FROM RuleLibrary "
+                           f"WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
+        return [l for l in rows if l["ApiName"] != TRANSACTION_LIBRARY]
+
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
         if not self._sobject_exists("RuleLibrary"):
             raise CommandException("RuleLibrary is not available on this org; see the promotions skill, Org prerequisites.")
-        libs = self._query("SELECT Id, ApiName, Name FROM RuleLibrary "
-                           f"WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
+        libs = self._cart_libraries()
         complete = [l for l in libs if self._is_complete(l)]
         if complete:
             picked = self._pick_library(complete)
@@ -578,8 +612,7 @@ class CreatePromotionsRuleLibrary(PromotionsOrgApi):
                     raise CommandException(f"Rule library {LIBRARY_NAME} was created without a version")
                 self.logger.info("Created rule library %s", LIBRARY_NAME)
                 self._finish(lib, versions[0])
-        verified = [l for l in self._query("SELECT Id, ApiName, Name FROM RuleLibrary "
-                                          f"WHERE UsageType = '{LIBRARY_USAGE_TYPE}'") if self._is_complete(l)]
+        verified = [l for l in self._cart_libraries() if self._is_complete(l)]
         if not verified:
             raise CommandException("After this step no promotions rule library has an Active version with the "
                                    f"required tag mappings ({', '.join(REQUIRED_MAPPINGS)}).")

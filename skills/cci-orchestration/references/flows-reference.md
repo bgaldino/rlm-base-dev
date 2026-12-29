@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**55 flows** across **6 groups**.
+**56 flows** across **6 groups**.
 
 ---
 
@@ -746,7 +746,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 
 ### `prepare_promotions`
 
-ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule library in place and the settings on; run it with the manage_promotions task, because step 1 of this flow turns the settings on again. Needs a promotion-capable product and selling model on the org. WARNING: after this flow a person cannot open the product configurator. Step 1 turns on enableGlobalPromotionsForRevenueCloud, and no step sets the org's default promotions library, which the configurator asks for (measured after a complete run on four scratch orgs). Setting this flow's library as that default does not open it either. The promotions skill has the way back.
+ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, runs prepare_promotions_default (the default library, and the pricing step that applies promotions), then runs manage_promotions (create, activate, and with a quote refresh and verify). PRICING IS OFFLINE for a few minutes on the first run, while the step is added. If the flow stops, run it again. Without a definition file it stops at manage_promotions, with the org already set up. Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule libraries and the pricing step in place and the settings on; run it with the manage_promotions task, because this flow sets them up again. Needs a promotion-capable product and selling model on the org. To switch promotions off, run remove_promotion_execution_step first, then switch Promotions for Transactions off on the Revenue Settings page.
 
 **Steps:**
 
@@ -756,7 +756,20 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 3. **task** `extend_context_promotions`
 4. **task** `apply_context_promotions`
 5. **task** `create_promotions_rule_library`
-6. **task** `manage_promotions`
+6. **flow** `prepare_promotions_default`
+7. **task** `manage_promotions`
+
+---
+
+### `prepare_promotions_default`
+
+ON DEMAND ONLY; prepare_promotions runs it, and no other flow does. Gives an org with the Unified Promotions settings on a working default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the pricing procedure on that org, and that library as the org's default promotions library. PRICING IS OFFLINE for a few minutes while the step is added. A second run changes nothing. Run it again after a rebuild (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step). Refuses an org that already has another default promotions library or Promotion Execution step.
+
+**Steps:**
+
+1. **task** `create_promotions_transaction_library`
+2. **task** `add_promotion_execution_step`
+3. **task** `set_default_promotions_library`
 
 ---
 

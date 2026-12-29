@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**332 tasks** across **8 groups**.
+**336 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*236 task(s)*
+*240 task(s)*
 
 ### `activate_agents`
 
@@ -1161,6 +1161,18 @@
 **Options:**
 
 - `path`: `scripts/apex/activateTaxRecords.apex`
+
+---
+
+### `add_promotion_execution_step`
+
+**Description:** ON DEMAND, in no default flow: add the Promotion Execution step to the pricing procedure on the org, after the bundle-based adjustments, naming the library RLM_SalesTransactionPromotions. PRICING IS OFFLINE for a few minutes while the procedure is saved. Changes nothing when the step is there, is right and the procedure is active. The shipped procedure never has this step, so a rebuild takes it out: run prepare_promotions_default again. With the tso flag on it logs one warning, because a template source must not carry the step. If the org's default pricing procedure is not RLM_DefaultPricingProcedure, pass its name to all three tasks of the flow with expression_set_api_name. Step 2 of prepare_promotions_default.
+
+**Class:** `tasks.rlm_promotions_setup.ManagePromotionExecutionStep`
+
+**Options:**
+
+- `operation`: `add`
 
 ---
 
@@ -1654,9 +1666,17 @@
 
 ### `create_promotions_rule_library`
 
-**Description:** ON DEMAND, in no default flow: create the promotions rule library (UsageType GlobalPromotionsForRLM, name GlobalPromotionsManagement, on ExtendedCartEligiblePromotion) with its tag mappings and an Active version, or reuse an existing library of that usage type that already has an Active version with the required mappings. Never edits or deletes an Active library; finishes only a Draft one it left behind. Fails loudly and verifies by query that a complete library exists afterwards. Python, not Apex: tag mappings exist only on the Connect API.
+**Description:** ON DEMAND, in no default flow: create the promotions rule library (UsageType GlobalPromotionsForRLM, name GlobalPromotionsManagement, on ExtendedCartEligiblePromotion) with its tag mappings and an Active version, or reuse an existing library of that usage type that already has an Active version with the required mappings. Never edits or deletes an Active library; finishes only a Draft one it left behind. Fails loudly and verifies by query that a complete library exists afterwards. Python, not Apex: tag mappings exist only on the Connect API. Only quote recommendations use this library; the org's default library is the one that create_promotions_transaction_library makes, and this task never counts that one.
 
 **Class:** `tasks.rlm_promotions.CreatePromotionsRuleLibrary`
+
+---
+
+### `create_promotions_transaction_library`
+
+**Description:** ON DEMAND, in no default flow: create the promotions rule library RLM_SalesTransactionPromotions on RLM_SalesTransactionContext, with its eleven tag mappings and an Active version, or reuse it. The product configurator and the pricing step need a library on this context. Refuses, before any write, an org whose default promotions library or Promotion Execution step is another one, and an org whose promotions settings are off. Step 1 of prepare_promotions_default.
+
+**Class:** `tasks.rlm_promotions_setup.CreatePromotionsTransactionLibrary`
 
 ---
 
@@ -2438,7 +2458,7 @@
 
 ### `deploy_promotions_settings`
 
-**Description:** ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow. WARNING: afterwards a person cannot open the product configurator, because this turns on enableGlobalPromotionsForRevenueCloud. The promotions skill has the way back.
+**Description:** ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow. WARNING: on its own this blocks the product configurator for a person, because it turns on enableGlobalPromotionsForRevenueCloud and the org has no default promotions library yet. The prepare_promotions_default flow sets one and opens it again.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -3462,7 +3482,7 @@
 
 ### `manage_promotions`
 
-**Description:** MANUAL, post-spin, in no default flow (only the on-demand prepare_promotions flow runs it): apply, revert or report one Unified Promotion from a definition file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global Promotions Management create API (which compiles its rule into the promotions rule library), activates it, optionally deactivates named incumbents, and with quote_id refreshes quote recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in <definition>.<org id>.state.json (one file per org), with whether it activated the promotion; revert deactivates the promotion only if apply activated it and reactivates only the recorded incumbents, and a second revert reports already reverted (with quote_id it still refreshes the quote). Without that file, -o reactivate "<names>" (or none) reactivates the named incumbents only and is refused when the file exists; -o deactivate_promotion true also switches the promotion off. A state file for another promotion name is refused. dry_run lists the changes without writing. Fails with a plain message when Promotion, RuleLibrary or QuoteLineItemRecommendation is absent on the org. Promotion rows and populated rule libraries are post-spin data, so never add this to a build flow. Needs the promotions rule library: run create_promotions_rule_library first. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
+**Description:** MANUAL, post-spin, in no default flow (only the on-demand prepare_promotions flow runs it): apply, revert or report one Unified Promotion from a definition file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global Promotions Management create API (which compiles its rule into the promotions rule library), activates it, optionally deactivates named incumbents, and with quote_id refreshes quote recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in <definition>.<org id>.state.json (one file per org), with whether it activated the promotion; revert deactivates the promotion only if apply activated it and reactivates only the recorded incumbents, and a second revert reports already reverted (with quote_id it still refreshes the quote). Without that file, -o reactivate "<names>" (or none) reactivates the named incumbents only and is refused when the file exists; -o deactivate_promotion true also switches the promotion off. A state file for another promotion name is refused. dry_run lists the changes without writing. Fails with a plain message when Promotion, RuleLibrary or QuoteLineItemRecommendation is absent on the org. Promotion rows and populated rule libraries are post-spin data, so never add this to a build flow. The promotion goes into the library that the definition names (ruleLibraryName), else into the org's default promotions library (prepare_promotions_default sets it); with quote_id into the one that create_promotions_rule_library makes. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
 
 **Class:** `tasks.rlm_promotions.ManagePromotions`
 
@@ -3708,6 +3728,18 @@
 
 ---
 
+### `remove_promotion_execution_step`
+
+**Description:** ON DEMAND, in no flow: take the Promotion Execution step that add_promotion_execution_step adds out of the pricing procedure on the org, whichever library it names. PRICING IS OFFLINE for a few minutes while the procedure is saved. This is the first step to switch promotions off: run it, then switch Promotions for Transactions off on the Revenue Settings page. In the other order prices keep the discount, and nobody can see or manage the promotions behind it. Also run it before an org is used as a template source.
+
+**Class:** `tasks.rlm_promotions_setup.ManagePromotionExecutionStep`
+
+**Options:**
+
+- `operation`: `remove`
+
+---
+
 ### `report_org_access`
 
 **Description:** READ-ONLY, ON DEMAND, in no default flow: report what the org offers and what the build's users hold against what the flows assign. Queries the org's permission set licenses (with seats), permission sets and permission set groups, and the assignments of the running user and of each persona alias an assignment step names; reads the names from every assignment step under the flow, its api_names or its access_set, (-o flow, default prepare_rlm_org) with each step's when: evaluated against this project's flags; and reads config/access_catalog.yml for the names that are assigned only when available, held without being named, or deliberately ignored. Logs a count per state and warns for each name whose step runs but that the user does not hold (missing from the org, not assigned, no free seat unless the catalog lists it as assigned only when available, no such user). Writes snapshot.json and report.json under .access/<org name>. -o baseline <path> compares with a saved baseline (config/access_baselines/) and reports only what differs, which after a release upgrade is what the new release added; -o write_baseline <path> saves this org's result as one. -o strict true fails the task when a name needs attention or the org differs from the baseline; off by default, so the task reports and passes. Changes nothing in the org.
@@ -3777,6 +3809,14 @@
 **Options:**
 
 - `path`: `scripts/apex/seedWorkshopPracticeEntry.apex`
+
+---
+
+### `set_default_promotions_library`
+
+**Description:** ON DEMAND, in no default flow: set RLM_SalesTransactionPromotions as the org's default promotions library, which opens the product configurator again after the promotions settings are on. Deploys that one Product Discovery field, then reads the settings back and fails if any other field changed. Refuses while the pricing procedure does not run that library. Changes nothing when it is already the default. Step 3 of prepare_promotions_default.
+
+**Class:** `tasks.rlm_promotions_setup.SetDefaultPromotionsLibrary`
 
 ---
 

@@ -69,16 +69,16 @@ def _sf(args: list, username: str, cwd: str, doing: str) -> dict:
     return payload
 
 
-def read_settings(username: str, cwd: str) -> dict:
-    """The org's Product Discovery settings, field name to value."""
+def read_settings(username: str, cwd: str, member: str = "ProductDiscovery", label: str = "Product Discovery") -> dict:
+    """The org's Product Discovery settings, or those of another settings ``member``, field name to value."""
     with tempfile.TemporaryDirectory(prefix="product-discovery-") as tmp:
-        _sf(["project", "retrieve", "start", "--metadata", "Settings:ProductDiscovery",
+        _sf(["project", "retrieve", "start", "--metadata", f"Settings:{member}",
              "--target-metadata-dir", tmp, "--unzip", "--wait", "10"],
-            username, cwd, "Reading the Product Discovery settings")
+            username, cwd, f"Reading the {label} settings")
         # sf exits 0 for a component it cannot find and writes no file for it.
-        files = list(Path(tmp).rglob("ProductDiscovery.settings"))
+        files = list(Path(tmp).rglob(f"{member}.settings"))
         if len(files) != 1:
-            raise CommandException(f"Expected one ProductDiscovery.settings in the retrieve, found {len(files)}.")
+            raise CommandException(f"Expected one {member}.settings in the retrieve, found {len(files)}.")
         return {field.tag.rpartition("}")[2]: (field.text or "").strip() for field in ET.parse(files[0]).getroot()}
 
 
@@ -98,8 +98,8 @@ def find_catalog(name: str, stored: str, username: str, cwd: str) -> str:
     return ids[0]
 
 
-def deploy_catalog(catalog_id: str, username: str, cwd: str, api_version: str) -> None:
-    """Deploy a settings file with only the Default Catalog."""
+def deploy_field(field: str, value: str, what: str, username: str, cwd: str, api_version: str) -> None:
+    """Deploy a Product Discovery settings file with only ``field``; ``what`` names it in an error."""
     with tempfile.TemporaryDirectory(prefix="product-discovery-") as tmp:
         folder = Path(tmp) / "settings"
         folder.mkdir()
@@ -109,11 +109,11 @@ def deploy_catalog(catalog_id: str, username: str, cwd: str, api_version: str) -
             "</Package>\n", encoding="utf-8")
         (folder / "ProductDiscovery.settings").write_text(
             f'<?xml version="1.0" encoding="UTF-8"?>\n<ProductDiscoverySettings xmlns="{METADATA_NS}">'
-            f"<{CATALOG_FIELD}>{catalog_id}</{CATALOG_FIELD}></ProductDiscoverySettings>\n", encoding="utf-8")
+            f"<{field}>{value}</{field}></ProductDiscoverySettings>\n", encoding="utf-8")
         result = _sf(["project", "deploy", "start", "--metadata-dir", tmp, "--wait", "10"],
-                     username, cwd, "Deploying the Default Catalog")
+                     username, cwd, f"Deploying {what}")
         if result.get("status") != "Succeeded":
-            raise CommandException(f"Deploying the Default Catalog ended as {result.get('status')}.")
+            raise CommandException(f"Deploying {what} ended as {result.get('status')}.")
 
 
 def _not_kept(problem: str) -> RuntimeError:
@@ -143,7 +143,7 @@ def set_default_catalog(name: str, username: str, cwd: str, api_version: str, lo
     # In the log before the deploy, so that a run that fails or is stopped here leaves the values to compare with.
     logger.info("Product Discovery settings before the deploy: %s", before)
     try:
-        deploy_catalog(catalog_id, username, cwd, api_version)
+        deploy_field(CATALOG_FIELD, catalog_id, "the Default Catalog", username, cwd, api_version)
     except Exception as exc:
         # A deploy that sf gave up on can still land, so its failure is not known to have changed nothing.
         raise _not_kept(f"Setting the Default Catalog to '{name}' was not confirmed: {exc}") from None

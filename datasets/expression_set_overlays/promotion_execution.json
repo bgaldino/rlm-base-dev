@@ -1,0 +1,106 @@
+{
+  "expressionSetApiName": "RLM_DefaultPricingProcedure",
+  "description": "Promotion Execution step, for an org whose promotions rule library RLM_SalesTransactionPromotions exists. Placed after the bundle-based adjustments; skips contracted lines and lines priced at the last transaction price.",
+  "addSteps": [
+    {
+      "name": "ApplyPromotions",
+      "label": "Apply Promotions",
+      "stepType": "ListGroup",
+      "placement": {
+        "afterStep": "Applybundlebasedadjustments"
+      }
+    },
+    {
+      "name": "Filterlineswithoutcontractorlasttrxnpricingtoapplypromotions",
+      "label": "Filter lines without contract or last transaction pricing, to apply promotions",
+      "stepType": "AdvancedListFilter",
+      "parentStep": "ApplyPromotions",
+      "sequenceNumber": 1,
+      "advancedCondition": {
+        "conditionLogic": "(1 OR 2) AND 3",
+        "criteria": [
+          {
+            "operator": "IsNull",
+            "sequenceNumber": 1,
+            "sourceFieldName": "IsContracted"
+          },
+          {
+            "operator": "Equals",
+            "sequenceNumber": 2,
+            "sourceFieldName": "IsContracted",
+            "value": "false",
+            "valueType": "Literal"
+          },
+          {
+            "operator": "NotEquals",
+            "sequenceNumber": 3,
+            "sourceFieldName": "ItemPricingSource",
+            "value": "'LastTransaction'",
+            "valueType": "Literal"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ExecutePromotions",
+      "label": "Execute promotions",
+      "stepType": "BusinessKnowledgeModel",
+      "actionType": "PromotionExecution",
+      "parentStep": "ApplyPromotions",
+      "sequenceNumber": 2,
+      "customElement": {
+        "parameters": [
+          {
+            "name": "RuleLibrary",
+            "type": "Literal",
+            "value": "RLM_SalesTransactionPromotions",
+            "input": true,
+            "output": false
+          },
+          {
+            "name": "PromotionScope",
+            "type": "Literal",
+            "value": "Line",
+            "input": true,
+            "output": false
+          },
+          {
+            "name": "InputSubtotal",
+            "type": "Parameter",
+            "value": "ItemNetTotalPrice",
+            "input": true,
+            "output": false
+          },
+          {
+            "name": "Quantity",
+            "type": "Parameter",
+            "value": "LineItemQuantity",
+            "input": true,
+            "output": false
+          },
+          {
+            "name": "InputUnitPrice",
+            "type": "Parameter",
+            "value": "NetUnitPrice",
+            "input": true,
+            "output": false
+          },
+          {
+            "name": "NetUnitPrice",
+            "type": "Parameter",
+            "value": "NetUnitPrice",
+            "input": false,
+            "output": true
+          },
+          {
+            "name": "Subtotal",
+            "type": "Parameter",
+            "value": "ItemNetTotalPrice",
+            "input": false,
+            "output": true
+          }
+        ]
+      }
+    }
+  ]
+}
