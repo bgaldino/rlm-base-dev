@@ -130,6 +130,18 @@ class Preconditions(unittest.TestCase):
                     make_task(org_config=make_org(username=username))._run_task()
                 fakes.collect.assert_not_called()
 
+    def test_a_missing_org_saves_a_failed_receipt(self):
+        # The harness must report "failed", not "unverified", when nothing could be written.
+        with tempfile.TemporaryDirectory() as tmp, Fakes():
+            out = os.path.join(tmp, "stamp.json")
+            with mock.patch.dict(os.environ, {mod.OUT_ENV: out}):
+                with self.assertRaises(mod.TaskOptionsError):
+                    make_task(org_config=None)._run_task()
+            with open(out, encoding="utf-8") as f:
+                receipt = json.load(f)
+            self.assertEqual(receipt["read_back"], "failed")
+            self.assertIn("No org config available", receipt["error"])
+
 
 class HappyPath(unittest.TestCase):
     def run_task(self, task, **fake_kwargs):

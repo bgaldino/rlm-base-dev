@@ -43,11 +43,12 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow <
 exit 0 written and read back, 1 failed, 2 written but unverified (1 with `--strict`). The harness sets `RLM_BUILD_RUN_ID`,
 `RLM_BUILD_SCENARIO`, the start time, start commit and known start dirty state to the build steps. Each
 `stamp_git_commit` attempt gets its own `RLM_BUILD_STAMP_OUT` path, which the runner never creates.
-The runner appends a `stamp_attempt` event before the task runs. The task queries the two stored rows
-after deployment. The runner reads the receipt once into the result event (an unreadable receipt fails
-the step) and removes the file. Reports read events only, even if the org expires or `Latest` changes.
-An attempt event with no result event after it is reported as interrupted. A task whose write raised
-before any read-back (a refused name, a missing type, a failed deploy) saves `read_back: failed` with
+The runner appends a `stamp_attempt` event before the task runs. The task queries the rows it wrote
+after deployment. The runner reads the receipt once into the result event (a receipt that cannot be read,
+or has no `read_back`, fails the step) and removes the file. Only the last attempt's receipt is kept: an
+earlier attempt of a retried step may have written records, so read the org to know. Reports read events only, even if the org expires or `Latest` changes.
+An attempt event with no result event after it is reported as interrupted. A task that failed
+before any read-back (no org, a refused name, a missing type, a failed deploy) saves `read_back: failed` with
 its `error`; a deploy that timed out or did not finish may still land, so read the org to know. A
 missing receipt means `unverified`. A step its `when:` skipped, or one the run never reached, is not
 an attempt and reads `not_attempted`. A snapshot repair writes history only and has no full-build

@@ -1,8 +1,7 @@
 """Tests for scripts.build_harness.harness.scenario_runner.
 
-Covers the pure function ``summarize_policy``.
-The orchestration function ``run_single_scenario`` is integration-level
-(subprocess + filesystem) and not covered here.
+Covers ``summarize_policy``, the stamp environment and start-dirty sampling, and
+``run_single_scenario`` with ``run_command`` and the org probes faked.
 """
 
 from __future__ import annotations
@@ -834,7 +833,7 @@ def test_stamp_retry_does_not_reuse_old_or_previous_attempt_receipts(tmp_path, m
         # The task opens its receipt path exclusively: the runner must not have created it.
         assert not Path(output_path).exists()
         if attempts == 1:
-            Path(output_path).write_text(json.dumps({"commit": "first-attempt"}), encoding="utf-8")
+            Path(output_path).write_text(json.dumps({"commit": "first-attempt", "read_back": "match"}), encoding="utf-8")
             return {"duration_seconds": 0, "exit_code": 1, "failure_signature": "temporary", "failure_class": "transient", "tail": []}
         return {"duration_seconds": 0, "exit_code": 1, "failure_signature": "failed before stamp", "failure_class": "unknown", "tail": []}
 

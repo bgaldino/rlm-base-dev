@@ -549,13 +549,13 @@ def run_single_scenario(
                     cwd=project_root, emit_output=stream_output, env=attempt_env,
                 )
                 if receipt_path is not None and receipt_path.exists():
-                    # Read once. A receipt that exists and cannot be read fails the step; success
-                    # is never recorded without the verdict the task saved.
+                    # Read once. A receipt that exists but cannot be read, or holds no verdict,
+                    # fails the step: success is never recorded without the verdict the task saved.
                     try:
                         receipt = load_json(receipt_path)
-                        if not isinstance(receipt, dict):
-                            raise ValueError("not an object")
-                        latest_stamp_receipt = receipt or None
+                        if not isinstance(receipt, dict) or "read_back" not in receipt:
+                            raise ValueError("no read_back verdict")
+                        latest_stamp_receipt = receipt
                     except (OSError, ValueError) as exc:
                         latest_result = dict(
                             latest_result, exit_code=1, failure_class="stamp_receipt_unreadable",

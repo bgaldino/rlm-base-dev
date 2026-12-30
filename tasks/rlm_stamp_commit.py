@@ -130,19 +130,15 @@ class StampGitCommit(SFDXBaseTask):
         self._problem(message, fail_on_error)
 
     def _run_task(self):
-        if not hasattr(self, "org_config") or not self.org_config:
-            raise TaskOptionsError(
-                "No org config available. This task requires a connected org."
-            )
-
-        org_username = getattr(self.org_config, "username", None)
-        if not org_username:
-            raise TaskOptionsError(
-                "Org config has no username. This task requires an org with a username."
-            )
-
         history_only = _truthy(self.options.get("history_only"))
         out_path = None if history_only else os.environ.get(OUT_ENV)
+        org_config = getattr(self, "org_config", None)
+        if not org_config:
+            self._fail("No org config available. This task requires a connected org.", out_path, True)
+        org_username = getattr(org_config, "username", None)
+        if not org_username:
+            self._fail("Org config has no username. This task requires an org with a username.", out_path, True)
+
         flow_name = self.options.get("flow_name") or "manual"
         fail_on_error = _truthy(self.options.get("fail_on_error"))
         record_name = self.options.get("record_name") or None
