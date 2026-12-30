@@ -71,6 +71,7 @@ class IsolatedWizardScreen(Screen[None]):
         self._profiles_by_source: dict[tuple[str, str | None, bool], list[str]] = {}
         self._profile_generation = 0
         self._profile_timer = None
+        self._programmatic_values: set[tuple[str, str]] = set()
         self._verification_error = ""
         try:
             self._verification_profiles = verification.profiles()
@@ -78,7 +79,10 @@ class IsolatedWizardScreen(Screen[None]):
             self._verification_profiles = {}
             self._verification_error = str(exc)
 
-    BINDINGS = [("ctrl+r", "review", "Check and review")]
+    BINDINGS = [("escape", "back", "Back"), ("ctrl+r", "review", "Check and review")]
+
+    def action_back(self) -> None:
+        self.app.pop_screen()
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -166,6 +170,10 @@ class IsolatedWizardScreen(Screen[None]):
         self.query_one("#source-input", Input).focus()
 
     def on_input_changed(self, event: Input.Changed) -> None:
+        programmatic = (event.input.id, event.value)
+        was_programmatic = programmatic in self._programmatic_values
+        if was_programmatic:
+            self._programmatic_values.discard(programmatic)
         if event.input.id == "overrides-input" and self.is_mounted:
             try:
                 count = str(len(parse_overrides(event.value)))
@@ -174,7 +182,8 @@ class IsolatedWizardScreen(Screen[None]):
             self.query_one("#edit-flags", Button).label = f"Edit flag overrides ({count})"
         if event.input.id in {"source-input", "ref-input"} and self.is_mounted:
             self._schedule_profile_refresh()
-        if event.input.id in {"scenario-input", "hub-input", "shape-input"} and self.is_mounted:
+        if (not was_programmatic and event.input.id in {"scenario-input", "hub-input", "shape-input"}
+                and event.input.has_focus and self.is_mounted):
             self._error("")
             table = self.query_one(DataTable)
             if table.row_count:
@@ -302,7 +311,10 @@ class IsolatedWizardScreen(Screen[None]):
                           ("overrides", "overrides"), ("stop", "stop_after_step")):
             value = draft[key]
             field = self.query_one(f"#{name}-input", Input)
-            field.value = json.dumps(value) if isinstance(value, dict) else str(value or "")
+            loaded = json.dumps(value) if isinstance(value, dict) else str(value or "")
+            if field.value != loaded:
+                self._programmatic_values.add((field.id, loaded))
+            field.value = loaded
             field.cursor_position = 0
         self.query_one("#include-local", Checkbox).value = draft["include_local"]
         self.query_one("#isolated-fields").scroll_home(animate=False)

@@ -351,6 +351,8 @@ class RunnerChoiceScreen(Screen[None]):
 class AliasDaysScreen(Screen[None]):
     """Wizard step 2: set alias and days."""
 
+    BINDINGS = [("escape", "back", "Back")]
+
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         with Vertical(id="wizard-panel"):
@@ -375,6 +377,9 @@ class AliasDaysScreen(Screen[None]):
         self.query_one("#alias-input", Input).value = self.app.alias
         self.query_one("#days-input", Input).value = str(self.app.days)
         self._apply_responsive_layout()
+
+    def action_back(self) -> None:
+        self.app.pop_screen()
 
     def on_resize(self, _: events.Resize) -> None:
         self._apply_responsive_layout()

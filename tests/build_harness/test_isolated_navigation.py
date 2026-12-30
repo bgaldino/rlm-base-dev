@@ -155,6 +155,35 @@ def test_job_editor_keyboard_switch_keeps_text_and_routes_validation(monkeypatch
     asyncio.run(scenario())
 
 
+def test_review_keeps_validation_message_when_switching_to_invalid_job(monkeypatch) -> None:
+    monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
+    monkeypatch.setattr(isolated_wizard, "check_host_alias", lambda alias: alias)
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(140, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            screen = manager.screen
+            screen.query_one("#hub-input").value = "hub-main"
+            await pilot.click("#add-button")
+            await pilot.pause()
+            screen.selected = 0
+            screen.query_one("#isolated-jobs").move_cursor(row=0)
+            screen.drafts[0]["host_alias"] = None
+            screen.drafts[1]["host_alias"] = None
+            screen.drafts[1]["dev_hub"] = ""
+            screen._load_row()
+            screen.query_one("#alias-input").value = ""
+            await pilot.click("#review-button")
+            await pilot.pause()
+            assert screen.selected == 1
+            assert "Job 2" in str(screen.query_one("#isolated-error").content)
+            assert "Dev Hub" in str(screen.query_one("#isolated-error").content)
+
+    asyncio.run(scenario())
+
+
 def _status(run_id: str, alias: str, actions: list[str]) -> dict:
     return {
         "run_id": run_id, "host_alias": alias, "status": "queued", "stale": False,
@@ -267,6 +296,43 @@ def test_review_check_failure_never_enables_create(monkeypatch) -> None:
             assert "Check failed" in str(screen.query_one("#review-header").content)
             assert "Hub capacity unavailable" in str(screen.query_one("#review-details").content)
             assert screen.query_one("#create-jobs").disabled
+
+    asyncio.run(scenario())
+
+
+def test_escape_returns_from_review_and_preserves_wizard(monkeypatch) -> None:
+    monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults", lambda context, image: (context, image))
+    monkeypatch.setattr(isolated_dashboard, "prepare_review",
+                        lambda *_args: ([], [], "Review details"))
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(120, 32)) as pilot:
+            await pilot.click("#isolated-runner")
+            await pilot.pause()
+            wizard = manager.screen
+            manager.push_screen(isolated_dashboard.ReviewScreen(
+                [{"scenario_id": "ent-default"}], context="desktop", image="sha256:test",
+                workers=1, verification=None))
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert manager.screen is wizard
+
+    asyncio.run(scenario())
+
+
+def test_jobs_dashboard_reports_malformed_status_rows(monkeypatch) -> None:
+    monkeypatch.setattr(isolated_dashboard.launcher, "statuses", lambda _paths: [{"run_id": "broken"}])
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(120, 32)) as pilot:
+            manager.push_screen(isolated_dashboard.JobsScreen())
+            await pilot.pause()
+            screen = manager.screen
+            assert "host_alias" in str(screen.query_one("#jobs-note").content)
+            assert screen.query_one("#jobs-table").row_count == 0
 
     asyncio.run(scenario())
 

@@ -68,6 +68,8 @@ def prepare_review(drafts, options, cleanup):
 class ReviewScreen(Screen):
     """Creation consent is scoped to a single successful review."""
 
+    BINDINGS = [("escape", "back", "Back")]
+
     DEFAULT_CSS = """
     ReviewScreen #review-scroll { height: 1fr; border: round $primary; padding: 0 1; }
     ReviewScreen #review-header { height: auto; text-style: bold; }
@@ -155,6 +157,11 @@ class ReviewScreen(Screen):
                 self.query_one("#review-back", Button).disabled = False
                 return
             self.app.switch_screen(JobsScreen(self.paths))
+
+    def action_back(self):
+        button = self.query_one("#review-back", Button)
+        if not button.disabled:
+            button.press()
 
 
 def _action(row, operation, step=""):
@@ -479,7 +486,7 @@ class JobsScreen(Screen):
             if rows:
                 table.move_cursor(row=list(self.rows).index(self.selection))
             self._buttons()
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             if not table.is_attached or generation != self.generation:
                 return
             self.rows.clear()

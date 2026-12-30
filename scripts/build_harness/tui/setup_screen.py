@@ -43,6 +43,11 @@ def _setup_summary(result, hub):
 class SetupScreen(Screen[None]):
     """Check Docker and a selected Dev Hub without changing settings."""
 
+    BINDINGS = [("escape", "back", "Back")]
+
+    def action_back(self) -> None:
+        self.app.pop_screen()
+
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         with Vertical(id="setup-panel"):
