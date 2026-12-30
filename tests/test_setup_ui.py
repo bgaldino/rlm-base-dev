@@ -715,11 +715,11 @@ class ValidateSetupTest(unittest.TestCase):
             utils.install_setup_ui(Path(root))
             commands = [call.args[0] for call in run.call_args_list]
             self.assertEqual([cmd[1:4] for cmd in commands], [
-                ["-m", "venv", "--clear"], ["-m", "pip", "install"], ["-m", "playwright", "install"]])
+                ["-m", "venv", str(Path(root) / ".venv-ui")], ["-m", "pip", "install"], ["-m", "playwright", "install"]])
             self.assertNotIn("--force", commands[2])
             self.assertNotIn("pipx", [word for cmd in commands for word in cmd])  # never CumulusCI's environment
             python = Path(root) / ".venv-ui" / "bin" / "python"
-            python.parent.mkdir(parents=True)
+            python.parent.mkdir()
             python.write_text("")
             run.reset_mock()
             os.environ["CHROME_BINARY"] = "/chrome"  # the browser is supplied, so none is downloaded
@@ -733,9 +733,9 @@ class ValidateSetupTest(unittest.TestCase):
         def run(cmd, **kwargs):
             if "--version" in cmd:
                 return subprocess.CompletedProcess(cmd, int(there == "no pip"), "", "")
-            commands.append(" ".join(cmd[2:4] + [word for word in cmd if word == "--force"]))
+            commands.append(" ".join(cmd[2:3 if cmd[2] == "venv" else 4] + [word for word in cmd if word == "--force"]))
             if cmd[2] == "venv":
-                (venv / "bin").mkdir(parents=True)
+                (venv / "bin").mkdir()
                 (venv / "bin" / "python").write_text("new")
             if fails and fails in commands[-1]:
                 if how:
@@ -767,7 +767,7 @@ class ValidateSetupTest(unittest.TestCase):
 
     def test_a_repair_starts_over_and_replaces_the_browser_only_if_it_still_does_not_start(self):
         # A forced install whose download fails has already deleted the browser that was there.
-        rebuilt = ["venv --clear", "pip install", "playwright install"]
+        rebuilt = ["venv", "pip install", "playwright install"]
         self.assertEqual(self.repair(), (rebuilt, "new", None))
         self.assertEqual(self.repair(left_over=True), (rebuilt, "new", None))
         for state in (utils.BROKEN, utils.MISSING):
@@ -801,17 +801,78 @@ class ValidateSetupTest(unittest.TestCase):
         self.assertIn(f"{utils.PYTHON_VARIABLE} is set, so nothing was installed. Unset it", said.getvalue())
         self.assertEqual(len(said.getvalue().splitlines()), 1)
 
-    def test_the_direct_command_removes_only_what_it_created(self):
+    def direct(self, root, state=utils.BROKEN, during_check=lambda venv: None):
+        """The direct command with its programs faked, and a final check that says ``state``. Its output."""
+        venv = Path(root) / ".venv-ui"
+
+        def run(cmd, **kwargs):
+            if cmd[2] == "venv":
+                (venv / "bin").mkdir()
+                (venv / "bin" / "python").write_text("new")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        def check(_root):
+            during_check(venv)
+            return state, "no"
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {"CHROME_BINARY": "/chrome"}), mock.patch.object(utils.subprocess, "run", run), \
+                mock.patch.object(utils, "check_setup_ui", check), contextlib.redirect_stdout(said):
+            os.environ.pop(utils.PYTHON_VARIABLE, None)
+            self.assertEqual(utils.main([str(root)]), 0 if state == utils.READY else 1)
+        self.assertEqual(len(said.getvalue().splitlines()), 1)
+        return said.getvalue()
+
+    def test_the_direct_command_removes_one_that_it_made_and_that_does_not_work(self):
+        for state, left in ((utils.BROKEN, False), (utils.MISSING, False), (utils.READY, True)):
+            with self.subTest(state), tempfile.TemporaryDirectory() as root:
+                self.assertEqual(self.direct(root, state), "no\n")
+                self.assertEqual((Path(root) / ".venv-ui").exists(), left)
+
+    def test_the_direct_command_leaves_what_it_did_not_make(self):
+        # Another process moves this run's environment aside and puts something else at its place.
+        def folder(venv):
+            venv.mkdir()
+
+        def another_runs(venv):
+            venv.mkdir()
+            (venv / utils._MARKER).write_text("another run")
+
+        def link(venv):
+            venv.symlink_to(venv.with_name("aside"))  # to the one that this run made
+        for replace in (folder, another_runs, link):
+            def swap(venv):
+                venv.rename(venv.with_name("aside"))
+                replace(venv)
+                (venv / "mark").write_text("theirs")
+            with self.subTest(replace.__name__), tempfile.TemporaryDirectory() as root:
+                venv = Path(root) / ".venv-ui"
+                said = self.direct(root, during_check=swap)
+                self.assertIn(f"{venv} was left as it is", said)
+                self.assertEqual((venv / "mark").read_text(), "theirs")
+                self.assertEqual(venv.is_symlink(), replace is link)
+                self.assertEqual((venv.with_name("aside") / "bin" / "python").read_text(), "new")
+
+    def test_an_install_that_fails_removes_only_what_it_made(self):
         for there in (False, True):
-            with self.subTest(there=there), tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
-                    mock.patch.object(utils, "install_setup_ui", lambda path: (path / ".venv-ui").mkdir(exist_ok=True)), \
-                    mock.patch.object(utils, "check_setup_ui", return_value=(utils.BROKEN, "no")), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                os.environ.pop(utils.PYTHON_VARIABLE, None)
+            with self.subTest(there=there), tempfile.TemporaryDirectory() as root, \
+                    mock.patch.dict(os.environ, {"CHROME_BINARY": "/chrome"}):
+                venv = Path(root) / ".venv-ui"
                 if there:
-                    (Path(root) / ".venv-ui").mkdir()
-                self.assertEqual(utils.main([root]), 1)
-                self.assertEqual((Path(root) / ".venv-ui").exists(), there)
+                    venv.mkdir()
+                    (venv / "mark").write_text("backup")
+
+                def run(cmd, **kwargs):
+                    if cmd[2] == "pip":  # after the environment was made
+                        shutil.rmtree(venv)
+                        venv.mkdir()
+                        (venv / "mark").write_text("theirs")
+                    return subprocess.CompletedProcess(cmd, int(cmd[2] == "pip"), "", "the reason")
+                with mock.patch.object(utils.subprocess, "run", run), self.assertRaises((RuntimeError, OSError)) as failed:
+                    utils.install_setup_ui(Path(root))
+                self.assertEqual((venv / "mark").read_text(), "theirs")
+                if there:  # and what was moved aside is still there, and named
+                    self.assertEqual((venv.with_name(".venv-ui.old") / "mark").read_text(), "backup")
+                    self.assertIn(f"{venv}.old", str(failed.exception))
 
     def test_a_first_install_that_fails_leaves_nothing(self):
         for step in ("venv", "pip", "playwright"):
