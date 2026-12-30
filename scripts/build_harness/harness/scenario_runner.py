@@ -20,6 +20,7 @@ from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, w
 from scripts.build_harness.harness.org_identity import (
     check_adopted_org,
     check_cci_binding,
+    created_org_id,
     display_org_id,
     matching_org_ids,
 )
@@ -37,8 +38,6 @@ from tasks import flag_rules
 
 
 _PREFLIGHT_RETRY_LIMIT = 2
-# Reads of the Organization.Id at signup before the build stops without one.
-_SIGNUP_ID_READS = 2
 
 
 def _read_step_rows(step_results_path: Path) -> List[Dict[str, Any]]:
@@ -125,11 +124,13 @@ def summarize_policy(
     }
 
 
-def _recorded_org_ids(checkpoint: Dict[str, Any], scenario_dir: Path) -> List[str]:
+def _recorded_org_ids(checkpoint: Dict[str, Any], scenario_dir: Path) -> List[Any]:
     """Organization.Ids recorded for a non-adopted build: the checkpoint's and the signup marker's.
 
     Runs from before ids were recorded have neither, which gives an empty list: such a run
-    is refused on resume, since nothing tells its org from a later one given the same alias."""
+    is refused on resume, since nothing tells its org from a later one given the same alias.
+    Values are returned as found, not only strings: a hand-edited one that is not a valid id
+    is refused by `_org_identity_block`, never compared or measured as an id."""
     values = [checkpoint.get("org_id")]
     marker_path = scenario_dir / "signup-complete.json"
     if marker_path.exists():
@@ -141,7 +142,7 @@ def _recorded_org_ids(checkpoint: Dict[str, Any], scenario_dir: Path) -> List[st
     return [value for value in values if value is not None]
 
 
-def _org_identity_block(org_alias: str, recorded: List[str], observed: Optional[str]):
+def _org_identity_block(org_alias: str, recorded: List[Any], observed: Optional[str]):
     """(failed_target, signature, failure_class, can_resume) when a resume must not touch the org, else None.
 
     With nothing recorded nothing can tell the signed-up org from a later one given the same
@@ -153,6 +154,12 @@ def _org_identity_block(org_alias: str, recorded: List[str], observed: Optional[
                 "nothing was deleted. Check the org with `sf org display`; continue on it only by adopting "
                 "it explicitly (`run --adopt-scratch-id <Organization.Id> --keep-orgs`, which accepts only a plain scratch org "
                 "registration), or delete the org.",
+                "deterministic", False)
+    if not all(matching_org_ids(value) for value in recorded):
+        return ("org_identity_conflict",
+                "Resume blocked: the checkpoint or signup marker records a value that is not a valid "
+                f"Organization.Id for `{org_alias}`, so the org cannot be confirmed as the one this build "
+                "signed up. No step ran and nothing was deleted. Run the full scenario instead.",
                 "deterministic", False)
     if not matching_org_ids(*recorded):
         return ("org_identity_conflict",
@@ -270,7 +277,8 @@ def run_single_scenario(
     # tell that org from a later one given the same alias after it expired, so a resume and
     # the final scratch deletion compare it with what the alias names now.
     recorded_org_ids = _recorded_org_ids(previous, scenario_dir) if is_resume and adopt_scratch_id is None else []
-    org_id: Optional[str] = max(recorded_org_ids, key=len) if recorded_org_ids else None
+    org_id: Optional[str] = (max(recorded_org_ids, key=len)
+                             if recorded_org_ids and matching_org_ids(*recorded_org_ids) else None)
 
     def write_checkpoint(**changes) -> None:
         write_json(checkpoint_path, {
@@ -577,6 +585,7 @@ def run_single_scenario(
                     can_resume=False,
                 )
             materialize_cmd = ["cci", "org", "info", org_alias]
+            materialize_lines: List[str] = []
             materialize_result = run_command(
                 root,
                 materialize_cmd,
@@ -584,6 +593,7 @@ def run_single_scenario(
                 print_prefix=f"[{scenario_id}] ",
                 cwd=project_root,
                 emit_output=stream_output,
+                on_line=materialize_lines.append,
             )
             record_event(
                 {
@@ -613,10 +623,12 @@ def run_single_scenario(
                 )
             # Materialization is the signup boundary. Publish it independently
             # of progress logging, so a monitor can reconnect without replaying it.
-            for _ in range(_SIGNUP_ID_READS):
+            # The id CumulusCI printed for the org it just created is taken first. Otherwise one
+            # `sf org display` read decides: a failed read stops the build rather than trusting a
+            # later one, since the alias may have been pointed at another org in between.
+            org_id = created_org_id(materialize_lines)
+            if org_id is None:
                 org_id = display_org_id(root, sf_alias_for(project_name, org_alias))
-                if org_id is not None:
-                    break
             marker = scenario_dir / "signup-complete.json.tmp"
             write_json(marker, {"run_id": run_dir.name, "scenario_id": scenario_id, "org_alias": org_alias,
                                 **({"org_id": org_id} if org_id else {})})

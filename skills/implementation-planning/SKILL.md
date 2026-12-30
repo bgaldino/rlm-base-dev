@@ -88,7 +88,7 @@ decides it, the golden tests and how the work is split, in the
 - **DO NOT** plan a header discount to stand in for line or product-line discounts without a live
   test: it was measured applying twice on a 264 org with an active procedure plan and `skipOrgSttPricing` on
   (`transaction-line-editor` → `runtime-behavior.md`).
-- **DO NOT** run direct CCI from a worktree. The harness supports linked worktrees.
+- **DO NOT** run direct CCI from a worktree. The harness supports linked worktrees (not yet verified live).
   Give concurrent builds separate orgs and workspaces
   (`session-orchestration.md` Rule 2).
 - **DO NOT** let a test pass on configuration with rules off. Place quotes with

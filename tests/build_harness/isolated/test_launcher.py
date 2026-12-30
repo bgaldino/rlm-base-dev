@@ -326,6 +326,17 @@ def test_recoverable_timeout_identifies_only_the_original_signup(job):
     assert "secret" not in launcher.status(job)["next_action"]
 
 
+@pytest.mark.parametrize("saved", [{}, {"signup_id": None}, {"signup_id": "not-an-id"}])
+def test_recoverable_timeout_without_a_request_id_does_not_offer_continue(job, saved):
+    """Recovery refuses --continue-signup without a saved request, so status must not recommend it."""
+    state(job, status="recoverable", host_create=True, dispatched=False,
+          signup_started_at="2026-01-01T00:00:00Z", **saved)
+    row = launcher.status(job)
+    assert row["actions"] == ["recover_signup"]
+    assert "--continue-signup" not in row["next_action"] and "--job-id" not in row["next_action"]
+    assert "plain recover" in row["next_action"] and "Do not retry signup" in row["next_action"]
+
+
 def test_review_pins_custom_local_tag_before_launch(monkeypatch):
     from scripts.build_harness.isolated.live_docker import Docker, DockerError
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/docker")

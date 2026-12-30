@@ -57,7 +57,7 @@ for that spike, or builds every route.
    that covers the session (`build-harness` → Keep an org for a multi-day build).
    Each session reports its org alias. No one deletes an org without the user's yes.
 2. **Use isolated builds for concurrency.** The harness can launch from a
-   registered linked worktree. Local builds still write to the checkout.
+   registered linked worktree (not yet verified live). Local builds still write to the checkout.
    Run direct CCI loads and deploys from a regular clone so CCI finds its
    project root. Use separate clones and pack copies for concurrent direct
    CCI commands. Each session writes only the

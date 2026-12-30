@@ -304,7 +304,7 @@ repository-wide rules in [`AGENTS.md`](../../AGENTS.md).
 
 To build orgs from it, install the build toolchain:
 [local installation](local-installation.md). Start the [build harness](build-harness.md)
-from a clone or registered linked worktree. Run direct CCI commands in a regular clone.
+from a clone or registered linked worktree (not yet verified live). Run direct CCI commands in a regular clone.
 
 ### A clone for the scripts only
 

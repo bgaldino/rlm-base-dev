@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Optional
 
 # Each CCI script exits non-zero when it cannot answer (CumulusCI missing, an unreadable keychain,
 # any other error), so a probe failure is never read as a negative answer. An alias CumulusCI does
@@ -63,6 +64,72 @@ def matching_org_ids(*values: Any) -> bool:
     return len({value[:15] for value in values}) == 1 and len({value for value in values if len(value) == 18}) <= 1
 
 
+def _runnable(path: Optional[str]) -> Optional[str]:
+    return path if path and os.path.isfile(path) and os.access(path, os.X_OK) else None
+
+
+def _cci_interpreter(cci_path: str) -> Optional[str]:
+    """The Python interpreter behind a `cci` launcher, or None when it cannot be told.
+
+    Follows symlinks first (pipx links `~/.local/bin/cci` into its own venv), then reads the
+    launcher's shebang. A shebang that is not a Python (a shell trampoline, a version-manager
+    shim) falls back to the `python3`/`python` beside the resolved launcher, which is the venv's."""
+    launcher = os.path.realpath(cci_path)
+    try:
+        with open(launcher, "rb") as handle:
+            first = handle.readline(4096).decode("utf-8", errors="replace").strip()
+    except OSError:
+        first = ""
+    if first.startswith("#!"):
+        parts = first[2:].split()
+        if parts and os.path.basename(parts[0]) == "env":
+            parts = [part for part in parts[1:] if not part.startswith("-")]
+            command = shutil.which(parts[0]) if parts else None
+        else:
+            command = parts[0] if parts else None
+        if command and os.path.basename(command).startswith("python") and _runnable(command):
+            return command
+    folder = os.path.dirname(launcher)
+    for name in ("python3", "python"):
+        found = _runnable(os.path.join(folder, name))
+        if found:
+            return found
+    return None
+
+
+def cci_python() -> str:
+    """The interpreter that can import the CumulusCI the `cci` command runs.
+
+    `RLM_CCI_PYTHON` wins when set (the isolated worker sets it). Otherwise the `cci` on PATH
+    decides: the harness itself often runs under a Python without CumulusCI (system python3 in
+    the Docker image, where CumulusCI lives in a pipx venv; a workstation python outside the repo
+    venv). The harness's own interpreter is the last resort."""
+    override = os.environ.get("RLM_CCI_PYTHON")
+    if override:
+        return override
+    cci = shutil.which("cci")
+    return (_cci_interpreter(cci) if cci else None) or sys.executable
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def created_org_id(lines: Iterable[str]) -> Optional[str]:
+    """The `org_id` row of `cci org info` output, or None when it holds no single valid id.
+
+    That output is CumulusCI's record of the org the signup just created, so unlike a later
+    `sf org display` it cannot name an org an alias was pointed at in between."""
+    found = set()
+    for line in lines:
+        cells = [cell for cell in re.split(r"[\s\u2500-\u257f|]+", _ANSI.sub("", str(line))) if cell]
+        if len(cells) == 2 and cells[0] == "org_id":
+            found.add(cells[1])
+    if len(found) != 1:
+        return None
+    (value,) = found
+    return value if matching_org_ids(value) else None
+
+
 def _probe(root: Path, command: list[str], timeout: int) -> dict | None:
     """Never surface credentials from command output or malformed responses.
 
@@ -84,21 +151,31 @@ def check_adopted_org(root: Path, org_alias: str, sf_alias: str, expected_id: st
     CLI, CumulusCI import or keychain error, malformed output), so the org was neither confirmed
     nor refuted; False with an error means both probes answered and they do not match."""
     try:
-        cci = _probe(root, [os.environ.get("RLM_CCI_PYTHON", sys.executable), "-c", _CCI_CHECK, org_alias, sf_alias], 30)
+        cci = _probe(root, [cci_python(), "-c", _CCI_CHECK, org_alias, sf_alias], 30)
         sf_payload = _probe(root, ["sf", "org", "display", "--target-org", sf_alias, "--json"], 45)
     except Exception:
         cci = sf_payload = None
     sf = (sf_payload or {}).get("result")
     observed = sf.get("id") if isinstance(sf, dict) else None
-    cci_answered = cci is not None and isinstance(cci.get("registered_scratch"), bool)
-    if cci_answered and cci["registered_scratch"] is True and matching_org_ids(expected_id, cci.get("org_id"), observed):
-        return None, False
-    # A negative CCI answer refutes on its own; otherwise the sf read must have given an id.
-    refuted = cci_answered and (cci["registered_scratch"] is False or matching_org_ids(observed))
-    return (
+    error = (
         f"Adoption blocked: CCI scratch registration and sf alias `{sf_alias}` must both identify "
         f"Organization.Id `{expected_id}`. Observed `{observed if matching_org_ids(observed) else 'unavailable'}`."
-    ), not refuted
+    )
+    if cci is None or not isinstance(cci.get("registered_scratch"), bool):
+        return error, True
+    if cci["registered_scratch"] is False:
+        return error, False  # a negative CCI answer refutes on its own
+    stored = cci.get("org_id")
+    # A registration that answers without a usable stored id neither confirms nor refutes.
+    if not matching_org_ids(stored):
+        return error, True
+    if not matching_org_ids(expected_id, stored):
+        return error, False
+    if not matching_org_ids(observed):
+        return error, True
+    if matching_org_ids(expected_id, stored, observed):
+        return None, False
+    return error, False
 
 
 def check_cci_binding(root: Path, org_alias: str, expected_id: str) -> tuple[str | None, bool]:
@@ -108,7 +185,7 @@ def check_cci_binding(root: Path, org_alias: str, expected_id: str) -> tuple[str
     scratch deletion run as `--org <org_alias>`, so CumulusCI's registration, not the sf alias,
     decides which org they act on."""
     try:
-        cci = _probe(root, [os.environ.get("RLM_CCI_PYTHON", sys.executable), "-c", _CCI_BINDING, org_alias], 30)
+        cci = _probe(root, [cci_python(), "-c", _CCI_BINDING, org_alias], 30)
     except Exception:
         cci = None
     if cci is None or not isinstance(cci.get("live"), bool):
@@ -120,8 +197,12 @@ def check_cci_binding(root: Path, org_alias: str, expected_id: str) -> tuple[str
         return (f"CumulusCI has no live scratch registration for `{org_alias}` (missing, expired or not "
                 f"created), so a task would not run against Organization.Id `{expected_id}`."), False
     registered = cci.get("org_id")
+    if not matching_org_ids(registered):
+        # Live but without a usable stored id: nothing says which org it is, so not a mismatch.
+        return (f"CumulusCI's registration of `{org_alias}` stores no readable Organization.Id to "
+                f"confirm it is `{expected_id}`."), True
     return (f"CumulusCI's registration of `{org_alias}` names Organization.Id "
-            f"`{registered if matching_org_ids(registered) else 'unavailable'}`, not `{expected_id}`."), False
+            f"`{registered}`, not `{expected_id}`."), False
 
 
 def verify_adopted_org(root: Path, org_alias: str, sf_alias: str, expected_id: str) -> str | None:

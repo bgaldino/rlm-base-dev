@@ -11,6 +11,8 @@ The harness is designed for both human operators and AI agents.
 
 For independent workspaces, parallel builds and host access to completed orgs,
 see [isolated Docker builds](isolated-docker-builds.md#what-runs-where).
+Its [known limitations](isolated-docker-builds.md#known-limitations) of the org identity
+check, and of a scratch org left by an unreadable signup, apply to local harness builds too.
 
 This guide covers the local harness and Build Manager below.
 
@@ -60,7 +62,8 @@ target `project_root_flags` if either fails:
 
 - The scenario workspace must have a Git directory. For a linked worktree,
   the harness creates private Git metadata for CCI instead of forwarding the
-  worktree's `.git` pointer. This keeps project discovery inside the scenario.
+  worktree's `.git` pointer. This keeps project discovery inside the scenario
+  (linked-worktree builds are not yet verified live).
 - `cci project info` must print the scenario's boolean flags exactly. This catches a
   project root that resolves to another checkout with different flag defaults.
 
@@ -111,7 +114,8 @@ files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/
 
 ## Before the first build
 
-- **Start from the root of a Git clone or linked worktree** containing this harness.
+- **Start from the root of a Git clone or linked worktree** containing this harness
+  (a linked worktree is not yet verified live).
   Run `resume` from the same checkout. Use the local runner for one build at a
   time. Its project files and host CLI state can be shared. For concurrent jobs,
   use [isolated builds](isolated-docker-builds.md) and choose a source per job.

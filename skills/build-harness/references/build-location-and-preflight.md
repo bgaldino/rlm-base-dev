@@ -6,7 +6,7 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when a 
 ## Where to run a build
 
 Run the local harness or TUI from a regular clone or a linked Git worktree registered with
-`git worktree add`. The harness uses the checkout containing its scripts, including local edits.
+`git worktree add`. No live build from a linked worktree has been run yet, so that path is not yet verified live. The harness uses the checkout containing its scripts, including local edits.
 Use that checkout for resume too. For isolated builds see the [Docker guide](../../../docs/guides/isolated-docker-builds.md).
 
 - CumulusCI searches upwards for a `.git` directory. A linked worktree has a `.git` file.

@@ -79,12 +79,15 @@ def ordered_outcomes(rows, planned):
 
     A failed row may precede the passing row for the same step, since a resume
     repeats the step that failed. A duplicated, reversed or extra row fails.
+    A failed org-binding row records a step that was refused before it ran, under
+    a refusal target rather than the step's task, so it is skipped like step 0;
+    the step's own passing row is still required.
     """
     order = sorted(planned)
     position, outcomes = 0, {}
     for row in rows:
         number = row.get("step_number")
-        if number == 0:
+        if number == 0 or (row.get("phase") == "org_binding" and row.get("status") == "failed"):
             continue
         if (type(number) is not int or position >= len(order) or number != order[position]
                 or row.get("target_name") != planned[number]):

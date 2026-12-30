@@ -180,12 +180,30 @@ def test_signup_request_id_must_match_hub_row(tmp_path, monkeypatch):
     (_created(), _record(DurationDays=30)),  # The registration does not match.
 ])
 def test_request_id_is_saved_before_the_reply_is_judged(tmp_path, monkeypatch, created, record):
+    saved, at_judgement = [], []
+
+    class Reply(dict):
+        """Notes what was saved when the reply's identity is first read, which starts the judging."""
+
+        def _judged(self, key):
+            if key in {"orgId", "username"} and not at_judgement:
+                at_judgement.append(list(saved))
+
+        def get(self, key, default=None):
+            self._judged(key)
+            return super().get(key, default)
+
+        def __getitem__(self, key):
+            self._judged(key)
+            return super().__getitem__(key)
+
+    created = dict(created, result=Reply(created["result"]))
     directory = _job_dir(tmp_path)
     _patch_live(monkeypatch, created=created, record=record)
-    saved = []
     with pytest.raises(live_auth.SalesforceError) as error:
         host_signup.create_scratch(["sf"], directory, JOB, HUB, on_request_id=saved.append)
     expected = created["result"]["scratchOrgInfo"]["Id"]
+    assert at_judgement == [[expected]], "the request id must be saved before the reply is judged"
     assert saved == [expected] and error.value.signup_id == expected
 
 

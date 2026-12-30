@@ -127,3 +127,19 @@ def test_receipt_requires_each_step_once_in_order(released, monkeypatch, capsys,
         json.dumps(dict(step_number=n, target_name=names[n], status=s)) + "\n" for n, s in rows))
     assert main(["verify", str(released.root), "--format", "json"]) == (0 if ok else 10)
     capsys.readouterr()
+
+
+@pytest.mark.parametrize("target", ["org_binding_unconfirmed", "org_binding_mismatch"])
+@pytest.mark.parametrize("resumed, ok", [(True, True), (False, False)])
+def test_refused_org_binding_row_does_not_block_a_resumed_receipt(
+        released, monkeypatch, capsys, target, resumed, ok):
+    """A step refused before it ran is recorded under a refusal target; its own row must still follow."""
+    names = {1: "first", 2: "final"}
+    monkeypatch.setattr(spec, "step_names", lambda p: names)
+    rows = [dict(step_number=1, target_name="first", status="success"),
+            dict(phase="org_binding", step_number=2, target_type="org", target_name=target, status="failed")]
+    if resumed:
+        rows.append(dict(step_number=2, target_name="final", status="success"))
+    released.steps.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert main(["verify", str(released.root), "--format", "json"]) == (0 if ok else 10)
+    capsys.readouterr()

@@ -158,10 +158,13 @@ def _next_action(status, actions, state, timing, capacity, blocked_by):
                 if "daily" in capacity["limiting"] else "Wait for active scratch slots to become available.")
     if "recover_signup" in actions:
         signup_id = state.get("signup_id")
-        hint = ""
-        if isinstance(signup_id, str) and SIGNUP_ID.fullmatch(signup_id):
-            hint = f"If login is incomplete, run sf org resume scratch --job-id {signup_id} --wait 60 on the host. "
-        return (hint + "Verify the original org ID. Use recover --continue-signup ORG_ID to start the build. "
+        if not (isinstance(signup_id, str) and SIGNUP_ID.fullmatch(signup_id)):
+            # Recovery refuses to continue without the saved request, so do not offer it.
+            return ("No signup request ID was saved, so this build cannot continue. Run plain recover to "
+                    "release the worker and keep the host login, then check the original org by hand as "
+                    "the isolated builds guide describes. Do not retry signup.")
+        return (f"If login is incomplete, run sf org resume scratch --job-id {signup_id} --wait 60 on the host. "
+                "Verify the original org ID. Use recover --continue-signup ORG_ID to start the build. "
                 "Plain recover releases the worker and ends the build. Do not retry signup.")
     if state.get("org_deleted_at"):
         return "Scratch org deleted. Build evidence retained."

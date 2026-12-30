@@ -137,8 +137,8 @@ Run these yourself, in order, and write down yes or no for each.
      clone. A plain subfolder of a clone has no `.git` of its own and belongs to it.
    - a `.git` **file** (a worktree or a submodule, even one nested under a main clone, such as
      `<main>/.claude/worktrees/x`): unsafe for direct CCI because it could load another
-     checkout's configuration. The build harness and Build Manager can run from a registered
-     linked worktree using a private CCI project. Use a regular clone for direct CCI. The repository files are
+     checkout's configuration. The harness and Build Manager can run from a registered
+     linked worktree using a private CCI project (not yet verified live). The repository files are
      still there, so `workstation` is unaffected.
    - a `cumulusci.yml` without that marker is another project's clone, not this repository's.
    - a copy a client keeps for a plugin is never a clone, even with a `.git` directory: its
@@ -167,7 +167,7 @@ Reading the answers:
   as "no unexpired org was returned, so sign-in is unconfirmed", never org details. `partly` is not closed: see
   Reporting.
 - `build`: open when `workstation` is open, `cci` works and the clone has a `.git` directory.
-  A linked worktree gives partial build access: the harness works there, direct CCI needs a regular clone. When open, the
+  A linked worktree gives partial build access: the harness only (not yet verified live); direct CCI needs a regular clone. When open, the
   next step is to run `cci task run validate_setup` from the clone to verify tool versions, including SFDMU.
 
 ## The script

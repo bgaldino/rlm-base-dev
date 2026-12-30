@@ -54,7 +54,7 @@ Leave it blank for `rlm-base:latest`. Review pins the resolved ID before launch.
 **Isolated builds** lists the isolated jobs on this computer. Isolated jobs
 retain their existing controls. Starting the TUI runs no checks.
 
-Start either mode from a clone or a registered linked worktree. Local builds
+Start either mode from a clone or a registered linked worktree (not yet verified live). Local builds
 see edits in this checkout. Isolated builds use the selected commit unless you
 enable **Include uncommitted edits**.
 

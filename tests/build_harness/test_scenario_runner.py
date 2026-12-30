@@ -115,7 +115,7 @@ def test_adoption_checks_cci_scratch_registration_and_sf_identity_before_build(
 
     def _subprocess_run(command, **_kwargs):
         identity_calls.append(command)
-        if command[0] == sys.executable:
+        if command[1:2] == ["-c"]:
             payload = {"registered_scratch": registered_id is not None, "org_id": registered_id}
         else:
             payload = {"result": {"id": displayed_id}}
@@ -189,7 +189,7 @@ def test_adoption_probe_that_cannot_run_blocks_resume_instead_of_failing(
 
 def test_adoption_confirmed_mismatch_stays_failed_on_resume(tmp_path, monkeypatch) -> None:
     def _run(command, **_kwargs):
-        payload = {"registered_scratch": True, "org_id": "00D000000000000AAA"} if command[0] == sys.executable \
+        payload = {"registered_scratch": True, "org_id": "00D000000000000AAA"} if command[1:2] == ["-c"] \
             else {"result": {"id": "00D000000000000AAB"}}
         return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
 
@@ -1136,10 +1136,62 @@ def test_signup_without_a_readable_org_id_runs_no_step_and_deletes_nothing(tmp_p
     result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
     assert result["status"] == "failed" and result["failed_target"] == "org_identity_unrecorded"
     assert result["can_resume"] is False
-    assert len(reads) == scenario_runner._SIGNUP_ID_READS
+    assert len(reads) == 1
     assert [cmd[:3] for cmd in commands] == [["cci", "org", "scratch"], ["cci", "org", "info"]]
     assert "org_id" not in json.loads((scenario_dir / "signup-complete.json").read_text())
     assert not (scenario_dir / "checkpoint.json").exists()
+
+
+def test_signup_stops_on_a_failed_read_rather_than_trusting_a_second_one(tmp_path, monkeypatch) -> None:
+    """Between two reads the alias can be pointed at another org; that org must not become the build's."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-second-read")
+    answers = iter([None, _REUSED_ID])
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: next(answers))
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "failed" and result["failed_target"] == "org_identity_unrecorded"
+    assert [cmd[:3] for cmd in commands] == [["cci", "org", "scratch"], ["cci", "org", "info"]]
+    assert "org_id" not in json.loads((scenario_dir / "signup-complete.json").read_text())
+
+
+def _org_info_prints(commands, printed_id):
+    """run_command stub whose `cci org info` prints CumulusCI's table, styled as on a terminal."""
+    def _run(_root, cmd, *_a, on_line=None, **_k):
+        commands.append(list(cmd))
+        if cmd[:3] == ["cci", "org", "info"] and on_line is not None:
+            for line in ["  Org: a", "  \x1b[1minstance_url\x1b[0m   https://example.invalid",
+                         f"  \x1b[1morg_id\x1b[0m         {printed_id}", "  \x1b[1mpassword\x1b[0m       <redacted>"]:
+                on_line(line)
+        return {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+    return _run
+
+
+def test_signup_records_the_id_cumulusci_printed_for_the_org_it_created(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-created")
+    monkeypatch.setattr(scenario_runner, "run_command", _org_info_prints(commands, _SIGNED_UP_ID))
+    # The sf alias already names another org: the creation result, not this read, is recorded.
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _REUSED_ID)
+    paused = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False, stop_after_step=2)
+    assert paused["status"] == "paused"
+    assert json.loads((scenario_dir / "signup-complete.json").read_text())["org_id"] == _SIGNED_UP_ID
+    assert json.loads((scenario_dir / "checkpoint.json").read_text())["org_id"] == _SIGNED_UP_ID
+
+
+@pytest.mark.parametrize("where", ["checkpoint", "marker"])
+def test_resume_refuses_a_non_string_recorded_org_id(tmp_path, monkeypatch, where) -> None:
+    """A hand-edited numeric id gets the structured refusal, not a TypeError."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, f"run-id-numeric-{where}")
+    scenario_dir.mkdir(parents=True)
+    write_json(scenario_dir / "checkpoint.json", {"org_alias": "edited", "last_successful_step": 2,
+                                                  "org_id": 123 if where == "checkpoint" else _SIGNED_UP_ID})
+    write_json(scenario_dir / "signup-complete.json", {"org_alias": "edited",
+                                                       "org_id": 123 if where == "marker" else _SIGNED_UP_ID})
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    result = scenario_runner.run_single_scenario(
+        **config, keep_orgs=False, is_resume=True, resume_from_step=4, existing_alias="edited",
+    )
+    assert result["status"] == "resume_blocked" and result["failed_target"] == "org_identity_conflict"
+    assert result["can_resume"] is False and "not a valid" in result["failure_signature"]
+    assert commands == []
 
 
 def test_resume_of_a_checkpoint_without_an_org_id_is_refused(tmp_path, monkeypatch) -> None:
@@ -1225,7 +1277,7 @@ def test_scratch_delete_is_skipped_when_cci_registration_names_another_org(tmp_p
 def _run_cci_script_without_cumulusci(real_run, displayed_id):
     """Runs the real CCI probe script where CumulusCI cannot be imported; fakes `sf org display`."""
     def _run(command, **kwargs):
-        if command[0] == sys.executable:
+        if command[1:2] == ["-c"]:
             return real_run([sys.executable, "-I", "-S", *command[1:]], **kwargs)
         return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"result": {"id": displayed_id}}), stderr="")
     return _run
@@ -1245,6 +1297,22 @@ def test_check_cci_binding_answers(tmp_path, monkeypatch) -> None:
     assert error and not inconclusive
     monkeypatch.setattr(org_identity.subprocess, "run", _answer({"unexpected": 1}))
     assert org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)[1] is True
+    # A live registration that answers without a stored id says nothing about which org it is.
+    for stored in (None, "not-an-id"):
+        monkeypatch.setattr(org_identity.subprocess, "run", _answer({"live": True, "org_id": stored}))
+        error, inconclusive = org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)
+        assert error and inconclusive
+
+
+def test_adoption_with_a_registration_that_stores_no_id_is_inconclusive(tmp_path, monkeypatch) -> None:
+    def _run(command, **_k):
+        payload = ({"registered_scratch": True, "org_id": None} if command[1:2] == ["-c"]
+                   else {"result": {"id": _SIGNED_UP_ID}})
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _run)
+    error, inconclusive = org_identity.check_adopted_org(tmp_path, "a", "sf-a", _SIGNED_UP_ID)
+    assert error and inconclusive
 
 
 def test_check_cci_binding_import_failure_is_inconclusive(tmp_path, monkeypatch) -> None:

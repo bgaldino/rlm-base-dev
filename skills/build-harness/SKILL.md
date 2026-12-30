@@ -42,7 +42,7 @@ Do **not** use this skill when:
 
 **Every full org build goes through the harness, never a bare `cci flow run prepare_rlm_org`:** only the harness records where a build is and can resume it. Check an org's state with `sf org display`, never `cci org info`, which creates a scratch org for a config that has none.
 
-1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run local builds from a regular clone or a registered linked Git worktree (see **Where to run a build**).
+1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run local builds from a regular clone or a registered linked Git worktree (not yet verified live; see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Add `--format json` to `run`, `resume` or `report` when another agent or script needs structured output.
@@ -79,7 +79,7 @@ Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-basel
 
 ### Where to run a build
 
-Start local harness and TUI builds from the root of a regular clone or a registered linked Git worktree.
+Start local harness and TUI builds from the root of a regular clone or a registered linked Git worktree (not yet verified live).
 Both runners prepare a per-run CCI project using that checkout's files. Keep the worktree in place
 through resume and configure its own ignored `.env.local` if needed. Use a regular clone for direct CCI commands.
 
@@ -107,7 +107,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs  
   `sf org display --target-org rlm-base__<alias> --json`.
 
 **Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#keep-an-org-for-a-multi-day-build)
-when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_failed`.**
+when `resume` is blocked with `org_missing`, `org_probe_*`, `org_identity_unrecorded` or `org_binding_*`.**
 
 ### Run several builds at once
 

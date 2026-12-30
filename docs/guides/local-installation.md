@@ -222,7 +222,7 @@ pyenv exec python --version
 
 Builds and the pre-merge gate need a git checkout, not a zip download or a plugin
 install. The [build harness](build-harness.md) and the gate also support registered
-linked worktrees. Use a regular clone for direct CCI commands so CCI can
+linked worktrees (a harness build there is not yet verified live). Use a regular clone for direct CCI commands so CCI can
 find the correct project root.
 
 ```bash

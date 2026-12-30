@@ -108,6 +108,10 @@ def test_release_uses_the_receipt_step_rule(tmp_path, built, monkeypatch, rows, 
         with pytest.raises(ValueError, match="out of order|Incomplete"):
             readiness.read_back(worker, tmp_path, job, "owner", identity)
         assert not worker.catalog_checked and not worker.queries
+    _assert_verify_agrees(scenario, ok)
+
+
+def _assert_verify_agrees(scenario, ok):
     text = (scenario / "step_results.jsonl").read_text()
     try:
         readiness.step_outcomes(text, TWO_STEPS)
@@ -116,3 +120,25 @@ def test_release_uses_the_receipt_step_rule(tmp_path, built, monkeypatch, rows, 
     else:
         verified = True
     assert verified is ok
+
+
+@pytest.mark.parametrize("target", ["org_binding_unconfirmed", "org_binding_mismatch"])
+@pytest.mark.parametrize("resumed", [True, False])
+def test_release_skips_a_refused_org_binding_row(tmp_path, built, monkeypatch, target, resumed):
+    """A refused binding check records the real step under a refusal target; a resume must still release."""
+    job, scenario = built
+    rows = [dict(step_number=1, target_name="deploy", status="success"),
+            dict(phase="org_binding", step_number=2, target_type="org", target_name=target, status="failed")]
+    if resumed:
+        rows.append(dict(step_number=2, target_name="wait_for_org_readiness", status="success"))
+    (scenario / "step_results.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    monkeypatch.setattr(readiness.time, "sleep", lambda duration: None)
+    worker = Worker()
+    identity = {"username": "test@example.invalid"}
+    if resumed:
+        assert readiness.read_back(worker, tmp_path, job, "owner", identity, TWO_STEPS)["index"] == "ready"
+    else:
+        with pytest.raises(ValueError, match="Incomplete"):
+            readiness.read_back(worker, tmp_path, job, "owner", identity, TWO_STEPS)
+        assert not worker.catalog_checked and not worker.queries
+    _assert_verify_agrees(scenario, resumed)

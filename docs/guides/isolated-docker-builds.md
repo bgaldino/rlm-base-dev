@@ -21,7 +21,7 @@ Jump to [building one org](#build-one-org-from-the-command-line), [monitoring](#
 
 ## Set up once
 
-Use a Git clone or registered linked worktree. Start in its root. On macOS
+Use a Git clone or registered linked worktree (not yet verified live). Start in its root. On macOS
 or Linux you need Bash, Git, Python with PyYAML (3.13 recommended), Salesforce CLI, Docker CLI and a
 local Docker engine. On Windows run everything inside WSL2, including Git and
 Salesforce authentication. Native Windows shells are unsupported.
@@ -348,7 +348,7 @@ creation time, duration and expiration. Neither submits a second signup.
   Get its 18-character ID with `sf data query --target-org "$RLM_ORG_ALIAS" --query "SELECT Id, OrganizationType FROM Organization"`.
   Run `isolated_build recover --context "$RLM_DOCKER_CONTEXT" --continue-signup "$RLM_SCRATCH_ORG_ID" "$RLM_JOB_DIR"`
   after setting `RLM_SCRATCH_ORG_ID` to that ID. This works only before the first build attempt and preserves
-  the planned pause. It also needs the signup request id the job saved when the create reply arrived; without one it refuses and launches nothing. A mismatch leaves the signup unresolved.
+  the planned pause. It also needs the signup request id the job saved when the create reply arrived; without one it refuses and launches nothing, and `status` recommends only the next path. A mismatch leaves the signup unresolved.
 - To retain the host login and release the unused worker, run
   `isolated_build recover --context "$RLM_DOCKER_CONTEXT" "$RLM_JOB_DIR"`. Once released, a job
   without a checkpoint cannot start or resume.
@@ -598,6 +598,35 @@ Preview completed receipts at least 30 days old with
 `isolated_build prune --verification`. Add `--apply` to remove them.
 Use `--older-than-days 60` to keep a longer history. This option runs separately
 from job cleanup and cannot be combined with `--job` or `--force`.
+
+## Known limitations
+
+These gaps are known and not yet closed. The first and third also apply to a
+local harness build.
+
+- **The org identity check has a gap before each step.** The harness checks,
+  before each step, that CumulusCI's registration for the alias still names the
+  org this build signed up. CumulusCI looks the org up again when its own
+  command starts. A registration changed between the check and that lookup is
+  caught only at the next step, and for the final scratch org delete it is not
+  caught at all. The check compares the `Organization.Id` that CumulusCI has
+  stored, not the username the Salesforce CLI uses for the org.
+- **A worker renamed while it starts can be missed by a forced prune.** A job
+  records its worker's container id only once the worker has started. If the
+  container is renamed before then, `prune --force` does not find the worker
+  and removes the job folder anyway. Do not rename `rlm-build-*` containers.
+  After such a prune, look for a leftover `rlm-build-*` container on the
+  original engine and remove it yourself.
+- **A configured scratch org left by an unreadable signup needs a person.** When
+  the org's `Organization.Id` cannot be read after signup, the build stops with
+  `org_identity_unrecorded` and keeps the org. The harness cannot adopt or
+  delete it: adoption refuses a registration that carries a `config_file`, and
+  the harness's own registrations do. The manual delete in
+  [Replace a scratch org and rebuild](org-operations.md#replace-a-scratch-org-and-rebuild)
+  acts on whatever org the alias names when you run it. It assumes the alias
+  still names the org this build signed up, which nothing recorded can confirm.
+  Before you delete, check with `sf org display` that the org's username and
+  creation time match this build.
 
 ## Colima and worker mounts
 
