@@ -20,7 +20,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
 
 # Relative to repo root (project_config.repo_root when running under CCI)
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/enable_analytics.robot"
@@ -76,6 +76,7 @@ class EnableAnalyticsReplication(BaseSalesforceTask):
             "robot",
             "--variable",
             f"ORG_ALIAS:{org_name}",
+            *scratch_org_arguments(self.org_config),
             "--outputdir",
             str(out_path),
             str(suite_path),

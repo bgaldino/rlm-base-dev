@@ -1240,7 +1240,7 @@ CHECKS = [
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
                   ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
                   # It also checks the paths that start the browser suite's workflow: these must exist there.
-                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/sf_errors.py",
+                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py",
                   "scripts/ai/check_robot_session_urls.py",
                   # docker-publish's :latest rule runs the workflow's own coordinates script.
                   "tests/test_docker_publish.py",
@@ -1262,6 +1262,15 @@ CHECKS = [
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
+        # The scratch org password is random and checked, and no setup step fills in the form for it. The
+        # checks on the Apex script and on typing report a file, a line and a rule without quoting the line.
+        name="scratch_org_password",
+        cmd=["python", "tests/test_scratch_org_password.py"],
+        triggers=["scripts/apex/setScratchOrgPassword.apex", "scripts/scratch_password.py", "scripts/setup_ui/",
+                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/test_scratch_org_password.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
         # Robot results must never hold a session URL: runs the real setup/E2E navigation
         # keywords in a Robot process against a fake sf and a stub SeleniumLibrary, then scans
         # output.xml/log.html (incl. log.html's compressed strings). No org or browser needed.
@@ -1270,7 +1279,8 @@ CHECKS = [
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
         triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
-                  "scripts/session_url.py", "scripts/sf_errors.py"],  # SessionUrlGuard.py loads both
+                  # What SessionUrlGuard.py loads.
+                  "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py"],
         # It also loads every setup-suite task module, one of which imports requests.
         deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),

@@ -363,7 +363,8 @@ check("only pr-checks.yml publishes the required check's name",
       published.get("Mechanical checks") == ["pr-checks.yml"], published.get("Mechanical checks"))
 with open(os.path.join(WORKFLOWS, "setup-ui-browser.yml"), encoding="utf-8") as fh:
     browser_paths = yaml.safe_load(fh)[True]["pull_request"]["paths"]  # YAML reads the key `on` as true
-imported = {"scripts/session_url.py", "scripts/sf_errors.py", "scripts/ai/check_robot_session_urls.py"}
+imported = {"scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py",
+            "scripts/ai/check_robot_session_urls.py"}
 check("a change to what the suite and the scripts import starts it", imported <= set(browser_paths),
       imported - set(browser_paths))
 gone = [p for p in browser_paths if not os.path.exists(os.path.join(REPO, p.removesuffix("/**")))]

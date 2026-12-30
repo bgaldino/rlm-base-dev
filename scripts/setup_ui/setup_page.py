@@ -30,6 +30,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scratch_password import TASK, PasswordNotSet, is_password_page, set_password_once_more  # noqa: E402
 from session_url import fetch_session_url, redact_session_urls  # noqa: E402
 
 REQUIREMENTS = Path(__file__).with_name("requirements.txt")
@@ -230,9 +231,10 @@ _COMPONENT_NAMES_JS = """() => {
 class SetupPage:
     """One browser page in one org. Every wait goes through ``_until``, which keeps the timeline."""
 
-    def __init__(self, page, org, results, clock=time.monotonic):
+    def __init__(self, page, org, results, clock=time.monotonic, scratch_org=None):
         self.page = page
         self.org = org
+        self.scratch_org = scratch_org  # CumulusCI's name of the org, only when it is a scratch org
         self.results = results
         self.clock = clock
         self.console = deque(maxlen=50)
@@ -313,25 +315,42 @@ class SetupPage:
     # ── opening pages ────────────────────────────────────────────────────────
 
     def sign_in(self, path):
-        """Open Setup page ``path`` through a new session, and wait until the org serves it."""
-        for attempt in (1, 2):
-            self.results.say(f"Opening {path} through an authenticated session (address not logged).")
-            try:
-                self.results.session_url = url = fetch_session_url(self.org, path)
-            except RuntimeError as exc:  # already redacted
-                raise StepFailed("the Salesforce CLI could not open the org", str(exc)) from None
-            try:
-                self.page.goto(url, wait_until="commit", timeout=PAGE_SECONDS * 1000)
-            except Exception as exc:
-                raise StepFailed(f"{path} could not be opened", self.results.clean(_first_line(exc))) from None
-            if self._reached_setup(path):
-                return
-            if attempt == 1:
-                self.results.warn("Salesforce showed its login page; opening a new session once")
-        raise StepFailed("Salesforce still shows its login page. Check that the org is signed in, then rerun")
+        """Open Setup page ``path`` through a new session, and wait until the org serves it.
 
-    def _reached_setup(self, path):
-        """True on the Setup domain, False on a login page that stays; anything else fails.
+        A login page gets one new session. So does "Change Your Password", after a new password was set.
+        """
+        login_pages = 0
+        while True:
+            self._open_session(path)
+            reached = self._reached(path)
+            if reached == "setup":
+                return
+            if reached == "password":
+                self.results.warn(f"Salesforce asks for a new password; running {TASK} once, then opening a new session")
+                try:
+                    set_password_once_more(self.scratch_org)
+                except PasswordNotSet as exc:
+                    raise StepFailed(str(exc), self.results.clean(exc.detail)) from None
+                continue
+            login_pages += 1
+            if login_pages == 2:
+                raise StepFailed("Salesforce still shows its login page. Check that the org is signed in, then rerun")
+            self.results.warn("Salesforce showed its login page; opening a new session once")
+
+    def _open_session(self, path):
+        self.results.say(f"Opening {path} through an authenticated session (address not logged).")
+        try:
+            self.results.session_url = url = fetch_session_url(self.org, path)
+        except RuntimeError as exc:  # already redacted
+            raise StepFailed("the Salesforce CLI could not open the org", str(exc)) from None
+        try:
+            self.page.goto(url, wait_until="commit", timeout=PAGE_SECONDS * 1000)
+        except Exception as exc:
+            raise StepFailed(f"{path} could not be opened", self.results.clean(_first_line(exc))) from None
+
+    def _reached(self, path):
+        """"setup" on the Setup domain, "login" on a login page that stays, "password" when Salesforce asks
+        for a new one; anything else fails.
 
         A new session passes through other domains, and through a complete page that Salesforce
         replaces a few seconds later, so only the final domain counts.
@@ -340,21 +359,20 @@ class SetupPage:
         while self.clock() < end:
             title = self._title()
             self._note({"doing": "signing in", "domain": self._host().partition(".")[2], "title": title})
-            if "change your password" in title:
-                raise StepFailed("Salesforce asks for a new password. Run `cci task run set_scratch_org_password`"
-                                 " on this org, then rerun")
+            if is_password_page(title):
+                return "password"
             if "login" in title or "log in" in title:
                 login_since = self.clock() if login_since is None else login_since
                 if self.clock() - login_since >= LOGIN_SECONDS:
-                    return False
+                    return "login"
             else:
                 login_since = None
                 if self._host().endswith(SETUP_DOMAIN):
-                    return True
+                    return "setup"
             self.page.wait_for_timeout(POLL_MS)
         if urlsplit(self.page.url).path.startswith("/lightning/setup/"):
             self.results.warn("This org does not serve Setup from its Setup domain; continuing where it does")
-            return True
+            return "setup"
         raise StepFailed(f"{path} did not open within {PAGE_SECONDS} seconds")
 
     def open(self, path):
@@ -519,14 +537,16 @@ class SetupPage:
             found["incomplete"] = _first_line(exc)
 
 
-def run_step(steps, org, folder, clock=time.monotonic, browser=open_browser):
-    """Run ``steps(setup_page, results)`` in a new browser; write the results; return the exit code."""
+def run_step(steps, org, folder, clock=time.monotonic, browser=open_browser, scratch_org=None):
+    """Run ``steps(setup_page, results)`` in a new browser; write the results; return the exit code.
+
+    ``scratch_org`` is for ``set_password_once_more``: CumulusCI's name of the org, if it is a scratch org."""
     results = Results(folder, clock)
     try:
         with browser() as started:
             results.data["browser"] = started.version
             context = started.new_context(viewport={"width": 1600, "height": 1000})
-            steps(SetupPage(context.new_page(), org, results, clock), results)
+            steps(SetupPage(context.new_page(), org, results, clock, scratch_org), results)
         results.data["outcome"] = "passed"
         return 0
     except StepFailed as exc:

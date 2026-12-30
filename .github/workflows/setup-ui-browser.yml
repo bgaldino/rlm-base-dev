@@ -12,6 +12,7 @@ on:
       - "scripts/doc_snapshot/requirements.txt"
       # What the scripts and the suite import from elsewhere in the repository.
       - "scripts/session_url.py"
+      - "scripts/scratch_password.py"
       - "scripts/sf_errors.py"
       - "scripts/ai/check_robot_session_urls.py"
       - "tests/test_setup_ui_browser.py"

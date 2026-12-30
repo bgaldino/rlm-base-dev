@@ -5,7 +5,8 @@
     .venv-ui/bin/python scripts/setup_ui/enable_document_builder.py --check
 
 Normally run by ``cci task run enable_document_builder_toggle --org <cci_alias>``. ``--org`` takes
-what ``sf org open -o`` takes: a username or an ``sf`` alias.
+what ``sf org open -o`` takes: a username or an ``sf`` alias. For a scratch org the task adds
+``--scratch-org``; without it the script stops if Salesforce asks for a new password.
 
 A control that is already on is not clicked. Success means every control read "on" again after a
 reload of its page. Exit 0 on success, 1 on failure, 3 when ``--check`` finds something to install.
@@ -73,13 +74,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--check", action="store_true", help="only check that Playwright and its browser work")
     parser.add_argument("--org", help="username or sf alias")
+    parser.add_argument("--scratch-org", help="CumulusCI's name of the same org, only if it is a scratch org")
     parser.add_argument("--outputdir", help="folder for result.json and timeline.jsonl")
     args = parser.parse_args(argv)
     if args.check:
         return check_installed()
     if not args.org or not args.outputdir:
         parser.error("--org and --outputdir are required")
-    return run_step(steps, args.org, args.outputdir)
+    return run_step(steps, args.org, args.outputdir, scratch_org=args.scratch_org)
 
 
 if __name__ == "__main__":

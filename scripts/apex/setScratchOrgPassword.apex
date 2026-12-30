@@ -1,22 +1,12 @@
-// Sets a permanent password for the running scratch-org admin user.
+// Gives the running scratch org user a new random password. Nobody knows it: people and setup steps
+// sign in with `sf org open`. Run it through the CumulusCI task set_scratch_org_password, which
+// refuses an org that is not a scratch org and checks that the change took effect.
 //
-// Why: some scratch org definitions (notably the TSO / trialforce-derived
-// templates such as tfid-cdo-rlm) flag the admin user to "change password at
-// next login". When a Robot/Selenium setup step then logs in via
-// `sf org open --url-only` (frontdoor), Salesforce redirects to the
-// "Change Your Password" screen instead of the requested Setup page, so every
-// UI toggle lookup (prepare_docgen, prepare_revenue_settings, etc.) fails on
-// the wrong page. Calling System.setPassword installs a permanent password and
-// clears the must-reset flag, so frontdoor login lands directly on Setup.
+// Why: some scratch org definitions (notably the TSO / trialforce-derived templates such as
+// tfid-cdo-rlm) flag the admin user to change the password at the next login. A browser step that then
+// signs in lands on "Change Your Password" instead of its Setup page. System.setPassword clears the flag.
 //
-// Idempotent: safe to re-run; it simply (re)sets the same password.
-String pwd = 'Cumulus1234!';
-try {
-    System.setPassword(UserInfo.getUserId(), pwd);
-    System.debug('Scratch org admin password set; must-reset flag cleared.');
-} catch (Exception e) {
-    // Don't fail the build if the org doesn't allow setPassword (e.g. a
-    // persistent org with a stricter policy) — the step is gated to scratch
-    // orgs, but stay defensive.
-    System.debug(LoggingLevel.WARN, 'setScratchOrgPassword skipped: ' + e.getMessage());
-}
+// Keep it one statement. The value is made where it is used, so no variable, debug line or request
+// holds it, and a refusal stops the build. The ending is for orgs whose policy asks for an upper case
+// letter and a symbol. tests/test_scratch_org_password.py checks this.
+System.setPassword(UserInfo.getUserId(), EncodingUtil.convertToHex(Crypto.generateAesKey(256)) + 'A!');

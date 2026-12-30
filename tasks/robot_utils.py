@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from pathlib import Path
+from typing import List, Optional
 
 try:
     from cumulusci.core.exceptions import TaskOptionsError
@@ -73,3 +74,19 @@ def robot_results_dir(base: Path, suite_path: Path) -> Path:
         except FileExistsError:
             count += 1
             name = f"{stem}_{count}"
+
+
+def scratch_org_name(org_config) -> Optional[str]:
+    """CumulusCI's name of the org, only when CumulusCI knows it as a scratch org; else None.
+
+    A browser step that is given this name may set a new password there if Salesforce asks for one
+    (``scripts/scratch_password.py``)."""
+    return (getattr(org_config, "name", None) or None) if getattr(org_config, "scratch", None) else None
+
+
+def scratch_org_arguments(org_config) -> List[str]:
+    """The arguments that give a Robot setup suite ``scratch_org_name``, empty for any other org.
+
+    Always passed: Robot takes a variable that its command line does not set from ``ROBOT_OPTIONS``, which
+    could name another org."""
+    return ["--variable", f"SCRATCH_ORG:{scratch_org_name(org_config) or ''}"]
