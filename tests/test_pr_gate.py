@@ -4151,6 +4151,11 @@ with tempfile.TemporaryDirectory() as repo:
           os.path.realpath(top) == os.path.realpath(repo), (top, repo))
     git(repo, "config", "user.email", "t@example.com")
     git(repo, "config", "user.name", "t")
+    # No background housekeeping: a detached auto-gc or maintenance run started by one of the commits
+    # below can still be writing under .git when the temp dir is removed, which fails the cleanup
+    # with "Directory not empty" and aborts the whole run.
+    git(repo, "config", "gc.auto", "0")
+    git(repo, "config", "maintenance.auto", "false")
     open(os.path.join(repo, "seed.txt"), "w").write("seed\n")
     # Present on the base, so a later move reads as a deletion from it. Given a body, so
     # git's similarity detection actually fires — with a one-line file it falls back to
