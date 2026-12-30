@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -12,6 +11,7 @@ import yaml
 from . import live_auth, verification
 from .fsutil import atomic_write_json, builds_base
 from .check import Context
+from .sf_cli import run_cli
 from .live_auth import SalesforceError, _one_org, _run
 
 _VERIFY = Path(__file__).resolve().parents[2] / "verify_org_state.py"
@@ -68,7 +68,7 @@ def _verify_records(root, spec, alias, host):
     # the trusted host CLI path and clean environment, never a worker script.
     command = [*host[:-1], sys.executable, str(_VERIFY), "--target-org", alias,
                "--expect", str(path), "--receipt-dir", str(root)]
-    result = subprocess.run(command, cwd="/", env={}, capture_output=True, timeout=600)
+    result = run_cli(command, label="Feature grant verification", error=SalesforceError, timeout=600)
     if result.returncode:
         raise SalesforceError("Feature grant verification failed")
 
@@ -127,9 +127,12 @@ def verify_features(directory, job, host, identity, selection=None):
     except SalesforceError as exc:
         receipt["reason"] = str(exc)
         raise
-    except Exception:
+    except (KeyError, TypeError, ValueError) as exc:
+        receipt["reason"] = "Unexpected response while checking " + receipt["check"]
+        raise SalesforceError(receipt["reason"]) from exc
+    except Exception as exc:
         receipt["reason"] = "Feature readback failed"
-        raise SalesforceError("Feature readback failed") from None
+        raise SalesforceError(receipt["reason"]) from exc
     finally:
         _write(root / "features.json", receipt)
 

@@ -122,3 +122,19 @@ def test_invalid_assignment_payload_fails_with_a_specific_receipt(tmp_path, job,
     assert receipt["status"] == "failed"
     assert receipt["check"] == "large_stx"
     assert receipt["reason"] == "Invalid large assignment response"
+
+
+def test_unexpected_response_identifies_check_without_copying_its_contents(tmp_path, job, monkeypatch):
+    features.stage_features(tmp_path, job)
+    monkeypatch.setattr(features, "_one_org", lambda *args: "00D000000000001AAA")
+
+    def invalid_schema(*args):
+        raise KeyError("private response")
+
+    monkeypatch.setattr(features, "_schema", invalid_schema)
+    with pytest.raises(features.SalesforceError, match="checking schema") as error:
+        features.verify_features(tmp_path, job, ["sf"], {"org_id": "00D000000000001AAA"})
+    assert isinstance(error.value.__cause__, KeyError)
+    receipt = (tmp_path / ".readback/features.json").read_text()
+    assert "private response" not in receipt
+    assert json.loads(receipt)["reason"] == "Unexpected response while checking schema"
