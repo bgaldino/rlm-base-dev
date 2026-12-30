@@ -81,8 +81,10 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
     """``(state, detail)``. MISSING: something has to be installed, so nothing was started.
     BROKEN: it is installed and its browser does not start."""
     python = setup_ui_python(repo_root)
-    borrowed = not os.environ.get(PYTHON_VARIABLE) and python.parents[2] != Path(repo_root)
-    whose = f" ({_BORROWED}, {python.parents[1]})" if borrowed else ""
+    # By the real folder: a .venv-ui here can be a link to the main checkout's.
+    folder = os.path.realpath(python.parents[1])
+    borrowed = not os.environ.get(PYTHON_VARIABLE) and folder != os.path.join(os.path.realpath(repo_root), ".venv-ui")
+    whose = f" ({_BORROWED}, {folder})" if borrowed else ""
     if not python.exists():
         where = f"{PYTHON_VARIABLE} ({python})" if os.environ.get(PYTHON_VARIABLE) else ".venv-ui"
         return MISSING, f"{where} does not exist"
@@ -127,6 +129,9 @@ def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
     find installed, also when it is damaged. The old environment comes back when the new one cannot be
     installed: a check that was only slow counts as broken too, and there may be no network."""
     venv = Path(repo_root) / ".venv-ui"
+    if venv.is_symlink():
+        raise RuntimeError(f"{venv} is a link to another environment, so nothing was installed. "
+                           "Remove the link to give this checkout its own")
     old = Path(repo_root) / ".venv-ui.old"
     python = str(venv / "bin" / "python")
     # Absent, a link to a Python that has been removed, or left half made by a run that was killed.

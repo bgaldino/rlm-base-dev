@@ -514,6 +514,21 @@ class LookupTest(unittest.TestCase):
         own.unlink()  # its own, damaged: that is the one to repair
         self.assertEqual(utils.setup_ui_python(self.linked), own)
 
+    def test_a_link_to_the_main_checkouts_is_borrowed_and_never_installed_into(self):
+        self.install(self.main, "echo old pin; exit 3")
+        link = self.linked / ".venv-ui"
+        link.symlink_to(self.main / ".venv-ui")
+        state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual((state, detail), (utils.MISSING, f"old pin ({utils._BORROWED}, {self.main}/.venv-ui)"))
+        self.assertTrue(utils.is_borrowed(detail))
+        with mock.patch.object(utils, "_run_install") as install, self.assertRaisesRegex(RuntimeError, "Remove the link"):
+            utils.install_setup_ui(self.linked)
+        install.assert_not_called()
+        self.assertTrue(link.is_symlink())
+        # The checkout itself reached through a link: its environment is still its own.
+        (self.tmp / "alias").symlink_to(self.main)
+        self.assertEqual(utils.check_setup_ui(self.tmp / "alias"), (utils.MISSING, "old pin"))
+
     def test_the_variable_comes_before_both(self):
         self.install(self.main)
         with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: "/not/there"}):
