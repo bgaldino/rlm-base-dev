@@ -8,7 +8,7 @@ v2 (``RLM_SchemaVersion__c`` set) or the v1 shape written before schema versions
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 SCHEMA_VERSION = 2
@@ -69,7 +69,6 @@ def normalize_datetime(value: Any) -> Optional[str]:
         sign = 1 if tz[0] == "+" else -1
         digits = tz[1:].replace(":", "")
         offset = sign * (int(digits[:2]) * 60 + int(digits[2:]))
-        from datetime import timedelta
         moment = moment - timedelta(minutes=offset)
     return moment.replace(tzinfo=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -87,38 +86,13 @@ def _blank(value: Any) -> Optional[str]:
 
 
 def parse_flat_yaml(text: str) -> Dict[str, Any]:
-    """The v1 flags field: flat ``key: scalar`` YAML. PyYAML when installed, else a line parser."""
+    """The v1 flags field: flat ``key: scalar`` YAML. Unparsable text is kept as ``{"_raw": text}``."""
+    import yaml
     try:
-        import yaml
         loaded = yaml.safe_load(text)
-        if isinstance(loaded, dict):
-            return loaded
-    except ImportError:
-        pass
-    except Exception:  # noqa: BLE001 - unparsable: fall through to the line parser
-        pass
-    out: Dict[str, Any] = {}
-    for line in text.splitlines():
-        key, sep, value = line.partition(":")
-        if not sep or not key.strip() or line.startswith((" ", "-", "#")):
-            return {"_raw": text}
-        value = value.strip()
-        if value in ("true", "True"):
-            parsed: Any = True
-        elif value in ("false", "False"):
-            parsed = False
-        elif value in ("null", "~", ""):
-            parsed = None
-        else:
-            try:
-                parsed = int(value)
-            except ValueError:
-                try:
-                    parsed = float(value)
-                except ValueError:
-                    parsed = value.strip("'\"")
-        out[key.strip()] = parsed
-    return out
+    except yaml.YAMLError:
+        loaded = None
+    return loaded if isinstance(loaded, dict) else {"_raw": text}
 
 
 def _int_or(value: Any, default: int) -> int:

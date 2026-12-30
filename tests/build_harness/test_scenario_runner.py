@@ -8,6 +8,7 @@ The orchestration function ``run_single_scenario`` is integration-level
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -830,6 +831,8 @@ def test_stamp_retry_does_not_reuse_old_or_previous_attempt_receipts(tmp_path, m
         attempts += 1
         output_path = kwargs["env"]["RLM_BUILD_STAMP_OUT"]
         stamp_outputs.append(output_path)
+        # The task opens its receipt path exclusively: the runner must not have created it.
+        assert not Path(output_path).exists()
         if attempts == 1:
             Path(output_path).write_text(json.dumps({"commit": "first-attempt"}), encoding="utf-8")
             return {"duration_seconds": 0, "exit_code": 1, "failure_signature": "temporary", "failure_class": "transient", "tail": []}
@@ -851,7 +854,9 @@ def test_stamp_retry_does_not_reuse_old_or_previous_attempt_receipts(tmp_path, m
     assert result["status"] == "failed"
     assert len(stamp_outputs) == 2 and stamp_outputs[0] != stamp_outputs[1]
     rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text(encoding="utf-8").splitlines()]
-    stamp_event = next(row for row in rows if row.get("target_name") == "stamp_git_commit")
+    stamp_event = next(row for row in rows if row.get("target_name") == "stamp_git_commit"
+                       and row.get("phase") == "prepare_step")
+    assert [r["phase"] for r in rows if r.get("target_name") == "stamp_git_commit"].count("stamp_attempt") == 2
     assert "stamp_receipt" not in stamp_event
     assert not Path(stamp_outputs[0]).exists() and not Path(stamp_outputs[1]).exists()
     assert (scenario_dir / "build_stamp.json").read_text(encoding="utf-8") == json.dumps(stale)
@@ -876,3 +881,50 @@ def test_start_dirty_survives_undecodable_git_output(tmp_path, monkeypatch) -> N
 
     monkeypatch.setattr(scenario_runner.subprocess, "run", boom)
     assert scenario_runner._start_dirty(tmp_path) is None
+
+
+def test_an_unreadable_stamp_receipt_fails_the_step_instead_of_recording_success(tmp_path, monkeypatch) -> None:
+    run_dir = tmp_path / "runs" / "run-receipt"
+    run_dir.mkdir(parents=True)
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda _d, _o: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_k: scenario_dir / "cci_project")
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _root: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": ""})
+
+    def fake_run_command(_root, command, *_args, **kwargs):
+        if command[:3] in (["cci", "org", "scratch"], ["cci", "org", "info"]):
+            return {"duration_seconds": 0, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+        Path(kwargs["env"]["RLM_BUILD_STAMP_OUT"]).write_text("{not json", encoding="utf-8")
+        return {"duration_seconds": 0, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+
+    monkeypatch.setattr(scenario_runner, "run_command", fake_run_command)
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+        prepare_steps=[Step(step_number=1, target_type="flow", target_name="stamp_git_commit", when=None)],
+        default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True, is_resume=False,
+    )
+    assert result["status"] == "failed"
+    rows = [json.loads(l) for l in (scenario_dir / "step_results.jsonl").read_text(encoding="utf-8").splitlines()]
+    done = next(r for r in rows if r.get("phase") == "prepare_step" and r.get("target_name") == "stamp_git_commit")
+    assert done["status"] == "failed" and done["failure_class"] == "stamp_receipt_unreadable"
+
+
+def test_start_dirty_samples_the_tree_by_the_stamp_rule(tmp_path) -> None:
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    built = tmp_path / "unpackaged" / "post_ux" / "built.xml"
+    built.parent.mkdir(parents=True)
+    built.write_text("x", encoding="utf-8")
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "x")
+    assert scenario_runner._start_dirty(tmp_path) is False
+    built.write_text("rebuilt", encoding="utf-8")  # the tracked output a build rewrites
+    assert scenario_runner._start_dirty(tmp_path) is False  # build output never counts
+    (tmp_path / "edited.txt").write_text("x", encoding="utf-8")
+    assert scenario_runner._start_dirty(tmp_path) is True

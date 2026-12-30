@@ -67,19 +67,24 @@ def test_snapshot_has_no_full_build_attempt(tmp_path):
     assert not stamp["attempted"] and stamp["read_back"] == "unverified"
 
 
-def test_an_attempt_without_an_event_replaces_the_old_match(tmp_path):
+def test_an_attempt_with_no_result_event_replaces_the_old_match(tmp_path):
     scenario = tmp_path / "scenarios/s"
     scenario.mkdir(parents=True)
+    events = scenario / "step_results.jsonl"
     receipt = {"intended": {"x": 1}, "records": ["Latest"], "read_back": "match", "diffs": []}
-    append_jsonl(scenario / "step_results.jsonl", {
-        "phase": "prepare_step", "target_name": "stamp_git_commit", "recorded_at": "first",
-        "status": "success", "stamp_receipt": receipt})
+    append_jsonl(events, {"phase": "stamp_attempt", "target_name": "stamp_git_commit"})
+    append_jsonl(events, {"phase": "prepare_step", "target_name": "stamp_git_commit",
+                          "recorded_at": "first", "status": "success", "stamp_receipt": receipt})
     assert _report(tmp_path)["stamp_git_commit"]["read_back"] == "match"
-    # A new attempt began (its marker is on disk) but its event was never appended.
-    write_json(scenario / "build_stamp_abc.json", {})
+    # A new attempt began and has no result: the old match cannot stand in for it.
+    append_jsonl(events, {"phase": "stamp_attempt", "target_name": "stamp_git_commit"})
     stamp = _report(tmp_path)["stamp_git_commit"]
     assert stamp["interrupted_attempt"] is True and stamp["read_back"] == "unverified"
-    # A saved receipt that never became an event is reported as it was saved.
-    write_json(scenario / "build_stamp_abc.json", dict(receipt, read_back="mismatch", diffs=["missing history"]))
+    assert stamp["intended"] is None
+    # Its result event ends the interruption; leftover files never matter.
+    write_json(scenario / "build_stamp_old.json", {})
+    append_jsonl(events, {"phase": "prepare_step", "target_name": "stamp_git_commit",
+                          "recorded_at": "second", "status": "success",
+                          "stamp_receipt": dict(receipt, read_back="mismatch", diffs=["d"])})
     stamp = _report(tmp_path)["stamp_git_commit"]
-    assert stamp["read_back"] == "mismatch" and stamp["diffs"] == ["missing history"]
+    assert stamp["interrupted_attempt"] is False and stamp["read_back"] == "mismatch"

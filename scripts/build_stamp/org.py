@@ -5,11 +5,11 @@ Every call names the org with ``--target-org <username>``; no access token is ev
 import json
 import tempfile
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import record
 from .collect import run_cmd, sf_json
-from .model import (BuildStamp, BuildStampError, V1_FIELDS, V2_FIELDS)
+from .model import BuildStamp, BuildStampError, V1_FIELDS, V2_FIELDS, as_bool, normalize_datetime
 
 DEPLOY_TIMEOUT_SECONDS = 300
 # Slightly below the subprocess timeout so sf can return its JSON before being killed.
@@ -95,9 +95,9 @@ def query_rows(target_org: str, runner=None, names: Optional[List[str]] = None,
     rows = result.get("records") if isinstance(result, dict) else None
     if not isinstance(rows, list) or result.get("done") is False:
         raise BuildStampError("the query response has no complete records list")
-    total = result.get("totalSize")
-    if isinstance(total, int) and not isinstance(total, bool) and total != len(rows):
-        raise BuildStampError(f"the query response lists {len(rows)} record(s) but totalSize is {total}")
+    total = result.get("totalSize", len(rows))
+    if total != len(rows):
+        raise BuildStampError(f"the query response lists {len(rows)} record(s) but totalSize is {total!r}")
     if any(not isinstance(r, dict) or not isinstance(r.get("DeveloperName"), str)
            or not r["DeveloperName"] for r in rows):
         raise BuildStampError("the query returned a record without a name")
@@ -142,56 +142,8 @@ def read_stamps(target_org: str, record_name: str = record.LATEST, runner=None,
     return stamps
 
 
-def _coerce(value: Union[BuildStamp, Dict[str, Any], None]) -> Optional[BuildStamp]:
-    if value is None or isinstance(value, BuildStamp):
-        return value
-    stamp = BuildStamp.from_payload(value)
-    notes = value.get("notes")
-    if isinstance(notes, list):
-        stamp.notes = [str(n) for n in notes]
-    return stamp
-
-
-def compare_detail(intended: Union[BuildStamp, Dict[str, Any], None],
-                   stored: Union[BuildStamp, Dict[str, Any], None]) -> Tuple[str, List[str]]:
-    """Deterministic read-back verdict and the differences behind it.
-
-    Both sides may be a ``BuildStamp`` or a payload dict. Compared: schema version, commit,
-    stamped_at, started_at, flow, branch, org shape, org release, original and dev hub org Ids,
-    dirty, and that the stored payload parsed as JSON. This compares two stamps; ``compare_row`` is the
-    read-back of a stored row, checking its scalar fields and its payload separately. ``unverified`` when either side is missing or the intended side has
-    no commit/stamped_at to compare; a stored record with an empty commit is a ``mismatch``.
-    """
-    want, got = _coerce(intended), _coerce(stored)
-    if want is None or got is None or not want.commit or not want.stamped_at:
-        return UNVERIFIED, ["nothing to compare"]
-    pairs = [
-        ("schema_version", want.schema_version, got.schema_version),
-        ("commit", want.commit, got.commit),
-        ("stamped_at", want.stamped_at, got.stamped_at),
-        ("flow", want.flow, got.flow),
-        ("branch", want.branch, got.branch),
-        ("dirty", want.dirty, got.dirty),
-        ("started_at", want.started_at or None, got.started_at or None),
-        ("org_shape", want.org_shape or None, got.org_shape or None),
-        ("org_release", want.org_release or None, got.org_release or None),
-        ("original_org_id", want.original_org_id or None, got.original_org_id or None),
-        ("dev_hub_org_id", want.dev_hub_org_id or None, got.dev_hub_org_id or None),
-        ("payload_is_json", True, not any("not valid JSON" in n for n in got.notes)),
-    ]
-    diffs = [f"{n}: intended {a!r}, stored {b!r}" for n, a, b in pairs if a != b]
-    return (MISMATCH if diffs else MATCH), diffs
-
-
-def compare(intended, stored) -> str:
-    """``match`` | ``mismatch`` | ``unverified`` (see ``compare_detail``)."""
-    return compare_detail(intended, stored)[0]
-
-
 def _scalar_diffs(want: BuildStamp, row: Dict[str, Any]) -> List[str]:
     """Differences between what was sent and the stored scalar fields (Text values cut to 255)."""
-    from .model import as_bool, normalize_datetime
-
     diffs = []
     for name, kind, expected in record.record_values(want, ""):
         if name == "RLM_Payload__c":
@@ -237,15 +189,11 @@ def compare_row(want: BuildStamp, row: Dict[str, Any]) -> Tuple[str, List[str]]:
 
 
 def read_back(stamp: BuildStamp, record_names: List[str], target_org: str,
-              runner=None) -> Tuple[str, List[str]]:
-    """Query the org and compare each written record with ``stamp``. Query failure is ``unverified``."""
-    verdict, diffs, _rows = _read_back_rows(stamp, record_names, target_org, runner)
-    return verdict, diffs
+              runner=None) -> Tuple[str, List[str], Dict[str, Dict[str, Any]]]:
+    """Query the org and compare each written record with ``stamp``: (verdict, diffs, rows by name).
 
-
-def _read_back_rows(stamp: BuildStamp, record_names: List[str], target_org: str,
-                    runner=None) -> Tuple[str, List[str], Dict[str, Dict[str, Any]]]:
-    """Read-back variant that also returns the raw rows for intended names."""
+    A query failure is ``unverified``; a record that is not found is a ``mismatch``.
+    """
     try:
         queried = query_rows(target_org, runner, names=record_names)
     except Exception as exc:  # noqa: BLE001
@@ -294,8 +242,7 @@ def plan_write(stamp: BuildStamp, latest: bool = True, record_name: Optional[str
 
 
 def write_stamp(stamp: BuildStamp, target_org: str, api_version: str, *, latest: bool = True,
-                record_name: Optional[str] = None, do_read_back: bool = True,
-                runner=None) -> WriteResult:
+                record_name: Optional[str] = None, runner=None) -> WriteResult:
     """Deploy the history record (and ``Latest`` unless ``latest`` is False), then read back.
 
     One deploy carries both records. Raises ``BuildStampError`` when the deploy fails; a
@@ -317,7 +264,5 @@ def write_stamp(stamp: BuildStamp, target_org: str, api_version: str, *, latest:
         record.write_project(temp_dir, result.records, api_version)
         deploy(temp_dir, target_org, runner)
     result.deployed = True
-    if do_read_back:
-        result.verdict, result.diffs, result.rows = _read_back_rows(
-            stamp, result.record_names, target_org, runner)
+    result.verdict, result.diffs, result.rows = read_back(stamp, result.record_names, target_org, runner)
     return result

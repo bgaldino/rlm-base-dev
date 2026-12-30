@@ -313,8 +313,9 @@ class RecordXml(unittest.TestCase):
         self.assertTrue(row["RLM_Branch__c"].endswith("\u2026"))
         self.assertEqual(json.loads(row["RLM_Payload__c"])["git"]["branch"], branch)
         self.assertEqual(payload["git"]["branch"], branch)
-        # Reading returns the whole value from the payload, so the read-back is a match.
-        self.assertEqual(org.compare(stamp, BuildStamp.from_record(row)), "match")
+        # Reading returns the whole value from the payload; the cut field still reads back as a match.
+        self.assertEqual(BuildStamp.from_record(row).branch, branch)
+        self.assertEqual(org.compare_row(stamp, row)[0], "match")
 
     def test_oversized_payload_drops_sections_in_order_never_mid_json(self):
         stamp = make_stamp(
@@ -357,12 +358,6 @@ class RecordXml(unittest.TestCase):
 
 
 class Hardening(unittest.TestCase):
-    def test_compare_sees_a_corrupt_stored_payload_through_a_json_object(self):
-        stamp = make_stamp()
-        stored = stamp.to_json_obj()
-        stored["notes"] = ["RLM_Payload__c is not valid JSON"]
-        self.assertEqual(bs.compare(stamp.to_json_obj(), stored), "mismatch")
-
     def test_a_clean_tree_never_lists_dirty_paths_as_dropped(self):
         stamp = make_stamp()
         stamp.git.pop("dirty_paths", None)
@@ -569,36 +564,30 @@ class Collect(unittest.TestCase):
         self.assertEqual(collect.resolve_org_release(None), "unknown")
 
 
-class Compare(unittest.TestCase):
+class CompareRow(unittest.TestCase):
+    """The read-back verdict for one stored row: its fields and its payload against the intent."""
+
+    @staticmethod
+    def row_for(stamp):
+        recs, _ = record.build_records(stamp, ["Latest"])
+        return record.parse_record_xml(recs["Latest"])
+
     def test_match_mismatch_unverified(self):
-        a = make_stamp()
-        self.assertEqual(org.compare(a, make_stamp()), "match")
-        self.assertEqual(org.compare(a, make_stamp(commit=OTHER)), "mismatch")
-        self.assertEqual(org.compare(a, make_stamp(stamped_at="2026-11-19T02:30:16Z")), "mismatch")
-        self.assertEqual(org.compare(a, make_stamp(dirty=True)), "mismatch")
-        self.assertEqual(org.compare(a, make_stamp(schema_version=1)), "mismatch")
-        self.assertEqual(org.compare(a, None), "unverified")
-        self.assertEqual(org.compare(None, a), "unverified")
-        self.assertEqual(org.compare(make_stamp(commit=""), a), "unverified")
+        want = make_stamp(started_at="2026-11-19T01:00:00Z")
+        self.assertEqual(org.compare_row(want, self.row_for(want)), ("match", []))
+        for other in (dict(commit=OTHER), dict(stamped_at="2026-11-19T02:30:16Z"), dict(dirty=True),
+                      dict(started_at=None)):
+            with self.subTest(other=other):
+                stored = self.row_for(make_stamp(**dict(dict(started_at="2026-11-19T01:00:00Z"), **other)))
+                self.assertEqual(org.compare_row(want, stored)[0], "mismatch")
+        self.assertEqual(org.compare_row(want, dict(self.row_for(want), RLM_SchemaVersion__c="1"))[0], "mismatch")
+        self.assertEqual(org.compare_row(make_stamp(commit=""), self.row_for(want))[0], "unverified")
 
-    def test_started_at_and_payload_validity_are_compared(self):
-        a = make_stamp(started_at="2026-11-19T01:00:00Z")
-        self.assertEqual(org.compare(a, make_stamp(started_at=None)), "mismatch")
-        broken = make_stamp(started_at="2026-11-19T01:00:00Z")
-        broken.notes.append("payload is not valid JSON; showing scalar fields only")
-        self.assertEqual(org.compare(a, broken), "mismatch")
-
-    def test_a_stored_record_with_no_commit_is_a_mismatch(self):
-        self.assertEqual(org.compare(make_stamp(), make_stamp(commit="")), "mismatch")
-
-    def test_accepts_payload_dicts_and_is_deterministic(self):
-        payload = json.loads(fixture("v2_payload.json"))
-        stored = BuildStamp.from_record(row_from_record_xml("v2_latest.md-meta.xml"))
-        for _ in range(3):
-            self.assertEqual(org.compare(payload, stored), "match")
-        verdict, diffs = org.compare_detail(payload, make_stamp(commit=OTHER))
+    def test_a_corrupt_stored_payload_is_a_mismatch(self):
+        want = make_stamp()
+        verdict, diffs = org.compare_row(want, dict(self.row_for(want), RLM_Payload__c="{not json"))
         self.assertEqual(verdict, "mismatch")
-        self.assertTrue(any(d.startswith("commit:") for d in diffs))
+        self.assertIn("payload: missing or not a JSON object", diffs)
 
 
 class Org(unittest.TestCase):
@@ -666,6 +655,14 @@ class Org(unittest.TestCase):
         self.assertIn("append-only", str(ctx.exception))
         self.assertFalse([c for c in runner.sf_calls() if c[1:4] == ["project", "deploy", "start"]])
 
+    def test_an_existing_name_in_other_casing_is_refused(self):
+        stamp = make_stamp()
+        name = record.history_name(stamp)
+        runner = FakeRunner(org_rows=[{"DeveloperName": name.lower()}])
+        with self.assertRaises(BuildStampError):
+            org.write_stamp(stamp, "u@example.com", "68.0", runner=runner)
+        self.assertFalse([c for c in runner.sf_calls() if c[1:4] == ["project", "deploy", "start"]])
+
     def test_record_name_override_may_not_be_latest_or_malformed(self):
         for bad in ("Latest", "latest", "LATEST", "x" * 41, "1abc", "a-b", "a__b", ""):
             with self.subTest(bad=bad):
@@ -680,15 +677,15 @@ class Org(unittest.TestCase):
         rows = [record.parse_record_xml(x) for x in recs.values()]
         # Scalar commit blanked: the payload alone must not make this a match.
         blank = [dict(r, RLM_Commit__c=None) for r in rows]
-        v, d = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=blank))
+        v, d, _ = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=blank))
         self.assertEqual(v, "mismatch")
         self.assertTrue(any("RLM_Commit__c" in x for x in d))
         # Payload blanked: the scalars alone must not make this a match.
         nopayload = [dict(r, RLM_Payload__c=None) for r in rows]
-        v, d = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=nopayload))
+        v, d, _ = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=nopayload))
         self.assertEqual(v, "mismatch")
         self.assertTrue(any("payload" in x for x in d))
-        v, _ = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=rows))
+        v, _, _ = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=rows))
         self.assertEqual(v, "match")
 
     def test_payload_read_back_is_exact_type_sensitive_and_does_not_echo_values(self):
@@ -727,12 +724,14 @@ class Org(unittest.TestCase):
         self.assertEqual(BuildStamp.from_record(row).flags, {})
 
     def test_history_only_leaves_latest_alone(self):
-        runner = FakeRunner()
-        result = org.write_stamp(make_stamp(), "u@example.com", "68.0", latest=False, runner=runner,
-                                 do_read_back=False)
-        self.assertEqual(len(result.record_names), 1)
+        stamp = make_stamp()
+        name = record.history_name(stamp)
+        recs, _ = record.build_records(stamp, [name])
+        runner = FakeRunner(rows_after_deploy=[record.parse_record_xml(recs[name])])
+        result = org.write_stamp(stamp, "u@example.com", "68.0", latest=False, runner=runner)
+        self.assertEqual(result.record_names, [name])
         self.assertNotIn("RLM_Build_Info.Latest.md-meta.xml", runner.deployed)
-        self.assertEqual(result.verdict, "unverified")
+        self.assertEqual(result.verdict, "match")  # Latest is not read back either
 
     def test_read_back_mismatch_and_missing_record(self):
         stamp = make_stamp()
@@ -790,7 +789,7 @@ class Org(unittest.TestCase):
 
     def test_temp_project_is_removed(self):
         runner = FakeRunner()
-        org.write_stamp(make_stamp(), "u@example.com", "68.0", runner=runner, do_read_back=False)
+        org.write_stamp(make_stamp(), "u@example.com", "68.0", runner=runner)
         cwd = [k["cwd"] for c, k in runner.calls if "deploy" in c][0]
         self.assertFalse(os.path.exists(cwd))
 
@@ -934,7 +933,7 @@ class Hygiene(unittest.TestCase):
             self.assertNotIn(".access_token", text, path.name)
 
     def test_public_api_is_exported(self):
-        for name in ("collect_stamp", "write_stamp", "read_stamps", "compare", "BuildStamp", "SCHEMA_VERSION"):
+        for name in ("collect_stamp", "plan_write", "write_stamp", "read_stamps", "BuildStamp", "SCHEMA_VERSION"):
             self.assertTrue(hasattr(bs, name), name)
 
 

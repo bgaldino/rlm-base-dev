@@ -42,10 +42,12 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow <
 `read --json | jq -e '<expr>'` is the assertion (the exit code is the check). `write` reads back what it deployed:
 exit 0 written and read back, 1 failed, 2 written but unverified (1 with `--strict`). The harness sets `RLM_BUILD_RUN_ID`,
 `RLM_BUILD_SCENARIO`, the start time, start commit and known start dirty state to the build steps. Each
-`stamp_git_commit` attempt gets its own `RLM_BUILD_STAMP_OUT` path. The task queries the two stored rows
-after deployment. The harness saves the final attempt's receipt in `step_results.jsonl` and removes
-the temporary file. Reports use that event alone, even if the org expires or `Latest` changes.
-A missing receipt means `unverified`. A snapshot repair writes history only and has no full-build
+`stamp_git_commit` attempt gets its own `RLM_BUILD_STAMP_OUT` path, which the runner never creates.
+The runner appends a `stamp_attempt` event before the task runs. The task queries the two stored rows
+after deployment. The runner reads the receipt once into the result event (an unreadable receipt fails
+the step) and removes the file. Reports read events only, even if the org expires or `Latest` changes.
+An attempt event with no result event after it is reported as interrupted, and a missing receipt means
+`unverified`. A snapshot repair writes history only and has no full-build
 receipt. See [commit stamping](../../../docs/features/git-commit-stamping.md).
 
 ### Checking a stamp
@@ -61,12 +63,13 @@ After the task, check the rows in the org. If resuming the same run, also match 
 printed by the current task in its `RLM_BUILD_STAMP` line. Set `HISTORY` to that name for a resume
 and leave it empty only for a new run. A resume whose current name is unknown (refused before the
 verdict line, or one that skipped stamping) is unverified, not a match: do not run the check with an
-empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run holds one stamp per scenario.
+empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run holds one stamp per scenario. A standalone manual
+task run exports no scenario: leave `SCENARIO` empty and the check does not filter on it.
 
 ```bash
 python -m scripts.build_stamp read --target-org "$TARGET" --record all --json |
   jq -e --arg r "$RUN_ID" --arg sc "$SCENARIO" --arg c "$COMMIT" --arg f "$FLOW" --arg h "${HISTORY:-}" --argjson only "$HISTORY_ONLY" '
-    [.[] | select(.run.run_id == $r and .run.scenario == $sc and .run.flow == $f and (.git.start_commit // .git.commit) == $c)] as $rows |
+    [.[] | select(.run.run_id == $r and ($sc == "" or .run.scenario == $sc) and .run.flow == $f and (.git.start_commit // .git.commit) == $c)] as $rows |
     [$rows[] | select(.record_name != "Latest" and ($h == "" or .record_name == $h))] as $history |
     ($history | length) == 1 and
       (if $only then ([$rows[] | select(.record_name == "Latest")] | length) == 0

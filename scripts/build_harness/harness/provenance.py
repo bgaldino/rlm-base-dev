@@ -23,35 +23,16 @@ def write_build_provenance(
 
     step_results_path = scenario_dir / "step_results.jsonl"
     step_events = load_jsonl(step_results_path)
-    stamp_event = next(
-        (
-            event
-            for event in reversed(step_events)
-            if event.get("phase") == "prepare_step" and event.get("target_name") == "stamp_git_commit"
-        ),
-        None,
-    )
-
-    # The task reads both records immediately after deploy. A report never needs a live org.
+    # The report reads events only. The last stamp event is either a result, or an attempt that
+    # never got one (interrupted): an older verdict never stands in for it.
+    last = next((e for e in reversed(step_events)
+                 if e.get("target_name") == "stamp_git_commit"
+                 and e.get("phase") in ("prepare_step", "stamp_attempt")), None)
+    interrupted = last is not None and last.get("phase") == "stamp_attempt"
+    stamp_event = None if interrupted else last
+    # The task read both records right after deploy, so a report never needs a live org.
     event = stamp_event or {}
     receipt = event.get("stamp_receipt") or {}
-    # A receipt still on disk has no event: its attempt was interrupted before the event was
-    # appended. It is newer than any recorded event, so it replaces the old verdict.
-    interrupted = False
-    orphans = sorted(
-        scenario_dir.glob("build_stamp_*.json"), key=lambda p: p.stat().st_mtime, reverse=True
-    )
-    for orphan in orphans:
-        try:
-            loaded = load_json(orphan)
-        except (OSError, ValueError):
-            continue
-        if isinstance(loaded, dict):
-            receipt, interrupted = loaded, True
-            break
-    else:
-        if orphans:
-            receipt, interrupted = {}, True
     stamp_summary = {
         "attempted": stamp_event is not None or interrupted,
         "interrupted_attempt": interrupted,

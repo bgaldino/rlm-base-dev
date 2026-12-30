@@ -194,6 +194,18 @@ class HappyPath(unittest.TestCase):
             self.assertEqual(receipt["read_back"], "match")
             self.assertEqual(receipt["records"], result().record_names)
 
+    def test_receipt_saves_a_mismatch_as_a_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "stamp.json")
+            with mock.patch.dict(os.environ, {mod.OUT_ENV: out}):
+                with Fakes(write_result=result("mismatch", ["Latest: record not found after deploy"])):
+                    with self.assertLogs("test_rlm_stamp_commit", level="DEBUG"):
+                        make_task()._run_task()
+            with open(out, encoding="utf-8") as f:
+                receipt = json.load(f)
+            self.assertEqual(receipt["read_back"], "mismatch")
+            self.assertEqual(receipt["diffs"], ["Latest: record not found after deploy"])
+
     def test_history_only_ignores_an_exported_receipt_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "stamp.json"

@@ -530,27 +530,37 @@ def run_single_scenario(
             total_attempt_duration = 0.0
             while attempt <= retry_budget:
                 latest_stamp_receipt = None
+                receipt_path: Optional[Path] = None
                 attempt_env = dict(stamp_env)
                 if step.target_name == "stamp_git_commit":
+                    # The task writes its receipt to a path the runner never touches first (the
+                    # task refuses to overwrite). The report reads events only: an attempt event
+                    # with no result event after it is an interrupted attempt.
                     receipt_path = scenario_dir / f"build_stamp_{uuid.uuid4().hex}.json"
                     attempt_env["RLM_BUILD_STAMP_OUT"] = str(receipt_path)
                     attempt_receipt_paths.append(receipt_path)
-                    # Marks the attempt: the task overwrites it, and a leftover empty one tells
-                    # the report that an attempt began and never produced an event.
-                    with suppress(OSError):
-                        receipt_path.write_text("{}", encoding="utf-8")
+                    record_event({
+                        "phase": "stamp_attempt", "step_number": step.step_number,
+                        "target_type": step.target_type, "target_name": step.target_name,
+                        "attempt": attempt,
+                    })
                 latest_result = run_command(
                     root, base_cmd, log_path, print_prefix=f"[{scenario_id}] ",
                     cwd=project_root, emit_output=stream_output, env=attempt_env,
                 )
-                if step.target_name == "stamp_git_commit":
-                    # A retry that never reaches the task cannot inherit the previous receipt.
-                    # The file stays on disk until its event is appended, so an interruption
-                    # (a failed append, a stop during retry backoff) leaves it for the report.
-                    with suppress(OSError, ValueError):
+                if receipt_path is not None and receipt_path.exists():
+                    # Read once. A receipt that exists and cannot be read fails the step; success
+                    # is never recorded without the verdict the task saved.
+                    try:
                         receipt = load_json(receipt_path)
-                        if isinstance(receipt, dict) and receipt:
-                            latest_stamp_receipt = receipt
+                        if not isinstance(receipt, dict):
+                            raise ValueError("not an object")
+                        latest_stamp_receipt = receipt or None
+                    except (OSError, ValueError) as exc:
+                        latest_result = dict(
+                            latest_result, exit_code=1, failure_class="stamp_receipt_unreadable",
+                            failure_signature=f"stamp receipt unreadable: {type(exc).__name__}",
+                        )
                 total_attempt_duration += float(latest_result.get("duration_seconds") or 0.0)
                 failure_class = latest_result["failure_class"]
                 if latest_result["exit_code"] == 0:

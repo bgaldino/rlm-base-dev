@@ -119,7 +119,7 @@ Git remote URLs and absolute paths are never recorded. The one URL recorded is t
 
 ### The script
 
-Run from the repository root; `<sf_alias_or_username>` is an `sf` alias, not a CCI alias.
+Run from the repository root, with a Python that has the repository's dependencies (`--flags-from` and reading a v1 record parse YAML with PyYAML); `<sf_alias_or_username>` is an `sf` alias, not a CCI alias.
 
 ```bash
 # Latest record (table), the same as JSON, or every record newest first
