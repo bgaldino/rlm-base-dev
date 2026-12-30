@@ -5,6 +5,7 @@ import asyncio
 from textual.containers import Horizontal
 from textual.css.query import NoMatches
 from textual.widgets import Input, Label, Select
+from textual.widgets._select import SelectCurrent, SelectOverlay
 
 from . import hubs
 
@@ -12,6 +13,9 @@ from . import hubs
 def set_picker_options(picker: Select, names: list[str], prompt: str) -> bool:
     """Discard late worker results while Textual is taking the screen apart."""
     if not picker.is_attached:
+        return False
+    # Check the children explicitly: whether the update itself raises depends on removal timing.
+    if not (picker.query(SelectCurrent) and picker.query(SelectOverlay)):
         return False
     try:
         # A Select can outlive the child widgets used by both of these updates.

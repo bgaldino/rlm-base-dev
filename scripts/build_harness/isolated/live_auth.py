@@ -111,7 +111,7 @@ def _scratch_record(prefix: list[str], hub: str, username: str) -> dict:
     literal = username.replace("\\", "\\\\").replace("'", "\\'")
     records = _query(
         prefix, hub,
-        "SELECT ScratchOrg, SignupUsername, Status, DurationDays, ExpirationDate, Edition, CreatedDate "
+        "SELECT Id, ScratchOrg, SignupUsername, Status, DurationDays, ExpirationDate, Edition, CreatedDate "
         f"FROM ScratchOrgInfo WHERE SignupUsername = '{literal}'",
         label="Scratch record check",
     )

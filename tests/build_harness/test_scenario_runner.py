@@ -1015,3 +1015,139 @@ def test_consumed_pause_survives_resume_failure_checkpoint(tmp_path, monkeypatch
     )
     assert resumed["status"] == "success"
     assert [cmd[3] for cmd in commands if cmd[:2] == ["cci", "task"]] == ["second", "last"]
+
+
+_SIGNED_UP_ID = "00D000000000001AAA"
+_REUSED_ID = "00D000000000002AAA"
+
+
+def _identity_harness(tmp_path, monkeypatch, run_name):
+    run_dir = tmp_path / "runs" / run_name
+    run_dir.mkdir(parents=True)
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    commands = []
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda *_: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_: scenario_dir / "cci_project")
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_k: (
+        commands.append(list(cmd)) or {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+    ))
+    config = dict(root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+                  prepare_steps=[Step(2, "task", "first", None), Step(4, "task", "second", None)],
+                  default_flags={"demo": True}, base_cci={}, skip_validate=True)
+    return scenario_dir, commands, config
+
+
+def _pause_after_first_step(monkeypatch, config, signed_up_id=_SIGNED_UP_ID):
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: signed_up_id)
+    paused = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False, stop_after_step=2)
+    assert paused["status"] == "paused"
+    return paused
+
+
+def _resume(config, paused):
+    return scenario_runner.run_single_scenario(
+        **config, keep_orgs=False, is_resume=True, resume_from_step=paused["resume_from_step"],
+        existing_alias=paused["org_alias"],
+    )
+
+
+def test_pause_records_the_signed_up_org_id(tmp_path, monkeypatch) -> None:
+    scenario_dir, _commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-record")
+    _pause_after_first_step(monkeypatch, config)
+    assert json.loads((scenario_dir / "checkpoint.json").read_text())["org_id"] == _SIGNED_UP_ID
+    assert json.loads((scenario_dir / "signup-complete.json").read_text())["org_id"] == _SIGNED_UP_ID
+
+
+def test_resume_refuses_an_alias_reused_for_another_org(tmp_path, monkeypatch) -> None:
+    """The org expired while paused and a fresh scratch org took its alias."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-reuse")
+    paused = _pause_after_first_step(monkeypatch, config)
+    before = (scenario_dir / "checkpoint.json").read_text()
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _REUSED_ID})
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _REUSED_ID)
+
+    result = _resume(config, paused)
+
+    assert result["status"] == "resume_blocked"
+    assert result["failed_target"] == "org_identity_mismatch"
+    assert result["can_resume"] is True
+    assert _REUSED_ID in result["failure_signature"] and _SIGNED_UP_ID in result["failure_signature"]
+    assert commands == []  # no step and no `cci org scratch_delete`
+    assert (scenario_dir / "checkpoint.json").read_text() == before
+
+
+def test_resume_on_the_signed_up_org_runs_and_deletes_it(tmp_path, monkeypatch) -> None:
+    _scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-same")
+    paused = _pause_after_first_step(monkeypatch, config)
+    commands.clear()
+    # 15- and 18-character forms of the same Organization.Id match.
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID[:15]})
+    assert _resume(config, paused)["status"] == "success"
+    assert commands == [["cci", "task", "run", "second", "--org", paused["org_alias"]],
+                        ["cci", "org", "scratch_delete", paused["org_alias"]]]
+
+
+def test_scratch_delete_is_skipped_when_the_alias_changes_org_during_resume(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-midway")
+    paused = _pause_after_first_step(monkeypatch, config)
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _REUSED_ID)
+    result = _resume(config, paused)
+    assert result["status"] == "success" and result["org_deleted"] is False
+    assert not any(cmd[:3] == ["cci", "org", "scratch_delete"] for cmd in commands)
+    rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
+    assert rows[-1]["target_name"] == "scratch_delete" and rows[-1]["status"] == "skipped"
+
+
+def test_resume_is_blocked_but_resumable_when_the_org_id_cannot_be_read(tmp_path, monkeypatch) -> None:
+    _scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-unread")
+    paused = _pause_after_first_step(monkeypatch, config)
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": ""})
+    result = _resume(config, paused)
+    assert result["status"] == "resume_blocked"
+    assert result["failed_target"] == "org_identity_unconfirmed"
+    assert result["can_resume"] is True
+    assert commands == []
+
+
+def test_resume_blocks_when_checkpoint_and_marker_record_different_orgs(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-conflict")
+    paused = _pause_after_first_step(monkeypatch, config)
+    write_json(scenario_dir / "signup-complete.json", {"org_alias": paused["org_alias"], "org_id": _REUSED_ID})
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    result = _resume(config, paused)
+    assert result["status"] == "resume_blocked" and result["failed_target"] == "org_identity_conflict"
+    assert commands == []
+
+
+def test_resume_of_a_checkpoint_without_an_org_id_records_the_current_one(tmp_path, monkeypatch) -> None:
+    """Runs from before ids were recorded resume as before, and are checked from then on."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-legacy")
+    paused = _pause_after_first_step(monkeypatch, config, signed_up_id=None)
+    checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+    assert checkpoint["org_id"] is None
+    assert "org_id" not in json.loads((scenario_dir / "signup-complete.json").read_text())
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _SIGNED_UP_ID)
+    assert _resume(config, paused)["status"] == "success"
+    assert json.loads((scenario_dir / "checkpoint.json").read_text())["org_id"] == _SIGNED_UP_ID
+    assert commands[-1] == ["cci", "org", "scratch_delete", paused["org_alias"]]
+
+
+def test_display_org_id_returns_only_a_valid_org_id(tmp_path, monkeypatch) -> None:
+    def _run(displayed):
+        return lambda command, **_k: subprocess.CompletedProcess(
+            command, 0, stdout=json.dumps({"result": {"id": displayed}}), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _run(_SIGNED_UP_ID))
+    assert org_identity.display_org_id(tmp_path, "sf-a") == _SIGNED_UP_ID
+    monkeypatch.setattr(org_identity.subprocess, "run", _run("TOKEN-CANARY"))
+    assert org_identity.display_org_id(tmp_path, "sf-a") is None

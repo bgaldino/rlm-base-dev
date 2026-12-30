@@ -20,6 +20,10 @@ WORKER_MIB = WORKER_GIB * 1024
 _IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _OWNER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$")
 _PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY")
+_ENGINE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_.-]{0,199}$")
+_CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{64}$")
+# Live states from this version on record the engine before a worker can exist.
+ENGINE_RECORD_VERSION = 3
 
 
 class DockerError(RuntimeError):
@@ -141,6 +145,13 @@ class Docker:
             raise DockerError("Docker daemon reported unusable capacity")
         return cpus, memory // (1024 * 1024)
 
+    def engine_id(self) -> str:
+        """The daemon's own ID. A context name can be repointed at another engine."""
+        engine = self._run("info", "--format", "{{.ID}}")
+        if not _ENGINE_ID_RE.fullmatch(engine):
+            raise DockerError("Docker daemon did not report an engine ID")
+        return engine
+
     def occupied(self) -> int:
         """Count current and retained legacy workers, including stopped ones."""
         ids = set()
@@ -173,6 +184,36 @@ class Docker:
             raise DockerError("Docker returned an unexpected container inspection result")
         return data[0]
 
+    def _locate(self, job: dict[str, Any], owner: str, record: dict[str, Any] | None) -> tuple[str, dict | None]:
+        """Find this job's worker. ``None`` means absent only when it is tied to the launch.
+
+        ``record`` is the live state. Its engine and container IDs prove that "no such
+        container" comes from the engine that started the worker. Without them, for a
+        state written before they were recorded, absence is unknown.
+        """
+        run_id, name = self._job(job, owner)
+        engine = container = None
+        if record is not None:
+            engine, container = record.get("daemon_id"), record.get("container_id")
+            if engine is not None and (not isinstance(engine, str) or not _ENGINE_ID_RE.fullmatch(engine)):
+                raise DockerError("Recorded Docker engine ID is invalid")
+            if container is not None and (engine is None or not isinstance(container, str)
+                                          or not _CONTAINER_ID_RE.fullmatch(container)):
+                raise DockerError("Recorded worker container ID is invalid")
+            if engine is not None and self.engine_id() != engine:
+                raise DockerError("The Docker context now points at a different engine")
+        info = self._inspect(name)
+        if info is None:
+            if record is not None and engine is None and (
+                    type(record.get("version")) is not int or record["version"] < ENGINE_RECORD_VERSION):
+                raise DockerError("Cannot tie a missing worker to its launch")
+            return run_id, None
+        if not self._matches((info.get("Config") or {}).get("Labels") or {}, owner, run_id):
+            raise DockerError("Worker ownership check failed")
+        if container is not None and info.get("Id") != container:
+            raise DockerError("Worker container differs from the one launched")
+        return run_id, info
+
     def _owned(self, job: dict[str, Any], owner: str, *, running: bool = False) -> tuple[str, str]:
         run_id, container = self._job(job, owner)
         info = self._inspect(container)
@@ -185,7 +226,8 @@ class Docker:
             raise DockerError("Worker container is not running")
         return run_id, container
 
-    def start(self, directory: Path, job: dict[str, Any], image_id: str, owner: str) -> None:
+    def start(self, directory: Path, job: dict[str, Any], image_id: str, owner: str) -> str:
+        """Start the worker and return its full container ID for the live state."""
         run_id, container = self._job(job, owner)
         if not _IMAGE_ID_RE.fullmatch(image_id):
             raise DockerError("Worker image must be a validated image ID")
@@ -196,18 +238,26 @@ class Docker:
             raise DockerError("Worker directory must contain work/ and scenario.json")
         if self._inspect(container) is not None:
             raise DockerError("Refusing to replace a pre-existing worker container")
-        args = ["run", "--detach", "--pull", "never", "--name", container,
+        # --rm: a worker that exits or is killed takes its writable layer, and the
+        # key in ~/.rlm-env, with it. Recovery never reads a stopped worker: every
+        # worker operation requires it running, and evidence is in the bind mount.
+        args = ["run", "--detach", "--rm", "--pull", "never", "--name", container,
                 "--label", f"{WORKER_LABEL}.owner={owner}", "--label", f"{WORKER_LABEL}.run-id={run_id}",
                 "--network", "bridge", "--cpus", str(WORKER_CPUS), "--memory", f"{WORKER_GIB}g", "--shm-size", "1g",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--log-driver", "none",
                 "--workdir", "/work", "--mount", f"type=bind,src={work},dst=/work",
                 "--mount", f"type=bind,src={scenario},dst=/scenario.json,readonly",
-                "--tmpfs", "/home/rlm/.rlm-state:rw,noexec,nosuid,size=512m,mode=1777"]
+                "--tmpfs", "/home/rlm/.rlm-state:rw,noexec,nosuid,size=512m,mode=1777",
+                # Temporary data plans hold an org access token while a load runs.
+                "--tmpfs", "/tmp:rw,nosuid,nodev,size=1g,mode=1777"]
         for key in _PROXY_NAMES:
             args.extend(("--env", f"{key}=", "--env", f"{key.lower()}="))
         args.extend((image_id, "serve"))
         self._run(*args, timeout=60)
         self._owned(job, owner, running=True)
+        worker_id = (self._inspect(container) or {}).get("Id")
+        if not isinstance(worker_id, str) or not _CONTAINER_ID_RE.fullmatch(worker_id):
+            raise DockerError("Worker inspection did not return a container ID")
         # The entrypoint wires up the CLI homes and generates the CCI key.
         # Verify mounts as the image user before consuming a Hub signup.
         self._run("exec", container, "sh", "-ec",
@@ -218,6 +268,7 @@ class Docker:
                   'for n in $(seq 1 50); do test -s "$HOME/.rlm-env" && '
                   'test -L "$HOME/.sf" && test -L "$HOME/.cumulusci" && exit 0; '
                   'sleep 0.2; done; exit 1')
+        return worker_id
 
     def worker_sf(self, job: dict[str, Any], owner: str) -> list[str]:
         _, container = self._owned(job, owner, running=True)
@@ -311,14 +362,11 @@ exit 0
         except (ValueError, KeyError, IndexError) as exc:
             raise DockerError("Worker cgroup metrics are malformed") from exc
 
-    def idle_worker(self, job: dict[str, Any], owner: str) -> str | None:
+    def idle_worker(self, job: dict[str, Any], owner: str, *, record: dict[str, Any] | None = None) -> str | None:
         """An idle service runs only tini and sleep. Detached builds have extra processes."""
-        run_id, name = self._job(job, owner)
-        info = self._inspect(name)
+        _, info = self._locate(job, owner, record)
         if info is None:
             return None
-        if not self._matches((info.get("Config") or {}).get("Labels") or {}, owner, run_id):
-            raise DockerError("Worker ownership check failed")
         worker = info.get("Id")
         status = (info.get("State") or {}).get("Status")
         if not isinstance(worker, str) or not worker:
@@ -333,19 +381,16 @@ exit 0
             raise DockerError("Cannot establish worker inactivity")
         return worker
 
-    def remove(self, job: dict[str, Any], owner: str, *, idle_id: str | None = None) -> None:
+    def remove(self, job: dict[str, Any], owner: str, *, idle_id: str | None = None,
+               record: dict[str, Any] | None = None) -> None:
         if idle_id is not None:
-            if self.idle_worker(job, owner) != idle_id:
+            if self.idle_worker(job, owner, record=record) != idle_id:
                 raise DockerError("Worker changed during pruning")
             self._remove_id(idle_id)
             return
-        _, container = self._job(job, owner)
-        info = self._inspect(container)
+        _, info = self._locate(job, owner, record)
         if info is None:
             return
-        labels = (info.get("Config") or {}).get("Labels") or {}
-        if not self._matches(labels, owner, job["run_id"]):
-            raise DockerError("Worker ownership check failed; refusing removal")
         container_id = info.get("Id")
         if not isinstance(container_id, str) or not container_id:
             raise DockerError("Worker inspection did not return a container ID")

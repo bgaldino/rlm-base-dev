@@ -10,6 +10,7 @@ from scripts.build_harness.isolated import host_signup, live_auth
 ORG = "00D123456789012AAA"
 HUB = "00D987654321098AAA"
 USERNAME = "fresh@example.invalid"
+REQUEST = "2SR123456789012AAA"
 JOB = {"dev_hub": "hub", "org_shape": "ent", "days": 7, "sf_alias": "host-trial"}
 
 
@@ -25,13 +26,18 @@ def _job_dir(tmp_path):
 
 def _record(**overrides):
     return {
-        "ScratchOrg": ORG, "SignupUsername": USERNAME, "Status": "Active",
+        "Id": REQUEST, "ScratchOrg": ORG, "SignupUsername": USERNAME, "Status": "Active",
         "DurationDays": 7, "ExpirationDate": "2027-01-04", "Edition": "Enterprise",
         "CreatedDate": datetime.now(timezone.utc).isoformat(), **overrides,
     }
 
 
-def _patch_live(monkeypatch, *, record=None, login=USERNAME):
+def _created(**overrides):
+    return {"status": 0, "result": {"orgId": ORG, "username": USERNAME,
+                                    "scratchOrgInfo": {"Id": REQUEST}, **overrides}}
+
+
+def _patch_live(monkeypatch, *, record=None, login=USERNAME, created=None):
     monkeypatch.setattr(live_auth, "_one_org", lambda prefix, alias, **kw: HUB if alias == "hub" else ORG)
     monkeypatch.setattr(live_auth, "_display", lambda *a: {
         "id": ORG, "username": USERNAME, "expirationDate": "2027-01-04",
@@ -46,7 +52,7 @@ def _patch_live(monkeypatch, *, record=None, login=USERNAME):
             return {"result": {"scratchOrgs": [{"username": login}]}}
         assert args[:3] == ["org", "create", "scratch"]
         creates.append((args, timeout))
-        return {"result": {"username": USERNAME}}
+        return _created() if created is None else created
 
     monkeypatch.setattr(live_auth, "_run", run)
     return creates
@@ -127,3 +133,41 @@ def test_null_template_edition_requires_matching_live_org(monkeypatch, returned_
     else:
         with pytest.raises(live_auth.SalesforceError):
             live_auth.scratch_edition(["sf"], "scratch", ORG, {"Edition": None})
+
+
+@pytest.mark.parametrize("created", [
+    {"status": 0, "result": {}}, {"status": 0},
+    _created(orgId=None), _created(username=None), _created(orgId=None, username=None),
+])
+def test_create_response_without_identity_is_ambiguous_not_verified(tmp_path, monkeypatch, created):
+    directory = _job_dir(tmp_path)
+    creates = _patch_live(monkeypatch, created=created)
+    with pytest.raises(live_auth.SalesforceError, match="no scratch identity") as error:
+        host_signup.create_scratch(["sf"], directory, JOB, HUB)
+    assert len(creates) == 1
+    info = created.get("result", {}).get("scratchOrgInfo")
+    assert error.value.signup_id == (REQUEST if info else None)
+
+
+@pytest.mark.parametrize("override", [
+    {"orgId": HUB}, {"username": "other@example.invalid"},
+])
+def test_create_response_for_another_org_is_rejected(tmp_path, monkeypatch, override):
+    directory = _job_dir(tmp_path)
+    _patch_live(monkeypatch, created=_created(**override))
+    with pytest.raises(live_auth.SalesforceError, match="Create response does not match"):
+        host_signup.create_scratch(["sf"], directory, JOB, HUB)
+
+
+def test_signup_request_id_must_match_hub_row(tmp_path, monkeypatch):
+    directory = _job_dir(tmp_path)
+    other = "2SR999999999999AAA"
+    _patch_live(monkeypatch, created=_created(scratchOrgInfo={"Id": other}))
+    with pytest.raises(live_auth.SalesforceError, match="signup request"):
+        host_signup.create_scratch(["sf"], directory, JOB, HUB)
+    started = datetime.now(timezone.utc)
+    assert host_signup.confirm_signup(["sf"], JOB, HUB, started, None, REQUEST)["org_id"] == ORG
+    assert host_signup.confirm_signup(["sf"], JOB, HUB, started, None, REQUEST[:15])["org_id"] == ORG
+    for saved in (other, "not-an-id"):
+        with pytest.raises(live_auth.SalesforceError, match="signup request"):
+            host_signup.confirm_signup(["sf"], JOB, HUB, started, None, saved)

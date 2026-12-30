@@ -26,7 +26,7 @@ from .hub_compat import check_hub_compatibility
 from .statuses import signup_rejected
 from .host_signup import SignupRejected, confirm_signup, create_scratch
 from .live_auth import Salesforce, SalesforceError, register_worker_scratch
-from .live_docker import Docker, DockerError, MAX_WORKERS, WORKER_CPUS, WORKER_MIB
+from .live_docker import Docker, DockerError, ENGINE_RECORD_VERSION, MAX_WORKERS, WORKER_CPUS, WORKER_MIB
 from .fsutil import atomic_write_json, builds_base, digest
 from .readiness import read_back
 from .spec import (attempt_marker, materialize_work, runner_path, step_names, supports_step_control, validate_job,
@@ -139,7 +139,11 @@ class Build:
         # Hold the lock until the new container is visible to Docker.occupied().
         with registry_lock(self.base):
             _capacity(self.docker, 1)
-            self.docker.start(self.directory, self.job, self.state["image_id"], self.owner)
+            # Record the engine before a worker can exist, so a repointed context
+            # reads as unknown rather than as a worker that is gone.
+            self.record("starting", daemon_id=self.docker.engine_id())
+            container_id = self.docker.start(self.directory, self.job, self.state["image_id"], self.owner)
+            self.record("starting", container_id=container_id)
         # Keep the alias lease, but run scratch creation outside the cross-job
         # registry lock. A dispatched signup must not be replayed.
         self.set_phase("signup_queue")
@@ -292,7 +296,7 @@ class Build:
         self.state.update(cleanup_pending=True)
         write_state(self.directory, self.state)
         self.set_phase("worker_cleanup")
-        self.docker.remove(self.job, self.owner)
+        self.docker.remove(self.job, self.owner, record=self.state)
         self.set_phase("post_cleanup_verification")
         if self.state.get("host_verified"):
             Salesforce(self.host).verify(self.alias, self.state["identity"])
@@ -345,7 +349,8 @@ class Build:
         if self.state.get("signup_started_at") and not self.state.get("host_verified"):
             self.set_phase("signup_reconciliation")
             identity = confirm_signup(self.host, self.job, self.state["hub_id"],
-                                      datetime.fromisoformat(self.state["signup_started_at"]))
+                                      datetime.fromisoformat(self.state["signup_started_at"]),
+                                      None, self.state.get("signup_id"))
             if continue_signup:
                 if identity["org_id"] != continue_signup:
                     raise ValueError("Recovered org ID differs from requested signup")
@@ -424,7 +429,8 @@ def unresolved_signup(state):
 
 
 def _result(state):
-    fields = ("run_id", "host_alias", "status", "reason", "summary", "readiness", "features", "verification", "disposed_at")
+    fields = ("run_id", "host_alias", "status", "reason", "exit_code", "summary", "readiness", "features",
+              "verification", "disposed_at")
     result = {key: state[key] for key in fields if key in state}
     if unresolved_signup(state):
         result["unresolved_signup"] = True
@@ -535,7 +541,7 @@ def _load_job(path, lease, *, base, action, context, verification, continue_sign
     elif action in CREATES:
         if _inside(directory, "work").exists():
             raise ValueError("Job already used. Inspect the existing checkout.")
-        state = dict(version=2, feature_checks=verification is not None, verification=verification,
+        state = dict(version=ENGINE_RECORD_VERSION, feature_checks=verification is not None, verification=verification,
                      job_digest=job_digest, run_id=job["run_id"],
                      host_alias=job["sf_alias"], context=context,
                      owner=uuid.uuid4().hex, status="queued", created_at=stamp(), host_create=True,

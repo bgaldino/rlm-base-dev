@@ -10,6 +10,7 @@ import pytest
 from scripts.build_harness.isolated import live
 from scripts.build_harness.isolated.readiness import check_tables
 from scripts.build_harness.isolated.__main__ import main
+from scripts.build_harness.isolated import __main__ as cli
 
 
 SERVER_NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
@@ -78,8 +79,12 @@ def batch(tmp_path, monkeypatch):
             assert command[0] == "bash" and "CUMULUSCI_KEY" in command[-1]
             assert json.loads(data)["org_id"] == job["sf_alias"]
 
+        def engine_id(self):
+            return "engine-a"
+
         def start(self, directory, job, image, owner):
             assert image == "pinned" and (directory / "work").is_dir()
+            return "c" * 64
 
         def worker_sf(self, job, owner):
             return ["dummy"]
@@ -104,7 +109,9 @@ def batch(tmp_path, monkeypatch):
             assert alias == identity["org_id"]
             self.verified.append(alias)
 
-        def remove(self, job, owner):
+        def remove(self, job, owner, *, record):
+            # Cleanup ties absence to this launch with the recorded engine and container.
+            assert record.get("daemon_id") == "engine-a" or not record.get("container_id")
             if self.fail_cleanup:
                 raise RuntimeError("SENSITIVE")
             self.removed.append(job["sf_alias"])
@@ -947,3 +954,29 @@ def test_host_sf_forwards_only_session_bus_variables(monkeypatch):
     assert not any("SF_ACCESS_TOKEN" in part for part in command)
     monkeypatch.setattr(live.sys, "platform", "darwin")
     assert not any("DBUS" in part for part in live.host_sf())
+
+
+@pytest.mark.parametrize("code,expected", [(30, (30, "resume_blocked")), (20, (20, "validation")),
+                                           (10, (10, "failed"))])
+def test_worker_refusal_is_not_reported_as_a_failed_build(batch, code, expected):
+    paths, fake = batch
+    fake.code = code
+    result = run(paths[:1])
+    assert result[0]["status"] == "failed" and result[0]["exit_code"] == code
+    assert cli._result_code("run", result)[:2] == expected
+    fake.code = 0
+
+
+def test_mixed_refusal_and_build_failure_stays_failed():
+    rows = [{"status": "failed", "exit_code": 30}, {"status": "failed", "exit_code": 10}]
+    assert cli._result_code("run", rows)[:2] == (10, "failed")
+    rows = [{"status": "failed", "exit_code": 20}, {"status": "passed", "exit_code": 0}]
+    assert cli._result_code("run", rows)[:2] == (20, "validation")
+
+
+def test_launch_records_the_engine_and_container_it_started(batch):
+    paths, _fake = batch
+    assert run(paths[:1])[0]["status"] == "passed"
+    state = json.loads((paths[0] / "live.json").read_text())
+    assert state["version"] == 3
+    assert state["daemon_id"] == "engine-a" and state["container_id"] == "c" * 64

@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set,
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
+from scripts.build_harness.harness.org_identity import matching_org_ids
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # scripts/, for the shared helper
 from sf_errors import sf_error_detail  # noqa: E402
@@ -585,7 +586,8 @@ def probe_org(
     list, or an unreadable list, leaves the state `error` (unknown).
 
     Returns {"state": ..., "detail": ...} where state is one of:
-      present - `sf` does not report the org Expired, Deleted or `isExpired`, and a query as it succeeds
+      present - `sf` does not report the org Expired, Deleted or `isExpired`, and a query as it succeeds;
+                the result also carries `org_id` (the displayed Organization.Id) when `sf` gave a valid one
       missing - no authorization for the alias, or `sf` reports the org Expired, Deleted or `isExpired`
                 (never decided from `expirationDate` and today's date)
       timeout - the probe (display or the query) did not finish in time; the org's state is unknown
@@ -623,7 +625,14 @@ def probe_org(
         if gone:
             return {"state": "missing", "detail": gone}
         failure = _authenticated_call_failure(root, sf_alias, timeout) if authenticate else None
-        return failure or {"state": "present", "detail": ""}
+        if failure:
+            return failure
+        # The alias names whichever org it was last given to: callers compare this
+        # Organization.Id with the one recorded at signup before acting on the org.
+        present = {"state": "present", "detail": ""}
+        if matching_org_ids(org.get("id")):
+            present["org_id"] = org["id"]
+        return present
     elif payload.get("name") == "NamedOrgNotFoundError":
         return {"state": "missing", "detail": f"No authorization found for `{sf_alias}`."}
     else:

@@ -326,10 +326,10 @@ def test_force_discards_paused_unresolved_and_orphaned_jobs_after_confirmation(m
         def __init__(self, context):
             assert context == "test"
 
-        def idle_worker(self, job, owner):
+        def idle_worker(self, job, owner, *, record):
             return "idle" if job["run_id"] == paused.name else None
 
-        def remove(self, job, owner, *, idle_id):
+        def remove(self, job, owner, *, idle_id, record):
             assert idle_id == "idle"
             removed.append(job["run_id"])
 
@@ -355,7 +355,7 @@ def test_force_protects_locked_jobs_active_workers_and_unknown_docker_state(monk
         def __init__(self, context):
             pass
 
-        def idle_worker(self, job, owner):
+        def idle_worker(self, job, owner, *, record):
             if job["run_id"] == busy.name:
                 raise BlockingIOError
             raise prune_jobs.DockerError("unavailable")
@@ -389,11 +389,11 @@ def test_force_rechecks_locks_during_apply_and_reports_partial_cleanup(monkeypat
             def __init__(self, context):
                 assert context == "test"
 
-            def idle_worker(self, job, owner):
+            def idle_worker(self, job, owner, *, record):
                 assert job["run_id"] == first.name
                 return "idle"
 
-            def remove(self, job, owner, *, idle_id):
+            def remove(self, job, owner, *, idle_id, record):
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
         monkeypatch.setattr(prune_jobs, "Docker", Worker)
@@ -499,3 +499,30 @@ def test_released_rejected_signup_is_prunable_after_claim_settles(monkeypatch, t
     state[marker] = True
     path.write_text(json.dumps(state))
     assert prune_jobs.prune_jobs()["eligible"] == [job.name]
+
+
+def test_force_never_offers_a_job_whose_context_now_reaches_another_engine(monkeypatch, tmp_path):
+    root = _root(monkeypatch, tmp_path)
+    job = _retained_job(root, "a", "recoverable")
+    path = job / "live.json"
+    state = json.loads(path.read_text())
+    state.update(version=3, daemon_id="engine-a", container_id="c" * 64)
+    path.write_text(json.dumps(state))
+
+    from scripts.build_harness.isolated import live_docker
+
+    class Repointed(live_docker.Docker):
+        def __init__(self, context):
+            assert context == "test"
+
+        def engine_id(self):
+            return "engine-b"
+
+        def _inspect(self, container):
+            return None  # "No such container" from the other engine
+
+    monkeypatch.setattr(prune_jobs, "Docker", Repointed)
+    preview = prune_jobs.prune_jobs(force=True)
+    assert job.name not in preview["eligible"]
+    assert {"job_key": job.name, "reason": "worker_inactivity_unverified"} in preview["skipped"]
+    assert job.exists()

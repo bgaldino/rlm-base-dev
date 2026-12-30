@@ -70,3 +70,14 @@ def check_adopted_org(root: Path, org_alias: str, sf_alias: str, expected_id: st
 def verify_adopted_org(root: Path, org_alias: str, sf_alias: str, expected_id: str) -> str | None:
     """Return a safe error if either the CCI registration or SF alias fails to match."""
     return check_adopted_org(root, org_alias, sf_alias, expected_id)[0]
+
+
+def display_org_id(root: Path, sf_alias: str) -> str | None:
+    """The Organization.Id `sf org display` reports for an alias, or None when it gives no valid one.
+
+    Recorded at signup so a later resume or deletion can tell the org it built from a
+    different org that has since been given the same alias."""
+    payload = _probe(root, ["sf", "org", "display", "--target-org", sf_alias, "--json"], 45)
+    org = (payload or {}).get("result")
+    observed = org.get("id") if isinstance(org, dict) else None
+    return observed if matching_org_ids(observed) else None

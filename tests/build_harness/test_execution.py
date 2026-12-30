@@ -1383,3 +1383,10 @@ def test_verify_project_flags_failure_classes(workspace, monkeypatch, kwargs, ex
 def test_verify_project_flags_wrong_flags_are_deterministic(workspace, monkeypatch) -> None:
     _fake_cci_project_info(monkeypatch, output=_project_info({"large_stx": False}))
     assert verify_project_flags(workspace, {"large_stx": True}).failure_class == "deterministic"
+
+
+def test_probe_org_present_reports_the_displayed_org_id(tmp_path, monkeypatch) -> None:
+    _fake_sf(monkeypatch, stdout=json.dumps({"status": 0, "result": {"status": "Active", "id": "00D000000000001AAA"}}))
+    assert probe_org(tmp_path, "rlm-base__demo", authenticate=False)["org_id"] == "00D000000000001AAA"
+    _fake_sf(monkeypatch, stdout=json.dumps({"status": 0, "result": {"status": "Active", "id": "TOKEN-CANARY"}}))
+    assert "org_id" not in probe_org(tmp_path, "rlm-base__demo", authenticate=False)

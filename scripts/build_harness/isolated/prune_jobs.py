@@ -191,7 +191,8 @@ def _force_plan(directory, base, cutoff) -> _Plan | None:
     worker = None
     if state and not state.get("disposed_at"):
         docker = Docker(state.get("context"))
-        worker = docker.idle_worker(job, state.get("owner"))
+        # The recorded engine and container tie "no such container" to this launch.
+        worker = docker.idle_worker(job, state.get("owner"), record=state)
     summary = dict(job=str(directory.relative_to(base / "runs")), status=status, host_alias=job["sf_alias"],
                    release_worker=bool(worker), release_reservation=bool(claim))
     fingerprint = hashlib.sha256(json.dumps(
@@ -217,7 +218,7 @@ def _discard(directory, base, plan: _Plan):
                     raise BlockingIOError("Cannot exclude delayed launch")
                 with marker.open("x") as stream:
                     stream.write("cancelled\n")
-        docker.remove(plan.job, state["owner"], idle_id=plan.worker)
+        docker.remove(plan.job, state["owner"], idle_id=plan.worker, record=state)
     if plan.claim:
         with admission.registry_lock(base):
             if admission.reservation(base, directory) != plan.claim:

@@ -25,6 +25,9 @@ from .timeline import read_timeline
 
 ROOT = Path(__file__).resolve().parents[3]
 MODULE = "scripts.build_harness.isolated.launcher"
+# The worker harness's own refusal codes (harness.py EXIT_CONFIG_ERROR, EXIT_RESUME_BLOCKED).
+WORKER_CONFIG_ERROR = 20
+WORKER_RESUME_BLOCKED = 30
 
 
 def doctor(context, image, dev_hub):
@@ -357,6 +360,17 @@ def result_code(command, result):
         success = True
     if success:
         return 0, None, None
+    # A worker harness that refused its configuration or a resume (exit 20 or 30)
+    # did not fail a step. Keep that distinct when every unsuccessful row is one.
+    if command in {"run", "recover", "resume"} and isinstance(result, list):
+        unsuccessful = [row for row in result if not isinstance(row, dict) or row.get("status") not in
+                        {"ready", "passed", "submitted", "running", "queued", "starting"}]
+        codes = {row.get("exit_code") if isinstance(row, dict) and row.get("status") == "failed" else None
+                 for row in unsuccessful}
+        if codes == {WORKER_RESUME_BLOCKED}:
+            return 30, "resume_blocked", "The worker harness refused to resume from its checkpoint."
+        if codes == {WORKER_CONFIG_ERROR}:
+            return 20, "validation", "The worker harness rejected the build configuration."
     return 10, "failed", "The operation failed."
 
 

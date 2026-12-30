@@ -17,7 +17,7 @@ from scripts.build_harness.harness.config import (
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
 from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, write_json
-from scripts.build_harness.harness.org_identity import check_adopted_org, matching_org_ids
+from scripts.build_harness.harness.org_identity import check_adopted_org, display_org_id, matching_org_ids
 from scripts.build_harness.harness.provenance import write_build_provenance
 from scripts.build_harness.harness.step_control import (
     STOP_REQUEST_FILENAME,
@@ -118,6 +118,53 @@ def summarize_policy(
     }
 
 
+def _log_note(log_path: Path, scenario_id: str, message: str) -> None:
+    try:
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(f"\n[{scenario_id}] NOTE {message}\n")
+    except OSError:
+        pass
+
+
+def _recorded_org_ids(checkpoint: Dict[str, Any], scenario_dir: Path) -> List[str]:
+    """Organization.Ids recorded for a non-adopted build: the checkpoint's and the signup marker's.
+
+    Runs from before ids were recorded have neither, which gives an empty list."""
+    values = [checkpoint.get("org_id")]
+    marker_path = scenario_dir / "signup-complete.json"
+    if marker_path.exists():
+        try:
+            marker = load_json(marker_path)
+        except (OSError, ValueError):
+            marker = {}
+        values.append(marker.get("org_id") if isinstance(marker, dict) else None)
+    return [value for value in values if value is not None]
+
+
+def _org_identity_block(org_alias: str, recorded: List[str], observed: Optional[str]):
+    """(failed_target, signature, failure_class, can_resume) when a resume must not touch the org, else None.
+
+    With nothing recorded there is nothing to compare: the caller accepts the org (older runs)."""
+    if not recorded:
+        return None
+    if not matching_org_ids(*recorded):
+        return ("org_identity_conflict",
+                "Resume blocked: the checkpoint and signup marker record different Organization.Ids "
+                f"for `{org_alias}`. Run the full scenario instead.", "deterministic", False)
+    expected = max(recorded, key=len)
+    if observed is None:
+        return ("org_identity_unconfirmed",
+                f"Could not read the Organization.Id behind `{org_alias}` to confirm it is `{expected}`. "
+                "Re-run resume; no step ran.", "unknown", True)
+    if not matching_org_ids(expected, observed):
+        # Kept resumable: the alias can be pointed back at the original org if it still exists.
+        return ("org_identity_mismatch",
+                f"Resume refused: alias `{org_alias}` now names Organization.Id `{observed}`, not `{expected}` "
+                "that this build signed up (the org probably expired and the alias was reused). "
+                "No step ran and nothing was deleted.", "deterministic", True)
+    return None
+
+
 def run_single_scenario(
     root: Path,
     scenario: Dict[str, Any],
@@ -212,11 +259,16 @@ def run_single_scenario(
     stop_path = scenario_dir / STOP_REQUEST_FILENAME
     last_completed_step = int(previous.get("last_successful_step", 0))
     consumed = stop_target is None and bool(previous.get("consumed_stop_after_step"))
+    # Organization.Id of the org this (non-adopted) build signed up. The alias alone cannot
+    # tell that org from a later one given the same alias after it expired, so a resume and
+    # the final scratch deletion compare it with what the alias names now.
+    recorded_org_ids = _recorded_org_ids(previous, scenario_dir) if is_resume and adopt_scratch_id is None else []
+    org_id: Optional[str] = max(recorded_org_ids, key=len) if recorded_org_ids else None
 
     def write_checkpoint(**changes) -> None:
         write_json(checkpoint_path, {
             "scenario_id": scenario_id, "org_alias": org_alias, "org_shape": org_shape,
-            "effective_flags": flags, "adopted_org_id": adopt_scratch_id,
+            "effective_flags": flags, "adopted_org_id": adopt_scratch_id, "org_id": org_id,
             "stop_after_step": stop_target, "consumed_stop_after_step": consumed,
             "last_successful_step": last_completed_step, "paused": False,
             "failed_step": None, "failed_target": None,
@@ -554,8 +606,13 @@ def run_single_scenario(
                 )
             # Materialization is the signup boundary. Publish it independently
             # of progress logging, so a monitor can reconnect without replaying it.
+            org_id = display_org_id(root, sf_alias_for(project_name, org_alias))
+            if org_id is None:
+                _log_note(log_path, scenario_id, f"Organization.Id of `{org_alias}` could not be read; "
+                          "a resume will record the id the alias names then.")
             marker = scenario_dir / "signup-complete.json.tmp"
-            write_json(marker, {"run_id": run_dir.name, "scenario_id": scenario_id, "org_alias": org_alias})
+            write_json(marker, {"run_id": run_dir.name, "scenario_id": scenario_id, "org_alias": org_alias,
+                                **({"org_id": org_id} if org_id else {})})
             marker.replace(scenario_dir / "signup-complete.json")
         elif is_resume and adopt_scratch_id is None:
             probe = probe_org(root, sf_alias_for(project_name, org_alias))
@@ -583,6 +640,27 @@ def run_single_scenario(
                     # An unconfirmed org may still exist: keep resume recommended.
                     can_resume=probe["state"] != "missing",
                 )
+            identity_block = _org_identity_block(org_alias, recorded_org_ids, probe.get("org_id"))
+            if identity_block is not None:
+                target, signature, failure_class, resumable = identity_block
+                cleanup_workspace = False
+                record_event({
+                    "phase": "resume", "step_number": resume_from_step or 0, "target_type": "org",
+                    "target_name": target, "status": "failed", "duration_seconds": 0, "exit_code": 1,
+                    "failure_signature": signature, "failure_class": failure_class, "retries_used": 0,
+                })
+                return build_failure_result(
+                    status="resume_blocked", failed_step=resume_from_step, failed_target=target,
+                    failure_phase="resume", failure_signature=signature, failure_class=failure_class,
+                    retry_count=0, can_resume=resumable,
+                )
+            if org_id is None and probe.get("org_id"):
+                # A checkpoint from before ids were recorded: nothing to compare with, so
+                # accept the org as the alias names it now (as before) and record its id,
+                # so every later pause, resume and deletion of this build is checked.
+                org_id = probe["org_id"]
+                _log_note(log_path, scenario_id, f"No Organization.Id was recorded for `{org_alias}`; "
+                          f"recorded `{org_id}` from this resume.")
 
         task_events = TaskEvents(
             scenario_dir / "task-events.jsonl", run_dir.name, scenario_id, attempt_id, base_cci,
@@ -684,7 +762,22 @@ def run_single_scenario(
             break
 
         deleted_org = False
-        if scenario_status == "success" and not keep_orgs and adopt_scratch_id is None:
+        delete_blocked = None
+        if scenario_status == "success" and not keep_orgs and adopt_scratch_id is None and org_id is not None:
+            # A step can run long enough for the org to expire and the alias to be reused.
+            current_id = display_org_id(root, sf_alias_for(project_name, org_alias))
+            if not matching_org_ids(org_id, current_id):
+                delete_blocked = (
+                    f"Scratch deletion skipped: alias `{org_alias}` names Organization.Id "
+                    f"`{current_id or 'unavailable'}`, not `{org_id}` this build signed up."
+                )
+                record_event({
+                    "phase": "cleanup", "step_number": 999, "target_type": "org",
+                    "target_name": "scratch_delete", "status": "skipped", "duration_seconds": 0,
+                    "exit_code": 0, "failure_signature": delete_blocked, "failure_class": "none",
+                    "retries_used": 0,
+                })
+        if scenario_status == "success" and not keep_orgs and adopt_scratch_id is None and delete_blocked is None:
             delete_result = run_command(
                 root,
                 ["cci", "org", "scratch_delete", org_alias],

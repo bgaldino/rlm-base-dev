@@ -198,14 +198,17 @@ sf org open --target-org "$RLM_ORG_ALIAS"
 With `--format json`, read `result` if `ok` is true. Otherwise inspect
 `error.code`, `error.type` and `error.message`. An error can also include
 `results`, `job_key`, `next_command` and `capacity`.
+Once a worker harness has finished, each job row carries its `exit_code`. A
+row with status `failed` and `exit_code` 20 or 30 is a refusal by the worker
+harness, such as a blocked resume, not a failed step. A mix of refusals and other failures exits 10.
 
 | Exit code | Meaning |
 |---:|---|
 | 0 | Success |
 | 4 | At least one build paused and all others passed or paused |
 | 10 | Failed or mixed job outcomes; `status --wait-for` reached its `--timeout` before the requested status |
-| 20 | Validation error; `prune --force --apply` without `--confirm` in JSON mode or without a terminal (`confirmation_required`, see below) |
-| 30 | Resume blocked |
+| 20 | Validation error; `prune --force --apply` without `--confirm` in JSON mode or without a terminal (`confirmation_required`, see below); every unsuccessful job's worker harness rejected its configuration (worker exit 20) |
+| 30 | Resume blocked, by the job state or because every unsuccessful job's worker harness refused to resume from its checkpoint (worker exit 30) |
 | 40 | Hub capacity full |
 | 50 | Recovery, detached or cleanup state needs attention |
 | 130 | Interrupted (Ctrl-C or SIGTERM); the command unwinds its workers before exiting |
@@ -486,7 +489,10 @@ released. Its Salesforce org can still be active.
 | A scratch org | Let it expire or preview `delete-org` and confirm the exact alias | Local job evidence. Deletion does not restore daily signups |
 | Old source snapshots and logs | Preview `prune`, then apply after reviewing every eligible path | Other jobs, Docker resources and Salesforce orgs |
 
-Workers use temporary credential storage. Their removal discards it. The shared
+Workers use temporary credential storage. Their removal discards it. A worker
+that exits or is killed is removed with it, and its temporary files, including
+data plans that hold an org access token during a load, are kept in memory.
+Investigate a failed build from the job folder, not a stopped container. The shared
 Docker image, VM, host Dev Hub login and other projects are outside job cleanup.
 Never run a Docker-wide prune to clean up a build.
 
@@ -552,7 +558,14 @@ Review `result.warning`, `result.jobs` and `result.skipped`. Each selected job
 shows its status and whether a worker or reservation will be released. Active
 jobs stay protected even when monitoring has disconnected. If Docker cannot
 confirm that a worker is idle and belongs to this job, restore access to its
-recorded Docker context and preview again.
+recorded Docker context and preview again. A job records the engine and
+container that started its worker. If the context now reaches a different
+engine, or a different container holds the worker's name, the worker is
+unknown rather than gone, and the job is skipped as
+`worker_inactivity_unverified`. A job started before this was recorded is
+treated the same way, by `cleanup` too, when its worker is missing. Confirm on
+the original engine that no `rlm-build-*` container remains for it before
+removing its folder yourself.
 
 In an interactive terminal, the following command shows the preview and asks
 you to type its confirmation token before deleting anything.
@@ -602,7 +615,7 @@ docker context ls
 
 For later starts use `colima start rlm-builds --activate=false`. Use
 `colima stop rlm-builds` only after every worker has been released. Stopping
-a VM can lose temporary credentials even for paused jobs. To resize, first
+a VM removes its workers and their temporary credentials, even for paused jobs. To resize, first
 release the workers, stop the profile, then start it with the new CPU and
 memory settings. Recheck capacity afterwards.
 

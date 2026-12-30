@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from . import launcher, live, live_auth, spec
-from .readiness import recorded_results
+from .readiness import ordered_outcomes, recorded_results
 
 
 class ReceiptError(ValueError):
@@ -46,16 +46,12 @@ def verify(directory: Path) -> dict:
         manifest = json.loads(live._inside(directory, prefix + "scenario_manifest.json").read_text())
         if not isinstance(manifest, dict) or any(manifest.get(key) != job[key] for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags")):
             raise ReceiptError("Executed settings differ from the captured job")
-        outcomes = {}
         results = live._inside(directory, prefix + "step_results.jsonl").read_text()
-        for row in recorded_results(results):
-            if row["step_number"] != 0:
-                outcomes[row["step_number"]] = row
-        # The last attempt at each step supersedes any earlier failure.
-        if (outcomes.keys() != planned.keys() or any(
-                row["target_name"] != planned[number] or row["status"] not in {"success", "skipped"}
-                for number, row in outcomes.items()) or outcomes[max(planned)]["status"] != "success"):
-            raise ReceiptError("Incomplete or unexpected step results")
+        try:
+            # Each step passes once, in order. Only a failed attempt may repeat.
+            outcomes = ordered_outcomes(recorded_results(results), planned)
+        except ValueError:
+            raise ReceiptError("Incomplete or unexpected step results") from None
         if state.get("feature_checks"):
             proof = json.loads(live._inside(directory, ".readback/features.json").read_text())
             if (not isinstance(proof, dict) or proof != state.get("features") or proof.get("status") != "passed"

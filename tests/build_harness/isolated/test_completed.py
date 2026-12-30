@@ -96,3 +96,34 @@ def test_verify_checks_executed_flags_steps_and_host_status(released, capsys, mo
     assert main(args) == 10
     assert json.loads(capsys.readouterr().out)["error"]["job_key"] == released.root.name
     assert not released.calls
+
+
+def test_username_lookup_must_name_the_verified_org(released, monkeypatch):
+    org_id = released.state["identity"]["org_id"]
+    monkeypatch.setattr(live_auth, "_one_org", lambda host, alias: (
+        released.state["hub_id"] if alias == "hub" else "00D000000000000AAA" if alias == released.record["SignupUsername"] else org_id))
+    with pytest.raises(ValueError, match="username no longer matches"):
+        completed.delete_org(released.root, "demo")
+    with pytest.raises(ValueError, match="username no longer matches"):
+        completed.delete_org(released.root)
+    assert not released.calls
+
+
+@pytest.mark.parametrize("rows, ok", [
+    ([(1, "success"), (2, "success")], True),
+    ([(1, "success"), (2, "failed"), (2, "success")], True),
+    ([(1, "skipped"), (2, "success")], True),
+    ([(1, "success"), (1, "success"), (2, "success")], False),
+    ([(2, "success"), (1, "success")], False),
+    ([(1, "failed"), (2, "success")], False),
+    ([(1, "success"), (2, "success"), (2, "failed")], False),
+    ([(1, "success"), (2, "skipped")], False),
+    ([(1, "success"), (2, "running")], False),
+])
+def test_receipt_requires_each_step_once_in_order(released, monkeypatch, capsys, rows, ok):
+    names = {1: "first", 2: "final"}
+    monkeypatch.setattr(spec, "step_names", lambda p: names)
+    released.steps.write_text("".join(
+        json.dumps(dict(step_number=n, target_name=names[n], status=s)) + "\n" for n, s in rows))
+    assert main(["verify", str(released.root), "--format", "json"]) == (0 if ok else 10)
+    capsys.readouterr()

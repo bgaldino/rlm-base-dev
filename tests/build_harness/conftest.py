@@ -57,3 +57,6 @@ def _no_real_cci_flag_verification(monkeypatch):
 
     monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "verify_project_flags", lambda *_a, **_k: None)
+    # No real `sf org display` either: an unreadable Organization.Id records none,
+    # which leaves a run on the alias-only path. Identity tests patch this themselves.
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: None)

@@ -98,11 +98,26 @@ def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, 
             raise SignupRejected(remote_attempt=rejection == "remote") from None
         raise
 
-    return confirm_signup(host, job, hub_id, started, created_payload)
+    # A zero status with no identity proves nothing about which org the alias
+    # names. Keep it ambiguous so reconciliation, which bars deletion, decides.
+    result = created_payload.get("result") if isinstance(created_payload, dict) else None
+    info = result.get("scratchOrgInfo") if isinstance(result, dict) else None
+    request = info.get("Id") if isinstance(info, dict) else None
+    signup_id = request if isinstance(request, str) and live_auth.SIGNUP_ID.fullmatch(request) else None
+    if (not isinstance(result, dict) or not isinstance(result.get("orgId"), str)
+            or not live_auth._ORG_ID.fullmatch(result["orgId"])
+            or not isinstance(result.get("username"), str) or not result["username"]):
+        error = live_auth.SalesforceError("Create response has no scratch identity")
+        error.signup_id = signup_id
+        raise error
+    return confirm_signup(host, job, hub_id, started, created_payload, signup_id)
 
 
-def confirm_signup(host, job, hub_id, started, created_payload=None):
-    """Resolve an uncertain response by reading the original alias, never by replaying creation."""
+def confirm_signup(host, job, hub_id, started, created_payload=None, signup_id=None):
+    """Resolve an uncertain response by reading the original alias, never by replaying creation.
+
+    ``signup_id`` is the saved ScratchOrgInfo request ID, when one is known.
+    """
     alias, hub, days = job["sf_alias"], job["dev_hub"], job["days"]
     sf = live_auth.Salesforce(host)
     sf.assert_hub(hub, hub_id)
@@ -114,12 +129,18 @@ def confirm_signup(host, job, hub_id, started, created_payload=None):
     if (display.get("id") != org_id or not isinstance(username, str)
             or not live_auth._USERNAME.fullmatch(username)):
         raise live_auth.SalesforceError("Created scratch identity is invalid")
-    created_result = (created_payload or {}).get("result")
-    if isinstance(created_result, dict):
-        if created_result.get("orgId") not in (None, org_id) or created_result.get("username") not in (None, username):
+    if created_payload is not None:
+        created_result = created_payload.get("result") if isinstance(created_payload, dict) else None
+        if (not isinstance(created_result, dict) or created_result.get("orgId") != org_id
+                or created_result.get("username") != username):
             raise live_auth.SalesforceError("Create response does not match the host scratch identity")
 
     record, expiration = sf.active_scratch_record(hub, username, org_id, days)
+    if signup_id is not None:
+        record_id = record.get("Id")
+        if (not isinstance(signup_id, str) or not live_auth.SIGNUP_ID.fullmatch(signup_id)
+                or not isinstance(record_id, str) or record_id[:15] != signup_id[:15]):
+            raise live_auth.SalesforceError("Created scratch record does not match the signup request")
     created = _timestamp(record.get("CreatedDate"))
     if (created is None or created < started - timedelta(minutes=5)
             or created > min(started + timedelta(minutes=16), datetime.now(timezone.utc) + timedelta(minutes=5))):

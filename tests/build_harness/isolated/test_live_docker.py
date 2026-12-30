@@ -83,14 +83,14 @@ def test_start_uses_only_expected_mounts_and_resource_limits(monkeypatch, tmp_pa
                 value = completed("", 1)
                 value.stderr = "Error: No such container"
                 return value
-            return completed(json.dumps([{"Config": {"Labels": {
+            return completed(json.dumps([{"Id": "c" * 64, "Config": {"Labels": {
                 "org.rlm-base.parallel.owner": OWNER, "org.rlm-base.parallel.run-id": RUN}},
                 "State": {"Running": True}}]))
         return completed("container-id")
 
     instance = docker(monkeypatch, run)
     job = {"run_id": RUN}
-    instance.start(tmp_path, job, IMAGE_ID, OWNER)
+    assert instance.start(tmp_path, job, IMAGE_ID, OWNER) == "c" * 64
     args = calls[1]
     assert "org.rlm-base.isolated.owner=" + OWNER in args
     assert "org.rlm-base.isolated.run-id=" + RUN in args
@@ -102,6 +102,12 @@ def test_start_uses_only_expected_mounts_and_resource_limits(monkeypatch, tmp_pa
     assert sum(1 for x in args if x == "--mount") == 2
     assert not any("volume" in x for x in args)
     assert "--detach" in args
+    # A killed worker must not leave its writable layer (and ~/.rlm-env) behind,
+    # and temporary data plans with an access token must live in memory only.
+    assert "--rm" in args
+    tmpfs = [args[i + 1] for i, x in enumerate(args) if x == "--tmpfs"]
+    assert any(t.startswith("/tmp:") for t in tmpfs)
+    assert any(t.startswith("/home/rlm/.rlm-state:") for t in tmpfs)
 
 
 def test_worker_sf_and_remove_fail_closed_on_owner_mismatch(monkeypatch):
@@ -216,9 +222,56 @@ def test_forced_removal_checks_exact_idle_container_again(monkeypatch):
     worker = docker(monkeypatch, lambda *a, **kw: completed())
     removed = []
     monkeypatch.setattr(worker, "_remove_id", removed.append)
-    monkeypatch.setattr(worker, "idle_worker", lambda job, owner: "original")
+    monkeypatch.setattr(worker, "idle_worker", lambda job, owner, record=None: "original")
     with pytest.raises(live_docker.DockerError, match="changed"):
         worker.remove({"run_id": RUN}, OWNER, idle_id="different")
     assert not removed
     worker.remove({"run_id": RUN}, OWNER, idle_id="original")
     assert removed == ["original"]
+
+
+def _engine_worker(monkeypatch, engine, info):
+    worker = docker(monkeypatch, lambda *a, **kw: completed())
+    removed = []
+    monkeypatch.setattr(worker, "_run", lambda *args, **kwargs: engine if args[0] == "info" else "")
+    monkeypatch.setattr(worker, "_inspect", lambda name: info)
+    monkeypatch.setattr(worker, "_remove_id", removed.append)
+    return worker, removed
+
+
+def test_missing_worker_on_a_repointed_context_is_unknown_not_absent(monkeypatch):
+    # The context name matches, but it now reaches another engine with no such container.
+    record = {"version": 3, "daemon_id": "engine-a", "container_id": "c" * 64}
+    worker, removed = _engine_worker(monkeypatch, "engine-b", None)
+    with pytest.raises(live_docker.DockerError, match="different engine"):
+        worker.idle_worker({"run_id": RUN}, OWNER, record=record)
+    with pytest.raises(live_docker.DockerError, match="different engine"):
+        worker.remove({"run_id": RUN}, OWNER, record=record)
+    assert not removed
+    # On the engine that launched it, a missing worker really is gone.
+    worker, removed = _engine_worker(monkeypatch, "engine-a", None)
+    assert worker.idle_worker({"run_id": RUN}, OWNER, record=record) is None
+    worker.remove({"run_id": RUN}, OWNER, record=record)
+    assert not removed
+
+
+def test_unrecorded_or_replaced_worker_is_unknown(monkeypatch):
+    labels = {"org.rlm-base.isolated.owner": OWNER, "org.rlm-base.isolated.run-id": RUN}
+    other = {"Id": "d" * 64, "Config": {"Labels": labels}, "State": {"Status": "exited"}}
+    worker, removed = _engine_worker(monkeypatch, "engine-a", other)
+    with pytest.raises(live_docker.DockerError, match="differs"):
+        worker.remove({"run_id": RUN}, OWNER, record={"version": 3, "daemon_id": "engine-a",
+                                                      "container_id": "c" * 64})
+    assert not removed
+    # A state written before engine IDs were recorded cannot prove absence.
+    worker, _ = _engine_worker(monkeypatch, "engine-a", None)
+    with pytest.raises(live_docker.DockerError, match="Cannot tie"):
+        worker.idle_worker({"run_id": RUN}, OWNER, record={"version": 2})
+    # A current state with no engine never reached container start.
+    assert worker.idle_worker({"run_id": RUN}, OWNER, record={"version": 3}) is None
+
+
+def test_engine_id_must_be_reported(monkeypatch):
+    worker, _ = _engine_worker(monkeypatch, "", None)
+    with pytest.raises(live_docker.DockerError, match="engine ID"):
+        worker.engine_id()

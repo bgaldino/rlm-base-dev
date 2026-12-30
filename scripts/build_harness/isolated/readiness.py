@@ -72,6 +72,31 @@ def recorded_results(text):
             yield row
 
 
+def ordered_outcomes(rows, planned):
+    """Return the passing row for each planned step, which must appear once, in plan order.
+
+    A failed row may precede the passing row for the same step, since a resume
+    repeats the step that failed. A duplicated, reversed or extra row fails.
+    """
+    order = sorted(planned)
+    position, outcomes = 0, {}
+    for row in rows:
+        number = row.get("step_number")
+        if number == 0:
+            continue
+        if (type(number) is not int or position >= len(order) or number != order[position]
+                or row.get("target_name") != planned[number]):
+            raise ValueError("Step results are out of order")
+        if row.get("status") in {"success", "skipped"}:
+            outcomes[number] = row
+            position += 1
+        elif row.get("status") != "failed":
+            raise ValueError("Unexpected step result status")
+    if not order or position != len(order) or outcomes[order[-1]]["status"] != "success":
+        raise ValueError("Incomplete step results")
+    return outcomes
+
+
 def read_back(docker, directory, job, owner, identity):
     scenario = f".harness/runs/{job['run_id']}/scenarios/{job['scenario_id']}"
     work = directory / "work"
