@@ -37,10 +37,10 @@ the setup path.
 | `patch_context.py` | Read-only | Extract a diff into an applicable **plan-JSON patch** (adds & updates; never mutates). |
 | `export_context.py` | Read-only | Serialize a live definition back into repo **plan JSON** (round-trips with the validator). |
 | `apply_context_plan.py` | **Mutates** | Apply an additive plan (or create a new definition) — same plan logic as `manage_context_definition`, for one-off updates. |
-| `delete_context.py` | **Destructive** | Deactivate (default) or hard-delete a definition / custom artifacts — `--confirm-delete` required for a hard delete. |
+| `delete_context.py` | **Destructive** | Deactivate (default) or hard-delete a definition / custom artifacts — previews without `--confirm`, a deactivation too. |
 | `mutate_context.py` | **Mutates** | One granular in-place edit (`--set-transient` / `--set-default-mapping` / `--add-tag` / `--add-mapping` / `--remove-tag`) — `--confirm` required. |
 | `link_transformation.py` | **Mutates** | Link a DPE definition to a context definition by metadata deploy; `--list`, `--dry-run`. |
-| `manage_context_filter.py` | **Mutates** | List, read, create, update and delete saved filters; a delete needs `--confirm-delete`. |
+| `manage_context_filter.py` | **Mutates** | List, read, create, update and delete saved filters; a delete needs `--confirm`. |
 
 **Runtime (context instances — verify-live, gate caveats; see
 `runtime-and-persistence.md`):**
@@ -54,6 +54,10 @@ the setup path.
 | `persist_context_instance.py` | **Mutates** | `persist-records` — write attribute values back to a target mapping's SObjects (FK caveat). |
 | `delete_context_instance.py` | **Mutates** | Evict one instance, or `--clear-schema-cache` for a definition's default mapping, or for `--mapping-names` (runtime cache, not the definition). |
 | `list_context_interfaces.py` | Read-only | List (or GET one) context **definition interface** — not tied to a specific definition. |
+
+**Exit codes** (`--help` of each command has its own list): 0 done, nothing to do, or previewed; 1 the check or the work
+failed; 2 wrong options, an input file that cannot be read, no `sf` CLI, or no connection or sign-in to the org. Once a
+write was sent, a lost connection gives 1. Every command that calls an org prints `Org: <alias>` on stderr first.
 
 **Shared modules (imported, not run directly):**
 
@@ -73,7 +77,7 @@ Static check of the plan JSON consumed by `manage_context_definition` /
 `scripts/validate_sfdmu_v5_datasets.py`.
 
 ```bash
-# canonical: validate the 7 active (non-archive) plans
+# canonical: validate the 9 active (non-archive) plans
 python scripts/context_service/definition/validate_context_plan.py
 
 # explicit paths
@@ -85,8 +89,8 @@ python scripts/context_service/definition/validate_context_plan.py --include-arc
 ```
 
 Discovery skips `datasets/context_plans/archive/` unless `--include-archive` is
-passed. Exit code is non-zero if any **ERROR** is found (or any warning under
-`--strict`). The 7 active plans are known-good (0 errors, 0 warnings).
+passed. Exit code is 1 if any **ERROR** is found (or any warning under
+`--strict`), 2 for a file that is not there. The 9 active plans are known-good (0 errors, 0 warnings).
 
 Checks: JSON well-formedness; manifest → plan-file resolution; canonical
 `dataType`/`fieldType` enums (platform schema, v67.0); required keys on
@@ -332,35 +336,35 @@ validator), not fabricated.
 ## `delete_context.py` — deactivate / hard-delete (destructive)
 
 > **No production delete task exists.** The supported lifecycle verb is
-> *deactivation* (soft-disable), which this script does **by default**. A hard
-> delete is **strictly opt-in** (`--confirm-delete`) and cannot be undone. Not
-> wired into any CCI flow. Orchestration lives in `_delete.py`
+> *deactivation* (soft-disable), which this script does **by default**. Every
+> mode, deactivation included, only previews without `--confirm`. A hard delete
+> cannot be undone. Not wired into any CCI flow. Orchestration lives in `_delete.py`
 > (`ContextDeleter`, reverse-order sequencer).
 
 ```bash
-# safe default: deactivate only (reversible, except for linked DPE definitions)
+# deactivate only (reversible, except for linked DPE definitions); without --confirm, a preview
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
-  --developer-name RLM_QuoteDocGenContext
+  --developer-name RLM_QuoteDocGenContext --confirm
 
-# preview a custom teardown (no mutation — delete modes without --confirm-delete
-# only print the ordered plan)
+# preview a custom teardown (no mutation — without --confirm a delete mode
+# only prints the ordered plan)
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown
 
 # strip every custom (__c) artifact, deactivating first (the script refuses it while active)
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown \
-  --deactivate-first --confirm-delete
+  --deactivate-first --confirm
 
 # one custom attribute + its dependent tag/attr-mapping
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --delete-artifact attribute SalesTransactionItem.<CustomAttr>__c \
-  --cascade --deactivate-first --confirm-delete
+  --cascade --deactivate-first --confirm
 
 # whole definition (platform cascade)
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
-  --developer-name RLM_QuoteDocGenContext --delete-definition --confirm-delete
+  --developer-name RLM_QuoteDocGenContext --delete-definition --confirm
 ```
 
 Before it deactivates or deletes, and in a preview, the script names the DPE definitions linked to the context: a
