@@ -19,6 +19,9 @@ Url``, ``Current Url Should Be Record Page``): the page URL can be a frontdoor
 URL while a login redirect is in flight, so it is read with logging off and only
 its path is ever reported.
 
+``Set Scratch Org Password Once More`` is the other half of signing in: what a suite does when Salesforce
+shows "Change Your Password" instead of the page (``scripts/scratch_password.py``, shared with Playwright).
+
 Fetching the URL and redacting text are in ``scripts/session_url.py``, shared with the browser
 helpers that do not use Robot. Tests: ``tests/test_robot_session_url_logging.py``.
 """
@@ -36,6 +39,7 @@ from robot.libraries.BuiltIn import BuiltIn
 _SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.append(_SCRIPTS)  # last, so nothing in scripts/ can hide an installed package
+from scratch_password import PasswordNotSet, is_password_page, set_password_once_more  # noqa: E402
 from session_url import fetch_session_url, redact_session_urls  # noqa: E402
 
 _RECORD_PATH_TEMPLATE = "/lightning/r/{sobject}/[a-zA-Z0-9]{{15,18}}"
@@ -69,6 +73,25 @@ class SessionUrlGuard:
             builtin.set_log_level(previous)
         if failure is not None:
             raise AssertionError(failure)
+
+    @keyword("Is Change Password Page")
+    def is_change_password_page(self, title):
+        """Returns True when ``title`` is that of the page on which Salesforce asks for a new password."""
+        return is_password_page(title)
+
+    @keyword("Set Scratch Org Password Once More")
+    def set_scratch_org_password_once_more(self):
+        """Runs the CumulusCI task ``set_scratch_org_password`` for the org of this run; open a new session after it.
+
+        Fails, naming the task, when the task fails, when the calling task did not say that the org is a
+        scratch org, and on a second call in one run. No password passes through here.
+        """
+        logger.warn("Salesforce asks for a new password; running set_scratch_org_password once.")
+        try:
+            set_password_once_more()
+        except PasswordNotSet as exc:
+            detail = redact_session_urls(exc.detail)
+            raise AssertionError(f"{exc}: {detail}" if detail else str(exc)) from None
 
     def _current_url(self):
         builtin = BuiltIn()

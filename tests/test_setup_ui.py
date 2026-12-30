@@ -227,6 +227,7 @@ class FilesTest(unittest.TestCase):
         # reused quote inside an f-string expression is an error before 3.12, which ast does not report.
         import tokenize
         paths = [*(REPO / "scripts" / "setup_ui").glob("*.py"), REPO / "scripts" / "session_url.py",
+                 REPO / "scripts" / "scratch_password.py",
                  *(REPO / "tasks" / name for name in (
                      "setup_ui_utils.py", "rlm_enable_document_builder_toggle.py", "rlm_validate_setup.py"))]
         for path in paths:
@@ -267,14 +268,15 @@ class TaskTest(unittest.TestCase):
         """Run the wrapper with its child processes faked. ``check`` and ``run`` are exit codes."""
         task = object.__new__(wrapper.EnableDocumentBuilderToggle)
         task.options = options or {}
-        task.org_config = types.SimpleNamespace(username="my-org")
+        task.org_config = types.SimpleNamespace(username="my-org", name="my-scratch", scratch=True)
         task.project_config = types.SimpleNamespace(repo_root=str(self.root))
         task.logger = logging.getLogger("setup-ui-test")
 
-        def child(cmd, **_kwargs):
+        def child(cmd, env=None, **_kwargs):
             self.commands.append(cmd)
             if "--check" in cmd:
                 return subprocess.CompletedProcess(cmd, check, f"{says}\nmore", "")
+            self.scratch_org = (env or {}).get("RLM_SCRATCH_ORG")
             if "robot" not in cmd and run and write:
                 folder = Path(cmd[cmd.index("--outputdir") + 1])
                 (folder / "result.json").write_text(json.dumps({"failure": {"reason": reason}}))
@@ -324,6 +326,7 @@ class TaskTest(unittest.TestCase):
         self.assertIsNone(self.run_task())
         self.assertEqual(self.engines(), ["playwright"])
         self.assertNotIn("WARNING", self.logs)
+        self.assertEqual(self.scratch_org, "my-scratch")  # for when Salesforce asks for a new password
 
     def test_playwright_failure_never_runs_robot(self):
         self.install()
@@ -396,7 +399,8 @@ class TaskTest(unittest.TestCase):
         # A reason that reads like a network problem would be replaced by a pointer to result.json.
         source = (REPO / "scripts" / "setup_ui" / "setup_page.py").read_text(encoding="utf-8")
         source += (REPO / "scripts" / "setup_ui" / "enable_document_builder.py").read_text(encoding="utf-8")
-        reasons = re.findall(r'StepFailed\(\s*f?"([^"]+)"', source)
+        source += (REPO / "scripts" / "scratch_password.py").read_text(encoding="utf-8")
+        reasons = re.findall(r'(?:StepFailed|PasswordNotSet)\(\s*f?"([^"]+)"', source)
         self.assertGreater(len(reasons), 8)
         for reason in reasons:
             self.assertNotEqual(classify_signature(reason), "transient", reason)

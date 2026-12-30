@@ -18,7 +18,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import browser_environment, check_urllib3_for_robot, robot_results_dir
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/configure_core_pricing_setup.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
@@ -94,6 +94,7 @@ class ConfigureCorePricingSetup(BaseSalesforceTask):
         result = subprocess.run(
             cmd,
             cwd=str(repo_root),
+            env=browser_environment(self.org_config),
             capture_output=True,
             text=True,
         )

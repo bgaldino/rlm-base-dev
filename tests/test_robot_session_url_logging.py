@@ -68,6 +68,11 @@ fi
 echo '{{"status":0,"result":{{"url":"{FRONTDOOR}"}}}}'
 """
 
+# Stands for CumulusCI: notes each call. The stub's password page is gone after one.
+FAKE_CCI = """#!/bin/sh
+echo "$*" >> "$FAKE_CCI_LOG"
+"""
+
 # Stand-ins for the two libraries the resources import; the real ones need a browser.
 STUB_SELENIUM_LIBRARY = '''
 import logging
@@ -107,7 +112,6 @@ class _Driver:
 class SeleniumLibrary:
     def __init__(self, *args, **kwargs):
         self.driver = _Driver()
-        self.password_changed = False
 
     def go_to(self, url):
         logger.info("Opening url '%s'" % url)  # what the real SeleniumLibrary logs
@@ -115,21 +119,13 @@ class SeleniumLibrary:
         self.driver.get(url)
 
     def get_title(self):
-        if os.environ.get("STUB_CHANGE_PW") == "1" and not self.password_changed:
-            return "Change Your Password"
+        page = os.environ.get("STUB_CHANGE_PW")
+        if page == "stays" or page == "once" and not os.path.exists(os.environ["FAKE_CCI_LOG"]):
+            return "Change Your Password | Salesforce"
         # STUB_LOGIN_ONCE: every other navigation lands on a login page, so each open is retried once.
         if os.environ.get("STUB_LOGIN_ONCE") == "1" and self.driver.navigations % 2 == 1:
             return "Login | Salesforce"
         return os.environ.get("STUB_TITLE", "Setup Home")
-
-    def get_webelements(self, locator):
-        return ["password-1", "password-2"] if os.environ.get("STUB_CHANGE_PW") == "1" else []
-
-    def input_password(self, locator, password):
-        pass
-
-    def click_element(self, locator):
-        self.password_changed = True
 
     def wait_until_page_contains_element(self, locator, timeout=None):
         pass
@@ -234,6 +230,9 @@ class RobotRunMixin:
         (stubs / "SeleniumLibrary.py").write_text(STUB_SELENIUM_LIBRARY)
         for rel, body in STUB_SELENIUM.items():
             (stubs / rel).write_text(body)
+        cci = root / "bin" / "cci"
+        cci.write_text(FAKE_CCI)
+        cci.chmod(cci.stat().st_mode | stat.S_IEXEC)
         cls.root, cls.stubs = root, stubs
 
     def make_tree(self, name, mutate=None):
@@ -242,7 +241,7 @@ class RobotRunMixin:
         shutil.copytree(REPO / "robot" / "rlm-base", tree / "robot" / "rlm-base",
                         ignore=shutil.ignore_patterns("results", "__pycache__"))
         (tree / "scripts").mkdir()
-        for name in ("session_url.py", "sf_errors.py"):  # what SessionUrlGuard.py loads from scripts/
+        for name in ("session_url.py", "sf_errors.py", "scratch_password.py"):  # what SessionUrlGuard.py loads from scripts/
             shutil.copy(REPO / "scripts" / name, tree / "scripts" / name)
         if mutate:
             guard_py = tree / "robot" / "rlm-base" / "resources" / "SessionUrlGuard.py"
@@ -265,7 +264,9 @@ class RobotRunMixin:
             STUB_NAV_LOG=str(nav),
             STUB_EMIT_LOG=str(emit),
             STUB_CURRENT_URL=CURRENT_URL,
+            FAKE_CCI_LOG=str(self.root / f"{name}.cci"),
         )
+        env.pop("RLM_SCRATCH_ORG", None)
         env.update(extra_env or {})
         cmd = [sys.executable, "-m", "robot", "--pythonpath", str(self.stubs), "--outputdir", str(out),
                "--loglevel", loglevel, "--variable", "ORG_ALIAS:my-alias", "--variable", "LIGHTNING_RENDER_WAIT:0s",
@@ -346,12 +347,33 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         # The first open and one fresh session, then the failure: no manual-login wait with ORG_ALIAS.
         self.assertEqual((self.root / "loginfail.nav").read_text().splitlines(), [FRONTDOOR, FRONTDOOR])
 
-    def test_change_password_flow_is_clean(self):
-        proc, out, emitted = self.run_robot("changepw", include=["changepw"], extra_env={"STUB_CHANGE_PW": "1"})
-        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])
+    def change_password(self, name, **env):
+        """Open a Setup page that asks for a new password. Returns (exit code, output, opened, cci calls)."""
+        proc, out, emitted = self.run_robot(name, include=["changepw"], extra_env=env)
         self.assert_clean(proc, out, emitted)
-        # Initial navigation plus the re-navigation after the password was changed.
-        self.assertEqual((self.root / "changepw.nav").read_text().splitlines(), [FRONTDOOR, FRONTDOOR])
+        calls = self.root / f"{name}.cci"
+        return (proc.returncode, proc.stdout, (self.root / f"{name}.nav").read_text().splitlines(),
+                calls.read_text().splitlines() if calls.exists() else [])
+
+    def test_password_page_runs_the_task_once_and_opens_a_new_session(self):
+        code, output, opened, calls = self.change_password("changepw", STUB_CHANGE_PW="once", RLM_SCRATCH_ORG="my-org")
+        self.assertEqual(code, 0, output[-2000:])
+        self.assertEqual(calls, ["task run set_scratch_org_password --org my-org"])
+        self.assertEqual(opened, [FRONTDOOR, FRONTDOOR])
+
+    def test_password_page_that_stays_stops_and_names_the_task(self):
+        code, output, opened, calls = self.change_password("changepwstays", STUB_CHANGE_PW="stays",
+                                                           RLM_SCRATCH_ORG="my-org")
+        self.assertEqual(code, 1)
+        self.assertIn("set_scratch_org_password", output)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(opened, [FRONTDOOR, FRONTDOOR])
+
+    def test_password_page_without_a_scratch_org_stops_at_once(self):
+        code, output, opened, calls = self.change_password("changepwother", STUB_CHANGE_PW="stays")
+        self.assertEqual(code, 1)
+        self.assertIn("set_scratch_org_password", output)
+        self.assertEqual((calls, opened), ([], [FRONTDOOR]))
 
     def test_current_url_is_never_logged(self):
         proc, out, emitted = self.run_robot("currenturl", include=["currenturl"])
@@ -487,7 +509,7 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
         cls = getattr(module, self.WRAPPERS[module_name])
         task = cls.__new__(cls)
         task.options = options or {}
-        task.org_config = types.SimpleNamespace(username="my-alias")
+        task.org_config = types.SimpleNamespace(username="my-alias", name="my-org", scratch=True)
         task.project_config = types.SimpleNamespace(repo_root=str(repo_root), project__package__api_version="68.0")
         task.logger = logging.getLogger("per-run-results")
         return module, task
@@ -508,7 +530,9 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                 suite.write_text("")
                 runs = []
 
-                def fake_robot(cmd, **_kwargs):
+                def fake_robot(cmd, env=None, **_kwargs):
+                    # What a suite needs when Salesforce asks for a new password.
+                    self.assertEqual((env or {}).get("RLM_SCRATCH_ORG"), "my-org")
                     out = Path(cmd[cmd.index("--outputdir") + 1])
                     runs.append(out)
                     (out / "output.xml").write_text(f"run {len(runs)}")

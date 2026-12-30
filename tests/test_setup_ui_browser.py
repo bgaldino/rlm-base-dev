@@ -23,6 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO / "scripts" / "setup_ui"), str(REPO / "scripts" / "ai")]
 import check_robot_session_urls as scanner  # noqa: E402
 import enable_document_builder as step  # noqa: E402
+import scratch_password  # noqa: E402  (setup_page's folder list has scripts/)
 import setup_page  # noqa: E402
 
 SID = "00DSENTINELORG0001!SENTINELSESSIONSENTINELSESSION"
@@ -435,10 +436,35 @@ class SetupUiBrowserTest(unittest.TestCase):
         self.assertIn("login page", self.result["failure"]["reason"])
         self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 2)
 
-    def test_password_page_names_the_task(self):
-        org = FakeOrg(sign_ins=["<title>Change Your Password | Salesforce</title>"])
-        self.assertEqual(self.run_step(org), 1)
+    PASSWORD_PAGE = "<title>Change Your Password | Salesforce</title><input type=password>"
+
+    def ask_for_password(self, org, scratch_org="my-scratch"):
+        """Run the step with a stand-in for the command that sets the password; return its calls."""
+        env = {"RLM_SCRATCH_ORG": scratch_org} if scratch_org else {}
+        with mock.patch.dict("os.environ", env), mock.patch.object(scratch_password, "_ran", False), \
+                mock.patch.object(scratch_password, "_run_task") as run:
+            self.code = self.run_step(org)
+        return [call.args for call in run.call_args_list]
+
+    def test_password_page_runs_the_task_once_and_opens_a_new_session(self):
+        org = FakeOrg(sign_ins=[self.PASSWORD_PAGE])
+        self.assertEqual(self.ask_for_password(org), [("my-scratch",)])
+        self.assertEqual(self.code, 0, self.printed)
+        self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 2)
+
+    def test_password_page_that_stays_names_the_task(self):
+        org = FakeOrg(sign_ins=[self.PASSWORD_PAGE] * 5)
+        self.assertEqual(len(self.ask_for_password(org)), 1)
+        self.assertEqual(self.code, 1)
         self.assertIn("set_scratch_org_password", self.result["failure"]["reason"])
+        self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 2)
+
+    def test_password_page_without_a_scratch_org_stops_at_once(self):
+        org = FakeOrg(sign_ins=[self.PASSWORD_PAGE] * 5)
+        self.assertEqual(self.ask_for_password(org, scratch_org=None), [])
+        self.assertEqual(self.code, 1)
+        self.assertIn("set_scratch_org_password", self.result["failure"]["reason"])
+        self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 1)
 
     def test_no_screenshot_before_the_setup_domain(self):
         org = FakeOrg(sign_ins=["<title>Loading</title><p>stuck</p>"])

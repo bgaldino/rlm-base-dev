@@ -10,20 +10,26 @@ workflow. So nothing here compares or prints file content; ``check`` gets a yes 
 import contextlib
 import io
 import logging
+import os
 import re
 import sys
+import tempfile
 import types
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tests"))
+sys.path.append(str(REPO / "scripts"))
 
-from tasks import rlm_set_scratch_org_password as module  # noqa: E402  (before cumulusci: see that module)
+from tasks import robot_utils  # noqa: E402  (these two before cumulusci, which hides the folder)
+from tasks import rlm_set_scratch_org_password as module  # noqa: E402
 
 import yaml  # noqa: E402
 from cumulusci.core.config import TaskConfig  # noqa: E402
 
+import scratch_password  # noqa: E402
 from _harness import Harness  # noqa: E402
 
 TASK = "set_scratch_org_password"
@@ -281,6 +287,130 @@ def test_the_build_check_fails_for_each_way_to_break_it():
         found = wiring_problems(cci)
         harness.check(f"found: {name}", found)
         harness.check(f"and its message shows no value: {name}", MARKER not in " ".join(found))
+
+
+# ── when a browser step still meets "Change Your Password" ───────────────────────────────────────
+
+FAKE_CCI = """#!/bin/sh
+echo "$PWD|$*" >> "$FAKE_CCI_LOG"
+echo "As user: admin"
+if [ -n "$FAKE_CCI_FAILS" ]; then echo "Error: refused here" >&2; echo >&2; exit 1; fi
+"""
+
+
+@contextlib.contextmanager
+def browser_step(org="my-scratch", fails=False, cci=True):
+    """What a browser step runs in: the calling task's variable, and a stand-in for cci. Yields its calls."""
+    with tempfile.TemporaryDirectory() as folder:
+        log = Path(folder, "calls")
+        log.write_text("")
+        if cci:
+            Path(folder, "cci").write_text(FAKE_CCI)
+            Path(folder, "cci").chmod(0o755)
+        env = {"PATH": f"{folder}{os.pathsep}/usr/bin{os.pathsep}/bin", "FAKE_CCI_LOG": str(log)}
+        if org:
+            env[scratch_password.ORG_VARIABLE] = org
+        if fails:
+            env["FAKE_CCI_FAILS"] = "1"
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(scratch_password, "_ran", False):
+            yield lambda: log.read_text().splitlines()
+
+
+def refused():
+    """Ask for a new password; return what the helper raised, or None."""
+    try:
+        scratch_password.set_password_once_more()
+    except scratch_password.PasswordNotSet as exc:
+        return exc
+    return None
+
+
+def test_the_helper_runs_the_task_once_per_browser_step():
+    with browser_step() as calls:
+        harness.check("the first time it runs the task", refused() is None)
+        harness.equal("for the org that the calling task named, from the repository",
+                      calls(), [f"{REPO}|task run {TASK} --org my-scratch"])
+        error = refused()
+        harness.check("the second time it stops and names the task", TASK in str(error) and "still" in str(error))
+        harness.equal("without running it again", len(calls()), 1)
+
+
+def test_the_helper_stops_when_the_calling_task_named_no_scratch_org():
+    with browser_step(org=None) as calls:
+        error = refused()
+        harness.check("it names the task", TASK in str(error))
+        harness.equal("and runs nothing", calls(), [])
+
+
+def test_the_helper_says_why_the_task_did_not_help():
+    with browser_step(fails=True):
+        error = refused()
+        harness.check("a failed task is named", TASK in str(error) and "failed" in str(error))
+        harness.equal("with the last thing it said", error.detail, "Error: refused here")
+    with browser_step(cci=False):
+        harness.check("cci is not there", "cci" in str(refused()) and TASK in str(refused()))
+
+
+def test_only_a_scratch_org_is_named_to_a_browser_step():
+    with mock.patch.dict(os.environ, {scratch_password.ORG_VARIABLE: "left-over", "KEPT": "1"}):
+        named = {scratch: robot_utils.browser_environment(types.SimpleNamespace(name="my-org", scratch=scratch))
+                 for scratch in (True, False, None)}
+        bare = robot_utils.browser_environment(types.SimpleNamespace(username="u"))
+    harness.equal("a scratch org is named", named[True].get(scratch_password.ORG_VARIABLE), "my-org")
+    for scratch, env in {**named, "no such field": bare}.items():
+        if scratch is not True:
+            harness.check(f"nothing is named, nor left over (scratch={scratch})",
+                          scratch_password.ORG_VARIABLE not in env)
+    harness.check("the rest of the environment is kept", all(env["KEPT"] == "1" for env in named.values()))
+
+
+def test_the_page_is_known_by_its_title():
+    for title, is_it in {"Change Your Password | Salesforce": True, "change your password": True,
+                         "Setup Home": False, "": False}.items():
+        harness.equal(f"title {title!r}", scratch_password.is_password_page(title), is_it)
+
+
+# ── nobody types a password ──────────────────────────────────────────────────────────────────────
+
+_TYPING = {
+    ".robot": [
+        (re.compile(r"\bInput\s+Password\b", re.IGNORECASE), "types a password"),
+        (re.compile(r"\bInput\s+Text\b.*passw", re.IGNORECASE), "types into a password field"),
+        (re.compile(r"type\W{1,3}password", re.IGNORECASE), "looks for a password field"),
+        (re.compile(r"^\s*\$\{[^}]*passw[^}]*\}\s*=?\s+(?!\$)\S", re.IGNORECASE), "gives a password variable a value"),
+    ],
+    ".py": [
+        (re.compile(r"type\W{1,3}password", re.IGNORECASE), "looks for a password field"),
+        (re.compile(r"\.(fill|type|press_sequentially|send_keys|insert_text)\("), "types into the page"),
+    ],
+}
+
+
+def typing_problems(name, source):
+    return [f"{name}:{number}: {rule}" for number, line in enumerate(source.splitlines(), 1)
+            for pattern, rule in _TYPING[Path(name).suffix] if pattern.search(line)]
+
+
+def test_no_setup_step_types_a_password():
+    files = [path for folder in ("robot", "scripts/setup_ui", "tasks") for path in sorted((REPO / folder).rglob("*"))
+             if path.suffix in _TYPING and "results" not in path.parts]
+    harness.check("it reads the Robot resource and the Playwright module",
+                  {"SetupToggles.robot", "setup_page.py"} <= {path.name for path in files})
+    check("the setup steps", [problem for path in files for problem in
+                              typing_problems(str(path.relative_to(REPO)), path.read_text(encoding="utf-8"))])
+
+
+def test_the_typing_check_fails_for_each_way_to_break_it():
+    broken = {
+        "x.robot": [f"${{SCRATCH_NEW_PASSWORD}}    {MARKER}", "    Input Password    ${el}    ${x}",
+                    f"    Input Text    id:newpassword    {MARKER}", '    Get WebElements    css:input[type="password"]'],
+        "x.py": [f"page.locator('#p').fill('{MARKER}')", "page.locator('input[type=password]')"],
+    }
+    for name, lines in broken.items():
+        for number, line in enumerate(lines, 1):
+            found = typing_problems(name, f"\n{line}\n")
+            harness.check(f"found: {name} example {number}, on its line", found and found[0].startswith(f"{name}:2: "))
+            harness.check(f"and its message does not show the line: {name} example {number}", MARKER not in " ".join(found))
 
 
 if __name__ == "__main__":
