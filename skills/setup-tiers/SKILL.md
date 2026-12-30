@@ -168,8 +168,7 @@ Reading the answers:
   Reporting.
 - `build`: open when `workstation` is open, `cci` works and the clone has a `.git` directory.
   A linked worktree gives partial build access: the harness works there, direct CCI needs a regular clone. When open, the
-  next step is always to run `cci task run validate_setup` from the clone to confirm the
-  toolchain's versions, SFDMU included; that task, not this check, is the authority.
+  next step is to run `cci task run validate_setup` from the clone to verify tool versions, including SFDMU.
 
 ## The script
 
