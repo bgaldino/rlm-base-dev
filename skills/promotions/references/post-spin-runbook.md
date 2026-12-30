@@ -236,6 +236,12 @@ changed") and the promotion; afterwards there was one promotions library and one
 [Measured: 2026-11-30, 264, fresh build] On a scratch org whose library was built by hand with the same
 calls, the library step took the reuse branch. [Measured: 2026-11-30, 264, scratch org]
 
+On a default Developer build, three of the four settings already on, the fourth off at the start, the flow with an
+automatic 15 percent definition succeeded: 124 steps, the default library set, the promoted line 90,000 before and
+76,500 after. A second run changed nothing. The library of step 7 was there already. [Measured: 2026-12-30, 264, one
+Developer scratch org] Not shown: all four off at the start. The scratch shapes that set them turn on those three, so
+no default scratch build can show it.
+
 ### Template orgs
 
 **With the `tso` flag on, `prepare_promotions` leaves out what a template source must not carry, and the configurator stays
