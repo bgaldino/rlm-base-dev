@@ -1262,8 +1262,8 @@ CHECKS = [
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
-        # The scratch org password is random, checked, and typed or logged by nothing. A failure names
-        # a file, a line and a rule, never the text of the line.
+        # The scratch org password is random and checked, and no setup step fills in the form for it. The
+        # checks on the Apex script and on typing report a file, a line and a rule without quoting the line.
         name="scratch_org_password",
         cmd=["python", "tests/test_scratch_org_password.py"],
         triggers=["scripts/apex/setScratchOrgPassword.apex", "scripts/scratch_password.py", "scripts/setup_ui/",

@@ -3,9 +3,11 @@
 
     python tests/test_scratch_org_password.py
 
-No org. A failure names a file, a line and a rule, and never shows what is on that line: a line that
-breaks a rule here can hold a password, and the output of this suite reaches the public log of a
-workflow. So nothing here compares or prints file content; ``check`` gets a yes or no and such names.
+No org. The checks on the Apex script, on cumulusci.yml and on typing name a file and a rule, and do
+not quote what is there: a line that breaks a rule can hold a password, and the output of this suite
+reaches the public log of a workflow. They pass ``check`` such names only. That holds for those checks,
+not for every error: a file that can't be read as YAML, or an unexpected argument to the stand-in for
+cci, is shown as it is.
 """
 import contextlib
 import io
