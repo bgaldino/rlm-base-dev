@@ -82,10 +82,12 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
     """``(state, detail)``. MISSING: something has to be installed, so nothing was started.
     BROKEN: it is installed and its browser does not start."""
     python = setup_ui_python(repo_root)
-    # By the real folder: a .venv-ui here can be a link to the main checkout's.
-    folder = os.path.realpath(python.parents[1])
-    borrowed = not os.environ.get(PYTHON_VARIABLE) and folder != os.path.join(os.path.realpath(repo_root), ".venv-ui")
-    whose = f" ({_BORROWED}, {folder})" if borrowed else ""
+    whose = ""
+    if not os.environ.get(PYTHON_VARIABLE):  # that one can be any path, also one with no folder above it
+        # By the real folder: a .venv-ui here can be a link to the main checkout's.
+        folder = os.path.realpath(python.parents[1])
+        if folder != os.path.join(os.path.realpath(repo_root), ".venv-ui"):
+            whose = f" ({_BORROWED}, {folder})"
     if not python.exists():
         where = f"{PYTHON_VARIABLE} ({python})" if os.environ.get(PYTHON_VARIABLE) else ".venv-ui"
         return MISSING, f"{where} does not exist"

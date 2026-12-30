@@ -325,6 +325,14 @@ class TaskTest(unittest.TestCase):
         self.assertNotIn(utils.SETUP_COMMAND, self.logs)
         self.assertIn(utils.PYTHON_VARIABLE, self.logs)
 
+    def test_a_short_value_of_the_variable_runs_robot_with_a_warning(self):
+        for value in ("missing-python", "/not-a-python"):
+            os.environ[utils.PYTHON_VARIABLE] = value
+            self.commands.clear()
+            self.assertIsNone(self.run_task())
+            self.assertEqual(self.engines(), ["robot"])
+            self.assertIn(f"{utils.PYTHON_VARIABLE} ({value}) does not exist", self.logs)
+
     def test_playwright_runs_when_it_is_installed(self):
         self.install()
         self.assertIsNone(self.run_task())
@@ -679,6 +687,18 @@ class ValidateSetupTest(unittest.TestCase):
         self.installer.assert_not_called()
         self.assertEqual(self.check([(utils.MISSING, "gone")], env={utils.PYTHON_VARIABLE: "/x"})["status"],
                          validate.WARN)
+
+    def test_a_variable_with_a_short_value_that_is_not_there_is_missing(self):
+        # No folder two levels up: that must not matter, because no environment is looked for there.
+        for value in ("missing-python", "/not-a-python"):
+            said = f"{utils.PYTHON_VARIABLE} ({value}) does not exist"
+            with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: value}):
+                self.assertEqual(utils.check_setup_ui(REPO), (utils.MISSING, said))
+            for auto_fix, status in ((False, validate.WARN), (True, validate.FAIL)):
+                result = self.check(utils.check_setup_ui, auto_fix, env={utils.PYTHON_VARIABLE: value})
+                self.assertEqual(result["status"], status)
+                self.assertIn(said, result["detail"])
+                self.installer.assert_not_called()
 
     def test_a_crash_of_the_check_names_the_error(self):
         crash = subprocess.CompletedProcess([], 1, "", "Traceback (most recent call last):\n  File x\nOSError: disk\n")
