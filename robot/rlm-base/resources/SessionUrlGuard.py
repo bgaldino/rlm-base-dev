@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from robot.api import logger
+from robot.api import FatalError, logger
 from robot.api.deco import keyword, library
 from robot.errors import RobotError
 from robot.libraries.BuiltIn import BuiltIn
@@ -85,13 +85,16 @@ class SessionUrlGuard:
 
         Fails, naming the task, when the task fails, when the calling task did not say that the org is a
         scratch org, and on a second call in one run. No password passes through here.
+
+        The failure ends the whole Robot run: the tests after it would change settings in an org whose
+        sign-in is not settled.
         """
         logger.warn("Salesforce asks for a new password; running set_scratch_org_password once.")
         try:
             set_password_once_more()
         except PasswordNotSet as exc:
             detail = redact_session_urls(exc.detail)
-            raise AssertionError(f"{exc}: {detail}" if detail else str(exc)) from None
+            raise FatalError(f"{exc}: {detail}" if detail else str(exc)) from None
 
     def _current_url(self):
         builtin = BuiltIn()

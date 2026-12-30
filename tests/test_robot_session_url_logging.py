@@ -71,6 +71,7 @@ echo '{{"status":0,"result":{{"url":"{FRONTDOOR}"}}}}'
 # Stands for CumulusCI: notes each call. The stub's password page is gone after one.
 FAKE_CCI = """#!/bin/sh
 echo "$*" >> "$FAKE_CCI_LOG"
+if [ -n "$FAKE_CCI_FAILS" ]; then echo "Error: refused here" >&2; exit 1; fi
 """
 
 # Stand-ins for the two libraries the resources import; the real ones need a browser.
@@ -374,6 +375,27 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("set_scratch_org_password", output)
         self.assertEqual((calls, opened), ([], [FRONTDOOR]))
+
+    def test_password_not_set_ends_the_whole_suite(self):
+        """The real suite of three tests, each of which opens a page and turns a setting on."""
+        tree, _ = self.make_tree("documentbuilder")
+        suite = tree / "robot" / "rlm-base" / "tests" / "setup" / "enable_document_builder.robot"
+        lines = suite.read_text().splitlines(keepends=True)
+        # The stub library is the browser, so the suite neither opens nor closes one.
+        suite.write_text("".join(line for line in lines if not line.startswith(("Suite Setup", "Suite Teardown"))))
+        for name, env, pages in (
+            ("the task fails and the page is gone at the next look", {"STUB_CHANGE_PW": "once", "FAKE_CCI_FAILS": "1"}, 1),
+            ("the task passes and the page stays", {"STUB_CHANGE_PW": "stays"}, 2),
+        ):
+            with self.subTest(name):
+                run = f"documentbuilder{pages}"
+                proc, out, emitted = self.run_robot(run, tree=tree, suite=suite,
+                                                    extra_env={"RLM_SCRATCH_ORG": "my-org", **env})
+                self.assertIn("3 tests, 0 passed, 3 failed", proc.stdout)
+                self.assertIn("set_scratch_org_password", proc.stdout)
+                self.assertEqual(len((self.root / f"{run}.cci").read_text().splitlines()), 1)
+                self.assertEqual((self.root / f"{run}.nav").read_text().splitlines(), [FRONTDOOR] * pages)
+                self.assert_clean(proc, out, emitted)
 
     def test_current_url_is_never_logged(self):
         proc, out, emitted = self.run_robot("currenturl", include=["currenturl"])

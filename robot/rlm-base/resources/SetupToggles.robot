@@ -174,8 +174,8 @@ _Is Login Page
 _Handle Change Password If Needed
     [Documentation]    When Salesforce shows "Change Your Password" instead of the page, runs the
     ...    set_scratch_org_password task once (scratch orgs only, as the calling CumulusCI task knows
-    ...    it) and opens a new session. Fails, naming that task, if the page is still there. Never
-    ...    fills in the form. Some scratch org definitions, such as the TSO-derived tfid-cdo-rlm
+    ...    it) and opens a new session. Ends the whole run, naming that task, if the task fails or the
+    ...    page is still there. Never fills in the form. Some scratch org definitions, such as the TSO-derived tfid-cdo-rlm
     ...    template, flag the admin user this way; prepare_core step 2 normally clears the flag.
     [Arguments]    ${setup_path}    ${url}=${EMPTY}
     FOR    ${attempt}    IN RANGE    2
