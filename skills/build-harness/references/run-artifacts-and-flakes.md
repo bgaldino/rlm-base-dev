@@ -91,9 +91,9 @@ python -m scripts.build_stamp read --target-org "$TARGET" --record all --json |
                  and .git.commit == $history[0].git.commit) end)'
 ```
 
-For a history-only write that runs alone (a manual task, a snapshot repair) also compare `Latest` before and after; in a full build `prepare_rlm_org` rewrites it after `prepare_ux`. On a pre-v2 snapshot the repair
+For a history-only write that runs alone (a manual task, `prepare_ux` run by itself, a snapshot repair) also compare `Latest` before and after; in a full build `prepare_rlm_org` rewrites it after `prepare_ux`. On a pre-v2 snapshot the repair
 cannot write the new fields yet. Deploy `deploy_post_build_support` on the copy and run
-`cci flow run stamp_snapshot_org --org <cci_alias>` with a fresh `RLM_BUILD_RUN_ID`. Its flow is `prepare_snapshot_org`.
+`cci flow run stamp_snapshot_org --org <cci_alias>` with a fresh `RLM_BUILD_RUN_ID`. Check it with `FLOW=prepare_snapshot_org HISTORY_ONLY=true`.
 
 ## Before you file a log
 

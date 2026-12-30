@@ -259,8 +259,8 @@ harness's own record, not the org's state, so read the org after a build or resu
   `sf data query -q "SELECT CronJobDetail.Name, State, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_%'" --target-org <sf_alias_or_username>`
   and expect one `WAITING` row each for `RLM_Auto_Renew` and `RLM_OrchestrateUsageManagement`
   (the name carries a `-<version>` suffix), with a future `NextFireTime`.
-- **The stamp.** [Check the history record](references/run-artifacts-and-flakes.md#checking-a-stamp)
-  by run ID and start commit. Check `Latest` for full builds. Snapshots preserve it.
+- **The stamp.** [Check each history record](references/run-artifacts-and-flakes.md#checking-a-stamp)
+  by run ID, start commit and flow (`prepare_ux` and `prepare_rlm_org` when `ux` is on). Check `Latest` for full builds. Snapshots preserve it.
 - **Resume.** The harness's `step_results.jsonl` and `checkpoint.json` (`last_successful_step`) record
   progress, not org state. After a resume that layered onto a half-applied step, query the objects
   that step owns with the owning skill's read-back (for example `sfdmu-data-plans`, `decision-tables`).
