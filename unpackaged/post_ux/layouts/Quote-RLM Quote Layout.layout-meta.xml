@@ -391,6 +391,14 @@
         <relatedList>RevenueTransactionErrorLogs</relatedList>
     </relatedLists>
     <relatedLists>
+        <fields>Name</fields>
+        <fields>JobType</fields>
+        <fields>Status</fields>
+        <fields>SubmittedAt</fields>
+        <fields>FinishedAt</fields>
+        <relatedList>AsyncOperationTrackerRecords</relatedList>
+    </relatedLists>
+    <relatedLists>
         <relatedList>RelatedNoteList</relatedList>
     </relatedLists>
     <showEmailCheckbox>false</showEmailCheckbox>

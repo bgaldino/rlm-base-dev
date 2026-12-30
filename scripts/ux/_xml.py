@@ -73,8 +73,10 @@ def fragment_text(element: ET.Element, depth: int) -> str:
 
 
 def normalize_xml(element: ET.Element) -> str:
-    """Canonical string for XML comparison — strips whitespace between tags."""
-    return re.sub(r">\s+<", "><", ET.tostring(element, encoding="unicode")).strip()
+    """Canonical string for XML comparison — strips whitespace between tags, and an empty ``rightValue``: a
+    rule that compares with blank has none when a retrieve gives it."""
+    text = re.sub(r"<([\w.-]+:)?rightValue\s*/>", "", ET.tostring(element, encoding="unicode"))
+    return re.sub(r">\s+<", "><", text).strip()
 
 
 def parse_fragment(xml_fragment: str) -> ET.Element:
