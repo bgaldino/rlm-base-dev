@@ -45,7 +45,7 @@ exit 0 written and read back, 1 failed, 2 written but unverified (1 with `--stri
 `stamp_git_commit` attempt gets its own `RLM_BUILD_STAMP_OUT` path, which the runner never creates.
 The runner appends a `stamp_attempt` event before the task runs. The task queries the rows it wrote
 after deployment. The runner reads the receipt once into the result event (a receipt that cannot be read,
-or has no `read_back`, fails the step) and removes the file. Only the last attempt's receipt is kept: an
+or has no known `read_back` verdict: `match`, `mismatch`, `unverified` or `failed`, fails the step) and removes the file. Only the last attempt's receipt is kept: an
 earlier attempt of a retried step may have written records, so read the org to know. Reports read events only, even if the org expires or `Latest` changes.
 An attempt event with no result event after it is reported as interrupted. A task that failed
 before any read-back (no org, a refused name, a missing type, a failed deploy) saves `read_back: failed` with
@@ -73,10 +73,11 @@ flow wrote:
 Set `TARGET` to the sf alias.
 
 After the task, check the rows in the org. If resuming the same run, also match the history name
-printed by the current task in its `RLM_BUILD_STAMP` line. Set `HISTORY` to that name for a resume
-and leave it empty only for a new run. A resume whose current name is unknown (refused before the
-verdict line, or one that skipped stamping) is unverified, not a match: do not run the check with an
-empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run stamps each scenario separately. A standalone manual
+the stamp printed in its `RLM_BUILD_STAMP` line. `HISTORY` is per check: for a stamp that ran after
+the resume point, use the name the current task printed; for one that ran before it (a `prepare_ux`
+record from the first attempt), use the name in that earlier log. Leave `HISTORY` empty only for a
+new run. A resume whose name for a check is unknown (refused before the verdict line, or a stamp
+that never ran) is unverified, not a match: do not run that check with an empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run stamps each scenario separately. A standalone manual
 task run exports no scenario: leave `SCENARIO` empty and the check does not filter on it.
 
 ```bash

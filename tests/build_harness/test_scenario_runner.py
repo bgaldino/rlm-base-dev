@@ -944,6 +944,13 @@ def test_a_stamp_receipt_that_cannot_be_read_fails_the_step(tmp_path, monkeypatc
     assert done["failure_signature"] == "stamp receipt unreadable: OSError"
 
 
+def test_the_runner_accepts_exactly_the_verdicts_the_stamp_task_writes() -> None:
+    from scripts.build_stamp import org
+    from tasks.rlm_stamp_commit import FAILED
+
+    assert scenario_runner._STAMP_VERDICTS == {org.MATCH, org.MISMATCH, org.UNVERIFIED, FAILED}
+
+
 @pytest.mark.parametrize("verdict", ["match", "mismatch", "unverified", "failed"])
 def test_a_stamp_receipt_with_a_known_verdict_reaches_the_result_event(tmp_path, monkeypatch, verdict) -> None:
     receipt = {"read_back": verdict, "records": []}

@@ -98,7 +98,7 @@ A full stamp deploys both records together. A history-only stamp deploys the fir
 |---|---|
 | `git` | `commit`, `short`, `branch`, `dirty`; when dirty, `dirty_count`, the first 50 repo-relative `dirty_paths` and `diff_sha256` (of `git diff HEAD`: tracked changes only); with a harness run, `start_commit`, `commit_drift` and `dirty_at_start` |
 | `flags` | Only boolean switches from `project.custom`, including disabled switches. Older records may also contain other scalar values. |
-| `org` | `original_org_id`, `dev_hub_org_id`, `release`, `shape`, `org_type`, `instance`, `is_sandbox`; for scratch orgs `created` and `expires`; `unresolved` names the failed `sf` lookups (`org_display`, `organization`, `dev_hub_org_id`). A value that cannot be resolved is left out or empty, not an error. A failed release lookup is not listed in `unresolved`: `release` reads `unknown` |
+| `org` | `original_org_id`, `dev_hub_org_id`, `release`, `shape`, `org_type`, `instance`, `is_sandbox`; for scratch orgs `created` and `expires`; `unresolved` names the org lookups that raised (`org_display`, `organization`, `dev_hub_org_id`). A value that cannot be resolved is left out or empty, not an error. A failed release lookup is not listed in `unresolved`: `release` reads `unknown` |
 | `toolchain` | `python`, `cci`, `sf`, `sfdmu` and `api_version` |
 | `run` | `flow`, `started_at`, `stamped_at`; from the harness `run_id` and `scenario`; in GitHub Actions a run URL |
 | `truncated` | Sections dropped to fit (see Truncation) |

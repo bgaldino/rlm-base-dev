@@ -190,7 +190,8 @@ _ORG_ID_RE = re.compile(r"^00D[A-Za-z0-9]{12,15}$")
 
 
 def collect_org(target_org: str, runner=None, http_get=None) -> Dict[str, Any]:
-    """Org identity. A value that can't be resolved is left out and named in ``unresolved``."""
+    """Org identity. A value that can't be resolved is left out; a lookup that raised is named in
+    ``unresolved``. A failed release lookup is not named there: ``release`` reads ``unknown``."""
     out: Dict[str, Any] = {}
     unresolved: List[str] = []
     display: Dict[str, Any] = {}
