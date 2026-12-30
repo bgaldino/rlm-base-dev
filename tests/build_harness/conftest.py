@@ -29,6 +29,23 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _fixture_git_config(tmp_path_factory):
+    # Real Git is used for worktrees and commits. Fixture processes must never
+    # invoke user hooks or start maintenance that outlives their temporary repo.
+    config = tmp_path_factory.mktemp("fixture-git") / "config"
+    config.write_text(
+        "[user]\n name = Fixture\n email = fixture@example.invalid\n"
+        "[core]\n hooksPath = /dev/null\n[commit]\n gpgSign = false\n"
+        "[maintenance]\n auto = false\n[gc]\n auto = 0\n",
+        encoding="utf-8",
+    )
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("GIT_CONFIG_GLOBAL", str(config))
+        env.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _no_real_cci_flag_verification(monkeypatch):
     """Runner tests mock their subprocesses; skip the real `cci project info` preflight.

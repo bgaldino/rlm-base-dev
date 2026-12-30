@@ -1,7 +1,6 @@
 """Small, real Git repositories with private per-test working trees."""
 
 import json
-import os
 import shutil
 import subprocess
 
@@ -11,14 +10,7 @@ import pytest
 @pytest.fixture(scope="module")
 def git():
     def run(root, *args):
-        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-                   GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
-                   GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid")
-        return subprocess.check_output(
-            ["git", "-c", "core.hooksPath=" + os.devnull, "-c", "commit.gpgSign=false",
-             "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
-            cwd=root, text=True, env=env,
-        ).strip()
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
 
     return run
 
@@ -35,10 +27,8 @@ def commit_fixture(git):
 
 
 @pytest.fixture
-def copy_checkout(tmp_path, monkeypatch):
+def copy_checkout(tmp_path):
     # Copy .git as well. Tests can commit, add worktrees and alter index state.
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     return lambda source: shutil.copytree(source, tmp_path / "checkout")
 
 

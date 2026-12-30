@@ -551,10 +551,7 @@ def test_a_tested_record_has_one_of_the_two_forms() -> None:
 
 def test_a_tested_record_may_not_name_a_branch_commit_as_if_it_were_on_main(tmp_path) -> None:
     def commit(message: str) -> str:
-        settings = ("user.name=t", "user.email=t@example.com", "commit.gpgsign=false",
-                    "core.hooksPath=/dev/null", "maintenance.auto=false", "gc.auto=0")
-        options = [part for setting in settings for part in ("-c", setting)]
-        _git(tmp_path, *options, "commit", "-q", "--allow-empty", "-m", message, check=True)
+        _git(tmp_path, "commit", "-q", "--allow-empty", "-m", message, check=True)
         return _git(tmp_path, "rev-parse", "HEAD", check=True).stdout.strip()
 
     def problem(commit: str) -> str:
