@@ -64,7 +64,7 @@ With the right default, a line with no promotion returns an empty list and a lin
 returns 400 "Specify valid line item IDs."
 
 **`prepare_promotions` sets this up**, with the pricing step the default needs
-([its steps 6 to 8](post-spin-runbook.md#setup-flow-prepare_promotions)). The steps below are the calls behind it, as they were
+([its steps 8 to 10](post-spin-runbook.md#setup-flow-prepare_promotions)). The steps below are the calls behind it, as they were
 first run by hand, for an org that cannot run the flow.
 
 > **A default library without the pricing step can cost the org its pricing.** With the default set and a default
@@ -75,7 +75,7 @@ first run by hand, for an org that cannot run the flow.
 
 Turn the promotions settings on first (`cci task run deploy_promotions_settings --org <cci_alias>`): a library
 created while they are off keeps failing (above). The run's user also held `PromotionDesignerBasic` and
-`RevPromotionsManagement`, which step 2 of `prepare_promotions` assigns. [Open: do these calls need them]
+`RevPromotionsManagement`, which step 4 of `prepare_promotions` assigns. [Open: do these calls need them]
 Paths below start after `/services/data/v68.0`.
 
 1. Create the library: `POST /sobjects/RuleLibrary` with `Name`, `ApiName`, `UsageType`

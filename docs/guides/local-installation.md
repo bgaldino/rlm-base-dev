@@ -496,7 +496,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Setup for headless robot runs
 
-   Required if you use Robot-backed setup tasks such as `enable_clm_context_service`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `enable_timeline`, or `reorder_app_launcher`, or `configure_product_discovery_settings` with a toggle. `enable_document_builder_toggle` (in `prepare_docgen`) needs it too unless [Playwright](#playwright-for-document-builder-optional) is installed:
+   Required if you use Robot-backed setup tasks such as `enable_clm_context_service`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `enable_timeline`, or `reorder_app_launcher`, `configure_product_discovery_settings` with a toggle, or the on-demand `prepare_promotions`, `prepare_promotions_default` and `remove_promotion_execution_step`. `enable_document_builder_toggle` (in `prepare_docgen`) needs it too unless [Playwright](#playwright-for-document-builder-optional) is installed:
 
    1. **Python packages** — Robot Framework, selenium (4.10+), SeleniumLibrary, webdriver-manager, urllib3. Keep them in the **same environment as CumulusCI** so CCI tasks can run the `robot` command. A full dependency set is in **`robot/requirements.txt`**. If you use **pipx** for CumulusCI (recommended):
      ```bash

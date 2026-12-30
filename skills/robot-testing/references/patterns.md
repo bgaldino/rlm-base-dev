@@ -44,6 +44,7 @@ robot/rlm-base/
 │       ├── enable_document_builder.robot
 │       ├── enable_constraints_settings.robot
 │       ├── enable_timeline.robot
+│       ├── read_default_pricing_procedure.robot
 │       └── reorder_app_launcher.robot
 ├── resources/
 │   ├── E2ECommon.robot               # main E2E keywords
@@ -77,6 +78,9 @@ robot/rlm-base/
 | `enable_constraints_settings` | `EnableConstraintsSettings` | `robot/rlm-base/tests/setup/enable_constraints_settings.robot` |
 | `enable_timeline` | `EnableTimeline` | `robot/rlm-base/tests/setup/enable_timeline.robot` |
 | `reorder_app_launcher` | `ReorderAppLauncher` | `robot/rlm-base/tests/setup/reorder_app_launcher.robot` |
+
+On demand, in no build: `check_default_pricing_procedure` (`CheckDefaultPricingProcedure`) and `remove_promotion_execution_step`
+read the default pricing procedure with `robot/rlm-base/tests/setup/read_default_pricing_procedure.robot`.
 
 ### E2E tasks (run on demand)
 

@@ -463,6 +463,7 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
         "rlm_enable_constraints_settings": "EnableConstraintsSettings",
         "rlm_enable_document_builder_toggle": "EnableDocumentBuilderToggle",
         "rlm_enable_timeline": "EnableTimeline",
+        "rlm_promotions_setup": "CheckDefaultPricingProcedure",
         "rlm_reorder_app_launcher": "ReorderAppLauncher",
     }
 
@@ -475,6 +476,13 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
         import tasks.robot_utils  # noqa: F401
         import tasks.setup_ui_utils  # noqa: F401
         import tasks.soql_utils  # noqa: F401
+        # This one needs three task modules that import CumulusCI, whose first import empties the package's path.
+        try:
+            import cumulusci.core.config.project_config  # noqa: F401
+        except ImportError:
+            pass
+        tasks.__path__ = [str(REPO / "tasks")]
+        import tasks.rlm_promotions_setup  # noqa: F401
 
     @classmethod
     def tearDownClass(cls):
@@ -513,6 +521,8 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                     runs.append(out)
                     (out / "output.xml").write_text(f"run {len(runs)}")
                     (out / "log.html").write_text("")
+                    if module_name == "rlm_promotions_setup":  # its answer; an empty one is "none selected"
+                        (out / "default-pricing-procedure.txt").write_text("")
                     return subprocess.CompletedProcess(cmd, 1 if len(runs) == 1 else 0, "", "")
 
                 stubs = [mock.patch.object(module.subprocess, "run", fake_robot)]
@@ -528,7 +538,7 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                     for stub in stubs:
                         stub.start()
                     # A failed attempt, then the retry: the failure's output must survive it.
-                    with self.assertRaisesRegex(RuntimeError, suite.stem):
+                    with self.assertRaisesRegex((RuntimeError, getattr(module, "CommandException", RuntimeError)), suite.stem):
                         task._run_task()
                     task._run_task()
                 finally:

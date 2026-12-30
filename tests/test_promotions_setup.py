@@ -9,6 +9,7 @@ last write left. Behaviour against a real org is verified live.
 import html
 import json
 import sys
+import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -58,7 +59,8 @@ def promotion_steps(library=OURS):
 
 class Org:
     def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
-                 procedure=True):
+                 procedure=True, default_procedure=mod.DEFAULT_PRICING_PROCEDURE):
+        self.default_procedure = default_procedure
         self.libs, self.versions, self.maps, self.writes = [], {}, {}, []
         for lib in libraries:
             self.add_library(lib)
@@ -149,13 +151,14 @@ class Setup(unittest.TestCase):
         with mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task", overlay_task), \
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
+                mock.patch.object(mod, "read_default_pricing_procedure", lambda *_: org.default_procedure), \
                 mock.patch("tasks.rlm_promotions.read_settings", org.read_settings):
             t._run_task()
         return t
 
     def flow(self, org, **kw):
         return [self.run_task(org, cls, **kw) for cls in (
-            mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary)]
+            mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary)]
 
     def assertWorking(self, org):
         self.assertEqual(org.settings, {"enableGuidedSelling": "true", FIELD: OURS})
@@ -192,6 +195,42 @@ class Setup(unittest.TestCase):
             self.assertWorking(org)
             # Saved once more, because the step was last saved before its library was made.
             self.assertEqual([w[0] for w in org.writes].count("OVERLAY"), 1, default)
+
+    # --- refusals: another default pricing procedure ------------------------------------------------
+    def test_an_org_that_prices_with_another_procedure_is_refused_at_both_entries(self):
+        for label in ("Mine", mod.DEFAULT_PRICING_PROCEDURE + " Clone"):
+            org = Org([OURS], steps=promotion_steps(), default_procedure=label)
+            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+                self.refused(org, cls, f"procedure is {label}.*not yet on another. Nothing was changed.*by hand", **options)
+
+    def test_an_org_with_no_default_procedure_goes_on_with_a_warning(self):
+        """A refused save leaves that, and putting the step back is the repair."""
+        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+            t = self.run_task(Org([OURS], default_procedure=""), cls, **options)
+            self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
+
+    def test_the_tasks_take_no_other_procedure(self):
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep,
+                    mod.SetDefaultPromotionsLibrary):
+            self.assertNotIn("expression_set_api_name", cls.task_options)
+
+    def test_the_page_is_read_or_the_run_stops(self):
+        """The suite's file is the answer; a failed suite, or one that wrote no file, never passes for a blank page."""
+        for code, text, want in ((0, " Mine \n", "Mine"), (0, "", ""), (1, "Mine", None), (0, None, None)):
+            with tempfile.TemporaryDirectory() as tmp:
+                def robot(cmd, **_):
+                    self.assertTrue((REPO / mod.DEFAULT_SUITE).is_file())
+                    self.assertIn("ORG_ALIAS:u", cmd)
+                    if text is not None:
+                        (Path(cmd[cmd.index("--outputdir") + 1]) / "default-pricing-procedure.txt").write_text(text)
+                    return SimpleNamespace(returncode=code)
+
+                with mock.patch.object(mod.subprocess, "run", robot):
+                    if want is None:
+                        with self.assertRaisesRegex(Exception, "could not be read.*Nothing was changed"):
+                            mod.read_default_pricing_procedure("u", tmp)
+                    else:
+                        self.assertEqual(mod.read_default_pricing_procedure("u", tmp), want)
 
     # --- refusals: another setup --------------------------------------------------------------------
     def test_another_default_library_on_the_org_is_refused_by_every_task(self):
@@ -268,12 +307,7 @@ class Setup(unittest.TestCase):
             for tso in (True, False):
                 t = self.run_task(Org([OURS], steps=steps), mod.ManagePromotionExecutionStep, tso=tso)
                 self.assertEqual([c.args for c in t.logger.warning.call_args_list], [(mod.TSO_WARNING,)] if tso else [])
-        self.assertFalse(any(t.logger.warning.called for t in self.flow(Org(), tso=True)[::2]))
-
-    def test_another_procedure_can_be_named(self):
-        org = Org([OURS])
-        self.run_task(org, mod.ManagePromotionExecutionStep, expression_set_api_name="Mine")
-        self.assertEqual((org.asked, org.writes[0][1]), ("Mine", "Mine"))
+        self.assertFalse(any(t.logger.warning.called for t in self.flow(Org(), tso=True) if not isinstance(t, mod.ManagePromotionExecutionStep)))
 
     def test_a_write_that_did_not_hold_fails(self):
         org = Org([OURS])
@@ -307,6 +341,8 @@ class Setup(unittest.TestCase):
         other = dict(promotion_steps()[2], name="Theirs")
         t = self.run_task(Org(steps=[other]), mod.ManagePromotionExecutionStep, operation="remove")
         self.assertIn("Theirs", t.logger.warning.call_args.args)
+        self.assertIn("before you switch", t.logger.warning.call_args.args[0])
+        self.assertFalse([c for c in t.logger.info.call_args_list if "switch it off" in c.args[0]])
 
     # --- the default --------------------------------------------------------------------------------
     def test_the_default_needs_the_step_in_an_active_procedure(self):

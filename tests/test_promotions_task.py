@@ -778,7 +778,7 @@ class FlowWiringTests(unittest.TestCase):
     OURS = {"deploy_promotions_settings", "extend_context_promotions", "apply_context_promotions",
             "create_promotions_rule_library", "manage_promotions", "create_promotions_transaction_library",
             "add_promotion_execution_step", "remove_promotion_execution_step", "set_default_promotions_library",
-            "log_promotions_left_for_spin", "deploy_promotions_settings_tso"}
+            "log_promotions_left_for_spin", "deploy_promotions_settings_tso", "check_default_pricing_procedure"}
     TSO = "project_config.project__custom__tso"
     FLOWS = {"prepare_promotions", "prepare_promotions_default"}
 
@@ -799,12 +799,14 @@ class FlowWiringTests(unittest.TestCase):
 
     def test_flow_runs_the_whole_setup_in_order(self):
         self.assertEqual(self.names("prepare_promotions"),
-                         ["deploy_promotions_settings_tso", "deploy_promotions_settings", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
-                          "create_promotions_rule_library", *self.names("prepare_promotions_default"), "manage_promotions",
+                         [self.names("prepare_promotions_default")[0], "deploy_promotions_settings",
+                          "deploy_promotions_settings_tso", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
+                          "create_promotions_rule_library", *self.names("prepare_promotions_default")[1:], "manage_promotions",
                           "log_promotions_left_for_spin"])
-        # The step needs the library, and the default needs the step: the platform refuses the other orders.
+        # The check comes before any write. The step needs the library, and the default needs the step: the platform
+        # refuses the other orders.
         self.assertEqual(self.names("prepare_promotions_default"),
-                         ["create_promotions_transaction_library", "add_promotion_execution_step",
+                         ["check_default_pricing_procedure", "create_promotions_transaction_library", "add_promotion_execution_step",
                           "set_default_promotions_library"])
 
     def test_no_other_flow_reaches_the_flows_or_their_tasks(self):
@@ -818,7 +820,7 @@ class FlowWiringTests(unittest.TestCase):
         return {s["task"]: s["when"] for s in self.cfg["flows"]["prepare_promotions"]["steps"].values() if "when" in s}
 
     def test_the_tso_flag_skips_the_default_setup_and_says_so(self):
-        """The parent names the three tasks, because CCI ignores a when: on a flow: step; the sub-flow has no guard,
+        """The parent names the tasks, because CCI ignores a when: on a flow: step; the sub-flow has no guard,
         so it still runs by hand on a template org."""
         skipped = [*self.names("prepare_promotions_default"), "manage_promotions"]
         self.assertEqual({t: w for t, w in self.guards().items() if "settings" not in t},

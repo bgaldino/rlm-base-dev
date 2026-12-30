@@ -41,7 +41,8 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 [Repo: cumulusci.yml]
 
 > **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
-> while it does.** Its steps 6 to 8, also the flow `prepare_promotions_default`, make a rule library on the sales
+> while it does.** It works on the shipped procedure; an org that uses another is refused, because this release cannot
+> set that up yet. Its steps 8 to 10, also in the flow `prepare_promotions_default`, make a rule library on the sales
 > transaction context, add a Promotion Execution step to the procedure and set the library as the org's
 > default. Without that default a person cannot open the product configurator while
 > `enableGlobalPromotionsForRevenueCloud` is on: Configure stops with "We couldn't show promotions because
@@ -68,7 +69,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
    reports which. Facts and open checks: [post-spin-runbook.md](references/post-spin-runbook.md#org-prerequisites).
 6. **Run `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file> [-o
    manage_promotions__quote_id <id>]`, after you have read the warning above.** If it stops, run it again: each
-   step reuses what is right. Steps 6 to 8 refuse an org with another default library or Promotion Execution step. Use
+   step reuses what is right. Steps 8 to 10 refuse an org with another default library or Promotion Execution step. Use
    the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>` for later promotions
    or `-o operation revert`; a revert leaves the libraries, the step and the settings. The cases that stop a
    step: [post-spin-runbook.md](references/post-spin-runbook.md#setup-flow-prepare_promotions).
@@ -86,7 +87,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
   build, and the data is not known to survive a spin. The scratch
   shapes turn on three of the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
   settings**), which only makes the permission sets `PromotionDesignerBasic` and
-  `DataCloudSegmentAccessForPromotionDesigner` available. Step 1 of the flow turns on all four; with the `tso` flag on, step 0 turns on those three.
+  `DataCloudSegmentAccessForPromotionDesigner` available. Step 2 of the flow turns on all four; with the `tso` flag on, step 3 turns on those three.
 - **DO NOT** add `enableGlobalPromotionsForRevenueCloud` to a scratch shape: it blocks the configurator (above).
 - **DO NOT** add a Promotion Execution step to a shipped pricing procedure: it needs a library that only the
   flow makes.
