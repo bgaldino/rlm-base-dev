@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_DirtyTree__c</fullName>
+    <label>Dirty Tree</label>
+    <description>True when the working tree had uncommitted changes at build time, so the commit does not fully describe the build.</description>
+    <inlineHelpText>Checked if the build ran from a dirty working tree.</inlineHelpText>
+    <type>Checkbox</type>
+    <defaultValue>false</defaultValue>
+</CustomField>

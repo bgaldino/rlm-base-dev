@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_OriginalOrgId__c</fullName>
+    <label>Original Org Id</label>
+    <description>Id of the org the stamp was written in. A snapshot or copy keeps it, so a mismatch with the current Organization Id identifies a copy.</description>
+    <inlineHelpText>Org Id where the stamp was first written.</inlineHelpText>
+    <type>Text</type>
+    <length>255</length>
+    <required>false</required>
+    <unique>false</unique>
+    <externalId>false</externalId>
+</CustomField>

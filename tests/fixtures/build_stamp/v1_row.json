@@ -1,0 +1,15 @@
+{
+  "attributes": {
+    "type": "RLM_Build_Info__mdt",
+    "url": "/services/data/v66.0/sobjects/RLM_Build_Info__mdt/m00000000000000AAA"
+  },
+  "DeveloperName": "Latest",
+  "RLM_Commit_Hash__c": "abc1234",
+  "RLM_Full_Commit_Hash__c": "abc1234def5678abc1234def5678abc1234def56",
+  "RLM_Branch__c": "feature/x",
+  "RLM_Dirty_Tree__c": false,
+  "RLM_Build_Timestamp__c": "2026-11-19T02:30:15.000+0000",
+  "RLM_CCI_Flow__c": "prepare_rlm_org",
+  "RLM_Org_Definition__c": "beta (scratch, orgs/beta.json)",
+  "RLM_Feature_Flags__c": "billing: true\nqb: false"
+}

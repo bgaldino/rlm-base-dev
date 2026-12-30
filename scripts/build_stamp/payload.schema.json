@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RLM build stamp payload (RLM_Build_Info__mdt.RLM_Payload__c), schema version 2",
+  "type": "object",
+  "required": ["schema_version", "git", "flags", "org", "toolchain", "run", "truncated"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "git": {
+      "type": "object",
+      "required": ["commit", "short", "branch", "dirty"],
+      "properties": {
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "short": {"type": "string"},
+        "branch": {"type": "string"},
+        "dirty": {"type": "boolean"},
+        "dirty_at_start": {"type": "boolean"},
+        "dirty_count": {"type": "integer", "minimum": 1},
+        "dirty_paths": {"type": "array", "maxItems": 50, "items": {"type": "string"}},
+        "diff_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "start_commit": {"type": "string"},
+        "commit_drift": {"type": "boolean"}
+      }
+    },
+    "flags": {
+      "type": "object",
+      "additionalProperties": {"type": ["boolean", "string", "number", "null"]}
+    },
+    "org": {
+      "type": "object",
+      "required": ["original_org_id", "dev_hub_org_id", "release", "shape"],
+      "properties": {
+        "original_org_id": {"type": ["string", "null"]},
+        "dev_hub_org_id": {"type": ["string", "null"]},
+        "release": {"type": ["string", "null"]},
+        "shape": {"type": ["string", "null"]},
+        "org_type": {"type": "string"},
+        "instance": {"type": "string"},
+        "is_sandbox": {"type": "boolean"},
+        "created": {"type": "string"},
+        "expires": {"type": "string"},
+        "unresolved": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "toolchain": {
+      "type": "object",
+      "properties": {
+        "python": {"type": "string"},
+        "cci": {"type": "string"},
+        "sf": {"type": "string"},
+        "sfdmu": {"type": "string"},
+        "api_version": {"type": "string"}
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["flow", "started_at", "stamped_at"],
+      "properties": {
+        "flow": {"type": "string"},
+        "started_at": {"type": ["string", "null"]},
+        "stamped_at": {"type": ["string", "null"]},
+        "run_id": {"type": "string"},
+        "scenario": {"type": "string"},
+        "github_run_url": {"type": "string"}
+      }
+    },
+    "truncated": {
+      "type": "array",
+      "items": {"enum": ["toolchain", "git.dirty_paths", "flags"]}
+    }
+  }
+}

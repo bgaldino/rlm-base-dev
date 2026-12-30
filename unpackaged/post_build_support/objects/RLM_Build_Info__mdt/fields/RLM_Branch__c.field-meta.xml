@@ -2,6 +2,8 @@
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>RLM_Branch__c</fullName>
     <label>Branch</label>
+    <description>Git branch the build ran from. Truncated safely to fit the field.</description>
+    <inlineHelpText>Git branch of the build.</inlineHelpText>
     <type>Text</type>
     <length>255</length>
     <required>false</required>

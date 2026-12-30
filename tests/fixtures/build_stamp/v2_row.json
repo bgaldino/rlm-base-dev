@@ -1,0 +1,19 @@
+{
+  "attributes": {
+    "type": "RLM_Build_Info__mdt",
+    "url": "/services/data/v66.0/sobjects/RLM_Build_Info__mdt/m00000000000000AAA"
+  },
+  "DeveloperName": "Latest",
+  "RLM_SchemaVersion__c": 2,
+  "RLM_Commit__c": "abc1234def5678abc1234def5678abc1234def56",
+  "RLM_Branch__c": "feature/x",
+  "RLM_DirtyTree__c": true,
+  "RLM_CCIFlow__c": "prepare_rlm_org",
+  "RLM_OrgShape__c": "beta",
+  "RLM_OrgRelease__c": "Summer '26",
+  "RLM_OriginalOrgId__c": "00DXX0000000001AAA",
+  "RLM_DevHubOrgId__c": "00DXX0000000002AAA",
+  "RLM_StartedAt__c": "2026-11-19T00:00:00.000+0000",
+  "RLM_StampedAt__c": "2026-11-19T02:30:15.000+0000",
+  "RLM_Payload__c": "{\"schema_version\":2,\"git\":{\"commit\":\"abc1234def5678abc1234def5678abc1234def56\",\"short\":\"abc1234\",\"branch\":\"feature/x\",\"dirty\":true,\"dirty_count\":2,\"dirty_paths\":[\"force-app/a.cls\",\"docs/b.md\"],\"diff_sha256\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"start_commit\":\"abc1234def5678abc1234def5678abc1234def56\",\"commit_drift\":false,\"dirty_at_start\":false},\"flags\":{\"billing\":true,\"qb\":false},\"org\":{\"original_org_id\":\"00DXX0000000001AAA\",\"dev_hub_org_id\":\"00DXX0000000002AAA\",\"release\":\"Summer '26\",\"shape\":\"beta\",\"org_type\":\"Developer Edition\",\"instance\":\"CS1\",\"created\":\"2026-11-19T00:01:00Z\",\"expires\":\"2026-11-26\"},\"toolchain\":{\"python\":\"3.13.1\",\"cci\":\"4.0.0\",\"sf\":\"2.140.6\",\"sfdmu\":\"5.6.4\",\"api_version\":\"68.0\"},\"run\":{\"flow\":\"prepare_rlm_org\",\"started_at\":\"2026-11-19T00:00:00Z\",\"stamped_at\":\"2026-11-19T02:30:15Z\",\"run_id\":\"20261119T000000Z-abc\",\"scenario\":\"ent-default\"},\"truncated\":[]}"
+}
