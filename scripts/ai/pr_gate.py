@@ -1277,6 +1277,13 @@ CHECKS = [
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
+        # No anonymous Apex script of the build hides a failure in a catch, and no step ignores one.
+        name="apex_scripts_fail_on_error",
+        cmd=["python", "tests/test_apex_scripts_fail_on_error.py"],
+        triggers=["scripts/apex/", "cumulusci.yml", "tests/_harness.py", "tests/test_apex_scripts_fail_on_error.py"],
+        deps=["PyYAML"], gating=True,
+    ),
+    dict(
         # Robot results must never hold a session URL: runs the real setup/E2E navigation
         # keywords in a Robot process against a fake sf and a stub SeleniumLibrary, then scans
         # output.xml/log.html (incl. log.html's compressed strings). No org or browser needed.
