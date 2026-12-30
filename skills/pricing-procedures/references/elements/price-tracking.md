@@ -8,7 +8,7 @@
 > traced platform behaviour; steps saved and run on fresh 264 scratch orgs on 2026-11-30 and
 > 2026-12-07, and the element read in the Builder with tracking off on a used build on 2026-12-24; pricing, the Builder step, the
 > purge and turning tracking off again checked on a second used build the same day; turning it on again, the history duration, several
-days of history, Get after a refresh and the steps on the pages checked on 2026-12-25 to 2026-12-30 (see [Measured](#measured)).
+> days of history, Get after a refresh and the steps on the pages checked on 2026-12-25 to 2026-12-30 (see [Measured](#measured)).
 
 Fetches and/or saves a product's historical minimum and maximum recorded price
 for a product, selling model, price book and currency combination, so the
@@ -22,10 +22,10 @@ procedure can display or evaluate it.
 ## Before you turn tracking on or off
 
 **Try it on a disposable org first, and don't count on being able to undo it on a real one.** Setup warns that once
-tracking is enabled you can't disable it [Measured: 2026-12-24, 264, used Enterprise scratch build]. A settings deploy did turn it off, but that
-was measured once, on one scratch org [Measured: 2026-12-24, 264, second used Enterprise scratch build]. The history objects
-could not be read afterwards. The stored price history did come back when tracking was turned on again in Setup about 31 hours
-later, also once and on one org [Measured: 2026-12-26, 264, one used Enterprise scratch build] (details under
+tracking is enabled you can't disable it [Measured: 2026-12-24, 264, used Enterprise scratch build]. A settings deploy did turn it off, twice on one scratch
+org, the second time after tracking had been turned on again in Setup [Measured: 2026-12-24 and 2026-12-26, 264, one used
+Enterprise scratch build]. The history objects could not be read after either deploy. The stored price history was seen to
+come back once, when tracking was turned on again about 31 hours after the first deploy (details under
 [Measured](#measured)). Every step on this page that turns tracking on or off, or adds the maximum, comes with this caution.
 
 ## actionType
@@ -121,8 +121,8 @@ None. Discover live:
 | Run-time failure (error code `INVALID_INPUT`) before any line is priced | Maximum-price preference is on and the step's output parameters do not include `MaxRecordedPrice` (the lookup table lacks that result column) | Add `MaxRecordedPrice` to the table and step outputs [Platform behaviour, traced]. Not seen with the V2 table, which has the column: a Save and Get step with neither `MaxRecordedPrice` nor `SavedMaxRecordedPrice` bound, saved before maximum tracking was turned on, completed, priced the line and wrote its history row with maximum tracking on [Measured: 2026-12-24, 264, second used Enterprise scratch build]. That leaves the missing table column as the likely trigger [inferred] |
 | Line error `TRACKED_PRICE_NULL` ("Specify a valid tracked price value and try again."), `TRANSACTION_DATE_NULL` ("Specify a valid transaction date and try again."), `CURRENCY_ISO_CODE_NULL` ("Specify a valid currency ISO code and try again.") | The tag is on the step but empty for the line; the currency error also needs price tracking enabled in the org. Skipped when the tag is not on the step | Map `TrackedPrice`, `TransactionDate`, currency [Platform behaviour, traced] |
 | `UNEXPECTED_ERROR_DURING_LOOKUP` | Lookup failed unexpectedly | Check the lookup table and rerun [Platform behaviour, traced] |
-| Get returns an old or empty value | Range table not refreshed since the minimum was recorded. Neither daily change of the range row refreshed it [Measured: 2026-12-27 and 2026-12-30, 264, two Enterprise scratch builds] | Refresh the table [Help]: **Setup > Decision Tables > Product Price Range Entries V2 > Refresh**, wait for Last Refreshed Date to change, then run Get again. The Lookup Tables list in the App Launcher didn't show the range tables [Measured: 2026-12-30, 264, one Enterprise scratch build] |
-| Simulate fails with "Invalid tag attribute name key: ItemProductAmount" | Not the tracking step: another procedure with that step simulated on the same quote. Seen once, on a clone saved in the Builder and never activated, whose form listed 104 tags its steps don't use, that one included [Measured: 2026-12-30, 264, one Enterprise scratch build]. Why its form listed them isn't known. The quote mapping doesn't map the attribute behind that tag, which may be why the run was refused [inferred] | None tested |
+| Get returns an old or empty value | Range table not refreshed since the minimum was recorded. Neither daily change of the range row refreshed it [Measured: 2026-12-27 and 2026-12-30, 264, two Enterprise scratch builds] | Refresh the table [Help]: on the page of **Product Price Range Entries V2**, listed under **Setup > Decision Tables**, click **Refresh** (the list was opened by its address, not through the menu), wait for Last Refreshed Date to change, then run Get again. The Lookup Tables list in the App Launcher didn't show the range tables [Measured: 2026-12-30, 264, one Enterprise scratch build] |
+| Simulate fails with "Invalid tag attribute name key: ItemProductAmount" | The step can simulate: another procedure with it simulated cleanly on the same quote. The failing clone wasn't retried without the step, so an interaction on that clone isn't ruled out. Seen once, on a clone saved in the Builder and never activated, whose form listed 104 tags its steps don't use, that one included [Measured: 2026-12-30, 264, one Enterprise scratch build]. Why its form listed them isn't known. The quote mapping doesn't map the attribute behind that tag, which may be why the run was refused [inferred] | None tested |
 | Repricing a quote from its page records nothing, with tracking on | The org's default pricing procedure has no Price Tracking step that saves [Measured: 2026-12-30, 264, one Enterprise scratch build] | See the quote page bullet under [Measured](#measured) |
 | `runSalesforceHeadlessPricing` fails with "The rule API name Salesforce Default Pricing Discovery Procedure is invalid" | The request sends neither `discoveryProcedure` nor `skipDiscovery`, and `Salesforce_Default_Pricing_Discovery_Procedure` is present: the same request priced on an org without it, so its presence looks like the cause [inferred]. Seen after price tracking was enabled on a built org, and on another with tracking off | Pass a `discoveryProcedure` that has an active version (`Salesforce_Default_Pricing_Discovery_Procedure` or `RLM_DefaultPricingDiscoveryProcedure`: which one is active differs by org), send `skipDiscovery` true if no line has a derived price (why: [Measured](#measured)), or call `POST /connect/core-pricing/pricing` [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds; 2026-12-24, 264, two used Enterprise scratch builds] |
 | Procedure with a Price Tracking step completes, but nothing is recorded; `ProductPriceRange` isn't a supported object | Price tracking is off. A deploy of `IndustriesPricing` settings with the two compliance values false turns it off [Measured: 2026-12-24, 264, second used Enterprise scratch build] | Read [the caution](#before-you-turn-tracking-on-or-off) first. Then turn it on again on Salesforce Pricing Setup (run once, from Setup, and it worked [Measured: 2026-12-26, 264, one used Enterprise scratch build]), and in the settings file you deploy set `enableLowestPriceCompliance`, `enableHighestPriceCompliance` or both to true, for the prices you track [inferred] |
@@ -284,10 +284,12 @@ None. Discover live:
   405 after the refresh [Measured: 2026-12-27, 264, one used Enterprise scratch build]. The three empty values of 2026-12-24 (two Save and Get runs
   before the purge, one after it) came with the table not refreshed [Measured: 2026-12-24, 264, second used Enterprise scratch build]. The
   quote's line columns include no recorded price; the rest of the quote page wasn't searched [Measured: 2026-12-30, 264, one Enterprise scratch build].
-- **Pricing from a quote's page saves a price only if the org's default pricing procedure has the step with a Save function.** Reprice All
-  wrote no history row with a default procedure without the step, and one row with a Save and Get procedure as the default; Save alone wasn't
-  tried there. The default is on **Setup > Revenue Settings > Set Up Salesforce Pricing**. Clearing that field takes effect at once, and the org then has
-  no default until you pick one [Measured: 2026-12-30, 264, one Enterprise scratch build].
+- **Repricing from a quote's page, compared with two default procedures.** On one quote, Reprice All added no history row with a
+  default pricing procedure without the step, and one row with a Save and Get procedure as the default; Save alone wasn't tried there
+  [Measured: 2026-12-30, 264, one Enterprise scratch build]. An active procedure plan can run other procedures
+  ([procedure plans](../operations-and-troubleshooting.md#3-procedure-plans-summary-only)), so check which procedure ran before you
+  change the org's default. The default is on **Setup > Revenue Settings > Set Up Salesforce Pricing**. Clearing that field takes
+  effect at once, and the org then has no default until you pick one [Measured: 2026-12-30, 264, one Enterprise scratch build].
 
 ## Open questions
 - Whether the missing duration is what leaves the minimum empty after a switch-on by deploy. The runs above point to it, but no

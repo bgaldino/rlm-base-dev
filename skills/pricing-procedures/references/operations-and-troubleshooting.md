@@ -297,7 +297,9 @@ definition. Either the tag was never applied (for example a context plan the bui
 [`../../context-service/SKILL.md`](../../context-service/SKILL.md) rule 11), or an attribute name was used
 where the tag name is required
 ([`../../context-service/references/runtime-and-persistence.md`](../../context-service/references/runtime-and-persistence.md)
-→ *Tag names are a distinct namespace from attribute names*).
+→ *Tag names are a distinct namespace from attribute names*). The message was also seen once for a tag that is defined on the
+context definition, on a procedure saved in the Builder and never activated; cause unknown
+[Measured: 2026-12-30, 264, one Enterprise scratch build].
 
 ## 8. Decision table sync
 
