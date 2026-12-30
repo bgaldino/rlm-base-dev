@@ -1,17 +1,18 @@
 # Setup pages with Playwright: `scripts/setup_ui/`
 
-Sub-file of [`SKILL.md`](../SKILL.md). Read this before you change or debug `enable_document_builder_toggle`, add another
-script to `scripts/setup_ui/` or use its page helper, or change `.venv-ui`.
+Sub-file of [`SKILL.md`](../SKILL.md). Read this before you change or debug `enable_document_builder_toggle` or
+`enable_revenue_insights`, add another script to `scripts/setup_ui/` or use its page helper, or change `.venv-ui`.
 
-One setup task, `enable_document_builder_toggle`, runs a Playwright script instead of a Robot suite. Every other setup task still
-runs Robot. Don't move another one without the owner's decision.
+Two setup tasks run a Playwright script. `enable_document_builder_toggle` replaced a Robot suite, which it keeps as a fallback.
+`enable_revenue_insights` was written for Playwright and has no Robot suite. Every other setup task still runs Robot. Don't move
+another one, or add another Playwright task, without the owner's decision.
 
 ## How a run works
 
 | Piece | Where |
 |---|---|
-| The page helper: sign-in, wait, read, click, reload, results, evidence | `scripts/setup_ui/setup_page.py` |
-| The controls and their order | `scripts/setup_ui/enable_document_builder.py` |
+| The page helper: sign-in, wait, read, click, reload, results, evidence; `turn_on_pages` turns on a list of controls | `scripts/setup_ui/setup_page.py` |
+| The controls and their order | `scripts/setup_ui/enable_document_builder.py`, `scripts/setup_ui/enable_revenue_insights.py` |
 | The CCI side: find the environment, check it, run the script | `tasks/setup_ui_utils.py` |
 | "Change Your Password" at sign-in: run `set_scratch_org_password` once, then a new session; shared with Robot | `scripts/scratch_password.py` |
 | The session URL: fetch and redact, shared with `SessionUrlGuard.py` and `ui_check.py` | `scripts/session_url.py` |
@@ -29,12 +30,23 @@ without a network.
 | State of the environment | What the task does |
 |---|---|
 | Installed, and its browser starts | Runs the Playwright script |
-| Absent, the package or browser is not installed, or the package is not the pinned version | Warns with the command above and runs `enable_document_builder.robot` |
+| Absent, the package or browser is not installed, or the package is not the pinned version | `enable_document_builder_toggle`: warns with the command above and runs `enable_document_builder.robot`. `enable_revenue_insights`: warns with the command above and the command that runs the step again, and changes nothing |
 | Installed, but its browser does not start | Fails the step |
 | The Playwright script fails | Fails the step. It never runs Robot after that, so a real fault can't be hidden |
 
 `-o suite robot/rlm-base/tests/setup/enable_document_builder.robot` runs the Robot suite on purpose. `CHROME_BINARY` names another
-browser for either one. `RLM_SETUP_UI_PYTHON` names another interpreter; the Docker image sets it.
+browser for either engine. `RLM_SETUP_UI_PYTHON` names another interpreter; the Docker image sets it.
+
+A build harness run links the main checkout's `.venv-ui` into its own project copy only if the environment exists when the run
+makes that copy, at the start and on each resume [Repo: scripts/build_harness/harness/config.py]. A run started before the
+command above has none, so both tasks take the warning path there: run `enable_revenue_insights` again once the environment
+is set up.
+
+`enable_revenue_insights` switches on Setup > Revenue Settings > Revenue Insights, and only that switch. The Data Cloud
+switch beside it (`revInsightsDataCloudEnabled`) is never read or clicked. Revenue Insights switches on without Data Cloud, there is
+no dialog, and it can be switched off again [Measured: 2026-12-30, 264, scratch, one org]. The step is step 4 of
+`prepare_revenue_settings` and is skipped with the `tso` flag on. What it turns on for promotions:
+[`promotions/references/post-spin-runbook.md`](../../promotions/references/post-spin-runbook.md).
 
 ## Rules for a script
 
@@ -64,8 +76,8 @@ browser for either one. `RLM_SETUP_UI_PYTHON` names another interpreter; the Doc
 - **It assumes one tab on the Setup domain.** `sign_in` waits for that domain; an org without one is accepted only on a
   `/lightning/setup/` path, after 60 seconds, and a failure there leaves no screenshot. Its locators don't look inside an iframe, and it
   doesn't follow a new window.
-- **It reloads the page.** `read` does so once when the control doesn't appear within 60 seconds, and the Document Builder script does
-  after each control, to prove the value was saved. A reload can lose what was entered in a wizard. Prove its result by reading the
+- **It reloads the page.** `read` does so once when the control doesn't appear within 60 seconds, and `turn_on_pages` (the Document Builder and
+  Revenue Insights scripts) does after each control, to prove the value was saved. A reload can lose what was entered in a wizard. Prove its result by reading the
   record from the org.
 - **It may click twice, and a step may run twice.** For a switch neither does harm: one that is on is not clicked. A wizard that creates
   a record can create a second one. Look for the record in the org first, and never repeat a click that submits.
@@ -78,7 +90,7 @@ browser for either one. `RLM_SETUP_UI_PYTHON` names another interpreter; the Doc
 
 ## When a run fails
 
-Each run writes `robot/rlm-base/results/enable_document_builder_<timestamp>/`:
+Each run writes `robot/rlm-base/results/enable_document_builder_<timestamp>/` (or `enable_revenue_insights_<timestamp>/`):
 
 - `result.json`: which engine ran, each control before and after, whether it was clicked (`null`: that can't be told), and on
   failure the `reason`. It is written at the end, so a step stopped at the 30-minute limit has none: read `timeline.jsonl` and
@@ -95,7 +107,8 @@ A Robot run in the same folder pattern has `engine: robot` with the reason Playw
 
 ## Checks
 
-- `python tests/test_setup_ui.py`: no browser, no org; part of the gate.
+- `python tests/test_setup_ui.py`: no browser, no org; part of the gate. `python tests/test_enable_revenue_insights.py`
+  checks where `enable_revenue_insights` runs in the build, the `tso` skip included; also in the gate.
 - `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 7 minutes; the first run on a GitHub runner
   took 422 seconds [Measured: 2026-12-28]). It isn't in the gate.
   The workflow `setup-ui-browser.yml` runs it on a pull request that changes `scripts/setup_ui/`, the Playwright pin or what the suite
@@ -110,3 +123,11 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT CreatedDate, Action
 
 Expect `documentBuilderStdOffOn`, `designDocumentTemplateOffOn` and `docGenMetadataSettingOffOn`, one row for each control that was
 off, and no such row on a rerun [Measured: 2026-12-24, release 264].
+
+For `enable_revenue_insights`, read back what the switch turns on. Once it is on, the object describes, and the standard
+actions list `refreshQuoteRecommendations` [Measured: 2026-12-30, 264, scratch, one org]:
+
+```bash
+sf sobject describe --target-org <sf_alias_or_username> -s QuoteLineItemRecommendation
+sf api request rest --target-org <sf_alias_or_username> /services/data/v68.0/actions/standard   # look for refreshQuoteRecommendations
+```

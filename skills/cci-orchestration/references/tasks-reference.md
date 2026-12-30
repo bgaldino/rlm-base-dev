@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**339 tasks** across **8 groups**.
+**340 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*243 task(s)*
+*244 task(s)*
 
 ### `activate_agents`
 
@@ -2581,6 +2581,18 @@
 **Description:** Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does not create the tables; without them a failing auto step goes Fatally Failed at once with "Fallout Rule is misconfigured: Specify valid name for Data set Link" and no retry, and manual steps get no jeopardy threshold. Waits until each table it created is Active, since the refresh skips a table that is not. Skips a table that exists (the platform call replaces an existing one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
 
 **Class:** `tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy`
+
+---
+
+### `enable_revenue_insights`
+
+**Description:** Switch on Revenue Insights (Setup > Revenue Settings) in a browser, with the Playwright script scripts/setup_ui/enable_revenue_insights.py. That one switch only: the Data Cloud switch beside it is never clicked. Passes and changes nothing when it is already on; reads it back after a reload; fails when the switch is missing. Without .venv-ui it warns with the command that sets it up (cci task run validate_setup -o auto_fix_ui true) and changes nothing. Step 4 of prepare_revenue_settings, skipped with the tso flag on. Once on, the refreshQuoteRecommendations action and QuoteLineItemRecommendation exist, but a refresh recommends no promotion until promotions are set up (prepare_promotions): it answers Skipped. Each quote also needs Quote.IsRevenueRecommendationEnabled true.
+
+**Class:** `tasks.rlm_enable_revenue_insights.EnableRevenueInsights`
+
+**Options:**
+
+- `outputdir`: `robot/rlm-base/results`
 
 ---
 

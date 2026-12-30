@@ -844,6 +844,7 @@ ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except 
    - `create_contracts_flow`: `RLM_CreateContractFromQuote`
    - `manage_assets_flow`: `RLM_ARC_Assets`
 3. **task** `configure_core_pricing_setup`
+4. **task** `enable_revenue_insights`  `when: not project_config.project__custom__tso`
 
 ---
 

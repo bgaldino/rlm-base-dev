@@ -241,9 +241,9 @@ class ValidateSetup(BaseTask):
         return self._ok(label, str(python))
 
     def _check_setup_ui(self, auto_fix: bool = False) -> Dict[str, str]:
-        """Playwright for the browser setup scripts, in its own environment. WARN, not FAIL: the one
-        task that uses it runs its Robot suite when this is missing. FAIL only when auto_fix_ui
-        asked for it and it still does not work."""
+        """Playwright for the browser setup scripts, in its own environment. WARN, not FAIL: when this is
+        missing, enable_document_builder_toggle runs its Robot suite and enable_revenue_insights warns
+        and changes nothing. FAIL only when auto_fix_ui asked for it and it still does not work."""
         label = "Playwright (.venv-ui)"
         repo_root = Path(__file__).resolve().parents[1]
         state, detail = check_setup_ui(repo_root)

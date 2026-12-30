@@ -2848,6 +2848,22 @@ tasks:
       suite: scripts/setup_ui/enable_document_builder.py
       outputdir: robot/rlm-base/results
 
+  enable_revenue_insights:
+    group: Revenue Lifecycle Management
+    description: >
+      Switch on Revenue Insights (Setup > Revenue Settings) in a browser, with the Playwright script
+      scripts/setup_ui/enable_revenue_insights.py. That one switch only: the Data Cloud switch beside it is
+      never clicked. Passes and changes nothing when it is already on; reads it back after a reload; fails
+      when the switch is missing. Without .venv-ui it warns with the command that sets it up
+      (cci task run validate_setup -o auto_fix_ui true) and changes nothing. Step 4 of
+      prepare_revenue_settings, skipped with the tso flag on. Once on, the refreshQuoteRecommendations
+      action and QuoteLineItemRecommendation exist, but a refresh recommends no promotion until promotions
+      are set up (prepare_promotions): it answers Skipped. Each quote also needs
+      Quote.IsRevenueRecommendationEnabled true.
+    class_path: tasks.rlm_enable_revenue_insights.EnableRevenueInsights
+    options:
+      outputdir: robot/rlm-base/results
+
   enable_timeline:
     group: Revenue Lifecycle Management
     description: >
@@ -6162,6 +6178,10 @@ flows:
           manage_assets_flow: RLM_ARC_Assets
       3:
         task: configure_core_pricing_setup
+      4:
+        # A switch on the Revenue Settings page that steps 1 and 2 set up. Not on a template source build (tso).
+        task: enable_revenue_insights
+        when: not project_config.project__custom__tso
 
   prepare_pricing_discovery:
     group: Revenue Lifecycle Management

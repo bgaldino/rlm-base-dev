@@ -243,7 +243,7 @@ prepare_rlm_org
 ├── 23. prepare_agents
 ├── 24. prepare_constraints
 ├── 25. prepare_guidedselling [QuantumBit scripts and data on qb; manufacturing scripts, fields and data on mfg_guidedselling]
-├── 26. prepare_revenue_settings
+├── 26. prepare_revenue_settings (last step switches on Revenue Insights; not on tso)
 ├── 27. prepare_pricing_discovery (last step starts the PCM catalog search index build, async)
 ├── 28. prepare_large_stx [gated on large_stx]
 ├── 29. prepare_personas [gated on personas]

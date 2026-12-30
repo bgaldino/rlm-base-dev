@@ -71,7 +71,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 17 flow step(s) |
+| `tso` | `False` | 18 flow step(s) |
 | `utils` | `True` | 5 flow step(s) |
 | `ux` | `True` | 3 flow step(s) |
 
@@ -677,6 +677,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
 - `prepare_approvals` step 5 → `assign_permission_sets`
+- `prepare_revenue_settings` step 4 → `enable_revenue_insights`
 
 ### `utils` (default: `True`)
 

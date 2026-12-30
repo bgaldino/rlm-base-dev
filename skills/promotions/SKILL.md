@@ -160,8 +160,9 @@ Example 1 — apply a promotion to one quote line and prove it.
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
-   There are two gates. The org gate: without Revenue Insights, which needs Data Cloud and which no build can
-   include, `QuoteLineItemRecommendation` is not describable and the refresh answers "Unsupported action type".
+   There are two gates. The org gate: without Revenue Insights, `QuoteLineItemRecommendation` is not describable
+   and the refresh answers "Unsupported action type". It needs no Data Cloud [Measured: 2026-12-30, 264, scratch,
+   one org], and the build switches it on except with `tso` [Repo: cumulusci.yml].
    The per-quote gate: with `Quote.IsRevenueRecommendationEnabled` false, apply and revert refuse the quote before
    any write (revert can run without `quote_id`). The task never sets the field.
    Matching: the line's selling model must equal the definition's, and the largest discount wins.

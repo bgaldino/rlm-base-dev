@@ -87,6 +87,8 @@ cci task run validate_setup -o auto_fix_ui true
 
 Without it, the task warns and runs the Robot suite, which sets the same three controls. If the Playwright script itself fails, the task fails and does not try Robot. The reason and what was on the page are in `result.json` in the run's results folder, next to a screenshot. [How it works, and how to read a failure](../../../../skills/robot-testing/references/setup-ui-playwright.md).
 
+`enable_revenue_insights` (step 4 of `prepare_revenue_settings`, skipped with `tso`) runs only a Playwright script and has no suite here. Without `.venv-ui` it warns and changes nothing.
+
 ## Session URLs are never logged
 
 With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose frontdoor URL carries a live session. `resources/SessionUrlGuard.py` keeps that URL out of Robot entirely (no variable, argument, return value or failure text), so `output.xml`/`log.html` hold only the org alias and the setup path. After a live run, confirm with `python scripts/ai/check_robot_session_urls.py <results dir>` (default: `robot/rlm-base/results` and the build-harness `robot_results/` folders). `REVENUE_SETTINGS_URL` and other explicit URL variables are logged as given, so they must be plain page URLs.
@@ -194,6 +196,7 @@ All tests detect current state before making changes:
 | `enable_constraints_settings` | `prepare_constraints` | Step 5 (when `constraints_data` is true) |
 | `configure_revenue_settings` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`) |
 | `configure_core_pricing_setup` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`, step 3) |
+| `enable_revenue_insights` (Playwright only) | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`, step 4; not with `tso`) |
 | `configure_product_discovery_settings` | `prepare_rlm_org` | Via `prepare_pricing_discovery`, step 2, or step 3 with `default_catalog: Badger Equipment` when `project__custom__mfg` is on and `project__custom__badger` is on or `project__custom__qb` is off (`index_and_search` from `project__custom__index_and_search`) |
 
 ## Generated Output

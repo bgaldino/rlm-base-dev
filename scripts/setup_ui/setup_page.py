@@ -1,8 +1,9 @@
 """A signed-in browser on Salesforce Setup pages, for settings the build does not deploy (Playwright).
 
-One module per Setup step (``enable_document_builder.py``) says which controls to turn on; this one
-holds what every step needs: starting the browser, signing in, finding, reading and clicking a
-control, and recording what the page did. It runs under the ``.venv-ui`` environment, not under
+One module per Setup step (``enable_document_builder.py``, ``enable_revenue_insights.py``) says which
+controls to turn on; this one holds what every step needs: starting the browser, signing in, finding,
+reading and clicking a control, turning on a list of controls page by page (``turn_on_pages``), and
+recording what the page did. It runs under the ``.venv-ui`` environment, not under
 CumulusCI's, so it imports neither CumulusCI nor Robot Framework.
 
 **The session.** ``sf org open --url-only`` returns a live login. It is fetched here, used for one
@@ -535,6 +536,45 @@ class SetupPage:
                 found["screenshot"] = name
         except Exception as exc:
             found["incomplete"] = _first_line(exc)
+
+
+def turn_on_pages(page, results, pages):
+    """Turn on each ``Control`` of ``pages``, a sequence of ``(path, controls)``, in that order.
+
+    The first path is opened through a new session. A control that is already on is not clicked. Each
+    control must read on after a reload of its page, and the earlier ones on the same page again at the
+    end: a later change on the page could have turned one off.
+    """
+    for number, (path, controls) in enumerate(pages):
+        if number:
+            page.open(path)
+        else:
+            page.sign_in(path)
+        rows = []
+        for control in controls:
+            row = {"name": control.name, "before": "on" if page.read(control) else "off", "clicked": False}
+            rows.append(row)
+            results.data["controls"].append(row)
+            if row["before"] == "off":
+                row["clicked"] = page.turn_on(control)
+                if row["clicked"] is False:
+                    row["before"] = "on"  # its saved value had not loaded when it was read
+                else:
+                    page.wait_on(control)
+            if row["before"] == "on":
+                results.say(f"{control.name}: already on.")
+            page.reload()  # also what makes the page enable the next control
+            _confirm(page, control, row)  # now, so that a lost change is not reported for the next control
+            results.say(f"{control.name}: on after a reload.")
+        for control, row in list(zip(controls, rows))[:-1]:
+            _confirm(page, control, row)  # again: a later change on the page could have turned it off
+
+
+def _confirm(page, control, row):
+    row["after_reload"] = "on" if page.read(control, expect_on=True) else "off"
+    if row["after_reload"] != "on":
+        page.collect(control)
+        raise StepFailed(f"{control.name} was not on after the page was reloaded")
 
 
 def run_step(steps, org, folder, clock=time.monotonic, browser=open_browser, scratch_org=None):

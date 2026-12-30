@@ -750,6 +750,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - rlm-business-apis
+        - robot-testing
         - transaction-line-editor
       caveats:
         - "Pinned to 264; the mechanism was first measured on a long-lived demo org, not a fresh build; claims carry [Measured: date, release, org kind] tags and open checks are [Open:] items"
@@ -1111,6 +1112,8 @@ foundations:
         - skills/robot-testing/references/setup-ui-shadow-dom.md
         - skills/robot-testing/references/session-urls.md
         - skills/robot-testing/references/setup-ui-playwright.md
+      related_skills:
+        - promotions
 
     - id: troubleshooting
       path: skills/troubleshooting/SKILL.md
