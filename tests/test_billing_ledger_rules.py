@@ -161,7 +161,7 @@ def squeeze(text):
 # reads its result back.
 SCRIPT_LOGIC = {
     "param1 check, and only that, stops the writes": "Boolean checkOnly = modes.contains('check');",
-    "reads param1 in full, and refuses an unknown word or strict alone": """
+    "reads param1 in full, and refuses an unknown word": """
 Set<String> modes = new Set<String>();
 for (String mode : '%%%PARAM_1%%%'.toLowerCase().split(',')) {
     modes.add(mode.trim());
@@ -169,7 +169,7 @@ for (String mode : '%%%PARAM_1%%%'.toLowerCase().split(',')) {
 modes.removeAll(new Set<String>{ '', '%%%' + 'param_1' + '%%%' });
 Set<String> unknownModes = modes.clone();
 unknownModes.removeAll(new Set<String>{ 'check', 'strict' });
-if (!unknownModes.isEmpty() || (modes.contains('strict') && !modes.contains('check'))) {
+if (!unknownModes.isEmpty()) {
     throw new LedgerRuleFilterException(""",
     "looks up the six rules, the older ones and the general ones, and every filter row they have": """
 Set<String> allNames = new Set<String>(CLASS_BY_RULE.keySet());
@@ -202,7 +202,7 @@ for (BillingBatchFilterCriteria row : [
     "a missing rule counts as needing attention": """
     List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
     if (found == null) {
-        blocked++;
+        blocked.add(name);
         report.add('MISSING   ' + name""",
     "looks at every rule of that name, with the rows it has": """
     for (GeneralLedgerAcctAsgntRule rule : found) {
@@ -223,9 +223,9 @@ for (String oldName : REPLACED_BY.keySet()) {
             && rows[0].Operation == 'Equals'
             && rows[0].Value == CLASS_BY_RULE.get(name);
         if (!rows.isEmpty() && !rowIsRight) {
-            blocked++;
+            blocked.add(name);
             report.add('LEFT      ' + name""",
-    "a rule with another priority is left alone": "} else if (rule.Priority != 0) { blocked++; report.add('LEFT      ' + name",
+    "a rule with another priority is left alone": "} else if (rule.Priority != 0) { blocked.add(name); report.add('LEFT      ' + name",
     "a ready rule is skipped": """
         } else if (rowIsRight && rule.Status == 'Active') {
             ready++;
@@ -270,12 +270,12 @@ for (String oldName : REPLACED_BY.keySet()) {
     "writes in order, and never in check mode": "if (!checkOnly) { update toDeactivate; insert newRows; update toActivate; }",
     "prints the counts and a line for each rule": "' need attention.\\n' + String.join(report, '\\n'));",
     "a run that writes prints the state it intended": "if (!checkOnly) { System.debug(LoggingLevel.ERROR, 'INTENDED ' + JSON.serialize(intended)); }",
-    "strict fails on a rule to fix and on one that needs attention": """
-if (checkOnly && pending + blocked > 0) {
+    "check,strict fails on a rule to fix and on one that needs attention": """
+if (checkOnly && pending + blocked.size() > 0) {
     String advice = 'Lines of a rule that is not ready post to the general account. '
         + 'Run activate_ledger_rule_filters after every load of a billing plan.';
     if (modes.contains('strict')) {
-        throw new LedgerRuleFilterException((pending + blocked) + ' ledger rule(s) not ready. ' + advice);""",
+        throw new LedgerRuleFilterException((pending + blocked.size()) + ' ledger rule(s) not ready. ' + advice);""",
 }
 
 
