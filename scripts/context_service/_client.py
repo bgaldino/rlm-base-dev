@@ -150,6 +150,9 @@ def written_text(written: List[str]) -> str:
         what + (f" ({n} times)" if n > 1 else "") for what, n in counts.items()) + "."
 
 
+_answered_orgs = set()  # the orgs that this process had an answer from, whichever function asked
+
+
 def _run_sf(
     args: List[str], *, input_text: Optional[str] = None, timeout: int = _REQUEST_TIMEOUT
 ) -> subprocess.CompletedProcess:
@@ -244,6 +247,7 @@ def connect_request(
             body=stdout,
             returncode=result.returncode,
         )
+    _answered_orgs.add(target_org)
     if not stdout:
         return {}
     try:
@@ -621,24 +625,24 @@ class Transport:
         self.dry_run = dry_run
         self.logger = logger or eprint
         self.wrote = False  # a write was sent, whatever came of it
-        self._answered = False
 
     def _before(self, method: str, dry_run: Optional[bool]) -> bool:
         """Whether this call is a dry run; notes a write before it is sent.
 
         A run whose first call is a write reads first. A missing sign-in then shows on the read, where it is certain
-        that nothing was written. A ``dry_run`` given with the call marks a read, also when it is a POST.
+        that nothing was written. Any other failure of that read does not stop the write. A ``dry_run`` given with
+        the call marks a read, also when it is a POST.
         """
         dry = self.dry_run if dry_run is None else dry_run
         if dry_run is None and not dry and method.upper() not in ("GET", "HEAD"):
-            if not self._answered:
-                connect_get("", self.target_org, self.api_version)
+            if self.target_org not in _answered_orgs:
+                try:
+                    connect_get("", self.target_org, self.api_version)
+                except ContextClientError as exc:
+                    if exit_code(exc) == 2:
+                        raise
             self.wrote = True
         return dry
-
-    def _answer(self, answer: Any) -> Any:
-        self._answered = True
-        return answer
 
     def request(self, method: str, path: str, body: Any = None,
                 *, dry_run: Optional[bool] = None) -> Any:
@@ -647,23 +651,23 @@ class Transport:
         # query-tags) to execute even under a dry-run session (see _runtime.py /
         # the dry-run contract). ``None`` (the design-time default) inherits.
         dry = self._before(method, dry_run)
-        return self._answer(connect_request(
+        return connect_request(
             method, path, body,
             target_org=self.target_org, api_version=self.api_version,
             dry_run=dry, logger=self.logger,
-        ))
+        )
 
     def sobject(self, method: str, sobject: str, record_id: Optional[str] = None,
                 body: Any = None, *, dry_run: Optional[bool] = None) -> Any:
         dry = self._before(method, dry_run)
-        return self._answer(sobjects_request(
+        return sobjects_request(
             method, sobject, record_id, body,
             target_org=self.target_org, api_version=self.api_version,
             dry_run=dry, logger=self.logger,
-        ))
+        )
 
     def soql(self, query: str, tooling: bool = False) -> List[Dict[str, Any]]:
         # Reads always execute (non-mutating), even under dry_run.
-        return self._answer(soql_query(
+        return soql_query(
             query, target_org=self.target_org, api_version=self.api_version, tooling=tooling
-        ))
+        )

@@ -565,21 +565,33 @@ def test_two_rows_with_one_name_are_told_apart_by_id():
 CREATE = ("--data", "{}", "--mapping-id", "11j1", "--context-definition-id", "11O1")
 FULL_ARGV = {  # where the options above end before the first call; with a mapping id that call would be a write
     build_hydration_data: ("--developer-name", "Ctx"), context_session: CREATE, create_context_instance: CREATE,
-    persist_context_instance: ("--context-id", "x", "--target-mapping-id", "11j1"),
+    persist_context_instance: ("--context-id", "x", "--target-mapping-id", "11j1", "--poll-seconds", "0"),
 }
 
 
 def _run_with_sf(module, argv, answer):
-    """(exit code, stderr, the HTTP methods sent) of a command whose every ``sf`` call gets ``answer``."""
+    """(exit code, stderr, the HTTP methods sent) of a command whose every ``sf`` call gets ``answer``.
+
+    ``answer`` is an exception, (stdout, stderr) of a call that failed, or a function of the call's text ("GET path
+    body") that returns one of these or the parsed JSON of a call that succeeded; the methods are then those texts.
+    """
     sent, err = [], io.StringIO()
 
-    def run(args, **_kwargs):
-        sent.append(args[args.index("-X") + 1] if "-X" in args else " ".join(args[1:3]))
-        if isinstance(answer, Exception):
-            raise answer
-        return subprocess.CompletedProcess(args, 1, *answer)
+    def run(args, input=None, **_kwargs):
+        method = args[args.index("-X") + 1] if "-X" in args else " ".join(args[1:3])
+        path = args[4].partition("/v68.0/")[2] if "-X" in args else ""
+        got = answer
+        sent.append(f"{method} {path} {input or ''}".strip() if callable(answer) else method)
+        if callable(answer):
+            got = answer(sent[-1])
+        if isinstance(got, Exception):
+            raise got
+        if isinstance(got, tuple):
+            return subprocess.CompletedProcess(args, 1, *got)
+        return subprocess.CompletedProcess(args, 0, got if isinstance(got, str) else json.dumps(got), "")
 
     with tempfile.TemporaryDirectory() as folder, mock.patch.object(_client.subprocess, "run", run), \
+            mock.patch.object(_client, "_answered_orgs", set()), \
             contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
         plan = os.path.join(folder, "plan.json")
         with open(plan, "w", encoding="utf-8") as fh:
@@ -599,8 +611,64 @@ def test_no_sf_and_no_sign_in_exit_2():
                                     ("an expired sign-in", (expired, ""), 2), ("a refusal by the org", (refused, ""), 1)):
             code, err, sent = _run_with_sf(module, argv, answer)
             check(f"{name}: {label} exits {want}", code == want and sent, repr((code, err[-300:])))
-            check(f"{name}: {label}: names the org, sends no write", "Org: nobody" in err and set(sent) <= {"GET"}
-                  or module.__name__.endswith("query_context_instance"), repr((sent, err[:200])))
+            goes_on = want == 1 and module in WRITE_FIRST  # there a refusal of the added read does not stop the write
+            check(f"{name}: {label}: names the org, {'sends the write' if goes_on else 'sends no write'}",
+                  "Org: nobody" in err and (len(set(sent) - {"GET"}) == 1 if goes_on else
+                                            set(sent) <= ({"POST"} if module is query_context_instance else {"GET"})),
+                  repr((sent, err[:200])))
+
+
+NO_SIGN_IN = ("", "No authorization information found")
+WRITE_FIRST = {  # commands whose first call to the org would be a write, and how that write starts
+    create_context_instance: (CREATE, "POST connect/contexts"),
+    context_session: (CREATE, "POST connect/contexts"),
+    persist_context_instance: (FULL_ARGV[persist_context_instance], "POST connect/contexts/persist-records"),
+    delete_context_instance: (("--context-id", "x"), "DELETE connect/contexts/x"),
+}
+WRITE_ANSWER = {"isSuccess": True, "contextId": "c1", "referenceId": "r1"}
+
+
+def _org(**on):
+    """An org for ``_run_with_sf``: ``root``, ``write`` and ``soql`` are its answers when the default will not do."""
+    def answer(call):
+        if call == "GET":
+            return on.get("root", {})
+        if call.startswith("GET query"):
+            return on.get("soql", {"records": [{"Status": "Completed", "Response": "{}"}]})
+        if call.startswith("GET connect/context-definitions/"):
+            return {"contextDefinitionId": "11O1", "contextDefinitionVersionList": [
+                {"isActive": True, "contextMappings": [{"contextMappingId": "11j1", "isDefault": True}]}]}
+        return on.get("write", WRITE_ANSWER)
+    return answer
+
+
+def test_the_read_before_a_first_write():
+    """Through the real transport: what is sent, and which failures of the added read stop the write."""
+    for module, (argv, write) in WRITE_FIRST.items():
+        name = module.__name__.rsplit(".", 1)[1]
+        code, err, sent = _run_with_sf(module, argv, _org())
+        check(f"{name}: one GET of the API root, then the write",
+              code == 0 and sent[0] == "GET" and sent[1].startswith(write) and sent.count("GET") == 1, repr((code, sent, err[-200:])))
+        for label, root in (("access denied to the root", (json.dumps([{"errorCode": "API_DISABLED_FOR_ORG"}]), "")),
+                            ("a server error", ("<html>503</html>", "")), ("a timeout", subprocess.TimeoutExpired("sf", 1)),
+                            ("an answer that is not JSON", "<html>")):
+            code, err, sent = _run_with_sf(module, argv, _org(root=root))
+            check(f"{name}: {label} on that read does not stop the write",
+                  code == 0 and sent[1].startswith(write) and sent.count("GET") == 1, repr((code, sent, err[-200:])))
+        for label, root in (("no sign-in", NO_SIGN_IN), ("an expired sign-in", (json.dumps([{"errorCode": "INVALID_SESSION_ID"}]), ""))):
+            code, err, sent = _run_with_sf(module, argv, _org(root=root))
+            check(f"{name}: {label} on that read stops the run", code == 2 and sent == ["GET"], repr((code, sent, err[-200:])))
+        code, err, sent = _run_with_sf(module, argv, _org(write=NO_SIGN_IN))
+        check(f"{name}: a connection lost on the write itself is 1",
+              code == 1 and sent[1].startswith(write), repr((code, sent, err[-200:])))
+    by_definition = ("--context-definition-id", "11O1")
+    for module, argv in ((create_context_instance, ("--data", "{}", *by_definition)),
+                         (context_session, ("--data", "{}", *by_definition)),
+                         (persist_context_instance, ("--context-id", "x", "--poll-seconds", "0", *by_definition))):
+        code, err, sent = _run_with_sf(module, argv, _org())
+        check(f"{module.__name__.rsplit('.', 1)[1]}: a read that answered makes the added one unnecessary",
+              code == 0 and sent[0] == "GET connect/context-definitions/11O1" and sent[1].startswith("POST") and "GET" not in sent,
+              repr((code, sent, err[-200:])))
 
 
 def test_after_a_write_the_exit_is_1():
