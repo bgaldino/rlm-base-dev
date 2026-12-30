@@ -312,7 +312,8 @@ class RunE2ETests(BaseSalesforceTask):
         base = Path(self.options.get("outputdir", "robot/rlm-base/results"))
         cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
         cmd.append(str(suite))
-        result = subprocess.run(cmd, cwd=str(Path.cwd()))
+        # browser_environment is in tasks.robot_utils too: for when Salesforce asks for a new password.
+        result = subprocess.run(cmd, cwd=str(Path.cwd()), env=browser_environment(self.org_config))
         if result.returncode != 0:
             raise CommandException(f"Robot exited with {result.returncode}")
 ```
@@ -555,6 +556,7 @@ tasks:
 | `rlm_mcp.py` | `ConfigureMcpServers` | Activate hosted MCP servers and build the custom sales-transactions server |
 | `rlm_sharing.py` | `SetOrgWideDefaultsSharingOnly`, `AssertSObjectOWDs` | Set the sharing-only org-wide defaults, and assert sObject OWDs |
 | `rlm_validate_keys.py` | `ValidateSourceDataKeys` | Pre-extraction check of a plan's externalId key fields |
+| `rlm_set_scratch_org_password.py` | `SetScratchOrgPassword` | Give the scratch org user a new random password and check that it changed |
 | `soql_utils.py` | (utilities) | Option readers `option_text`, `option_flag`, `requested_names` (see **Task Options**); `soql_quote`, `soql_like_prefix` (LIKE prefixes), `split_names`, `require_identifier`, `positive_int` for every option that reaches SOQL; `project_api_version` |
 | `robot_utils.py` | (utilities) | Robot Framework utility functions |
 

@@ -74,6 +74,8 @@ robot -v ORG_ALIAS:my-scratch -v PRICE_BOOK_FILTERING:true robot/rlm-base/tests/
 
 If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page. With `ORG_ALIAS`, a login page gets one fresh session instead. Either way, a page that is still a login page fails the suite.
 
+If Salesforce shows "Change Your Password" instead of the Setup page, a suite started by its CCI task runs `set_scratch_org_password` once and opens a new session, on scratch orgs only. A suite you start with `robot` does not know whether the org is a scratch org, so it stops: run `cci task run set_scratch_org_password --org <cci_alias>`, then start it again. No suite fills in that form.
+
 ## Document Builder runs with Playwright
 
 `enable_document_builder_toggle` is the first setup task that runs a Playwright script (`scripts/setup_ui/`) instead of its Robot suite. Playwright is optional and has its own environment, `.venv-ui`, so it can't affect CumulusCI. Install it once per clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes:
