@@ -159,6 +159,18 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertEqual(self.state(), utils.MISSING)
         self.assertFalse((self.repo / ".venv-ui").exists())
 
+    def test_the_old_one_of_a_stopped_repair_is_left_and_named(self):
+        old = self.repo / ".venv-ui.old"
+        old.mkdir()
+        (old / "mark").write_text("the only one")
+        out = self.run_step()
+        warnings = [line for line in out.splitlines() if line.startswith("WARN")]
+        self.assertEqual(len(warnings), 1, out)
+        self.assertIn(f"{old} is there without a {self.repo / '.venv-ui'}", warnings[0])
+        self.assertIn("Rename it back to .venv-ui, or remove it", warnings[0])
+        self.assertFalse((self.repo / ".venv-ui").exists())
+        self.assertEqual((old / "mark").read_text(), "the only one")
+
     def test_one_whose_browser_does_not_start_is_removed_again(self):
         # Left there it is BROKEN, and the Document Builder step fails. MISSING runs its Robot suite.
         self.check_says("the browser did not start", 1)

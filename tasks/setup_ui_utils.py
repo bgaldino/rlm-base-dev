@@ -139,6 +139,9 @@ def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
         raise RuntimeError(f"{venv} is a link to another environment, so nothing was installed. "
                            "Remove the link to give this checkout its own")
     old = Path(repo_root) / ".venv-ui.old"
+    if os.path.lexists(old) and not venv.exists():  # a repair was stopped after it had moved the old one aside
+        raise RuntimeError(f"{old} is there without a {venv}, left by a repair that was stopped, so nothing was "
+                           "installed. Rename it back to .venv-ui, or remove it")
     python = str(venv / "bin" / "python")
     # Absent, a link to a Python that has been removed, or left half made by a run that was killed.
     rebuild = start_over or not os.path.exists(python) or not _has_pip(python)

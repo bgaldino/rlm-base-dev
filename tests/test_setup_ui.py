@@ -801,7 +801,7 @@ class ValidateSetupTest(unittest.TestCase):
         self.assertIn(f"{utils.PYTHON_VARIABLE} is set, so nothing was installed. Unset it", said.getvalue())
         self.assertEqual(len(said.getvalue().splitlines()), 1)
 
-    def direct(self, root, state=utils.BROKEN, during_check=lambda venv: None):
+    def direct(self, root, state=utils.BROKEN, during_check=lambda venv: None, fails=False):
         """The direct command with its programs faked, and a final check that says ``state``. Its output."""
         venv = Path(root) / ".venv-ui"
 
@@ -818,7 +818,7 @@ class ValidateSetupTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CHROME_BINARY": "/chrome"}), mock.patch.object(utils.subprocess, "run", run), \
                 mock.patch.object(utils, "check_setup_ui", check), contextlib.redirect_stdout(said):
             os.environ.pop(utils.PYTHON_VARIABLE, None)
-            self.assertEqual(utils.main([str(root)]), 0 if state == utils.READY else 1)
+            self.assertEqual(utils.main([str(root)]), 0 if state == utils.READY and not fails else 1)
         self.assertEqual(len(said.getvalue().splitlines()), 1)
         return said.getvalue()
 
@@ -827,6 +827,18 @@ class ValidateSetupTest(unittest.TestCase):
             with self.subTest(state), tempfile.TemporaryDirectory() as root:
                 self.assertEqual(self.direct(root, state), "no\n")
                 self.assertEqual((Path(root) / ".venv-ui").exists(), left)
+
+    def test_the_old_one_of_a_stopped_repair_is_never_replaced(self):
+        with tempfile.TemporaryDirectory() as root:
+            venv, old = Path(root) / ".venv-ui", Path(root) / ".venv-ui.old"
+            old.mkdir()
+            (old / "mark").write_text("the only one")
+            for state in (utils.READY, utils.BROKEN):
+                said = self.direct(root, state, fails=True)
+                self.assertIn(f"{old} is there without a {venv}", said)
+                self.assertIn("Rename it back to .venv-ui, or remove it", said)
+                self.assertFalse(os.path.lexists(venv))
+                self.assertEqual((old / "mark").read_text(), "the only one")
 
     def test_the_direct_command_leaves_what_it_did_not_make(self):
         # Another process moves this run's environment aside and puts something else at its place.
