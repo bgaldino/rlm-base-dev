@@ -3576,16 +3576,20 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this._knownQuoteLineCount = 0;
       // A preview asked for the previous quote lands neither now nor while this one loads.
       this._retireQuoteLinePreview();
+      // A tree read for an earlier Next (another quote) lands on nothing: only the latest read counts.
+      const hierarchyRead = (this._hierarchyReadId || 0) + 1;
+      this._hierarchyReadId = hierarchyRead;
+      let tree;
       try {
         const raw = await getQuoteHierarchy({ quoteId: this.quoteId });
-        const parsed =
-          typeof raw === "string" ? JSON.parse(raw || "{}") : raw || {};
-        this.existingHierarchy = parsed;
+        tree = typeof raw === "string" ? JSON.parse(raw || "{}") : raw || {};
       } catch (e) {
         // eslint-disable-next-line no-console
         console.error("RLM_SetUpQuoteWizard: getQuoteHierarchy failed", e);
-        this.existingHierarchy = { parents: [] };
+        tree = { parents: [] };
       }
+      if (hierarchyRead !== this._hierarchyReadId) return;
+      this.existingHierarchy = tree;
       this.captureOriginalGroupNamesFromHierarchy();
       this.existingTreeDisplayJson = this.buildExistingGroupsTreeJson();
       this.existingHierarchyLoading = false;
@@ -4884,6 +4888,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this._knownQuoteLineCount = 0;
     this.productSetMode = PRODUCT_SET_QUANTUMBIT;
     this.existingHierarchy = null;
+    this._hierarchyReadId = (this._hierarchyReadId || 0) + 1;
     this.existingHierarchyLoading = false;
     this.groupsToDelete = [];
     this.groupRenames = {};

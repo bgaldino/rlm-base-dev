@@ -4137,4 +4137,29 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
     expect(csvPayloads()[0].largeDeal).toBeFalsy();
     expect(startAsyncRun).not.toHaveBeenCalled();
   });
+
+  test("quote A's tree read landing after quote B's does not count for B", async () => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      step: 2,
+      importMethod: "manual"
+    });
+    const treeA = deferred();
+    const treeB = deferred();
+    getQuoteHierarchy
+      .mockReturnValueOnce(treeA.promise)
+      .mockReturnValueOnce(treeB.promise);
+    const loadingA = wiz.handleQuoteInfoNext();
+    wiz.quoteId = QUOTE_B;
+    const loadingB = wiz.handleQuoteInfoNext();
+    treeB.resolve({ parents: [] });
+    await loadingB;
+    treeA.resolve({
+      parents: [{ id: GROUP_ID, name: "A", lineItemCount: 499, children: [] }]
+    });
+    await loadingA;
+    expect(wiz.existingHierarchy).toEqual({ parents: [] });
+    expect(wiz.existingHierarchyLoading).toBe(false);
+  });
 });
