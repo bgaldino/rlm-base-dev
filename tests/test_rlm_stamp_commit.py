@@ -206,6 +206,25 @@ class HappyPath(unittest.TestCase):
             self.assertEqual(receipt["read_back"], "mismatch")
             self.assertEqual(receipt["diffs"], ["Latest: record not found after deploy"])
 
+    def test_receipt_says_failed_when_nothing_was_written(self):
+        # A refused or failed deploy must not read as "written, not read back" in the report.
+        for options in ({}, {"fail_on_error": "true"}):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as tmp:
+                out = os.path.join(tmp, "stamp.json")
+                with mock.patch.dict(os.environ, {mod.OUT_ENV: out}):
+                    with Fakes(write_exc=mod.BuildStampError("deploy failed: boom")):
+                        if options:
+                            with self.assertRaises(mod.TaskOptionsError):
+                                make_task(options)._run_task()
+                        else:
+                            with self.assertLogs("test_rlm_stamp_commit", level="WARNING"):
+                                make_task(options)._run_task()
+                with open(out, encoding="utf-8") as f:
+                    receipt = json.load(f)
+                self.assertEqual(receipt["read_back"], "failed")
+                self.assertEqual(receipt["records"], [])
+                self.assertIn("deploy failed: boom", receipt["error"])
+
     def test_history_only_ignores_an_exported_receipt_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "stamp.json"

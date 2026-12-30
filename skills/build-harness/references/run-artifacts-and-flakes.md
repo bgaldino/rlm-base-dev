@@ -46,8 +46,9 @@ exit 0 written and read back, 1 failed, 2 written but unverified (1 with `--stri
 The runner appends a `stamp_attempt` event before the task runs. The task queries the two stored rows
 after deployment. The runner reads the receipt once into the result event (an unreadable receipt fails
 the step) and removes the file. Reports read events only, even if the org expires or `Latest` changes.
-An attempt event with no result event after it is reported as interrupted, and a missing receipt means
-`unverified`. A snapshot repair writes history only and has no full-build
+An attempt event with no result event after it is reported as interrupted. A task that wrote nothing
+(a refused name, a failed deploy, a missing type) saves `read_back: failed` with its `error`, and a
+missing receipt means `unverified`. A snapshot repair writes history only and has no full-build
 receipt. See [commit stamping](../../../docs/features/git-commit-stamping.md).
 
 ### Checking a stamp

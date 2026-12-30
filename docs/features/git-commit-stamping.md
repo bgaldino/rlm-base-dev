@@ -96,9 +96,9 @@ A full stamp deploys both records together. A history-only stamp deploys the fir
 
 | Section | Holds |
 |---|---|
-| `git` | `commit`, `short`, `branch`, `dirty`; when dirty, `dirty_count`, the first 50 repo-relative `dirty_paths` and `diff_sha256` (of `git diff HEAD`); with a harness run, `start_commit`, `commit_drift` and `dirty_at_start` |
+| `git` | `commit`, `short`, `branch`, `dirty`; when dirty, `dirty_count`, the first 50 repo-relative `dirty_paths` and `diff_sha256` (of `git diff HEAD`: tracked changes only); with a harness run, `start_commit`, `commit_drift` and `dirty_at_start` |
 | `flags` | Only boolean switches from `project.custom`, including disabled switches. Older records may also contain other scalar values. |
-| `org` | `original_org_id`, `dev_hub_org_id`, `release`, `shape`, `org_type`, `instance`; for scratch orgs `created` and `expires`. Unresolved values are empty, not an error |
+| `org` | `original_org_id`, `dev_hub_org_id`, `release`, `shape`, `org_type`, `instance`, `is_sandbox`; for scratch orgs `created` and `expires`; `unresolved` names the lookups that failed. Unresolved values are left out or empty (`release` reads `unknown`), not an error |
 | `toolchain` | `python`, `cci`, `sf`, `sfdmu` and `api_version` |
 | `run` | `flow`, `started_at`, `stamped_at`; from the harness `run_id` and `scenario`; in GitHub Actions a run URL |
 | `truncated` | Sections dropped to fit (see Truncation) |
@@ -110,7 +110,7 @@ Git remote URLs and absolute paths are never recorded. The one URL recorded is t
 - Git is read with `git -C <repo root>`, from the project's root, not the process's working directory.
 - The dirty check uses `git status --porcelain -z`. `unpackaged/post_ux/` is excluded because the build regenerates it.
 - A build lasts hours and the stamp is written at the end. The harness therefore passes the commit and dirty state from the start of the run. When the start commit differs from the stamped commit, the payload records both and sets `commit_drift: true`: the org was built across a checkout or commit.
-- A dirty stamp says which files (first 50) and a hash of their diff, so two dirty builds can be told apart.
+- A dirty stamp says which files (first 50) and a hash of their tracked changes, so two dirty builds with different edits can be told apart. Untracked files are listed but not hashed.
 
 ### Truncation
 
@@ -143,7 +143,7 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow m
 
 **Task:** `stamp_git_commit` (class `tasks.rlm_stamp_commit.StampGitCommit`), a thin wrapper over the module. Options: `flow_name`, `fail_on_error`, `record_name`, `history_only`. It logs `RLM_BUILD_STAMP` with the record names and verdict. The harness receives the intended payload, queried rows, verdict and differences in a new file for each attempt. The `prepare_rlm_org` flow runs it as its `stamp_git_commit` step, with `flow_name: prepare_rlm_org`; `prepare_snapshot_org` runs `stamp_snapshot_org` (history only) before its readiness wait, and `prepare_ux` runs it as its last step, as history only. `stamp_git_commit` and `stamp_snapshot_org` are also one-step flows, because the build harness refuses a step that sets options; stamp by hand with `cci task run stamp_git_commit`.
 
-**Non-fatal by default:** a failed write is logged as a warning, so the flow it ends keeps its result. Set `fail_on_error` to stop instead. The exit code of the task proves nothing either way: read the stamp back (`read`) as the owning skill says. The task needs the type from `deploy_post_build_support`; on an org that never had it the deploy is refused and the stamp cannot land.
+**Non-fatal by default:** a failed write is logged as a warning, so the flow it ends keeps its result. Set `fail_on_error` to stop instead. The exit code of the task proves nothing either way: read the stamp back (`read`) as the owning skill says. The task needs the type from `deploy_post_build_support`; on an org that never had it the history-name lookup before the deploy fails, so nothing is deployed and the stamp cannot land.
 
 ```bash
 cci task run stamp_git_commit --org beta

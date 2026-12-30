@@ -33,6 +33,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.build_stamp import BuildStampError, collect_stamp, write_stamp
 from scripts.build_stamp.org import MISMATCH, UNVERIFIED
 
+#: Receipt verdict when nothing was written (the org's verdicts are match, mismatch, unverified).
+FAILED = "failed"
+
 try:
     from cumulusci.tasks.sfdx import SFDXBaseTask
     from cumulusci.core.exceptions import TaskOptionsError
@@ -44,7 +47,7 @@ except ImportError:
 
 #: Attempt-specific JSON receipt requested by the harness.
 OUT_ENV = "RLM_BUILD_STAMP_OUT"
-#: Prefix of the single log line carrying the payload.
+#: Prefix of the log line naming the records written and the read-back verdict.
 LOG_PREFIX = "RLM_BUILD_STAMP"
 
 
@@ -111,6 +114,20 @@ class StampGitCommit(SFDXBaseTask):
             raise TaskOptionsError(message)
         self.logger.warning(f"Failed to stamp org (non-fatal): {message}")
 
+    def _save_receipt(self, out_path, receipt, fail_on_error):
+        if not out_path:
+            return
+        try:
+            with open(out_path, "x", encoding="utf-8") as f:
+                json.dump(receipt, f)
+        except OSError as exc:
+            self._problem(f"could not write {OUT_ENV}: {exc}", fail_on_error)
+
+    def _fail(self, message, out_path, fail_on_error):
+        """Nothing was written: say so in the receipt, so a report never reads it as unverified."""
+        self._save_receipt(out_path, {"read_back": FAILED, "error": message, "records": []}, False)
+        self._problem(message, fail_on_error)
+
     def _run_task(self):
         if not hasattr(self, "org_config") or not self.org_config:
             raise TaskOptionsError(
@@ -132,7 +149,7 @@ class StampGitCommit(SFDXBaseTask):
         try:
             api_version = self._api_version()
         except TaskOptionsError as exc:
-            self._problem(str(exc), fail_on_error)
+            self._fail(str(exc), out_path, fail_on_error)
             return
 
         try:
@@ -152,27 +169,23 @@ class StampGitCommit(SFDXBaseTask):
                 record_name=record_name,
             )
         except Exception as exc:  # noqa: BLE001 - a stamp must never fail the build it describes
-            self._problem(
+            self._fail(
                 f"{type(exc).__name__}: {exc}\nThe org build completed successfully but the commit "
                 "stamp was not deployed.",
+                out_path,
                 fail_on_error,
             )
             return
 
         self.logger.info(f"{LOG_PREFIX} {','.join(result.record_names)} {result.verdict}")
-        if out_path:
-            try:
-                with open(out_path, "x", encoding="utf-8") as f:
-                    json.dump({
-                        "intended": result.payload,
-                        "records": result.record_names,
-                        "read_back": result.verdict,
-                        "diffs": result.diffs,
-                        "org": result.rows.get("Latest"),
-                        "history": result.rows.get(result.record_names[0]),
-                    }, f)
-            except OSError as exc:
-                self._problem(f"could not write {OUT_ENV}: {exc}", fail_on_error)
+        self._save_receipt(out_path, {
+            "intended": result.payload,
+            "records": result.record_names,
+            "read_back": result.verdict,
+            "diffs": result.diffs,
+            "org": result.rows.get("Latest"),
+            "history": result.rows.get(result.record_names[0]),
+        }, fail_on_error)
 
         if result.verdict == UNVERIFIED:
             self.logger.warning(

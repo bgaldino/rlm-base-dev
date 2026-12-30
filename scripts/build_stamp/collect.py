@@ -29,7 +29,8 @@ ENV_START_DIRTY = "RLM_BUILD_START_DIRTY"
 
 
 def run_cmd(command: List[str], runner=None, timeout: int = 60, cwd: Optional[str] = None):
-    """Run a command; return the CompletedProcess. Missing binary and timeout become BuildStampError."""
+    """Run a command; return the CompletedProcess. Missing binary, timeout and undecodable output
+    become BuildStampError."""
     runner = runner or subprocess.run
     try:
         return runner(command, capture_output=True, text=True, check=False, timeout=timeout, cwd=cwd)
@@ -37,6 +38,8 @@ def run_cmd(command: List[str], runner=None, timeout: int = 60, cwd: Optional[st
         raise BuildStampError(f"{command[0]} not found. Ensure it is installed and in PATH.")
     except subprocess.TimeoutExpired:
         raise BuildStampError(f"{shlex.join(command)} timed out after {timeout} seconds.")
+    except UnicodeDecodeError:  # e.g. a file name that is not UTF-8
+        raise BuildStampError(f"{shlex.join(command)} printed output that is not UTF-8.")
 
 
 def sf_json(args: List[str], runner=None, timeout: int = 120, cwd: Optional[str] = None,
@@ -289,7 +292,8 @@ def collect_stamp(repo_root: str, target_org: Optional[str] = None, *, flow: str
 
     ``offline`` makes no ``sf`` call and no network request (used by ``write --dry-run``);
     org identity and the sf/sfdmu versions are then left empty. Git failures raise
-    ``BuildStampError``; org and toolchain lookups that fail leave their value empty.
+    ``BuildStampError``; org and toolchain lookups that fail leave their value empty (the release
+    reads ``unknown``).
     """
     env = os.environ if env is None else env
     now = now or datetime.now(timezone.utc)
