@@ -36,7 +36,8 @@
 #      probed only. A gate interpreter left unusable fails the script after step 9
 #   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
 #      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
-#      Python patch can be uninstalled. The main checkout gets a .venv-ui
+#      Python patch can be uninstalled; a rebuilt .venv-ui gets its browser again,
+#      and when that fails it is only a warning. The main checkout gets a .venv-ui
 #      (Playwright) when it has none, unless $RLM_SETUP_UI_PYTHON names another
 #      interpreter; not being able to create it is only a warning
 #   9. cci task run validate_setup
@@ -719,8 +720,10 @@ venv_base() {
   home="$(venv_home "$1")"
   if [ -n "$home" ]; then (cd "$home" 2>/dev/null && pwd -P) || true; fi
 }
+# VENV_REBUILT says whether the last call rebuilt it.
 refresh_venv() {
   local venv="$1" label="$2" version home keep lost="" req rebuild=1
+  VENV_REBUILT=0
   version="$("$venv/bin/python" -c 'import platform; print(platform.python_version())' 2>/dev/null || true)"
   home="$(venv_home "$venv")"
   if [ "$version" = "$PY_TARGET" ] && [ "$(venv_base "$venv")" = "$PY_TARGET_BASE" ]; then
@@ -746,6 +749,7 @@ refresh_venv() {
   fi
   if [ "$rebuild" -eq 1 ]; then
     log "$label: rebuilding $venv on pyenv's Python $PY_TARGET (was ${version:-unusable} from ${home:-an unknown base})"
+    VENV_REBUILT=1
     "$PY_TARGET_BIN" -m venv --clear "$venv"
     # If the new venv still doesn't record pyenv's directory (a framework build
     # can name Python.framework instead), say so rather than rebuild every run.
@@ -845,8 +849,9 @@ fi
 # tui-cci reinstalls its own requirements on its next run if any are missing.
 # .venv-ui (Playwright for scripts/setup_ui) is the same kind: made once, below or
 # by validate_setup's auto_fix_ui. Its browser is inside it, so a rebuild onto a new
-# Python patch loses it: validate_setup (step 9) names that, as it does a pin that has
-# moved on, with the command that puts it right.
+# Python patch loses it, and the installer puts it back, in every checkout whose
+# .venv-ui was rebuilt. RLM_SETUP_UI_PYTHON is unset for that: it names the interpreter
+# to use, and this is about the one that was rebuilt.
 TUI_SEEN=0
 UI_SEEN=0
 while IFS= read -r wt <&4; do
@@ -857,6 +862,14 @@ while IFS= read -r wt <&4; do
   if [ -d "$wt/.venv-ui" ]; then
     UI_SEEN=$((UI_SEEN + 1))
     refresh_venv "$wt/.venv-ui" "Browser setup venv" || true
+    if [ "$VENV_REBUILT" -eq 1 ]; then
+      log "Browser setup venv: installing the browser of $wt/.venv-ui again"
+      if ui_said="$(cd "$REPO_ROOT" && env -u RLM_SETUP_UI_PYTHON "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$wt")"; then
+        log "Browser setup venv: $ui_said"
+      else
+        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). Nothing requires it yet; to repair it, in $REPO_ROOT: python3 -m tasks.setup_ui_utils \"$wt\""
+      fi
+    fi
   fi
 done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 # Create the missing one in the main checkout only: a linked worktree without its own

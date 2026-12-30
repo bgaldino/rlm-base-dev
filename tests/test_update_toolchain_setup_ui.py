@@ -7,7 +7,8 @@ with `set -euo pipefail`, in a throwaway git repository that holds the real inst
 has no site-packages, so it also fails here if it ever needs more than the standard library. No
 network, no Playwright and no browser: the throwaway requirements.txt is empty, CHROME_BINARY is
 set, so no browser is downloaded, and the script that `--check` starts is a stand-in. `refresh_venv`
-is a stand-in too: it only prints what it was called with. Stdlib only.
+is a stand-in too, which only prints what it was called with, except in the tests of a rebuild: they
+run the script's own, on environments that hold a stand-in for Playwright. Stdlib only.
 
 Run with: python tests/test_update_toolchain_setup_ui.py
 """
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -39,6 +41,17 @@ def step8():
     if not m:
         raise AssertionError('step 8, from `TUI_SEEN=0` to `log "TUI venv:`, not found in update-toolchain.sh')
     return m.group(0)
+
+
+def rebuild_functions():
+    """The script's venv_home, venv_in_use, venv_base and refresh_venv."""
+    m = re.search(r"^venv_home\(\) .*?^refresh_venv\(\) \{\n.*?^\}\n", SCRIPT.read_text(encoding="utf-8"), re.M | re.S)
+    if not m:
+        raise AssertionError("venv_home() to refresh_venv() not found in update-toolchain.sh")
+    return m.group(0)
+
+
+STAND_IN = 'refresh_venv() { VENV_REBUILT=0; printf "REFRESH %s: %s\\n" "$2" "$1"; }\n'
 
 
 class UpdateToolchainSetupUi(unittest.TestCase):
@@ -72,13 +85,13 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         (self.repo / "scripts" / "setup_ui" / "enable_document_builder.py").write_text(
             f"import sys\nprint({text!r})\nsys.exit({code})\n")
 
-    def run_step(self, checkout=None, **env):
+    def run_step(self, checkout=None, refresh=STAND_IN, **env):
         """Run step 8 as the copy of the script in ``checkout`` (default: the main one) does."""
         prelude = ("set -euo pipefail\n"
                    f'REPO_ROOT="{checkout or self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
                    'fail_later() { printf "FAIL_LATER %s\\n" "$*"; }\n'
-                   'refresh_venv() { printf "REFRESH %s: %s\\n" "$2" "$1"; }\n')
+                   + refresh)
         # From another folder: the script is started from anywhere.
         proc = subprocess.run([BASH, "-c", prelude + step8() + "echo WENT ON\n"], cwd=self.tmp,
                               env={**self.env, **env}, capture_output=True, text=True, timeout=300)
@@ -196,6 +209,75 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertEqual(list((self.repo / ".venv-ui").iterdir()), [])
         self.assertNotIn("creating", out)
         self.assertIn("TUI venv: 1 found, browser setup venv: 2 found", out)
+
+    def rebuild(self, *checkouts, **env):
+        """Run step 8 with the script's own refresh_venv, where each of ``checkouts`` has an environment on an
+        older Python. The package in it is a stand-in whose ``install`` writes a file inside itself for a
+        browser, and only when it is told to use that place. ``--check`` looks for that file."""
+        wheel = self.tmp / "playwright-1.0-py3-none-any.whl"
+        info = "playwright-1.0.dist-info"
+        with zipfile.ZipFile(wheel, "w") as package:
+            package.writestr("playwright/__init__.py", "")
+            package.writestr("playwright/__main__.py", (
+                "import os, pathlib, sys\n"
+                "if os.environ.get('FAILS') and os.environ['FAILS'] in sys.prefix: sys.exit('no network')\n"
+                "if os.environ.get('PLAYWRIGHT_BROWSERS_PATH') == '0':\n"
+                "    pathlib.Path(__file__).with_name('browser').write_text(' '.join(sys.argv[1:]))\n"))
+            package.writestr(f"{info}/METADATA", "Metadata-Version: 2.1\nName: playwright\nVersion: 1.0\n")
+            package.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nGenerator: t\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+            package.writestr(f"{info}/RECORD", "")
+        for checkout in checkouts:
+            (checkout / "scripts" / "setup_ui" / "requirements.txt").write_text(f"{wheel.as_uri()}\n")
+            (checkout / "scripts" / "setup_ui" / "enable_document_builder.py").write_text(
+                "import pathlib, playwright, sys\n"
+                "there = pathlib.Path(playwright.__file__).with_name('browser').exists()\n"
+                "print('browser ready' if there else 'no browser'); sys.exit(0 if there else 3)\n")
+            python = checkout / ".venv-ui" / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.write_text("#!/bin/sh\necho 3.13.0\n")
+            python.chmod(0o755)
+        base = Path(sys._base_executable).resolve()
+        self.python.write_text(f'#!/bin/sh\nexec "{base}" -S "$@"\n')
+        version = ".".join(map(str, sys.version_info[:3]))
+        self.env.pop("CHROME_BINARY")
+        return self.run_step(refresh=(f'PY_TARGET={version}\nPY_TARGET_BASE="{base.parent}"\n'
+                                      f'gate_python() {{ echo "{wheel.as_uri()}"; }}\n' + rebuild_functions()), **env)
+
+    def browser(self, checkout):
+        return [path.read_text() for path in (checkout / ".venv-ui").glob("lib/python*/site-packages/playwright/browser")]
+
+    def test_one_that_is_rebuilt_gets_its_browser_again(self):
+        # Also when the shell names another interpreter: that one is used, and this one was rebuilt.
+        out = self.rebuild(self.repo, **{utils.PYTHON_VARIABLE: "/other/.venv-ui/bin/python"})
+        self.assertEqual(self.browser(self.repo), ["install --only-shell chromium"], out)
+        self.assertIn("LOG Browser setup venv: browser ready\n", out)
+        self.assertNotIn("WARN", out)
+        # On the right Python now, so the next run changes nothing.
+        out = self.run_step(refresh=(f'PY_TARGET={".".join(map(str, sys.version_info[:3]))}\n'
+                                     f'PY_TARGET_BASE="{Path(sys._base_executable).resolve().parent}"\n' + rebuild_functions()))
+        self.assertNotIn("rebuilding", out)
+        self.assertNotIn("again", out)
+
+    def test_each_one_that_is_rebuilt_gets_its_browser_again(self):
+        other = self.tmp / "other"
+        self.git("worktree", "add", "-q", str(other))
+        out = self.rebuild(self.repo, other)
+        for checkout in (self.repo, other):
+            self.assertEqual(self.browser(checkout), ["install --only-shell chromium"], out)
+        self.assertNotIn("WARN", out)
+
+    def test_a_browser_that_does_not_come_back_is_a_warning_that_names_the_environment(self):
+        other = self.tmp / "other"
+        self.git("worktree", "add", "-q", str(other))
+        out = self.rebuild(self.repo, other, FAILS=str(self.repo))
+        warnings = [line for line in out.splitlines() if line.startswith("WARN")]
+        self.assertEqual(len(warnings), 1, out)
+        self.assertIn(f"{self.repo}/.venv-ui was rebuilt, but it isn't ready", warnings[0])
+        self.assertIn("no network", warnings[0])
+        self.assertIn(f'in {self.repo}: python3 -m tasks.setup_ui_utils "{self.repo}"', warnings[0])
+        self.assertTrue((self.repo / ".venv-ui" / "bin" / "python").exists())  # kept: it was there before
+        self.assertEqual(self.browser(self.repo), [])
+        self.assertEqual(self.browser(other), ["install --only-shell chromium"])
 
 
 if __name__ == "__main__":
