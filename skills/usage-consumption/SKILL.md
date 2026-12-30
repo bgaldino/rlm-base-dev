@@ -223,8 +223,8 @@ Do **not** start by inspecting rates. Check ordering first:
 1. Was usage recorded *before* a run, by hand or daily, closed that period? If not,
    it is unrecoverable — reset and rebuild.
 2. Was `USAGE_DATE` in a period past its wait?
-3. Is this the account's *first* orchestration (manual or scheduled)? It
-   closes each period past its wait, empty.
+3. Was this the account's *first* run (manual or scheduled)? It closes each
+   period past its wait with the usage recorded by then.
 4. Were the journals uploaded to the **anchor**, not the commitment?
 
 Then `python scripts/qb_usage.py report --org <alias>` to see what actually landed.

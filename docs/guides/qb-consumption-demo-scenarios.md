@@ -39,8 +39,8 @@ The daily run does the same.
 One monthly period closed the same way: it ended on 26 December, took usage recorded after a
 run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264, one
 Developer shape scratch org, one asset, the default period boundary].
-So a backdated demo gets exactly one attempt per account. If you orchestrate before
-consuming, that period is gone. The periods still open, the current one and one inside its wait, take
+So a period past its wait gets one attempt per account: a run closes it with whatever was
+recorded by then, which is nothing if you orchestrate before consuming. The periods still open, the current one and one inside its wait, take
 usage but can't settle yet. For a settled result now, reset the account and rebuild the asset, or use a fresh account.
 
 ### 2. Book usage into a PAST period
