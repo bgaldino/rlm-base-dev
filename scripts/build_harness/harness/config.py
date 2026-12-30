@@ -328,7 +328,8 @@ def _materialize_worktree_git(root: Path, destination: Path) -> None:
 
     Git reads shared metadata via commondir. CCI also opens config and refs
     directly, so expose those paths as in a regular checkout. Keep the index
-    private: git status in the generated workspace may refresh it.
+    private: git status in the generated workspace may refresh it. Config and
+    refs are shared with the live checkout for CCI discovery.
     """
     try:
         top, admin, shared = subprocess.check_output(
@@ -348,16 +349,19 @@ def _materialize_worktree_git(root: Path, destination: Path) -> None:
             or (git_dir / backlink).resolve() != (root / ".git").resolve()
         ):
             return
+        with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+            git = Path(temporary) / "git"
+            git.mkdir()
+            (git / "commondir").write_text(f"{common}\n", encoding="utf-8")
+            shutil.copyfile(git_dir / "HEAD", git / "HEAD")
+            if (git_dir / "index").is_file():
+                shutil.copyfile(git_dir / "index", git / "index")
+            for name in ("config", "refs", "packed-refs"):
+                if (common / name).exists():
+                    (git / name).symlink_to(common / name, target_is_directory=name == "refs")
+            git.rename(destination)
     except (OSError, ValueError, subprocess.SubprocessError):
         return
-    destination.mkdir()
-    (destination / "commondir").write_text(f"{common}\n", encoding="utf-8")
-    shutil.copyfile(git_dir / "HEAD", destination / "HEAD")
-    if (git_dir / "index").is_file():
-        shutil.copyfile(git_dir / "index", destination / "index")
-    for name in ("config", "refs", "packed-refs"):
-        if (common / name).exists():
-            (destination / name).symlink_to(common / name, target_is_directory=name == "refs")
 
 
 @contextmanager

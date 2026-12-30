@@ -58,6 +58,8 @@ def recorded_results(text):
     """Control requests can follow a successful step without replacing its result."""
     for line in text.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise ValueError("Invalid step result record")
         if row.get("phase") != "stop_control":
             yield row
 
