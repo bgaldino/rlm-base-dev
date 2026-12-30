@@ -27,6 +27,7 @@ from tasks import robot_utils  # noqa: E402  (these two before cumulusci, which 
 from tasks import rlm_set_scratch_org_password as module  # noqa: E402
 
 import yaml  # noqa: E402
+from cumulusci.cli.task import RunTaskCommand  # noqa: E402
 from cumulusci.core.config import TaskConfig  # noqa: E402
 
 import scratch_password  # noqa: E402
@@ -147,8 +148,11 @@ class FakeOrg:
         return types.SimpleNamespace(json=lambda: self.result, raise_for_status=lambda: None)
 
 
-def run_task(org, options=None):
-    """Run the task as CumulusCI does. Returns (error or None, what it logged)."""
+def run_task(org, options=None, command_line=None):
+    """Run the task as a flow does, or as ``cci task run`` does with ``command_line``.
+
+    Returns (error or None, what it logged).
+    """
     project = types.SimpleNamespace(repo_root=str(REPO), project__package__namespace=None, keychain=None,
                                     project__package__api_version="68.0")
     logs = io.StringIO()
@@ -165,9 +169,19 @@ def run_task(org, options=None):
         def _init_bulk(self):
             return None
 
+    config = TaskConfig({"options": options or {}})
     error = None
     try:
-        Task(project, TaskConfig({"options": options or {}}), org)()
+        if command_line is None:
+            Task(project, config, org)()
+        else:
+            # CumulusCI's own command: its options, its parsing, and what it then hands to the task.
+            config.project_config, config.get_class = project, lambda: Task
+            project.get_task = lambda _name: config
+            runtime = types.SimpleNamespace(project_config=project, _load_keychain=lambda: None,
+                                            get_org=lambda name, fail_if_missing: (name, org), alert=lambda _text: None)
+            command = RunTaskCommand().get_command(types.SimpleNamespace(obj=runtime), TASK)
+            command.main(command_line, standalone_mode=False)
     except Exception as exc:
         error = exc
     finally:
@@ -212,14 +226,25 @@ def test_the_task_fails_when_the_password_was_not_set():
         harness.check(f"{name}: the task fails", "LastPasswordChangeDate" in str(error))
 
 
+def test_the_command_line_runs_the_task():
+    org = FakeOrg()
+    error, _ = run_task(org, command_line=["--org", "my-scratch"])
+    harness.check("cci task run, with only --org, passes", error is None, type(error).__name__)
+    harness.equal("and it signs in, reads, runs the script and reads again", len(org.sent), 4)
+
+
 def test_the_task_takes_no_options():
     harness.check("the command line offers none", module.SetScratchOrgPassword.task_options == {})
+    org = FakeOrg()
+    error, logs = run_task(org, command_line=["--org", "my-scratch", "-o", "apex", MARKER])
+    harness.check("the command line refuses one", "apex" in str(error) and org.sent == [])
+    harness.check("without showing its value", MARKER not in f"{error}{logs}")
+    script = (REPO / SCRIPT).read_text(encoding="utf-8")
     for name in ("apex", "param1", "path"):  # each could carry a value into the request or a log
         org = FakeOrg()
         error, logs = run_task(org, {name: MARKER})
-        harness.check(f"{name} is refused by name", name in str(error))
-        harness.check(f"{name}: nothing was sent", org.sent == [])
-        harness.check(f"{name}: its value is not shown", MARKER not in f"{error}{logs}")
+        harness.check(f"{name} from a flow changes nothing", error is None and ("apex", script) in org.sent)
+        harness.check(f"{name}: its value is not sent or shown", MARKER not in f"{org.sent}{error}{logs}")
 
 
 # ── the build ────────────────────────────────────────────────────────────────────────────────────

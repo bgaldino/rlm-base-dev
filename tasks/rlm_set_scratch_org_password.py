@@ -28,8 +28,7 @@ class SetScratchOrgPassword(AnonymousApexTask):
 
     def _init_options(self, kwargs):
         super()._init_options(kwargs)
-        if self.options:
-            raise TaskOptionsError(f"This task takes no options; it was given {', '.join(sorted(self.options))}")
+        # Whatever was given is dropped, not refused: `cci task run` passes its own flags, such as no_prompt.
         self.options = {"path": SCRIPT}
 
     def _update_credentials(self):
