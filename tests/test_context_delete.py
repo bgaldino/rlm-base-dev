@@ -236,16 +236,23 @@ DETAIL = {"contextDefinitionId": "11O1", "contextDefinitionVersionList": [{
 
 
 class LinkedOrg:
-    """An active definition with two linked DPE definitions; it logs each call and each printed line in order."""
+    """An active definition with two linked DPE definitions; it logs each call and each printed line in order.
+
+    ``run`` puts it under the real Transport, in place of ``connect_request``. It can stand in for a transport too.
+    """
 
     refusal = "nothing"  # a write that is answered with HTTP 200 and isSuccess false
 
     def __init__(self, refuse=False, fail=()):
         self.refuse, self.fail, self.events, self.dry_run = refuse, fail, [], False
 
-    def __call__(self, target_org, api_version, dry_run, logger):
-        self.dry_run, self.logger = dry_run, logger
-        return self
+    def dispatch(self, method, path, body=None, *, dry_run=False, **_kwargs):
+        if path.startswith("query"):
+            return {"records": []}
+        if path.startswith("sobjects/"):
+            self.dry_run = dry_run
+            return self.sobject(method, path.split("/")[1], body=body)
+        return self.request(method, path, body, dry_run=dry_run)
 
     def request(self, method, path, body=None, *, dry_run=None):
         dry = self.dry_run if dry_run is None else dry_run
@@ -280,7 +287,7 @@ class LinkedOrg:
     def run(self, module, *argv):
         def printed(*args, **kwargs):
             self.events.append("print " + " ".join(map(str, args)))
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(module, "Transport", self), \
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(_client, "connect_request", self.dispatch), \
                 mock.patch.object(module, "eprint", printed), mock.patch.object(_client, "eprint", printed):
             plan = os.path.join(tmp, "plan.json")
             with open(plan, "w", encoding="utf-8") as fh:
@@ -341,7 +348,7 @@ def test_a_failed_run_says_what_it_left_inactive():
         return [e for e in org.events if "did not activate it again" in e]
 
     refused = _client.ContextClientError("refused", error_codes=["INVALID_INPUT"])
-    lost = _client.ContextClientError("no answer")
+    lost = _client.ContextClientError("no answer", returncode=1)  # as sf reports a connection that is gone
     edit = ("ContextAttribute", refused)
     org = LinkedOrg(fail=[edit])
     code = org.run(mutate_context, *TRANSIENT, "--confirm")
@@ -363,16 +370,16 @@ def test_a_failed_run_says_what_it_left_inactive():
         check(f"apply: {type(exc).__name__} names it", code == 1 and len(left(org)) == 1, repr(org.events))
     for module, cls, argv, errors in (
             (mutate_context, mutate_context.ContextMutator, (*TRANSIENT, "--confirm"),
-             ((mutate_context.MutatePreflightError, 1), (ValueError, 2))),
+             (mutate_context.MutatePreflightError, ValueError)),
             (delete_context, delete_context.ContextDeleter, ("--custom-teardown", "--deactivate-first", "--confirm"),
-             ((delete_context.DeletePreflightError, 1), (ValueError, 2)))):
+             (delete_context.DeletePreflightError, ValueError))):
         step = "execute_set_transient" if module is mutate_context else "execute"
-        for error, expected in errors:
+        for error in errors:
             org = LinkedOrg()
             with mock.patch.object(cls, step, side_effect=error("stop")):
                 code = org.run(module, *argv)
-            check(f"{module.__name__.rsplit('.', 1)[-1]}: {error.__name__} after the deactivation names it",
-                  code == expected and len(left(org)) == 1, repr((code, org.events)))
+            check(f"{module.__name__.rsplit('.', 1)[-1]}: {error.__name__} after the deactivation is 1 and names it",
+                  code == 1 and len(left(org)) == 1, repr((code, org.events)))
     said = []
     applier = apply_context_plan.ContextApplier(LinkedOrg(), logger=said.append)
     applier._set_active("11O1", False)
