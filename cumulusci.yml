@@ -4091,6 +4091,20 @@ tasks:
     options:
       operation: remove
 
+  warn_promotions_default_skipped:
+    group: Revenue Lifecycle Management
+    description: >
+      Last step of prepare_promotions, with the tso flag on only: log one warning that the pricing step, the default library
+      and manage_promotions were skipped, and what that means for the product configurator. Changes nothing.
+    class_path: cumulusci.tasks.util.LogLine
+    options:
+      level: warning
+      line: >-
+        The tso flag is on, so this flow skipped the promotions pricing step, the default promotions library and
+        manage_promotions. The promotions settings are on: unless the org already has a default promotions library, a person
+        cannot open the product configurator on it. To open it, run cci flow run prepare_promotions_default --org <org>, or, on
+        an org that will be a template source, switch Promotions for Transactions off on the Revenue Settings page.
+
   set_default_promotions_library:
     group: Revenue Lifecycle Management
     description: >
@@ -5296,8 +5310,10 @@ flows:
     description: >
       ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a
       default build never sets up a promotion. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, runs
-      prepare_promotions_default (the default library, and the pricing step that applies promotions), then runs
-      manage_promotions (create, activate, and with a quote refresh and verify). PRICING IS OFFLINE for a few minutes on the first run,
+      the three tasks of prepare_promotions_default (the default library, and the pricing step that applies promotions), then runs
+      manage_promotions (create, activate, and with a quote refresh and verify). WITH THE TSO FLAG ON it skips those three tasks
+      and manage_promotions, and ends with a warning: the settings are on and the org has no default library, so a person cannot
+      open the product configurator until prepare_promotions_default is run by hand. PRICING IS OFFLINE for a few minutes on the first run,
       while the step is added. If the flow stops, run it again. Without a definition file it stops at manage_promotions,
       with the org already set up. Pass the promotion file and any
       options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
@@ -5324,16 +5340,31 @@ flows:
         task: apply_context_promotions
       5:
         task: create_promotions_rule_library
+      # Steps 6 to 8 are the tasks of prepare_promotions_default, named here one by one: CCI ignores a when: on a flow: step,
+      # and that flow must still run by hand with the tso flag on. Without them the settings of step 1 leave the product
+      # configurator blocked; step 10 says so.
       6:
-        # Without this step the settings of step 1 leave the product configurator blocked.
-        flow: prepare_promotions_default
+        task: create_promotions_transaction_library
+        when: not project_config.project__custom__tso
       7:
+        task: add_promotion_execution_step
+        when: not project_config.project__custom__tso
+      8:
+        task: set_default_promotions_library
+        when: not project_config.project__custom__tso
+      9:
+        # Skipped too: without a default library a promotion goes into step 5's library and never reaches a price.
         task: manage_promotions
+        when: not project_config.project__custom__tso
+      10:
+        task: warn_promotions_default_skipped
+        when: project_config.project__custom__tso
 
   prepare_promotions_default:
     group: Revenue Lifecycle Management
     description: >
-      ON DEMAND ONLY; prepare_promotions runs it, and no other flow does. Gives an org with the Unified Promotions settings on a working
+      ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same three tasks, except with the tso flag on; this flow runs them on any org.
+      Gives an org with the Unified Promotions settings on a working
       default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the
       pricing procedure on that org, and that library as the org's default promotions library. PRICING IS OFFLINE for a few
       minutes while the step is added. A second run changes nothing. Run it again after a rebuild

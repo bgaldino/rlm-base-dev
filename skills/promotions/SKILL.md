@@ -41,12 +41,13 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 [Repo: cumulusci.yml]
 
 > **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
-> while it does.** Its step 6, the flow `prepare_promotions_default`, makes a rule library on the sales
-> transaction context, adds a Promotion Execution step to the procedure and sets the library as the org's
+> while it does.** Its steps 6 to 8, also the flow `prepare_promotions_default`, make a rule library on the sales
+> transaction context, add a Promotion Execution step to the procedure and set the library as the org's
 > default. Without that default a person cannot open the product configurator while
 > `enableGlobalPromotionsForRevenueCloud` is on: Configure stops with "We couldn't show promotions because
-> there's no active Promotions Rule Library." An org where an older version of the flow ran is in that state;
-> [run the new step there](references/post-spin-runbook.md#open-the-configurator-again). **A rebuild takes the
+> there's no active Promotions Rule Library." An org where an older version of the flow ran, or the flow with the
+> `tso` flag on, which skips these steps, is in that state;
+> [run the new flow there](references/post-spin-runbook.md#open-the-configurator-again). **A rebuild takes the
 > step out with only a warning in its log, and discounts stop:** run `prepare_promotions_default` again. To switch promotions
 > off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off). [Measured: 2026-12-28,
 > 264, one Enterprise scratch org]

@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**336 tasks** across **8 groups**.
+**337 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*240 task(s)*
+*241 task(s)*
 
 ### `activate_agents`
 
@@ -4036,6 +4036,19 @@
 **Options:**
 
 - `refresh_flow`: `prepare_snapshot_org`
+
+---
+
+### `warn_promotions_default_skipped`
+
+**Description:** Last step of prepare_promotions, with the tso flag on only: log one warning that the pricing step, the default library and manage_promotions were skipped, and what that means for the product configurator. Changes nothing.
+
+**Class:** `cumulusci.tasks.util.LogLine`
+
+**Options:**
+
+- `level`: `warning`
+- `line`: `The tso flag is on, so this flow skipped the promotions pricing step, the default promotions library and manage_promo...`
 
 ---
 

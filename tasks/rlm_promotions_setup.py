@@ -1,7 +1,7 @@
 """Give Unified Promotions a working default on an org: a library, the pricing step and the default setting.
 
-NOT part of any default build flow: only the on-demand prepare_promotions_default flow runs these tasks, and
-prepare_promotions runs that flow. Skill and runbook: skills/promotions/SKILL.md.
+NOT part of any default build flow: only the on-demand flows prepare_promotions_default and prepare_promotions run these
+tasks, the second one not with the tso flag on. Skill and runbook: skills/promotions/SKILL.md.
 
 With "Promotions for Transactions" on, the product configurator opens only when the org has a default promotions
 library, that library is on the sales transaction context, and the default pricing procedure runs it. The three

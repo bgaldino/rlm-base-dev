@@ -126,11 +126,12 @@ That check goes through the API. In a browser the product configurator was block
 ## Setup flow: `prepare_promotions`
 
 On demand only; no other flow, default flag or build-harness step calls it. **Pricing is offline for a few minutes in
-step 6**, the first time. If the flow stops, run it again. Seven steps, each safe to rerun:
+step 7**, the first time. If the flow stops, run it again. Nine steps, each safe to rerun; with the `tso` flag on
+[the flow ends after step 5](#template-orgs):
 
 1. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
    ProductCatalogManagement, UnifiedPromotions). The second one, `enableGlobalPromotionsForRevenueCloud`, is not
-   in the scratch shapes. From here until step 6 has ended a person cannot open the product configurator.
+   in the scratch shapes. From here until step 8 has ended a person cannot open the product configurator.
 2. `assign_org_access` (set `promotions_permission_sets`) assigns the running user `PromotionDesignerBasic`
    (create and manage promotions) and `RevPromotionsManagement` (apply them on a quote or order). An org that
    lacks one, or has no free seat of the licence `PromotionDesignerBasic` needs, is a recorded skip.
@@ -167,18 +168,18 @@ step 6**, the first time. If the flow stops, run it again. Seven steps, each saf
    With several complete libraries and none named `GlobalPromotionsManagement`, this step fails instead of
    guessing; name one with `ruleLibraryName` and run `manage_promotions` on its own. It never counts the library of
    step 6.
-6. `prepare_promotions_default` gives the org its working default, in three tasks. It can also be run by itself:
-   - `create_promotions_transaction_library` creates `RLM_SalesTransactionPromotions` on
-     `RLM_SalesTransactionContext`, with eleven tag mappings, and activates it. It refuses while
-     `enableGlobalPromotionsForRevenueCloud` is off.
-   - `add_promotion_execution_step` adds a list group, a filter and the Promotion Execution step to the default
-     pricing procedure on the org, after the bundle-based adjustments. The filter leaves out contracted lines and
-     lines priced at the last transaction price. The shipped procedure never has the step, because the step needs
-     the library.
-   - `set_default_promotions_library` sets the library as the org's default. It deploys that one field of the
-     Product Discovery settings, reads the settings back and fails if another field changed.
+6. `create_promotions_transaction_library` creates `RLM_SalesTransactionPromotions` on
+   `RLM_SalesTransactionContext`, with eleven tag mappings, and activates it. It refuses while
+   `enableGlobalPromotionsForRevenueCloud` is off.
+7. `add_promotion_execution_step` adds a list group, a filter and the Promotion Execution step to the default
+   pricing procedure on the org, after the bundle-based adjustments. The filter leaves out contracted lines and
+   lines priced at the last transaction price. The shipped procedure never has the step, because the step needs
+   the library.
+8. `set_default_promotions_library` sets the library as the org's default. It deploys that one field of the
+   Product Discovery settings, reads the settings back and fails if another field changed.
 
-   Each task writes nothing when its part is right, so a second run does not take pricing offline. Two things stop
+   Steps 6 to 8 give the org its working default. The flow `prepare_promotions_default` runs the same three tasks by
+   themselves, with the `tso` flag on too. Each one writes nothing when its part is right, so a second run does not take pricing offline. Two things stop
    all three before any write: another library on the org is the default, or the procedure has a Promotion Execution
    step that names another library. A default that names a library no longer on the org is replaced, and so is
    `GlobalPromotionsManagement`. [Repo: tasks/rlm_promotions_setup.py]
@@ -188,10 +189,10 @@ step 6**, the first time. If the flow stops, run it again. Seven steps, each saf
    ```bash
    cci flow run prepare_promotions_default --org <cci_alias> -o create_promotions_transaction_library__expression_set_api_name <ApiName> -o add_promotion_execution_step__expression_set_api_name <ApiName> -o set_default_promotions_library__expression_set_api_name <ApiName>
    ```
-7. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
+9. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
    `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
    [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here, with
-   the setup of steps 1 to 6 done. Run the standalone task afterwards for later promotions or a revert.
+   the setup of steps 1 to 8 done. Run the standalone task afterwards for later promotions or a revert.
 
 **A rebuild over the org takes the pricing step out.** `prepare_rlm_org` deploys the shipped procedure, and nothing
 fails. `activate_and_deploy_expression_sets` prints one warning, when the org's default library is the one this flow
@@ -227,13 +228,19 @@ calls, the library step took the reuse branch. [Measured: 2026-11-30, 264, scrat
 
 ### Template orgs
 
+**With the `tso` flag on, `prepare_promotions` ends after step 5:** it skips the pricing step, the default library and
+`manage_promotions`, and logs one warning. A template source should not carry them, and without the default library a
+promotion would never reach a price. **Configure is then blocked on that org**, because step 1 turned
+`enableGlobalPromotionsForRevenueCloud` on and there is no default library. Run `prepare_promotions_default`, or, on an org
+that will be a source, switch **Promotions for Transactions** off on the Revenue Settings page. [Repo: cumulusci.yml]
+
 **A full template org for testing** is a build with the `tso` flag, followed by the post-spin steps, `prepare_promotions`
-among them. It goes through what a spun org goes through. It is then not a clean source: a spun org could inherit the
+and then `prepare_promotions_default` among them. It goes through what a spun org goes through. It is then not a clean source: a spun org could inherit the
 pricing step without the library the step needs. Before others are made from it, [switch promotions off](#switch-promotions-off).
 Its rule libraries, its promotions and `enableUnifiedPromotions` stay: keep a separate org as the clean source.
 With the `tso` flag on, `add_promotion_execution_step` logs one line that says so, and goes on.
 
-On a spun org that did inherit the step, run `prepare_promotions`. The step names this flow's own library, so nothing
+On a spun org that did inherit the step, run `prepare_promotions` with the `tso` flag off. The step names this flow's own library, so nothing
 is refused: the flow makes the library and saves the procedure once more against it. [Repo:
 tasks/rlm_promotions_setup.py] [Open: not run on a spun org]
 

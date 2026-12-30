@@ -64,7 +64,7 @@ With the right default, a line with no promotion returns an empty list and a lin
 returns 400 "Specify valid line item IDs."
 
 **`prepare_promotions` sets this up**, with the pricing step the default needs
-([its step 6](post-spin-runbook.md#setup-flow-prepare_promotions)). The steps below are the calls behind it, as they were
+([its steps 6 to 8](post-spin-runbook.md#setup-flow-prepare_promotions)). The steps below are the calls behind it, as they were
 first run by hand, for an org that cannot run the flow.
 
 > **A default library without the pricing step can cost the org its pricing.** With the default set and a default

@@ -71,7 +71,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 9 flow step(s) |
+| `tso` | `False` | 14 flow step(s) |
 | `utils` | `True` | 5 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
@@ -656,6 +656,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_tso` step 3 → `deploy_post_tso`
 - `prepare_tso` step 4 → `assign_org_access`
 - `prepare_billing` step 11 → `enable_timeline`
+- `prepare_promotions` step 6 → `create_promotions_transaction_library`
+- `prepare_promotions` step 7 → `add_promotion_execution_step`
+- `prepare_promotions` step 8 → `set_default_promotions_library`
+- `prepare_promotions` step 9 → `manage_promotions`
+- `prepare_promotions` step 10 → `warn_promotions_default_skipped`
 - `prepare_prm` step 3 → `deploy_post_prm`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`

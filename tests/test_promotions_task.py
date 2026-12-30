@@ -776,7 +776,9 @@ class FlowWiringTests(unittest.TestCase):
 
     OURS = {"deploy_promotions_settings", "extend_context_promotions", "apply_context_promotions",
             "create_promotions_rule_library", "manage_promotions", "create_promotions_transaction_library",
-            "add_promotion_execution_step", "remove_promotion_execution_step", "set_default_promotions_library"}
+            "add_promotion_execution_step", "remove_promotion_execution_step", "set_default_promotions_library",
+            "warn_promotions_default_skipped"}
+    TSO = "project_config.project__custom__tso"
     FLOWS = {"prepare_promotions", "prepare_promotions_default"}
 
     def names(self, flow):
@@ -797,7 +799,8 @@ class FlowWiringTests(unittest.TestCase):
     def test_flow_runs_the_whole_setup_in_order(self):
         self.assertEqual(self.names("prepare_promotions"),
                          ["deploy_promotions_settings", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
-                          "create_promotions_rule_library", "prepare_promotions_default", "manage_promotions"])
+                          "create_promotions_rule_library", *self.names("prepare_promotions_default"), "manage_promotions",
+                          "warn_promotions_default_skipped"])
         # The step needs the library, and the default needs the step: the platform refuses the other orders.
         self.assertEqual(self.names("prepare_promotions_default"),
                          ["create_promotions_transaction_library", "add_promotion_execution_step",
@@ -810,9 +813,21 @@ class FlowWiringTests(unittest.TestCase):
             if name not in self.FLOWS:
                 self.assertFalse((self.OURS | self.FLOWS) & self.reached(name), f"{name} runs promotions setup")
 
-    def test_flows_have_no_flag_guard(self):
-        for flow in self.FLOWS:
-            self.assertFalse([s for s in self.cfg["flows"][flow]["steps"].values() if "when" in s])
+    def test_the_tso_flag_skips_the_default_setup_and_says_so(self):
+        """The only guard. The parent names the three tasks, because CCI ignores a when: on a flow: step; the
+        sub-flow has no guard, so it still runs by hand on a template org."""
+        steps = self.cfg["flows"]["prepare_promotions"]["steps"].values()
+        self.assertEqual({s["task"]: s["when"] for s in steps if "when" in s},
+                         {**{t: f"not {self.TSO}" for t in [*self.names("prepare_promotions_default"), "manage_promotions"]},
+                          "warn_promotions_default_skipped": self.TSO})
+        self.assertFalse([s for s in self.cfg["flows"]["prepare_promotions_default"]["steps"].values() if "when" in s])
+        options = self.cfg["tasks"]["warn_promotions_default_skipped"]["options"]
+        self.assertEqual(options["level"], "warning")
+        line = options["line"].format()  # LogLine formats it: a stray brace would stop the flow
+        for words in ("cannot open the product configurator", "cci flow run prepare_promotions_default", "Revenue Settings page"):
+            self.assertIn(words, line)
+
+    def test_no_flag_turns_promotions_on(self):
         self.assertNotIn("promotions", " ".join(self.cfg["project"]["custom"]))
 
     def test_nothing_shipped_carries_the_step_the_default_library_or_the_blocking_switch(self):
