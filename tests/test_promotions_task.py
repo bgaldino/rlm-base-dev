@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from xml.etree import ElementTree as ET
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -777,7 +778,7 @@ class FlowWiringTests(unittest.TestCase):
     OURS = {"deploy_promotions_settings", "extend_context_promotions", "apply_context_promotions",
             "create_promotions_rule_library", "manage_promotions", "create_promotions_transaction_library",
             "add_promotion_execution_step", "remove_promotion_execution_step", "set_default_promotions_library",
-            "warn_promotions_default_skipped"}
+            "log_promotions_left_for_spin", "deploy_promotions_settings_tso"}
     TSO = "project_config.project__custom__tso"
     FLOWS = {"prepare_promotions", "prepare_promotions_default"}
 
@@ -798,9 +799,9 @@ class FlowWiringTests(unittest.TestCase):
 
     def test_flow_runs_the_whole_setup_in_order(self):
         self.assertEqual(self.names("prepare_promotions"),
-                         ["deploy_promotions_settings", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
+                         ["deploy_promotions_settings_tso", "deploy_promotions_settings", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
                           "create_promotions_rule_library", *self.names("prepare_promotions_default"), "manage_promotions",
-                          "warn_promotions_default_skipped"])
+                          "log_promotions_left_for_spin"])
         # The step needs the library, and the default needs the step: the platform refuses the other orders.
         self.assertEqual(self.names("prepare_promotions_default"),
                          ["create_promotions_transaction_library", "add_promotion_execution_step",
@@ -813,19 +814,34 @@ class FlowWiringTests(unittest.TestCase):
             if name not in self.FLOWS:
                 self.assertFalse((self.OURS | self.FLOWS) & self.reached(name), f"{name} runs promotions setup")
 
+    def guards(self):
+        return {s["task"]: s["when"] for s in self.cfg["flows"]["prepare_promotions"]["steps"].values() if "when" in s}
+
     def test_the_tso_flag_skips_the_default_setup_and_says_so(self):
-        """The only guard. The parent names the three tasks, because CCI ignores a when: on a flow: step; the
-        sub-flow has no guard, so it still runs by hand on a template org."""
-        steps = self.cfg["flows"]["prepare_promotions"]["steps"].values()
-        self.assertEqual({s["task"]: s["when"] for s in steps if "when" in s},
-                         {**{t: f"not {self.TSO}" for t in [*self.names("prepare_promotions_default"), "manage_promotions"]},
-                          "warn_promotions_default_skipped": self.TSO})
+        """The parent names the three tasks, because CCI ignores a when: on a flow: step; the sub-flow has no guard,
+        so it still runs by hand on a template org."""
+        skipped = [*self.names("prepare_promotions_default"), "manage_promotions"]
+        self.assertEqual({t: w for t, w in self.guards().items() if "settings" not in t},
+                         {**{t: f"not {self.TSO}" for t in skipped}, "log_promotions_left_for_spin": self.TSO})
         self.assertFalse([s for s in self.cfg["flows"]["prepare_promotions_default"]["steps"].values() if "when" in s])
-        options = self.cfg["tasks"]["warn_promotions_default_skipped"]["options"]
-        self.assertEqual(options["level"], "warning")
-        line = options["line"].format()  # LogLine formats it: a stray brace would stop the flow
-        for words in ("cannot open the product configurator", "cci flow run prepare_promotions_default", "Revenue Settings page"):
+        line = self.cfg["tasks"]["log_promotions_left_for_spin"]["options"]["line"].format()  # a stray brace would stop the flow
+        for words in ("enableGlobalPromotionsForRevenueCloud", "RevPromotionsManagement", "no sales transaction library, pricing "
+                      "step, default library or promotion", "run prepare_promotions with the tso flag off"):
             self.assertIn(words, line)
+
+    def test_the_tso_flag_leaves_out_the_setting_that_blocks_the_configurator(self):
+        """Exactly one of the two settings steps runs, and they differ in that one field."""
+        self.assertEqual({t: w for t, w in self.guards().items() if "settings" in t},
+                         {"deploy_promotions_settings": f"not {self.TSO}", "deploy_promotions_settings_tso": self.TSO})
+
+        def fields(task):
+            file, = (REPO / self.cfg["tasks"][task]["options"]["path"]).rglob("*-meta.xml")
+            return {e.tag.split("}")[1]: e.text for e in ET.parse(file).getroot()}
+
+        every = fields("deploy_promotions_settings")
+        self.assertEqual(every.pop("enableGlobalPromotionsForRevenueCloud"), "true")
+        self.assertEqual(fields("deploy_promotions_settings_tso"), every)
+        self.assertEqual(set(every.values()), {"true"})
 
     def test_no_flag_turns_promotions_on(self):
         self.assertNotIn("promotions", " ".join(self.cfg["project"]["custom"]))

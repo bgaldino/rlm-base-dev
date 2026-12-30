@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**337 tasks** across **8 groups**.
+**338 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*241 task(s)*
+*242 task(s)*
 
 ### `activate_agents`
 
@@ -1166,7 +1166,7 @@
 
 ### `add_promotion_execution_step`
 
-**Description:** ON DEMAND, in no default flow: add the Promotion Execution step to the pricing procedure on the org, after the bundle-based adjustments, naming the library RLM_SalesTransactionPromotions. PRICING IS OFFLINE for a few minutes while the procedure is saved. Changes nothing when the step is there, is right and the procedure is active. The shipped procedure never has this step, so a rebuild takes it out: run prepare_promotions_default again. With the tso flag on it logs one warning, because a template source must not carry the step. If the org's default pricing procedure is not RLM_DefaultPricingProcedure, pass its name to all three tasks of the flow with expression_set_api_name. Step 2 of prepare_promotions_default.
+**Description:** ON DEMAND, in no default flow: add the Promotion Execution step to the pricing procedure on the org, after the bundle-based adjustments, naming the library RLM_SalesTransactionPromotions. PRICING IS OFFLINE for a few minutes while the procedure is saved. Changes nothing when the step is there, is right and the procedure is active, and refuses while enableGlobalPromotionsForRevenueCloud is off: prices would keep a discount that nobody can see. The shipped procedure never has this step, so a rebuild takes it out: run prepare_promotions_default again. With the tso flag on it logs one warning, because a template source must not carry the step. If the org's default pricing procedure is not RLM_DefaultPricingProcedure, pass its name to all three tasks of the flow with expression_set_api_name. Step 2 of prepare_promotions_default.
 
 **Class:** `tasks.rlm_promotions_setup.ManagePromotionExecutionStep`
 
@@ -1674,7 +1674,7 @@
 
 ### `create_promotions_transaction_library`
 
-**Description:** ON DEMAND, in no default flow: create the promotions rule library RLM_SalesTransactionPromotions on RLM_SalesTransactionContext, with its eleven tag mappings and an Active version, or reuse it. The product configurator and the pricing step need a library on this context. Refuses, before any write, an org whose default promotions library or Promotion Execution step is another one, and an org whose promotions settings are off. Step 1 of prepare_promotions_default.
+**Description:** ON DEMAND, in no default flow: create the promotions rule library RLM_SalesTransactionPromotions on RLM_SalesTransactionContext, with its eleven tag mappings and an Active version, or reuse it. The product configurator and the pricing step need a library on this context. Refuses, before any write, an org whose default promotions library or Promotion Execution step is another one, and an org where enableGlobalPromotionsForRevenueCloud is off. Step 1 of prepare_promotions_default.
 
 **Class:** `tasks.rlm_promotions_setup.CreatePromotionsTransactionLibrary`
 
@@ -2465,6 +2465,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_promotions_settings`
+
+---
+
+### `deploy_promotions_settings_tso`
+
+**Description:** ON DEMAND, in no default flow: the same settings deploy for a template source, without enableGlobalPromotionsForRevenueCloud, which blocks the product configurator while the org has no default promotions library. An org where that setting is already on keeps it. enableUnifiedPromotions cannot be switched off again once it is on. Step 0 of the prepare_promotions flow, with the tso flag on.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_promotions_settings_tso`
 
 ---
 
@@ -3394,6 +3406,19 @@
 
 ---
 
+### `log_promotions_left_for_spin`
+
+**Description:** Last step of prepare_promotions, with the tso flag on only: log what the flow left out for a template source, and that the flow without the flag sets it up on a spun org. Changes nothing.
+
+**Class:** `cumulusci.tasks.util.LogLine`
+
+**Options:**
+
+- `level`: `info`
+- `line`: `The tso flag is on, so this flow left out what a template source must not carry. It did not turn on enableGlobalPromo...`
+
+---
+
 ### `manage_context_definition`
 
 **Description:** Modify context definitions via Context Service (connect) endpoints
@@ -3814,7 +3839,7 @@
 
 ### `set_default_promotions_library`
 
-**Description:** ON DEMAND, in no default flow: set RLM_SalesTransactionPromotions as the org's default promotions library, which opens the product configurator again after the promotions settings are on. Deploys that one Product Discovery field, then reads the settings back and fails if any other field changed. Refuses while the pricing procedure does not run that library. Changes nothing when it is already the default. Step 3 of prepare_promotions_default.
+**Description:** ON DEMAND, in no default flow: set RLM_SalesTransactionPromotions as the org's default promotions library, which opens the product configurator again after the promotions settings are on. Deploys that one Product Discovery field, then reads the settings back and fails if any other field changed. Refuses while the pricing procedure does not run that library or enableGlobalPromotionsForRevenueCloud is off. Changes nothing when it is already the default. Step 3 of prepare_promotions_default.
 
 **Class:** `tasks.rlm_promotions_setup.SetDefaultPromotionsLibrary`
 
@@ -4036,19 +4061,6 @@
 **Options:**
 
 - `refresh_flow`: `prepare_snapshot_org`
-
----
-
-### `warn_promotions_default_skipped`
-
-**Description:** Last step of prepare_promotions, with the tso flag on only: log one warning that the pricing step, the default library and manage_promotions were skipped, and what that means for the product configurator. Changes nothing.
-
-**Class:** `cumulusci.tasks.util.LogLine`
-
-**Options:**
-
-- `level`: `warning`
-- `line`: `The tso flag is on, so this flow skipped the promotions pricing step, the default promotions library and manage_promo...`
 
 ---
 

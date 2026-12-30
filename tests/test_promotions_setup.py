@@ -203,8 +203,19 @@ class Setup(unittest.TestCase):
             self.refused(Org([OURS], steps=promotion_steps("Theirs")), cls, "ExecutePromotions names Theirs")
 
     # --- the library --------------------------------------------------------------------------------
-    def test_the_library_is_not_made_while_the_setting_is_off(self):
+    def test_nothing_is_set_up_while_promotions_are_switched_off(self):
+        """After a switch-off the library is still complete, so the check must come before its reuse: with the step
+        back, prices would keep a discount while promotions are hidden."""
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            for switch in ("false", ""):
+                for steps in ((), promotion_steps()):
+                    self.refused(Org([CART, OURS], steps=steps, transactions=switch), cls, "is off")
         self.refused(Org(transactions="false"), mod.CreatePromotionsTransactionLibrary, "is off")
+
+    def test_remove_works_while_promotions_are_switched_off(self):
+        org = Org([OURS], steps=promotion_steps(), transactions="false")
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
 
     def test_a_missing_context_or_procedure_is_refused_before_any_write(self):
         self.refused(Org(context=False), mod.CreatePromotionsTransactionLibrary, "RLM_SalesTransactionContext is missing")

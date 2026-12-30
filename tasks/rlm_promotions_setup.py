@@ -4,8 +4,9 @@ NOT part of any default build flow: only the on-demand flows prepare_promotions_
 tasks, the second one not with the tso flag on. Skill and runbook: skills/promotions/SKILL.md.
 
 With "Promotions for Transactions" on, the product configurator opens only when the org has a default promotions
-library, that library is on the sales transaction context, and the default pricing procedure runs it. The three
-tasks make that state, in this order, and each one changes nothing when its part is already right:
+library on the sales transaction context. The pricing step is what makes promotions reach a price, and the page
+refuses to save a default pricing procedure without it. The three tasks make that state, in this order, and each
+one changes nothing when its part is already right:
 
   1. CreatePromotionsTransactionLibrary: the library RLM_SalesTransactionPromotions, on RLM_SalesTransactionContext.
   2. ManagePromotionExecutionStep: the Promotion Execution step, added to the pricing procedure on the org. The
@@ -14,7 +15,8 @@ tasks make that state, in this order, and each one changes nothing when its part
   3. SetDefaultPromotionsLibrary: the one settings field that names the default library.
 
 None of them replaces a promotions setup it did not make: another default library that is on the org, or a
-Promotion Execution step that names another library, stops the run before it writes.
+Promotion Execution step that names another library, stops each task before it writes. So does an org where
+Promotions for Transactions is off; only the removal works there.
 """
 import html
 import json
@@ -99,9 +101,9 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
             raise CommandException(f"Version {row.get('ApiName')} of {self._procedure_name} could not be read.")
         return row, block.get("steps") or []
 
-    def _refuse_another_setup(self, steps: List[Dict]) -> str:
+    def _refuse_unfit_org(self, steps: List[Dict]) -> str:
         """The org's default library ("" when none). Raises when the org has a promotions setup this flow did not
-        make. A name that is this flow's own is never one, also while its library is not on the org."""
+        make, or has promotions switched off. Every setup task asks this first; the removal does not. A name that is this flow's own is never one, also while its library is not on the org."""
         default = self._default_library()
         if default not in ("", TRANSACTION_LIBRARY, LIBRARY_NAME):
             if any(l["ApiName"] == default for l in self._libraries()):
@@ -121,6 +123,13 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
                 + ". To keep it, use manage_promotions on its own. To replace it, take that step out "
                 f"({REMOVE_COMMAND} takes out one that has this flow's step names; any other goes in the pricing "
                 "procedure builder) and run the flow again. This task changed nothing.")
+        settings = read_settings(self.org_config.username, str(self.project_config.repo_root),
+                                 "IndustriesUnifiedPromotions", "Unified Promotions")
+        if settings.get(TRANSACTIONS_SETTING) != "true":
+            # Measured: with the step in the procedure, prices keep the discount while promotions are hidden; and
+            # pricing keeps failing with a library that was made while this setting was off.
+            raise CommandException(f"{TRANSACTIONS_SETTING} is off, so promotions are switched off on this org. To set "
+                                   "them up, run deploy_promotions_settings first. This task changed nothing.")
         return default
 
 
@@ -131,7 +140,7 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
         self.api = project_api_version(self.project_config, TaskOptionsError)
         if not self._sobject_exists("RuleLibrary"):
             raise CommandException("RuleLibrary is not available on this org; see the promotions skill, Org prerequisites.")
-        self._refuse_another_setup(self._procedure()[1])
+        self._refuse_unfit_org(self._procedure()[1])
         lib = self._our_library()
         if lib and lib.get("ContextDefinitionName") != TRANSACTION_CONTEXT:
             raise CommandException(f"Library {TRANSACTION_LIBRARY} is on context {lib.get('ContextDefinitionName')}, not on "
@@ -140,12 +149,6 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
             self.logger.info("Reusing rule library %s (Active version with every tag mapping); nothing changed",
                              TRANSACTION_LIBRARY)
             return
-        settings = read_settings(self.org_config.username, str(self.project_config.repo_root),
-                                 "IndustriesUnifiedPromotions", "Unified Promotions")
-        if settings.get(TRANSACTIONS_SETTING) != "true":
-            # Measured: pricing keeps failing with a library that was made while this setting was off.
-            raise CommandException(f"{TRANSACTIONS_SETTING} is off, and a library made now would not work later. Run "
-                                   "deploy_promotions_settings first. This task changed nothing.")
         if not lib:
             lib = self._create()
         versions = self._versions(lib["Id"])
@@ -221,7 +224,7 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
 
     def _add(self, wanted: Dict):
         version, steps = self._procedure()
-        self._refuse_another_setup(steps)
+        self._refuse_unfit_org(steps)
         library = self._require_library()
         problems = self._problems(wanted, steps)
         if problems:
@@ -291,7 +294,7 @@ class SetDefaultPromotionsLibrary(PromotionsSetupTask):
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
         version, steps = self._procedure()
-        default = self._refuse_another_setup(steps)
+        default = self._refuse_unfit_org(steps)
         self._require_library()
         if not version.get("IsActive") or not any(s.get("actionType") == STEP_ACTION for s in steps):
             raise CommandException(f"{self._procedure_name} is not active with a Promotion Execution step that names "
