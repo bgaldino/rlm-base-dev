@@ -214,6 +214,9 @@ def main(arguments: List[str]) -> int:
             return 1
         print(home)
         return 0
+    if os.environ.get(PYTHON_VARIABLE):  # the check would look at that one, not at what is installed here
+        print(f"{PYTHON_VARIABLE} is set, so nothing was installed. Unset it to create a checkout's own .venv-ui")
+        return 1
     repo_root = Path(arguments[0]) if arguments else this
     venv = repo_root / ".venv-ui"
     created = not os.path.lexists(venv)

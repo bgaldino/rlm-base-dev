@@ -744,6 +744,16 @@ class ValidateSetupTest(unittest.TestCase):
         for step in ("pip", "playwright"):  # one that is being completed is not removed either
             self.assertEqual(self.repair(fails=step, start_over=False)[1], "old")
 
+    def test_the_direct_command_does_nothing_when_another_interpreter_is_named(self):
+        said = io.StringIO()
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(utils.subprocess, "run") as run, \
+                mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: sys.executable}), contextlib.redirect_stdout(said):
+            self.assertEqual(utils.main([root]), 1)
+            self.assertEqual(list(Path(root).iterdir()), [])
+        run.assert_not_called()
+        self.assertIn(f"{utils.PYTHON_VARIABLE} is set, so nothing was installed. Unset it", said.getvalue())
+        self.assertEqual(len(said.getvalue().splitlines()), 1)
+
     def test_the_direct_command_removes_only_what_it_created(self):
         for there in (False, True):
             with self.subTest(there=there), tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
