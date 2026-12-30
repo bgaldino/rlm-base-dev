@@ -201,7 +201,7 @@ class Setup(unittest.TestCase):
         for label in ("Mine", mod.DEFAULT_PRICING_PROCEDURE + " Clone"):
             org = Org([OURS], steps=promotion_steps(), default_procedure=label)
             for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
-                self.refused(org, cls, f"procedure is {label}.*not yet on another. No promotions setup was changed.*by hand", **options)
+                self.refused(org, cls, f"procedure is {label}.*not yet on another. This task changed no promotions setup.*by hand", **options)
 
     def test_each_setup_task_run_by_itself_refuses_another_procedure(self):
         """Each org is one on which the task writes when the shipped procedure is the default."""
@@ -211,14 +211,15 @@ class Setup(unittest.TestCase):
             org = Org(libraries, steps=steps)
             self.run_task(org, cls)
             self.assertTrue(org.writes, cls.__name__)
-            self.refused(Org(libraries, steps=steps, default_procedure="Mine"), cls, "procedure is Mine.*No promotions setup was changed")
+            self.refused(Org(libraries, steps=steps, default_procedure="Mine"), cls, "procedure is Mine.*This task changed no promotions setup")
 
     def test_an_org_with_no_default_procedure_goes_on_with_a_warning(self):
         """A refused save leaves that, and putting the step back is the repair."""
         for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
             t = self.run_task(Org([OURS], default_procedure=""), cls, **options)
             self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
-            self.assertIn("does not select one. When it has ended, run configure_revenue_settings", t.logger.warning.call_args.args[0])
+            self.assertIn("does not select one. Once the Promotion Execution step is in the procedure, run configure_revenue_settings, "
+                          "or select %s there; while Promotions for Transactions is on and the step is absent, the page refuses that save.", t.logger.warning.call_args.args[0])
 
     def test_the_tasks_take_no_other_procedure(self):
         for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep,
@@ -240,7 +241,7 @@ class Setup(unittest.TestCase):
 
                 with mock.patch.object(mod.subprocess, "run", robot):
                     if want is None:
-                        with self.assertRaisesRegex(Exception, "could not be read.*No promotions setup was changed"):
+                        with self.assertRaisesRegex(Exception, "could not be read.*This task changed no promotions setup"):
                             mod.read_default_pricing_procedure(for_org, tmp)
                     else:
                         self.assertEqual(mod.read_default_pricing_procedure(for_org, tmp), want)
