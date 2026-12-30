@@ -10,6 +10,7 @@ from pathlib import Path
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.coordinate import Coordinate
 from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Static
 
@@ -318,11 +319,11 @@ class JobDetailsScreen(Screen):
 
     def _read(self):
         if self.job.get("source") in _LOCAL:
-            for row in local_history.statuses():
-                if (_row_key(row) == _row_key(self.job) and row["run_id"] == self.job["run_id"]
-                        and row["source"] == self.job["source"]):
-                    return row, local_history.timeline(row)
-            raise ValueError("Local run no longer available")
+            row = local_history.status(self.job["run_id"], self.job.get("scenario_id"),
+                                       source=self.job["source"])
+            if row is None or _row_key(row) != _row_key(self.job):
+                raise ValueError("Local run no longer available")
+            return row, local_history.timeline(row)
         path = Path(self.job["job_dir"])
         row = launcher.status(path)
         if row["run_id"] != self.job["run_id"] or row["host_alias"] != self.job["host_alias"]:
@@ -404,6 +405,8 @@ class JobsScreen(Screen):
         self.paths = list(paths)
         self.include_local = include_local and not self.paths
         self.rows = {}
+        self._display_order = []
+        self._display_cells = {}
         self.selection = None
         self.busy = False
         self.refreshing = False
@@ -473,16 +476,33 @@ class JobsScreen(Screen):
             if previous and (not current or any(previous.get(key) != current.get(key)
                     for key in ("run_id", "attempt", "status", "actions", "host_alias", "stop_after_step"))):
                 self._reset_confirmation()
-            table.clear()
+            rendered = []
             for row in rows:
                 runner = _LOCAL.get(row.get("source"))
                 alias = row.get("org_alias") if runner else row["host_alias"]
-                table.add_row(runner or "Isolated", Text(alias or "—"), row["status"] + (" · stale" if row["stale"] else ""),
-                              f"{row['steps']}/{row['planned_steps'] or '?'}", Text(row.get("phase") or "—"),
-                              _duration(row.get("elapsed_seconds")), str(row.get("attempt") or "—"),
-                              Text(row.get("failed_task") or row.get("task") or "—"),
-                              _duration(row.get("heartbeat_age_seconds")), _duration(row.get("age_seconds")),
-                              key=_row_key(row))
+                rendered.append((_row_key(row), (
+                    runner or "Isolated", Text(alias or "—"),
+                    row["status"] + (" · stale" if row["stale"] else ""),
+                    f"{row['steps']}/{row['planned_steps'] or '?'}", Text(row.get("phase") or "—"),
+                    _duration(row.get("elapsed_seconds")), str(row.get("attempt") or "—"),
+                    Text(row.get("failed_task") or row.get("task") or "—"),
+                    _duration(row.get("heartbeat_age_seconds")), _duration(row.get("age_seconds")),
+                )))
+            order = [key for key, _cells in rendered]
+            if order != self._display_order:
+                table.clear()
+                self._display_order = order
+                self._display_cells = {}
+                for key, cells in rendered:
+                    table.add_row(*cells, key=key)
+                    self._display_cells[key] = cells
+            else:
+                for row_index, (key, cells) in enumerate(rendered):
+                    previous_cells = self._display_cells.get(key, ())
+                    for column, cell in enumerate(cells):
+                        if column >= len(previous_cells) or cell != previous_cells[column]:
+                            table.update_cell_at(Coordinate(row_index, column), cell)
+                    self._display_cells[key] = cells
             if rows:
                 table.move_cursor(row=list(self.rows).index(self.selection))
             self._buttons()
@@ -492,6 +512,8 @@ class JobsScreen(Screen):
             self.rows.clear()
             self._reset_confirmation()
             table.clear()
+            self._display_order = []
+            self._display_cells = {}
             self._buttons()
             self.query_one("#jobs-note", Static).update(str(exc))
         finally:

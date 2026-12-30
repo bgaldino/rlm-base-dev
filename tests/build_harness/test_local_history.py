@@ -77,6 +77,28 @@ def test_tui_summary_and_sanitized_step_history(tmp_path, monkeypatch):
     assert "private-test-value" not in json.dumps([row, events])
 
 
+def test_status_reads_only_the_requested_local_run(tmp_path, monkeypatch):
+    folder = tmp_path / ".harness/tui-runs/tui-target"
+    write(folder / "run_manifest.json", {"run_id": "tui-target", "config": {"org_alias": "demo"}})
+    write(folder / "run_summary.json", {"status": "success", "progress": {"completed_steps": 2}})
+    monkeypatch.setattr(local_history, "statuses", lambda *_args: pytest.fail("full history scan"))
+
+    row = local_history.status("tui-target", root=tmp_path, source="local-tui")
+    assert row is not None and row["status"] == "passed" and row["org_alias"] == "demo"
+
+
+def test_unchanged_status_history_uses_cached_projection(tmp_path, monkeypatch):
+    folder = tmp_path / ".harness/tui-runs/tui-cache"
+    write(folder / "run_manifest.json", {"run_id": "tui-cache", "config": {"org_alias": "demo"}})
+    write(folder / "run_summary.json", {"status": "success", "progress": {"completed_steps": 2}})
+    first = local_history.statuses(tmp_path)
+    monkeypatch.setattr(local_history, "_metadata", lambda *_args: pytest.fail("unchanged JSON reread"))
+
+    second = local_history.statuses(tmp_path)
+    assert second[0]["status"] == first[0]["status"]
+    assert second[0]["age_seconds"] >= first[0]["age_seconds"]
+
+
 @pytest.mark.parametrize("state, expected", [("timeout", "failed"), ("paused", "paused"),
                                               ("resume_blocked", "resume_blocked"), ("nonsense", "incomplete")])
 def test_old_summaries_and_incomplete_runs(tmp_path, state, expected):

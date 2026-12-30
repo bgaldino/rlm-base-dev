@@ -147,6 +147,10 @@ def test_combined_history_preserves_scenario_identity_and_is_read_only(monkeypat
                                                ("tui", 2, "local-tui"))]
     monkeypatch.setattr(dashboard.launcher, "statuses", lambda paths: [isolated])
     monkeypatch.setattr(dashboard.local_history, "statuses", lambda: local)
+    monkeypatch.setattr(dashboard.local_history, "status",
+                        lambda run_id, scenario_id, *, source: next(
+                            row for row in local if row["run_id"] == run_id
+                            and row["scenario_id"] == scenario_id and row["source"] == source))
     calls = []
     monkeypatch.setattr(dashboard.local_history, "timeline", lambda row: calls.append(row["job_dir"]) or [])
     monkeypatch.setattr(dashboard.launcher, "status", lambda *_: pytest.fail("local path passed to isolated"))
@@ -181,3 +185,35 @@ def test_combined_history_preserves_scenario_identity_and_is_read_only(monkeypat
             await pilot.pause()
             assert screen.selection == local[1]["job_dir"] and table.cursor_row == 0
     asyncio.run(scenario())
+
+
+def test_unchanged_dashboard_refresh_updates_in_place(monkeypatch):
+    rows = [job("stable")]
+    monkeypatch.setattr(dashboard.launcher, "statuses", lambda _paths: rows)
+    monkeypatch.setattr(dashboard.local_history, "statuses", lambda: [])
+
+    async def scenario():
+        app = Demo()
+        async with app.run_test(size=(100, 24)) as pilot:
+            screen = dashboard.JobsScreen(include_local=True)
+            app.push_screen(screen)
+            await pilot.pause()
+            table = screen.query_one("#jobs-table")
+            clear_calls = []
+            table.clear = lambda: clear_calls.append(True)
+            await screen._refresh_jobs()
+            assert clear_calls == []
+            assert table.row_count == 1
+
+    asyncio.run(scenario())
+
+
+def test_local_details_uses_single_row_lookup(monkeypatch):
+    row = job("tui-one", source="local-tui", org_alias="local", scenario_id=None)
+    monkeypatch.setattr(dashboard.local_history, "statuses",
+                        lambda: pytest.fail("full history scan"))
+    monkeypatch.setattr(dashboard.local_history, "status", lambda *args, **kwargs: row)
+    monkeypatch.setattr(dashboard.local_history, "timeline", lambda _row: [])
+
+    found, events = dashboard.JobDetailsScreen(row)._read()
+    assert found is row and events == []

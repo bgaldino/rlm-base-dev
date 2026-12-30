@@ -14,6 +14,7 @@ from scripts.build_harness.harness.execution import sf_alias_for
 _STATES = {"success": "passed", "passed": "passed", "failed": "failed", "paused": "paused",
            "resume_blocked": "resume_blocked", "cancelled": "cancelled", "timeout": "failed"}
 _TUI_STEPS = {"step_succeeded": "success", "step_skipped": "skipped", "step_failed": "failed"}
+_STATUS_CACHE: dict[str, tuple[tuple, list[dict]]] = {}
 
 
 def _name(value):
@@ -43,6 +44,22 @@ def _directories(path):
                     yield child
     except OSError:
         return
+
+
+def _signature(run: Path, *, tui: bool) -> tuple:
+    """Stat only files that affect the status projection; unchanged history stays parsed."""
+    paths = [run / "run_manifest.json", run / "run_summary.json"]
+    if tui:
+        paths.append(run / "events.jsonl")
+    else:
+        paths.extend(path for folder in _directories(run / "scenarios")
+                     for path in (folder / "scenario_manifest.json", folder / "checkpoint.json",
+                                  folder / "step_results.jsonl"))
+    values = []
+    for path in paths:
+        info = _file(path)
+        values.append((str(path), info.st_mtime_ns, info.st_size) if info else (str(path), None, None))
+    return tuple(values)
 
 
 def _file(path):
@@ -128,8 +145,19 @@ def statuses(root: Path = ROOT) -> list[dict]:
     if base.is_symlink():
         return []
     rows = []
+    seen = set()
     for tui, name in ((True, "tui-runs"), (False, "runs")):
         for run in _directories(base / name):
+            cache_key = str(run)
+            seen.add(cache_key)
+            signature = _signature(run, tui=tui)
+            cached = _STATUS_CACHE.get(cache_key)
+            if cached and cached[0] == signature:
+                for item in cached[1]:
+                    row = dict(item)
+                    row["age_seconds"] = max(0, time.time() - row["updated"])
+                    rows.append(row)
+                continue
             manifest = _metadata(run / "run_manifest.json")
             summary = _metadata(run / "run_summary.json")
             if any(doc.get("run_id", run.name) != run.name for doc in (manifest, summary)):
@@ -138,15 +166,59 @@ def statuses(root: Path = ROOT) -> list[dict]:
             if not isinstance(results, list):
                 continue
             scenarios = {_name(item.get("scenario_id")): item for item in results if isinstance(item, dict)}
+            run_rows = []
             for folder in ([run] if tui else _directories(run / "scenarios")):
                 try:
                     result = summary if tui else scenarios.get(folder.name, {})
                     row = _row(run, folder, manifest, summary, result, tui=tui)
                     if row:
                         rows.append(row)
+                        run_rows.append(row)
                 except OSError:
                     continue  # A concurrent prune can remove a scenario during discovery.
+            _STATUS_CACHE[cache_key] = signature, run_rows
+    for key in set(_STATUS_CACHE) - seen:
+        del _STATUS_CACHE[key]
     return sorted(rows, key=lambda row: row["updated"], reverse=True)
+
+
+def status(run_id: str, scenario_id: str | None = None, root: Path = ROOT, *, source: str) -> dict | None:
+    """Read one known local job without scanning every run directory."""
+    run_id = _name(run_id)
+    if not run_id or run_id in (".", ".."):
+        return None
+    base = Path(root).resolve() / ".harness"
+    if base.is_symlink():
+        return None
+    if source == "local-tui":
+        run = base / "tui-runs" / run_id
+        folder = run
+        tui = True
+    elif source == "local-cli":
+        scenario_id = _name(scenario_id)
+        if not scenario_id or scenario_id in (".", ".."):
+            return None
+        run = base / "runs" / run_id
+        folder = run / "scenarios" / scenario_id
+        tui = False
+    else:
+        return None
+    parents = (base / ("tui-runs" if tui else "runs"), run, folder)
+    if any(path.is_symlink() for path in parents) or not run.is_dir() or not folder.is_dir():
+        return None
+    manifest = _metadata(run / "run_manifest.json")
+    summary = _metadata(run / "run_summary.json")
+    if any(doc.get("run_id", run.name) != run.name for doc in (manifest, summary)):
+        return None
+    results = summary.get("scenario_results", [])
+    if not isinstance(results, list):
+        return None
+    result = summary if tui else next(
+        (item for item in results if isinstance(item, dict) and item.get("scenario_id") == scenario_id), {})
+    try:
+        return _row(run, folder, manifest, summary, result, tui=tui)
+    except OSError:
+        return None
 
 
 def timeline(row: dict, root: Path = ROOT) -> list[dict]:
