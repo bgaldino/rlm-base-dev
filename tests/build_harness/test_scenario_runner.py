@@ -227,6 +227,7 @@ def test_no_file_of_a_run_holds_the_org_password(tmp_path, monkeypatch, failing_
     monkeypatch.setattr(scenario_runner, "probe_org", lambda *_args, **_kwargs: {"state": "present", "detail": ""})
     monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_kwargs: tmp_path / "project")
     monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _root: None)
+    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_latest_stamp", lambda _alias: None)
 
     result = scenario_runner.run_single_scenario(
         root=tmp_path,
@@ -763,3 +764,28 @@ def test_an_allowed_rule_and_a_warning_are_logged_and_the_build_goes_on(tmp_path
     assert commands[0] == ["cci", "task", "run", "validate_setup"]
     log = (scenario_dir / "scenario.log").read_text(encoding="utf-8")
     assert "ALLOWED tso-needs-billing" in log and "WARNING clm-data-needs-clm" in log
+
+
+def test_build_stamp_env_from_run_manifest(tmp_path, monkeypatch) -> None:
+    run_dir = tmp_path / "run-9"
+    run_dir.mkdir()
+    (run_dir / "run_manifest.json").write_text(
+        json.dumps({"git_sha": "abc", "started_at": "2026-01-01T00:00:00Z"}), encoding="utf-8"
+    )
+    monkeypatch.setattr(scenario_runner, "_start_dirty", lambda _root: True)
+    scenario_dir = run_dir / "scenarios" / "s"
+
+    env = scenario_runner.build_stamp_env(tmp_path, run_dir, "s", scenario_dir)
+
+    assert env == {
+        "RLM_BUILD_RUN_ID": "run-9",
+        "RLM_BUILD_SCENARIO": "s",
+        "RLM_BUILD_STAMP_OUT": str(scenario_dir / "build_stamp.json"),
+        "RLM_BUILD_STARTED_AT": "2026-01-01T00:00:00Z",
+        "RLM_BUILD_START_COMMIT": "abc",
+        "RLM_BUILD_START_DIRTY": "true",
+    }
+    # Kept in the manifest: a resume reports the run's start, not the tree now.
+    monkeypatch.setattr(scenario_runner, "_start_dirty", lambda _root: False)
+    again = scenario_runner.build_stamp_env(tmp_path, run_dir, "s", scenario_dir)
+    assert again["RLM_BUILD_START_DIRTY"] == "true"

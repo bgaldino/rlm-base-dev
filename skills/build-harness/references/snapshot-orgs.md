@@ -85,7 +85,7 @@ Setup if they matter.
 Record Ids all change; settings that hold a record Id (billing defaults, the default catalog) are
 remapped by the platform. Named and external credential definitions are copied, but whether their
 stored secrets work was not tested. The org keeps the snapshot's release, even when the dev hub has
-moved to a newer one. `RLM_Build_Info__mdt` still names the source build's commit, on purpose.
+moved to a newer one. `RLM_Build_Info__mdt` still names the source build's commit, on purpose: `Latest` and the source's history stay, and the snapshot repair (`prepare_snapshot_org`) adds one history record of its own. `python -m scripts.build_stamp read --target-org <sf_alias_or_username>` reports "snapshot/copy of build <id>" when the stamped org Id is not the org's own.
 Snapshots expire after 90 days (`ExpirationDate`).
 
 The flow's last step, the readiness wait, runs whatever the flags and reads a class in

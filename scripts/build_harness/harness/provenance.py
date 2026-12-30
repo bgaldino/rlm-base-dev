@@ -1,117 +1,81 @@
 from __future__ import annotations
 
-import re
+import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from scripts.build_harness.harness.io import load_json, load_jsonl, now_utc, write_json
 
-# Lines from the stamp_git_commit Apex script look like:
-#   Stamped org: commit=abc1234 (dirty), branch=main, timestamp=2026-04-29T..., flow=prepare_rlm_org, org=beta
-# The keys we care about. Anything outside this set is preserved into
-# ``extra`` so future stamp output additions surface in build_provenance.json
-# without a regex update.
-_STAMP_PREFIX = "Stamped org:"
-_KNOWN_STAMP_KEYS = {"commit", "branch", "timestamp", "flow", "org"}
-# Match each ``key=value`` pair where ``value`` extends until the next
-# ``, key=`` boundary or end of line. Order-independent, tolerates extra
-# whitespace, and lets values legitimately contain commas as long as they
-# are not followed by ``\s+key=``. The key class is a full identifier
-# (letters, digits, underscore) so future stamp fields like ``ciRunId`` or
-# ``ci_run_id2`` are captured into ``extra`` rather than silently dropped.
-_STAMP_KEY = r"[A-Za-z_][A-Za-z0-9_]*"
-_STAMP_KV_PATTERN = re.compile(rf"({_STAMP_KEY})\s*=\s*(.+?)(?=,\s+{_STAMP_KEY}\s*=|$)")
+# The CCI task stamp_git_commit logs one line ``RLM_BUILD_STAMP <compact json payload>`` and, when
+# RLM_BUILD_STAMP_OUT is set, writes the same payload to that file. The file is the source; the line
+# is a fallback. The line is one unbroken string, so terminal wrapping cannot split it as it did
+# the old ``Stamped org:`` line (the log's wrapped copy is never parsed).
+_STAMP_LINE_PREFIX = "RLM_BUILD_STAMP "
+
+OrgReader = Callable[[str], Optional[Dict[str, Any]]]
 
 
 def parse_stamp_line(line: str) -> Optional[Dict[str, Any]]:
-    """Parse a single ``Stamped org: ...`` line into a provenance dict.
-
-    The previous implementation used a single positional regex that required
-    the exact field order ``commit, [dirty?], branch, timestamp, flow, org``.
-    This version walks the payload as ``key=value`` pairs so that:
-
-    - the order of fields can change without breaking the parser,
-    - missing optional fields yield empty strings instead of failing the
-      whole line, and
-    - new fields added by the Apex stamp script appear in ``extra`` rather
-      than silently dropping the entire stamp.
-
-    Returns ``None`` when the line does not start with ``Stamped org:`` or
-    when no ``commit=`` value is present (a stamp line without a commit hash
-    is not useful as provenance).
-    """
+    """The payload dict from one ``RLM_BUILD_STAMP {json}`` line, else ``None``."""
     stripped = line.strip()
-    if not stripped.startswith(_STAMP_PREFIX):
+    position = stripped.find(_STAMP_LINE_PREFIX)
+    if position < 0:
         return None
-    payload = stripped[len(_STAMP_PREFIX):].lstrip()
-
-    pairs: Dict[str, str] = {}
-    for match in _STAMP_KV_PATTERN.finditer(payload):
-        key = match.group(1)
-        value = match.group(2).strip().rstrip(",").strip()
-        pairs[key] = value
-
-    # Known keys are matched case-insensitively; unknown keys keep their
-    # original casing when surfaced in ``extra``.
-    by_lower = {key.lower(): value for key, value in pairs.items()}
-
-    commit_value = by_lower.get("commit")
-    if not commit_value:
+    try:
+        payload = json.loads(stripped[position + len(_STAMP_LINE_PREFIX):])
+    except ValueError:
         return None
-
-    dirty = "(dirty)" in commit_value
-    if dirty:
-        commit_value = commit_value.replace("(dirty)", "").strip()
-
-    parsed: Dict[str, Any] = {
-        "commit_hash_short": commit_value,
-        "branch": by_lower.get("branch", ""),
-        "build_timestamp": by_lower.get("timestamp", ""),
-        "flow_name": by_lower.get("flow", ""),
-        "org_definition": by_lower.get("org", ""),
-        "dirty_tree": dirty,
-    }
-
-    extra = {
-        key: value
-        for key, value in pairs.items()
-        if key.lower() not in _KNOWN_STAMP_KEYS
-    }
-    if extra:
-        parsed["extra"] = extra
-
-    return parsed
+    return payload if isinstance(payload, dict) else None
 
 
-def parse_stamp_from_lines(lines: List[str]) -> Dict[str, Any]:
+def parse_stamp_from_lines(lines: List[str]) -> Optional[Dict[str, Any]]:
+    """The last stamp payload among ``lines``, else ``None``."""
     for line in reversed(lines):
-        parsed = parse_stamp_line(line)
-        if parsed:
-            return {"status": "stamped", "values": parsed}
-        if "Failed to stamp org (non-fatal):" in line:
-            return {
-                "status": "non_fatal_failure",
-                "details": line.strip(),
-            }
-    return {"status": "unknown", "details": "stamp output not found"}
+        payload = parse_stamp_line(str(line))
+        if payload is not None:
+            return payload
+    return None
 
 
-def parse_stamp_from_log(log_path: Path) -> Dict[str, Any]:
-    if not log_path.exists():
-        return {"status": "not_found", "details": "scenario.log missing"}
+def _intended_payload(scenario_dir: Path, stamp_event: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """What the build meant to stamp: build_stamp.json, else the log line in the event tail."""
+    stamp_file = scenario_dir / "build_stamp.json"
+    if stamp_file.exists():
+        try:
+            payload = load_json(stamp_file)
+        except (OSError, ValueError):
+            payload = None
+        if isinstance(payload, dict):
+            return payload
+    tail = (stamp_event or {}).get("tail")
+    if isinstance(tail, list):
+        return parse_stamp_from_lines([str(line) for line in tail])
+    return None
 
-    lines = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()
-    parsed = parse_stamp_from_lines(lines)
-    if parsed.get("status") == "unknown":
-        parsed["details"] = "stamp output not found in scenario.log"
-    return parsed
+
+def read_latest_stamp(org_alias: str) -> Optional[Dict[str, Any]]:
+    """``Latest`` as read from the org (JSON shape of ``read --json``); ``None`` when it cannot be read.
+
+    ``org_alias`` is the CCI alias; its sf alias is ``rlm-base__<alias>``.
+    """
+    from scripts.build_stamp import read_stamps
+
+    try:
+        stamps = read_stamps(f"rlm-base__{org_alias}", "Latest")
+    except Exception:  # noqa: BLE001 - an unreadable org never fails a run
+        return None
+    return stamps[0].to_json_obj() if stamps else None
 
 
-def parse_stamp_from_event_tail(stamp_event: Dict[str, Any]) -> Dict[str, Any]:
-    tail = stamp_event.get("tail")
-    if not isinstance(tail, list):
-        return {"status": "not_found", "details": "stamp event has no tail"}
-    return parse_stamp_from_lines([str(line) for line in tail])
+def _verdict(intended: Optional[Dict[str, Any]], org: Optional[Dict[str, Any]]) -> str:
+    if intended is None or org is None:
+        return "unverified"
+    from scripts.build_stamp import compare
+
+    try:
+        return compare(intended, org)
+    except Exception:  # noqa: BLE001
+        return "unverified"
 
 
 def write_build_provenance(
@@ -121,6 +85,7 @@ def write_build_provenance(
     org_alias: str,
     org_shape: str,
     effective_flags: Dict[str, Any],
+    read_org: Optional[OrgReader] = None,
 ) -> None:
     run_manifest_path = run_dir / "run_manifest.json"
     run_manifest = load_json(run_manifest_path) if run_manifest_path.exists() else {}
@@ -139,8 +104,13 @@ def write_build_provenance(
         None,
     )
 
-    stamp_from_event = parse_stamp_from_event_tail(stamp_event) if stamp_event else {"status": "not_attempted"}
-    stamp_from_log = parse_stamp_from_log(scenario_dir / "scenario.log")
+    intended = _intended_payload(scenario_dir, stamp_event)
+    org_stamp: Optional[Dict[str, Any]] = None
+    if stamp_event is not None and org_alias:
+        try:
+            org_stamp = (read_org or read_latest_stamp)(org_alias)
+        except Exception:  # noqa: BLE001 - never fail the run on the read
+            org_stamp = None
     stamp_summary = {
         "attempted": stamp_event is not None,
         "event_status": stamp_event.get("status") if stamp_event else None,
@@ -148,8 +118,9 @@ def write_build_provenance(
         "failure_signature": stamp_event.get("failure_signature") if stamp_event else None,
         "failure_class": stamp_event.get("failure_class") if stamp_event else None,
         "recorded_at": stamp_event.get("recorded_at") if stamp_event else None,
-        "parsed_from_event_tail": stamp_from_event,
-        "parsed_from_logs": stamp_from_log,
+        "intended": intended,
+        "org": org_stamp,
+        "read_back": _verdict(intended, org_stamp),
     }
 
     provenance = {
@@ -178,7 +149,9 @@ def write_build_provenance(
     write_json(scenario_dir / "build_provenance.json", provenance)
 
 
-def write_all_build_provenance(run_dir: Path, run_summary: Dict[str, Any]) -> None:
+def write_all_build_provenance(
+    run_dir: Path, run_summary: Dict[str, Any], read_org: Optional[OrgReader] = None
+) -> None:
     for scenario_result in run_summary.get("scenario_results", []):
         scenario_id = scenario_result.get("scenario_id")
         if not scenario_id:
@@ -190,6 +163,7 @@ def write_all_build_provenance(run_dir: Path, run_summary: Dict[str, Any]) -> No
         scenario_manifest = load_json(scenario_manifest_path) if scenario_manifest_path.exists() else {}
         effective_flags = scenario_manifest.get("effective_flags", {})
         write_build_provenance(
+            read_org=read_org,
             run_dir=run_dir,
             scenario_dir=scenario_dir,
             scenario_id=str(scenario_id),

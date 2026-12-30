@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Latest</label>
+    <protected>false</protected>
+    <values>
+        <field>RLM_Commit_Hash__c</field>
+        <value xsi:type="xsd:string">abc1234</value>
+    </values>
+    <values>
+        <field>RLM_Full_Commit_Hash__c</field>
+        <value xsi:type="xsd:string">abc1234def5678abc1234def5678abc1234def56</value>
+    </values>
+    <values>
+        <field>RLM_Branch__c</field>
+        <value xsi:type="xsd:string">feature/x</value>
+    </values>
+    <values>
+        <field>RLM_Dirty_Tree__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>RLM_Build_Timestamp__c</field>
+        <value xsi:type="xsd:dateTime">2026-11-19T02:30:15Z</value>
+    </values>
+    <values>
+        <field>RLM_CCI_Flow__c</field>
+        <value xsi:type="xsd:string">prepare_rlm_org</value>
+    </values>
+    <values>
+        <field>RLM_Org_Definition__c</field>
+        <value xsi:type="xsd:string">beta (scratch, orgs/beta.json)</value>
+    </values>
+    <values>
+        <field>RLM_Feature_Flags__c</field>
+        <value xsi:type="xsd:string">billing: true
+qb: false</value>
+    </values>
+</CustomMetadata>

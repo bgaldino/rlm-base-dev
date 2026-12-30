@@ -29,6 +29,22 @@ TUI runs, when `persistent_logging` is enabled:
 - `.harness/tui-runs/<run_id>/run_summary.json`
 - `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build, in the same per-run folders (kept whatever `persistent_logging` says)
 
+## The build stamp script
+
+`scripts/build_stamp/` is what the `stamp_git_commit` task, the harness and the skills call to write, read back and parse
+`RLM_Build_Info__mdt` records. Run it from the repository root, with an `sf` alias, not a CCI alias:
+
+```bash
+python -m scripts.build_stamp read  --target-org <sf_alias_or_username> [--record Latest|all|<name>] [--json]
+python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow <name> [--flags-from cumulusci.yml] [--dry-run] [--out file.json] [--strict] [--history-only]
+```
+
+`read --json | jq -e '<expr>'` is the assertion (the exit code is the check). `write` reads back what it deployed:
+exit 0 written and read back, 1 failed, 2 written but unverified (1 with `--strict`). The harness sets `RLM_BUILD_RUN_ID`,
+`RLM_BUILD_SCENARIO`, `RLM_BUILD_STARTED_AT`, `RLM_BUILD_START_COMMIT` and `RLM_BUILD_START_DIRTY` for the stamp step, and
+`build_provenance.json` holds the intended stamp, the stamp read from the org and their `match`, `mismatch` or `unverified`
+verdict. Records, fields and the format of both schemas: [`docs/features/git-commit-stamping.md`](../../../docs/features/git-commit-stamping.md).
+
 ## Before you file a log
 
 The harness and the TUI write the `password` row of CumulusCI's org table as `<redacted>`. A log written before that change

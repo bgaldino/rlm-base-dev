@@ -73,7 +73,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `trial` | `False` | — |
 | `tso` | `False` | 9 flow step(s) |
 | `utils` | `True` | 5 flow step(s) |
-| `ux` | `True` | 2 flow step(s) |
+| `ux` | `True` | 3 flow step(s) |
 
 ---
 
@@ -673,6 +673,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_ux` step 1 → `assemble_and_deploy_ux`
 - `prepare_ux` step 2 → `reorder_app_launcher`
+- `prepare_ux` step 3 → `stamp_git_commit`
 
 ### `org_config.scratch` (runtime)
 

@@ -39,8 +39,9 @@ cci task run assemble_and_deploy_ux -o deploy false
 python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
 python scripts/ux/ux_tool.py apply-drift
 
-# Stamp git commit
+# Stamp git commit (the task; there is no flow of that name), then read it back
 cci task run stamp_git_commit --org beta
+python -m scripts.build_stamp read --target-org <sf_alias_or_username> --json
 
 # Validate local setup (no org needed)
 cci task run validate_setup

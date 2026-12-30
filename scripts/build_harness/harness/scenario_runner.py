@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -14,12 +15,65 @@ from scripts.build_harness.harness.config import (
     prepare_scenario_project_root,
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
-from scripts.build_harness.harness.io import append_jsonl, now_utc, write_json
+from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, write_json
 from scripts.build_harness.harness.provenance import write_build_provenance
 from tasks import flag_rules
 
 
 _PREFLIGHT_RETRY_LIMIT = 2
+
+
+def _start_dirty(root: Path) -> Optional[bool]:
+    """Whether the tree had changes at run start, by the build stamp's own rule.
+
+    Build output (``unpackaged/post_ux/``) never counts. ``None`` when git cannot say.
+    """
+    from scripts.build_stamp.collect import dirty_paths
+
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "-z"],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return bool(dirty_paths(result.stdout))
+
+
+def build_stamp_env(root: Path, run_dir: Path, scenario_id: str, scenario_dir: Path) -> Dict[str, str]:
+    """The run context the build stamp records (read by ``scripts.build_stamp``).
+
+    The start commit and time come from the run manifest. The start dirty flag is computed once,
+    the first time it is needed, and kept in the manifest so a resume reports the run's start,
+    not the tree as it is now.
+    """
+    manifest_path = run_dir / "run_manifest.json"
+    manifest: Dict[str, Any] = {}
+    if manifest_path.exists():
+        try:
+            loaded = load_json(manifest_path)
+            manifest = loaded if isinstance(loaded, dict) else {}
+        except (OSError, ValueError):
+            manifest = {}
+    if "start_dirty" not in manifest and manifest_path.exists():
+        dirty = _start_dirty(root)
+        if dirty is not None:
+            manifest["start_dirty"] = dirty
+            write_json(manifest_path, manifest)
+    env = {
+        "RLM_BUILD_RUN_ID": run_dir.name,
+        "RLM_BUILD_SCENARIO": scenario_id,
+        "RLM_BUILD_STAMP_OUT": str(scenario_dir / "build_stamp.json"),
+    }
+    if manifest.get("started_at"):
+        env["RLM_BUILD_STARTED_AT"] = str(manifest["started_at"])
+    if manifest.get("git_sha"):
+        env["RLM_BUILD_START_COMMIT"] = str(manifest["git_sha"])
+    if "start_dirty" in manifest:
+        env["RLM_BUILD_START_DIRTY"] = "true" if manifest["start_dirty"] else "false"
+    return env
 
 
 def _read_step_rows(step_results_path: Path) -> List[Dict[str, Any]]:
@@ -444,6 +498,7 @@ def run_single_scenario(
                     can_resume=probe["state"] != "missing",
                 )
 
+        stamp_env = build_stamp_env(root, run_dir, scenario_id, scenario_dir)
         last_completed_step = 0
         for step in prepare_steps:
             if resume_from_step and step.step_number < resume_from_step:
@@ -479,6 +534,7 @@ def run_single_scenario(
                     print_prefix=f"[{scenario_id}] ",
                     cwd=project_root,
                     emit_output=stream_output,
+                    env=stamp_env,
                 )
                 total_attempt_duration += float(latest_result.get("duration_seconds") or 0.0)
                 failure_class = latest_result["failure_class"]

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_Commit__c</fullName>
+    <label>Commit</label>
+    <description>Full 40-character git commit SHA of the repository the build ran from. The short form is derived from it.</description>
+    <inlineHelpText>Full commit SHA the build ran from.</inlineHelpText>
+    <type>Text</type>
+    <length>255</length>
+    <required>false</required>
+    <unique>false</unique>
+    <externalId>false</externalId>
+</CustomField>

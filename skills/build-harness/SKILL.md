@@ -68,12 +68,12 @@ Do **not** use this skill when:
 
 The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/build_harness/scenarios.json` against scratch orgs and writing structured artifacts under `.harness/runs/<run_id>/`.
 
-Current scenario matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
+Matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
 
 Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template`, `ent-badger`,
 `pde` (on 264 stops at step 3) and `pde-dev-r1` (built with a script: see `pde-org-build`). `harness.py profiles` lists shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
 
-`flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`.
+`flag_overrides` merge into the `project.custom` defaults.
 
 ## Command Recipes
 
@@ -103,20 +103,18 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs  
   to `run` and to `resume`.
 - `--keep-orgs` only skips the delete after a success; it does not lengthen the org's life. Pass it on `resume`
   too, or a successful resume deletes the org.
-- Never check an expired org with `cci org info`: it recreates a new, unbuilt org under the same alias. Use
-  `sf org display --target-org rlm-base__<alias> --json`.
+- Check an expired org with `sf org display --target-org rlm-base__<alias> --json`; `cci org info` recreates it unbuilt.
 
 **Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#keep-an-org-for-a-multi-day-build)
 when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_failed`.**
 
 ### Run several builds at once
 
-Concurrent runs are supported for Robot output and data loads. The settings files under
-`unpackaged/pre/2_settings/` and `unpackaged/post_ux/` are still shared, so overlapping runs can collide there.
+Robot output and data loads are per run; the settings files under `unpackaged/pre/2_settings/`
+and `unpackaged/post_ux/` are shared, so overlapping runs can collide there.
 Give each run its own `--run-id` and each scenario its own `org_alias_prefix`, or none. **Two runs of one
 scenario build the same org when, with every `run-` removed, the last 12 characters of their run ids match, ignoring case.**
-**Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
-before starting a second run**, for the commands and the exact naming rule.
+**Before a second run, read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)** (commands, naming rule).
 
 ### Start an org from a snapshot
 
@@ -158,6 +156,10 @@ Quick Rule 5 has the command. If the TUI venv is missing, [create it first](refe
 `scenario.log`, `step_results.jsonl` and `robot_results/` (a folder per suite run). For the full list, the TUI's
 files and the check before filing a log, see [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#run-artifacts-to-inspect).
 
+## Script Reference
+
+`scripts/build_stamp/*`: [the build stamp script](references/run-artifacts-and-flakes.md#the-build-stamp-script).
+
 ## Resume and Failure Policy
 
 The harness executes top-level `prepare_rlm_org` steps in order. On success it writes `checkpoint.json` with
@@ -171,8 +173,7 @@ class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what ea
 
 ### Resumable UI flakes on fresh orgs
 
-`enable_document_builder_toggle`, run with its Robot suite, failed on a new `ent-sb0` org and passed on `resume` unchanged.
-**When a Robot-backed step fails, first compare its symptom with
+**When a Robot-backed step fails on a fresh org, first compare its symptom with
 [the known case](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).** For that one, resume once.
 If the error says to check settings first, do that before you resume: the rerun may pass without checking them.
 A second failure is real: open its Robot log.
@@ -258,6 +259,7 @@ harness's own record, not the org's state, so read the org after a build or resu
   `sf data query -q "SELECT CronJobDetail.Name, State, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_%'" --target-org <sf_alias_or_username>`
   and expect one `WAITING` row each for `RLM_Auto_Renew` and `RLM_OrchestrateUsageManagement`
   (the name carries a `-<version>` suffix), with a future `NextFireTime`.
+- **The stamp.** `python -m scripts.build_stamp read --target-org <sf_alias_or_username> --json | jq -e '.git.commit == "<git_sha>"'` (`git_sha` in `run_summary.json`).
 - **Resume.** The harness's `step_results.jsonl` and `checkpoint.json` (`last_successful_step`) record
   progress, not org state. After a resume that layered onto a half-applied step, query the objects
   that step owns with the owning skill's read-back (for example `sfdmu-data-plans`, `decision-tables`).
@@ -270,4 +272,4 @@ harness's own record, not the org's state, so read the org after a build or resu
 - `docs/guides/build-harness.md`
 - `scripts/build_harness/tui/README.md`
 - `skills/cci-orchestration/SKILL.md`
-- `skills/toolchain/references/sandboxed-agents.md` - verifying a harness-built org from a sandboxed agent, `DeployRequest` readback and `scripts/ui_check/ui_check.py` included
+- `skills/toolchain/references/sandboxed-agents.md` - verifying a harness-built org from a sandboxed agent

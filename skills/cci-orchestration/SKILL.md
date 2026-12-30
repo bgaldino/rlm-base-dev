@@ -354,13 +354,15 @@ the task writes (`sfdmu-data-plans` for a load, `decision-tables` for a refresh,
 `constraint-models`, `document-generation`, `expression-sets`); use CCI aliases only with `cci`
 and `<sf_alias_or_username>` with `sf`. Three writes belong here:
 
-- **`stamp_git_commit`** (also a step of `prepare_rlm_org`, which runs the `stamp_git_commit` flow). Wait for: none (synchronous). The
-  task is non-fatal and logs a deploy failure as a warning, so the exit code proves nothing. Run
-  `sf data query -q "SELECT DeveloperName, RLM_Commit_Hash__c, RLM_Full_Commit_Hash__c, RLM_Branch__c, RLM_CCI_Flow__c, RLM_Dirty_Tree__c FROM RLM_Build_Info__mdt" --target-org <sf_alias_or_username>`
-  and compare with the checkout the task ran from: one row `Latest`, `RLM_Full_Commit_Hash__c` equal to
-  `git rev-parse HEAD`, `RLM_Branch__c` the branch (a detached HEAD resolves differently), and `RLM_CCI_Flow__c`
-  the flow name you passed (`manual` by default; `prepare_rlm_org` when the build's `stamp_git_commit` flow ran it). No row, or an older hash, means the stamp did not land.
-  The type comes with the build-support bundle (`deploy_post_build_support`): on an org without it the query is refused and the stamp cannot land.
+- **`stamp_git_commit`** (also a step of `prepare_rlm_org`, and the last step of `prepare_snapshot_org` and `prepare_ux`, which write history only). Wait for: none (synchronous). The
+  task is non-fatal and logs a failed write as a warning, so the exit code proves nothing. Read it back:
+  `python -m scripts.build_stamp read --target-org <sf_alias_or_username> --record all --json`
+  (from the repository root), and compare with the checkout the task ran from:
+  `jq -e '.[0].git.commit == "'"$(git rev-parse HEAD)"'"'` for the newest record,
+  `.[0].run.flow` the flow name you passed (`manual` by default), and a `Latest` entry
+  (`.[] | select(.record_name == "Latest")`) for a full build. No record, or an older commit, means the stamp did not land.
+  `python -m scripts.build_stamp write` does this read-back itself (exit 0). The type comes with the build-support bundle (`deploy_post_build_support`): on an org without it the stamp cannot land.
+  Format and fields: `docs/features/git-commit-stamping.md`.
 - **A Recycle Bin purge**: [its read-back](references/recycle-bin.md#read-back), which is itself a purge run.
 - **A full build** is run through the harness and read back as in the `build-harness` skill's
   Org read-back, not from the flow's exit code.

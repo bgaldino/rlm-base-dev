@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_SchemaVersion__c</fullName>
+    <label>Schema Version</label>
+    <description>Version of the build stamp record layout. Currently 2.</description>
+    <inlineHelpText>Build stamp schema version; readers use it to interpret the other fields.</inlineHelpText>
+    <type>Number</type>
+    <precision>3</precision>
+    <scale>0</scale>
+    <required>false</required>
+    <externalId>false</externalId>
+</CustomField>

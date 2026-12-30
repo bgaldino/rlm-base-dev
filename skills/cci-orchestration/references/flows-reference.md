@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**55 flows** across **6 groups**.
+**56 flows** across **6 groups**.
 
 ---
 
@@ -120,12 +120,24 @@ Run all QB data idempotency tests (load twice, assert no new records). Use --org
 
 ### `stamp_git_commit`
 
-Stamp the git commit hash into the org
+Stamp the build's provenance into the org: a history record and RLM_Build_Info__mdt.Latest (flow_name prepare_rlm_org). A one-step flow so the build harness can run it by name.
 
 **Steps:**
 
 1. **task** `stamp_git_commit`
    - `flow_name`: `prepare_rlm_org`
+
+---
+
+### `stamp_snapshot_org`
+
+Stamp a repaired snapshot org with a history-only build record (flow_name prepare_snapshot_org); Latest keeps naming the build the snapshot came from. A one-step flow so the build harness can run it by name.
+
+**Steps:**
+
+1. **task** `stamp_git_commit`
+   - `flow_name`: `prepare_snapshot_org`
+   - `history_only`: `True`
 
 ---
 
@@ -878,7 +890,8 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 6. **flow** `refresh_all_decision_tables`
 7. **task** `refresh_dt_qualification`
 8. **task** `rebuild_search_index`
-9. **task** `wait_for_snapshot_org_readiness`
+9. **flow** `stamp_snapshot_org`
+10. **task** `wait_for_snapshot_org_readiness`
 
 ---
 
@@ -955,11 +968,14 @@ Upsert CustomFulfillmentScopeCnfg records from the standard input file. Run manu
 
 ### `prepare_ux`
 
-Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation. Step 3 writes a history-only build stamp.
 
 **Steps:**
 
 1. **task** `assemble_and_deploy_ux`  `when: project_config.project__custom__ux`
 2. **task** `reorder_app_launcher`  `when: project_config.project__custom__ux`
+3. **task** `stamp_git_commit`  `when: project_config.project__custom__ux`
+   - `flow_name`: `prepare_ux`
+   - `history_only`: `True`
 
 ---
