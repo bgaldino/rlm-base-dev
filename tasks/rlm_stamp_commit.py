@@ -125,6 +125,14 @@ class StampGitCommit(SFDXBaseTask):
                 "Org config has no username. This task requires an org with a username."
             )
 
+        out_path = os.environ.get(OUT_ENV)
+        if out_path:
+            # A stale file from an earlier run must never stand in for this run's stamp.
+            try:
+                os.remove(out_path)
+            except OSError:
+                pass
+
         flow_name = self.options.get("flow_name") or "manual"
         fail_on_error = _truthy(self.options.get("fail_on_error"))
         history_only = _truthy(self.options.get("history_only"))
@@ -163,7 +171,6 @@ class StampGitCommit(SFDXBaseTask):
         logged = dict(result.payload, read_back=result.verdict)
         self.logger.info(f"{LOG_PREFIX} {json.dumps(logged, sort_keys=True, separators=(',', ':'))}")
 
-        out_path = os.environ.get(OUT_ENV)
         if out_path:
             try:
                 with open(out_path, "w", encoding="utf-8") as f:

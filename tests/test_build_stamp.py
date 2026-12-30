@@ -348,6 +348,16 @@ class RecordXml(unittest.TestCase):
 
 
 class Hardening(unittest.TestCase):
+    def test_windows_paths_and_urls_are_redacted_from_flags(self):
+        out = bs.collect.flags_from_custom({"a": "C:\\Users\\x", "b": "D:/work", "c": "https://h/x", "d": "plain"})
+        self.assertEqual(out, {"a": "[REDACTED]", "b": "[REDACTED]", "c": "[REDACTED]", "d": "plain"})
+
+    def test_compare_sees_a_corrupt_stored_payload_through_a_json_object(self):
+        stamp = make_stamp()
+        stored = stamp.to_json_obj()
+        stored["notes"] = ["RLM_Payload__c is not valid JSON"]
+        self.assertEqual(bs.compare(stamp.to_json_obj(), stored), "mismatch")
+
     def test_a_clean_tree_never_lists_dirty_paths_as_dropped(self):
         stamp = make_stamp()
         stamp.git.pop("dirty_paths", None)

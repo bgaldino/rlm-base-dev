@@ -205,6 +205,7 @@ def run_single_scenario(
             "org_shape": org_shape,
             "snapshot": snapshot,
             "org_alias": org_alias,
+            "sf_alias": sf_alias_for(project_name, org_alias),
             "days": days,
             "flag_overrides": scenario.get("flag_overrides", {}),
             "effective_flags": flags,

@@ -227,7 +227,7 @@ def test_no_file_of_a_run_holds_the_org_password(tmp_path, monkeypatch, failing_
     monkeypatch.setattr(scenario_runner, "probe_org", lambda *_args, **_kwargs: {"state": "present", "detail": ""})
     monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_kwargs: tmp_path / "project")
     monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _root: None)
-    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_latest_stamp", lambda _alias: None)
+    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_latest_stamp", lambda *_args, **_kwargs: None)
 
     result = scenario_runner.run_single_scenario(
         root=tmp_path,

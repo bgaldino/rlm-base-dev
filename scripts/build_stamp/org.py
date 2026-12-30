@@ -115,7 +115,11 @@ def read_stamps(target_org: str, record_name: str = record.LATEST, runner=None,
 def _coerce(value: Union[BuildStamp, Dict[str, Any], None]) -> Optional[BuildStamp]:
     if value is None or isinstance(value, BuildStamp):
         return value
-    return BuildStamp.from_payload(value)
+    stamp = BuildStamp.from_payload(value)
+    notes = value.get("notes")
+    if isinstance(notes, list):
+        stamp.notes = [str(n) for n in notes]
+    return stamp
 
 
 def compare_detail(intended: Union[BuildStamp, Dict[str, Any], None],

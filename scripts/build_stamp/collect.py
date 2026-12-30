@@ -138,6 +138,9 @@ def is_potential_secret_key(key: str) -> bool:
     return any(frag in lower for frag in SECRET_KEY_FRAGMENTS)
 
 
+_WIN_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
 def flags_from_custom(custom: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """Scalar ``project.custom`` values only (no lists or dicts).
 
@@ -147,7 +150,7 @@ def flags_from_custom(custom: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     def redact(key: str, value: Any) -> Any:
         if is_potential_secret_key(key):
             return "[REDACTED]"
-        if isinstance(value, str) and ("://" in value or value.startswith(("/", "~", "\\"))):
+        if isinstance(value, str) and ("://" in value or value.startswith(("/", "~", "\\")) or _WIN_PATH_RE.match(value)):
             return "[REDACTED]"
         return value
 

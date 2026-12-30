@@ -70,7 +70,8 @@ def test_real_compare_mismatch(tmp_path) -> None:
     other = json.loads(json.dumps(PAYLOAD))
     other["git"]["commit"] = "b" * 40
     assert _write(run_dir, lambda alias: other)["read_back"] == "mismatch"
-    assert _write(run_dir, lambda alias: dict(PAYLOAD))["read_back"] == "match"
+    fresh = _scenario(tmp_path / "again", stamp_file=PAYLOAD)
+    assert _write(fresh, lambda alias: dict(PAYLOAD))["read_back"] == "match"
 
 
 def test_org_read_failure_is_unverified_and_does_not_raise(tmp_path) -> None:
@@ -129,3 +130,36 @@ def test_a_deleted_org_keeps_the_verdict_recorded_before_the_delete(tmp_path) ->
     again = _write(run_dir, gone)
     assert again["org"] == first["org"]
     assert again["read_back"] == first["read_back"]
+
+
+def test_a_live_org_overwritten_later_keeps_the_stamp_read_at_build_time(tmp_path) -> None:
+    run_dir = _scenario(tmp_path, stamp_file=PAYLOAD)
+    first = _write(run_dir, lambda alias: dict(PAYLOAD))
+    assert first["read_back"] == "match"
+    again = _write(run_dir, lambda alias: dict(PAYLOAD, commit="f" * 40))
+    assert again["org"] == first["org"]
+    assert again["read_back"] == "match"
+
+
+def test_a_new_stamp_event_is_read_afresh(tmp_path) -> None:
+    run_dir = _scenario(tmp_path, stamp_file=PAYLOAD)
+    _write(run_dir, lambda alias: dict(PAYLOAD))
+    events = run_dir / "scenarios" / "s" / "step_results.jsonl"
+    event = json.loads(events.read_text(encoding="utf-8"))
+    event["recorded_at"] = "later"
+    events.write_text(json.dumps(event) + "\n", encoding="utf-8")
+    again = _write(run_dir, lambda alias: None)
+    assert again["org"] is None and again["read_back"] == "unverified"
+
+
+def test_report_passes_the_manifest_sf_alias(tmp_path, monkeypatch) -> None:
+    run_dir = _scenario(tmp_path, stamp_file=PAYLOAD)
+    scenario_dir = run_dir / "scenarios" / "s"
+    (scenario_dir / "scenario_manifest.json").write_text(
+        json.dumps({"org_alias": "a", "sf_alias": "other__a"}), encoding="utf-8")
+    seen = []
+    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_latest_stamp",
+                        lambda alias, sf_alias=None: seen.append(sf_alias))
+    from scripts.build_harness.harness.provenance import write_all_build_provenance
+    write_all_build_provenance(run_dir, {"scenario_results": [{"scenario_id": "s", "org_alias": "a"}]})
+    assert seen == ["other__a"]

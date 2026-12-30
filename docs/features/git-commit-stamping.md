@@ -19,7 +19,7 @@ Every stamp deploys two records in one deploy:
 | `B<yyyymmddHHMMSS>_<sha8>` | A **history** record: the stamp time (UTC) and the first 8 characters of the commit, 24 characters. Never overwritten, never pruned. The flow is in `RLM_CCIFlow__c`, not in the name. |
 | `Latest` | Overwritten by each stamp that writes it, so the current build stays a lookup by name. |
 
-Only a full `prepare_rlm_org` build writes `Latest`. Other flows write a **history record only**, with their own `RLM_CCIFlow__c` value: `prepare_snapshot_org` (a snapshot repair) and `prepare_ux`. That is how to answer "was `prepare_ux` re-run after the main build?": read the history, newest first. An org created from a snapshot carries its source build's history and then adds its own record.
+`Latest` is written by `prepare_rlm_org` and by any stamp that is not history-only (`cci task run stamp_git_commit` and `write` without `--history-only` also overwrite it, with their own flow value such as `manual`). The flows `prepare_snapshot_org` (a snapshot repair) and `prepare_ux` write a **history record only**, with their own `RLM_CCIFlow__c` value. That is how to answer "was `prepare_ux` re-run after the main build?": read the history, newest first. An org created from a snapshot carries its source build's history and then adds its own record.
 
 ### Fields
 
@@ -33,7 +33,7 @@ Only a full `prepare_rlm_org` build writes `Latest`. Other flows write a **histo
 | `RLM_DirtyTree__c` | Checkbox | `true` when the working tree had uncommitted changes when the stamp was written |
 | `RLM_CCIFlow__c` | Text(255) | The CCI flow or task that wrote the stamp (`manual` when run by hand) |
 | `RLM_OrgShape__c` | Text(255) | Org definition name only (for example `beta`) |
-| `RLM_OrgRelease__c` | Text(255) | Salesforce release of the org (for example `Summer '26`); `unknown` when it cannot be read |
+| `RLM_OrgRelease__c` | Text(255) | Salesforce release of the org: the numeric release name when the org reports one (for example `266.1`), else the season name (for example `Summer '26`); `unknown` when it cannot be read |
 | `RLM_OriginalOrgId__c` | Text(255) | Id of the org the stamp was written in. A snapshot or copy keeps it |
 | `RLM_DevHubOrgId__c` | Text(255) | Id of the dev hub org, for scratch orgs only. Never the dev hub username |
 | `RLM_StartedAt__c` | DateTime | When the build started (harness runs; empty otherwise) |
@@ -98,13 +98,13 @@ Only a full `prepare_rlm_org` build writes `Latest`. Other flows write a **histo
 | Section | Holds |
 |---|---|
 | `git` | `commit`, `short`, `branch`, `dirty`; when dirty, `dirty_count`, the first 50 repo-relative `dirty_paths` and `diff_sha256` (of `git diff HEAD`); with a harness run, `start_commit`, `commit_drift` and `dirty_at_start` |
-| `flags` | The scalar values of `project.custom` (`pde`, `billing`, ...) as a real object. List and dict values are left out; keys that look like secrets are written as `[REDACTED]` |
+| `flags` | The scalar values of `project.custom` (`pde`, `billing`, ...) as a real object. List and dict values are left out; keys that look like secrets, and text values that look like a URL or a filesystem path, are written as `[REDACTED]` |
 | `org` | `original_org_id`, `dev_hub_org_id`, `release`, `shape`, `org_type`, `instance`; for scratch orgs `created` and `expires`. Unresolved values are empty, not an error |
 | `toolchain` | `python`, `cci`, `sf`, `sfdmu` and `api_version` |
 | `run` | `flow`, `started_at`, `stamped_at`; from the harness `run_id` and `scenario`; in GitHub Actions a run URL |
 | `truncated` | Sections dropped to fit (see Truncation) |
 
-Remote URLs and absolute paths are never recorded.
+Git remote URLs and absolute paths are never recorded. The one URL recorded is the GitHub Actions run URL (`run.github_run_url`).
 
 ### Dirty tree and commit drift
 
@@ -136,7 +136,7 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow m
 python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow manual --dry-run
 ```
 
-`write` collects, deploys both records, then **reads them back** and compares commit, stamp time, schema version, flow, branch and dirty state with what it intended. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
+`write` collects, deploys both records, then **reads them back** and compares schema version, commit, stamp time, start time, flow, branch, dirty state, org shape, org release, the original and dev hub org Ids, and that the stored payload parses as JSON, with what it intended. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
 
 `read` compares the stamped org Id with the org's current Id. A difference is reported as "snapshot/copy of build <id>".
 

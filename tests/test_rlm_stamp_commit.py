@@ -209,6 +209,15 @@ class Problems(unittest.TestCase):
                 task._run_task()
         return fakes, logs.output
 
+    def test_a_stale_out_file_is_removed_before_the_stamp_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "stamp.json")
+            with open(out, "w", encoding="utf-8") as f:
+                f.write("{\"stale\": true}")
+            with mock.patch.dict(os.environ, {mod.OUT_ENV: out}):
+                self.run_task(write_exc=mod.BuildStampError("deploy failed: boom"))
+            self.assertFalse(os.path.exists(out))
+
     def run_expecting_error(self, options=None, **fake_kwargs):
         task = make_task(options)
         with Fakes(**fake_kwargs):

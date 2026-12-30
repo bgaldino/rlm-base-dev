@@ -106,20 +106,20 @@ def write_build_provenance(
         None,
     )
 
-    # A successful scratch_delete means the org can no longer be read: keep what was recorded
-    # before it was deleted instead of overwriting it with an unverified verdict.
+    # Keep the org stamp already read for this same stamp event. The org may be deleted or expired
+    # by now, or a later stamp may have overwritten Latest; neither changes what this build wrote.
+    # A resume that runs the stamp step again has a new recorded_at, so it is read afresh.
     provenance_path = scenario_dir / "build_provenance.json"
-    org_deleted = any(
-        event.get("phase") == "cleanup" and event.get("target_name") == "scratch_delete"
-        and event.get("status") == "success"
-        for event in step_events
-    )
-    if org_deleted and provenance_path.exists():
+    if stamp_event is not None and provenance_path.exists():
         try:
             prior = load_json(provenance_path).get("stamp_git_commit")
         except (OSError, ValueError, AttributeError):
             prior = None
-        if stamp_event is not None and isinstance(prior, dict) and prior.get("org") is not None:
+        if (
+            isinstance(prior, dict)
+            and prior.get("org") is not None
+            and prior.get("recorded_at") == stamp_event.get("recorded_at")
+        ):
             read_org = lambda _alias, _prior=prior["org"]: _prior  # noqa: E731
 
     intended = _intended_payload(scenario_dir, stamp_event)
@@ -188,4 +188,5 @@ def write_all_build_provenance(
             org_alias=scenario_result.get("org_alias", scenario_manifest.get("org_alias", "")),
             org_shape=scenario_manifest.get("org_shape", ""),
             effective_flags=effective_flags if isinstance(effective_flags, dict) else {},
+            sf_alias=scenario_manifest.get("sf_alias") or None,
         )
