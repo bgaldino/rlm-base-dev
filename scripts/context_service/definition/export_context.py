@@ -30,6 +30,11 @@ whole definition is exported; ``--custom-only`` restricts output to the custom
 (``__c``) layer a repo plan should own (dropping inherited standard artifacts).
 
 Auth is delegated to the sf CLI (see _client.py) — no tokens handled here.
+
+Org access: reads.
+
+Exit codes: 0 exported; 1 a call failed or no such definition; 2 wrong options, ``--out`` cannot be written,
+no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
 import argparse
@@ -74,10 +79,7 @@ def _custom_include(model: dict) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Serialize a live Context Definition into repo plan JSON "
-        "(read-only; never mutates an org).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (NOT the CCI alias).",

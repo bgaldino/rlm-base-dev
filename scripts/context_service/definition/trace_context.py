@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trace how SObject fields link to Context tags/attributes — and back (read-only).
+r"""Trace how SObject fields link to Context tags/attributes — and back (read-only).
 
 Answers the two questions ``describe_context.py`` cannot:
 
@@ -51,6 +51,11 @@ access to. This tool reads the stored rows as well, so such a binding is listed,
 ``(stored; not shown by the Connect GET)``, and ``(no field bound)`` means that nothing is
 bound. If the stored rows cannot be read, or the definition is a standard one, which has
 none, it says so on stderr and goes by the GET.
+
+Org access: reads.
+
+Exit codes: 0 shown, also when nothing matches; 1 a call failed or no such definition; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
     # everything that touches a field (hydration + persistence, every lens)
@@ -522,10 +527,7 @@ def _print_unmapped(index: Dict[str, Any], mapping: Optional[str], verbose: bool
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Trace how SObject fields link to Context tags/attributes "
-                    "(hydration) and back (persistence). Read-only."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username (e.g. rlm-base__beta) — NOT the CCI alias.",

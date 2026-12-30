@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diff Context Definitions (read-only) — the drift tool.
+r"""Diff Context Definitions (read-only) — the drift tool.
 
 Two modes (the **target org is always the examined/right side**; the baseline is
 the source org or the plan on the left):
@@ -40,6 +40,11 @@ Caveats
   ``sourceContextNode`` / ``sourceContextAttribute``, a *changed* CONTEXT source
   is not detected — only its presence/absence. Confirm CONTEXT sources with
   ``describe_context``.
+
+Org access: reads.
+
+Exit codes: 0 compared, whether or not anything differs; 1 a call failed; 2 wrong options, a plan that cannot be read,
+no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
 import argparse
@@ -454,7 +459,7 @@ def _render_human(diffs: dict, left_label: str, right_label: str,
 # ---- main ------------------------------------------------------------------
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Diff Context Definitions (read-only).")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the examined org — the right side of the "

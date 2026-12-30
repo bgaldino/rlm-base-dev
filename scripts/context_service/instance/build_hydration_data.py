@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a hydration-payload skeleton for a Context Definition (read-only).
+r"""Build a hydration-payload skeleton for a Context Definition (read-only).
 
 Constructs the nested ``data`` JSON payload that ``POST /connect/contexts``
 (create) — and therefore ``create_context_instance.py`` / ``context_session.py``
@@ -40,6 +40,11 @@ delegated to the ``sf`` CLI (see ``_client``) — no access token is handled.
 ``--target-org`` is the SF CLI alias (e.g. ``rlm-base__beta``), not the CCI alias.
 
 Pinned to Release 262 / v67.0 — the node-tree walk mirrors ``describe_context.py``.
+
+Org access: reads.
+
+Exit codes: 0 payload built; 1 a call failed, no such definition, or nothing to build; 2 wrong options or mapping,
+``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
     # skeleton for the whole definition -> stdout
@@ -106,9 +111,7 @@ def _select_mapping(detail, mapping_name):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Build a hydration-payload skeleton for a Context Definition."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--target-org",
         action=OneOrg, required=True,

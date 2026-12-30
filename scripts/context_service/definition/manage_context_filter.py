@@ -21,8 +21,11 @@ replaces ``value`` for ``IN``.
 ``--update`` replaces the conditions and keeps the display name and the description unless you give new ones. Each write
 is read back and compared.
 
-Exit codes: 0 done, listed or previewed; 1 a call failed, no such filter, or the read-back differs; 2 wrong options
-or an unusable --spec.
+Org access: deletes.
+
+Exit codes: 0 done, listed or previewed; 1 a call failed, no such filter, or the read-back differs; 2 wrong options,
+an unusable --spec, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 
 Usage:
     python scripts/context_service/definition/manage_context_filter.py \\
@@ -201,8 +204,10 @@ def main(argv=None) -> int:
     p.add_argument("--context", required=True, help="ContextDefinition DeveloperName or id.")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--list", action="store_true")
-    for action in ("get", "create", "update", "delete"):
-        g.add_argument(f"--{action}", metavar="API_NAME")
+    g.add_argument("--get", metavar="API_NAME")
+    g.add_argument("--create", metavar="API_NAME")
+    g.add_argument("--update", metavar="API_NAME")
+    g.add_argument("--delete", metavar="API_NAME")
     p.add_argument("--spec", help="Spec JSON file, or '-' for stdin (create, update).")
     p.add_argument("--label", help="Display name (create, update).")
     p.add_argument("--description", help="Description (create, update).")

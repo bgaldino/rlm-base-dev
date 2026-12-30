@@ -74,6 +74,11 @@ never silently discarded. Plan-vs-org (``--apply-to org``) diffs in
 ``plan_mode`` so a sparse plan does not flag an org-only default as drift.
 
 Auth is delegated to the sf CLI (see _client.py) — no tokens handled here.
+
+Org access: reads.
+
+Exit codes: 0 patch written or printed, or nothing to patch; 1 a call failed; 2 wrong options, a plan that cannot be
+read, ``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
 import argparse
@@ -362,10 +367,7 @@ def _render_summary(name: str, patch: dict, lines: list):
 # ---- main ------------------------------------------------------------------
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Extract a Context Definition diff into an applicable plan-JSON patch "
-        "(read-only; never mutates an org).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the org the patch would bring into line "

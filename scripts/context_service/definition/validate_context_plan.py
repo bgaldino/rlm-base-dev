@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline linter for Revenue Cloud Context Service *plan JSON* files.
+r"""Offline linter for Revenue Cloud Context Service *plan JSON* files.
 
 This validates this repo's context **plan** format (the JSON consumed by
 ``manage_context_definition`` / ``ExtendStandardContext`` under
@@ -37,14 +37,17 @@ Usage
 -----
     # canonical: validate the active (non-archive) plans
     python scripts/context_service/definition/validate_context_plan.py \
-        datasets/context_plans/{Approvals,Billing,ConstraintEngineNodeStatus,DocGen,PartnerAccount,PrmPricing,mfg}/manifest.json
+        datasets/context_plans/{Approvals,Billing,ConstraintEngineNodeStatus,ContractPricing,DocGen,PartnerAccount,PrmPricing,Promotions,mfg}/manifest.json
 
     # or discover all active manifests (skips archive/ unless --include-archive)
     python scripts/context_service/definition/validate_context_plan.py
     python scripts/context_service/definition/validate_context_plan.py --include-archive
     python scripts/context_service/definition/validate_context_plan.py --strict   # warnings fail too
 
-Exit code: non-zero if any ERROR is found (or any warning under --strict).
+Org access: none.
+
+Exit codes: 0 no error; 1 an error, a warning under ``--strict``, or no manifest found; 2 wrong options or a file that
+is not there.
 """
 
 import argparse
@@ -658,9 +661,7 @@ def discover_manifests(include_archive: bool) -> List[Path]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Offline linter for Context Service plan JSON files.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "manifests",
         nargs="*",

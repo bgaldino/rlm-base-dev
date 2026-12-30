@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evict a runtime context instance, or clear the runtime schema cache (EXPERIMENTAL).
+r"""Evict a runtime context instance, or clear the runtime schema cache (EXPERIMENTAL).
 
 Two mutually-exclusive modes:
 
@@ -19,6 +19,13 @@ into any CCI flow. This is **not** the design-time definition delete — that is
 only touches the runtime cache. Auth is delegated to the ``sf`` CLI — no access
 token is handled. ``--target-org`` is the SF CLI alias (e.g. ``rlm-base__beta``),
 never the CCI alias.
+
+Org access: deletes.
+
+Exit codes: 0 the org accepted the call, or ``--dry-run`` logged it; 1 a call failed; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
+sends one small read (``GET /services/data/vXX.0/``).
 
 Usage:
     # evict one instance
@@ -44,10 +51,7 @@ from scripts.context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE, EXPERIME
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Evict a runtime context instance or clear the runtime schema cache "
-                    "(EXPERIMENTAL)."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     mode = parser.add_mutually_exclusive_group(required=True)

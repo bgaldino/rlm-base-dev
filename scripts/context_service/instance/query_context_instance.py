@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Query / inspect a runtime Context Service instance (read-only).
+r"""Query / inspect a runtime Context Service instance (read-only).
 
 Two read modes against a live ``contextId``:
 
@@ -21,6 +21,11 @@ instance was created with ``--context-scope SESSION`` (may be gated on some orgs
 within contextTtl; a default REQUEST-scoped id will not resolve here. For a GA
 single-request lifecycle, drive create→query from Apex
 (``Context.IndustriesContext``) or one Flow.
+
+Org access: reads.
+
+Exit codes: 0 shown; 1 a call failed or the org answered ``isSuccess: false``; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
     python scripts/context_service/instance/query_context_instance.py \
@@ -63,9 +68,7 @@ def _print_records_human(result: dict) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Query / inspect a runtime Context Service instance (read-only)."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--context-id", required=True,

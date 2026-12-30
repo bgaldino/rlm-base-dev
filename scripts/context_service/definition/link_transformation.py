@@ -13,7 +13,11 @@ unlink: an active version refuses it, and on a deactivated one a deploy without 
 itself. So the script refuses a definition that is not active, stops when the org's links are no longer those in the
 copy that it read, and after the deploy checks that every link it sent is there.
 
-Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options.
+Org access: writes.
+
+Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 
 Usage:
     python scripts/context_service/definition/link_transformation.py \\

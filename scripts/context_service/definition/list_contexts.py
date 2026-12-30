@@ -6,6 +6,10 @@ developerName, active version number, isActive, isUpgradeAvailable.
 
 Auth is delegated to the sf CLI (see _client.py) — no tokens are handled here.
 
+Org access: reads.
+
+Exit codes: 0 listed; 1 a call failed; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
+
 Usage:
     python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta
     python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta --json
@@ -48,7 +52,7 @@ def _row(defn: dict) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="List Context Definitions in an org.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--target-org",
         action=OneOrg, required=True,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a full runtime Context Service lifecycle in one process (EXPERIMENTAL).
+r"""Run a full runtime Context Service lifecycle in one process (EXPERIMENTAL).
 
 **Primary CLI entry point** for exercising the runtime half of Context Service.
 It sequences the lifecycle from one Python process:
@@ -37,6 +37,13 @@ of **record IDs** from root to target (e.g. ``0Q0...quoteId`` for a root record,
 ``0Q0...quoteId.0QL...lineId`` for a child). Use ``-`` or ``""`` for the root
 node when no specific record targeting is needed (silently returns success but
 does not mutate the value — node-name paths behave identically).
+
+Org access: writes.
+
+Exit codes: 0 every step was sent and none is known to have failed; 1 a call or a step failed; 2 wrong options,
+unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
+sends one small read (``GET /services/data/vXX.0/``).
 
 Usage:
     # hydrate from a file, query the result, persist to the same mapping.
@@ -163,10 +170,7 @@ def effective_scope(args):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Run a full runtime Context Service lifecycle in one process "
-                    "(EXPERIMENTAL)."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     # Create source (mapping + records) OR reuse an existing instance.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply an additive Context Definition plan to an org.
+r"""Apply an additive Context Definition plan to an org.
 
 Live-proven, for **one-off exploration and updates** outside the org build. The
 org-*build* path is the CumulusCI task ``manage_context_definition``
@@ -24,6 +24,13 @@ Preflight order (mirrors the skill's Quick Rule 6):
      the ordered call sequence / re-fetch against the org.)
   3. ``--dry-run`` (log the intended call sequence, no mutation)
   4. real apply with ``--verify``
+
+Org access: writes.
+
+Exit codes: 0 applied, nothing to do, logged by ``--dry-run``, or the plan passed ``--validate-only``; 1 the plan
+has an error, the org's definition does not fit it, or a call failed; 2 wrong options, a plan that cannot be read,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 
 Examples
 --------
@@ -150,10 +157,7 @@ def _render_verification(verification: dict) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Apply an additive Context Definition plan to an org "
-                    "(one-off updates; org build uses manage_context_definition).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--plan-file", required=True,

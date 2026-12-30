@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Persist a runtime Context Service instance back to SObjects (EXPERIMENTAL).
+r"""Persist a runtime Context Service instance back to SObjects (EXPERIMENTAL).
 
 ``POST /connect/contexts/persist-records`` — write the (possibly updated)
 attribute values of a hydrated context **instance** back to the SObjects of a
@@ -24,6 +24,14 @@ create→persist from Apex (``Context.IndustriesContext``) or one Flow.
 Target mapping: ``--target-mapping-id`` directly, else ``--developer-name`` /
 ``--context-definition-id`` [+ ``--target-mapping-name``] resolves it (default
 mapping when the name is omitted).
+
+Org access: writes.
+
+Exit codes: 0 sent and not known to have failed (read the outcome that it prints), or logged by ``--dry-run``; 1 a call
+or the persist failed, or no ``referenceId`` came back; 2 wrong options, no such definition or mapping,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
+sends one small read (``GET /services/data/vXX.0/``).
 
 Usage:
     python scripts/context_service/instance/persist_context_instance.py --target-org rlm-base__beta \
@@ -58,9 +66,7 @@ FK_CAVEAT = (
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Persist a runtime Context Service instance to SObjects (EXPERIMENTAL)."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--context-id", required=True,

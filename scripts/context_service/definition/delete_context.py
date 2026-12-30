@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Delete Context Definition artifacts from an org (DESTRUCTIVE — HARD DELETE).
+r"""Delete Context Definition artifacts from an org (DESTRUCTIVE — HARD DELETE).
 
 ⚠️  **DESTRUCTIVE.** There is no org-build CCI "delete-a-context" task; the
 supported lifecycle verb is *deactivation* (soft-disable), which this script
@@ -33,6 +33,12 @@ Modes (mutually exclusive):
 
 Preview first: without ``--confirm`` nothing is changed. A delete mode prints the ordered
 teardown plan; a deactivation says what it would do.
+
+Org access: deletes.
+
+Exit codes: 0 done, nothing to do, or previewed; 1 refused, a call failed, or no such definition; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 
 Examples
 --------
@@ -93,9 +99,7 @@ def _print_plan(ordered, header):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Delete / deactivate a Context Definition (DESTRUCTIVE).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     group = parser.add_mutually_exclusive_group(required=True)

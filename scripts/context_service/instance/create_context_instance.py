@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create (hydrate) a runtime Context Service instance (EXPERIMENTAL).
+r"""Create (hydrate) a runtime Context Service instance (EXPERIMENTAL).
 
 ``POST /connect/contexts`` — hydrate a context **instance** from a records
 payload and a context mapping, returning the runtime **Context Info**
@@ -25,6 +25,13 @@ name (build it with ``build_hydration_data.py``). Supplied via ``--data-file`` /
 Mapping: ``--mapping-id`` directly, else ``--developer-name`` /
 ``--context-definition-id`` [+ ``--mapping-name``] resolves the default (or named)
 mapping.
+
+Org access: writes.
+
+Exit codes: 0 created, or logged by ``--dry-run``; 1 a call failed or the org created no instance; 2 wrong options,
+unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
+sends one small read (``GET /services/data/vXX.0/``).
 
 Usage:
     # resolve the default mapping by name, hydrate from a file, capture the id
@@ -64,9 +71,7 @@ def _print_human(info: dict) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Create (hydrate) a runtime Context Service instance (EXPERIMENTAL)."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     add_mapping_source_args(parser)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List Context Definition Interfaces in an org (read-only).
+r"""List Context Definition Interfaces in an org (read-only).
 
 ``GET /connect/context-definition-interfaces`` lists the definition interfaces
 (the abstract contracts that context definitions can implement, used by engines
@@ -11,6 +11,10 @@ required — that is why this is a separate script from ``describe_context.py``
 Read-only. Auth is delegated to the ``sf`` CLI — no access token is handled.
 ``--target-org`` is the SF CLI alias (e.g. ``rlm-base__beta``), never the CCI
 alias. Pinned to Release 262 / v67.0 (resource added in 62.0) — verify-live.
+
+Org access: reads.
+
+Exit codes: 0 listed; 1 a call failed; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
     python scripts/context_service/definition/list_context_interfaces.py --target-org rlm-base__beta
@@ -90,9 +94,7 @@ def _count_interface_tags(response):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="List Context Definition Interfaces in an org (read-only)."
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--interface", metavar="NAME",

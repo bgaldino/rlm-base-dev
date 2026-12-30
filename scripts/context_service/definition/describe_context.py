@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Describe one Context Definition in detail (read-only) — the "understand mapping" tool.
+r"""Describe one Context Definition in detail (read-only) — the "understand mapping" tool.
 
 GETs a definition via the Connect API and pretty-prints the version-centric
 structure: definition -> active version -> nodes -> attributes -> mappings ->
 node mappings -> hydration.
 
 Auth is delegated to the sf CLI (see _client.py) — no tokens are handled here.
+
+Org access: reads.
+
+Exit codes: 0 shown; 1 a call failed or no such definition; 2 wrong options, no ``sf`` CLI, or no
+connection or sign-in to the org.
 
 Usage:
     python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
@@ -131,7 +136,7 @@ def _print_human(defn: dict):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Describe a Context Definition.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--target-org",
         action=OneOrg, required=True,
