@@ -79,7 +79,7 @@ def ordered_outcomes(rows, planned):
 
     A failed row may precede the passing row for the same step, since a resume
     repeats the step that failed. A duplicated, reversed or extra row fails.
-    A failed org-binding row records a step that was refused before it ran, under
+    A failed org-binding row records a step, or a retry of it, that was refused before it ran, under
     a refusal target rather than the step's task, so it is skipped like step 0;
     the step's own passing row is still required.
     """

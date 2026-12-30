@@ -11,8 +11,9 @@ The harness is designed for both human operators and AI agents.
 
 For independent workspaces, parallel builds and host access to completed orgs,
 see [isolated Docker builds](isolated-docker-builds.md#what-runs-where).
-Its [known limitations](isolated-docker-builds.md#known-limitations) of the org identity
-check, and of a scratch org left by an unreadable signup, apply to local harness builds too.
+Of its [known limitations](isolated-docker-builds.md#known-limitations), the gap in the
+org identity check applies to local harness builds too, and the scratch org left by an
+unreadable signup applies to local harness builds only.
 
 This guide covers the local harness and Build Manager below.
 
@@ -402,6 +403,20 @@ query never means that.) The probe has four outcomes:
   check `sf org list --all`. A failed query also gives `error`: if its message says the
   token was revoked or expired, log in to the org again under the same alias, then resume.
 
+The org must then be the one this build signed up. Resume is also blocked (exit 30, the org is
+kept) with the `org_identity_*` targets before any step runs, and with the `org_binding_*`
+targets at the step or retry they refuse (that step or retry does not run; earlier steps may have):
+
+- `org_identity_unrecorded` or `org_identity_conflict`: no valid `Organization.Id` was
+  recorded at signup, or the checkpoint and signup marker disagree. Not resumable.
+- `org_identity_unconfirmed`: the org's `Organization.Id` could not be read. Re-run `resume`.
+- `org_identity_mismatch`: the alias now names a different org. Resumable once the alias
+  points back at the signed-up org.
+- `org_binding_mismatch` or `org_binding_unconfirmed`: before a step, CumulusCI's
+  registration for the alias names another org or none, or could not be read. Resumable.
+
+Details: [`org-lifetime-and-parallel-runs.md`](../../skills/build-harness/references/org-lifetime-and-parallel-runs.md#keep-an-org-for-a-multi-day-build).
+
 When `sf org display` fails for a reason other than an unknown alias, the probe also runs
 `sf org list --all --skip-connection-status --json`. That list is not network-free: the
 Salesforce CLI reads each scratch org's status from the dev hub, so the worst case is two
@@ -454,7 +469,7 @@ Each run writes:
 - `4` - paused at a completed step boundary. The org stays available for resume even without `--keep-orgs`.
 - `10` - scenario/build failure
 - `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check, a broken flag rule or step settings that can't be read or used; the TUI app ignores the return value)
-- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` or `flag_rules` check failed)
+- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, an `org_identity_*` or `org_binding_*` check refused the org, the `project_root_flags` or `flag_rules` check failed, the scenario's shape, flags or step list changed since the checkpoint, the adopted identity is inconsistent, or `org_adoption:identity_check` could not confirm an adopted org)
 
 ### Pause at a step
 

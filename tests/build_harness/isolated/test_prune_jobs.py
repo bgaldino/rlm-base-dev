@@ -4,6 +4,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -326,10 +327,10 @@ def test_force_discards_paused_unresolved_and_orphaned_jobs_after_confirmation(m
         def __init__(self, context):
             assert context == "test"
 
-        def idle_worker(self, job, owner, *, record):
+        def idle_worker(self, job, owner):
             return "idle" if job["run_id"] == paused.name else None
 
-        def remove(self, job, owner, *, idle_id, record):
+        def remove(self, job, owner, *, idle_id):
             assert idle_id == "idle"
             removed.append(job["run_id"])
 
@@ -355,7 +356,7 @@ def test_force_protects_locked_jobs_active_workers_and_unknown_docker_state(monk
         def __init__(self, context):
             pass
 
-        def idle_worker(self, job, owner, *, record):
+        def idle_worker(self, job, owner):
             if job["run_id"] == busy.name:
                 raise BlockingIOError
             raise prune_jobs.DockerError("unavailable")
@@ -389,11 +390,11 @@ def test_force_rechecks_locks_during_apply_and_reports_partial_cleanup(monkeypat
             def __init__(self, context):
                 assert context == "test"
 
-            def idle_worker(self, job, owner, *, record):
+            def idle_worker(self, job, owner):
                 assert job["run_id"] == first.name
                 return "idle"
 
-            def remove(self, job, owner, *, idle_id, record):
+            def remove(self, job, owner, *, idle_id):
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
         monkeypatch.setattr(prune_jobs, "Docker", Worker)
@@ -501,44 +502,64 @@ def test_released_rejected_signup_is_prunable_after_claim_settles(monkeypatch, t
     assert prune_jobs.prune_jobs()["eligible"] == [job.name]
 
 
-def test_force_never_offers_a_job_whose_context_now_reaches_another_engine(monkeypatch, tmp_path):
+@pytest.mark.parametrize("failure", ["unreachable", "error"])
+def test_force_never_offers_a_job_whose_worker_state_is_unknown(monkeypatch, tmp_path, failure):
     root = _root(monkeypatch, tmp_path)
     job = _retained_job(root, "a", "recoverable")
-    path = job / "live.json"
-    state = json.loads(path.read_text())
-    state.update(version=3, daemon_id="engine-a", container_id="c" * 64)
-    path.write_text(json.dumps(state))
 
     from scripts.build_harness.isolated import live_docker
 
-    class Repointed(live_docker.Docker):
+    def run(args, **kwargs):
+        if failure == "unreachable":
+            raise OSError("Cannot connect to the Docker daemon")
+        return SimpleNamespace(stdout="", stderr="Error response from daemon", returncode=1)
+
+    class Unknown(live_docker.Docker):
         def __init__(self, context):
             assert context == "test"
+            self.executable, self.endpoint = "/usr/local/bin/docker", "unix:///tmp/docker.sock"
 
-        def engine_id(self):
-            return "engine-b"
-
-        def _inspect(self, container):
-            return None  # "No such container" from the other engine
-
-    monkeypatch.setattr(prune_jobs, "Docker", Repointed)
+    monkeypatch.setattr(live_docker.subprocess, "run", run)
+    monkeypatch.setattr(prune_jobs, "Docker", Unknown)
     preview = prune_jobs.prune_jobs(force=True)
     assert job.name not in preview["eligible"]
     assert {"job_key": job.name, "reason": "worker_inactivity_unverified"} in preview["skipped"]
     assert job.exists()
 
 
+def test_force_treats_a_clean_no_such_container_answer_as_absent(monkeypatch, tmp_path):
+    # Accepted limitation: on a context repointed at another engine, or for a
+    # renamed worker, the name lookup misses a worker that still exists.
+    root = _root(monkeypatch, tmp_path)
+    job = _retained_job(root, "a", "recoverable")
+
+    from scripts.build_harness.isolated import live_docker
+
+    class Absent(live_docker.Docker):
+        def __init__(self, context):
+            assert context == "test"
+
+        def _inspect(self, name):
+            return None
+
+    monkeypatch.setattr(prune_jobs, "Docker", Absent)
+    preview = prune_jobs.prune_jobs(force=True)
+    assert preview["jobs"][0]["release_worker"] is False
+    result = prune_jobs.prune_jobs(force=True, apply=True, confirm=preview["confirmation"])
+    assert result["removed"] == [job.name] and not job.exists()
+
+
 @pytest.mark.parametrize("idle", [False, True])
-def test_force_finds_a_renamed_worker_by_its_recorded_container_id(monkeypatch, tmp_path, idle):
-    # A disconnected job: dispatched, start marker taken, no exit code yet. Its
-    # worker still runs on the launching engine but under another name.
+def test_force_finds_a_disconnected_worker_by_its_name(monkeypatch, tmp_path, idle):
+    # A disconnected job: dispatched, start marker taken, no exit code yet.
     root = _root(monkeypatch, tmp_path)
     job = _retained_job(root, "a", "recoverable")
     path = job / "live.json"
     state = json.loads(path.read_text())
     state.pop("exit_code")
     container = "c" * 64
-    state.update(version=3, daemon_id="engine-a", container_id=container, attempt=1, exclusive_start=True)
+    # An older record's engine and container ids are ignored.
+    state.update(version=3, daemon_id="engine-b", container_id="d" * 64, attempt=1, exclusive_start=True)
     path.write_text(json.dumps(state))
     (job / "work/.harness").mkdir(parents=True)
     (job / "work/.harness/attempt-1.started").write_text("2026-01-01T00:00:00Z\n")
@@ -546,19 +567,17 @@ def test_force_finds_a_renamed_worker_by_its_recorded_container_id(monkeypatch, 
     from scripts.build_harness.isolated import live_docker
 
     removed = []
+    name = "rlm-build-" + job.name[4:]
     info = {"Id": container, "State": {"Status": "running"}, "Config": {"Labels": {
         "org.rlm-base.isolated.owner": "owned", "org.rlm-base.isolated.run-id": job.name}}}
 
-    class Renamed(live_docker.Docker):
+    class Named(live_docker.Docker):
         def __init__(self, context):
             assert context == "test"
 
-        def engine_id(self):
-            return "engine-a"
-
-        def _inspect(self, name):
-            # Only the recorded ID reaches the worker; its original name is free.
-            return info if name == container and container not in removed else None
+        def _inspect(self, looked_up):
+            assert looked_up in (name, container)
+            return info if container not in removed else None
 
         def _run(self, *args, **kwargs):
             assert args[:2] == ("top", container)
@@ -567,7 +586,7 @@ def test_force_finds_a_renamed_worker_by_its_recorded_container_id(monkeypatch, 
         def _remove_id(self, container_id):
             removed.append(container_id)
 
-    monkeypatch.setattr(prune_jobs, "Docker", Renamed)
+    monkeypatch.setattr(prune_jobs, "Docker", Named)
     preview = prune_jobs.prune_jobs(force=True)
     if not idle:
         # A running build is never offered, and its folder stays.

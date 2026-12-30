@@ -80,12 +80,8 @@ def batch(tmp_path, monkeypatch):
             assert command[0] == "bash" and "CUMULUSCI_KEY" in command[-1]
             assert json.loads(data)["org_id"] == job["sf_alias"]
 
-        def engine_id(self):
-            return "engine-a"
-
         def start(self, directory, job, image, owner):
             assert image == "pinned" and (directory / "work").is_dir()
-            return "c" * 64
 
         def worker_sf(self, job, owner):
             return ["dummy"]
@@ -110,9 +106,7 @@ def batch(tmp_path, monkeypatch):
             assert alias == identity["org_id"]
             self.verified.append(alias)
 
-        def remove(self, job, owner, *, record):
-            # Cleanup ties absence to this launch with the recorded engine and container.
-            assert record.get("daemon_id") == "engine-a" or not record.get("container_id")
+        def remove(self, job, owner):
             if self.fail_cleanup:
                 raise RuntimeError("SENSITIVE")
             self.removed.append(job["sf_alias"])
@@ -1032,9 +1026,9 @@ def test_mixed_refusal_and_build_failure_stays_failed():
     assert cli._result_code("run", rows)[:2] == (20, "validation")
 
 
-def test_launch_records_the_engine_and_container_it_started(batch):
+def test_launch_records_no_docker_engine_or_container_ids(batch):
     paths, _fake = batch
     assert run(paths[:1])[0]["status"] == "passed"
     state = json.loads((paths[0] / "live.json").read_text())
-    assert state["version"] == 3
-    assert state["daemon_id"] == "engine-a" and state["container_id"] == "c" * 64
+    assert state["version"] == 2
+    assert "daemon_id" not in state and "container_id" not in state

@@ -781,11 +781,27 @@ def run_single_scenario(
                 what = f"Retry {attempt} of step {step.step_number}" if attempt else f"Step {step.step_number}"
                 signature = f"{error} {what} did not run and nothing was deleted."
                 binding_class = "transient" if inconclusive else "deterministic"
+                if attempt:
+                    # The step already ran against the org: keep that failed attempt in the receipt.
+                    record_event({
+                        "phase": "prepare_step", "step_number": step.step_number,
+                        "target_type": step.target_type, "target_name": step.target_name,
+                        "status": "failed", "duration_seconds": total_attempt_duration,
+                        "exit_code": latest_result.get("exit_code", 1),
+                        "failure_signature": latest_result.get("failure_signature", ""),
+                        "failure_class": latest_result.get("failure_class", "unknown"),
+                        "retries_used": attempt - 1,
+                        "retry_seconds": max(0.0, total_attempt_duration - float(latest_result.get("duration_seconds") or 0.0))
+                        if attempt > 1 else 0.0,
+                        "when": step.when,
+                    })
                 record_event({
                     "phase": "org_binding", "step_number": step.step_number, "target_type": "org",
-                    "target_name": target, "status": "failed", "duration_seconds": total_attempt_duration,
+                    "target_name": target, "status": "failed",
+                    # The attempt's time and retries sit on the prepare_step row above.
+                    "duration_seconds": 0.0 if attempt else total_attempt_duration,
                     "exit_code": 1, "failure_signature": signature, "failure_class": binding_class,
-                    "retries_used": attempt,
+                    "retries_used": 0 if attempt else attempt,
                 })
                 write_checkpoint(failed_step=step.step_number, failed_target=target, failure_signature=signature)
                 # Kept resumable either way: a probe can be re-run, and a registration can be

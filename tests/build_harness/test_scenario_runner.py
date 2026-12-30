@@ -1258,6 +1258,10 @@ def test_cci_registration_is_checked_again_before_each_retry(tmp_path, monkeypat
     assert [cmd for cmd in commands if cmd[1] == "task"] == [["cci", "task", "run", "first", "--org", result["org_alias"]]]
     assert not any(cmd[:3] == ["cci", "org", "scratch_delete"] for cmd in commands)
     assert json.loads((scenario_dir / "checkpoint.json").read_text())["failed_step"] == 2
+    # The attempt that already ran stays in the receipt, ahead of the refusal row.
+    rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
+    step_two = [(row["phase"], row["status"]) for row in rows if row.get("step_number") == 2]
+    assert step_two == [("prepare_step", "failed"), ("org_binding", "failed")]
 
 
 def test_scratch_delete_is_skipped_when_cci_registration_names_another_org(tmp_path, monkeypatch) -> None:

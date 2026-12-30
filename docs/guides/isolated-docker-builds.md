@@ -234,7 +234,7 @@ host's builds; other clients can still consume allocation between a check and cr
 
 ## Add a second build when needed
 
-Prepare independent jobs. Replace the example worktree path and second Hub alias.
+Prepare independent jobs. Replace the example worktree path (linked worktree: not yet verified live) and second Hub alias.
 Omit `--include-local` to build only committed files. Use `--ref` for a local branch,
 tag or commit. Review eligible untracked files before including local edits.
 The command does not fetch remotes or switch your branch.
@@ -559,14 +559,12 @@ Review `result.warning`, `result.jobs` and `result.skipped`. Each selected job
 shows its status and whether a worker or reservation will be released. Active
 jobs stay protected even when monitoring has disconnected. If Docker cannot
 confirm that a worker is idle and belongs to this job, restore access to its
-recorded Docker context and preview again. A job records the engine and
-container that started its worker. If the context now reaches a different
-engine, or a different container holds the worker's name, the worker is
-unknown rather than gone, and the job is skipped as
-`worker_inactivity_unverified`. A job started before this was recorded is
-treated the same way, by `cleanup` too, when its worker is missing. Confirm on
-the original engine that no `rlm-build-*` container remains for it before
-removing its folder yourself.
+recorded Docker context and preview again. The worker is looked up by its
+`rlm-build-*` container name. It counts as gone only when the engine answers
+cleanly that no such container exists. An unreachable engine, an error or an
+ambiguous answer leaves the worker unknown, and the job is skipped as
+`worker_inactivity_unverified`. A name lookup cannot tell which engine started
+the worker; see [known limitations](#known-limitations).
 
 In an interactive terminal, the following command shows the preview and asks
 you to type its confirmation token before deleting anything.
@@ -601,8 +599,9 @@ from job cleanup and cannot be combined with `--job` or `--force`.
 
 ## Known limitations
 
-These gaps are known and not yet closed. The first and third also apply to a
-local harness build.
+These gaps are known and not yet closed. The first applies to isolated and
+local harness builds, the second and third to isolated builds only, and the
+fourth to local harness builds only.
 
 - **The org identity check has a gap before each step.** The harness checks,
   before each step, that CumulusCI's registration for the alias still names the
@@ -611,17 +610,24 @@ local harness build.
   caught only at the next step, and for the final scratch org delete it is not
   caught at all. The check compares the `Organization.Id` that CumulusCI has
   stored, not the username the Salesforce CLI uses for the org.
-- **A worker renamed while it starts can be missed by a forced prune.** A job
-  records its worker's container id only once the worker has started. If the
-  container is renamed before then, `prune --force` does not find the worker
-  and removes the job folder anyway. Do not rename `rlm-build-*` containers.
-  After such a prune, look for a leftover `rlm-build-*` container on the
-  original engine and remove it yourself.
-- **A configured scratch org left by an unreadable signup needs a person.** When
-  the org's `Organization.Id` cannot be read after signup, the build stops with
-  `org_identity_unrecorded` and keeps the org. The harness cannot adopt or
-  delete it: adoption refuses a registration that carries a `config_file`, and
-  the harness's own registrations do. The manual delete in
+- **A forced prune or a cleanup finds a worker only by its container name.** If the Docker
+  context is repointed at a different engine, the lookup there reports the
+  worker absent, so `prune --force` can remove the job folder of a worker still
+  running on the original engine. The build and its scratch org are untouched;
+  only the local evidence is lost. `cleanup` has the same gap and then drops the
+  checkout. A renamed `rlm-build-*` container is missed
+  the same way, so do not rename them. After such a prune, look for a leftover
+  `rlm-build-*` container on the original engine and remove it yourself.
+- **Docker restarts and engine changes are not handled.** A Docker daemon or VM
+  restart, or a change of engine behind the context, may fail a build. Recover
+  or rebuild it; the harness does not try to follow the worker.
+- **A configured scratch org left by an unreadable signup needs a person.** This
+  applies to local harness builds only: isolated workers always adopt their org
+  with `--adopt-scratch-id`, and their registrations deliberately omit
+  `config_file`. When the org's `Organization.Id` cannot be read after signup,
+  a local build stops with `org_identity_unrecorded` and keeps the org. The
+  harness cannot adopt or delete it: adoption refuses a registration that
+  carries a `config_file`, and the local harness's registrations do. The manual delete in
   [Replace a scratch org and rebuild](org-operations.md#replace-a-scratch-org-and-rebuild)
   acts on whatever org the alias names when you run it. It assumes the alias
   still names the org this build signed up, which nothing recorded can confirm.

@@ -107,7 +107,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs  
   `sf org display --target-org rlm-base__<alias> --json`.
 
 **Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#keep-an-org-for-a-multi-day-build)
-when `resume` is blocked with `org_missing`, `org_probe_*`, `org_identity_unrecorded` or `org_binding_*`.**
+when `resume` is blocked with `org_missing`, `org_probe_*`, `org_identity_*` or `org_binding_*`.**
 
 ### Run several builds at once
 

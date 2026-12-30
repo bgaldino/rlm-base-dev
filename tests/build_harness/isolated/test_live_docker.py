@@ -90,7 +90,7 @@ def test_start_uses_only_expected_mounts_and_resource_limits(monkeypatch, tmp_pa
 
     instance = docker(monkeypatch, run)
     job = {"run_id": RUN}
-    assert instance.start(tmp_path, job, IMAGE_ID, OWNER) == "c" * 64
+    assert instance.start(tmp_path, job, IMAGE_ID, OWNER) is None
     args = calls[1]
     assert "org.rlm-base.isolated.owner=" + OWNER in args
     assert "org.rlm-base.isolated.run-id=" + RUN in args
@@ -222,7 +222,7 @@ def test_forced_removal_checks_exact_idle_container_again(monkeypatch):
     worker = docker(monkeypatch, lambda *a, **kw: completed())
     removed = []
     monkeypatch.setattr(worker, "_remove_id", removed.append)
-    monkeypatch.setattr(worker, "idle_worker", lambda job, owner, record=None: "original")
+    monkeypatch.setattr(worker, "idle_worker", lambda job, owner: "original")
     with pytest.raises(live_docker.DockerError, match="changed"):
         worker.remove({"run_id": RUN}, OWNER, idle_id="different")
     assert not removed
@@ -230,73 +230,63 @@ def test_forced_removal_checks_exact_idle_container_again(monkeypatch):
     assert removed == ["original"]
 
 
-def _engine_worker(monkeypatch, engine, info):
+def _named_worker(monkeypatch, inspect):
     worker = docker(monkeypatch, lambda *a, **kw: completed())
     removed = []
-    monkeypatch.setattr(worker, "_run", lambda *args, **kwargs: engine if args[0] == "info" else "")
-    monkeypatch.setattr(worker, "_inspect", lambda name: info)
+    monkeypatch.setattr(worker, "_inspect", inspect)
     monkeypatch.setattr(worker, "_remove_id", removed.append)
     return worker, removed
 
 
-def test_missing_worker_on_a_repointed_context_is_unknown_not_absent(monkeypatch):
-    # The context name matches, but it now reaches another engine with no such container.
-    record = {"version": 3, "daemon_id": "engine-a", "container_id": "c" * 64}
-    worker, removed = _engine_worker(monkeypatch, "engine-b", None)
-    with pytest.raises(live_docker.DockerError, match="different engine"):
-        worker.idle_worker({"run_id": RUN}, OWNER, record=record)
-    with pytest.raises(live_docker.DockerError, match="different engine"):
-        worker.remove({"run_id": RUN}, OWNER, record=record)
-    assert not removed
-    # On the engine that launched it, a missing worker really is gone.
-    worker, removed = _engine_worker(monkeypatch, "engine-a", None)
-    assert worker.idle_worker({"run_id": RUN}, OWNER, record=record) is None
-    worker.remove({"run_id": RUN}, OWNER, record=record)
-    assert not removed
-
-
-def test_unrecorded_or_replaced_worker_is_unknown(monkeypatch):
+def test_worker_is_located_by_its_name_only(monkeypatch):
     labels = {"org.rlm-base.isolated.owner": OWNER, "org.rlm-base.isolated.run-id": RUN}
-    other = {"Id": "d" * 64, "Config": {"Labels": labels}, "State": {"Status": "exited"}}
-    worker, removed = _engine_worker(monkeypatch, "engine-a", other)
-    with pytest.raises(live_docker.DockerError, match="differs"):
-        worker.remove({"run_id": RUN}, OWNER, record={"version": 3, "daemon_id": "engine-a",
-                                                      "container_id": "c" * 64})
-    assert not removed
-    # A state written before engine IDs were recorded cannot prove absence.
-    worker, _ = _engine_worker(monkeypatch, "engine-a", None)
-    with pytest.raises(live_docker.DockerError, match="Cannot tie"):
-        worker.idle_worker({"run_id": RUN}, OWNER, record={"version": 2})
-    # A current state with no engine never reached container start.
-    assert worker.idle_worker({"run_id": RUN}, OWNER, record={"version": 3}) is None
-
-
-def test_engine_id_must_be_reported(monkeypatch):
-    worker, _ = _engine_worker(monkeypatch, "", None)
-    with pytest.raises(live_docker.DockerError, match="engine ID"):
-        worker.engine_id()
-
-
-def test_renamed_worker_is_found_by_its_recorded_container_id(monkeypatch):
-    # The worker was renamed after launch. Its original name is free on the same engine.
-    labels = {"org.rlm-base.isolated.owner": OWNER, "org.rlm-base.isolated.run-id": RUN}
-    container = "c" * 64
-    info = {"Id": container, "Config": {"Labels": labels}, "State": {"Status": "exited"}}
-    record = {"version": 3, "daemon_id": "engine-a", "container_id": container}
-    worker, removed = _engine_worker(monkeypatch, "engine-a", None)
+    info = {"Id": "c" * 64, "Config": {"Labels": labels}, "State": {"Status": "exited"}}
     looked_up = []
 
     def inspect(name):
         looked_up.append(name)
-        return info if name == container else None
+        return info
 
-    monkeypatch.setattr(worker, "_inspect", inspect)
-    assert worker.idle_worker({"run_id": RUN}, OWNER, record=record) == container
-    assert looked_up[0] == container
-    # Cleanup must remove the kept worker, not report it gone.
-    worker.remove({"run_id": RUN}, OWNER, record=record)
-    assert removed == [container]
-    # Without a recorded ID the name is still the lookup.
-    looked_up.clear()
-    assert worker.idle_worker({"run_id": RUN}, OWNER, record={"version": 3}) is None
-    assert looked_up == ["rlm-build-" + RUN[4:]]
+    worker, removed = _named_worker(monkeypatch, inspect)
+    assert worker.idle_worker({"run_id": RUN}, OWNER) == "c" * 64
+    worker.remove({"run_id": RUN}, OWNER)
+    assert removed == ["c" * 64]
+    assert set(looked_up) == {"rlm-build-" + RUN[4:]}
+
+
+def test_clean_no_such_container_answer_is_absent(monkeypatch):
+    # A renamed worker, or one on an engine the context no longer reaches, is missed too.
+    def run(args, **kwargs):
+        value = completed("", 1)
+        value.stderr = "Error: No such container: rlm-build-x"
+        return value
+
+    worker = docker(monkeypatch, run)
+    removed = []
+    monkeypatch.setattr(worker, "_remove_id", removed.append)
+    assert worker.idle_worker({"run_id": RUN}, OWNER) is None
+    worker.remove({"run_id": RUN}, OWNER)
+    assert not removed
+
+
+@pytest.mark.parametrize("failure", ["error", "unreachable", "malformed", "ambiguous"])
+def test_unknown_worker_state_refuses(monkeypatch, failure):
+    def run(args, **kwargs):
+        if failure == "unreachable":
+            raise OSError("Cannot connect to the Docker daemon")
+        if failure == "error":
+            value = completed("", 1)
+            value.stderr = "Error response from daemon: server error"
+            return value
+        if failure == "malformed":
+            return completed("not json")
+        return completed(json.dumps([{"Id": "a"}, {"Id": "b"}]))
+
+    worker = docker(monkeypatch, run)
+    removed = []
+    monkeypatch.setattr(worker, "_remove_id", removed.append)
+    with pytest.raises(live_docker.DockerError):
+        worker.idle_worker({"run_id": RUN}, OWNER)
+    with pytest.raises(live_docker.DockerError):
+        worker.remove({"run_id": RUN}, OWNER)
+    assert not removed

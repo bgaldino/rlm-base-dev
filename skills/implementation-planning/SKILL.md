@@ -26,12 +26,12 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
-Use this skill when someone hands you a description of how they sell, such as a
-spreadsheet, a store, a price list or a requirements document, and wants it modeled
+Use this skill when someone hands you a description of how they sell (a
+spreadsheet, store, price list or requirements document) and wants it modeled
 in Revenue Cloud. The output is a **plan for review**, not a build. It states
 what "done" means, how every rule maps to Revenue Cloud, which source of knowledge
 decides it, the golden tests and how the work is split, in the
-[plan template](assets/plan-template.md)'s order. Any agent that can read repository files can use it.
+[plan template](assets/plan-template.md)'s order. Any agent that reads repository files can use it.
 
 ## Quick Rules
 
@@ -43,9 +43,8 @@ decides it, the golden tests and how the work is split, in the
    never from memory of the source.
 3. **Decide each rule's knowledge source explicitly.** A repo skill or the
    `docs/salesforce/<release>/` snapshot settles it, its build gate does (a custom
-   computation), or a live org must. Having no
-   skill is a gap to record, not a reason for a live spike. Use the
-   rule in [knowledge-sources.md](references/knowledge-sources.md): the per-area table holds the
+   computation), or a live org must. No skill is a gap to record, not a reason
+   for a live spike. Use the rule in [knowledge-sources.md](references/knowledge-sources.md): the per-area table holds the
    evidence, and the per-rule decision record holds each rule's decision.
 4. **Spike live only what the repo can't answer:** a rule that meets one of the four
    triggers in `knowledge-sources.md`. Everything else is modeled directly and proved at its build gate.
@@ -82,15 +81,14 @@ decides it, the golden tests and how the work is split, in the
 - **DO NOT** put customer, brand or third-party commercial data in the public repo.
   Decide where the plan and data live (Quick Rule 1). A private plan may name real
   data; this skill and anything public may not.
-- **DO NOT** assert Revenue Cloud behavior from memory. Cite the skill or the
+- **DO NOT** assert Revenue Cloud behavior from memory. Cite the skill or
   snapshot article that says it, or mark the rule for live verification. While a
   release is pre-GA, a live org is ground truth (`AGENTS.md`).
 - **DO NOT** plan a header discount to stand in for line or product-line discounts without a live
   test: it was measured applying twice on a 264 org with an active procedure plan and `skipOrgSttPricing` on
   (`transaction-line-editor` → `runtime-behavior.md`).
-- **DO NOT** run direct CCI from a worktree. The harness supports linked worktrees (not yet verified live).
-  Give concurrent builds separate orgs and workspaces
-  (`session-orchestration.md` Rule 2).
+- **DO NOT** run direct CCI from a worktree (harness there: not yet verified live). Give
+  concurrent builds separate orgs and workspaces (`session-orchestration.md` Rule 2).
 - **DO NOT** let a test pass on configuration with rules off. Place quotes with
   configuration rules on, and assert each rejection's own message.
 - **DO NOT** assume a source's lifecycle examples can run in the order it lists them. Replay them as
