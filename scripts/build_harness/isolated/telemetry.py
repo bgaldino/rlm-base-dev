@@ -317,8 +317,8 @@ class Monitor:
 def _display_status(directory: Path, state: dict) -> str:
     """Use the launcher's lease-aware state for current, queued and detached jobs."""
     if RUN_ID.fullmatch(directory.name) and (directory / "job.json").is_file():
-        from .launcher import status
-        return status(directory)["status"]
+        from .launcher import phase
+        return phase(directory, state=state)
     return state.get("status") if state.get("status") in LIVE else "unknown"
 
 

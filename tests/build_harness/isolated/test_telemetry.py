@@ -107,6 +107,42 @@ def test_event_replay_does_not_emit_raw_log_or_unrecognized_fields(tmp_path, cap
     assert not any(k in text for k in ("secret", "sensitive", "private"))
 
 
+def test_watch_and_logs_use_phase_only_instead_of_launcher_summary(tmp_path, monkeypatch, capsys):
+    from scripts.build_harness.isolated import launcher, telemetry
+
+    job_dir = tmp_path / RUN
+    job_dir.mkdir(mode=0o700)
+    monitor = Monitor(job_dir, {"run_id": RUN, "scenario_id": "dev-r1"}, lambda _: None)
+    root = monitor.scenario_dir
+    root.mkdir(parents=True)
+    job = {**monitor.job, "sf_alias": "rlm__demo", "org_shape": "dev"}
+    (job_dir / "job.json").write_text(json.dumps(job))
+    (job_dir / "live.json").write_text(json.dumps({"run_id": RUN, "host_alias": "rlm__demo",
+                                                     "status": "running", "dispatched": True}))
+    (monitor.events_path).write_text(json.dumps({"event": "status", "status": "running",
+                                                  "time": "2026-01-01T00:00:00Z"}) + "\n")
+    calls = []
+    original_phase = launcher.phase
+    monkeypatch.setattr(launcher, "phase", lambda directory, **kwargs: calls.append(directory) or
+                        original_phase(directory, **kwargs))
+    monkeypatch.setattr(launcher, "status", lambda *_: pytest.fail("heavy status must not be called"))
+    summaries = []
+    original_summary = Monitor.summary
+    monkeypatch.setattr(Monitor, "summary", lambda self: summaries.append(self.directory) or
+                        original_summary(self))
+
+    watch([job_dir], follow=False, steps=False)
+    assert calls == [job_dir]
+    assert summaries == [job_dir]
+    capsys.readouterr()
+    calls.clear()
+    summaries.clear()
+    telemetry.logs([job_dir], follow=False)
+
+    assert calls == [job_dir]
+    assert summaries == []
+
+
 def test_summary_counts_last_result_per_step_across_resume(tmp_path):
     monitor, root = make_monitor(tmp_path)
     (root / "step_results.jsonl").write_text("".join(

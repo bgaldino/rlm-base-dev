@@ -100,6 +100,53 @@ def timeline(directory):
     return read_timeline(monitor, state)
 
 
+def _phase_details(directory, state, submission):
+    """Resolve the lease-aware phase without reading progress summaries or task timelines."""
+    active = _owned(directory / "job.json")
+    pending = None
+    if not state and active:
+        pending = admission.reservation(builds_base(), directory)
+    queued = not state and (pending or (submission.get("status") == "submitted"
+                                        and _owned(directory / ".submission.lock")))
+    phase = state.get("status", "prepared")
+    # A detached reconnect acknowledges before taking the job lease. Its
+    # receipt supersedes the old terminal state only until the next live write.
+    reconnect = load_json(directory / "reconnect.json") or {}
+    reconnect_error = None
+    if state and reconnect and reconnect.get("previous_update") == state.get("updated_at"):
+        if reconnect.get("status") == "submitted":
+            queued = _owned(directory / ".reconnect.lock")
+            if not queued:
+                reconnect_error = "interrupted"
+        elif reconnect.get("status") == "submission_failed":
+            reconnect_error = "submission_failed"
+    if queued:
+        phase = "queued"
+    elif not state and submission:
+        phase = submission.get("status", "not_started")
+        if phase == "submitted":
+            phase = "interrupted"
+    elif phase in ("starting", "running", "verifying") and not active:
+        phase = "detached"
+    if phase not in VISIBLE:
+        phase = "unknown"
+    return dict(phase=phase, visible_phase=reconnect_error or phase,
+                active=active, pending=pending, queued=queued,
+                reconnect=reconnect, reconnect_error=reconnect_error)
+
+
+def phase(directory, *, state=None):
+    """Return only the lease-aware visible phase for a job, without summaries."""
+    directory = Path(directory).absolute()
+    job = _read_job(directory)
+    if state is None:
+        state = load_json(directory / "live.json") or {}
+    submission = load_json(directory / "submission.json") or {}
+    if state and (state.get("run_id") != directory.name or state.get("host_alias") != job["sf_alias"]):
+        raise ValueError("Live state belongs to a different job")
+    return _phase_details(directory, state, submission)["visible_phase"]
+
+
 def _next_action(status, actions, state, timing, capacity, blocked_by):
     if blocked_by:
         return f"Batch blocked by Dev Hub capacity for {blocked_by}. Review that job or submit separately."
@@ -149,34 +196,10 @@ def status(directory):
     monitor = telemetry.Monitor(directory, job, lambda _: None, summary_only=True)
     summary = monitor.summary()
     sample = summary["metrics"]
-    active = _owned(directory / "job.json")
-    pending = None
-    if not state and active:
-        pending = admission.reservation(builds_base(), directory)
-    queued = not state and (pending or (submission.get("status") == "submitted"
-                                        and _owned(directory / ".submission.lock")))
-    phase = state.get("status", "prepared")
-    # A detached reconnect acknowledges before taking the job lease. Its
-    # receipt supersedes the old terminal state only until the next live write.
-    reconnect = load_json(directory / "reconnect.json") or {}
-    reconnect_error = None
-    if state and reconnect and reconnect.get("previous_update") == state.get("updated_at"):
-        if reconnect.get("status") == "submitted":
-            queued = _owned(directory / ".reconnect.lock")
-            if not queued:
-                reconnect_error = "interrupted"
-        elif reconnect.get("status") == "submission_failed":
-            reconnect_error = "submission_failed"
-    if queued:
-        phase = "queued"
-    elif not state and submission:
-        phase = submission.get("status", "not_started")
-        if phase == "submitted":
-            phase = "interrupted"
-    elif phase in ("starting", "running", "verifying") and not active:
-        phase = "detached"
-    if phase not in VISIBLE:
-        phase = "unknown"
+    phase_info = _phase_details(directory, state, submission)
+    active, pending, queued = (phase_info["active"], phase_info["pending"], phase_info["queued"])
+    phase, reconnect, reconnect_error = (phase_info["phase"], phase_info["reconnect"],
+                                         phase_info["reconnect_error"])
     last = max((p.stat().st_mtime for p in (monitor.events_path, monitor.metrics_path,
                                          directory / "live.json", directory / "submission.json",
                                          directory / "reconnect.json")
