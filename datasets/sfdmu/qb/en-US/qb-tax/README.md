@@ -97,6 +97,8 @@ Creates the TaxEngineProvider and TaxEngine via REST API callout. Requires:
 
 The script creates the TaxEngineProvider via REST API (because it cannot be inserted via standard DML), then creates a TaxEngine record linked to it.
 
+It is safe to run again. With both records there it changes nothing, and with only the provider there it creates only the engine. It goes by their names and links (provider to class, engine to provider) and leaves their other values as they are. A refused request, a missing class or credential, or a record of that name with another link fails the step.
+
 ### `activateTaxRecords.apex` (Activation)
 
 Activates tax records in dependency order:
