@@ -47,12 +47,16 @@ def parse_flags(values: list[str]) -> dict:
     for item in values:
         key, sep, raw = item.partition("=")
         if not key or not sep or not raw or key in result:
-            raise ValueError("Use one --flag NAME=VALUE per setting, without duplicates")
+            raise FlagError("Use one --flag NAME=VALUE per setting, without duplicates")
         try:
             result[key] = json.loads(raw)
         except json.JSONDecodeError:
             result[key] = raw
     return result
+
+
+class FlagError(ValueError):
+    """A malformed flag assignment."""
 
 
 class CliUsageError(ValueError):
@@ -122,7 +126,17 @@ def _error_code(command, exc):
         return 40, "hub_full", message
     if isinstance(exc, ResumeBlockedError):
         return 30, "resume_blocked", "Resume is blocked by the current job state."
-    if isinstance(exc, CliUsageError) or isinstance(exc, (ValueError, OSError, KeyError, TypeError, yaml.YAMLError)):
+    if isinstance(exc, FlagError):
+        return 20, "validation", str(exc)
+    if isinstance(exc, CliUsageError):
+        return 20, "validation", "Invalid command arguments. See the command's --help."
+    if isinstance(exc, FileNotFoundError):
+        return 20, "validation", "A required file or executable is missing."
+    if isinstance(exc, PermissionError):
+        return 20, "validation", "A required file or executable is inaccessible."
+    if isinstance(exc, (json.JSONDecodeError, yaml.YAMLError)):
+        return 20, "validation", "A configuration or receipt could not be parsed."
+    if isinstance(exc, (ValueError, OSError, KeyError, TypeError)):
         return 20, "validation", "The request or job state is invalid."
     return 10, "failed", "The operation failed."
 
@@ -323,13 +337,18 @@ def main(argv=None) -> int:
             if result["status"] != "passed":
                 return _emit(args, result, 10, "failed", "Inspect the feature receipt for the failed check.")
         elif args.command == "verify":
-            from .completed import verify as verify_job
+            from .completed import ReceiptError, verify as verify_job
+            from .live_auth import SalesforceError
             result = []
             for path in args.job:
                 try:
                     result.append(verify_job(path))
+                except ReceiptError as exc:
+                    result.append(dict(run_id=path.name, status="failed", reason=str(exc)))
+                except SalesforceError:
+                    result.append(dict(run_id=path.name, status="failed", reason="Host identity check failed."))
                 except (ValueError, KeyError, TypeError, OSError, RuntimeError):
-                    result.append(dict(run_id=path.name, status="failed"))
+                    result.append(dict(run_id=path.name, status="failed", reason="Unreadable or invalid build evidence."))
             failed = next((row for row in result if row["status"] != "passed"), None)
             if failed:
                 return _emit(args, result, 10, "failed", "Check build receipts and host access.",

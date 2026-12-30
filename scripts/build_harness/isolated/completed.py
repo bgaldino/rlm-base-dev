@@ -11,15 +11,19 @@ from . import launcher, live, live_auth, spec
 from .readiness import recorded_results
 
 
+class ReceiptError(ValueError):
+    """An operator-facing receipt mismatch with a static, non-sensitive message."""
+
+
 def _released(directory, stack):
     job = launcher._read_job(directory)
     live._lock(stack, directory / "job.json", "rb")
     state = json.loads(live._inside(directory, "live.json").read_text())
-    if (not state.get("disposed_at") or state.get("retained") or state.get("cleanup_pending")
+    if (not isinstance(state, dict) or not state.get("disposed_at") or state.get("retained") or state.get("cleanup_pending")
             or not state.get("host_verified") or state.get("status") not in {"passed", "failed"}
             or state.get("run_id") != directory.name or state.get("host_alias") != job["sf_alias"]
             or state.get("job_digest") != hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()):
-        raise ValueError("Expected a released job with matching verified host identity")
+        raise ReceiptError("Expected a released job with matching verified host identity")
     return job, state
 
 
@@ -29,9 +33,9 @@ def verify(directory: Path) -> dict:
     with ExitStack() as stack:
         job, state = _released(directory, stack)
         if (state["status"] != "passed" or not state.get("verified") or state.get("org_deleted_at")
-                or state.get("exit_code") != 0 or state.get("readiness", {}).get("index") != "ready"
+                or not isinstance(state.get("readiness"), dict) or state.get("exit_code") != 0 or state.get("readiness", {}).get("index") != "ready"
                 or state["readiness"].get("scratch") is not True):
-            raise ValueError("Job lacks a passing readiness receipt")
+            raise ReceiptError("Job lacks a passing readiness receipt")
         if state.get("source_released"):
             inputs = spec.validate_released_inputs(directory, state)["build_inputs"]
             planned = {int(number): name for number, name in inputs["targets"].items()}
@@ -40,8 +44,8 @@ def verify(directory: Path) -> dict:
             planned = spec.step_names(directory / "source")
         prefix = f"work/.harness/runs/{directory.name}/scenarios/{job['scenario_id']}/"
         manifest = json.loads(live._inside(directory, prefix + "scenario_manifest.json").read_text())
-        if any(manifest[key] != job[key] for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags")):
-            raise ValueError("Executed settings differ from the captured job")
+        if not isinstance(manifest, dict) or any(manifest.get(key) != job[key] for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags")):
+            raise ReceiptError("Executed settings differ from the captured job")
         outcomes = {}
         results = live._inside(directory, prefix + "step_results.jsonl").read_text()
         for row in recorded_results(results):
@@ -51,12 +55,12 @@ def verify(directory: Path) -> dict:
         if (outcomes.keys() != planned.keys() or any(
                 row["target_name"] != planned[number] or row["status"] not in {"success", "skipped"}
                 for number, row in outcomes.items()) or outcomes[max(planned)]["status"] != "success"):
-            raise ValueError("Incomplete or unexpected step results")
+            raise ReceiptError("Incomplete or unexpected step results")
         if state.get("feature_checks"):
             proof = json.loads(live._inside(directory, ".readback/features.json").read_text())
-            if (proof != state.get("features") or proof.get("status") != "passed"
+            if (not isinstance(proof, dict) or proof != state.get("features") or proof.get("status") != "passed"
                     or proof.get("verification") != state.get("verification")):
-                raise ValueError("Missing or inconsistent feature receipt")
+                raise ReceiptError("Missing or inconsistent feature receipt")
         live_auth.Salesforce(live.host_sf()).verify(job["sf_alias"], state["identity"])
         return dict(run_id=directory.name, host_alias=job["sf_alias"], status="passed",
                     steps=len(outcomes), host_verified=True, disposed_at=state["disposed_at"],

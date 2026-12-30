@@ -242,3 +242,29 @@ def test_mixed_pause_points_at_paused_sibling(monkeypatch, capsys):
     error = json.loads(capsys.readouterr().out)["error"]
     assert code == 4 and error["job_key"] == "second"
     assert "resume second" in error["next_command"]
+
+
+def test_verify_reports_each_job_with_a_safe_reason(monkeypatch, capsys):
+    from scripts.build_harness.isolated import completed
+
+    def verify(path):
+        if path.name == "first":
+            raise completed.ReceiptError("Incomplete or unexpected step results")
+        raise OSError("private diagnostic")
+
+    monkeypatch.setattr(completed, "verify", verify)
+    assert cli.main(["verify", "first", "second", "--format", "json"]) == 10
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["job_key"] == "first"
+    assert [row["reason"] for row in error["results"]] == [
+        "Incomplete or unexpected step results", "Unreadable or invalid build evidence.",
+    ]
+
+
+def test_malformed_flag_message_omits_the_value(capsys):
+    code = cli.main(["prepare", "--dev-hub", "hub", "--scenario", "ent-default",
+                     "--flag", "private-value", "--format", "json"])
+    assert code == 20
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "--flag NAME=VALUE" in error["message"]
+    assert "private-value" not in error["message"]
