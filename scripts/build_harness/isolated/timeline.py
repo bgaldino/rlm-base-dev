@@ -25,6 +25,17 @@ def _names(config, size, modified):
     return declared_names(load_cci(config))
 
 
+def known_task_names(directory, state):
+    if state.get("source_released"):
+        job = validate_released_inputs(directory, state)
+        return set(job["build_inputs"]["names"])
+    config = directory / "source/cumulusci.yml"
+    if not regular(config) or not config.is_file():
+        return set()
+    stat = config.stat()
+    return _names(config, stat.st_size, stat.st_mtime_ns)
+
+
 def _read(row, monitor, names):
     """Revalidate worker data and select only fields the display needs."""
     if not isinstance(row, dict) or type(row.get("schema_version")) is not int or row["schema_version"] != 1:
@@ -66,15 +77,7 @@ def read_timeline(monitor, state):
     path = monitor.scenario_dir / "task-events.jsonl"
     if not regular(path) or not path.is_file():
         return []
-    if state.get("source_released"):
-        job = validate_released_inputs(monitor.directory, state)
-        names = set(job["build_inputs"]["names"])
-    else:
-        config = monitor.directory / "source/cumulusci.yml"
-        if not regular(config) or not config.is_file():
-            return []
-        stat = config.stat()
-        names = _names(config, stat.st_size, stat.st_mtime_ns)
+    names = known_task_names(monitor.directory, state)
     rows = {}
     with path.open(encoding="utf-8", errors="replace") as handle:
         for line in handle:

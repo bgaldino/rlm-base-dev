@@ -6,6 +6,7 @@ import json
 import os
 import re
 import time
+from functools import wraps
 from pathlib import Path
 
 from .config import Step
@@ -74,6 +75,19 @@ def flow_tasks(cci: dict, flow: str) -> set[str]:
     return allowed
 
 
+def _best_effort(method):
+    """Stop observing after an instrumentation error, while preserving interrupts."""
+    @wraps(method)
+    def observe(self, *args, **kwargs):
+        if self.disabled:
+            return
+        try:
+            return method(self, *args, **kwargs)
+        except Exception:
+            self.disabled = True
+    return observe
+
+
 class TaskEvents:
     """One writer per scenario. A subprocess result verifies only its direct target."""
 
@@ -98,6 +112,7 @@ class TaskEvents:
         if not self.disabled:
             self._restore()
 
+    @_best_effort
     def _restore(self):
         # One scan per launch, never rescan scenario.log or replay old events.
         try:
@@ -146,11 +161,13 @@ class TaskEvents:
         self.flow = self.parent_flow
         self.allowed = set()
 
+    @_best_effort
     def skip(self, step: Step):
         self._select(step, 0)
         self.invocation = 1
         self._emit("task_decision", step.target_name, "skipped", reason="condition_false")
 
+    @_best_effort
     def begin(self, step: Step, retry: int):
         self._select(step, retry)
         if step.target_type == "flow":
@@ -166,6 +183,7 @@ class TaskEvents:
         self.started = time.monotonic()
         self._emit("task_started", name, "running")
 
+    @_best_effort
     def observe(self, line: str):
         if self.disabled or not self.allowed:
             return
@@ -202,6 +220,7 @@ class TaskEvents:
             self._emit("task_decision", name, "skipped",
                        reason="condition_false" if conditional else "explicit_skip")
 
+    @_best_effort
     def finish(self, exit_code: int | None):
         self.pending = None
         if self.active is None:

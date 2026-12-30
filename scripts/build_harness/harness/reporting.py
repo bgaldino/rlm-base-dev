@@ -44,7 +44,7 @@ def build_run_analysis(run_dir: Path, run_summary: Dict[str, Any]) -> Dict[str, 
 
         flag_overrides = scenario_manifest.get("flag_overrides", {}) if isinstance(scenario_manifest, dict) else {}
         first_failed: Dict[str, Any] = {}
-        if scenario_result.get("status") in {"failed", "resume_blocked"}:
+        if scenario_result.get("status") not in {"success", "paused"}:
             failed_events = [e for e in step_events if e.get("status") == "failed" and e.get("phase") == "prepare_step"]
             # Use the most recent failure (-1) so that resume attempts don't surface
             # stale failures from earlier attempts that were superseded by a later run.
@@ -168,7 +168,7 @@ def build_run_analysis(run_dir: Path, run_summary: Dict[str, Any]) -> Dict[str, 
             "total_scenarios": len(scenario_records),
             "passed_scenarios": sum(1 for row in scenario_records if row.get("status") == "success"),
             "paused_scenarios": sum(1 for row in scenario_records if row.get("status") == "paused"),
-            "failed_scenarios": sum(1 for row in scenario_records if row.get("status") in {"failed", "resume_blocked"}),
+            "failed_scenarios": sum(1 for row in scenario_records if row.get("status") not in {"success", "paused"}),
             "scenarios": scenario_records,
             "failed_step_signatures": sorted(signature_index.values(), key=lambda row: len(row["scenario_ids"]), reverse=True),
             "flag_involvement": sorted(flag_index.values(), key=lambda row: row["flag"]),

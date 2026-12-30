@@ -80,14 +80,17 @@ def _emit(args, result, code=0, error_type=None, message=None, *, job_key=None, 
         else:
             payload = {"ok": True, "result": result}
         print(json.dumps(payload, indent=2))
-    elif result is not None:
-        print(json.dumps(result, indent=2))
+    else:
+        if result is not None:
+            print(json.dumps(result, indent=2))
+        if code and message:
+            print(message, file=sys.stderr)
     return code
 
 
 def _result_code(command, result):
     statuses = [row.get("status") for row in result if isinstance(row, dict)] if isinstance(result, list) else []
-    if any(status in RECOVERY | {"recovery_needed"}
+    if any(status in RECOVERY
            for status in statuses):
         return 50, "recovery_needed", "Worker recovery or cleanup is required."
     if any(status == "resume_blocked" for status in statuses):
@@ -168,9 +171,7 @@ def _next_command(command, code, args, *, affected=None):
     return f"python -m scripts.build_harness.isolated status {job}"
 
 
-def main(argv=None) -> int:
-    if argv is None:
-        argv = sys.argv[1:]
+def _build_parser():
     parser = CliArgumentParser(
         prog="python -m scripts.build_harness.isolated",
         description="Prepare, check and manage isolated scratch builds.",
@@ -286,6 +287,13 @@ def main(argv=None) -> int:
             formats = ("legacy", "json", "table") if name == "status" else ("legacy", "json")
             command.add_argument("--format", choices=formats, default="legacy",
                                  help="Use json for a stable machine-readable envelope")
+    return parser
+
+
+def main(argv=None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    parser = _build_parser()
     args = None
     try:
         args = parser.parse_args(argv)

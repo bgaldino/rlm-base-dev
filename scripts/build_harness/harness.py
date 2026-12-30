@@ -139,6 +139,11 @@ def _overall_status(results: List[Dict[str, Any]]) -> str:
     return "paused" if "paused" in statuses else "success"
 
 
+def _exit_code_for(status: str) -> int:
+    return {"success": EXIT_SUCCESS, "paused": EXIT_BUILD_PAUSED,
+            "resume_blocked": EXIT_RESUME_BLOCKED}.get(status, EXIT_BUILD_FAILED)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     json_output = args.format == "json"
     adopt_scratch_id = getattr(args, "adopt_scratch_id", None)
@@ -249,7 +254,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         print(render_report(run_dir, summary))
 
-    return EXIT_SUCCESS if overall_status == "success" else EXIT_BUILD_PAUSED if overall_status == "paused" else EXIT_BUILD_FAILED
+    return _exit_code_for(overall_status)
 
 
 def cmd_resume(args: argparse.Namespace) -> int:
@@ -389,13 +394,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
     else:
         print(render_report(run_dir, summary))
 
-    if result["status"] == "resume_blocked":
-        return EXIT_RESUME_BLOCKED
-    if result["status"] == "paused":
-        return EXIT_BUILD_PAUSED
-    if result["status"] != "success":
-        return EXIT_BUILD_FAILED
-    return EXIT_SUCCESS
+    return _exit_code_for(result["status"])
 
 
 def cmd_report(args: argparse.Namespace) -> int:

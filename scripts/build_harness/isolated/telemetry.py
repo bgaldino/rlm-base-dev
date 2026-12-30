@@ -8,9 +8,9 @@ import re
 import time
 from typing import Callable, Any
 
-from ..harness.config import load_cci
-from ..harness.task_events import EVENT_ID, declared_names
-from .statuses import LIVE
+from ..harness.task_events import EVENT_ID
+from .statuses import ACTIVE, LIVE
+from .timeline import known_task_names
 from .fsutil import RUN_ID, atomic_write_json, load_json, regular
 
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,79}$")
@@ -99,26 +99,16 @@ class Monitor:
     def _load_known_tasks(self) -> set[str]:
         """Read declared CCI names from the job's source snapshot, if present."""
         state = load_json(self.directory / "live.json") or {}
-        if state.get("source_released"):
-            from .spec import validate_released_inputs
-            job = validate_released_inputs(self.directory, state)
-            return set(job["build_inputs"]["names"])
-        candidates = (self.directory / "source" / "cumulusci.yml",
-                      self.directory / "work" / "cumulusci.yml",
-                      self.scenario_dir / "cci_project" / "cumulusci.yml")
-        for path in candidates:
-            if regular(path) and path.is_file():
-                try:
-                    return declared_names(load_cci(path))
-                except (OSError, ValueError, RecursionError):
-                    continue
-        return set()
+        try:
+            return known_task_names(self.directory, state)
+        except (OSError, ValueError, RecursionError):
+            return set()
 
     def _restore(self) -> None:
         if not regular(self.state_path):
             return
         try:
-            data = json.loads(self.state_path.read_text(encoding="utf-8"))
+            data = load_json(self.state_path) or {}
             if data.get("run_id") == self.run_id:
                 self._offset = max(0, int(data.get("offset", 0)))
                 self._last_step_line = max(0, int(data.get("step_line", 0)))
@@ -216,7 +206,7 @@ class Monitor:
         live_path = self.directory / "live.json"
         if regular(live_path):
             try:
-                live = json.loads(live_path.read_text(encoding="utf-8"))
+                live = load_json(live_path) or {}
                 status = live.get("status")
                 if status in LIVE and status != self._last_status:
                     self._last_status = status
@@ -346,7 +336,7 @@ def watch(directories: list[Path], follow: bool, steps: bool) -> None:
             if not job:
                 job = {"run_id": live.get("run_id"), "scenario_id": live.get("scenario_id")}
             status = _display_status(directory, live)
-            active |= status in {"queued", "starting", "running", "verifying"}
+            active |= status in ACTIVE
             name = job.get("org_shape", "")
             alias = live.get("host_alias", job.get("sf_alias", ""))
             detail = f" {name} {alias}" if (isinstance(name, str) and EVENT_ID.fullmatch(name)
@@ -435,7 +425,7 @@ def logs(directories: list[Path], follow: bool) -> None:
         for monitor in monitors:
             path = monitor.events_path
             state = load_json(monitor.directory / "live.json") or {}
-            active |= _display_status(monitor.directory, state) in {"queued", "starting", "running", "verifying"}
+            active |= _display_status(monitor.directory, state) in ACTIVE
             if not regular(path) or not path.is_file():
                 continue
             with path.open("rb") as fp:

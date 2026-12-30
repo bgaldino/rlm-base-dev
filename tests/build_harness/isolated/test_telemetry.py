@@ -151,3 +151,14 @@ def test_poll_handles_untrusted_rows_and_unusual_yaml_indentation(tmp_path):
     monitor.poll()
     assert monitor.summary()["steps"] == 2
     assert monitor.events_path.read_text().count("step_result") == 2
+
+
+def test_monitor_with_missing_source_and_malformed_state(tmp_path):
+    monitor, root = make_monitor(tmp_path)
+    (tmp_path / "source/cumulusci.yml").rename(tmp_path / "work/cumulusci.yml")
+    monitor.state_path.write_text("[]")
+    (tmp_path / "live.json").write_text("[]")
+    (root / "scenario.log").write_text("Running task: valid_task\n")
+    output = []
+    Monitor(tmp_path, monitor.job, output.append).poll()
+    assert output == []

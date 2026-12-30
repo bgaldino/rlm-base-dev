@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ..harness.step_control import STOP_REQUEST_FILENAME, validate_stop_after_step
-from .fsutil import atomic_write_json
+from .fsutil import atomic_write_json, load_json, regular
 from .spec import attempt_marker, step_names, supports_step_control, validate_job
 
 
@@ -35,7 +35,7 @@ def request_stop(directory: Path, *, after_step: int | str = "current", clear: b
     state_path = directory / "live.json"
     if state_path.is_symlink() or not state_path.is_file():
         raise ValueError("No active isolated build")
-    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state = load_json(state_path) or {}
     attempt = state.get("attempt")
     if state.get("run_id") != job["run_id"] or state.get("status") != "running" or type(attempt) is not int:
         raise ValueError("Stop requests require a running isolated attempt")
@@ -48,14 +48,14 @@ def request_stop(directory: Path, *, after_step: int | str = "current", clear: b
     if scenario_dir.resolve() != scenario_dir or scenario_dir.is_symlink() or not scenario_dir.is_dir():
         raise ValueError("Harness scenario has not started")
     steps_path = scenario_dir / "step_results.jsonl"
-    if target is not None and target != "current" and steps_path.is_file():
+    if target is not None and target != "current" and regular(steps_path) and steps_path.is_file():
         completed = []
         for line in steps_path.read_text(encoding="utf-8").splitlines():
             try:
                 row = json.loads(line)
             except (ValueError, TypeError):
                 continue
-            if row.get("status") in {"success", "skipped"} and type(row.get("step_number")) is int:
+            if isinstance(row, dict) and row.get("status") in ("success", "skipped") and type(row.get("step_number")) is int:
                 completed.append(row["step_number"])
         if completed and target <= max(completed):
             raise ValueError(f"Step {target} has already passed")

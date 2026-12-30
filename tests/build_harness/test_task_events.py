@@ -248,3 +248,18 @@ def test_colored_log_markers_capture_an_interval_without_claiming_success(tmp_pa
     _, interval, skip = rows(path)
     assert interval["status"] == "observed" and interval["elapsed_seconds"] >= 0
     assert skip["status"] == "skipped" and skip["reason"] == "explicit_skip"
+
+
+def test_observer_failure_disables_monitoring_for_remaining_steps(tmp_path, monkeypatch):
+    events = writer(tmp_path / "task-events.jsonl")
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("writer unavailable")
+
+    monkeypatch.setattr(events, "_emit", unavailable)
+    events.begin(BILLING, 0)
+    events.observe("Running task: publish_community")
+    events.finish(0)
+    events.begin(PRM, 0)
+    assert events.disabled
+    assert not events.path.exists()

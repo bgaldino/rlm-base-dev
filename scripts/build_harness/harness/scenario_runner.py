@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from scripts.build_harness.harness.config import (
+    BUILD_FLOW,
+    SNAPSHOT_FLOW,
     Step,
     alias_for_scenario,
     cleanup_scenario_project_root,
@@ -579,7 +581,7 @@ def run_single_scenario(
 
         task_events = TaskEvents(
             scenario_dir / "task-events.jsonl", run_dir.name, scenario_id, attempt_id, base_cci,
-            parent_flow="prepare_snapshot_org" if snapshot else "prepare_rlm_org",
+            parent_flow=SNAPSHOT_FLOW if snapshot else BUILD_FLOW,
         )
         for step in prepare_steps:
             if resume_from_step and step.step_number < resume_from_step:
