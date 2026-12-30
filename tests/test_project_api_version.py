@@ -160,15 +160,6 @@ def _context_service(t):
     return t.api_version
 
 
-def _stamp_commit(t):
-    import json
-    import tempfile
-
-    temp = tempfile.mkdtemp()
-    t._write_sfdx_project(temp)
-    return json.loads((Path(temp) / "sfdx-project.json").read_text())["sourceApiVersion"]
-
-
 def _reorder(t):
     import tempfile
 
@@ -253,7 +244,7 @@ SWEEP = [
     ("tasks.rlm_rebuild_search_index", "RebuildSearchIndex", lambda t: _in_url(_rebuild(t)), "raises"),
     ("tasks.rlm_rebuild_search_index", "CheckSearchIndexReadiness", lambda t: _in_url(_rebuild(t)), "raises"),
     ("tasks.rlm_context_service", "ManageContextDefinition", _context_service, "raises"),
-    ("tasks.rlm_stamp_commit", "StampGitCommit", _stamp_commit, "raises"),
+    ("tasks.rlm_stamp_commit", "StampGitCommit", lambda t: t._api_version(), "raises"),
     ("tasks.rlm_reorder_app_launcher", "ReorderAppLauncher", _reorder, "raises"),
     ("tasks.rlm_create_persona_user", "CreatePersonaUser", lambda t: t._api_version(), "68.0"),
     ("tasks.rlm_publish_agents", "PublishAgents", lambda t: t._api_version(), "68.0"),
@@ -326,18 +317,9 @@ def _setup_cdc(t, strict):
 
 
 def _setup_stamp(t, strict):
+    # With no version the task must stop before collecting anything (collect_stamp would read git).
     t.org_config.username = "u"
     t.options = {}
-    t._git = lambda *args: "abc"
-    t._resolve_branch = lambda short: "b"
-    t._is_dirty_tree = lambda: False
-    t._resolve_org_definition = lambda: "dev"
-    t._resolve_feature_flags = lambda: {}
-
-    def deploy(temp_dir, username):
-        raise Probe("deployed")
-
-    t._deploy = deploy
 
 
 # Tasks whose contract is "warn and continue" (unless raise_on_failure): an unset version must

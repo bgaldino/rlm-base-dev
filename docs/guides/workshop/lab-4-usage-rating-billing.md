@@ -66,8 +66,13 @@ nothing bills on its own.
 measured; a product's *usage resource policy* ties a product to a resource, with a grant
 and an overage policy; a *rate card* with entries prices what is consumed. The pipeline
 has an order: record usage into a period, orchestrate (summarise and rate) the period,
-then read the result. Orchestrate first and the period closes empty, with no error. This
-is why the lab reads the design and does not record usage.
+then read the result. Orchestrate first and a period that ended more than about three days
+ago closes empty, with no error
+[Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+One monthly period closed the same way: it ended on 26 December, took usage recorded after a
+run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264, one
+Developer shape scratch org, one asset, the default period boundary].
+This is why the lab reads the design and does not record usage.
 
 **Payment terms live in two places.** The quote's Net 60 from Lab 3 is a custom field the
 approval reads. The `PaymentTerm` records billing uses are separate. Which one does a
@@ -185,13 +190,13 @@ Ask the agent to show the continuation scope and obtain approval before running
 only the Draft stage on that same manifest:
 
 ```bash
-python -m scripts.txn_data_harness.cli step --target-org "<assigned sf alias>" \
+python skills/txn-data-harness/scripts/txn_harness.py step --target-org "<assigned sf alias>" \
   --manifest "<exact manifest file from this run>" \
   --account "Infinitech" \
   --to-stage invoice_draft
 ```
 
-Do not add a `usage:` block or run `cli rate`. The stage runner passes the
+Do not add a `usage:` block or run the harness's `rate`. The stage runner passes the
 usage-upload checkpoint on its way to Draft; without a usage block it writes
 no usage. Inspect the manifest again and verify the invoice ID, Draft status,
 exact schedule-to-line match and tax using the checks above. If the draft step fails,

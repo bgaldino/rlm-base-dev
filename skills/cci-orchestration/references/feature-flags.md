@@ -25,7 +25,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `approvals` | `True` | 12 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
 | `badger` | `False` | 4 flow step(s) |
-| `billing` | `True` | 34 flow step(s) |
+| `billing` | `True` | 35 flow step(s) |
 | `billing_portal` | `False` | 6 flow step(s) |
 | `billing_portal_deploy` | `True` | 4 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
@@ -45,7 +45,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `large_stx` | `False` | 7 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 29 flow step(s) |
+| `mfg` | `False` | 30 flow step(s) |
 | `mfg_aaf` | `False` | 7 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
@@ -61,19 +61,19 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 11 flow step(s) |
-| `qb` | `True` | 58 flow step(s) |
+| `qb` | `True` | 59 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
-| `rates` | `True` | 4 flow step(s) |
-| `rating` | `True` | 14 flow step(s) |
-| `refresh` | `False` | 20 flow step(s) |
+| `rates` | `True` | 5 flow step(s) |
+| `rating` | `True` | 15 flow step(s) |
+| `refresh` | `False` | 24 flow step(s) |
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 9 flow step(s) |
+| `tso` | `False` | 17 flow step(s) |
 | `utils` | `True` | 5 flow step(s) |
-| `ux` | `True` | 2 flow step(s) |
+| `ux` | `True` | 3 flow step(s) |
 
 ---
 
@@ -151,6 +151,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 20 → `recalculate_billing_psg_after_settings`
 - `prepare_billing` step 21 → `create_invoice_schedulers`
 - `prepare_billing` step 22 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 24 → `activate_ledger_rule_filters`
 - `prepare_billing_portal` step 1 → `create_billing_portal`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 5 → `publish_community`
@@ -337,6 +338,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 6 → `create_sequence_policies`
 - `prepare_billing` step 9 → `validate_billing_structure`
 - `prepare_billing` step 19 → `activate_ledger_rule_filters`
+- `prepare_billing` step 24 → `activate_ledger_rule_filters`
 - `prepare_tax` step 4 → `insert_mfg_tax_data`
 - `check_org_readiness` step 3 → `activate_ledger_rule_filters`
 - `prepare_constraints` step 11 → `validate_cml`
@@ -522,6 +524,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 9 → `validate_billing_structure`
 - `prepare_billing` step 19 → `activate_ledger_rule_filters`
 - `prepare_billing` step 22 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 24 → `activate_ledger_rule_filters`
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
 - `prepare_prm_pricing` step 4 → `insert_quantumbit_prm_pricing_data`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
@@ -580,7 +583,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
 - `prepare_rating` step 7 → `activate_rating_records`
-- `prepare_rating` step 8 → `activate_rates`
+- `prepare_rating` step 8 → `activate_rating_records`
+- `prepare_rating` step 9 → `activate_rates`
 
 ### `rating` (default: `True`)
 
@@ -593,8 +597,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
 - `prepare_rating` step 7 → `activate_rating_records`
-- `prepare_rating` step 8 → `activate_rates`
-- `prepare_rating` step 9 → `patch_liable_summary_dpe`
+- `prepare_rating` step 8 → `activate_rating_records`
+- `prepare_rating` step 9 → `activate_rates`
+- `prepare_rating` step 10 → `patch_liable_summary_dpe`
 - `refresh_all_decision_tables` step 3 → `refresh_dt_asset`
 - `refresh_all_decision_tables` step 4 → `refresh_dt_rating`
 - `refresh_all_decision_tables` step 5 → `refresh_dt_rating_discovery`
@@ -607,8 +612,10 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 5 → `create_sequence_policies`
 - `prepare_billing` step 6 → `create_sequence_policies`
 - `prepare_billing` step 9 → `validate_billing_structure`
+- `prepare_billing` step 19 → `activate_ledger_rule_filters`
 - `prepare_billing` step 21 → `create_invoice_schedulers`
 - `prepare_billing` step 22 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 24 → `activate_ledger_rule_filters`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_org_access`
 - `prepare_billing_portal` step 8 → `assign_org_access`
@@ -621,6 +628,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 4 → `insert_q3_rating_entitlements_data`
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
+- `prepare_rating` step 7 → `activate_rating_records`
+- `prepare_rating` step 8 → `activate_rating_records`
 
 ### `sample_data` (default: `True`)
 
@@ -656,6 +665,14 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_tso` step 3 → `deploy_post_tso`
 - `prepare_tso` step 4 → `assign_org_access`
 - `prepare_billing` step 11 → `enable_timeline`
+- `prepare_promotions` step 1 → `check_default_pricing_procedure`
+- `prepare_promotions` step 2 → `deploy_promotions_settings`
+- `prepare_promotions` step 3 → `deploy_promotions_settings_tso`
+- `prepare_promotions` step 8 → `create_promotions_transaction_library`
+- `prepare_promotions` step 9 → `add_promotion_execution_step`
+- `prepare_promotions` step 10 → `set_default_promotions_library`
+- `prepare_promotions` step 11 → `manage_promotions`
+- `prepare_promotions` step 12 → `log_promotions_left_for_spin`
 - `prepare_prm` step 3 → `deploy_post_prm`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
@@ -673,6 +690,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_ux` step 1 → `assemble_and_deploy_ux`
 - `prepare_ux` step 2 → `reorder_app_launcher`
+- `prepare_ux` step 3 → `stamp_git_commit`
 
 ### `org_config.scratch` (runtime)
 

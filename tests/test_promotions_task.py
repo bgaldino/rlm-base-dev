@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from xml.etree import ElementTree as ET
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -80,6 +81,15 @@ class DefinitionTests(unittest.TestCase):
         reward = rule["rewardConfiguration"][0]["rewardDetailsList"][0]
         self.assertEqual((reward["discountType"], reward["discountValue"]), ("AmountOff", 5))
         self.assertEqual(body["promotionDetails"]["ruleLibrary"]["id"], "l1")
+        self.assertEqual(body["promotionDetails"]["promotionEligibility"]["eligibleCoupons"][0]["couponCode"], "C")
+
+    def test_automatic_promotion_carries_no_coupon(self):
+        # The create API answers "You can't assign a coupon to an automatic promotion".
+        body = mod.build_payload(dict(DEFN, isAutomatic=True), {"id": "p1", "name": "Prod", "code": "PC"},
+                                 {"id": "m1", "name": "SM"}, {"id": "l1", "name": "Lib"})
+        self.assertTrue(body["promotionDetails"]["isAutomatic"])
+        self.assertNotIn("promotionCode", body["promotionDetails"])
+        self.assertNotIn("eligibleCoupons", body["promotionDetails"]["promotionEligibility"])
 
 
 class FlowTests(unittest.TestCase):
@@ -93,13 +103,14 @@ class FlowTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def task(self, promos, applied=None, libs=None, absent=(), refresh=None, org_id="00Dorg", quote_flag="no field",
-             **options):
+             default="", held=None, **options):
         t = mod.ManagePromotions.__new__(mod.ManagePromotions)
         t.options = dict(definition=self.path, **options)
         t.logger = mock.Mock()
         t.calls = []
         t.org_config = SimpleNamespace(username="u", org_id=org_id)
         t.project_config = SimpleNamespace(project__package__api_version="68.0")
+        t._default_library = mock.Mock(side_effect=default if isinstance(default, Exception) else [default])
         libs = [{"Id": "l1", "ApiName": "Lib", "Name": "Lib"}] if libs is None else libs
 
         def api(method, path, **kw):
@@ -122,6 +133,8 @@ class FlowTests(unittest.TestCase):
                     return resp({"records": [{"Id": "p1", "Name": "Prod", "ProductCode": "PC"}]})
                 if "FROM ProductSellingModel" in q:
                     return resp({"records": [{"Id": "m1", "Name": "SM"}]})
+                if "SELECT RuleLibraryId" in q:
+                    return resp({"records": [{"RuleLibraryId": held, "RuleLibrary": {"Name": "Old library"}}]})
                 if "FROM Promotion " in q:
                     name = q.split("Name = '")[1].split("'")[0]
                     return resp({"records": [dict(r) for r in promos if r["Name"] == name]})
@@ -495,6 +508,52 @@ class FlowTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "found 2"):
             self.task([], libs=two, operation="apply")._run_task()
 
+    CART = {"Id": "c", "ApiName": mod.LIBRARY_NAME, "Name": mod.LIBRARY_NAME}
+    OURS = {"Id": "t", "ApiName": mod.TRANSACTION_LIBRARY, "Name": "Label"}
+
+    def created_in(self, t):
+        t._run_task()
+        return json.dumps(self.posts(t)[0][2])
+
+    def test_the_orgs_default_library_is_used_and_matched_by_api_name(self):
+        body = self.created_in(self.task([], libs=[self.CART, self.OURS], default=mod.TRANSACTION_LIBRARY))
+        self.assertIn('"t"', body)
+        self.assertNotIn('"c"', body)
+
+    def test_without_a_default_the_cart_library_is_used(self):
+        self.assertIn('"c"', self.created_in(self.task([], libs=[self.OURS, self.CART])))
+
+    def test_a_library_named_in_the_definition_wins_and_the_settings_are_not_read(self):
+        Path(self.path).write_text(json.dumps(dict(DEFN, ruleLibraryName=mod.LIBRARY_NAME)))
+        t = self.task([], libs=[self.OURS, self.CART], default=mod.TRANSACTION_LIBRARY)
+        self.assertIn('"c"', self.created_in(t))
+        t._default_library.assert_not_called()
+
+    def test_with_a_quote_the_cart_library_is_used_and_the_settings_are_not_read(self):
+        applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        t = self.task([], applied, libs=[self.OURS, self.CART], default=mod.TRANSACTION_LIBRARY, quote_id="q1")
+        self.assertIn('"c"', self.created_in(t))
+        t._default_library.assert_not_called()
+
+    def test_a_default_that_is_not_on_the_org_stops_before_any_write(self):
+        t = self.task([], libs=[self.CART], default="Gone")
+        with self.assertRaisesRegex(Exception, "Gone, and no such library"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_unreadable_settings_stop_before_any_write(self):
+        t = self.task([], default=RuntimeError("no settings"))
+        with self.assertRaisesRegex(Exception, "no settings"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_a_reused_promotion_in_another_library_is_named_in_a_warning(self):
+        for held, warned in (("other", True), ("l1", False), (None, False)):
+            t = self.task([{"Id": "x", "Name": "P", "IsActive": True}], held=held)
+            t._run_task()
+            said = [c.args for c in t.logger.warning.call_args_list if "Old library" in c.args]
+            self.assertEqual(bool(said), warned, held)
+
     def test_refresh_failure_payload_raises(self):
         bad = [{"isSuccess": False, "outputValues": {"refreshStatus": "FAILURE"}}]
         promos = [{"Id": "new1", "Name": "P", "IsActive": True}]
@@ -523,6 +582,7 @@ class LibraryTaskTests(unittest.TestCase):
         t.logger = mock.Mock()
         t.calls = []
         t.project_config = SimpleNamespace(project__package__api_version="68.0")
+        t._default_library = lambda: ""
         t.libs = libs if libs is not None else []
         t.versions = versions if versions is not None else {}
         t.maps = mappings if mappings is not None else {}
@@ -590,6 +650,13 @@ class LibraryTaskTests(unittest.TestCase):
         t._run_task()
         self.assertEqual(self.writes(t), [])
 
+    def test_the_library_on_the_sales_transaction_context_is_never_counted(self):
+        ours = {"Id": "o", "ApiName": mod.TRANSACTION_LIBRARY, "Name": mod.TRANSACTION_LIBRARY}
+        t = self.task(libs=[ours], versions={"o": [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]},
+                      mappings={mod.TRANSACTION_LIBRARY: list(mod.REQUIRED_MAPPINGS)})
+        t._run_task()
+        self.assertEqual(t.versions["new"][0]["Status"], "Active")
+
     def test_incomplete_active_library_is_not_reused_or_edited(self):
         bare = {"Id": "o", "ApiName": "Bare", "Name": "Bare"}
         t = self.task(libs=[bare], versions={"o": [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]})
@@ -648,12 +715,16 @@ class LibraryTaskTests(unittest.TestCase):
             maps[b_api] = list(mod.REQUIRED_MAPPINGS)
         return [a, b], {"a": active, "b": active}, maps
 
-    def _resolve_with(self, libs, versions, maps):
+    def _resolve_with(self, libs, versions, maps, quote_id=None):
         t = self.task(libs=libs, versions=versions, mappings=maps, cls=mod.ManagePromotions)
         orig = t._query
         t._query = lambda q: ([{"Id": "p", "Name": "Prod", "ProductCode": "PC"}] if "FROM Product2" in q else
                               [{"Id": "m", "Name": "SM"}] if "FROM ProductSellingModel" in q else orig(q))
-        return t._resolve(DEFN)
+        return t._resolve(DEFN, quote_id)
+
+    def test_with_a_quote_the_sales_transaction_library_is_no_candidate(self):
+        libs, versions, maps = self._two("Custom", mod.TRANSACTION_LIBRARY)
+        self.assertEqual(self._resolve_with(libs, versions, maps, "q1")[0]["id"], "a")
 
     def test_two_complete_libraries_none_named_fail_in_both_tasks_without_writes(self):
         libs, versions, maps = self._two("One", "Two")
@@ -708,25 +779,92 @@ class FlowWiringTests(unittest.TestCase):
         import yaml
         cls.cfg = yaml.safe_load((REPO / "cumulusci.yml").read_text())
 
+    OURS = {"deploy_promotions_settings", "extend_context_promotions", "apply_context_promotions",
+            "create_promotions_rule_library", "manage_promotions", "create_promotions_transaction_library",
+            "add_promotion_execution_step", "remove_promotion_execution_step", "set_default_promotions_library",
+            "log_promotions_left_for_spin", "deploy_promotions_settings_tso", "check_default_pricing_procedure"}
+    TSO = "project_config.project__custom__tso"
+    FLOWS = {"prepare_promotions", "prepare_promotions_default"}
+
+    def names(self, flow):
+        steps = self.cfg["flows"][flow]["steps"]
+        return [steps[k].get("task") or steps[k]["flow"] for k in sorted(steps)]
+
+    def reached(self, flow, seen=None):
+        """Every task and flow under ``flow``, through its sub-flows, with every ``when:`` ignored."""
+        seen = set() if seen is None else seen
+        for step in self.cfg["flows"].get(flow, {}).get("steps", {}).values():
+            for name in (step.get("task"), step.get("flow")):
+                if name and name not in seen:
+                    seen.add(name)
+                    if name == step.get("flow"):
+                        self.reached(name, seen)
+        return seen
+
     def test_flow_runs_the_whole_setup_in_order(self):
-        steps = self.cfg["flows"]["prepare_promotions"]["steps"]
-        self.assertEqual([steps[k]["task"] for k in sorted(steps)],
-                         ["deploy_promotions_settings", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
-                          "create_promotions_rule_library", "manage_promotions"])
+        self.assertEqual(self.names("prepare_promotions"),
+                         [self.names("prepare_promotions_default")[0], "deploy_promotions_settings",
+                          "deploy_promotions_settings_tso", "assign_org_access", "extend_context_promotions", "apply_context_promotions",
+                          "create_promotions_rule_library", *self.names("prepare_promotions_default")[1:], "manage_promotions",
+                          "log_promotions_left_for_spin"])
+        # The check comes before any write. The step needs the library, and the default needs the step: the platform
+        # refuses the other orders.
+        self.assertEqual(self.names("prepare_promotions_default"),
+                         ["check_default_pricing_procedure", "create_promotions_transaction_library", "add_promotion_execution_step",
+                          "set_default_promotions_library"])
 
-    def test_no_other_flow_references_the_flow_or_its_tasks(self):
-        ours = {"prepare_promotions", "deploy_promotions_settings", "extend_context_promotions",
-                "apply_context_promotions", "create_promotions_rule_library", "manage_promotions"}
-        for name, flow in self.cfg["flows"].items():
-            if name == "prepare_promotions":
-                continue
-            for step in flow.get("steps", {}).values():
-                self.assertFalse(ours & {step.get("task"), step.get("flow")}, f"{name} runs promotions setup")
+    def test_no_other_flow_reaches_the_flows_or_their_tasks(self):
+        """With every flag on, tso included, no build sets up promotions."""
+        self.assertIn("prepare_tso", self.reached("prepare_rlm_org"))
+        for name in self.cfg["flows"]:
+            if name not in self.FLOWS:
+                self.assertFalse((self.OURS | self.FLOWS) & self.reached(name), f"{name} runs promotions setup")
 
-    def test_flow_has_no_default_on_flag_guard(self):
-        steps = self.cfg["flows"]["prepare_promotions"]["steps"]
-        self.assertFalse([s for s in steps.values() if "when" in s])
+    def guards(self):
+        return {s["task"]: s["when"] for s in self.cfg["flows"]["prepare_promotions"]["steps"].values() if "when" in s}
+
+    def test_the_tso_flag_skips_the_default_setup_and_says_so(self):
+        """The parent names the tasks, because CCI ignores a when: on a flow: step; the sub-flow has no guard,
+        so it still runs by hand on a template org."""
+        skipped = [*self.names("prepare_promotions_default"), "manage_promotions"]
+        self.assertEqual({t: w for t, w in self.guards().items() if "settings" not in t},
+                         {**{t: f"not {self.TSO}" for t in skipped}, "log_promotions_left_for_spin": self.TSO})
+        self.assertFalse([s for s in self.cfg["flows"]["prepare_promotions_default"]["steps"].values() if "when" in s])
+        line = self.cfg["tasks"]["log_promotions_left_for_spin"]["options"]["line"].format()  # a stray brace would stop the flow
+        for words in ("enableGlobalPromotionsForRevenueCloud", "RevPromotionsManagement", "no sales transaction library, pricing "
+                      "step, default library or promotion", "run prepare_promotions with the tso flag off"):
+            self.assertIn(words, line)
+
+    def test_the_tso_flag_leaves_out_the_setting_that_blocks_the_configurator(self):
+        """Exactly one of the two settings steps runs, and they differ in that one field."""
+        self.assertEqual({t: w for t, w in self.guards().items() if "settings" in t},
+                         {"deploy_promotions_settings": f"not {self.TSO}", "deploy_promotions_settings_tso": self.TSO})
+
+        def fields(task):
+            file, = (REPO / self.cfg["tasks"][task]["options"]["path"]).rglob("*-meta.xml")
+            return {e.tag.split("}")[1]: e.text for e in ET.parse(file).getroot()}
+
+        every = fields("deploy_promotions_settings")
+        self.assertEqual(every.pop("enableGlobalPromotionsForRevenueCloud"), "true")
+        self.assertEqual(fields("deploy_promotions_settings_tso"), every)
+        self.assertEqual(set(every.values()), {"true"})
+
+    def test_no_flag_turns_promotions_on(self):
         self.assertNotIn("promotions", " ".join(self.cfg["project"]["custom"]))
+
+    def test_nothing_shipped_carries_the_step_the_default_library_or_the_blocking_switch(self):
+        """The step needs a library that only prepare_promotions_default makes, and the switch blocks the
+        configurator until that flow has run."""
+        for folder, pattern, words in (
+                ("force-app", "*.expressionSet*", ["PromotionExecution"]), ("unpackaged", "*.expressionSet*", ["PromotionExecution"]),
+                ("unpackaged", "*.settings-meta.xml", [mod.DEFAULT_LIBRARY_FIELD, "enableGlobalPromotionsForRevenueCloud"]),
+                ("orgs", "*.json", [mod.DEFAULT_LIBRARY_FIELD, '"enableGlobalPromotionsForRevenueCloud"'])):
+            files = [f for f in (REPO / folder).rglob(pattern) if "post_promotions_settings" not in f.parts]
+            if (folder, pattern) != ("unpackaged", "*.expressionSet*"):
+                self.assertTrue(files, folder)
+            for file in files:
+                text = file.read_text()
+                self.assertFalse([w for w in words if w in text], file)
 
 
 if __name__ == "__main__":

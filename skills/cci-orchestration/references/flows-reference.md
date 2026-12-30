@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**55 flows** across **6 groups**.
+**57 flows** across **6 groups**.
 
 ---
 
@@ -120,12 +120,24 @@ Run all QB data idempotency tests (load twice, assert no new records). Use --org
 
 ### `stamp_git_commit`
 
-Stamp the git commit hash into the org
+Stamp the build's provenance into the org: a history record and RLM_Build_Info__mdt.Latest (flow_name prepare_rlm_org). A one-step flow so the build harness can run it by name.
 
 **Steps:**
 
 1. **task** `stamp_git_commit`
    - `flow_name`: `prepare_rlm_org`
+
+---
+
+### `stamp_snapshot_org`
+
+Stamp a repaired snapshot org with a history-only build record (flow_name prepare_snapshot_org); Latest keeps naming the build the snapshot came from. A one-step flow so the build harness can run it by name.
+
+**Steps:**
+
+1. **task** `stamp_git_commit`
+   - `flow_name`: `prepare_snapshot_org`
+   - `history_only`: `True`
 
 ---
 
@@ -307,11 +319,13 @@ Add the approval context tags and pricing steps to an org that is already built.
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
 18. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+   - `param1`: `strict`
 20. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
 21. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
 22. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
 23. **flow** `prepare_billing_portal`
+24. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
 
 ---
 
@@ -746,17 +760,36 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 
 ### `prepare_promotions`
 
-ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule library in place and the settings on; run it with the manage_promotions task, because step 1 of this flow turns the settings on again. Needs a promotion-capable product and selling model on the org. WARNING: after this flow a person cannot open the product configurator. Step 1 turns on enableGlobalPromotionsForRevenueCloud, and no step sets the org's default promotions library, which the configurator asks for (measured after a complete run on four scratch orgs). Setting this flow's library as that default does not open it either. The promotions skill has the way back.
+ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Stops first, before any promotions setup is written, on an org whose default pricing procedure is not the shipped one: this release cannot set promotions up on another yet. With no procedure selected it warns and goes on, and selects none: once the step is in the procedure, run configure_revenue_settings. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, runs the setup tasks of prepare_promotions_default (the default library, and the pricing step that applies promotions), then runs manage_promotions (create, activate, and with a quote refresh and verify). WITH THE TSO FLAG ON it leaves out what a template source must not carry: it does not turn on enableGlobalPromotionsForRevenueCloud, and it makes no sales transaction library, pricing step, default library or promotion. Run it with the flag off on an org spun from that one to set up the rest. PRICING IS OFFLINE for a few minutes on the first run, while the step is added. If the flow stops, run it again. Without a definition file it stops at manage_promotions, with the org already set up. Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule libraries and the pricing step in place and the settings on; run it with the manage_promotions task, because this flow sets them up again. Needs a promotion-capable product and selling model on the org. To switch promotions off, run remove_promotion_execution_step first, then switch Promotions for Transactions off on the Revenue Settings page.
 
 **Steps:**
 
-1. **task** `deploy_promotions_settings`
-2. **task** `assign_org_access`
+1. **task** `check_default_pricing_procedure`  `when: not project_config.project__custom__tso`
+2. **task** `deploy_promotions_settings`  `when: not project_config.project__custom__tso`
+3. **task** `deploy_promotions_settings_tso`  `when: project_config.project__custom__tso`
+4. **task** `assign_org_access`
    - `access_set`: `promotions_permission_sets`
-3. **task** `extend_context_promotions`
-4. **task** `apply_context_promotions`
-5. **task** `create_promotions_rule_library`
-6. **task** `manage_promotions`
+5. **task** `extend_context_promotions`
+6. **task** `apply_context_promotions`
+7. **task** `create_promotions_rule_library`
+8. **task** `create_promotions_transaction_library`  `when: not project_config.project__custom__tso`
+9. **task** `add_promotion_execution_step`  `when: not project_config.project__custom__tso`
+10. **task** `set_default_promotions_library`  `when: not project_config.project__custom__tso`
+11. **task** `manage_promotions`  `when: not project_config.project__custom__tso`
+12. **task** `log_promotions_left_for_spin`  `when: project_config.project__custom__tso`
+
+---
+
+### `prepare_promotions_default`
+
+ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except with the tso flag on; this flow runs them with the flag on too. Gives an org with the Unified Promotions settings on a working default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the pricing procedure on that org, and that library as the org's default promotions library. PRICING IS OFFLINE for a few minutes while the step is added. A second run changes no promotions setup. Run it again after a rebuild (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step). Refuses an org that already has another default promotions library or Promotion Execution step, whose default pricing procedure is not the shipped one, or where enableGlobalPromotionsForRevenueCloud is off.
+
+**Steps:**
+
+1. **task** `check_default_pricing_procedure`
+2. **task** `create_promotions_transaction_library`
+3. **task** `add_promotion_execution_step`
+4. **task** `set_default_promotions_library`
 
 ---
 
@@ -794,9 +827,11 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 4. **task** `insert_q3_rating_entitlements_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
 5. **task** `insert_qb_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb`
 6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
-7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
-8. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
-9. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
+7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh`
+   - `param1`: `strict`
+8. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates and project_config.project__custom__refresh`
+9. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
+10. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
 
 ---
 
@@ -878,7 +913,8 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 6. **flow** `refresh_all_decision_tables`
 7. **task** `refresh_dt_qualification`
 8. **task** `rebuild_search_index`
-9. **task** `wait_for_snapshot_org_readiness`
+9. **flow** `stamp_snapshot_org`
+10. **task** `wait_for_snapshot_org_readiness`
 
 ---
 
@@ -955,11 +991,14 @@ Upsert CustomFulfillmentScopeCnfg records from the standard input file. Run manu
 
 ### `prepare_ux`
 
-Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation. Step 3 writes a history-only build stamp.
 
 **Steps:**
 
 1. **task** `assemble_and_deploy_ux`  `when: project_config.project__custom__ux`
 2. **task** `reorder_app_launcher`  `when: project_config.project__custom__ux`
+3. **task** `stamp_git_commit`  `when: project_config.project__custom__ux`
+   - `flow_name`: `prepare_ux`
+   - `history_only`: `True`
 
 ---

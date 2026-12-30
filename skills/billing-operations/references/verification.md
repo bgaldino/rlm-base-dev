@@ -5,24 +5,26 @@ payments, credit memos, refunds, write-offs and payment schedules agree with the
 applied to them. Parent: [SKILL.md](../SKILL.md). What the application levels do and how
 they were measured is in [payments-and-credits.md](../../billing-payments/references/payments-and-credits.md) →
 *Measured: Line Level application*, and for Header Level in the harness's
-`scripts/txn_data_harness/docs/contracts-billing-settlement.md` → *Header Level*
-[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md]; this page does not
+`skills/txn-data-harness/references/contracts-billing-settlement.md` → *Header Level*
+[Repo: skills/txn-data-harness/references/contracts-billing-settlement.md]; this page does not
 repeat it.
 
 ## The verifier
 
-`cli verify` in the Transaction Data Harness reads records by id and runs the checks
-below. It only runs SOQL queries [Repo: scripts/txn_data_harness/verify.py].
+The `verify` command of the `txn-data-harness` skill (`cli verify` below) reads records by id and runs the checks
+below. It only runs SOQL queries [Repo: skills/txn-data-harness/scripts/txn_data_harness/verify.py].
 
-```bash
+That skill says how to start it. Its options, by case:
+
+```text
 # ids from a harness manifest (repeat --manifest for several; --latest reads only the newest)
-PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --manifest <run-id-or-path>
+cli verify --target-org <sf-alias> --manifest <run-id-or-path>
 # ids by hand; add --payment-ids for a payment with no applications, --credit-memo-ids
 # for a memo applied to nothing, --payment-schedule-ids for payment schedules
-PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
+cli verify --target-org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId> --json
 # force the level, for example as a negative control
-PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
+cli verify --target-org <sf-alias> \
   --invoice-ids <invoiceId> --expect-level header
 ```
 
@@ -145,7 +147,7 @@ posting and two credit memos applied to one line:
   rollups 0, and the credit memo lines kept `NetCreditsApplied` 0.
 
 [Measured: 2026-11-28, 264, scratch org, API 68.0, Line Level], each in the harness's
-`scripts/txn_data_harness/docs/contracts-billing-settlement.md` under the section named:
+`skills/txn-data-harness/references/contracts-billing-settlement.md` under the section named:
 
 - *Negative invoice lines*: a negative line converted whole adds back through
   `ConvertedNegAmount` on the line and `TotalConvertedNegAmount` on the invoice.
@@ -159,7 +161,7 @@ posting and two credit memos applied to one line:
 
 Not measured, so outside the allow-list: unapplied rows other than the measured reversed
 pair (an unapply is always whole; `cli unapply` and the measurements are in
-`scripts/txn_data_harness/docs/contracts-billing-settlement.md` → *Unapply* and → *Header Level*), an invoice
+`skills/txn-data-harness/references/contracts-billing-settlement.md` → *Unapply* and → *Header Level*), an invoice
 whose own evidence shows both levels, write-offs at Header Level or with more than one
 write-off credit memo, header-level refund rows (`CreditMemoRefund`), a partly converted
 negative line or one with a tax part, how `NetPaymentCreditApplied` and adjustments
@@ -210,7 +212,7 @@ error ([usage and billing errors](../../troubleshooting/references/usage-and-bil
 
 ## Validation Checks
 
-- `PYTHONPATH="<skill_dir>/../.." python -m pytest --pyargs tests.txn_data_harness.test_verify_billing` (`tests/txn_data_harness/test_verify_billing.py`) runs every check
+- `python -m pytest tests/txn_data_harness/test_verify_billing.py`, from the root of a clone, runs every check
   against recorded query results, plus one failing case per check. The line-level
   fixture exercises the balance checks; the header-level fixture asserts that the
   invoice, payment and credit memo balances pass against the header rows, that the line

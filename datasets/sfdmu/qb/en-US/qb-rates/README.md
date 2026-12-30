@@ -15,8 +15,8 @@ This plan is executed as **step 5** of the `prepare_rating` flow (when `rating=t
 | 1    | `insert_qb_rating_data`  | Runs the qb-rating SFDMU plan (prerequisite)       |
 | 2    | `insert_qb_rating_entitlements_data` | Runs the qb-rating-entitlements plan (policies and grants) |
 | 5    | `insert_qb_rates_data`   | **Runs this plan** (two passes)                    |
-| 7    | `activate_rating_records`| Runs `activateRatingRecords.apex`                  |
-| 8    | `activate_rates`         | Activates Draft RateCardEntry records (REST)       |
+| 7    | `activate_rating_records`| Runs `activateRatingRecords.apex` (step 8 on a refresh) |
+| 9    | `activate_rates`         | Activates Draft RateCardEntry records (REST)       |
 
 `delete_qb_rates_data` (`deleteQbRatesData.apex`: deactivates Active entries, then deletes RCE, RABT, PBRC and RateCard) is a manual full teardown; no flow runs it. It is org-wide: with `q3` on it deletes q3's rates too, so reload both plans afterwards.
 
@@ -77,8 +77,9 @@ Rate resolution at runtime goes through decision tables
 (`Rate_Card_Entry_Resolution*`, `Asset_Rate_Decision_Table*`, …), which cache the
 rate data. **Loading rates does not refresh them.** A full `prepare_rlm_org` is
 safe because `refresh_all_decision_tables` runs near the end, after
-`prepare_rating` — but `prepare_rating` on its own stops at `activate_rates`, so
-an ad-hoc reload leaves the tables holding the *previous* rates and rating keeps
+`prepare_rating` — but `prepare_rating` on its own refreshes no decision table
+(after `activate_rates` it only patches the usage summary definition), so an
+ad-hoc reload leaves the tables holding the *previous* rates and rating keeps
 using the old values with no error anywhere.
 
 After reloading this plan by itself, run:

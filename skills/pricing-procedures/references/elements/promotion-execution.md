@@ -9,7 +9,7 @@ the applicable promotions for the transaction line items.
 ## When to use it
 
 - Applying GPM promotions during pricing. [Help]
-- Help defers all how-to detail to "Configure Your Pricing Procedure for Promotions in Revenue Cloud" (a separate article, not in this skill's sources). The Help article is a stub: it states the purpose and editions only, no parameters or rules [Help].
+- Help defers all how-to detail to "Configure Your Pricing Procedure for Promotions in Revenue Cloud", a separate article. The Help article is a stub: it states the purpose and editions only, no parameters or rules [Help].
 
 ## actionType
 
@@ -42,6 +42,8 @@ For a Revenue Cloud pricing procedure use `PromotionExecution`: with Unified Pro
 | `Order` (header) | `HeaderId` (Text), `HeaderSubtotal` (Currency) | `OutputHeaderSubtotal` |
 | anything else (line) | `Quantity` (Numeric), `InputUnitPrice` (Currency), `InputSubtotal` (Currency); optional `PricingTermCount` (Numeric, only in orgs with promotion beta features) | `NetUnitPrice`, `Subtotal` (Currency) |
 
+The library is the literal input `RuleLibrary`, and its value is the library's `ApiName`, not its `Name`. Without it, and with four other spellings, the import was refused with "Error occurred while validating rule library" [Measured: 2026-12-28, 264, one Enterprise scratch org].
+
 GPM additionally exposes extra input tags derived from the promotion rule library. Both accept Line, Order and CrossLine scope, except that `PromotionExecution` with an RLM promotions library (`GlobalPromotionsForRLM`) must use Line (`INVALID_PROMOTION_SCOPE`, below). [Platform behaviour, traced]
 
 `AdvancedPromotionExecution` [Platform behaviour, traced]: inputs `Quantity`, `InputUnitPrice`, `InputSubtotal`, `PricingTermCount` (all required, including `PricingTermCount`); outputs `NetUnitPrice`, `Subtotal`. It also reads context tags (selling model type, start date, pricing term unit, period boundary day/month, partial proration, subscription term, existing price-adjustment and sales-transaction-item nodes). Line scope only.
@@ -52,7 +54,8 @@ The first three show no Builder lookup, contract pricing, Hide in waterfall, pro
 
 ## Placement and ordering
 
-- Not stated in Help. Price Propagation is incompatible with Promotions elements in the same procedure [Help]. The platform rejects `PromotionExecution` (not `GPMPromotionExecution`; Advanced only for the Communications subtype); see [price-propagation.md](./price-propagation.md)
+- "Configure Your Pricing Procedure for Promotions in Revenue Cloud" puts it in a list group right after "Apply bundle-based adjustments", behind a filter that leaves out contracted lines and lines priced at the last transaction price [Help]. This repo's flow does the same (Shipped in this repo, below).
+- Price Propagation is incompatible with Promotions elements in the same procedure [Help]. The platform rejects `PromotionExecution` (not `GPMPromotionExecution`; Advanced only for the Communications subtype); see [price-propagation.md](./price-propagation.md)
 - Cross-element order: [../procedure-anatomy-and-ordering.md](../procedure-anatomy-and-ordering.md).
 
 ## Rules and limits
@@ -92,8 +95,10 @@ Runtime errors [Platform behaviour, traced]: Advanced supports line scope only (
 
 ## Shipped in this repo (snapshot)
 
-None (no `PromotionExecution`, `GPMPromotionExecution` or `AdvancedPromotionExecution`
-step in the shipped procedures). Discover live:
+None in the shipped procedures (no `PromotionExecution`, `GPMPromotionExecution` or `AdvancedPromotionExecution`
+step): the step needs a rule library, and a build makes none. `datasets/expression_set_overlays/promotion_execution.json` is a whole
+example, and the on-demand flow `prepare_promotions_default` adds it to the org's default procedure together with its library
+([the flow](../../../promotions/references/post-spin-runbook.md#setup-flow-prepare_promotions)). Discover live:
 `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
@@ -105,7 +110,7 @@ output for the discount; confirm GPM promotion setup first (outside this skill).
 
 | Symptom / error | Cause | Fix |
 |---|---|---|
-| The whole pricing call fails with `SF-Pricing-00024` ("We couldn't retrieve the promotion details needed for pricing") | The org's promotions settings are off, or the step's rule library was created while they were off | Turn the settings on, then create a new library and its promotions: [setup order](../../../promotions/references/promotion-execution-and-side-panel.md#promotion-execution-step-path) [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. One of these settings can stop a person from opening the product configurator: [read this first](../../../promotions/references/post-spin-runbook.md#open-the-configurator-again) |
+| The whole pricing call fails with `SF-Pricing-00024` ("We couldn't retrieve the promotion details needed for pricing") | The step's rule library was created while the org's promotions settings were off | Turn the settings on, then create a new library and its promotions: [setup order](../../../promotions/references/promotion-execution-and-side-panel.md#promotion-execution-step-path) [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. With a library made while they were on, switching them off did not fail pricing: the discount stayed [Measured: 2026-12-28, 264, one Enterprise scratch org]. One of these settings needs a default library for the product configurator: [read this first](../../../promotions/references/post-spin-runbook.md#open-the-configurator-again) |
 | Promotion not applied | Promotion not set up or not active in GPM | Verify in GPM (inferred) |
 | Propagation procedure misprices | Propagation plus `PromotionExecution` (or Advanced, Communications subtype) in one procedure | Do not combine [Help][Platform behaviour, traced] |
 | Save fails: the rule library "either doesn't exist, its context definition isn't the same…" | Rule library missing, on another context definition, or not a promotions library | Create the library on the procedure's context definition [Platform behaviour, traced] |
@@ -117,7 +122,6 @@ output for the discount; confirm GPM promotion setup first (outside this skill).
 
 ## Open questions
 
-- Placement relative to Manual Discount and the tail: live org.
 - Runtime differences between the variants beyond scope handling: not read in detail.
 
 Setting up and verifying an applied promotion on a live org: [../../../promotions/SKILL.md](../../../promotions/SKILL.md).

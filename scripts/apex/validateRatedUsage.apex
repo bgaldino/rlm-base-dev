@@ -14,8 +14,6 @@
 // resources a commitment covers, for all time. On a shared target the rated rows can include
 // another product's.
 //
-// Collects every failure and throws once with a full report.
-//
 // NB: Apex cannot construct the built-in Exception; a subclass is required.
 public class RatedUsageValidationException extends Exception {}
 
@@ -60,9 +58,9 @@ Set<Id> qbAssetIds = qbAssets.keySet();
 
 // The GRANT BINDING TARGET is what the platform rates against: the asset itself for a
 // Self binding, otherwise the account, contract, custom object extension or anchor
-// asset the line was bound to. Assets bound to one target share a wallet and get ONE
-// UsageRatableSummary per resource, and on a non-asset target that row has no AssetId
-// (measured on 264, 2026-12-24).
+// asset the line was bound to. Assets bound to one account share a wallet and get ONE
+// UsageRatableSummary per resource; sharing a contract or custom object was not measured.
+// On a non-asset target a row has no AssetId (measured on 264, 2026-12-24).
 Map<Id, Id> targetByAsset = new Map<Id, Id>();
 for (Asset a : qbAssets.values()) {
     targetByAsset.put(a.Id, a.BindingInstanceTargetId == null ? a.Id : a.BindingInstanceTargetId);
@@ -180,8 +178,8 @@ if (!amountOnly.isEmpty()) {
         + 'not seen before: ' + String.join(amountOnly.values(), ', ')
         + ' -- look at its OverageQuantity, NetUnitRate and who last changed it');
 }
-// Per-KEY coverage: one stream (say one of seven currencies) can produce no summary at all
-// while the others do.
+// Per-KEY coverage: one stream (say one of seven currencies) can have no summary while the
+// others do.
 Set<String> representedKeys = new Set<String>();
 Set<String> activeKeys = new Set<String>();
 for (UsageRatableSummary r : inScope) {
@@ -232,7 +230,7 @@ if (pooledStreams > 0) {
 
 if (inScope.isEmpty()) {
     problems.add('No UsageRatableSummary covers the account/resource/period this run recorded. '
-        + 'Either the orchestration has not finished (re-run it and wait), or every journal '
+        + 'Either the orchestration has not finished (wait for its jobs), or every journal '
         + 'stranded -- see above.');
 } else {
     // Rating must have SETTLED: a row in flight can satisfy the arithmetic before any drawdown.
@@ -270,7 +268,7 @@ if (inScope.isEmpty()) {
     if (!unsettled.isEmpty()) {
         problems.add('UsageRatableSummary rows have not finished rating ('
             + unsettled.size() + '): ' + String.join(unsettled, ', ')
-            + ' -- orchestration has not settled. Re-run it and wait before validating.');
+            + ' -- wait until no job runs. A period inside its wait needs a later run.');
     }
 
     // A rated row must price what it OVERUSED: TotalAmount is OverageQuantity at NetUnitRate
@@ -306,7 +304,6 @@ if (inScope.isEmpty()) {
             }
         }
         Set<Id> drawerIds = targetsByDrawer.keySet();
-        // Window-scoped like the buckets below.
         Set<Id> drawnTargetIds = new Set<Id>();
         for (AggregateResult ar : [SELECT TransactionUsageEntitlement.AssetId assetId,
                                           SUM(ConsumedEntitlement) c
@@ -350,8 +347,7 @@ if (inScope.isEmpty()) {
         checkedRows++;
         Decimal expected = (r.OverageQuantity * r.NetUnitRate).setScale(4);
         Decimal actual = r.TotalAmount.setScale(4);
-        // Tolerance absorbs the platform's own float noise (an exact 34,850 is
-        // stored as 34849.9999998), not a genuine pricing difference.
+        // Tolerance for the platform's float noise: an exact 34,850 is stored as 34849.9999998.
         if ((expected - actual).abs() > 0.01) {
             mismatched.add(r.Account.Name + '/' + r.UsageResource.Code
                 + ' overage=' + r.OverageQuantity + ' x rate=' + r.NetUnitRate
@@ -451,7 +447,8 @@ Integer otherPairs = 0;
 for (Id anchorAssetId : anchorToCommitments.keySet()) {
     Id anchorTargetId = targetByAsset.containsKey(anchorAssetId)
         ? targetByAsset.get(anchorAssetId) : anchorAssetId;
-    // Another target's state must not decide this run.
+    // A pair anchored on another target must not decide this run. Limit: a commitment linked to
+    // two targets has one total, so the other target's draw can count here.
     if (!journalTargetIds.contains(anchorTargetId)) {
         otherPairs += anchorToCommitments.get(anchorAssetId).size();
         continue;
@@ -528,7 +525,7 @@ if (idlePairs > 0) {
         + String.valueOf(USAGE_PERIOD_START) + '..' + String.valueOf(USAGE_PERIOD_END));
 }
 if (otherPairs > 0) {
-    notChecked.add('commitment draw-order for ' + otherPairs + ' linked pair(s) on targets with no usage in the period');
+    notChecked.add('commitment draw-order for ' + otherPairs + ' linked pair(s) on targets with no QuantumBit usage in the period');
 }
 if (anchorToCommitments.isEmpty()) {
     notChecked.add('commitment draw-order: no UsageCmtAssetRelatedObj links exist');
@@ -548,7 +545,7 @@ if (!problems.isEmpty()) {
     // The CLI prints only this message on a failure, not the debug lines above.
     if (!notChecked.isEmpty()) msg += '\n\nNot checked:\n  - ' + String.join(notChecked, '\n  - ');
     msg += '\n\nPassed ' + passed.size() + ' other check(s). If the orchestration is still '
-        + 'running, wait and re-run -- rating and drawdown only settle once a period COMPLETES, '
+        + 'running, wait and re-run -- rating and drawdown settle about 3 days after a period ENDS, '
         + 'and the current billing period stays open.';
     throw new RatedUsageValidationException(msg);
 }

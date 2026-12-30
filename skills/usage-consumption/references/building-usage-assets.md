@@ -5,7 +5,7 @@ precondition for any rating work. Parent skill: [SKILL.md](../SKILL.md).
 
 Usage rating can only run against assets holding entitlement buckets ("wallets"), and
 the interesting cases are **backdated** — purchased early enough that a billing period
-has actually closed. Producing that by hand takes minutes per account and is easy to
+has actually ended. Producing that by hand takes minutes per account and is easy to
 get subtly wrong (a line starting today, a quote in the running user's currency
 instead of the account's). `scripts/build_quote_to_asset.py` produces it reproducibly.
 
@@ -124,12 +124,12 @@ An anchor that is itself bound to the account can't be the pack's target: Place 
     the `Order` before setting `Status = Activated` (Billing isn't gating for these new-sale
     orders; in one measured run, amend/cancel/renew orders on 264 also needed the billing address
     and a bill-to contact, see `rlm-business-apis/references/backdated-asset-lifecycle.md`). The txn harness does
-    this (`scripts/txn_data_harness/lifecycle.py`). `scripts/build_quote_to_asset.py` has no
+    this (`skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py`). `scripts/build_quote_to_asset.py` has no
     address step; whether its path needs one hasn't been verified, given the Infinitech example
     shown above. If activation stops with this message, check the account's
     address first, then the order's Shipping fields.
-- **Backdate deliberately.** `--start` must be early enough that a billing period has
-  closed, or there is nothing for rating to settle.
+- **Backdate deliberately.** `--start` must be early enough that a billing period
+  ended more than three days ago, or there is nothing for rating to settle.
 - ⚠ **A backdated asset got a MONTHLY entitlement bucket for its first period only.**
   Observed on 264 (2026-10-28, `QB-DB-TOKEN` anchor + linked `QB-CMT-TKN-TIER`, start
   2026-06-01): only June's monthly buckets exist (`CompletedRollovers = 0`; the term-length

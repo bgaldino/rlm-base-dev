@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
@@ -82,7 +82,7 @@ def interrupts_held() -> Iterator[List[int]]:
         signal.pthread_sigmask(signal.SIG_UNBLOCK, _STOP_SIGNALS)
 
 
-def _command_environment() -> Dict[str, str]:
+def _command_environment(extra: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """The environment, with the terminal's width in it.
 
     CumulusCI wraps its messages to the terminal's width, and without one to 80 columns. The command has
@@ -96,6 +96,8 @@ def _command_environment() -> Dict[str, str]:
                 if columns > 0:
                     environment["COLUMNS"] = str(columns)
                     break
+    if extra:
+        environment.update({str(k): str(v) for k, v in extra.items()})
     return environment
 
 
@@ -202,6 +204,7 @@ def run_command_stream(
     stop_event: Optional[Event] = None,
     on_line: Optional[Callable[[str], None]] = None,
     on_detached: Optional[Callable[[], None]] = None,
+    env: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, Any]:
     """Run a command, streaming output lines to callbacks while collecting tail.
 
@@ -221,6 +224,7 @@ def run_command_stream(
                 stopping=lambda: bool(held) or (stop_event is not None and stop_event.is_set()),
                 on_line=on_line,
                 on_detached=on_detached,
+                env=env,
             )
         except Exception as exc:
             if not held:
@@ -255,6 +259,7 @@ def _stream(
     stopping: Callable[[], bool],
     on_line: Optional[Callable[[str], None]],
     on_detached: Optional[Callable[[], None]],
+    env: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, Any]:
     started = time.monotonic()
     tail = deque(maxlen=250)
@@ -305,7 +310,7 @@ def _stream(
             # The command cannot read the terminal from a session of its own, so a prompt
             # gets an end of file instead of waiting for an answer nobody can give.
             stdin=subprocess.DEVNULL,
-            env=_command_environment(),
+            env=_command_environment(env),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -417,6 +422,7 @@ def run_command(
     cwd: Optional[Path] = None,
     emit_output: bool = True,
     on_line: Optional[Callable[[str], None]] = None,
+    env: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, Any]:
     started_at = now_utc()
     # Line by line, also into a file or a pipe: a build that is being watched must not look dead.
@@ -434,6 +440,7 @@ def run_command(
             command,
             cwd=(cwd or root),
             on_line=_handle_line,
+            **({"env": env} if env else {}),
         )
 
     duration = float(stream_result["duration_seconds"])

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import time
+import uuid
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -38,6 +41,58 @@ from tasks import flag_rules
 
 
 _PREFLIGHT_RETRY_LIMIT = 2
+# The verdicts a stamp receipt may hold; any other ``read_back`` makes the receipt unreadable.
+_STAMP_VERDICTS = frozenset({"match", "mismatch", "unverified", "failed"})
+
+
+def _start_dirty(root: Path) -> Optional[bool]:
+    """Whether the tree had changes at run start, by the build stamp's own rule.
+
+    Build output (``unpackaged/post_ux/``) never counts. ``None`` when git cannot say.
+    """
+    from scripts.build_stamp.collect import dirty_paths
+
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "-z"],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):  # ValueError: undecodable output
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        return bool(dirty_paths(result.stdout))
+    except Exception:  # noqa: BLE001 - optional stamping never stops a build (e.g. undecodable names)
+        return None
+
+
+def build_stamp_env(run_dir: Path, scenario_id: str) -> Dict[str, str]:
+    """The run context the build stamp records (read by ``scripts.build_stamp``).
+
+    Start state comes only from the run manifest. Missing start_dirty means unknown.
+    """
+    manifest_path = run_dir / "run_manifest.json"
+    manifest: Dict[str, Any] = {}
+    if manifest_path.exists():
+        try:
+            loaded = load_json(manifest_path)
+            if isinstance(loaded, dict):
+                manifest = loaded
+        except (OSError, ValueError):
+            pass
+    env = {
+        "RLM_BUILD_RUN_ID": run_dir.name,
+        "RLM_BUILD_SCENARIO": scenario_id,
+    }
+    # Empty, not absent: a start value exported in the parent environment is not this run's.
+    env["RLM_BUILD_STARTED_AT"] = str(manifest["started_at"]) if manifest.get("started_at") else ""
+    env["RLM_BUILD_START_COMMIT"] = str(manifest["git_sha"]) if manifest.get("git_sha") else ""
+    if "start_dirty" in manifest:
+        env["RLM_BUILD_START_DIRTY"] = "true" if manifest["start_dirty"] else "false"
+    else:
+        env["RLM_BUILD_START_DIRTY"] = ""
+    return env
 
 
 def _read_step_rows(step_results_path: Path) -> List[Dict[str, Any]]:
@@ -248,6 +303,7 @@ def run_single_scenario(
             "org_shape": org_shape,
             "snapshot": snapshot,
             "org_alias": org_alias,
+            "sf_alias": sf_alias_for(project_name, org_alias),
             "days": days,
             "flag_overrides": scenario.get("flag_overrides", {}),
             "effective_flags": flags,
@@ -711,6 +767,8 @@ def run_single_scenario(
             scenario_dir / "task-events.jsonl", run_dir.name, scenario_id, attempt_id, base_cci,
             parent_flow=SNAPSHOT_FLOW if snapshot else BUILD_FLOW,
         )
+
+        stamp_env = build_stamp_env(run_dir, scenario_id)
         for step in prepare_steps:
             if resume_from_step and step.step_number < resume_from_step:
                 continue
@@ -739,27 +797,54 @@ def run_single_scenario(
             attempt = 0
             step_completed = False
             latest_result: Dict[str, Any] = {}
+            latest_stamp_receipt: Optional[Dict[str, Any]] = None
+            attempt_receipt_paths: List[Path] = []
             total_attempt_duration = 0.0
             binding_block: Optional[tuple] = None
             while attempt <= retry_budget:
                 binding_block = binding_failure()
                 if binding_block is not None:
                     break
+                latest_stamp_receipt = None
+                receipt_path: Optional[Path] = None
+                attempt_env = dict(stamp_env)
+                if step.target_name == "stamp_git_commit":
+                    # The task writes its receipt to a path the runner never touches first (the
+                    # task refuses to overwrite). The report reads events only: an attempt event
+                    # with no result event after it is an interrupted attempt.
+                    receipt_path = scenario_dir / f"build_stamp_{uuid.uuid4().hex}.json"
+                    attempt_env["RLM_BUILD_STAMP_OUT"] = str(receipt_path)
+                    attempt_receipt_paths.append(receipt_path)
+                    record_event({
+                        "phase": "stamp_attempt", "step_number": step.step_number,
+                        "target_type": step.target_type, "target_name": step.target_name,
+                        "attempt": attempt,
+                    })
                 task_events.begin(step, attempt)
                 try:
                     latest_result = run_command(
-                        root,
-                        base_cmd,
-                        log_path,
-                        print_prefix=f"[{scenario_id}] ",
-                        cwd=project_root,
-                        emit_output=stream_output,
+                        root, base_cmd, log_path, print_prefix=f"[{scenario_id}] ",
+                        cwd=project_root, emit_output=stream_output, env=attempt_env,
                         on_line=task_events.observe,
                     )
                 except BaseException:
                     task_events.finish(None)
                     raise
                 task_events.finish(latest_result["exit_code"])
+                if receipt_path is not None and receipt_path.exists():
+                    # Read once. A receipt that exists but cannot be read, or holds no known verdict,
+                    # fails the step: success is never recorded without the verdict the task saved.
+                    try:
+                        receipt = load_json(receipt_path)
+                        verdict = receipt.get("read_back") if isinstance(receipt, dict) else None
+                        if not isinstance(verdict, str) or verdict not in _STAMP_VERDICTS:
+                            raise ValueError("no read_back verdict")
+                        latest_stamp_receipt = receipt
+                    except (OSError, ValueError) as exc:
+                        latest_result = dict(
+                            latest_result, exit_code=1, failure_class="stamp_receipt_unreadable",
+                            failure_signature=f"stamp receipt unreadable: {type(exc).__name__}",
+                        )
                 total_attempt_duration += float(latest_result.get("duration_seconds") or 0.0)
                 failure_class = latest_result["failure_class"]
                 if latest_result["exit_code"] == 0:
@@ -836,7 +921,12 @@ def run_single_scenario(
             }
             if step.target_name == "stamp_git_commit":
                 event_payload["tail"] = latest_result.get("tail", [])
+                if latest_stamp_receipt is not None:
+                    event_payload["stamp_receipt"] = latest_stamp_receipt
             record_event(event_payload)
+            for stale_receipt in attempt_receipt_paths:
+                with suppress(OSError):
+                    stale_receipt.unlink(missing_ok=True)
 
             if step_completed:
                 last_completed_step = step.step_number

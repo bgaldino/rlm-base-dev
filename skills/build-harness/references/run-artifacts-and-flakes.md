@@ -38,6 +38,72 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SF
 - After an interrupted run, look at `git status` before committing: other steps change tracked files too. A checkout
   that ran an older version can still hold a token: [find and remove it](#remove-a-token-that-an-older-version-left).
 
+## The build stamp script
+
+`scripts/build_stamp/` is what the `stamp_git_commit` task, the harness and the skills call to write, read back and parse
+`RLM_Build_Info__mdt` records. Run it from the repository root, with an `sf` alias, not a CCI alias:
+
+```bash
+python -m scripts.build_stamp read  --target-org <sf_alias_or_username> [--record Latest|all|<name>] [--json]
+python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow <name> [--flags-from cumulusci.yml] [--dry-run] [--out file.json] [--strict] [--history-only]
+```
+
+`read --json | jq -e '<expr>'` is the assertion (the exit code is the check). `write` reads back what it deployed:
+exit 0 written and read back, 1 failed, 2 written but unverified (1 with `--strict`). The harness sets `RLM_BUILD_RUN_ID`,
+`RLM_BUILD_SCENARIO`, the start time, start commit and known start dirty state to the build steps. Each
+`stamp_git_commit` attempt gets its own `RLM_BUILD_STAMP_OUT` path, which the runner never creates.
+The runner appends a `stamp_attempt` event before the task runs. The task queries the rows it wrote
+after deployment. The runner reads the receipt once into the result event (a receipt that cannot be read,
+or has no known `read_back` verdict: `match`, `mismatch`, `unverified` or `failed`, fails the step) and removes the file. Only the last attempt's receipt is kept: an
+earlier attempt of a retried step may have written records, so read the org to know. Reports read events only, even if the org expires or `Latest` changes.
+An attempt event with no result event after it is reported as interrupted. A task that failed
+before any read-back (no org, a refused name, a missing type, a failed deploy) saves `read_back: failed` with
+its `error`; a deploy that timed out or did not finish may still land, so read the org to know. A
+missing receipt means `unverified`. A step its `when:` skipped, or one the run never reached, is not
+an attempt and reads `not_attempted`. A snapshot repair writes history only and has no full-build
+receipt. See [commit stamping](../../../docs/features/git-commit-stamping.md).
+
+### Checking a stamp
+
+For a manual task, set `export RLM_BUILD_RUN_ID=$(python -c 'import uuid; print(uuid.uuid4())')`
+before **each** attempt. Set `RUN_ID=$RLM_BUILD_RUN_ID`, `COMMIT=$(git rev-parse HEAD)`,
+`FLOW=manual` (or the supplied flow name), and `HISTORY_ONLY=true` if the task ran with
+`history_only`, `false` otherwise. A fresh run ID distinguishes a refused write from an older success.
+
+For a harness run, use `run_id` and `git_sha` from `run_manifest.json`, and check each record the
+flow wrote:
+
+| Run | Records per scenario | Check with |
+|---|---|---|
+| Full build, `ux` on | a history-only record from `prepare_ux`, then a history record and `Latest` | `FLOW=prepare_ux HISTORY_ONLY=true`, then `FLOW=prepare_rlm_org HISTORY_ONLY=false` |
+| Full build, `ux` off | a history record and `Latest` | `FLOW=prepare_rlm_org HISTORY_ONLY=false` |
+| Snapshot repair (`run --snapshot`) | a history-only record | `FLOW=prepare_snapshot_org HISTORY_ONLY=true` |
+
+Set `TARGET` to the sf alias.
+
+After the task, check the rows in the org. If resuming the same run, also match the history name
+the stamp printed in its `RLM_BUILD_STAMP` line. `HISTORY` is per check: for a stamp that ran after
+the resume point, use the name the current task printed; for one that ran before it (a `prepare_ux`
+record from the first attempt), use the name in that earlier log. Leave `HISTORY` empty only for a
+new run. A resume whose name for a check is unknown (refused before the verdict line, or a stamp
+that never ran) is unverified, not a match: do not run that check with an empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run stamps each scenario separately. A standalone manual
+task run exports no scenario: leave `SCENARIO` empty and the check does not filter on it.
+
+```bash
+python -m scripts.build_stamp read --target-org "$TARGET" --record all --json |
+  jq -e --arg r "$RUN_ID" --arg sc "$SCENARIO" --arg c "$COMMIT" --arg f "$FLOW" --arg h "${HISTORY:-}" --argjson only "$HISTORY_ONLY" '
+    [.[] | select(.run.run_id == $r and ($sc == "" or .run.scenario == $sc) and .run.flow == $f and (.git.start_commit // .git.commit) == $c)] as $rows |
+    [$rows[] | select(.record_name != "Latest" and ($h == "" or .record_name == $h))] as $history |
+    ($history | length) == 1 and
+      (if $only then ([$rows[] | select(.record_name == "Latest")] | length) == 0
+       else any($rows[]; .record_name == "Latest" and .run.stamped_at == $history[0].run.stamped_at
+                 and .git.commit == $history[0].git.commit) end)'
+```
+
+For a history-only write that runs alone (a manual task, `prepare_ux` run by itself, a snapshot repair) also compare `Latest` before and after; in a full build `prepare_rlm_org` rewrites it after `prepare_ux`. On a pre-v2 snapshot the repair
+cannot write the new fields yet. Deploy `deploy_post_build_support` on the copy and run
+`cci flow run stamp_snapshot_org --org <cci_alias>` with a fresh `RLM_BUILD_RUN_ID`. Check it with `FLOW=prepare_snapshot_org HISTORY_ONLY=true`.
+
 ## Before you file a log
 
 The harness and the TUI write the `password` row of CumulusCI's org table as `<redacted>`. A log written before that change

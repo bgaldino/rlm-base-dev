@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from scripts.txn_data_harness import cli
-from scripts.txn_data_harness.manifests import write_manifest
-from scripts.txn_data_harness.models import Manifest
+import txn_harness as cli
+from txn_data_harness.manifests import write_manifest
+from txn_data_harness.models import Manifest
 
 
 GENERATE_OPTIONS = {  # every option of the generator, each away from its default
@@ -23,7 +23,7 @@ GENERATE_OPTIONS = {  # every option of the generator, each away from its defaul
     (["plan"], True), (["run"], False), (["run", "--dry-run"], True)])
 def test_plan_and_run_hand_every_option_to_the_generator(monkeypatch, command, dry_run) -> None:
     calls = []
-    monkeypatch.setattr("scripts.txn_data_harness.cli.generate.main", lambda args: calls.append(args) or 0)
+    monkeypatch.setattr("txn_harness.generate.main", lambda args: calls.append(args) or 0)
     given = [part for name, value in GENERATE_OPTIONS.items()
              for part in ([name] if value is None else [name, value])]
 
@@ -61,7 +61,7 @@ def test_inspect_manifest_path_prints_summary(tmp_path, capsys) -> None:
 def test_inspect_latest_uses_newest_manifest(tmp_path, monkeypatch, capsys) -> None:
     old = write_manifest(Manifest(run_id="DEMO-OLD"), manifest_dir=tmp_path)
     new = write_manifest(Manifest(run_id="DEMO-NEW"), manifest_dir=tmp_path)
-    monkeypatch.setattr("scripts.txn_data_harness.cli.list_manifests", lambda: [new, old])
+    monkeypatch.setattr("txn_harness.list_manifests", lambda: [new, old])
 
     exit_code = cli.main(["inspect", "--latest", "--json"])
 
@@ -106,7 +106,7 @@ def test_inspect_default_surfaces_order_link_warning(tmp_path, capsys) -> None:
 def test_step_reports_missing_account_without_org_calls(tmp_path, monkeypatch, capsys) -> None:
     path = write_manifest(Manifest(run_id="DEMO-1", reached_stage="quote_placed"), manifest_dir=tmp_path)
     monkeypatch.setattr(
-        "scripts.txn_data_harness.cli.SfRestClient.from_alias",
+        "txn_harness.SfRestClient.from_alias",
         lambda *_args, **_kwargs: object(),
     )
 

@@ -182,11 +182,13 @@ this skill does not repeat. What belongs to this build:
   `orgs/internal/dev-r1.json` (`dev-r1`), a Partner Developer Edition for `tfid-pde`
   (`orgs/tfid/README.md`). Both return "Developer Edition" with `IsSandbox` false
   [Measured: 2026-12-24, 264 (USA1016), one org from each shape], so the string does not tell the
-  two apart: the build stamp's `RLM_Org_Definition__c` does (next item). `InstanceName` is the pod
+  two apart: the build stamp's org shape does (next item). `InstanceName` is the pod
   the shape lives on (README table). If you cannot map the value, label it "unverified: human must read back".
-- **The flags and shape are the profile's.** Wait for: none. Run
-  `sf data query -q "SELECT RLM_Org_Definition__c, RLM_Feature_Flags__c FROM RLM_Build_Info__mdt" --target-org <sf_alias_or_username> --json`:
-  the shape is the one you chose, and the flags include `pde: true` and `billing_ui: false`. Then
+- **The flags and shape are the profile's.** Wait for: none. Read the build stamp (`RLM_Build_Info__mdt`) with
+  `python -m scripts.build_stamp read --target-org <sf_alias_or_username> --json`, from the repository root,
+  and assert with `jq -e`: `.org.shape == "<the shape you chose>"`, `.flags.pde == true` and
+  `.flags.billing_ui == false` (each exits 1 when false). The stamp's `.git.dirty` and `.git.commit`
+  say which checkout built it. Then
   `sf data query -q "SELECT Name FROM PermissionSet WHERE Name = 'RLM_BillingUI'" --target-org <sf_alias_or_username>`
   returns no rows: the custom billing components were not deployed.
 - **Decision tables have drained.** The flow queues refreshes that finish after it exits. Wait

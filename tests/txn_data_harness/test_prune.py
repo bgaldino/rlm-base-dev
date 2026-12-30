@@ -7,12 +7,12 @@ import os
 
 import pytest
 
-from scripts.txn_data_harness.manifests import (
+from txn_data_harness.manifests import (
     parse_retention,
     prune_old_runs,
     write_manifest,
 )
-from scripts.txn_data_harness.models import Manifest
+from txn_data_harness.models import Manifest
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -102,7 +102,7 @@ def test_prune_rejects_zero_retention(tmp_path) -> None:
 
 def test_unusable_folder_is_refused_everywhere_even_if_the_stand_in_path_exists(
         tmp_path, monkeypatch) -> None:
-    from scripts.txn_data_harness import manifests, report
+    from txn_data_harness import manifests, report
 
     # Make the stand-in path a real folder, as it could be on some machine.
     stand_in = tmp_path / "rlm-output-root-unavailable"

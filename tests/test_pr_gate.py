@@ -345,7 +345,7 @@ check("a permission set selects the Account/Contact dependency check via the suf
       "permission_set_dependencies" in selected_names(
           ["unpackaged/post_billing_ui/permissionsets/RLM_BillingUI.permissionset-meta.xml"]))
 check("a harness change selects the harness suites",
-      "harness_suites" in selected_names(["scripts/txn_data_harness/cli.py"]))
+      "harness_suites" in selected_names(["skills/txn-data-harness/scripts/txn_data_harness/auth.py"]))
 # scripts/sf_errors.py is imported by the docgen scripts, the harness probe and the tasks, so an
 # edit to it must run every suite that exercises one of its callers.
 check("the shared sf error helper selects every suite whose code imports it",
@@ -4151,6 +4151,11 @@ with tempfile.TemporaryDirectory() as repo:
           os.path.realpath(top) == os.path.realpath(repo), (top, repo))
     git(repo, "config", "user.email", "t@example.com")
     git(repo, "config", "user.name", "t")
+    # No background housekeeping: a detached auto-gc or maintenance run started by one of the commits
+    # below can still be writing under .git when the temp dir is removed, which fails the cleanup
+    # with "Directory not empty" and aborts the whole run.
+    git(repo, "config", "gc.auto", "0")
+    git(repo, "config", "maintenance.auto", "false")
     open(os.path.join(repo, "seed.txt"), "w").write("seed\n")
     # Present on the base, so a later move reads as a deletion from it. Given a body, so
     # git's similarity detection actually fires — with a one-line file it falls back to
@@ -4395,10 +4400,6 @@ NOT_INPUTS = {
     },
     "tests/test_repo_paths.py": {
         ".gitignore": "a file written inside a throwaway synthetic repo, not read from this one",
-    },
-    "tests/test_rlm_stamp_commit.py": {
-        "sfdx-project.json": "the file the task writes into its own temp deploy dir; the suite "
-                             "reads it from there, never this repo's",
     },
 }
 
@@ -6484,7 +6485,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 1020
+EXPECTED = 1026
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

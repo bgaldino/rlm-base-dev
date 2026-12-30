@@ -1,7 +1,7 @@
 """Settlement stages (credit_applied / payment_applied): graph, config,
 payload builders, application-level handling, step behavior and manifest
 round-trip. Offline only -- the live contract is in
-``scripts/txn_data_harness/docs/contracts-billing-settlement.md``.
+``skills/txn-data-harness/references/contracts-billing-settlement.md``.
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from typing import Optional
 
 import pytest
 
-from scripts.txn_data_harness import lifecycle, steps
-from scripts.txn_data_harness.config import (
+from txn_data_harness import lifecycle, steps
+from txn_data_harness.config import (
     ConfigError,
     CreditSpec,
     PaymentSpec,
@@ -22,9 +22,9 @@ from scripts.txn_data_harness.config import (
     _coerce_spec,
     settlement_from_dict,
 )
-from scripts.txn_data_harness.handlers import SCENARIO_HANDLERS
-from scripts.txn_data_harness.lifecycle import LifecycleError
-from scripts.txn_data_harness.models import (
+from txn_data_harness.handlers import SCENARIO_HANDLERS
+from txn_data_harness.lifecycle import LifecycleError
+from txn_data_harness.models import (
     IMPLEMENTED_MAX_STAGE,
     POSTED_STAGES,
     STAGES_INGESTION,
@@ -32,8 +32,8 @@ from scripts.txn_data_harness.models import (
     STAGES_QUOTE,
     Manifest,
 )
-from scripts.txn_data_harness.report import build_batch_report
-from scripts.txn_data_harness.steps import STEP_REGISTRY, StepContext
+from txn_data_harness.report import build_batch_report
+from txn_data_harness.steps import STEP_REGISTRY, StepContext
 
 
 @pytest.fixture(autouse=True)
@@ -198,7 +198,7 @@ def test_config_rejects_bad_settlement(stage, settlement, msg) -> None:
 
 
 def test_inherited_settlement_dropped_before_settlement_stages(tmp_path) -> None:
-    from scripts.txn_data_harness.config import load_scenarios
+    from txn_data_harness.config import load_scenarios
 
     cfg = tmp_path / "c.yaml"
     cfg.write_text(
@@ -241,7 +241,7 @@ def test_partial_settlement_round_trips_without_inventing_blocks(spec) -> None:
 
 
 def test_shared_defaults_keep_the_whole_block_on_a_credit_only_target(tmp_path) -> None:
-    from scripts.txn_data_harness.config import load_scenarios
+    from txn_data_harness.config import load_scenarios
 
     cfg = tmp_path / "c.yaml"
     cfg.write_text(
@@ -800,7 +800,7 @@ def test_override_corrects_a_wrong_recorded_level(billable_account) -> None:
 
 
 def test_level_mismatch_on_apply_is_explained(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.fail_next_post = None
@@ -918,7 +918,7 @@ def test_another_runs_payment_on_the_account_is_not_reused(billable_account) -> 
 
 
 def test_credit_post_failure_that_committed_is_not_resent(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     exc = SfApiError(503, "unavailable", "POST", "/credit")
@@ -931,7 +931,7 @@ def test_credit_post_failure_that_committed_is_not_resent(billable_account) -> N
 
 
 def test_credit_post_failure_without_memo_raises_for_retry(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(503, "unavailable", "POST", "/credit")
@@ -948,7 +948,7 @@ def test_credit_post_failure_without_memo_raises_for_retry(billable_account) -> 
 
 
 def test_credit_refusal_becomes_lifecycle_error(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(
@@ -964,7 +964,7 @@ def test_credit_refusal_becomes_lifecycle_error(billable_account) -> None:
 
 
 def test_payment_retry_applies_only_the_remainder(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     spec = SettlementSpec(application_level="line", payment=PaymentSpec())
@@ -1099,7 +1099,7 @@ def test_report_histogram_counts_settlement_stages() -> None:
 
 
 def test_cli_step_needs_settlement_for_settlement_targets() -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     args = SimpleNamespace(config=None, to_stage="payment_applied")
     with pytest.raises(LifecycleError, match="needs settlement options"):
@@ -1117,7 +1117,7 @@ def test_cli_step_needs_settlement_for_settlement_targets() -> None:
 def test_cli_stage_choices_include_settlement() -> None:
     import argparse
 
-    from scripts.txn_data_harness.cli_args import add_scenario_args
+    from txn_data_harness.cli_args import add_scenario_args
 
     p = argparse.ArgumentParser()
     add_scenario_args(p)
@@ -1129,9 +1129,9 @@ def test_ingestion_retries_transient_settlement_failure_after_post(
 ) -> None:
     """Once the invoice is Posted, a transient settlement failure is retried
     from the checkpoint (the settlement steps are retry-safe)."""
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.handlers import invoice_ingestion as mod
-    from scripts.txn_data_harness.models import ResolvedInvoiceIngestionSpec
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.handlers import invoice_ingestion as mod
+    from txn_data_harness.models import ResolvedInvoiceIngestionSpec
 
     calls: list[str] = []
 
@@ -1177,14 +1177,14 @@ def test_ingestion_retries_transient_settlement_failure_after_post(
 @pytest.mark.parametrize(
     "path",
     [
-        "scripts/txn_data_harness/scenarios/sales_txn_quote/17-settlement.yaml",
-        "scripts/txn_data_harness/scenarios/invoice_ingestion/17-settlement.yaml",
+        "skills/txn-data-harness/assets/scenarios/sales_txn_quote/17-settlement.yaml",
+        "skills/txn-data-harness/assets/scenarios/invoice_ingestion/17-settlement.yaml",
     ],
 )
 def test_settlement_example_configs_parse(path) -> None:
     from pathlib import Path
 
-    from scripts.txn_data_harness.config import load_scenarios
+    from txn_data_harness.config import load_scenarios
 
     root = Path(__file__).resolve().parents[2]
     specs = load_scenarios(SimpleNamespace(config=str(root / path)))
@@ -1198,8 +1198,8 @@ def test_taxable_ingestion_with_settlement_target_builds_tax_record(fake_client,
     InvoiceLineTax record exactly as for invoice_posted."""
     from datetime import date
 
-    from scripts.txn_data_harness.config import InvoiceLineSpec, ScenarioTaxDefaults
-    from scripts.txn_data_harness.handlers.invoice_ingestion import _resolve_invoice_line
+    from txn_data_harness.config import InvoiceLineSpec, ScenarioTaxDefaults
+    from txn_data_harness.handlers.invoice_ingestion import _resolve_invoice_line
 
     line = _resolve_invoice_line(
         fake_client,
@@ -1229,7 +1229,7 @@ def test_taxable_settlement_config_parses() -> None:
 
 
 def test_settlement_concurrency_conflicts() -> None:
-    from scripts.txn_data_harness.generate import settlement_concurrency_conflicts
+    from txn_data_harness.generate import settlement_concurrency_conflicts
 
     def r(acct, stage, count=1):
         return SimpleNamespace(account=SimpleNamespace(id=acct, name=acct),
@@ -1270,7 +1270,7 @@ def _step_cfg(tmp_path, body: str) -> str:
 
 
 def test_cli_step_matches_the_manifests_kind_and_account(tmp_path) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _step_cfg(tmp_path, (
         "scenarios:\n"
@@ -1291,7 +1291,7 @@ def test_cli_step_matches_the_manifests_kind_and_account(tmp_path) -> None:
 
 
 def test_cli_step_refuses_an_ambiguous_config(tmp_path) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _step_cfg(tmp_path, (
         "defaults: {kind: sales_txn_quote, target_stage: payment_applied}\n"
@@ -1307,7 +1307,7 @@ def test_cli_step_refuses_an_ambiguous_config(tmp_path) -> None:
 
 
 def test_cli_step_surfaces_config_errors(tmp_path) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _step_cfg(tmp_path, (
         "scenarios:\n  - {target_stage: payment_applied, settlement: {payment: {amount: -1}}}\n"
@@ -1319,7 +1319,7 @@ def test_cli_step_surfaces_config_errors(tmp_path) -> None:
 
 
 def test_cli_step_accepts_application_level_override() -> None:
-    from scripts.txn_data_harness.cli import parse_args
+    from txn_harness import parse_args
 
     args = parse_args([
         "step", "--target-org", "o", "--manifest", "m", "--to-stage", "payment_applied",
@@ -1334,7 +1334,7 @@ def test_cli_step_accepts_application_level_override() -> None:
 
 
 def _other_account():
-    from scripts.txn_data_harness.discovery import Account
+    from txn_data_harness.discovery import Account
 
     return Account(id="001OTHER", name="Infinitech", billing_account_id="BA-2")
 
@@ -1391,7 +1391,7 @@ def test_manifest_account_disagreeing_with_the_invoice_is_refused(billable_accou
 
 
 def test_cli_step_resolves_the_manifests_account_by_id(monkeypatch) -> None:
-    from scripts.txn_data_harness import cli as cli_mod
+    import txn_harness as cli_mod
 
     seen = []
 
@@ -1403,13 +1403,13 @@ def test_cli_step_resolves_the_manifests_account_by_id(monkeypatch) -> None:
     m = Manifest(run_id="R", account_id="001REC", account_name="Infinitech")
     acct = cli_mod._resolve_step_account(None, SimpleNamespace(account=None), m)
     assert acct.id == "001REC" and seen[-1] == ("Infinitech", "001REC")
-    from scripts.txn_data_harness import discovery
+    from txn_data_harness import discovery
 
-    monkeypatch.setattr(discovery, "account_ids_named", lambda c, name: ["001BYNAME"])
+    monkeypatch.setattr(cli_mod, "account_ids_named", lambda c, name: ["001BYNAME"])
     with pytest.raises(LifecycleError, match="--account 'Infinitech' resolves to 001BYNAME"):
         cli_mod._resolve_step_account(None, SimpleNamespace(account="Infinitech"), m)
     # Names are not unique: the manifest's account among them is accepted.
-    monkeypatch.setattr(discovery, "account_ids_named", lambda c, name: ["001OTHER", "001REC"])
+    monkeypatch.setattr(cli_mod, "account_ids_named", lambda c, name: ["001OTHER", "001REC"])
     acct = cli_mod._resolve_step_account(None, SimpleNamespace(account="Infinitech"), m)
     assert acct.id == "001REC" and seen[-1] == ("Infinitech", "001REC")
     # Old manifests without an account_id still resolve by name.
@@ -1457,7 +1457,7 @@ _CLI_503 = "HTTP/1.1 503\ncontent-type: application/json\n[{\"errorCode\":\"SERV
 
 
 def test_parse_cli_response() -> None:
-    from scripts.txn_data_harness.auth import parse_cli_response
+    from txn_data_harness.auth import parse_cli_response
 
     status, body = parse_cli_response(_CLI_400)
     assert status == 400 and json.loads(body)[0]["errorCode"] == "INVALID_FIELD"
@@ -1467,7 +1467,7 @@ def test_parse_cli_response() -> None:
 
 
 def _client(transport: str):
-    from scripts.txn_data_harness.auth import SfRestClient
+    from txn_data_harness.auth import SfRestClient
 
     return SfRestClient(alias="a", access_token="t", instance_url="https://x.example",
                         transport=transport)
@@ -1487,8 +1487,8 @@ def _fake_requests(client, status: int, text: str):
 
 @pytest.mark.parametrize("transport", ["cli", "requests"])
 def test_refusals_are_told_from_server_errors_on_both_transports(transport, monkeypatch) -> None:
-    from scripts.txn_data_harness import auth
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness import auth
+    from txn_data_harness.auth import SfApiError
 
     client = _client(transport)
 
@@ -1516,8 +1516,8 @@ def test_refusals_are_told_from_server_errors_on_both_transports(transport, monk
 
 
 def test_cli_transport_success_and_non_api_failure(monkeypatch) -> None:
-    from scripts.txn_data_harness import auth
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness import auth
+    from txn_data_harness.auth import SfApiError
 
     client = _client("cli")
     seen = []
@@ -1539,9 +1539,9 @@ def test_cli_transport_success_and_non_api_failure(monkeypatch) -> None:
 def test_cli_step_records_api_errors_on_the_manifest(monkeypatch, billable_account) -> None:
     from argparse import Namespace
 
-    from scripts.txn_data_harness import cli as cli_mod
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.discovery import OrgContext
+    import txn_harness as cli_mod
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.discovery import OrgContext
 
     m = _posted_manifest(account_id=billable_account.id,
                          settlement={"application_level": "line", "credit": {"amount": 5}})
@@ -1588,7 +1588,7 @@ class _FlakyClient:
 
 
 def test_invoice_header_retries_without_currency_only_when_the_column_is_missing() -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     def invalid_field(column: str) -> SfApiError:
         # The real message echoes the SOQL, which names CurrencyIsoCode
@@ -1615,7 +1615,7 @@ def test_invoice_header_retries_without_currency_only_when_the_column_is_missing
 
 
 def test_transient_currency_errors_raise_and_are_not_cached() -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     c = _FlakyClient(SfApiError(503, "unavailable", "GET", "/q"), [{"DecimalPlaces": 3}])
     with pytest.raises(SfApiError):
@@ -1629,7 +1629,7 @@ def test_transient_currency_errors_raise_and_are_not_cached() -> None:
 
 
 def test_transient_header_error_does_not_record_a_baseline(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     real = org.query
@@ -1661,7 +1661,7 @@ def test_recipe_run_to_invoice_posted_then_step_to_payment(tmp_path, billable_ac
     """The documented recipe: `cli run --target-stage invoice_posted` on a
     settlement config (no block is recorded: no settlement step ran), then
     `cli step --to-stage payment_applied --config <file>`."""
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     m = _posted_manifest(kind="sales_txn_quote", application_level="line")
     assert m.settlement is None
@@ -1686,7 +1686,7 @@ def test_recipe_run_to_invoice_posted_then_step_to_payment(tmp_path, billable_ac
 
 
 def test_cli_step_reads_no_config_for_non_settlement_targets(monkeypatch, tmp_path) -> None:
-    from scripts.txn_data_harness import cli as cli_mod
+    import txn_harness as cli_mod
 
     monkeypatch.setattr(cli_mod, "load_scenarios",
                         lambda args: pytest.fail("--config must not be read for this target"))
@@ -1700,7 +1700,7 @@ def test_cli_step_to_invoice_posted_tolerates_a_config_without_settlement(
 ) -> None:
     """An old ingestion manifest resumed to invoice_posted with a config whose
     scenario has no usable settlement block builds its context."""
-    from scripts.txn_data_harness import cli as cli_mod
+    import txn_harness as cli_mod
 
     cfg = _step_cfg(tmp_path, "scenarios:\n  - {target_stage: payment_applied}\n")
     args = SimpleNamespace(config=cfg, to_stage="invoice_posted", poll_timeout=1,
@@ -1737,7 +1737,7 @@ def test_failed_memo_means_a_new_run(status, billable_account) -> None:
 
 
 def test_refused_credit_says_options_are_fixed(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(400, '[{"errorCode":"INVALID_API_INPUT","message":"bad"}]',
@@ -1752,7 +1752,7 @@ def test_refused_credit_says_options_are_fixed(billable_account) -> None:
 
 
 def test_recorded_block_is_fixed(tmp_path, billable_account) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step, parse_args
+    from txn_harness import _settlement_for_step, parse_args
 
     cfg = _step_cfg(tmp_path, (
         "scenarios:\n"
@@ -1780,7 +1780,8 @@ def test_recorded_block_is_fixed(tmp_path, billable_account) -> None:
 
 
 def test_generate_refuses_a_parallel_settlement_batch_on_one_account(monkeypatch, capsys) -> None:
-    from scripts.txn_data_harness import cli, generate
+    from txn_data_harness import generate
+    import txn_harness as cli
 
     resolved = [SimpleNamespace(account=SimpleNamespace(id="001A", name="Infinitech"),
                                 spec=SimpleNamespace(count=2, kind="sales_txn_quote",
@@ -1800,7 +1801,7 @@ def test_generate_refuses_a_parallel_settlement_batch_on_one_account(monkeypatch
 def test_credit_post_failure_waits_for_a_late_memo(billable_account) -> None:
     """Kills: dropping the lookup wait after a failed credit POST (a memo that
     shows up a few reads later would be POSTed again on retry)."""
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.memo_visible_after = 3
@@ -1857,7 +1858,7 @@ def test_payment_plan_is_checkpointed_before_the_payment_insert(billable_account
 def test_payment_create_that_committed_then_failed_is_not_created_twice(billable_account) -> None:
     """A 5xx after the insert committed: the payment is looked up by its tag
     (short wait) instead of inserted again."""
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     exc = SfApiError(500, "internal", "POST", "/sobjects/Payment")
@@ -1872,7 +1873,7 @@ def test_payment_create_that_committed_then_failed_is_not_created_twice(billable
 def test_apply_that_committed_then_failed_is_not_applied_twice(billable_account) -> None:
     """Kills: ignoring what is already applied when computing the remainder.
     A partial payment, so the line balances alone do not cap the re-apply."""
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     spec = SettlementSpec(application_level="line", payment=PaymentSpec(amount=120.0))
@@ -1909,9 +1910,9 @@ def test_handler_does_not_resend_a_credit_whose_post_committed_late(
     """A credit POST that commits but answers 5xx, with the memo showing up only
     after the lookup wait: the scenario retry must not POST again, and the
     stage must not report success."""
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.handlers import invoice_ingestion as mod
-    from scripts.txn_data_harness.models import ResolvedInvoiceIngestionSpec
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.handlers import invoice_ingestion as mod
+    from txn_data_harness.models import ResolvedInvoiceIngestionSpec
 
     org = SettleOrg("line")
     org.memo_visible_after = 10 ** 9  # committed, not visible during this run
@@ -1957,7 +1958,7 @@ def test_handler_does_not_resend_a_credit_whose_post_committed_late(
 
 
 def test_unknown_credit_outcome_is_never_classified_transient() -> None:
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.failure import classify_exception
 
     err = LifecycleError("credit", "HTTP 503 timed out", failure_class="deterministic")
     assert classify_exception(err) == "deterministic"
@@ -2005,7 +2006,7 @@ def _cfg_block(tmp_path, block: str, stage: str = "credit_applied") -> str:
 
 
 def test_config_never_adds_to_a_recorded_block(tmp_path) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _cfg_block(tmp_path, "{application_level: line, credit: {amount: 5}, payment: exact}")
     args = SimpleNamespace(config=cfg, to_stage="payment_applied")
@@ -2028,7 +2029,7 @@ def test_config_never_adds_to_a_recorded_block(tmp_path) -> None:
     ],
 )
 def test_config_differences_are_refused_by_name(block, stage, keys, tmp_path) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     args = SimpleNamespace(config=_cfg_block(tmp_path, block), to_stage=stage)
     m = _posted_manifest(settlement={"application_level": "line", "credit": {"amount": 5}})
@@ -2037,7 +2038,7 @@ def test_config_differences_are_refused_by_name(block, stage, keys, tmp_path) ->
 
 
 def test_identical_config_uses_the_manifest_block(tmp_path) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     args = SimpleNamespace(config=_cfg_block(tmp_path, "{application_level: line, credit: {amount: 5}}"),
                            to_stage="credit_applied")
@@ -2046,7 +2047,7 @@ def test_identical_config_uses_the_manifest_block(tmp_path) -> None:
 
 
 def test_config_matches_a_renamed_account_by_id(tmp_path, fake_client) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _step_cfg(tmp_path, (
         "scenarios:\n"
@@ -2070,7 +2071,7 @@ def test_config_matches_a_renamed_account_by_id(tmp_path, fake_client) -> None:
 def test_billing_settings_read_on_cli_sends_no_token(monkeypatch) -> None:
     from pathlib import Path
 
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     client = auth.SfRestClient(alias="a", access_token="SECRET", instance_url="https://x.example",
                                transport="cli")
@@ -2098,7 +2099,7 @@ def test_billing_settings_read_on_cli_sends_no_token(monkeypatch) -> None:
 
 
 def test_billing_settings_read_on_requests_uses_the_session() -> None:
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     client = auth.SfRestClient(alias="a", access_token="T", instance_url="https://x.example")
     calls = []
@@ -2129,8 +2130,8 @@ def _step_args(**kw):
 
 
 def _patch_cmd_step(monkeypatch, manifest, billable_account):
-    from scripts.txn_data_harness import cli as cli_mod
-    from scripts.txn_data_harness.discovery import OrgContext
+    import txn_harness as cli_mod
+    from txn_data_harness.discovery import OrgContext
 
     ran = []
     monkeypatch.setattr(cli_mod, "load_manifest", lambda ref: manifest)
@@ -2214,7 +2215,7 @@ def test_a_2xx_without_success_keeps_the_credit_submitted(answer, billable_accou
 
 
 def test_crash_during_the_credit_post_leaves_submitted_on_disk(tmp_path, billable_account) -> None:
-    from scripts.txn_data_harness.manifests import load_manifest, write_manifest
+    from txn_data_harness.manifests import load_manifest, write_manifest
 
     org = SettleOrg("line")
     org.fail_next_post = KeyboardInterrupt()
@@ -2228,8 +2229,8 @@ def test_crash_during_the_credit_post_leaves_submitted_on_disk(tmp_path, billabl
 
 
 def test_refusal_clears_submitted_on_disk(tmp_path, billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.manifests import load_manifest, write_manifest
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.manifests import load_manifest, write_manifest
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(400, '[{"errorCode":"INVALID_API_INPUT","message":"no"}]',
@@ -2255,7 +2256,7 @@ def test_two_memos_under_the_tag_fail(billable_account) -> None:
 def test_billing_settings_retrieve_timeout_falls_back(monkeypatch) -> None:
     import subprocess
 
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     seen = {}
 
@@ -2313,7 +2314,7 @@ def test_discount_must_be_finite() -> None:
 
 
 def test_org_default_currency_absent_on_a_multi_currency_org() -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     missing = SfApiError(400, json.dumps([{"errorCode": "INVALID_FIELD", "message": (
         "\nSELECT DefaultCurrencyIsoCode FROM Organization\n       ^\nERROR at Row:1:Column:8\n"
@@ -2341,7 +2342,7 @@ def test_block_is_recorded_when_the_first_settlement_step_starts(billable_accoun
 
 
 def test_a_run_stopped_at_credit_applied_steps_on_without_config(billable_account) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     org = SettleOrg("line")
     spec = SettlementSpec(application_level="line", credit=CreditSpec(amount=5.0),
@@ -2358,7 +2359,7 @@ def test_a_run_stopped_at_credit_applied_steps_on_without_config(billable_accoun
 def test_cli_step_evaluates_config_against_to_stage(tmp_path) -> None:
     """A defaults.settlement shared by scenarios that stopped at invoice_posted
     or credit_applied yields the full block for a step to payment_applied."""
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _step_cfg(tmp_path, (
         "defaults:\n"
@@ -2374,8 +2375,8 @@ def test_cli_step_evaluates_config_against_to_stage(tmp_path) -> None:
 
 
 def test_settlement_errors_with_503_in_the_run_id_are_not_retried(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(502, "bad gateway", "POST", "/credit")
@@ -2394,7 +2395,7 @@ def test_every_settlement_raise_is_pinned_deterministic() -> None:
     LifecycleError (whose class the message text would decide)."""
     import inspect
 
-    from scripts.txn_data_harness import cli
+    import txn_harness as cli
 
     lsrc = inspect.getsource(lifecycle)
     lsec = lsrc[lsrc.index("# Step 7 -- Settlement"):lsrc.index("# Step 6c -- Ingest invoice")]
@@ -2418,7 +2419,7 @@ def test_successful_step_clears_an_earlier_error(monkeypatch, billable_account) 
 
 
 def test_failed_step_records_its_failure_class(monkeypatch, billable_account) -> None:
-    from scripts.txn_data_harness import cli as cli_mod
+    import txn_harness as cli_mod
 
     m = _posted_manifest(account_id=billable_account.id, reached_stage="credit_applied",
                          settlement={"application_level": "line", "payment": {"amount": "exact"}})
@@ -2435,7 +2436,7 @@ def test_failed_step_records_its_failure_class(monkeypatch, billable_account) ->
 
 @pytest.mark.parametrize("quantity", [".nan", ".inf", "[1, .nan]"])
 def test_usage_quantity_must_be_finite(quantity, tmp_path) -> None:
-    from scripts.txn_data_harness.config import load_scenarios
+    from txn_data_harness.config import load_scenarios
 
     cfg = _step_cfg(tmp_path, (
         "scenarios:\n  - target_stage: usage_upload\n    products:\n      - sku: QB-DB\n"
@@ -2461,7 +2462,7 @@ def test_tax_numbers_must_be_finite(tax) -> None:
 def test_refused_credit_is_never_resent_by_a_retry_but_a_rerun_sends_it_once(billable_account) -> None:
     """A refusal created nothing and clears credit_submitted: the stage fails
     (new run advised); a plain rerun sends the same credit, under the one tag."""
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(400, '[{"errorCode":"INVALID_API_INPUT","message":"no"}]',
@@ -2495,8 +2496,8 @@ def test_baseline_is_read_just_before_the_post(billable_account) -> None:
 
 
 def test_level_read_transient_failure_is_retryable(fake_client, monkeypatch) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     def unavailable(c):
         raise SfApiError(-1, "retrieve timed out after 90s", "retrieve", "Settings:Billing")
@@ -2519,7 +2520,7 @@ def test_level_read_transient_failure_is_retryable(fake_client, monkeypatch) -> 
 
 
 def test_billing_settings_http_errors_split_refused_and_transient() -> None:
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     client = auth.SfRestClient(alias="a", access_token="T", instance_url="https://x.example")
 
@@ -2556,7 +2557,7 @@ def test_application_level_cannot_change_after_the_payment_is_planned(billable_a
 
 
 def test_same_config_accepted_for_an_earlier_target(tmp_path) -> None:
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _cfg_block(tmp_path, "{application_level: line, credit: {amount: 5}, payment: exact}",
                      "payment_applied")
@@ -2590,8 +2591,8 @@ def test_settlement_api_errors_are_pinned_at_the_step_boundary(
 ) -> None:
     """Every SfApiError leaving a settlement step is classified from its status
     and errorCode only -- never from text such as a run id holding "503"."""
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     org = SettleOrg("line")
     real = org.query
@@ -2658,7 +2659,7 @@ def test_reversed_payment_application_fails_the_resume(level, fields, billable_a
 
 
 def test_is_api_refusal_keeps_retryable_4xx_transient() -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     assert lifecycle.is_api_refusal(SfApiError(400, '[{"errorCode":"INVALID_FIELD"}]', "GET", "/q"))
     assert not lifecycle.is_api_refusal(SfApiError(429, "too many", "POST", "/p"))
@@ -2668,8 +2669,8 @@ def test_is_api_refusal_keeps_retryable_4xx_transient() -> None:
 
 
 def test_429_on_the_payment_insert_stays_transient(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     org = SettleOrg("line")
     real = org._do_post
@@ -2693,8 +2694,8 @@ def test_429_on_the_payment_insert_stays_transient(billable_account) -> None:
 
 
 def test_lock_error_on_a_settlement_query_stays_transient(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     org = SettleOrg("line")
     real = org.query
@@ -2714,8 +2715,8 @@ def test_lock_error_on_a_settlement_query_stays_transient(billable_account) -> N
 
 
 def test_level_read_429_is_retried(fake_client, monkeypatch) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     def limited(c):
         raise SfApiError(429, "REQUEST_LIMIT_EXCEEDED", "POST", "/services/Soap/m")
@@ -2742,7 +2743,7 @@ _SOAP_FAULT = (
 ])
 def test_soap_faults_on_http_500(code, refused) -> None:
     """Metadata SOAP faults arrive as HTTP 500 (measured: INVALID_SESSION_ID)."""
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     client = auth.SfRestClient(alias="a", access_token="T", instance_url="https://x.example")
 
@@ -2759,7 +2760,7 @@ def test_soap_faults_on_http_500(code, refused) -> None:
 
 
 def test_refused_soap_read_without_evidence_is_deterministic(fake_client) -> None:
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.failure import classify_exception
 
     fake_client.read_billing_settings_xml = lambda: None  # refused (4xx or SOAP refusal)
     fake_client.query_responses = [[]]
@@ -2771,7 +2772,7 @@ def test_refused_soap_read_without_evidence_is_deterministic(fake_client) -> Non
 def test_unrelated_scenario_does_not_block_the_resume(tmp_path) -> None:
     """Under `cli step` the --to-stage check runs on the matching scenario
     only: a credit-only scenario for another account must not fail it."""
-    from scripts.txn_data_harness.cli import _settlement_for_step
+    from txn_harness import _settlement_for_step
 
     cfg = _step_cfg(tmp_path, (
         "scenarios:\n"
@@ -2790,7 +2791,7 @@ def test_unrelated_scenario_does_not_block_the_resume(tmp_path) -> None:
 
 
 def test_billing_settings_429_is_not_a_refusal() -> None:
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     client = auth.SfRestClient(alias="a", access_token="T", instance_url="https://x.example")
 
@@ -2835,7 +2836,7 @@ def test_two_payments_under_the_tag_fail_naming_the_stray(billable_account) -> N
 
 
 def test_payment_never_appearing_after_an_unknown_insert_fails(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(502, "bad gateway", "POST", "/sobjects/Payment")
@@ -2851,7 +2852,7 @@ def test_payment_never_appearing_after_an_unknown_insert_fails(billable_account)
 
 
 def test_payment_refusal_clears_and_a_rerun_inserts_once(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(400, '[{"errorCode":"FIELD_INTEGRITY_EXCEPTION",'
@@ -2869,7 +2870,7 @@ def test_payment_refusal_clears_and_a_rerun_inserts_once(billable_account) -> No
 
 
 def test_payment_submitted_is_on_disk_before_the_insert(tmp_path, billable_account) -> None:
-    from scripts.txn_data_harness.manifests import load_manifest, write_manifest
+    from txn_data_harness.manifests import load_manifest, write_manifest
 
     org = SettleOrg("line")
     org.fail_next_post = KeyboardInterrupt()
@@ -2882,8 +2883,8 @@ def test_payment_submitted_is_on_disk_before_the_insert(tmp_path, billable_accou
 
 
 def test_429_on_the_credit_post_clears_and_is_retried(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(429, "slow down", "POST", "/credit")
@@ -2904,7 +2905,7 @@ def test_429_on_the_credit_post_clears_and_is_retried(billable_account) -> None:
     (420, "", False),
 ])
 def test_refusal_is_decided_by_status_and_error_code_only(status, body, refusal) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     exc = SfApiError(status, body, "POST", "/x")
     assert lifecycle.is_api_refusal(exc) is refusal
@@ -2989,8 +2990,8 @@ def test_level_without_evidence_proceeds(billable_account) -> None:
 
 @pytest.mark.parametrize("call", ["credit", "payment", "apply"])
 def test_requests_transport_sends_settlement_writes_once(call, monkeypatch) -> None:
-    from scripts.txn_data_harness import auth
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness import auth
+    from txn_data_harness.auth import SfApiError
 
     monkeypatch.setattr(auth.time, "sleep", lambda s: None)
     client = _client("requests")
@@ -3006,7 +3007,7 @@ def test_requests_transport_sends_settlement_writes_once(call, monkeypatch) -> N
 
 
 def test_header_level_apply_that_committed_then_failed_is_not_applied_twice(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("header")
     spec = SettlementSpec(application_level="header", payment=PaymentSpec(amount=120.0))
@@ -3038,14 +3039,14 @@ def test_header_level_apply_that_committed_then_failed_is_not_applied_twice(bill
     (400, "TOO_MANY_CONCURRENT_REQUESTS"),
 ])
 def test_each_retryable_error_code_is_not_a_refusal(status, code) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     exc = SfApiError(status, json.dumps([{"errorCode": code, "message": "m"}]), "GET", "/q")
     assert lifecycle.is_retryable_client_error(exc) and not lifecycle.is_api_refusal(exc)
 
 
 def test_reference_line_error_codes_are_read() -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     body = json.dumps({"message": "Couldn't create credit memo.", "output": {
         "errors": [], "referenceLineErrorResults": [
@@ -3069,8 +3070,8 @@ def test_submitted_payment_waits_for_a_late_one(billable_account) -> None:
 
 
 def test_payment_refusal_clears_submitted_on_disk(tmp_path, billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.manifests import load_manifest, write_manifest
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.manifests import load_manifest, write_manifest
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(400, '[{"errorCode":"FIELD_INTEGRITY_EXCEPTION"}]',
@@ -3100,7 +3101,7 @@ def test_payment_target_without_a_recorded_payment_is_refused_before_any_step(
 
 
 def test_fallback_level_after_a_transient_read_is_not_cached(fake_client, monkeypatch) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     reads = []
 
@@ -3227,9 +3228,9 @@ def test_cli_step_clears_the_error_in_the_write_that_records_the_stage(
 def test_batch_retry_clears_the_error_in_the_write_that_records_the_stage(
     billable_account, org_context, monkeypatch
 ) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.handlers import invoice_ingestion as mod
-    from scripts.txn_data_harness.models import ResolvedInvoiceIngestionSpec
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.handlers import invoice_ingestion as mod
+    from txn_data_harness.models import ResolvedInvoiceIngestionSpec
 
     calls = []
 
@@ -3297,9 +3298,9 @@ def test_no_open_balance_still_skips_the_credit(billable_account) -> None:
 def test_sales_retry_clears_the_error_in_the_write_that_records_the_stage(
     billable_account, org_context, monkeypatch
 ) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.handlers import sales_transaction_base as mod
-    from scripts.txn_data_harness.models import ResolvedSpec
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.handlers import sales_transaction_base as mod
+    from txn_data_harness.models import ResolvedSpec
 
     calls = []
 
@@ -3310,7 +3311,7 @@ def test_sales_retry_clears_the_error_in_the_write_that_records_the_stage(
         manifest.reached_stage = {"order_from_quote": "order_draft"}.get(step, step)
         return manifest
 
-    from scripts.txn_data_harness import runner
+    from txn_data_harness import runner
 
     writes = []
     monkeypatch.setattr(runner, "draw_lines", lambda options: [])
@@ -3450,8 +3451,8 @@ def test_memo_must_apply_exactly_its_total(total, ok, billable_account) -> None:
 
 
 def test_cli_transport_failure_without_status_never_echoes_stdout(monkeypatch) -> None:
-    from scripts.txn_data_harness import auth
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness import auth
+    from txn_data_harness.auth import SfApiError
 
     client = _client("cli")
     monkeypatch.setattr(auth.subprocess, "run", lambda *a, **kw: SimpleNamespace(
@@ -3463,8 +3464,8 @@ def test_cli_transport_failure_without_status_never_echoes_stdout(monkeypatch) -
 
 
 def test_billing_settings_retrieve_failure_reports_the_json_error_only(monkeypatch) -> None:
-    from scripts.txn_data_harness import auth
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness import auth
+    from txn_data_harness.auth import SfApiError
 
     client = auth.SfRestClient(alias="a", access_token="", instance_url="https://x.example",
                                transport="cli")
@@ -3481,7 +3482,7 @@ def test_billing_settings_retrieve_failure_reports_the_json_error_only(monkeypat
 def test_cli_exit_0_without_status_line_never_reaches_an_error(monkeypatch, billable_account) -> None:
     """sf exits 0 with no status line and a non-JSON body: the transport
     returns {"_raw": text}; payment errors report its length only."""
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     client = _client("cli")
     monkeypatch.setattr(auth.subprocess, "run", lambda *a, **kw: SimpleNamespace(
@@ -3542,8 +3543,8 @@ def test_transient_settings_failure_without_this_invoices_evidence_records_nothi
 ) -> None:
     """No org-wide guess: another invoice's level is never used, and with no
     evidence on this invoice the stage fails transient with nothing recorded."""
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     def unavailable(c):
         raise SfApiError(503, "unavailable", "POST", "/services/Soap/m")
@@ -3566,7 +3567,7 @@ def test_transient_settings_failure_without_this_invoices_evidence_records_nothi
 
 
 def test_transient_settings_failure_uses_this_invoices_evidence(billable_account, monkeypatch) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     monkeypatch.setattr(lifecycle, "_read_settings_application_level",
                         lambda c: (_ for _ in ()).throw(SfApiError(503, "x", "POST", "/s")))
@@ -3609,8 +3610,8 @@ def test_cli_retrieve_failure_is_classified_from_the_sf_error_name(
     """A permission/auth error from `sf project retrieve` is a refusal, as an
     HTTP 4xx is on requests: deterministic, naming --application-level. Other
     failures stay transient."""
-    from scripts.txn_data_harness import auth
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness import auth
+    from txn_data_harness.failure import classify_exception
 
     client = auth.SfRestClient(alias="a", access_token="", instance_url="https://r.example",
                                transport="cli")
@@ -3771,8 +3772,8 @@ def test_requests_transport_sends_once_on_a_connection_error(monkeypatch) -> Non
     SfApiError(-1), for a ConnectionError as for a 503."""
     import requests as _requests
 
-    from scripts.txn_data_harness import auth
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness import auth
+    from txn_data_harness.auth import SfApiError
 
     monkeypatch.setattr(auth.time, "sleep", lambda s: None)
     client = _client("requests")
@@ -3838,7 +3839,7 @@ def test_line_level_apply_capped_at_the_invoice_balance_on_resume(billable_accou
 
 def test_non_json_error_body_is_never_shown(billable_account) -> None:
     """A 503 HTML maintenance page reaches manifest.error by length only."""
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     page = "<html><body>Down for maintenance SECRET-ISH</body></html>"
     assert "SECRET" not in lifecycle.api_error_text(page)
@@ -3884,7 +3885,7 @@ _HTML_503 = "<html><head><title>Maintenance</title></head><body>SECRET-ISH page<
 def test_soap_settings_503_page_never_reaches_the_manifest_or_log(billable_account, caplog) -> None:
     import logging
 
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     org = SettleOrg("line")
     session = SimpleNamespace(post=lambda *a, **kw: SimpleNamespace(status_code=503, text=_HTML_503))
@@ -3906,7 +3907,7 @@ def test_soap_settings_503_page_never_reaches_the_manifest_or_log(billable_accou
 
 
 def test_step_boundary_renders_an_html_body_by_length(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     real = org.query
@@ -3930,7 +3931,7 @@ def test_safe_text_is_shown_as_is(monkeypatch) -> None:
     text the harness made safe: shown, so the operator knows what to do."""
     import requests as _requests
 
-    from scripts.txn_data_harness import auth
+    from txn_data_harness import auth
 
     cli = _client("cli")
     monkeypatch.setattr(auth.subprocess, "run", lambda *a, **kw: SimpleNamespace(
@@ -3954,7 +3955,7 @@ def test_safe_text_is_shown_as_is(monkeypatch) -> None:
 
 
 def test_json_error_bodies_keep_codes_and_messages() -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     exc = SfApiError(400, '[{"errorCode":"INVALID_FIELD","message":"No such column"}]', "GET", "/q")
     assert str(exc).endswith("HTTP 400: INVALID_FIELD: No such column")
@@ -3968,8 +3969,8 @@ def test_json_error_bodies_keep_codes_and_messages() -> None:
 
 @pytest.mark.parametrize("length", [1503, 429])
 def test_403_page_whose_length_reads_like_a_status_is_not_transient(length) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
-    from scripts.txn_data_harness.failure import classify_exception
+    from txn_data_harness.auth import SfApiError
+    from txn_data_harness.failure import classify_exception
 
     page = ("<html><body>Forbidden" + "x" * length)[:length - 14] + "</body></html>"
     page = page.ljust(length, "x")[:length]
@@ -3986,7 +3987,7 @@ def test_403_page_whose_length_reads_like_a_status_is_not_transient(length) -> N
     '[1, "x", null]',
 ])
 def test_oddly_shaped_json_bodies_never_raise(body) -> None:
-    from scripts.txn_data_harness.auth import SfApiError, render_error_body
+    from txn_data_harness.auth import SfApiError, render_error_body
 
     exc = SfApiError(400, body, "POST", "/x")  # must not raise
     assert exc.status == 400 and "HTTP 400" in str(exc)
@@ -3996,7 +3997,7 @@ def test_oddly_shaped_json_bodies_never_raise(body) -> None:
 
 
 def test_render_error_body_keeps_only_string_messages() -> None:
-    from scripts.txn_data_harness.auth import render_error_body
+    from txn_data_harness.auth import render_error_body
 
     body = '[{"message": ["x"]}, {"errorCode": "E", "message": "m"}, {"errorCode": 5, "message": "n"}]'
     assert render_error_body(body) == "E: m; n"
@@ -4004,7 +4005,7 @@ def test_render_error_body_keeps_only_string_messages() -> None:
 
 
 def test_general_apply_refusal_says_the_payment_is_unapplied(billable_account) -> None:
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     client = SimpleNamespace(api_version="68.0")
 
@@ -4077,7 +4078,7 @@ def test_partial_line_apply_refusal_reports_the_refusal_without_a_read(billable_
     """Line 1 applied, line 2 refused: the refusal itself is reported (the
     payment may be partly applied); nothing is read after it -- a read that
     would fail does not replace the refusal."""
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
 
     org = SettleOrg("line")
     real_post, real_query = org._do_post, org.query

@@ -15,10 +15,11 @@ This plan is executed as **step 1** of the `prepare_rating` flow (when `rating=t
 | 1    | `insert_qb_rating_data`               | Runs this SFDMU plan (2 passes)                    |
 | 2    | `insert_qb_rating_entitlements_data`  | Runs the `qb-rating-entitlements` plan (PURP + PUG, 2 passes) |
 | 5    | `insert_qb_rates_data`                | Runs the qb-rates plan (2 passes, nothing deleted) |
-| 7    | `activate_rating_records`             | Runs `activateRatingRecords.apex`                  |
-| 8    | `activate_rates`                      | Activates Draft RateCardEntry records via the REST Composite API |
+| 7    | `activate_rating_records`             | `refresh` off: runs `activateRatingRecords.apex` with `param1: strict` |
+| 8    | `activate_rating_records`             | `refresh` on: the same without `strict`            |
+| 9    | `activate_rates`                      | Activates Draft RateCardEntry records via the REST Composite API |
 
-Steps 3, 4 and 6 load the matching q3 plans on top (they run only when `qb` and `q3` are both on). Steps 7 and 8 activate the records of both.
+Steps 3, 4 and 6 load the matching q3 plans on top (they run only when `qb` and `q3` are both on). Steps 7 and 9 (8 and 9 on a refresh) activate the records of both.
 
 ### Task Definition
 
@@ -126,7 +127,7 @@ PUR uses `Upsert` with `skipExistingRecords: true` on its traversal key. PURP an
 
 **File:** `scripts/apex/activateRatingRecords.apex`
 
-PUR and PUG activation (and UoMClass / UsageResource activation) follows a strict 7-step dependency order. It runs as `prepare_rating` step 7:
+PUR and PUG activation (and UoMClass / UsageResource activation) follows a strict dependency order. It runs as `prepare_rating` step 7, or step 8 on a refresh:
 
 | Step | What                                      | Why                                                                |
 |------|-------------------------------------------|--------------------------------------------------------------------|
@@ -137,10 +138,13 @@ PUR and PUG activation (and UoMClass / UsageResource activation) follows a stric
 | 4    | Token PUR -> Active                       | Must precede Step 5; products with Token PURs require them Active before usage PURs can activate |
 | 5    | ALL non-Token PUR -> clear+activate       | TokenResourceId=null + Status='Active' in single DML               |
 | 6    | ProductUsageGrant -> Active               | Depends on parent PUR being active                                 |
+| 7    | Count the PURs and PUGs still Draft       | A refused record is logged and the run goes on. With `param1` `strict`, one left Draft fails the step; without it the count is logged |
 
 **Step 3 explained:** Some PURs (QB-DB;UR-\*, QB-QTY-CMT;UR-\*) don't get `TokenResourceId` auto-populated at SFDMU insert time. The clear+activate workaround in Step 5 only prevents auto-population when `TokenResourceId` changes from a non-null value to null -- a null-to-null assignment is a no-op that doesn't block auto-population. Step 3 pre-populates `TokenResourceId` from `UsageResource.TokenResourceId` on these Draft PURs so that Step 5's clear is a real change.
 
 The script is **idempotent** (when it runs; `activate_rating_records` is gated on `rating and rates`, so with rates off a standalone reload leaves any newly inserted Draft rows unactivated) — all activation steps filter on `Status != 'Active'`. Step 2.5 is a safety net: a reload of a built org inserts no duplicates, so it finds nothing, as on a fresh build. Re-running on an already-activated org is a safe no-op.
+
+**A Draft record left at the end** fails the script only with `param1` `strict`, which `prepare_rating` passes with `refresh` off. The whole run is then undone, so nothing it activated or deleted stays. On a refresh, or run by hand without `strict`, the script logs the count and passes, and what it activated stays Active: a refresh loads no rating data, so a Draft record there is the org's own. The script logs each refusal; the task shows the first 500 lines of its output and says how many it left out. Fix the cause and run the task again. It counts every Draft PUR and PUG in the org, not only this plan's. A refused Inactive grant or non-token PUR is logged and not counted. A refused token PUR, Inactive or Draft, stops the script at step 4, with or without `strict`.
 
 ## Products and Usage Model Types
 
@@ -256,7 +260,8 @@ The CommitmentSpend product (`QB-MTY-CMT`) carries Usage-category PURs alongside
 "Consumption Management doesn't support processing of data from monetary and quantity
 commitment products" ([264 snapshot](../../../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
 The two products still load, sell and assetize for Usage Selling, but they never rate.
-On 264, `CommitmentQuantity` was re-measured on 2026-12-07 and `CommitmentSpend` on 2026-08-14.
+On 264, the entitlements of both read as `PENDING` on 2026-08-14, and those of `QB-QTY-CMT` again on 2026-12-07,
+with 0 buckets. No rate was read on 264.
 
 Live-verified 2026-07-24 on `pr308`. A `UsageModelType=Commit` (token) commitment
 assetizes cleanly — 3 `TransactionUsageEntitlement` rows all `PROCESSED`, its own
@@ -374,9 +379,13 @@ commitment", so it is not on its own evidence that a commitment was exceeded.
 The current billing period stays open, so a spike booked into it sits at
 `InProgress` with buckets untouched and no final rating — it looks like a
 full-discount, no-drawdown result. Book demo usage into a **past** period. Combined
-with the rule below, a backdated demo gets exactly one attempt per account:
-**build → consume into the target past period → orchestrate**, because the first
-orchestration pass on an account closes every past period empty.
+with the rule below, each period already past its wait gets one attempt per account:
+**build → consume into the target past period → orchestrate**, because an
+orchestration pass closes every period that ended more than about three days ago, with or
+without usage [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+One monthly period closed the same way: it ended on 26 December, took usage recorded after
+a run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30,
+264, one Developer shape scratch org, one asset, the default period boundary].
 
 ### Record usage BEFORE orchestrating that period — a closed summary never reopens
 
@@ -405,9 +414,9 @@ first orchestration pass.
 build asset  →  record usage  →  run orchestration   (repeat per period)
 ```
 
-There is no supported way to reopen a completed period. Recovery is to consume
-in a period that is still open, or to rebuild on an account whose periods have
-never been closed out. Note that `refreshUsageEntitlementBucket` does *not* do
+There is no supported way to reopen a closed period. The periods still
+open, the current one and one inside its wait, take usage but can't settle yet. For a
+settled result now, reset the account and rebuild the asset, or use a fresh account. Note that `refreshUsageEntitlementBucket` does *not* do
 this — it refreshes entitlement buckets for backdated assets, not summaries.
 
 ### Period Ordering: Billing >= Rating > Accumulation

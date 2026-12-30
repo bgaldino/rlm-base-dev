@@ -100,7 +100,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 
 | What | Activation Task | Key Constraint |
 |------|----------------|----------------|
-| PUR/PUG (rating) | `activate_rating_records` (7-step Apex) | PURs activate in dependency order; TokenResourceId conflict |
+| PUR/PUG (rating) | `activate_rating_records` (Apex) | PURs activate in dependency order; TokenResourceId conflict; with `param1` `strict` (a build with `refresh` off) fails when a PUR or PUG stays Draft |
 | Decision tables | `activate_decision_tables` / `refresh_dt_*` | Deactivate before deploy; refresh after all data loaded |
 | Expression set versions | `activate_and_deploy_expression_sets` | Must set Rank before activation |
 | Billing treatments | `activate_billing_records` (treatment items, then treatments, then policies) | Active records can never be deleted |

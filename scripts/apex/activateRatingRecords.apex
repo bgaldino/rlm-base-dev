@@ -8,7 +8,12 @@
 //   cci task run activate_rating_records --org <alias>
 //   sf apex run --target-org <alias> --file scripts/apex/activateRatingRecords.apex
 //
-// Activation order (7 steps):
+// param1 (optional): "strict" fails when a PUR or PUG is still Draft at the end, and undoes the whole run.
+// Without it the script logs how many are left and ends normally, with what it did activate kept.
+// prepare_rating passes strict with refresh off, and not on a refresh, which loads no rating data: a Draft
+// record there is the org's own.
+//
+// Activation order:
 //   1. UnitOfMeasureClass > Active  (qb-rating loads it as Draft and never sends Status again)
 //   2. UsageResource > Active       (same)
 //   2.5. Remove duplicate PURs that overlap another Draft or Active PUR by effective period
@@ -23,6 +28,7 @@
 //   5. ALL non-Token PUR > clear+activate (TokenResourceId=null + Status='Active'); a PUR whose
 //      token its UsageResource doesn't carry keeps it (q3's DS PURs, todo 319)
 //   6. ProductUsageGrant > Active
+//   7. Count the PURs and PUGs still Draft: with param1 strict, fail and undo the whole run; else log them
 //
 // API 260 Platform Behaviors:
 //   - Auto-population: The platform auto-populates TokenResourceId on non-Token
@@ -60,6 +66,13 @@
 //   All other steps filter on Status != 'Active' and are safe no-ops when records are
 //   already Active.
 // ============================================================================
+
+String mode = '%%%PARAM_1%%%'.trim().toLowerCase();
+Boolean strict = mode == 'strict';
+// Not passing param1 leaves the token unsubstituted rather than empty.
+if (!strict && mode != '' && mode != '%%%' + 'param_1' + '%%%') {
+    throw new IllegalArgumentException('param1 must be "strict" (or left out), not: ' + mode);
+}
 
 // Step 1: Activate UnitOfMeasureClass (safety net)
 List<UnitOfMeasureClass> uomcs = [SELECT Id, Status FROM UnitOfMeasureClass WHERE Status != 'Active'];
@@ -432,4 +445,19 @@ if (!pugs.isEmpty()) {
     System.debug('Activated ' + successCount + '/' + pugs.size() + ' ProductUsageGrant record(s).');
 } else {
     System.debug('All ProductUsageGrant records are already Active.');
+}
+
+// Step 7: Count the Draft records left. The updates above go on past a refused record, so that each error
+// is logged; with strict, this uncaught error stops the CumulusCI step. A refused Inactive grant or
+// non-token PUR is logged and not counted: someone retired it. A refused token PUR, Inactive or Draft, has already
+// stopped the run in step 4.
+Integer draftPurs = [SELECT COUNT() FROM ProductUsageResource WHERE Status = 'Draft'];
+Integer draftPugs = [SELECT COUNT() FROM ProductUsageGrant WHERE Status = 'Draft'];
+if (draftPurs + draftPugs > 0) {
+    String left = draftPurs + ' ProductUsageResource and ' + draftPugs + ' ProductUsageGrant record(s) '
+        + 'could not be activated; the errors are in the log above. ';
+    if (strict) {
+        throw new DmlException(left + 'This run changed nothing: fix the cause and run it again.');
+    }
+    System.debug(LoggingLevel.ERROR, left + 'They stay Draft, and what was activated stays Active. With param1 strict this fails.');
 }

@@ -266,8 +266,12 @@ class TestRepairFlow:
         assert names[-1] == "wait_for_snapshot_org_readiness"
         assert names.index("refresh_all_decision_tables") < names.index("rebuild_search_index")
         assert {"prepare_agents", "deploy_scheduled_flows", "refresh_dt_qualification"} <= set(names)
-        # The stamp must keep naming the commit the snapshot's org was built from.
+        # The full-build stamp overwrites Latest; the snapshot's own stamp must be history-only so
+        # Latest keeps naming the commit the snapshot's org was built from.
         assert "stamp_git_commit" not in names
+        assert "stamp_snapshot_org" in names
+        stamp_step = cci["flows"]["stamp_snapshot_org"]["steps"][1]
+        assert stamp_step["options"]["history_only"] is True
 
     @pytest.mark.parametrize("flow", [SNAPSHOT_FLOW, BUILD_FLOW])
     def test_no_step_sets_options(self, cci, flow) -> None:

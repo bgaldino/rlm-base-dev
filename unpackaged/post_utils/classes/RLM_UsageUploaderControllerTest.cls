@@ -928,7 +928,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
     //
     // Buckets and entitlements cannot be inserted in a test (see the overage note below), so these
     // drive pickCurrentBuckets with in-memory rows in the shapes measured on 264: per entitlement a
-    // term-length wallet whose parent is a grant-binding target, and one child under it, either a
+    // term-length bucket whose parent is a UsageEntitlementAccount, and one child under it, either a
     // monthly bucket or an open-ended one. All start at the asset start.
 
     private static final Id TOKEN_TUE = '1B0000000000001';
@@ -955,7 +955,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
         String monthEnd = nov ? '2026-11-30T23:59:59.000Z' : '2026-10-31T23:59:59.000Z';
         String termEnd = nov ? '2027-10-31T23:59:59.000Z' : '2027-09-30T23:59:59.000Z';
         return new List<UsageEntitlementBucket>{
-            // Wallets first: the old pick took the first row per entitlement among equal starts.
+            // Term buckets first: the old pick took the first row per entitlement among equal starts.
             bucket('1B3000000000001', BINDING, TOKEN_TUE, start, termEnd, 0),
             bucket('1B3000000000002', BINDING, CPU_TUE, start, termEnd, 0),
             bucket('1B3000000000003', '1B3000000000001', TOKEN_TUE, start, monthEnd, 10000),
@@ -970,7 +970,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
             RLM_UsageUploaderController.pickCurrentBuckets(threeShapes(11), asOf);
 
         System.assertEquals('1B3000000000003', String.valueOf(picked.get(TOKEN_TUE).Id).left(15),
-            'The monthly bucket covering now carries the balance; the term wallet ties on start');
+            'The monthly bucket covering now carries the balance; the term bucket ties on start');
         System.assertEquals(10000, picked.get(TOKEN_TUE).BucketBalance);
         System.assert(!picked.containsKey(CPU_TUE),
             'An entitlement whose only child is open-ended has no period bucket: none, not a zero bucket');
@@ -979,7 +979,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
     @IsTest
     static void pickCurrentBuckets_reportsNoneAfterABackdatedAssetsFirstPeriod() {
         // A backdated asset gets a monthly bucket for its first period only; after it, only the
-        // term wallet covers now, and the wallet is not a per-period figure.
+        // term bucket covers now, and it is not a per-period figure.
         Datetime asOf = Datetime.newInstanceGmt(2026, 11, 28, 12, 0, 0);
         Map<Id, UsageEntitlementBucket> picked =
             RLM_UsageUploaderController.pickCurrentBuckets(threeShapes(10), asOf);

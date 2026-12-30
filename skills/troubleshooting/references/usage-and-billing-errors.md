@@ -12,19 +12,25 @@ Procedure and rules: `skills/usage-consumption/SKILL.md`. Object reference:
 
 The most common usage failure — and it is **silent**. Three causes, all ordering:
 
-1. **Usage was recorded after the period was orchestrated.** A `UsageSummary` at
+1. **Usage was recorded after a run, by hand or daily, had closed the period.** A `UsageSummary` at
    `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**; journals
    arriving later stay `Pending` forever.
-2. **The first orchestration pass on an account closes every past period EMPTY.**
+2. **An orchestration pass, the daily run included, closes every period that ended more than
+   about three days ago, EMPTY if nothing was recorded yet** [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+   One monthly period closed the same way: it ended on 26 December, took usage recorded after a
+   run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264,
+   one Developer shape scratch org, one asset, the default period boundary].
 3. **Usage was booked into the CURRENT period.** It stays `InProgress` with buckets
    untouched — which looks like "full discount, no drawdown".
 
-**Fix:** record usage into a **PAST** period *before* orchestrating it, then run
-orchestration **several times** (one pass does not settle it).
+**Fix:** record usage into a **PAST** period that ended more than three days ago,
+*before* orchestrating it. One
+run starts the whole chain, but it returns long before the jobs are done: **wait for the jobs**, and start
+another run only if journals are still `Pending` when none is running. `qb_usage.py orchestrate` waits for them.
 
 ```bash
 python scripts/qb_usage.py audit --org <sf_alias_or_username>          # what config/entitlements exist
-python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # drive a pass
+python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # start it and wait for its jobs
 python scripts/qb_usage.py report --org <sf_alias_or_username>         # what actually rated
 ```
 
@@ -111,7 +117,7 @@ sf data query -q "SELECT Id, Name, UsageModelType, EntitlementProcessingStatus F
 Management Limits says Consumption Management doesn't process monetary or quantity
 commitment products ([264 snapshot](../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
 `QB-QTY-CMT` and `QB-MTY-CMT` stay `PENDING` while `Anchor` and `Commit` assets reach
-`PROCESSED` (on 264: `QB-QTY-CMT` re-measured 2026-12-07, `QB-MTY-CMT` 2026-08-14). Use a token `Commit` model type
+`PROCESSED` (on 264: both read as `PENDING` on 2026-08-14, `QB-QTY-CMT` again on 2026-12-07). Use a token `Commit` model type
 (e.g. `QB-CMT-TKN-FLAT`) instead; it processes correctly.
 
 ---

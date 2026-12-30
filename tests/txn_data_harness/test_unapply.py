@@ -14,9 +14,10 @@ import re
 
 import pytest
 
-from scripts.txn_data_harness import cli, lifecycle
-from scripts.txn_data_harness.auth import SfApiError
-from scripts.txn_data_harness.models import Manifest
+from txn_data_harness import lifecycle
+import txn_harness as cli
+from txn_data_harness.auth import SfApiError
+from txn_data_harness.models import Manifest
 
 PAY_ROW, CREDIT_ROW, PAYMENT = "1AlROW0000000001AA", "4sGROW0000000001AA", "0aQPAY0000000001AA"
 PAY_HDR, CREDIT_HDR = "1PLROW0000000001AA", "4sFROW0000000001AA"
@@ -337,7 +338,7 @@ def test_harness_refusals_are_not_labelled_unexpected(run, capsys):
 
 
 def test_inspect_shows_the_unapplied_rows_of_a_reversed_run(run, capsys):
-    from scripts.txn_data_harness.handlers import SCENARIO_HANDLERS
+    from txn_data_harness.handlers import SCENARIO_HANDLERS
 
     org, path = run
     assert _unapply() == 0

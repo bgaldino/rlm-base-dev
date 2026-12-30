@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.4.3"
+  version: "2.5.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -33,19 +33,20 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 ## Quick Rules
 
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
-   Getting this wrong is unrecoverable for a period that has ended.
+   A closed period never takes usage again. Usage inside the wait counted: one resource
+   rated daily, one monthly period [Measured: 2026-12-25 to 2026-12-30, 264, two Developer orgs].
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
-   period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. So use a period
-   that ended more than 3 days ago; exit `0` from `orchestrate` does not mean a period inside its wait has settled. Once a
+   period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. Use a period
+   that ended more than 3 days ago; exit `0` from `orchestrate` doesn't mean a period inside its wait has settled. Once a
    period has started and its end is less than one day after the run time, a run creates zero-usage summaries and, once
    the current period has expired, moves the usage entitlement account to the next [Platform behaviour, traced].
-   An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch, one org], so do not plan to settle the
+   An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch, one org], so don't plan to settle the
    current period early. Record a backdated asset's usage before the next daily `RLM_OrchestrateUsageManagement` run,
-   or it closes the past periods empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
+   or it closes the periods past their wait empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
-4. **Orchestrate several times.** One pass does not finish the pipeline —
-   `python scripts/qb_usage.py orchestrate` loops for you.
+4. **Wait for the jobs.** One run starts the whole chain but returns early.
+   `python scripts/qb_usage.py orchestrate` waits for you.
 5. **A commitment sale is three steps** — anchor, then commitment, then a
    `UsageCmtAssetRelatedObj` link. Without the link the commitment is inert.
 6. **A commitment PURP may carry ONLY `UsageCommitmentPolicyId`** — platform-enforced
@@ -58,7 +59,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 
 ## DO NOT
 
-- **DO NOT** record usage into an ended period after orchestrating it (by hand or by the daily run) — a `UsageSummary` at
+- **DO NOT** record usage into a period a run (by hand or daily) has closed — a `UsageSummary` at
   `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**, and the
   journals stay `Pending` forever with no error
 - **DO NOT** expect `clearUsageData.apex` to reopen a closed period. It drains the
@@ -72,7 +73,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   ([detail](references/orchestration-and-reset.md#a-commitment-rate-that-is-not-live))
 - **DO NOT** read a zero `UsageBillingPeriodItem.OverageAmount` on an asset with no
   commitment as "nothing to bill" when its rated summary is non-zero: the platform's liable-summary job bills that
-  overage as 0. `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
+  overage as 0. `prepare_rating` step 10 (`patch_liable_summary_dpe`) patches it. An org
   built earlier needs a repair by hand ([steps](references/orchestration-and-reset.md#a-zero-overage-amount))
 - **DO NOT** read a non-zero `UsageRatableSummary.OverageQuantity` as commitment
   exhaustion — on ordinary rows it mirrors `TierQuantity` and means "beyond the
@@ -113,7 +114,7 @@ build asset (with entitlements, backdated)
         ↓
 record usage        → TransactionJournal (Pending)
         ↓
-orchestrate (xN)    → UsageSummary → UsageRatableSummary
+orchestrate, wait   → UsageSummary → UsageRatableSummary
         ↓             drawdown against UsageEntitlementBucket
 verify              → amount = qty × rate, commitment before grant
 ```
@@ -121,7 +122,7 @@ verify              → amount = qty × rate, commitment before grant
 ### 1. Build the asset — [building-usage-assets.md](references/building-usage-assets.md)
 
 Usage needs an asset carrying entitlements, and the interesting cases are
-**backdated** so a period has closed. `scripts/build_quote_to_asset.py` produces that
+**backdated** so a period has ended. `scripts/build_quote_to_asset.py` produces that
 state reproducibly. Read the sub-file before touching quote creation. Use Place, as
 the script does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
 
@@ -219,12 +220,11 @@ grant; a Pack product *adds* allowance and carries a grant but no commitment pol
 
 Do **not** start by inspecting rates. Check ordering first:
 
-1. Was usage recorded *before* that period was orchestrated (including the daily
-   scheduled run of `RLM_OrchestrateUsageManagement`)? If not, a period that
-   has ended is unrecoverable — pick a different one.
+1. Was usage recorded *before* a run, by hand or daily, closed that period? If not,
+   it is unrecoverable — reset and rebuild.
 2. Was `USAGE_DATE` in a period past its wait?
-3. Is this the account's *first* orchestration (manual or scheduled)? The first pass
-   closes every past period empty.
+3. Was this the account's *first* run (manual or scheduled)? It closes each
+   period past its wait with the usage recorded by then.
 4. Were the journals uploaded to the **anchor**, not the commitment?
 
 Then `python scripts/qb_usage.py report --org <alias>` to see what actually landed.
@@ -243,7 +243,7 @@ Then `python scripts/qb_usage.py report --org <alias>` to see what actually land
 
 Pick the tool by what must survive:
 
-- **Clearing usage but keeping the assets** — only for **a different period**:
+- **Clearing usage but keeping the assets** — only for a period **still open** (none settles yet):
   `clearUsageData.apex` alone. It preserves `AssetRateCardEntry` by default —
   those rows are created with the asset and are **not** recreated for an existing
   one, so deleting them strands a rate-less asset. Set

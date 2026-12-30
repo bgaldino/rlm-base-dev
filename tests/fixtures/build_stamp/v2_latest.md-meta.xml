@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Latest</label>
+    <protected>false</protected>
+    <values>
+        <field>RLM_SchemaVersion__c</field>
+        <value xsi:type="xsd:double">2</value>
+    </values>
+    <values>
+        <field>RLM_Commit__c</field>
+        <value xsi:type="xsd:string">abc1234def5678abc1234def5678abc1234def56</value>
+    </values>
+    <values>
+        <field>RLM_Branch__c</field>
+        <value xsi:type="xsd:string">feature/x</value>
+    </values>
+    <values>
+        <field>RLM_DirtyTree__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>RLM_CCIFlow__c</field>
+        <value xsi:type="xsd:string">prepare_rlm_org</value>
+    </values>
+    <values>
+        <field>RLM_OrgShape__c</field>
+        <value xsi:type="xsd:string">beta</value>
+    </values>
+    <values>
+        <field>RLM_OrgRelease__c</field>
+        <value xsi:type="xsd:string">Summer '26</value>
+    </values>
+    <values>
+        <field>RLM_OriginalOrgId__c</field>
+        <value xsi:type="xsd:string">00DXX0000000001AAA</value>
+    </values>
+    <values>
+        <field>RLM_DevHubOrgId__c</field>
+        <value xsi:type="xsd:string">00DXX0000000002AAA</value>
+    </values>
+    <values>
+        <field>RLM_StartedAt__c</field>
+        <value xsi:type="xsd:dateTime">2026-11-19T00:00:00Z</value>
+    </values>
+    <values>
+        <field>RLM_StampedAt__c</field>
+        <value xsi:type="xsd:dateTime">2026-11-19T02:30:15Z</value>
+    </values>
+    <values>
+        <field>RLM_Payload__c</field>
+        <value xsi:type="xsd:string">{"schema_version":2,"git":{"commit":"abc1234def5678abc1234def5678abc1234def56","short":"abc1234","branch":"feature/x","dirty":true,"dirty_count":2,"dirty_paths":["force-app/a.cls","docs/b.md"],"diff_sha256":"0000000000000000000000000000000000000000000000000000000000000001","start_commit":"abc1234def5678abc1234def5678abc1234def56","commit_drift":false,"dirty_at_start":false},"flags":{"billing":true,"qb":false},"org":{"original_org_id":"00DXX0000000001AAA","dev_hub_org_id":"00DXX0000000002AAA","release":"Summer '26","shape":"beta","org_type":"Developer Edition","instance":"CS1","created":"2026-11-19T00:01:00Z","expires":"2026-11-26"},"toolchain":{"python":"3.13.1","cci":"4.0.0","sf":"2.140.6","sfdmu":"5.6.4","api_version":"68.0"},"run":{"flow":"prepare_rlm_org","started_at":"2026-11-19T00:00:00Z","stamped_at":"2026-11-19T02:30:15Z","run_id":"20261119T000000Z-abc","scenario":"ent-default"},"truncated":[]}</value>
+    </values>
+</CustomMetadata>

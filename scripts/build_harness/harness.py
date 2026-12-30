@@ -56,7 +56,7 @@ from scripts.build_harness.harness.reporting import (
     write_analysis_artifacts,
 )
 from scripts.build_harness.harness.org_identity import matching_org_ids
-from scripts.build_harness.harness.scenario_runner import run_single_scenario
+from scripts.build_harness.harness.scenario_runner import _start_dirty, run_single_scenario
 from scripts.build_harness.harness.step_control import resolve_stop_target, resume_boundary
 from scripts.build_harness.tui.dotenv_local import apply_to_environ
 
@@ -212,6 +212,10 @@ def cmd_run(args: argparse.Namespace) -> int:
         "git_sha": subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT), capture_output=True, text=True).stdout.strip(),
         "prepare_steps_signature": _prepare_steps_signature(steps),
     }
+    # Sampled here, before any org is created, so the stamp records the tree as the run began.
+    start_dirty = _start_dirty(ROOT)
+    if start_dirty is not None:
+        run_manifest["start_dirty"] = start_dirty
     write_json(run_dir / "run_manifest.json", run_manifest)
 
     scenario_results: List[Dict[str, Any]] = []

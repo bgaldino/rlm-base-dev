@@ -18,7 +18,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/enable_clm_context_service.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
@@ -66,6 +66,7 @@ class EnableClmContextService(BaseSalesforceTask):
             "robot",
             "--variable",
             f"ORG_ALIAS:{org_name}",
+            *scratch_org_arguments(self.org_config),
             "--outputdir",
             str(out_path),
             str(suite_path),

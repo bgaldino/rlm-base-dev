@@ -7,7 +7,8 @@
 > `ind.pricing_set_price_history_tracking.htm` (referenced); shipped XML: none;
 > traced platform behaviour; steps saved and run on fresh 264 scratch orgs on 2026-11-30 and
 > 2026-12-07, and the element read in the Builder with tracking off on a used build on 2026-12-24; pricing, the Builder step, the
-> purge and turning tracking off again checked on a second used build the same day (see [Measured](#measured)).
+> purge and turning tracking off again checked on a second used build the same day; turning it on again, the history duration, several
+> days of history, Get after a refresh and the steps on the pages checked on 2026-12-25 to 2026-12-30 (see [Measured](#measured)).
 
 Fetches and/or saves a product's historical minimum and maximum recorded price
 for a product, selling model, price book and currency combination, so the
@@ -21,11 +22,11 @@ procedure can display or evaluate it.
 ## Before you turn tracking on or off
 
 **Try it on a disposable org first, and don't count on being able to undo it on a real one.** Setup warns that once
-tracking is enabled you can't disable it [Measured: 2026-12-24, 264, used Enterprise scratch build]. A settings deploy did turn it off, but that
-was measured once, on one scratch org [Measured: 2026-12-24, 264, second used Enterprise scratch build]. The history objects
-could not be read afterwards, and whether the stored price history comes back when tracking is turned on again is
-unknown (an [Open] item under [Measured](#measured)). Every step on this page that turns tracking on or off, or adds the maximum, comes
-with this caution.
+tracking is enabled you can't disable it [Measured: 2026-12-24, 264, used Enterprise scratch build]. A settings deploy did turn it off, twice on one scratch
+org, the second time after tracking had been turned on again in Setup [Measured: 2026-12-24 and 2026-12-26, 264, one used
+Enterprise scratch build]. The history objects could not be read after either deploy. The stored price history was seen to
+come back once, when tracking was turned on again about 31 hours after the first deploy (details under
+[Measured](#measured)). Every step on this page that turns tracking on or off, or adds the maximum, comes with this caution.
 
 ## actionType
 
@@ -101,9 +102,9 @@ None. Discover live:
 
 ## Verify
 
-1. Simulate; read the min/max output tags in the JSON (not waterfall). [Help] With tracking enabled, a Save or Save and Get run writes history even from Simulate, and the daily purge keeps the extreme rows, so a deliberately low or high test price can become the recorded minimum or maximum. Test with realistic prices, in a sandbox or disposable org. [Help][Platform behaviour, traced][inferred]
+1. Simulate; read the min/max output tags in the JSON (not waterfall). [Help] On a real quote (Auto-fill with the quote's id), first empty the date boxes that still hold sample text such as `<<yyyy-MM-dd>>…`: the form refuses them. The price details on the page listed neither the tracking step nor the recorded price; the JSON section wasn't opened [Measured: 2026-12-30, 264, one Enterprise scratch build]. With tracking enabled, a Save or Save and Get run writes history even from Simulate, and the daily purge keeps the extreme rows, so a deliberately low or high test price can become the recorded minimum or maximum. Test with realistic prices, in a sandbox or disposable org. [Help][Platform behaviour, traced][inferred]
 2. Query Product Price Range / Product Price History Log for the product, selling model and price book. (Object names per Help.)
-3. If Get returns stale values, refresh the decision table. [Help]
+3. If Get returns stale or empty values, refresh the decision table [Help]; the path is under [Troubleshooting](#troubleshooting).
 
 ## Runtime behavior [Platform behaviour, traced]
 
@@ -120,9 +121,11 @@ None. Discover live:
 | Run-time failure (error code `INVALID_INPUT`) before any line is priced | Maximum-price preference is on and the step's output parameters do not include `MaxRecordedPrice` (the lookup table lacks that result column) | Add `MaxRecordedPrice` to the table and step outputs [Platform behaviour, traced]. Not seen with the V2 table, which has the column: a Save and Get step with neither `MaxRecordedPrice` nor `SavedMaxRecordedPrice` bound, saved before maximum tracking was turned on, completed, priced the line and wrote its history row with maximum tracking on [Measured: 2026-12-24, 264, second used Enterprise scratch build]. That leaves the missing table column as the likely trigger [inferred] |
 | Line error `TRACKED_PRICE_NULL` ("Specify a valid tracked price value and try again."), `TRANSACTION_DATE_NULL` ("Specify a valid transaction date and try again."), `CURRENCY_ISO_CODE_NULL` ("Specify a valid currency ISO code and try again.") | The tag is on the step but empty for the line; the currency error also needs price tracking enabled in the org. Skipped when the tag is not on the step | Map `TrackedPrice`, `TransactionDate`, currency [Platform behaviour, traced] |
 | `UNEXPECTED_ERROR_DURING_LOOKUP` | Lookup failed unexpectedly | Check the lookup table and rerun [Platform behaviour, traced] |
-| Get returns old value | Table not refreshed | Refresh table [Help] |
+| Get returns an old or empty value | Range table not refreshed since the minimum was recorded. Neither daily change of the range row refreshed it [Measured: 2026-12-27 and 2026-12-30, 264, two Enterprise scratch builds] | Refresh the table [Help]: on the page of **Product Price Range Entries V2**, listed under **Setup > Decision Tables**, click **Refresh** (the list was opened by its address, not through the menu), wait for Last Refreshed Date to change, then run Get again. The Lookup Tables list in the App Launcher didn't show the range tables [Measured: 2026-12-30, 264, one Enterprise scratch build] |
+| Simulate fails with "Invalid tag attribute name key: ItemProductAmount" | The step can simulate: another procedure with it simulated cleanly on the same quote. The failing clone wasn't retried without the step, so an interaction on that clone isn't ruled out. Seen once, on a clone saved in the Builder and never activated, whose form listed 104 tags its steps don't use, that one included [Measured: 2026-12-30, 264, one Enterprise scratch build]. Why its form listed them isn't known. The quote mapping doesn't map the attribute behind that tag, which may be why the run was refused [inferred] | None tested |
+| Repricing a quote from its page records nothing, with tracking on | The org's default pricing procedure has no Price Tracking step that saves [Measured: 2026-12-30, 264, one Enterprise scratch build] | See the quote page bullet under [Measured](#measured) |
 | `runSalesforceHeadlessPricing` fails with "The rule API name Salesforce Default Pricing Discovery Procedure is invalid" | The request sends neither `discoveryProcedure` nor `skipDiscovery`, and `Salesforce_Default_Pricing_Discovery_Procedure` is present: the same request priced on an org without it, so its presence looks like the cause [inferred]. Seen after price tracking was enabled on a built org, and on another with tracking off | Pass a `discoveryProcedure` that has an active version (`Salesforce_Default_Pricing_Discovery_Procedure` or `RLM_DefaultPricingDiscoveryProcedure`: which one is active differs by org), send `skipDiscovery` true if no line has a derived price (why: [Measured](#measured)), or call `POST /connect/core-pricing/pricing` [Measured: 2026-11-30 and 2026-12-07, 264, fresh scratch builds; 2026-12-24, 264, two used Enterprise scratch builds] |
-| Procedure with a Price Tracking step completes, but nothing is recorded; `ProductPriceRange` isn't a supported object | Price tracking is off. A deploy of `IndustriesPricing` settings with the two compliance values false turns it off [Measured: 2026-12-24, 264, second used Enterprise scratch build] | Read [the caution](#before-you-turn-tracking-on-or-off) first. Then turn it on again on Salesforce Pricing Setup (the boxes can be edited, but turning it on a second time wasn't run), and in the settings file you deploy set `enableLowestPriceCompliance`, `enableHighestPriceCompliance` or both to true, for the prices you track [inferred] |
+| Procedure with a Price Tracking step completes, but nothing is recorded; `ProductPriceRange` isn't a supported object | Price tracking is off. A deploy of `IndustriesPricing` settings with the two compliance values false turns it off [Measured: 2026-12-24, 264, second used Enterprise scratch build] | Read [the caution](#before-you-turn-tracking-on-or-off) first. Then turn it on again on Salesforce Pricing Setup (run once, from Setup, and it worked [Measured: 2026-12-26, 264, one used Enterprise scratch build]), and in the settings file you deploy set `enableLowestPriceCompliance`, `enableHighestPriceCompliance` or both to true, for the prices you track [inferred] |
 | Few history-log rows per day | Purge job deleted all but the day's minimum and/or maximum row | Expected [Platform behaviour, traced]; Help describes the same-day maximum overwrite [Help] |
 
 ## Help coverage
@@ -134,7 +137,8 @@ None. Discover live:
   `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. The repo ships
   `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml` with it false. A rebuild redeploys that
   file, and so does `ensure_pricing_schedules` when it finds something to repair, so enable it after the build or in an overlay
-  [Repo], on a disposable org first ([caution](#before-you-turn-tracking-on-or-off)).
+  [Repo], on a disposable org first ([caution](#before-you-turn-tracking-on-or-off)). On the one org where it was read, a deploy
+  alone stored no history duration, so prefer the tick in Setup (the bullet on the history duration, below).
   The deploy that set it to true succeeded, and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
   earlier precheck on the same org, before the deploy, found neither sObject.
   [Measured: 2026-11-30, 264, fresh scratch build]
@@ -151,8 +155,12 @@ None. Discover live:
   still switch it off for a moment: when it finds something to repair, it first deploys
   `tasks/resources/pricing_settings_disable`, which has both values false and turns Pricing itself off, and then the
   shipped file [Repo]. So expect tracking to come back on only if the shipped file says true [inferred].
-  All of this is for a disposable org while the open check that ends this bullet isn't settled ([caution](#before-you-turn-tracking-on-or-off)).
-  [Open: on a disposable org, turn tracking on again and check whether the earlier history rows come back]
+  All of this is for a disposable org ([caution](#before-you-turn-tracking-on-or-off)).
+- **Turning tracking on again brought the stored history back**, on the org of the bullet above. Tracking had been off for 30 hours
+  42 minutes, one 02:00 UTC included, when minimum tracking was ticked again in Setup. The range row and both remaining history
+  rows were there again with the same record ids, and the recorded minimum was still 405. The row the purge had deleted earlier did not
+  return, not even in a query that includes deleted rows. The range tables were the same two, and the tick didn't refresh them
+  [Measured: 2026-12-26, 264, one used Enterprise scratch build]. One org, once; a longer time off wasn't tried.
 - **After the deploy that turned tracking on, `runSalesforceHeadlessPricing` sent with neither `discoveryProcedure` nor
   `skipDiscovery` failed.** On two built orgs the REST action then returned
   "The rule API name Salesforce Default Pricing Discovery Procedure is invalid"
@@ -213,6 +221,14 @@ None. Discover live:
   `ProductPriceHistoryLog` could be described, and two active lookup tables existed:
   `Product_Price_Range_Entries_Decision_Table` and `Product_Price_Range_Entries_Decision_Table_v2`
   [Measured: 2026-12-24, 264, second used Enterprise scratch build].
+- **The tick in Setup also stores the history duration; a settings deploy didn't.** On an org where tracking had never been on,
+  no duration was stored before the tick, and the tick created it at 30. The page then changed it to 29 and back to 30, each saved on
+  picking and still there after a reload; no price had been saved yet [Measured: 2026-12-27, 264, one Enterprise scratch build]. After a switch-on by
+  deploy only, History Duration in Days was blank and no duration was stored (none at all, not a 0). Picking 30 on the page was refused with
+  no message, and the field went blank again [Measured: 2026-12-25 and 2026-12-26, 264, one used Enterprise scratch build]. So turn tracking on from
+  Setup, on a disposable org first ([caution](#before-you-turn-tracking-on-or-off)). To read the stored value, query
+  `SELECT Name, ConfigurationKey, ConfigurationValue, UsageType FROM AdAvailabilityViewConfig` and look for `LowestPriceDuration`;
+  a retrieve of the settings metadata doesn't show it [Measured: 2026-12-26, 264, one used Enterprise scratch build].
 - Setup > Salesforce Pricing Setup > Price Tracking History carries this warning: "Once you enable this setting, you
   can't disable it." [Measured: 2026-12-24, 264, used Enterprise scratch build] That holds for the page: a ticked box is
   greyed out [Measured: 2026-12-24, 264, second used Enterprise scratch build]. A settings deploy did turn it off, on one
@@ -247,13 +263,34 @@ None. Discover live:
   the purged row; why wasn't established.) The range row was modified at 02:00 UTC and its recorded minimum was now
   **405** [Measured: 2026-12-24, 264, second used Enterprise scratch build].
   - The history row's date is the step's Transaction Date (here the pricing date), not the day the row was created
-    [Measured: 2026-12-24, 264, second used Enterprise scratch build].
+    [Measured: 2026-12-24, 264, second used Enterprise scratch build]. That date followed the quote's start date: a price
+    saved on 30 December from a quote starting on 28 December was dated the 28th [Measured: 2026-12-30, 264, one Enterprise
+    scratch build; the same on 2026-12-27, 264, one used Enterprise scratch build].
   - Tracking was turned on from Setup here, with a duration of 30 showing, and by a settings deploy in the run above, where
-    the minimum stayed empty. The trace leaves the minimum empty when the duration is 0, so a deploy that sets no
-    duration would explain it [inferred], though the developer guide's 30 days speaks against that. If the minimum stays empty, look at History Duration in Days.
+    the minimum stayed empty. A second org switched on by deploy only gave the same: after a purge that deleted the higher price, the
+    minimum was still empty [Measured: 2026-12-26, 264, one used Enterprise scratch build]. Once a duration of 30 was stored there, it filled
+    with 405 [Measured: 2026-12-27, 264, one used Enterprise scratch build]. That duration was stored through the API to test this; it isn't a
+    repair for an admin. On an org switched on from Setup the minimum filled with no such step
+    [Measured: 2026-12-28, 264, one Enterprise scratch build]. That the missing duration is the cause is well supported, not proved [inferred]: see [Open questions](#open-questions).
+- **The recorded minimum spans days.** Minimum tracking, duration 30: 405 saved for one day, then 427.50 and 450 for the next. A day
+  later the recorded minimum was still **405**; the 405 and 427.50 rows were kept and the 450 row was deleted
+  [Measured: 2026-12-29, 264, one Enterprise scratch build]. One product and two days next to each other; a price older than the duration wasn't tested.
+- **The range row changes at 23:00 UTC too, not only at 02:00.** Seen on two builds [Measured: 2026-12-26, 264, one used Enterprise scratch
+  build; 2026-12-27 to 2026-12-29, 264, one Enterprise scratch build], so there may be a second daily job [inferred]. On the second build the
+  day's higher price was already gone at 23:06 UTC, before the 02:00 purge. Let both times pass before you judge an empty minimum.
+- **Get returns the recorded minimum only after the range table is refreshed.** With 405 in the range row, Get returned nothing; after a
+  refresh of Product Price Range Entries V2, the table the step names, it returned 405 and added no history row
+  [Measured: 2026-12-27 and 2026-12-30, 264, two Enterprise scratch builds, the second with Setup's Refresh and Simulate]. Save and Get also returned
+  405 after the refresh [Measured: 2026-12-27, 264, one used Enterprise scratch build]. The three empty values of 2026-12-24 (two Save and Get runs
+  before the purge, one after it) came with the table not refreshed [Measured: 2026-12-24, 264, second used Enterprise scratch build]. The
+  quote's line columns include no recorded price; the rest of the quote page wasn't searched [Measured: 2026-12-30, 264, one Enterprise scratch build].
+- **Repricing from a quote's page, compared with two default procedures.** On one quote, Reprice All added no history row with a
+  default pricing procedure without the step, and one row with a Save and Get procedure as the default; Save alone wasn't tried there
+  [Measured: 2026-12-30, 264, one Enterprise scratch build]. An active procedure plan can run other procedures
+  ([procedure plans](../operations-and-troubleshooting.md#3-procedure-plans-summary-only)), so check which procedure ran before you
+  change the org's default. The default is on **Setup > Revenue Settings > Set Up Salesforce Pricing**. Clearing that field takes
+  effect at once, and the org then has no default until you pick one [Measured: 2026-12-30, 264, one Enterprise scratch build].
 
 ## Open questions
-- Whether a settings deploy leaves the history duration unset, which would explain the empty minimum of the 2026-12-07
-  run. [Open: on a disposable org, enable tracking by deploy, then read History Duration in Days on the Setup page]
-- What Get returns once the range holds a minimum. The two Save and Get runs before the purge, and one after it with the
-  lookup table not refreshed, all returned an empty value [Measured: 2026-12-24, 264, second used Enterprise scratch build]. [Open: refresh the range table, then run Get]
+- Whether the missing duration is what leaves the minimum empty after a switch-on by deploy. The runs above point to it, but no
+  org was read after both daily times without a stored duration and then again with one. [Open: do that on one disposable org]

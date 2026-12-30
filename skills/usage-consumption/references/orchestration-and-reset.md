@@ -27,20 +27,32 @@ The one-day condition and the wait below are two separate statements about two s
     to 7 December `RatingComplete` and 8 to 11 December `InProgress` (both on `UsageRatableSummary`)
     [Measured: 2026-12-11, 264, one scratch org, one resource]. Why it still lagged
     three days with a delay of 0 is not explained, so do not treat the policy's rating delay as the control for the wait.
-    A monthly period was not read through its wait.
+    On another org, of Developer shape, 22, 23 and 24 December each closed 3 days and 8 hours after the day ended, by the daily run. A run by
+    hand on 25 December had left all three open
+    [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily].
+    One monthly period, 27 November to 26 December, stayed open through the runs of 28 and 29 December and closed with
+    the daily run of 30 December, also 3 days and 8 hours after it ended [Measured: 2026-12-28 to 2026-12-30, 264, one
+    Developer shape scratch org, one asset, the default period boundary].
 - **A run before the period ends.** It still summarises recorded usage, with provisional amounts. The same run left a
   monthly resource's December `UsageRatableSummary` `InProgress`, with an amount for the usage so far, while November's was
   `RatingComplete` [Measured: 2026-12-11, 264, one scratch org]. No such run has been seen to settle its period, so do
   not plan a demo on settling the current one early.
 
-That settling also needs the move to the next billing period is inferred [Open: read a monthly period's summaries on
-each of the first four days after it ends].
+It is inferred, not measured, that settling also needs the move to the next billing period. In that monthly case the next period's
+summaries were there from the first run, two days before the period closed, so having them did not close it [Open: read when
+the usage entitlement account moves, for a period that is still inside its wait].
 
-**Usage recorded late.** Follow the runbook's rule, and do not rely on the wait to take late usage: record a period's usage
-before you orchestrate it. The rule was measured
-on June periods read on 24 July, more than three weeks after they ended: usage recorded after a pass had closed June stayed `Pending`
-[Repo: datasets/sfdmu/qb/en-US/qb-rating/README.md]. Help's page says usage is ignored only once the wait is over and the
-summary is complete. Recording usage inside the wait, after an orchestration pass, was not tried.
+**Usage recorded late.** Record a period's usage before you orchestrate it.
+
+- **After the period has closed** it is too late. June periods were read on 24 July 2026, more than three weeks after they
+  ended: usage recorded after a pass had closed June stayed `Pending` [Repo: datasets/sfdmu/qb/en-US/qb-rating/README.md].
+- **Inside the wait** it still counted, as Help says. Usage was recorded for days that had ended up to about two and a half days
+  before, after a run had already gone over them. The next run rated it, and the amounts held when the days closed, also where
+  the closing daily run was the first to see the usage
+  [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily].
+- **For a monthly period** it counted too, once: usage recorded about a day and a half after the period had ended, and after
+  a run, was taken by the next run, and the amount held when the period closed [Measured: 2026-12-28 to 2026-12-30,
+  264, one Developer shape scratch org, one asset, the default period boundary]. Don't plan on it: record first.
 
 A later run rates an open period again: with more usage recorded, the ratable summary was rated on the new total, tiers
 included, while the liable summary kept its first amount, because its job did not run that time. The run was about a day
@@ -51,17 +63,19 @@ The platform's own orchestration and scheduled
 flow templates are Draft with a one-time schedule, so nothing runs them automatically.
 This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active with a
 Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
-so a scheduled run can close a past period on its own. A backdated asset's
+so a scheduled run can close a period past its wait on its own. A backdated asset's
 past periods are open to that run as soon as the asset exists, so record their usage before the next
-daily run; otherwise that run closes them empty, as a first manual pass
+daily run; otherwise that run closes those past their wait empty, as a first manual pass
 would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. The daily run is at midnight in the
 org's default time zone, not UTC. This repo's flow sets it: a Daily schedule with `<startTime>00:00:00.000Z</startTime>` and no
 time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flow's start time follows the org's default time zone
 [Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
 On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
 [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. It fired at 08:00 UTC on those three and on a
-fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand
-[Measured: 2026-12-25, 264, four scratch orgs]. None of them shows whether it closes a period empty. To read it on an org:
+fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand;
+the next day's daily run ran to the end ([When runs stay paused](#when-runs-stay-paused))
+[Measured: 2026-12-25 and 2026-12-26, 264, four scratch orgs]. On one Developer shape org it closed a day that held no usage,
+3 days and 8 hours after the day ended [Measured: 2026-12-27, 264, one scratch org, one resource rated daily]. To read it on an org:
 `SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
@@ -94,8 +108,8 @@ limit this wait), then exits `1` and
 names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
 what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
 running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
-`BatchJobStatusChangedEvent`). Such runs were seen on two Enterprise orgs; the cause is not known, and a
-closed period stays possible [Measured: 2026-12-25, 264, scratch, two orgs]. A paused run is
+`BatchJobStatusChangedEvent`). What to check and do then: [When runs stay paused](#when-runs-stay-paused). A
+closed period stays possible. A paused run is
 normal while its job runs, and the subscriber has no row when nothing is paused. Nothing in this
 repo describes the fields read on `FlowInterview` and `EventBusSubscriber`; live reads showed which
 ones to use [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape].
@@ -105,6 +119,33 @@ The `BatchJob` query keys on **status, not job name** — deliberately, and so d
 hand-written wait keyed to a name matches nothing and reads as "rating finished" the
 moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* for the
 measured timings.
+
+## When runs stay paused
+
+On a new org, the orchestration runs can stop after their first job and stay paused for hours, with no error. Seen on two of
+five fresh scratch orgs, both Enterprise shape. The third Enterprise shape org and the two Developer shape ones ran to the end, so
+on a Developer shape org look for another reason first. **The cause is not known** [Measured: 2026-12-24 to 2026-12-26, 264, five
+scratch orgs: three Enterprise shape, two Developer shape].
+
+**What you see.** The job "Create Empty Summaries" is Completed, `Create_Usage_Summary_v4` never starts, and the journals stay
+`Pending`. `orchestrate` exits `2` and lists the paused runs. Runs started later, the daily one included, paused too.
+
+**What to check:**
+
+| Check | Query | In this state |
+|---|---|---|
+| The daily job's last run | the `CronTrigger` query under [When a period closes](#when-a-period-closes) | it fired on time |
+| Paused runs | `SELECT InterviewLabel, CurrentElement, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Paused' AND InterviewLabel LIKE 'RLM Orchestrate Usage%'` | one per run started, though no job is running |
+| The subscriber that resumes them | `SELECT Name, Status, Position, Tip FROM EventBusSubscriber WHERE Topic = 'BatchJobStatusChangedEvent'` | `Position` stays behind `Tip`. `Status` reads `Running` either way |
+| The journals | `SELECT Status, COUNT(Id) FROM TransactionJournal WHERE UsageType = 'UsageManagement' GROUP BY Status` | `Pending` |
+
+On a healthy run one interview is paused while each job works and `Position` equals `Tip`. With nothing paused, the subscriber has no row.
+
+**What to do: don't reset the account; read the journals after each daily run.** The first daily run can pause too: it did on both
+orgs [Measured: 2026-12-25, 264, two Enterprise shape scratch orgs]. The paused runs went away by themselves, about 4 and 24 hours
+after the first one paused. No job followed at once, so the journals were still `Pending`; the next daily run processed them on both
+[Measured: 2026-12-26, 264, the same two orgs]. So no paused run does not mean the usage is rated. What released them is not known, and starting a run by
+hand after the release was not tried. A closed period can still be the reason for `Pending` journals: see above.
 
 ## Why the reset converges
 
@@ -152,6 +193,6 @@ error. Check `LastSyncDate` is after the `AssetRateAdjustment` rows
 **DO NOT** read a zero `UsageBillingPeriodItem.OverageAmount` on an asset with no
 commitment as "nothing to bill" when its rated summary is non-zero. The platform's
 `Create_Liable_Summary_v4` DPE bills that overage as 0 (an `ISNULL` branch on the missing
-commitment rate). `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
+commitment rate). `prepare_rating` step 10 (`patch_liable_summary_dpe`) patches it. An org
 built earlier needs that task run by hand, then the row reset to `LiableSummaryComplete`
 and orchestrated again [Measured: 2026-12-07, 264, scratch, one org; todo 047]

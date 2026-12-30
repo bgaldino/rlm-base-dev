@@ -36,7 +36,7 @@ The profile's org lives one day. For a longer one, raise `days` in a copy of the
 - **A new build shows no message about promotions.** An org built from 2026-12-21 until the fix of 2026-12-26 does, when you
   add a product: "Failed to fetch promotions for the products. Promotion rule library is missing or not configured." The
   product is added all the same, but Configure does not open on such an org until you
-  [turn one setting off](whats-new.md#open-the-configurator-on-an-org-you-already-built).
+  [set promotions up or switch them off](whats-new.md#open-the-configurator-on-an-org-you-already-built).
 
 ## Which runbook
 

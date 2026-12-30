@@ -69,6 +69,7 @@ from typing import Dict, List, Optional
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, project_api_version, soql_quote
+from tasks.rlm_configure_product_discovery_settings import read_settings
 
 try:
     from cumulusci.tasks.salesforce import Deploy
@@ -104,6 +105,15 @@ from expression_sets._schema import OVERLAY_OPS, validate_overlay  # noqa: E402
 # enough not to wrap, so the step is never retried whatever the message above it
 # says (a read-back error can quote "timed out" or "503").
 READBACK_FAILURE_SIGNATURE = "Expression set read-back failed: validation error."
+
+# What the on-demand prepare_promotions_default flow (tasks/rlm_promotions*.py) leaves on an org.
+PRICING_PROCEDURE = "RLM_DefaultPricingProcedure"
+PROMOTIONS_LIBRARY = "RLM_SalesTransactionPromotions"
+DEFAULT_LIBRARY_FIELD = "promoRuleLibraryNameOrgValue"
+PROMOTIONS_STEP_GONE = (
+    f"This org's default promotions library is {PROMOTIONS_LIBRARY}, and {PRICING_PROCEDURE} was just deployed "
+    "without the Promotion Execution step. Promotions no longer reach prices, and the Revenue Settings page refuses "
+    "to save the procedure. When the build has ended, run: cci flow run prepare_promotions_default --org <org>")
 
 # The read-back's read-only queries are retried on a transient error (HTTP 5xx,
 # a connection reset, a timeout), waiting 2 then 4 seconds; an auth or SOQL error
@@ -490,8 +500,24 @@ class DeployExpressionSets(Deploy):
         if getattr(self, "check_only", False):
             self.logger.info("check_only deploy; skipping the version read-back.")
             return result
+        self._warn_promotions_step_gone()
         self._check_versions()
         return result
+
+    def _warn_promotions_step_gone(self) -> None:
+        """One warning when the org has the prepare_promotions_default library as its default and this deploy sent
+        the pricing procedure without the step. One settings read, no write, and never a failure: a stop here
+        would leave the build half way."""
+        try:
+            package = self._deployed_package
+            if not package or PRICING_PROCEDURE not in {v["definition"] for v in deployed_versions(package)} \
+                    or b"PromotionExecution" in package_member(package, PRICING_PROCEDURE):
+                return
+            settings = read_settings(self.org_config.username, str(self.project_config.repo_root))
+            if settings.get(DEFAULT_LIBRARY_FIELD) == PROMOTIONS_LIBRARY:
+                self.logger.warning(PROMOTIONS_STEP_GONE)
+        except Exception as exc:  # noqa: BLE001 -- a look, never a reason to stop
+            self.logger.info(f"Did not check for the promotions pricing step: {exc}")
 
     def _check_versions(self):
         expected = deployed_versions(getattr(self, "_deployed_package", None))

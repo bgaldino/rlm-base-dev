@@ -287,14 +287,19 @@ Tags bind procedure variables to context definition fields; without them the pro
 read input or write results. Pricing Setting (first element, common variables) and Map Line Item
 (precise line/sub-line mapping) do the mapping. "Auto Populate Context Tags" (Einstein, needs
 Prompt Template User) suggests mappings with a confidence score; unsupported on Discount
-Distribution Service, Formula Based Pricing, Stop Pricing. Context definition authoring and
+Distribution Service, Formula Based Pricing, Stop Pricing. The page's button read "Generate Context Tags", where Help says
+"Auto Populate Context Tags" [Measured: 2026-12-25 and 2026-12-30, 264, two Enterprise scratch builds]. For an administrator on a new List Price
+step it gave nine suggestions on each build, scored 0.7 to 1.0, one of them doubtful (a price book tag for Price Book Entry ID), so
+check each one [Measured: 2026-12-25 and 2026-12-30, 264, two Enterprise scratch builds]. Context definition authoring and
 tag lifecycle: [`../../context-service/SKILL.md`](../../context-service/SKILL.md). An
 `Invalid tag attribute name key` error ([Live, repo owner]; string not found in the platform labels) means a tag name being used isn't defined on the context
 definition. Either the tag was never applied (for example a context plan the build didn't run; see
 [`../../context-service/SKILL.md`](../../context-service/SKILL.md) rule 11), or an attribute name was used
 where the tag name is required
 ([`../../context-service/references/runtime-and-persistence.md`](../../context-service/references/runtime-and-persistence.md)
-→ *Tag names are a distinct namespace from attribute names*).
+→ *Tag names are a distinct namespace from attribute names*). The message was also seen once for a tag that is defined on the
+context definition, on a procedure saved in the Builder and never activated; cause unknown
+[Measured: 2026-12-30, 264, one Enterprise scratch build].
 
 ## 8. Decision table sync
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_CCIFlow__c</fullName>
+    <label>CCI Flow</label>
+    <description>Name of the CumulusCI flow that performed the build, for example prepare_rlm_org.</description>
+    <inlineHelpText>CumulusCI flow that built this org.</inlineHelpText>
+    <type>Text</type>
+    <length>255</length>
+    <required>false</required>
+    <unique>false</unique>
+    <externalId>false</externalId>
+</CustomField>

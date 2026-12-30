@@ -60,7 +60,7 @@ the body and sequencing are still the contract you want to publish at the new
 release, keep the new path and **say so in the banner** — state the release and API
 the capture was taken at, and that `VERIFIED LIVE` attests to the body, response
 shape, and sequencing rather than the version in the path.
-`scripts/txn_data_harness/docs/contracts-*.md` carry the worked wording.
+`skills/txn-data-harness/references/contracts-*.md` carry the worked wording.
 
 **Sweep with the full marker set, or you will miss files.** The 264 pass found three
 instances and declared the class swept; a reviewer then found a fourth, because the

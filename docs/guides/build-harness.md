@@ -453,7 +453,7 @@ Each run writes:
 - scenario identity (`scenario_id`, `org_alias`, `org_shape`)
 - effective flags snapshot
 - checkpoint summary
-- `stamp_git_commit` event details and parsed stamp output (when present)
+- `stamp_git_commit` holds the final attempt's intended payload, queried `Latest` and history rows, differences and verdict: `match`, `mismatch` or `unverified` from the read-back; `failed` when the task stopped before any read-back, which a step that passed can still report; `not_attempted` when the stamp step was skipped or never reached, and always for `run --snapshot`, whose repair stamps under `stamp_snapshot_org`. The task reads back the records it wrote directly after deploy and the harness saves that receipt in `step_results.jsonl`. Reports work offline. An attempt without a receipt reads `unverified`. See [commit stamping](../features/git-commit-stamping.md).
 
 `report.md` includes:
 

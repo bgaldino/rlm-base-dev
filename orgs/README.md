@@ -82,8 +82,10 @@ had `PromotionViewer`, `PromotionDesignerBasic` and `DataCloudSegmentAccessForPr
 `RevPromotionsManagement` [Measured: 2026-12-27, 264, fresh default build from `ent.json` with
 `release: previous` added]. The settings make the
 sets available; they assign nothing and create no promotion, context or rule library. That setup stays in the
-on-demand `prepare_promotions` flow, whose first step deploys all four settings. **After that flow a person cannot
-open the configurator**: read the warning in `skills/promotions/SKILL.md` before you run it.
+on-demand `prepare_promotions` flow, whose step 2 deploys all four settings, or, with the `tso` flag on, step 3 the other three. That flow also gives the org the
+default promotions library that the configurator then needs, and changes the org's default pricing procedure; with the `tso`
+flag on it creates no default library and does not change the procedure. Read the
+warning in `skills/promotions/SKILL.md` before you run it.
 `orgs/tfid/*.json` files are template pointers with no `settings`, so this does not apply there.
 
 ## The `MaxBundleDepth:5` feature value

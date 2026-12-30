@@ -103,7 +103,7 @@ ENV RLM_SETUP_UI_PYTHON=/opt/setup-ui/venv/bin/python \
 ARG BUILDPLATFORM
 ARG TARGETPLATFORM
 COPY scripts/setup_ui/ /tmp/repo/scripts/setup_ui/
-COPY scripts/session_url.py scripts/sf_errors.py /tmp/repo/scripts/
+COPY scripts/session_url.py scripts/scratch_password.py scripts/sf_errors.py /tmp/repo/scripts/
 RUN set -eux; \
     python -m venv /opt/setup-ui/venv; \
     "$RLM_SETUP_UI_PYTHON" -m pip install -r /tmp/repo/scripts/setup_ui/requirements.txt; \
