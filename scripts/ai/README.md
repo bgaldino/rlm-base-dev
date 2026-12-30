@@ -823,8 +823,6 @@ ignored) from the file named by `MIRROR_SAFETY_DENYLIST`, else from
 With no file the structural rules run alone, one line on stderr says the private denylist was
 not loaded and the verdict reads `clean (structural rules only; ...)`; that is not a failure. CI and any clone without the artifacts checkout therefore run
 the structural rules only, so the maintainer runs the check with the denylist before each push.
-The private-reference check likewise reports this exact optional input as absent without
-requiring it. Required private references, path-shape errors and known moves still fail.
 
 The bare `[Platform behaviour, traced]` tag, a parameter that qualifies the behaviour, and
 public names (sObjects, fields, Connect resources) pass. Not machine-checked, so a reviewer's call: Quip and

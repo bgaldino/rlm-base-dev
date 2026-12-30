@@ -84,17 +84,8 @@ def run(root, live=None, **options):
 def copy_repo(tmp):
     """What the refresh and the two price suites read of the repository; returns the copy's datasets/sfdmu."""
     root = Path(tmp) / "repo"
-    shutil.copytree(DATA, root / "datasets" / "sfdmu",
-                    ignore=shutil.ignore_patterns("__pycache__", "logs", "reports", "target"))
-    # Copy the inputs those suites use, not unrelated scripts, test output or
-    # local environments that can contain broken links or private runtime data.
-    for name in ("scripts/expand_currency_pricing_data.py", "tests/_harness.py",
-                 "tests/test_currency_prices.py", "tests/test_qb_multicurrency_data.py",
-                 "skills/usage-consumption/SKILL.md",
-                 "skills/usage-consumption/references/verification.md"):
-        target = root / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(REPO / name, target)
+    for folder in ("datasets/sfdmu", "scripts", "skills/usage-consumption", "tests"):
+        shutil.copytree(REPO / folder, root / folder, ignore=shutil.ignore_patterns("__pycache__", "logs", "reports", "target"))
     return root / "datasets" / "sfdmu"
 
 

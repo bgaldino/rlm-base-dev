@@ -4136,10 +4136,7 @@ def git(repo, *args):
     walk above the throwaway directory.
     """
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": os.path.dirname(os.path.realpath(repo))}
-    # Fixture commits need no signing key, and maintenance must not outlive cleanup.
-    done = subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false",
-                           "-c", "gc.auto=0", *args], cwd=repo,
-                          capture_output=True, text=True, env=env)
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=env)
     if done.returncode:
         print("TOOL ERROR: fixture git %s failed in %s: %s"
               % (" ".join(args), repo, (done.stderr or done.stdout).strip()))
@@ -5820,8 +5817,7 @@ LEAKY_FIXTURE = (
     "    subprocess.run(['git', *a], cwd=d)\n"
     "open(os.path.join(d, 'f.txt'), 'w').write('x')\n"
     "subprocess.run(['git', 'add', '.'], cwd=d)\n"
-    "subprocess.run(['git', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false',\n"
-    "                '-c', 'gc.auto=0', 'commit', '-qm', 'leaked'], cwd=d)\n"
+    "subprocess.run(['git', 'commit', '-qm', 'leaked'], cwd=d)\n"
     "shutil.rmtree(d, ignore_errors=True)\n")
 
 

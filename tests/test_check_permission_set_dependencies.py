@@ -172,15 +172,14 @@ class PermissionSetDependencies(unittest.TestCase):
         ps = "p.permissionset-meta.xml"
         with tempfile.TemporaryDirectory() as d:
             for cmd in (["init", "-q"], ["config", "user.email", "t@example.com"],
-                        ["config", "user.name", "t"], ["config", "commit.gpgsign", "false"]):
+                        ["config", "user.name", "t"]):
                 subprocess.run(["git", *cmd], cwd=d, check=True)
             for name in ("gone", "kept"):
                 with open(os.path.join(d, name + "." + ps), "w") as fh:
                     fh.write('<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">'
                              "<label>Fixture</label></PermissionSet>")
             subprocess.run(["git", "add", "."], cwd=d, check=True)
-            subprocess.run(["git", "-c", "maintenance.auto=false", "-c", "gc.auto=0",
-                            "commit", "-qm", "x"], cwd=d, check=True)
+            subprocess.run(["git", "commit", "-qm", "x"], cwd=d, check=True)
             os.remove(os.path.join(d, "gone." + ps))
             with open(os.path.join(d, "new." + ps), "w") as fh:
                 fh.write('<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">'
