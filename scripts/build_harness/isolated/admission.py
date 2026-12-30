@@ -129,11 +129,10 @@ def _server_time(value):
 
 
 def pending_hubs(base, hubs, *, claims=None, locked_unused=(), aliases=()):
-    """Hold confirmed signups through the documented five-minute limits lag.
+    """Hold confirmed signups and terminal remote failures through quota lag.
 
-    The first server observation after confirmation starts a durable grace
-    period. Its extra second covers HTTP Date's one-second precision. Later
-    observations can release it regardless of quota replenishment or deletion.
+    The first server observation after confirmation or a remote terminal error
+    starts a durable grace period. Its extra second covers HTTP Date precision.
     Unconfirmed requests never age automatically.
     """
     if claims is None:
@@ -141,7 +140,8 @@ def pending_hubs(base, hubs, *, claims=None, locked_unused=(), aliases=()):
     totals = Counter()
     limits = {info["hub_id"]: info for info in hubs.values()}
     for path, claim, state in claims:
-        if state.get("host_verified") is True and claim["hub_id"] in limits:
+        if ((state.get("host_verified") is True or state.get("signup_rejected_remote") is True)
+                and claim["hub_id"] in limits):
             observed = _server_time(limits[claim["hub_id"]]["observed_at"])
             if "limits_safe_after" not in claim:
                 deadline = (observed + _LIMITS_PROPAGATION_GRACE).isoformat()

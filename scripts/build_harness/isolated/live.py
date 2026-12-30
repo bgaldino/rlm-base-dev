@@ -318,7 +318,9 @@ class Build:
         if self.state.get("host_verified") and not self.state.get("dispatched"):
             if self.state.get("reconciled"):
                 identity = self.state.get("identity", {})
-                if not continue_signup or continue_signup != identity.get("org_id"):
+                if continue_signup and continue_signup != identity.get("org_id"):
+                    raise ValueError("Recovered org ID differs from requested signup")
+                if not continue_signup:
                     self.cleanup()
                     return
             self.adopt()
@@ -372,7 +374,10 @@ class Build:
             if self.state.get("cleanup_pending"):
                 self.record("cleanup_failed", reason=reason)
             elif isinstance(exc, SignupRejected):
-                self.state["no_creation"] = True
+                if exc.remote_attempt:
+                    self.state["signup_rejected_remote"] = True
+                else:
+                    self.state["no_creation"] = True
                 self.record("failed", reason="scratch-signup-rejected", retained=True)
                 try:
                     self.cleanup()

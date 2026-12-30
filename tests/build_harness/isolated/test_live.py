@@ -384,14 +384,51 @@ def test_definitive_signup_rejection_releases_claim_and_allows_cleanup(batch, mo
 
     def reject(*args, before_request):
         before_request()
-        raise live.SignupRejected("private CLI response")
+        raise live.SignupRejected()
 
     monkeypatch.setattr(live, "create_scratch", reject)
     result = run(paths[:1])[0]
     assert result["status"] == "failed" and result["reason"] == "scratch-signup-rejected"
     assert result["disposed_at"] and fake.removed == ["alias-1"]
     assert not fake.launches
-    assert "private CLI response" not in (paths[0] / "live.json").read_text()
+    assert "Scratch signup was rejected" not in (paths[0] / "live.json").read_text()
+    assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
+
+
+def test_rejected_signup_cleanup_recovery_never_reconfirms_or_launches(batch, monkeypatch):
+    paths, fake = batch
+    fake.fail_cleanup = True
+
+    def reject(*args, before_request):
+        before_request()
+        raise live.SignupRejected()
+
+    monkeypatch.setattr(live, "create_scratch", reject)
+    assert run(paths[:1])[0]["status"] == "cleanup_failed"
+    fake.fail_cleanup = False
+    assert run(paths[:1], "recover")[0]["status"] == "failed"
+    assert fake.removed == ["alias-1"] and not fake.launches
+
+
+def test_remote_signup_rejection_keeps_claim_for_quota_propagation(batch, monkeypatch):
+    paths, fake = batch
+
+    def reject(*args, before_request):
+        before_request()
+        raise live.SignupRejected(remote_attempt=True)
+
+    monkeypatch.setattr(live, "create_scratch", reject)
+    result = run(paths[:1])[0]
+    assert result["status"] == "failed" and result["reason"] == "scratch-signup-rejected"
+    claim_files = list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
+    assert len(claim_files) == 1
+    assert fake.removed == ["alias-1"] and not fake.launches
+    fake.limit = 1
+    with pytest.raises(live.HubCapacityError) as reserved:
+        run(paths[1:], "check")
+    assert reserved.value.capacity["pending"] == 1
+    fake.server_now = SERVER_NOW + timedelta(seconds=301)
+    assert run(paths[1:], "check")[0]["status"] == "ready"
     assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
 
 
@@ -802,6 +839,9 @@ def test_bare_recover_after_signup_reconciliation_crash_does_not_launch(batch):
     state = json.loads((path / "live.json").read_text())
     state["reconciled"] = True
     live.write_state(path, state)
+    wrong = "00D000000000000AAA"
+    assert run([path], "recover", continue_signup=wrong)[0]["status"] == "recoverable"
+    assert not fake.launches and not fake.removed
     assert run([path], "recover")[0]["status"] == "failed"
     assert not fake.launches and fake.removed == ["alias-1"]
 

@@ -229,12 +229,15 @@ def test_timeout_preserves_only_unambiguous_signup_id(monkeypatch, message, expe
 
 
 @pytest.mark.parametrize("name, expected", [
-    ("InvalidScratchOrgConfig", True),
-    ("NoDefaultDevHubError", True),
-    ("TransportError", False),
-    ("SomeOtherError", False),
+    ("orgSnapshot", "local"),
+    ("InvalidAncestorId", "local"),
+    ("DurationDaysValidationMinError", "local"),
+    ("RemoteOrgSignupFailed", "remote"),
+    ("signupFailedUnknown", "remote"),
+    ("InvalidParameter", None),
+    ("TransportError", None),
 ])
-def test_only_allowlisted_create_rejections_are_definitive(monkeypatch, name, expected):
+def test_only_verified_signup_rejections_are_classified(monkeypatch, name, expected):
     def failed(command, **kwargs):
         payload = {"status": 1, "name": name, "message": "private details"}
         return subprocess.CompletedProcess(command, 1, stdout=json.dumps(payload), stderr="private")
@@ -242,5 +245,5 @@ def test_only_allowlisted_create_rejections_are_definitive(monkeypatch, name, ex
     monkeypatch.setattr(subprocess, "run", failed)
     with pytest.raises(SalesforceError) as error:
         live_auth._run(["sf"], ["org", "create", "scratch"], label="Create")
-    assert getattr(error.value, "signup_rejected", False) is expected
+    assert getattr(error.value, "signup_rejection", None) == expected
     assert "private" not in str(error.value)

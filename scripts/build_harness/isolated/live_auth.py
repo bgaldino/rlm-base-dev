@@ -17,9 +17,13 @@ from .sf_cli import NAME, run_cli
 
 _ORG_ID = re.compile(r"00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\Z")
 SIGNUP_ID = re.compile(r"\b2SR[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\b")
-# These errors reject the request before Salesforce allocates a scratch org.
-# Other CLI failures remain ambiguous, even when the alias is not visible.
-_SIGNUP_REJECTION_CODES = {"InvalidParameter", "InvalidScratchOrgConfig", "NoDefaultDevHubError"}
+# Verified local validation errors do not reach the signup endpoint. The two
+# remote codes are emitted only after ScratchOrgInfo reaches Status=Error.
+_LOCAL_SIGNUP_REJECTIONS = {
+    "orgSnapshot", "InvalidAncestorId", "DurationDaysValidationMinError",
+    "DurationDaysValidationMaxError", "DurationDaysNotIntError",
+}
+_REMOTE_SIGNUP_REJECTIONS = {"RemoteOrgSignupFailed", "signupFailedUnknown"}
 _USERNAME = re.compile(r"[^\s'\"\\]{1,255}\Z")
 _TIMEOUT = 120
 
@@ -50,8 +54,12 @@ def _run(prefix: list[str], args: list[str], *, label: str, timeout: int = _TIME
         error = SalesforceError(f"{label} failed")
         if (args[:3] == ["org", "create", "scratch"] and completed.returncode != 69
                 and isinstance(payload, dict) and type(payload.get("status")) is int
-                and payload["status"] != 0 and payload.get("name") in _SIGNUP_REJECTION_CODES):
-            error.signup_rejected = True
+                and payload["status"] != 0):
+            code = payload.get("name")
+            if code in _LOCAL_SIGNUP_REJECTIONS:
+                error.signup_rejection = "local"
+            elif code in _REMOTE_SIGNUP_REJECTIONS:
+                error.signup_rejection = "remote"
         # sf reports a timed-out signup in the JSON error message. Retain
         # only its unique request ID, never the message or raw output.
         if (args[:3] == ["org", "create", "scratch"] and completed.returncode == 69

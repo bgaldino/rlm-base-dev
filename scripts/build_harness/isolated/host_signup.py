@@ -10,7 +10,11 @@ from .sf_cli import NAME
 
 
 class SignupRejected(live_auth.SalesforceError):
-    """The CLI definitively rejected a create request before creating an org."""
+    """A create request ended with verified local or remote rejection evidence."""
+
+    def __init__(self, *, remote_attempt=False):
+        super().__init__("Scratch signup was rejected")
+        self.remote_attempt = remote_attempt
 
 
 def _timestamp(value):
@@ -89,8 +93,9 @@ def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, 
             "--alias", alias, "--wait", str(wait_minutes), "--json",
         ], label="Host scratch creation", timeout=(wait_minutes + 1) * 60)
     except live_auth.SalesforceError as exc:
-        if getattr(exc, "signup_rejected", False):
-            raise SignupRejected("Scratch signup was rejected") from None
+        rejection = getattr(exc, "signup_rejection", None)
+        if rejection in {"local", "remote"}:
+            raise SignupRejected(remote_attempt=rejection == "remote") from None
         raise
 
     return confirm_signup(host, job, hub_id, started, created_payload)
