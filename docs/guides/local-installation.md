@@ -520,7 +520,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Playwright for Document Builder (optional)
 
-   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. `scripts/bash/update-toolchain.sh` creates its environment, `.venv-ui`, in the checkout you run it from; if it can't (a blocked download, for example), it warns and goes on. In a fresh clone or a new worktree, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
+   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. `scripts/bash/update-toolchain.sh` creates its environment, `.venv-ui`, in the main checkout; if it can't (a blocked download, for example), it warns and goes on. To create it yourself, in a fresh clone for example, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
 
    ```bash
    cci task run validate_setup -o auto_fix_ui true
@@ -528,7 +528,19 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    This creates `.venv-ui` at the repository root and downloads a small headless Chromium to Playwright's own cache in your home folder, which all your checkouts share, so a second checkout downloads only the package. It changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
 
-   To use one environment for several checkouts, set `RLM_SETUP_UI_PYTHON` to the `.venv-ui/bin/python` of the checkout that has it (in `.env.local`, for example). A checkout with the variable set creates no `.venv-ui` of its own, and `validate_setup` there doesn't repair the shared one. Repair it from its own checkout, where the variable isn't set, and keep both checkouts on the same pin.
+   A checkout uses the first of these. Nothing is looked for in your home folder or anywhere else outside a checkout:
+
+   1. The interpreter that `RLM_SETUP_UI_PYTHON` names.
+   2. Its own `.venv-ui`.
+   3. In a linked git worktree with none of its own: the main checkout's `.venv-ui`, when it can be run from there. `auto_fix_ui` leaves that one alone and names it; run the command in the main checkout to repair it.
+
+   A separate clone has no link to your main checkout, so it needs its own environment, or the variable (in that clone's `.env.local`, for example):
+
+   ```bash
+   export RLM_SETUP_UI_PYTHON=<main checkout>/.venv-ui/bin/python
+   ```
+
+   A borrowed environment must have the version that this checkout pins; `validate_setup` warns when it doesn't.
 
    #### Chrome for Testing (managed workstations)
 

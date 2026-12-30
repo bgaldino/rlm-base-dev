@@ -617,11 +617,13 @@ The script handles:
    session open in another worktree or a gate run, isn't changed at all, neither
    rebuilt nor (for the gate venv) given its `pr_gate.py` requirements. It's named,
    and the run ends nonzero: rerun once that process has exited.
-   When the checkout the script is in has no `.venv-ui`, the script creates it, with
-   Playwright and its browser. It creates none in other worktrees or clones: run
-   `cci task run validate_setup -o auto_fix_ui true` in a fresh one, or set
-   `RLM_SETUP_UI_PYTHON` to another checkout's `.venv-ui/bin/python`; with that set, the
-   script creates none either ([details](local-installation.md#playwright-for-document-builder-optional)).
+   When the main checkout has no `.venv-ui`, the script creates it there, with Playwright
+   and its browser, whichever checkout you start it from. It creates none in another
+   worktree or clone. A checkout uses the interpreter that `RLM_SETUP_UI_PYTHON` names
+   (with that set, the script creates none), then its own `.venv-ui`, then, in a linked
+   worktree, the main checkout's. A fresh clone therefore needs
+   `cci task run validate_setup -o auto_fix_ui true`, or the variable
+   ([details](local-installation.md#playwright-for-document-builder-optional)).
    The browser is in Playwright's per-user cache, shared by all checkouts. Nothing requires
    `.venv-ui`, so an install that fails (a blocked download, for example) is a warning
    that names the command to run later, and doesn't make the run end nonzero

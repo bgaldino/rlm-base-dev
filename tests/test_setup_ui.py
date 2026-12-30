@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -262,6 +263,9 @@ class TaskTest(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop(utils.PYTHON_VARIABLE, None)
         os.environ.pop("CHROME_BINARY", None)
+        no_git = mock.patch.object(utils, "main_checkout", return_value=None)  # its git would be the faked child
+        no_git.start()
+        self.addCleanup(no_git.stop)
         self.commands = []
 
     def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so",
@@ -416,6 +420,103 @@ class TaskTest(unittest.TestCase):
             self.assertNotEqual(classify_signature(reason), "transient", reason)
 
 
+class LookupTest(unittest.TestCase):
+    """Which environment a checkout uses, in real git checkouts. The interpreter is a stand-in."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        env = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+        for name in [name for name in os.environ if name.startswith("GIT_DIR") or name.startswith("GIT_WORK")]:
+            del os.environ[name]
+        os.environ.pop(utils.PYTHON_VARIABLE, None)
+        self.main, self.linked, self.clone = (self.tmp / name for name in ("main", "linked", "clone"))
+        self.git("init", "-q", self.main)
+        self.git("-C", self.main, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                 "commit", "-q", "--allow-empty", "-m", "x")
+        self.git("-C", self.main, "worktree", "add", "-q", self.linked)
+        self.git("clone", "-q", self.main, self.clone)
+
+    def git(self, *args):
+        subprocess.run(["git", *map(str, args)], check=True, capture_output=True, timeout=60)
+
+    def install(self, checkout, body="echo ok"):
+        python = checkout / ".venv-ui" / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.write_text(f"#!/bin/sh\n{body}\n")
+        python.chmod(0o755)
+        return python
+
+    def test_a_linked_worktree_without_one_uses_the_main_checkouts(self):
+        python = self.install(self.main)
+        self.assertEqual(utils.setup_ui_python(self.linked), python)
+        self.assertEqual(utils.check_setup_ui(self.linked),
+                         (utils.READY, f"ok ({utils._BORROWED}, {self.main}/.venv-ui)"))
+        self.assertEqual(utils.check_setup_ui(self.main), (utils.READY, "ok"))  # its own, so nothing to add
+
+    def test_a_linked_worktree_with_its_own_uses_its_own(self):
+        self.install(self.main)
+        self.assertEqual(utils.setup_ui_python(self.linked).parents[2], self.main)
+        own = self.install(self.linked)
+        self.assertEqual(utils.setup_ui_python(self.linked), own)
+        own.unlink()  # its own, damaged: that is the one to repair
+        self.assertEqual(utils.setup_ui_python(self.linked), own)
+
+    def test_the_variable_comes_before_both(self):
+        self.install(self.main)
+        with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: "/not/there"}):
+            self.assertEqual(utils.setup_ui_python(self.linked), Path("/not/there"))
+            self.install(self.linked)
+            self.assertEqual(utils.setup_ui_python(self.linked), Path("/not/there"))
+            state, detail = utils.check_setup_ui(self.linked)  # and a wrong one is not passed over
+        self.assertEqual((state, detail), (utils.MISSING, f"{utils.PYTHON_VARIABLE} (/not/there) does not exist"))
+
+    def test_an_independent_clone_has_only_its_own(self):
+        self.install(self.main)
+        self.assertEqual(utils.setup_ui_python(self.clone), self.clone / ".venv-ui" / "bin" / "python")
+        self.assertEqual(utils.check_setup_ui(self.clone), (utils.MISSING, ".venv-ui does not exist"))
+
+    def test_a_main_checkout_that_cannot_be_used_from_here_is_passed_over(self):
+        own = self.linked / ".venv-ui" / "bin" / "python"
+        self.assertEqual(utils.setup_ui_python(self.linked), own)  # it has none
+        self.install(self.main).chmod(0o644)
+        self.assertEqual(utils.setup_ui_python(self.linked), own)
+        self.assertEqual(utils.check_setup_ui(self.linked), (utils.MISSING, ".venv-ui does not exist"))
+
+    def test_the_main_checkouts_environment_with_another_pin_is_reported(self):
+        # The real script with a stand-in package: the pin that counts is this checkout's.
+        shutil.copytree(REPO / "scripts" / "setup_ui", self.linked / "scripts" / "setup_ui")
+        for helper in (REPO / "scripts").glob("*.py"):
+            shutil.copy(helper, self.linked / "scripts")
+        package = self.tmp / "packages" / "playwright-0.0.1.dist-info"
+        package.mkdir(parents=True)
+        (package / "METADATA").write_text("Metadata-Version: 2.1\nName: playwright\nVersion: 0.0.1\n")
+        (package.parent / "playwright").mkdir()
+        (package.parent / "playwright" / "__init__.py").write_text("")
+        (package.parent / "playwright" / "sync_api.py").write_text("sync_playwright = None\n")
+        self.install(self.main, f'PYTHONPATH="{package.parent}" exec "{sys.executable}" -S "$@"')
+        state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual(state, utils.MISSING, detail)
+        self.assertIn("0.0.1", detail)
+        self.assertIn(setup_page.pinned_version(), detail)
+        self.assertIn(f"{self.main}/.venv-ui", detail)
+
+    def test_an_environment_of_the_main_checkout_that_hangs_is_still_named_as_its(self):
+        self.install(self.main)
+        run = subprocess.run
+
+        def slow(cmd, **kwargs):
+            if "--check" in cmd:
+                raise subprocess.TimeoutExpired(cmd, 1)
+            return run(cmd, **kwargs)
+        with mock.patch.object(utils.subprocess, "run", slow):
+            state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual(state, utils.BROKEN)
+        self.assertTrue(utils.is_borrowed(detail), detail)
+
+
 class ValidateSetupTest(unittest.TestCase):
     def check(self, states, auto_fix=False, env=None, install=None):
         task = object.__new__(validate.ValidateSetup)
@@ -460,6 +561,18 @@ class ValidateSetupTest(unittest.TestCase):
         said = self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")], env={"CHROME_BINARY": "/x"})
         self.assertIn("Set CHROME_BINARY", said["detail"])
         self.assertIn('" named by CHROME_BINARY"', (REPO / "scripts/setup_ui/setup_page.py").read_text(encoding="utf-8"))
+
+    def test_the_main_checkouts_environment_is_left_alone_and_named(self):
+        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        for state in (utils.MISSING, utils.BROKEN):
+            for auto_fix, status in ((True, validate.FAIL), (False, validate.WARN)):
+                result = self.check([(state, said)], auto_fix)
+                self.assertEqual(result["status"], status)
+                self.assertIn("/main/.venv-ui", result["detail"])
+                self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", result["detail"])
+                self.installer.assert_not_called()
+        # In use and working: passes, and says whose it is.
+        self.assertIn("/main/.venv-ui", self.check([(utils.READY, said)], True)["detail"])
 
     def test_someone_elses_environment_is_left_alone(self):
         result = self.check([(utils.MISSING, "gone")], True, env={utils.PYTHON_VARIABLE: "/x"})

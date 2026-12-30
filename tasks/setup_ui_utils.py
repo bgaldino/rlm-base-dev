@@ -1,12 +1,19 @@
 """Run the Playwright setup scripts in ``scripts/setup_ui/`` from CCI tasks.
 
-Playwright lives in an environment of its own, ``.venv-ui`` at the repo root, and never in
+Playwright lives in an environment of its own, ``.venv-ui`` at the root of a checkout, and never in
 CumulusCI's: pipx would lose it on every Python patch update, and a shared package set could break
-CumulusCI. So a task starts the script as a separate program, as it does for Robot.
-``RLM_SETUP_UI_PYTHON`` names another interpreter (the Docker image sets it).
+CumulusCI. So a task starts the script as a separate program, as it does for Robot. The first of
+these is used:
 
-``python -m tasks.setup_ui_utils``, from the repo root, creates that environment. It is for
-``scripts/bash/update-toolchain.sh``, so this module and what it imports stay standard library only.
+1. the interpreter that ``RLM_SETUP_UI_PYTHON`` names (the Docker image sets it)
+2. this checkout's own ``.venv-ui``
+3. in a linked worktree without one, the main checkout's, when it can be run from here
+
+It is never looked for in the home folder or anywhere else outside a checkout.
+
+``python -m tasks.setup_ui_utils [<checkout>]``, from the repo root, creates the environment in that
+checkout (default: this one). ``scripts/bash/update-toolchain.sh`` runs it with pyenv's Python, so
+this module and what it imports stay standard library only.
 """
 
 import json
@@ -17,6 +24,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from scripts.ai.gate_python import main_checkout
 from scripts.build_harness.harness.failure import classify_signature
 
 PYTHON_VARIABLE = "RLM_SETUP_UI_PYTHON"
@@ -24,18 +32,34 @@ SETUP_COMMAND = "cci task run validate_setup -o auto_fix_ui true"
 _ANY_SCRIPT = "scripts/setup_ui/enable_document_builder.py"  # every script there takes --check
 _NOT_INSTALLED = 3  # the exit code of --check when something has to be installed
 
+_BORROWED = "in the main checkout's environment"
+
 READY, MISSING, BROKEN = "ready", "missing", "broken"
 
 
 def setup_ui_python(repo_root: Path) -> Path:
     chosen = os.environ.get(PYTHON_VARIABLE)
-    return Path(chosen) if chosen else Path(repo_root) / ".venv-ui" / "bin" / "python"
+    if chosen:
+        return Path(chosen)
+    return _main_checkouts_python(repo_root) or Path(repo_root) / ".venv-ui" / "bin" / "python"
+
+
+def _main_checkouts_python(repo_root: Path) -> Optional[Path]:
+    """The main checkout's interpreter, for a linked worktree with no ``.venv-ui`` of its own. None when
+    it cannot be run from here too: a sandbox or a container may not see the main checkout."""
+    if (Path(repo_root) / ".venv-ui").exists():
+        return None
+    main = main_checkout(Path(repo_root))
+    python = main / ".venv-ui" / "bin" / "python" if main else None
+    return python if python and os.access(python, os.X_OK) else None
 
 
 def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
     """``(state, detail)``. MISSING: something has to be installed, so nothing was started.
     BROKEN: it is installed and its browser does not start."""
     python = setup_ui_python(repo_root)
+    borrowed = not os.environ.get(PYTHON_VARIABLE) and python.parents[2] != Path(repo_root)
+    whose = f" ({_BORROWED}, {python.parents[1]})" if borrowed else ""
     if not python.exists():
         where = f"{PYTHON_VARIABLE} ({python})" if os.environ.get(PYTHON_VARIABLE) else ".venv-ui"
         return MISSING, f"{where} does not exist"
@@ -43,12 +67,11 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
         result = subprocess.run([str(python), str(Path(repo_root) / _ANY_SCRIPT), "--check"],
                                 capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return BROKEN, f"{python} could not be run ({type(exc).__name__})"
+        return BROKEN, f"{python} could not be run ({type(exc).__name__}){whose}"
     # Its own message is the first line it prints; a Python error's is the last line on stderr.
     detail = (result.stdout.strip().splitlines()[:1] or result.stderr.strip().splitlines()[-1:] or ["no output"])[0]
-    if result.returncode == 0:
-        return READY, detail
-    return (MISSING if result.returncode == _NOT_INSTALLED else BROKEN), detail
+    state = {0: READY, _NOT_INSTALLED: MISSING}.get(result.returncode, BROKEN)
+    return state, detail + whose
 
 
 def wrong_browser(detail: str) -> bool:
@@ -56,12 +79,20 @@ def wrong_browser(detail: str) -> bool:
     return "named by CHROME_BINARY" in detail
 
 
+def is_borrowed(detail: str) -> bool:
+    """``check_setup_ui`` looked at the main checkout's environment, which is not this one's to change."""
+    return _BORROWED in detail
+
+
 def how_to_set_up(state: str = MISSING, detail: str = "") -> str:
     own = os.environ.get(PYTHON_VARIABLE)  # not this clone's .venv-ui, so auto_fix_ui leaves it alone
     if wrong_browser(detail):  # and it installs no browser while CHROME_BINARY is set
-        return "Set CHROME_BINARY to a browser that runs, or unset it" + ("" if own else f" and run: {SETUP_COMMAND}")
+        return "Set CHROME_BINARY to a browser that runs, or unset it" + ("" if own or is_borrowed(detail) else f" and run: {SETUP_COMMAND}")
     if own:
         return f"{PYTHON_VARIABLE} is set, so repair that environment by hand (in Docker: pull or rebuild the image)"
+    if is_borrowed(detail):
+        return (f"Run this in the main checkout: {SETUP_COMMAND}. Or, when this branch pins another version, give "
+                "this checkout its own: python3 -m tasks.setup_ui_utils")
     return f"{'Repair it' if state == BROKEN else 'Set it up'} with: {SETUP_COMMAND}"
 
 
@@ -148,9 +179,9 @@ def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger,
     raise RuntimeError(message)
 
 
-def main() -> int:
+def main(arguments: List[str]) -> int:
     """Create or complete ``.venv-ui``; print one line, what is ready or why it is not. 0 when ready."""
-    repo_root = Path(__file__).resolve().parents[1]
+    repo_root = Path(arguments[0]) if arguments else Path(__file__).resolve().parents[1]
     try:
         install_setup_ui(repo_root)
         state, detail = check_setup_ui(repo_root)
@@ -161,4 +192,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

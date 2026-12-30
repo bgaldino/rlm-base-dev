@@ -2,7 +2,7 @@
 
 Read this when an agent (a spawned subagent, or any session whose Bash runs in the
 Claude Code sandbox) must query, run Apex, write records, deploy metadata or open a
-browser on a scratch org. Everything below was measured; each section carries its
+browser on a scratch org. Everything below was measured, except section 4; each section carries its
 tag. The sandbox is a boundary, not an obstacle: do not retry a failing `sf` call
 unsandboxed. The recipes make that retry unnecessary, except for the browser.
 
@@ -92,3 +92,15 @@ user's choice, never an agent's retry.
 
 The helper that does this, `scripts/ui_check/ui_check.py`, is documented in
 `robot-testing/references/live-ui-checks.md`.
+
+## 4. The Playwright environment (`.venv-ui`)
+
+Not measured: this is how the tools are documented to behave.
+
+A linked worktree without its own `.venv-ui` uses the main checkout's. In a sandboxed or
+containerised session the main checkout may not be readable; the lookup then passes over it
+without an error, and the session uses its own environment, which
+`cci task run validate_setup -o auto_fix_ui true` creates. That install writes the package
+inside the checkout, but the browser to Playwright's per-user cache. A sandbox that allows
+writes only inside the workspace therefore needs the browser already in that cache, or
+`PLAYWRIGHT_BROWSERS_PATH` set to a folder it may write, for the install and for each run.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""update-toolchain.sh step 8 creates `.venv-ui` in the checkout it runs from, and only there.
+"""update-toolchain.sh step 8 creates `.venv-ui` in the main checkout, and only there.
 
 This runs the script's own step-8 block, from `TUI_SEEN=0` to the `TUI venv:` log line, under bash
 with `set -euo pipefail`, in a throwaway git repository that holds the real installer
@@ -28,7 +28,7 @@ from tasks import setup_ui_utils as utils  # noqa: E402
 SCRIPT = REPO / "scripts" / "bash" / "update-toolchain.sh"
 # /bin/bash first: on macOS it is bash 3.2, which the script has to run under.
 BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"
-INSTALLER = ("tasks/setup_ui_utils.py", "scripts/__init__.py", "scripts/build_harness/__init__.py",
+INSTALLER = ("tasks/setup_ui_utils.py", "scripts/ai/gate_python.py", "scripts/__init__.py", "scripts/build_harness/__init__.py",
              "scripts/build_harness/harness/__init__.py", "scripts/build_harness/harness/failure.py")
 # What a run may not inherit from the shell that starts this test.
 UNSET = ("CHROME_BINARY", utils.PYTHON_VARIABLE, "PIP_REQUIRE_VIRTUALENV", "PYTHONPATH", "PYTHONHOME")
@@ -39,6 +39,11 @@ def step8():
     if not m:
         raise AssertionError('step 8, from `TUI_SEEN=0` to `log "TUI venv:`, not found in update-toolchain.sh')
     return m.group(0)
+
+
+def gate_python():
+    """The script's own helper that starts scripts/ai/gate_python.py, which names the main checkout."""
+    return re.search(r"^gate_python\(\) \{.*\}$", SCRIPT.read_text(encoding="utf-8"), re.M).group(0) + "\n"
 
 
 class UpdateToolchainSetupUi(unittest.TestCase):
@@ -72,12 +77,13 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         (self.repo / "scripts" / "setup_ui" / "enable_document_builder.py").write_text(
             f"import sys\nprint({text!r})\nsys.exit({code})\n")
 
-    def run_step(self, **env):
+    def run_step(self, checkout=None, **env):
+        """Run step 8 as the copy of the script in ``checkout`` (default: the main one) does."""
         prelude = ("set -euo pipefail\n"
-                   f'REPO_ROOT="{self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
+                   f'REPO_ROOT="{checkout or self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
                    'fail_later() { printf "FAIL_LATER %s\\n" "$*"; }\n'
-                   'refresh_venv() { printf "REFRESH %s: %s\\n" "$2" "$1"; }\n')
+                   'refresh_venv() { printf "REFRESH %s: %s\\n" "$2" "$1"; }\n' + gate_python())
         # From another folder: the script is started from anywhere.
         proc = subprocess.run([BASH, "-c", prelude + step8() + "echo WENT ON\n"], cwd=self.tmp,
                               env={**self.env, **env}, capture_output=True, text=True, timeout=300)
@@ -90,7 +96,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         with mock.patch.dict(os.environ, self.env, clear=True):
             return utils.check_setup_ui(self.repo)[0]
 
-    def test_a_missing_one_is_created_in_the_checkout_the_script_is_in(self):
+    def test_a_missing_one_is_created_in_the_main_checkout(self):
         out = self.run_step()
         self.assertEqual(self.state(), utils.READY)
         self.assertIn("LOG Browser setup venv: Playwright 1.0, browser 2.0\n", out)
@@ -112,13 +118,24 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertTrue((self.repo / ".venv-ui").is_dir())
         self.assertFalse((other / ".venv-ui").exists())
 
+    def test_started_from_a_worktree_it_is_the_main_checkout_that_gets_one(self):
+        other = self.tmp / "other"
+        self.git("worktree", "add", "-q", str(other))
+        out = self.run_step(other)
+        self.assertFalse((other / ".venv-ui").exists())
+        self.assertEqual(self.state(), utils.READY)
+        self.assertIn("browser setup venv: 1 found", out)
+        # The worktree then uses that one.
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(utils.setup_ui_python(other), self.repo / ".venv-ui" / "bin" / "python")
+
     def test_a_failed_install_warns_once_and_leaves_nothing_that_looks_ready(self):
         self.requirements("-r not-there.txt\n")
         out = self.run_step()
         warnings = [line for line in out.splitlines() if line.startswith("WARN")]
         self.assertEqual(len(warnings), 1, out)
         self.assertIn("not-there.txt", warnings[0])  # the reason, from pip
-        self.assertIn("cci task run validate_setup -o auto_fix_ui true", warnings[0])
+        self.assertIn(f"in {self.repo}: cci task run validate_setup -o auto_fix_ui true", warnings[0])
         self.assertIn("browser setup venv: 0 found", out)
         self.assertEqual(self.state(), utils.MISSING)
         self.assertFalse((self.repo / ".venv-ui").exists())

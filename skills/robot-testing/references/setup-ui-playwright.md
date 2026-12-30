@@ -16,9 +16,10 @@ runs Robot. Don't move another one without the owner's decision.
 | "Change Your Password" at sign-in: run `set_scratch_org_password` once, then a new session; shared with Robot | `scripts/scratch_password.py` |
 | The session URL: fetch and redact, shared with `SessionUrlGuard.py` and `ui_check.py` | `scripts/session_url.py` |
 
-Playwright has an environment of its own, `.venv-ui` at the repository root, never CumulusCI's. `scripts/bash/update-toolchain.sh`
-creates it in the checkout it runs from. One command creates or repairs it anywhere: run it in a fresh clone or worktree, and again
-when the pin in `scripts/setup_ui/requirements.txt` changes:
+Playwright has an environment of its own, `.venv-ui` at the root of a checkout, never CumulusCI's. A checkout uses the interpreter
+that `RLM_SETUP_UI_PYTHON` names (the Docker image sets it), then its own `.venv-ui`, then, in a linked worktree, the main
+checkout's. `scripts/bash/update-toolchain.sh` creates the main checkout's. One command creates or repairs a checkout's own: run it
+in a fresh clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes. It leaves a borrowed one alone:
 
 ```bash
 cci task run validate_setup -o auto_fix_ui true
@@ -35,8 +36,7 @@ without a network.
 | The Playwright script fails | Fails the step. It never runs Robot after that, so a real fault can't be hidden |
 
 `-o suite robot/rlm-base/tests/setup/enable_document_builder.robot` runs the Robot suite on purpose. `CHROME_BINARY` names another
-browser for either one. `RLM_SETUP_UI_PYTHON` names another interpreter: another checkout's `.venv-ui/bin/python`, to share
-one, or the Docker image's, which sets it.
+browser for either one.
 
 ## Rules for a script
 

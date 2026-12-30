@@ -79,7 +79,7 @@ If Salesforce shows "Change Your Password" instead of the Setup page, a suite st
 
 ## Document Builder runs with Playwright
 
-`enable_document_builder_toggle` is the first setup task that runs a Playwright script (`scripts/setup_ui/`) instead of its Robot suite. Playwright is optional and has its own environment, `.venv-ui`, so it can't affect CumulusCI. `scripts/bash/update-toolchain.sh` creates it in the checkout it runs from. In a fresh clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
+`enable_document_builder_toggle` is the first setup task that runs a Playwright script (`scripts/setup_ui/`) instead of its Robot suite. Playwright is optional and has its own environment, `.venv-ui`, so it can't affect CumulusCI. `scripts/bash/update-toolchain.sh` creates it in the main checkout, and linked worktrees use that one. In a fresh clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
 
 ```bash
 cci task run validate_setup -o auto_fix_ui true
