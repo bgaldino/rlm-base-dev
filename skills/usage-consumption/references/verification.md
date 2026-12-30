@@ -103,8 +103,9 @@ window FAILS — see `building-usage-assets.md` for the backdated case that prod
 `qb_usage.py report` lists buckets unscoped, every period together.
 
 Both correlate usage by grant binding target, not by asset: a summary rated for an account,
-contract or custom object has no `AssetId`, and assets bound to one target share a single row
-[Measured: 2026-12-24, 264, Enterprise scratch] ([binding-targets.md](binding-targets.md)).
+contract or custom object has no `AssetId`, and assets bound to one account share a single row
+[Measured: 2026-12-24, 264, Enterprise scratch]; sharing on a contract or custom object was not
+run ([binding-targets.md](binding-targets.md)).
 
 ## Reading a suspicious result
 
