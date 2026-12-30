@@ -270,6 +270,16 @@ for (String oldName : REPLACED_BY.keySet()) {
     "writes in order, and never in check mode": "if (!checkOnly) { update toDeactivate; insert newRows; update toActivate; }",
     "prints the counts and a line for each rule": "' need attention.\\n' + String.join(report, '\\n'));",
     "a run that writes prints the state it intended": "if (!checkOnly) { System.debug(LoggingLevel.ERROR, 'INTENDED ' + JSON.serialize(intended)); }",
+    "strict alone fails after the writes, names the rules, and does not say what it intended": """
+System.debug(LoggingLevel.ERROR, '=== Filtered ledger rules' + (checkOnly ? ' (check only, nothing written)' : '')
+    + ': ' + ready + ' ready, ' + pending + (checkOnly ? ' to fix' : ' changed (' + newRows.size() + ' filter rows added)')
+    + ', ' + blocked.size() + ' need attention.\\n' + String.join(report, '\\n'));
+if (!checkOnly && modes.contains('strict') && !blocked.isEmpty()) {
+    throw new LedgerRuleFilterException(blocked.size() + ' ledger rule(s) need attention: ' + String.join(blocked, '; ')
+        + '. This run is undone, so no rule was activated or retired and no filter row was added. The report above '
+        + 'says what to do for each rule; then run activate_ledger_rule_filters again.');
+}
+if (!checkOnly) { System.debug(LoggingLevel.ERROR, 'INTENDED '""",
     "check,strict fails on a rule to fix and on one that needs attention": """
 if (checkOnly && pending + blocked.size() > 0) {
     String advice = 'Lines of a rule that is not ready post to the general account. '
@@ -289,6 +299,8 @@ def test_script():
     for label, text in SCRIPT_LOGIC.items():
         check(label, code.count(squeeze(text)), 1)
     check("says how to keep an older rule", "give it a filter row and a priority" in APEX, True)
+    # A catch would keep the writes of a failed strict run, which its message says are undone.
+    check("nothing catches an error", re.findall(r"\bcatch\b", code), [])
     check("field name", f"FIELD_NAME = '{FIELD}'" in APEX, True)
     check("the same field in the task", (task_module.LEDGER_FIELD, set(task_module.LEDGER_OBJECTS)), (FIELD, set(GENERAL)))
 
@@ -390,8 +402,8 @@ def test_read_back():
         check(f"{label}: does not pass as nothing intended", outcome, "refused")
 
 
-def run_task(param1, missing, wrong=(), log=True, fails=False):
-    """What the task does: 'ran' (Apex sent), 'read back', 'warned', or 'refused'."""
+def run_task(param1, missing, wrong=(), log=True, fails=False, errors=None):
+    """What the task does: 'ran' (Apex sent), 'read back', 'warned', or 'refused'. The text of its error is added to `errors`."""
     seen = []
     cls = type("Task", (task_module.ActivateLedgerRuleFilters,), {"__init__": lambda self: None})
     obj = cls()
@@ -404,7 +416,7 @@ def run_task(param1, missing, wrong=(), log=True, fails=False):
     def apex(self):
         seen.append("ran")
         if fails:
-            self._check_result({"status": 1, "data": {"compiled": True, "success": False, "exceptionMessage": "x"}})
+            self._check_result({"status": 1, "data": {"compiled": True, "success": False, "exceptionMessage": "x: rule A; rule B"}})
         logs = "12:00:00.0 (1)|USER_DEBUG|[1]|ERROR|INTENDED " + json.dumps(INTENT).replace('"', "&quot;") if log else ""
         self._check_result({"status": 0, "result": {"compiled": True, "success": True, "logs": logs}})
 
@@ -423,8 +435,10 @@ def run_task(param1, missing, wrong=(), log=True, fails=False):
     parent._run_task, task_module.objects_without_field, task_module.read_back = apex, answer, held
     try:
         obj._run_task()
-    except (task_module.CommandException, ApexException):
+    except (task_module.CommandException, ApexException) as exc:
         seen.append("refused")
+        if errors is not None:
+            errors.append(str(exc))
     finally:
         parent._run_task = saved
         for n in names:
@@ -438,12 +452,18 @@ def test_task():
     check("the org holds something else: fails", run_task(None, [], wrong=["x"]), ["ran", "read back", "shown", "refused"])
     check("the read-back can not run: fails", run_task(None, [], wrong=RuntimeError("x")), ["ran", "read back", "refused"])
     check("the script did not say what it intended: fails", run_task(None, [], log=False), ["ran", "refused"])
-    check("a script that throws fails the task", [run_task(m, [], fails=True) for m in (None, "check,strict")], [["ran", "refused"]] * 2)
+    check("a script that throws fails the task", [run_task(m, [], fails=True) for m in (None, "strict", "check,strict")], [["ran", "refused"]] * 3)
+    errors = []
+    run_task("strict", [], fails=True, errors=errors)
+    check("the task's error is the script's message, which names the rules", ["rule A; rule B" in e for e in errors], [True])
+    check("strict that passes is read back", [run_task(m, []) for m in ("strict", " Strict")], [["ran", "read back", "shown"]] * 2)
+    check("strict, and the org holds something else: fails", run_task("strict", [], wrong=["x"]), ["ran", "read back", "shown", "refused"])
     check("check mode reads nothing back", [run_task(m, []) for m in ("check", "Check, strict")], [["ran"], ["ran"]])
     check("field missing: refuses before any Apex", run_task(None, gone), ["refused"])
     check("field missing, check: reports and does not fail", run_task("check", gone), ["warned"])
     check("an empty part of param1 changes nothing", run_task("check,", gone), ["warned"])
     check("field missing, check,strict: fails", run_task("check, strict", gone), ["refused"])
+    check("field missing, strict: refuses before any Apex", run_task("strict", gone), ["refused"])
     check("field not readable: refuses, even in check", run_task("check", RuntimeError("x")), ["refused"])
 
 

@@ -35,8 +35,9 @@ MUST_FAIL = {
 # Scripts that can still end normally after some of their work failed, and why each is as it is. A script
 # with a catch that does not rethrow and that is not named here fails this test.
 LEFT_AS_IS = {
-    "activateLedgerRuleFilters.apex": "reports a rule that is missing or was edited, leaves it and passes, as its "
-                                      "task says; a refused write does throw",
+    "activateLedgerRuleFilters.apex": "on a refresh it reports a rule that is missing or was edited, and passes by "
+                                      "design; a build that loads the data passes strict, which throws. A refused "
+                                      "write always throws. test_billing_ledger_rules.py holds it to that",
     "clearUsageData.apex": "a partial delete is intended: the caller runs it again until nothing is left",
     "consumeUsageProfile.apex": "its catch collects the errors, and the script throws them together at the end",
     "deactivateDecisionTables.apex": "counts the tables that failed and goes on; no flow runs it",
