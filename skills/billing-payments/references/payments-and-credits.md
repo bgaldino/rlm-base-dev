@@ -241,7 +241,7 @@ open [Help: ind.billing_setup_credit_memos_payments_application_rules]:
 **Settings code.** The value is stored coded: the build deploys `ruleBasedCrAndPymtAppln` =
 `{"first":"Payments","rules":["EA","OI","HI"]}` (the metadata has no separate enable element)
 [Repo: unpackaged/post_billing_id_settings/settings/Billing.settings-meta.xml]
-[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md]. The response's `appliedRules`
+[Repo: skills/txn-data-harness/references/contracts-billing-settlement.md]. The response's `appliedRules`
 named Match Balance and Prioritize Oldest Invoices
 [Measured: 2026-11-26, 264, scratch org, Line Level, API 68.0]. That EA is Match Balance and OI is
 Prioritize Oldest Invoices [inferred: from the codes and their order; the response carries names, not codes],
@@ -258,7 +258,7 @@ otherwise. Ask what the customer's finance team expects for unreferenced cash
 What the APIs did with Credit, Payment and Refund Application Level set to Line Level. Each was
 observed on the build(s) its tags name, so re-measure on the release patch in hand before relying on it; error text
 and object names may change between patches. Header Level was measured later, by the harness
-[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Header Level].
+[Repo: skills/txn-data-harness/references/contracts-billing-settlement.md → Header Level].
 [Measured: 2026-10-15, 264, harness build, API 68.0, Line Level]
 [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0, Line Level] Details first recorded on 2026-11-24 carry their own tag.
 
@@ -303,7 +303,7 @@ Read-back after any of these: query the line-level junction (`PaymentLineInvoice
 ## Measured: unapply
 
 The first measurement was by the harness
-[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Unapply]; the tags below say
+[Repo: skills/txn-data-harness/references/contracts-billing-settlement.md → Unapply]; the tags below say
 which run showed each fact. Header Level unapply is in the same file → Header Level. Reapplying with
 the explicit apply action after an unapply, and voiding a credit memo, were not measured.
 
@@ -368,7 +368,7 @@ The harness wraps this as `cli unapply` (`txn-data-harness`).
   compare to a rule-based call on the same data].
 - Not measured: ties on Match Balance, Credits First, Match ID, a credit memo alone, more than
   2,000 invoices. At Header Level the harness measured the rule-based call writing header rows only
-  [Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Header Level].
+  [Repo: skills/txn-data-harness/references/contracts-billing-settlement.md → Header Level].
 
 The harness wraps this as `cli apply-rules` (`txn-data-harness`).
 
@@ -525,7 +525,7 @@ Collections, dunning, disputes and the write-off and late-fee operations are in 
   payments can be applied or unapplied. Use the Write-Off API or a flow action
   [Help: ind.billing_write_off_invoices_impact] [Help: ind.billing_write_off_invoices_invoke_action]. The harness measured one difference: unapplying a
   payment from a written-off invoice was accepted and reopened it
-  [Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Invoice write-off]. The platform ships the Reason Code picklists
+  [Repo: skills/txn-data-harness/references/contracts-billing-settlement.md → Invoice write-off]. The platform ships the Reason Code picklists
   empty, and the call returned INVALID_API_INPUT while the Credit Memo one was empty
   [Measured: 2026-11-27, 264, fresh scratch build, API 68.0]. A build with `collections` on now adds "Bad Debt" to it
   [Repo: unpackaged/post_collections/standardValueSets/CreditMemoReasonCode.standardValueSet-meta.xml] ([collections](../../collections/SKILL.md) →
@@ -549,7 +549,7 @@ Measured on four posted invoices of 495 (450 plus 45 tax) with 99 paid on each, 
 
 Each invoice got one Posted credit memo of 396 and ended with `Balance` 0 and `WriteOffStatus` Completed. The work is asynchronous: the second
 invoice took about three minutes, where the harness's single write-offs took about four seconds
-[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Invoice write-off]. The payment posted Cash 99 against receivables 99, and the memo Loss 396 against receivables 396.
+[Repo: skills/txn-data-harness/references/contracts-billing-settlement.md → Invoice write-off]. The payment posted Cash 99 against receivables 99, and the memo Loss 396 against receivables 396.
 
 - **Order matters.** A payment of 1.00 applied after the write-off was refused (`FIELD_INTEGRITY_EXCEPTION`).
 - **Tax goes with it.** `WriteOffTotalChargeAmount` was 396 and `WriteOffTotalTaxAmount` 0, so the unpaid tax landed in the loss account too.

@@ -6,10 +6,10 @@ from datetime import date
 
 import pytest
 
-from scripts.txn_data_harness.config import ConfigError, ProductOption, ScenarioSpec
-from scripts.txn_data_harness.handlers.sales_txn_quote import SalesTxnQuoteHandler
-from scripts.txn_data_harness.lifecycle import LifecycleError
-from scripts.txn_data_harness.models import (
+from txn_data_harness.config import ConfigError, ProductOption, ScenarioSpec
+from txn_data_harness.handlers.sales_txn_quote import SalesTxnQuoteHandler
+from txn_data_harness.lifecycle import LifecycleError
+from txn_data_harness.models import (
     EndDateOverride,
     LineItem,
     Manifest,
@@ -17,7 +17,7 @@ from scripts.txn_data_harness.models import (
     ResolvedSpec,
     Term,
 )
-from scripts.txn_data_harness.runner import (
+from txn_data_harness.runner import (
     _resolve_end_date,
     _resolve_term,
     draw_lines,
@@ -68,7 +68,7 @@ def test_stage_sequence_can_prepend_opportunity() -> None:
 
 
 def test_draw_start_date_picks_within_range(monkeypatch) -> None:
-    monkeypatch.setattr("scripts.txn_data_harness.runner.random.randint", lambda _lo, _hi: 2)
+    monkeypatch.setattr("txn_data_harness.runner.random.randint", lambda _lo, _hi: 2)
     assert draw_start_date((date(2026, 1, 1), date(2026, 1, 5))) == date(2026, 1, 3)
 
 
@@ -80,8 +80,8 @@ def test_draw_lines_always_returns_at_least_one_line(monkeypatch, term_product) 
         period_boundary="Anniversary",
         billing_frequency="Monthly",
     )
-    monkeypatch.setattr("scripts.txn_data_harness.runner.random.random", lambda: 0.99)
-    monkeypatch.setattr("scripts.txn_data_harness.runner.random.choice", lambda items: items[0])
+    monkeypatch.setattr("txn_data_harness.runner.random.random", lambda: 0.99)
+    monkeypatch.setattr("txn_data_harness.runner.random.choice", lambda items: items[0])
     lines = draw_lines([option])
 
     assert len(lines) == 1
@@ -152,11 +152,11 @@ def _patch_base(monkeypatch, fake_execute_step):
     """Wire ``fake_execute_step`` into the base handler and silence checkpoint
     persistence so the retry-policy tests don't touch disk."""
     monkeypatch.setattr(
-        "scripts.txn_data_harness.handlers.sales_transaction_base.execute_step",
+        "txn_data_harness.handlers.sales_transaction_base.execute_step",
         fake_execute_step,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.handlers.sales_transaction_base.write_manifest",
+        "txn_data_harness.handlers.sales_transaction_base.write_manifest",
         lambda *_a, **_kw: None,
     )
 
@@ -375,7 +375,7 @@ def test_run_batch_emits_start_and_completion_callbacks(
         # callbacks rather than re-exercising the retry policy.
         return Manifest(run_id=kwargs["run_id"], reached_stage="invoice_posted")
 
-    from scripts.txn_data_harness.handlers.sales_txn_quote import (
+    from txn_data_harness.handlers.sales_txn_quote import (
         SalesTxnQuoteHandler,
     )
     monkeypatch.setattr(SalesTxnQuoteHandler, "run", fake_handler_run)

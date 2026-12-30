@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from scripts.txn_data_harness.lifecycle import (
+from txn_data_harness.lifecycle import (
     BundleLink,
     LifecycleError,
     count_order_items,
@@ -18,14 +18,14 @@ from scripts.txn_data_harness.lifecycle import (
     post_invoice,
     resolve_bundle_links,
 )
-from scripts.txn_data_harness.models import EndDateOverride, LineItem, Term
+from txn_data_harness.models import EndDateOverride, LineItem, Term
 
 
 @pytest.fixture
 def no_sleep(monkeypatch):
     """Drop ``time.sleep`` inside ``lifecycle`` so polling tests don't wait on
     the real ``_POLL_INTERVAL`` (5s)."""
-    monkeypatch.setattr("scripts.txn_data_harness.lifecycle.time.sleep", lambda _s: None)
+    monkeypatch.setattr("txn_data_harness.lifecycle.time.sleep", lambda _s: None)
 
 
 def test_place_sales_transaction_builds_quote_graph_payload(
@@ -270,7 +270,7 @@ def test_poll_billing_schedules_timeout_mentions_expected_statuses(
 ) -> None:
     times = iter([0.0, 0.0, 2.0])
     monkeypatch.setattr(
-        "scripts.txn_data_harness.lifecycle.time.monotonic",
+        "txn_data_harness.lifecycle.time.monotonic",
         lambda: next(times),
     )
     fake_client.query_responses.append([{"Id": "BS-1", "Status": "Processing"}])
@@ -501,7 +501,7 @@ def test_place_sales_transaction_raises_when_term_product_missing_term(
     payload missing EndDate and PST would reject it with END_DATE_MISSING. The
     explicit guard surfaces the real cause at the layer that knows it.
     """
-    from scripts.txn_data_harness.lifecycle import LifecycleError
+    from txn_data_harness.lifecycle import LifecycleError
 
     with pytest.raises(LifecycleError, match="no resolved term"):
         place_sales_transaction(

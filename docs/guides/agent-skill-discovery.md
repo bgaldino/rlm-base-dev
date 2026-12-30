@@ -232,8 +232,8 @@ plugin's root):
 ```sh
 # read-back of an org write: the script's full path
 python <install folder>/scripts/verify_org_state.py --target-org <sf-alias> --expect <file>
-# the transaction data harness: the install folder on PYTHONPATH
-PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help
+# the transaction data harness: the script's full path too
+python <install folder>/skills/txn-data-harness/scripts/txn_harness.py --help
 ```
 
 Do not build from the plugin's copy or from the client's clone of the marketplace, though both can

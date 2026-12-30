@@ -10,8 +10,10 @@ Quote (Place Sales Transaction) → Order → Activation (billing schedules, ass
 ```
 
 Everything here drives the
-[Transaction Data Harness](txn-data-harness.md) (`scripts/txn_data_harness/`)
-and its read-only verifier (`cli verify`). Read the harness guide for
+[Transaction Data Harness](txn-data-harness.md) (`skills/txn-data-harness/`)
+and its read-only verifier (`cli verify`).
+`cli <command>` in this text is short for `python skills/txn-data-harness/scripts/txn_harness.py <command>`, also in the harness's own messages.
+Read the harness guide for
 prerequisites, flags and the full cleanup recipes; this page is the procedure.
 What the verifier checks, and the formulas, are in the `billing-operations`
 skill: [`verification.md`](../../skills/billing-operations/references/verification.md).
@@ -49,10 +51,10 @@ skill: [`verification.md`](../../skills/billing-operations/references/verificati
 ## One command
 
 ```bash
-python -m scripts.txn_data_harness.cli quote-to-cash --target-org <sf-alias>
+python skills/txn-data-harness/scripts/txn_harness.py quote-to-cash --target-org <sf-alias>
 ```
 
-It runs [`20-quote-to-cash.yaml`](../../scripts/txn_data_harness/scenarios/sales_txn_quote/20-quote-to-cash.yaml)
+It runs [`20-quote-to-cash.yaml`](../../skills/txn-data-harness/assets/scenarios/sales_txn_quote/20-quote-to-cash.yaml)
 at `--concurrency 1` (one quote, a 10% credit, a payment for exactly what is
 left), fails unless every scenario reaches `payment_applied`, then runs the
 `cli verify` checks on the invoices and payments the run recorded. On exit 0
@@ -100,9 +102,9 @@ stage breaks. Start a run that stops at the quote, then step it on with
 
 ```bash
 ORG=<sf-alias>
-CFG=scripts/txn_data_harness/scenarios/sales_txn_quote/20-quote-to-cash.yaml
-python -m scripts.txn_data_harness.cli plan --target-org $ORG --config $CFG   # no writes
-python -m scripts.txn_data_harness.cli run --target-org $ORG --config $CFG \
+CFG=skills/txn-data-harness/assets/scenarios/sales_txn_quote/20-quote-to-cash.yaml
+python skills/txn-data-harness/scripts/txn_harness.py plan --target-org $ORG --config $CFG   # no writes
+python skills/txn-data-harness/scripts/txn_harness.py run --target-org $ORG --config $CFG \
   --target-stage quote_placed --concurrency 1
 RUN=<the run id it prints after "run base">
 ```
@@ -110,9 +112,9 @@ RUN=<the run id it prints after "run base">
 `cli run` did the table's first row. Then, for each later stage:
 
 ```bash
-python -m scripts.txn_data_harness.cli step --target-org $ORG --manifest $RUN --to-stage <stage>
-python -m scripts.txn_data_harness.cli inspect --manifest $RUN
-python -m scripts.txn_data_harness.cli verify --target-org $ORG --manifest $RUN   # from invoice_draft on
+python skills/txn-data-harness/scripts/txn_harness.py step --target-org $ORG --manifest $RUN --to-stage <stage>
+python skills/txn-data-harness/scripts/txn_harness.py inspect --manifest $RUN
+python skills/txn-data-harness/scripts/txn_harness.py verify --target-org $ORG --manifest $RUN   # from invoice_draft on
 ```
 
 | Stage | What the step does | What to check |
@@ -140,7 +142,7 @@ With several, the run ids are `<run base>-001`, `-002`, and so on, and
 `--config` on a settlement step must hold exactly one settlement block per
 kind and account: copy one scenario into its own file first. That applies to
 the `invoice_ingestion` settlement example
-([`invoice_ingestion/17-settlement.yaml`](../../scripts/txn_data_harness/scenarios/invoice_ingestion/17-settlement.yaml),
+([`invoice_ingestion/17-settlement.yaml`](../../skills/txn-data-harness/assets/scenarios/invoice_ingestion/17-settlement.yaml),
 an invoice minted directly with no quote or order, started at `invoice_draft`
 or `invoice_posted`), which has two scenarios on one account.
 
@@ -149,8 +151,8 @@ or `invoice_posted`), which has two scenarios on one account.
 To show an unapply, or to put a settled invoice back to its open balance:
 
 ```bash
-python -m scripts.txn_data_harness.cli unapply --target-org $ORG --manifest $RUN   # payment, then credit
-python -m scripts.txn_data_harness.cli verify --target-org $ORG --manifest $RUN
+python skills/txn-data-harness/scripts/txn_harness.py unapply --target-org $ORG --manifest $RUN   # payment, then credit
+python skills/txn-data-harness/scripts/txn_harness.py verify --target-org $ORG --manifest $RUN
 ```
 
 `--only payment` or `--only credit` reverses one. Each application gets a
@@ -176,8 +178,8 @@ To show rule-based application (Billing Settings: payments or credits first,
 then the match rules), free a run's balances and let the platform place them:
 
 ```bash
-python -m scripts.txn_data_harness.cli unapply --target-org $ORG --manifest $RUN
-python -m scripts.txn_data_harness.cli apply-rules --target-org $ORG --account "Infinitech"
+python skills/txn-data-harness/scripts/txn_harness.py unapply --target-org $ORG --manifest $RUN
+python skills/txn-data-harness/scripts/txn_harness.py apply-rules --target-org $ORG --account "Infinitech"
 ```
 
 `apply-rules` makes one call for the whole account, so the platform considers
@@ -200,7 +202,7 @@ responses reported Match Balance and Prioritize Oldest Invoices):
 
 So the run's invoice ends settled only when the rules pick it. Details and
 exit codes:
-[`contracts-billing-settlement.md` → Rule-based application](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#rule-based-application).
+[`contracts-billing-settlement.md` → Rule-based application](../../skills/txn-data-harness/references/contracts-billing-settlement.md#rule-based-application).
 
 ## Credit with a standalone credit memo
 
@@ -208,7 +210,7 @@ To show a credit that no order or invoice credit produced, on a Posted invoice
 with an open balance (a run whose settlement has no payment, or pays part):
 
 ```bash
-python -m scripts.txn_data_harness.cli credit-memo --target-org $ORG --invoice <invoiceId> --amount 25
+python skills/txn-data-harness/scripts/txn_harness.py credit-memo --target-org $ORG --invoice <invoiceId> --amount 25
 ```
 
 It generates a Draft credit memo for the invoice's account (one charge line on
@@ -219,10 +221,10 @@ at Line Level on a one-line invoice: posting the memo did not apply it
 anywhere, and the apply by invoice id wrote a line-level row. A memo left open
 by a failed step is named in the output; post it first if it is still Draft,
 then `apply-rules` can place it.
-Details: [`contracts-billing-settlement.md` → Standalone credit memo](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#standalone-credit-memo).
+Details: [`contracts-billing-settlement.md` → Standalone credit memo](../../skills/txn-data-harness/references/contracts-billing-settlement.md#standalone-credit-memo).
 
 Negative invoice lines convert to credit when the invoice posts (the build's
-Billing Settings); `scenarios/invoice_ingestion/18-negative-line.yaml` makes one,
+Billing Settings); `assets/scenarios/invoice_ingestion/18-negative-line.yaml` in the skill makes one,
 and `verify --latest` checks it.
 
 ## Write off an invoice
@@ -231,7 +233,7 @@ To show an uncollectible balance written off, on a Posted invoice with an open
 balance:
 
 ```bash
-python -m scripts.txn_data_harness.cli write-off --target-org $ORG --invoice <invoiceId>
+python skills/txn-data-harness/scripts/txn_harness.py write-off --target-org $ORG --invoice <invoiceId>
 ```
 
 It sends the write-off action that `RLM_WriteOffInvoices` calls. The platform
@@ -245,7 +247,7 @@ picklist is empty and the platform refuses the write-off until you add the
 value. Measured on 264 at Line Level: the platform refuses
 a Draft invoice, an invoice with no balance and one already written off, and
 credit rows on a written-off invoice cannot be unapplied.
-Details: [`contracts-billing-settlement.md` → Invoice write-off](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-write-off).
+Details: [`contracts-billing-settlement.md` → Invoice write-off](../../skills/txn-data-harness/references/contracts-billing-settlement.md#invoice-write-off).
 
 ## Refund without a payment gateway
 
@@ -253,8 +255,8 @@ To show an over-payment or an open credit returned to the customer, on a
 payment or a Posted credit memo with an open balance:
 
 ```bash
-python -m scripts.txn_data_harness.cli refund --target-org $ORG --payment <paymentId>
-python -m scripts.txn_data_harness.cli refund --target-org $ORG --credit-memo <creditMemoId> --amount 10
+python skills/txn-data-harness/scripts/txn_harness.py refund --target-org $ORG --payment <paymentId>
+python skills/txn-data-harness/scripts/txn_harness.py refund --target-org $ORG --credit-memo <creditMemoId> --amount 10
 ```
 
 It records an External refund and applies it (to the payment, or to the memo's
@@ -264,7 +266,7 @@ and the platform's unreferenced refund action need a payment gateway, which a
 scratch build does not have. A settlement config with `payment: {percent: 120}`
 leaves an open balance on the payment to refund. Measured on 264 at Line Level;
 a credit memo refund is refused at Header Level (not measured there).
-Details: [`contracts-billing-settlement.md` → Refunds without a gateway](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#refunds-without-a-gateway).
+Details: [`contracts-billing-settlement.md` → Refunds without a gateway](../../skills/txn-data-harness/references/contracts-billing-settlement.md#refunds-without-a-gateway).
 
 ## Run an invoice scheduler for one account
 
@@ -272,8 +274,8 @@ To show a scheduled bill run without waiting for the schedule, on an account wit
 billing schedules ready for invoicing:
 
 ```bash
-python -m scripts.txn_data_harness.cli invoice-run --target-org $ORG --account "Infinitech"
-python -m scripts.txn_data_harness.cli invoice-run --target-org $ORG --account "Infinitech" --target-date 2027-01-01 --post
+python skills/txn-data-harness/scripts/txn_harness.py invoice-run --target-org $ORG --account "Infinitech"
+python skills/txn-data-harness/scripts/txn_harness.py invoice-run --target-org $ORG --account "Infinitech" --target-date 2027-01-01 --post
 ```
 
 It lists the schedules due by the target date (default: today) and stops when
@@ -283,12 +285,12 @@ invoices it made and checks them (`--post` makes Posted invoices and runs the
 `verify` checks on them). Each run leaves its scheduler: schedulers cannot be
 deleted. A Draft invoice holds its period until it is posted, so a second run
 before posting finds nothing to invoice and creates no scheduler. Measured on 264 at Line Level.
-Details: [`contracts-billing-settlement.md` → Invoice scheduler runs](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-scheduler-runs).
+Details: [`contracts-billing-settlement.md` → Invoice scheduler runs](../../skills/txn-data-harness/references/contracts-billing-settlement.md#invoice-scheduler-runs).
 
 ## Payment schedule for an invoice
 
 ```bash
-python -m scripts.txn_data_harness.cli payment-schedule --target-org $ORG --invoice <invoiceId>
+python skills/txn-data-harness/scripts/txn_harness.py payment-schedule --target-org $ORG --invoice <invoiceId>
 ```
 
 With automatic payment schedules on (the billing build turns them on), posting
@@ -297,7 +299,7 @@ that one. On an invoice without one it creates a Draft schedule and item for the
 open balance (or `--amount`, due on `--date`). Collecting the payment is a payment
 batch run, which needs a payment gateway and a saved payment method: a scratch
 build has neither, so the harness stops at the schedule.
-Details: [`contracts-billing-settlement.md` → Payment schedules](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#payment-schedules).
+Details: [`contracts-billing-settlement.md` → Payment schedules](../../skills/txn-data-harness/references/contracts-billing-settlement.md#payment-schedules).
 
 ## When a stage fails
 
@@ -318,7 +320,7 @@ Details: [`contracts-billing-settlement.md` → Payment schedules](../../scripts
    - posted-invoice tax treatment missing (ingestion only): seed the
      `TaxTreatment` the error names.
 5. Rules for resuming, the write rule and the failure classes are in
-   [`contracts-billing-settlement.md`](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md).
+   [`contracts-billing-settlement.md`](../../skills/txn-data-harness/references/contracts-billing-settlement.md).
 
 ## Cleanup limits
 

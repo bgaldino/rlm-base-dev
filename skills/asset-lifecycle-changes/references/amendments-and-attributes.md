@@ -343,7 +343,7 @@ dates and amounts, and pricing and tax references; none points at a parent line'
 `Asset.ParentId` and `RootAssetId` give the hierarchy, and `AssetRelationship` relates assets
 ([domains/transactions.md](../../revenue-cloud-data-model/references/domains/transactions.md)). On the order, bundle
 children link to their parent line through `OrderItem.ParentOrderItemId`
-[Repo: `scripts/txn_data_harness/docs/contracts-sales-txn-order.md`]. The object accepts custom fields
+[Repo: `skills/txn-data-harness/references/contracts-sales-txn-order.md`]. The object accepts custom fields
 [Repo: `unpackaged/post_constraints/objects/AssetActionSource/fields/RLM_ConstraintEngineNodeStatus__c.field-meta.xml`],
 and a before-insert trigger can fill one at creation: that trigger already resolves `ReferenceEntityItemId` to
 its `OrderItem`, through `OrderItemDetail.OrderItemId` when it holds a detail Id (Rule 2), but only for rows

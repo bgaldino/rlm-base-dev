@@ -8,11 +8,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-sys.path.insert(0, str(REPO_ROOT / "scripts"))  # the shared helpers, by their plain names
+SCRIPTS = REPO_ROOT / "skills" / "txn-data-harness" / "scripts"
+sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "_shared")]
 
 import pytest
 
-from scripts.txn_data_harness.discovery import Account, OrgContext, PostalAddress, Product
+from txn_data_harness.discovery import Account, OrgContext, PostalAddress, Product
 
 
 _DEMO_ADDRESS = PostalAddress(
@@ -33,7 +34,7 @@ def _reset_currency_probe_cache():
     responses, so cache state from one test would otherwise leak into the next
     and either swallow a stubbed response or skip a query a test expected.
     """
-    from scripts.txn_data_harness import discovery as _discovery
+    from txn_data_harness import discovery as _discovery
     _discovery._MULTI_CURRENCY_BY_ORG.clear()
     yield
     _discovery._MULTI_CURRENCY_BY_ORG.clear()
@@ -48,7 +49,7 @@ def _reset_tax_treatment_probe_cache():
     process-wide; clear it so stubbed responses aren't masked by a prior
     test's hit.
     """
-    from scripts.txn_data_harness import discovery as _discovery
+    from txn_data_harness import discovery as _discovery
     _discovery._NON_TAXABLE_TAX_TREATMENT_BY_ORG.clear()
     yield
     _discovery._NON_TAXABLE_TAX_TREATMENT_BY_ORG.clear()

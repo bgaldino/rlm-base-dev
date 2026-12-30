@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.txn_data_harness import cli, lifecycle
-from scripts.txn_data_harness import verify as verify_mod
-from scripts.txn_data_harness.lifecycle import SettlementError
+from txn_data_harness import lifecycle
+import txn_harness as cli
+from txn_data_harness import verify as verify_mod
+from txn_data_harness.lifecycle import SettlementError
 
-from .test_verify_billing import RecordedClient, _load, _row, _verify
+from test_verify_billing import RecordedClient, _load, _row, _verify
 
 ACCOUNT = "001ACCT000000001AA"
 INVOICE = "3tt000000000001AAA"
