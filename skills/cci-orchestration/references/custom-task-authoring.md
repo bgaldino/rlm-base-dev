@@ -312,8 +312,9 @@ class RunE2ETests(BaseSalesforceTask):
         base = Path(self.options.get("outputdir", "robot/rlm-base/results"))
         cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
         cmd.append(str(suite))
-        # browser_environment is in tasks.robot_utils too: for when Salesforce asks for a new password.
-        result = subprocess.run(cmd, cwd=str(Path.cwd()), env=browser_environment(self.org_config))
+        # A wrapper of a setup suite also passes env=browser_environment(self.org_config), from
+        # tasks.robot_utils, for when Salesforce asks for a new password. An E2E wrapper does not.
+        result = subprocess.run(cmd, cwd=str(Path.cwd()))
         if result.returncode != 0:
             raise CommandException(f"Robot exited with {result.returncode}")
 ```
@@ -392,7 +393,7 @@ url = f"{self.org_config.instance_url}/services/data/v68.0/query/"
 | `self.org_config.username` | Salesforce username (e.g. `test-abc@example.com`) | `sf` CLI `--target-org` |
 | `self.org_config.access_token` | OAuth token | REST API `Authorization` header |
 | `self.org_config.instance_url` | `https://xx.my.salesforce.com` | REST API base URL |
-| `self.org_config.name` | CCI alias (e.g. `beta`) | Logging only — NOT valid for `sf` CLI |
+| `self.org_config.name` | CCI alias (e.g. `beta`) | Logging, and `--org` of a `cci` command — NOT valid for `sf` CLI |
 | `self.org_config.scratch` | `True` if scratch org | Conditional logic |
 
 ### Robot Framework wrapper pattern for org resolution
