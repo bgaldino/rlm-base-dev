@@ -82,11 +82,6 @@
       "notes": "Schema validation, diffing, cleanup, HTML generation, and schema_diff tools."
     },
     {
-      "path": "scripts/soql/",
-      "owner": "SOQL query library",
-      "notes": "Reusable SOQL query files."
-    },
-    {
       "path": "tasks/",
       "owner": "Custom Python CCI tasks",
       "notes": "Use org_config.username for sf CLI and access_token only for REST API calls."

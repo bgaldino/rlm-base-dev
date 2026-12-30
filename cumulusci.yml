@@ -1949,7 +1949,9 @@ tasks:
       home page and calls Aura AppLauncherController/saveOrder via synchronous XHR — no modal
       or DOM scraping required. Required on Trialforce-based orgs where the Metadata API cannot
       deploy an AppSwitcher containing managed ConnectedApp or Network entries and
-      AppMenuItem.SortOrder is platform read-only via all other APIs.
+      AppMenuItem.SortOrder is platform read-only via all other APIs. Fails when an app that this
+      build deploys (Revenue Cloud, Billing or Collections, by the project's flags) is not there
+      under its label; another listed app that the org lacks is a warning.
     class_path: tasks.rlm_reorder_app_launcher.ReorderAppLauncher
     options:
       suite: robot/rlm-base/tests/setup/reorder_app_launcher.robot
@@ -4058,7 +4060,7 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       MANUAL, post-spin, in no default flow (only the on-demand prepare_promotions flow runs it): apply, revert or report one Unified Promotion from a definition
-      file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global
+      file (skills/promotions/assets/promotion.example.json). Apply creates the promotion through the Global
       Promotions Management create API (which compiles its rule into the promotions rule library),
       activates it, optionally deactivates named incumbents, and with quote_id refreshes quote
       recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same

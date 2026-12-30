@@ -9,6 +9,7 @@ metadata:
   title: "Apex Security Hardening"
   router: "Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency"
   writes_org: "true"
+  destructive: "true"
   min_door: "knowledge"
   full_doors: "workstation"
   org_needs: "none"
@@ -17,7 +18,7 @@ metadata:
 # Apex Security Hardening — USER_MODE / CRUD-FLS + Permission-Set Self-Sufficiency
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 > Canonical workflow for making Apex (and the permission set that backs it)
@@ -48,10 +49,12 @@ metadata:
    user-facing controller. Convert it, or document a concrete reason it must stay system-mode.
 7. Tests run as admin and do **not** exercise FLS — a green suite does not prove the
    perm set is sufficient. Confirm with `System.runAs` or a non-admin persona walk;
-   `scripts/run_as_probe.py` runs a one-off `runAs` check against the org (below).
+   `run_as_probe.py` runs a one-off `runAs` check against the org (below).
 
 ## DO NOT
 
+- **DO NOT** run `run_as_probe.py` against production or an org whose Apex test history matters without
+  the user's yes: it creates and deletes an Apex class in the org (`--preview` shows what it would send).
 - **DO NOT** reference a feature-gated custom field/component in always-on metadata
   (base layouts, base flexipages, base profiles, the assembled `post_ux`). It deploys
   for flag-off builds and breaks when the field/component was never deployed. Put it in
@@ -187,20 +190,22 @@ check against org data, use the run-as probe below). Note: the
 PSL/feature-license dimension is orthogonal to the perm set — a Minimum-Access user may
 lack the license entirely, producing false negatives.
 
-## Run-as probe: what one user can see or write (`scripts/run_as_probe.py`)
+## Run-as probe: what one user can see or write (`run_as_probe.py`)
 
 Anonymous Apex rejects `System.runAs`, so checking another user's access (sharing,
 Restriction Rules, CRUD, FLS) against real org data needs a test class. The script
 creates a throwaway `@isTest(SeeAllData=true)` class named `TmpRunAsProbe_<UTC timestamp>`
 through the Tooling API, runs it with `sf apex run test --synchronous`, prints the result
-as JSON and deletes the class (`--keep-class` leaves it).
+as JSON and deletes the class (`--keep-class` leaves it). `<skill_dir>` is the absolute path of the folder
+that holds this `SKILL.md`. `--preview` prints the class and the `sf` commands and calls nothing. The API version
+is `--api-version`, else the clone's `sfdx-project.json`, else the org's own.
 
 ```bash
-python "<skill_dir>/../../scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
+python3 "<skill_dir>/scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
     --query "SELECT Id FROM Contract"                       # rows visible to the user
-python "<skill_dir>/../../scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
+python3 "<skill_dir>/scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
     --query "SELECT Id FROM Contract WHERE Status = 'Draft'" --dml update   # or --dml delete
-python "<skill_dir>/../../scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
+python3 "<skill_dir>/scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
     --insert Contract --set AccountId=<id> --set Status=Draft --set StartDate=2026-12-01
 ```
 
@@ -222,7 +227,7 @@ python "<skill_dir>/../../scripts/run_as_probe.py" --target-org <sf_alias> --use
   1, `systemModeRows` 2) and a System Administrator saw 2; before the rule existed the
   test user saw 2 [Measured: 2026-11-30, 264 scratch org]. Rule detail:
   `salesforce-contracts/references/sharing-and-access.md`.
-- Offline test: `python "<skill_dir>/../../tests/test_run_as_probe.py"` (generated Apex and the `sf` commands).
+- Offline test (in a clone): `python3 tests/test_run_as_probe.py` (generated Apex and the `sf` commands).
 
 ## The gotchas table (hard-won)
 
@@ -256,7 +261,7 @@ field-presence check or a "priced/ready" signal is wrong at run time.
 - `sf project deploy start` the perm set → clean (dependencies resolved).
 - Read-back query → org object/field perms == the perm-set file (no silent drops).
 - `sf apex run test` → green (necessary, not sufficient — admin context).
-- Persona walk, `System.runAs` or `scripts/run_as_probe.py` → the perm set is actually sufficient at runtime.
+- Persona walk, `System.runAs` or `run_as_probe.py` → the perm set is actually sufficient at runtime.
 
 ### Org read-back
 
@@ -268,7 +273,7 @@ field-presence check or a "priced/ready" signal is wrong at run time.
   `PermissionsModifyAllRecords` to the `ObjectPermissions` query when the file sets `viewAllRecords` or `modifyAllRecords`), and no org row the file lacks.
   A missing row is a silent drop (a master-detail child's CRUD is parent-controlled; see [`gotchas.md`](references/gotchas.md)).
   A deploy that reports success is not the check.
-- **Run-as probe** (`scripts/run_as_probe.py`). It creates a temporary Tooling API test class and rolls
+- **Run-as probe** (`run_as_probe.py`). It creates a temporary Tooling API test class and rolls
   back its test DML. Wait for: the class delete, which the script does before it exits (not with
   `--keep-class`). Read back that nothing stayed:
   `sf data query --use-tooling-api -q "SELECT Name FROM ApexClass WHERE Name LIKE 'TmpRunAsProbe%'" --target-org <sf_alias_or_username>`

@@ -4,8 +4,9 @@ Compare two flexipages the way a user sees them.
 Writeback uses this to prove, before it writes anything, that the new template
 plus the refreshed patches give back the page the org has. What it ignores does
 not show on the page: the order of the regions in the file, the order of the
-properties in a component, and the identifier of a field. (``_diff`` compares
-exact text per region instead, and reports a changed order of regions.)
+properties in a component, the identifier of a field, and an empty value in a rule,
+which a retrieve leaves out. (``_diff`` compares
+the text per region instead, and reports a changed order of regions.)
 """
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -26,6 +27,7 @@ def _canonical(el: ET.Element, list_order: bool) -> tuple:
     children = [
         _canonical(child, list_order) for child in el
         if not (tag == "fieldInstance" and local_tag(child) == "identifier")
+        and not (tag == "criteria" and local_tag(child) == "rightValue" and not child.text)
     ]
     if tag in ("componentInstance", "fieldInstance") or (tag == "valueList" and not list_order):
         children.sort()

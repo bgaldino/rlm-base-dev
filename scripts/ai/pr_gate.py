@@ -880,7 +880,7 @@ CHECKS = [
         # cumulusci.yml with PyYAML. pyproject.toml shapes pytest collection.
         cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py"],
         # tasks/soql_utils.py: the task reads its options through it (todo 488).
-        triggers=["tasks/rlm_promotions.py", "scripts/promotions/", "tests/test_promotions_task.py",
+        triggers=["tasks/rlm_promotions.py", "skills/promotions/assets/", "tests/test_promotions_task.py",
                   "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py"],
         deps=["pytest", "PyYAML"], gating=True,
@@ -1092,8 +1092,8 @@ CHECKS = [
                   "tasks/rlm_validate_setup.py",
                   # todo 501: the Robot wrappers' option reads.
                   "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
-                  # The suite asserts the Collections app label the task falls back to.
-                  "templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml",
+                  # The suite asserts the labels of the apps the App Launcher step looks for.
+                  "templates/applications/",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",
@@ -1280,11 +1280,13 @@ CHECKS = [
         # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
         # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
         # (before that, a direct run exited 0 having run nothing).
-        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py"],
+        # test_docgen_template_tokens.py compares the shipped templates with their data mappers.
+        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
-        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
+        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py",
+                  "unpackaged/post_docgen/", "unpackaged/post_manufacturing_docgen/", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),
