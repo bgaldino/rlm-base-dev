@@ -28,11 +28,12 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | 16   | `deploy_post_billing_ui`                | billing_ui         | Deploys Billing UI LWC components, Apex, fields, permset from `unpackaged/post_billing_ui` |
 | 17   | `assign_permission_sets`                | billing_ui         | Assigns the `RLM_BillingUI`, `RLM_BillingUIAssetAttributes` and `RLM_CollectionsDashboard` permission sets to the running user |
 | 18   | `apply_context_billing_order`           | billing+billing_ui | Patches `RLM_BillingContext` Order node — maps `BillingArrangement__std` → `RLM_Billing_Arrangement__c` and `BillingProfile__std` → `RLM_Billing_Profile__c` |
-| 19   | `activate_ledger_rule_filters`          | billing + (qb or mfg) | Runs `activateLedgerRuleFilters.apex`: gives the six filtered ledger rules their filter rows, activates them and reads them back; see [General Ledger](#general-ledger-objects-10-11) |
+| 19   | `activate_ledger_rule_filters`          | billing+(qb or mfg)+!refresh | With `param1: strict`, so a rule that is missing, or has another priority or other filter rows stops the build; any other edit, such as another posting account, is not checked. Runs `activateLedgerRuleFilters.apex`: gives the six filtered ledger rules their filter rows, activates them and reads them back; see [General Ledger](#general-ledger-objects-10-11) |
 | 20   | `recalculate_billing_psg_after_settings` | billing           | Recalculates `RLM_RCB` after the billing settings add fields                            |
 | 21   | `create_invoice_schedulers`             | billing+!refresh   | Creates the inactive sample invoice schedulers in `InvoiceSchedulers.json` via the Connect API; see [Sample invoice schedulers](#sample-invoice-schedulers-connect-api) |
 | 22   | `seed_billing_arrangement_sample`       | billing+qb+tax+sample_data+!refresh | Runs `seedBillingArrangementSample.apex`: sample accounts, a 40/30/30 billing arrangement and three standalone schedules with custom invoice group keys; see [Split billing and invoice grouping samples](#split-billing-and-invoice-grouping-samples-apex-seed) |
 | 23   | `prepare_billing_portal` (flow)         | see that flow      | Self-Service Billing Portal steps, after the step 22 sample accounts its sample user needs |
+| 24   | `activate_ledger_rule_filters`          | billing+(qb or mfg)+refresh | Step 19 on a refresh, without `strict`: a rule that would stop step 19 is reported and the step passes |
 
 ### Task Definition
 
@@ -274,7 +275,7 @@ Six of the rules split US invoice and credit memo lines by what the line sells. 
 
 The lowest matching priority number posts, so each line gets one debit and one credit. `USD Intercompany Revenue Rule` (priority 2, no filter) matches the same lines and posts nothing [Measured: 2026-12-24, 264, scratch].
 
-**The plan loads the six rules Inactive, and `prepare_billing` step 19 finishes them.** SFDMU can't load the filter rows (`BillingBatchFilterCriteria`): the object is not updateable, so SFDMU turns Upsert into Insert and adds the rows again on every load. `activate_ledger_rule_filters` adds only what is missing, then activates. **Don't activate one by hand without its filter row**: it would match every line.
+**The plan loads the six rules Inactive, and `prepare_billing` step 19 finishes them (step 24 on a refresh).** SFDMU can't load the filter rows (`BillingBatchFilterCriteria`): the object is not updateable, so SFDMU turns Upsert into Insert and adds the rows again on every load. `activate_ledger_rule_filters` adds only what is missing, then activates. **Don't activate one by hand without its filter row**: it would match every line.
 
 What the classes mean, what the example does not show (it is not revenue recognition) and how to put it on an org built earlier: [accounting.md](../../../../../skills/billing-payments/references/accounting.md#the-filtered-rules).
 

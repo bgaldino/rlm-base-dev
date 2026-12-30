@@ -8,10 +8,13 @@
 // Run it through the CCI task activate_ledger_rule_filters, which first checks that the field the rows read is
 // in the org. Apex can't make that check: its describe leaves out a field the running user has no access to.
 //
-// param1 (optional): "check" reports and writes nothing; "check,strict" also fails when a rule is not ready.
+// param1 (optional): "strict" fails when one of the six rules is missing, or has another priority or other filter
+// rows; without it such a rule is only reported. The failed run is undone as a whole: the rows it added and the
+// rules it activated or retired are as they were before. "check" reports and writes nothing; "check,strict" also
+// fails when a rule is not ready.
 //
-// A run that writes ends with an INTENDED line: each rule Id, and the class it should post or Inactive. The
-// task reads those rules back afterwards and fails when the org holds something else.
+// A run that writes, and does not fail, ends with an INTENDED line: each rule Id, and the class it should post
+// or Inactive. The task reads those rules back afterwards and fails when the org holds something else.
 
 public class LedgerRuleFilterException extends Exception {}
 
@@ -23,8 +26,8 @@ for (String mode : '%%%PARAM_1%%%'.toLowerCase().split(',')) {
 modes.removeAll(new Set<String>{ '', '%%%' + 'param_1' + '%%%' });
 Set<String> unknownModes = modes.clone();
 unknownModes.removeAll(new Set<String>{ 'check', 'strict' });
-if (!unknownModes.isEmpty() || (modes.contains('strict') && !modes.contains('check'))) {
-    throw new LedgerRuleFilterException('param1 must be "check" or "check,strict" (or left out), not: ' + String.join(new List<String>(modes), ','));
+if (!unknownModes.isEmpty()) {
+    throw new LedgerRuleFilterException('param1 must be "strict", "check" or "check,strict" (or left out), not: ' + String.join(new List<String>(modes), ','));
 }
 Boolean checkOnly = modes.contains('check');
 
@@ -78,7 +81,8 @@ for (BillingBatchFilterCriteria row : [
 List<String> report = new List<String>();
 Integer ready = 0;
 Integer pending = 0;
-Integer blocked = 0;
+// The name of each rule that needs attention: this script leaves it as it is.
+List<String> blocked = new List<String>();
 List<BillingBatchFilterCriteria> newRows = new List<BillingBatchFilterCriteria>();
 List<GeneralLedgerAcctAsgntRule> toDeactivate = new List<GeneralLedgerAcctAsgntRule>();
 List<GeneralLedgerAcctAsgntRule> toActivate = new List<GeneralLedgerAcctAsgntRule>();
@@ -87,7 +91,7 @@ Map<Id, String> intended = new Map<Id, String>();
 for (String name : CLASS_BY_RULE.keySet()) {
     List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
     if (found == null) {
-        blocked++;
+        blocked.add(name);
         report.add('MISSING   ' + name + ': load the billing plan first (insert_billing_data for qb), or on an org with edited billing data or a closed '
             + 'period create the rule by hand, as in the plan CSV.');
         continue;
@@ -104,11 +108,11 @@ for (String name : CLASS_BY_RULE.keySet()) {
             && rows[0].Operation == 'Equals'
             && rows[0].Value == CLASS_BY_RULE.get(name);
         if (!rows.isEmpty() && !rowIsRight) {
-            blocked++;
+            blocked.add(name);
             report.add('LEFT      ' + name + ' (' + rule.Status + '): it has other or repeated filter rows. '
                 + 'The API can not remove a row; use Define Criteria on the rule, then run this again.');
         } else if (rule.Priority != 0) {
-            blocked++;
+            blocked.add(name);
             report.add('LEFT      ' + name + ' (' + rule.Status + '): its priority is ' + rule.Priority
                 + ', not 0, so its lines can post twice or to the general account. Set it Inactive, set its '
                 + 'priority to 0, then run this again.');
@@ -176,15 +180,21 @@ if (!checkOnly) {
 }
 System.debug(LoggingLevel.ERROR, '=== Filtered ledger rules' + (checkOnly ? ' (check only, nothing written)' : '')
     + ': ' + ready + ' ready, ' + pending + (checkOnly ? ' to fix' : ' changed (' + newRows.size() + ' filter rows added)')
-    + ', ' + blocked + ' need attention.\n' + String.join(report, '\n'));
+    + ', ' + blocked.size() + ' need attention.\n' + String.join(report, '\n'));
+if (!checkOnly && modes.contains('strict') && !blocked.isEmpty()) {
+    // An uncaught error undoes every write above.
+    throw new LedgerRuleFilterException(blocked.size() + ' ledger rule(s) need attention: ' + String.join(blocked, '; ')
+        + '. This run is undone, so no rule was activated or retired and no filter row was added. The report above '
+        + 'says what to do for each rule; then run activate_ledger_rule_filters again.');
+}
 if (!checkOnly) {
     System.debug(LoggingLevel.ERROR, 'INTENDED ' + JSON.serialize(intended));
 }
-if (checkOnly && pending + blocked > 0) {
+if (checkOnly && pending + blocked.size() > 0) {
     String advice = 'Lines of a rule that is not ready post to the general account. '
         + 'Run activate_ledger_rule_filters after every load of a billing plan.';
     if (modes.contains('strict')) {
-        throw new LedgerRuleFilterException((pending + blocked) + ' ledger rule(s) not ready. ' + advice);
+        throw new LedgerRuleFilterException((pending + blocked.size()) + ' ledger rule(s) not ready. ' + advice);
     }
     System.debug(LoggingLevel.ERROR, advice);
 }

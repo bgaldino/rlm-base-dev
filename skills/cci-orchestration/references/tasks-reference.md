@@ -1060,7 +1060,7 @@
 
 ### `activate_ledger_rule_filters`
 
-**Description:** Give the six filtered ledger rules of the billing plan (qb-billing or mfg-billing) their filter rows and set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it after every load of either plan: the load sets these rules Inactive, and until this runs their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive where lines would post twice or to the wrong account, naming each. After writing it reads the rules back and fails if the org does not hold what it intended. A rule that is missing, or has another priority or other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+**Description:** Give the six filtered ledger rules of the billing plan (qb-billing or mfg-billing) their filter rows and set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it after every load of either plan: the load sets these rules Inactive, and until this runs their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive where lines would post twice or to the wrong account, naming each. After writing it reads the rules back and fails if the org does not hold what it intended. A rule that is missing, or has another priority or other filter rows, is reported and left alone, and the run still succeeds; with -o param1 strict the run fails, names those rules and is undone as a whole. prepare_billing passes strict unless refresh is on. Safe to run again. Changes nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
 
 **Class:** `tasks.rlm_ledger_rules.ActivateLedgerRuleFilters`
 
@@ -1142,7 +1142,7 @@
 
 ### `activate_rating_records`
 
-**Description:** Activate Rating Records
+**Description:** Set the rating records Active in the order the platform needs: unit-of-measure classes, usage resources, then product usage resources and grants. A token product usage resource that the platform refuses stops the run, with or without strict. The run goes on past any other product usage resource or grant that is refused, and logs the error. When one is still Draft at the end, the run logs how many and succeeds; with -o param1 strict it fails and is undone as a whole. It counts every Draft one in the org. prepare_rating passes strict unless refresh is on. Safe to run again.
 
 **Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
 

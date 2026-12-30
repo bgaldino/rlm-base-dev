@@ -7,6 +7,10 @@ that the field the filter rows read is in the org. A rule whose filter names a m
 logs an error and posts nothing, so the line falls to the general rule and no invoice shows it. An
 Apex describe can't tell that case apart, because it leaves out a field the running user has no
 access to, and nobody needs access to this field. The Tooling API lists it either way.
+
+With param1 "strict" a run that writes also fails when a rule needs attention. The script throws, which undoes
+that run, and its message, which names the rules, is this task's error. A strict run that passes is read back
+like any other; when that read-back fails, the task fails and what the script wrote stays.
 """
 import json
 import re
