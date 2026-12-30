@@ -125,7 +125,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 
 Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 6
 of the on-demand `prepare_promotions` flow), the example definition
-`scripts/promotions/promotion.example.json`, and `tests/test_promotions_task.py`.
+`skills/promotions/assets/promotion.example.json`, and `tests/test_promotions_task.py`.
 [Repo: tasks/rlm_promotions.py]
 
 ## Mechanism in one paragraph
@@ -153,7 +153,7 @@ category, and a line belongs to one group, so this competes with any other use o
 
 Example 1 — apply a promotion to one quote line and prove it.
 
-1. Copy `scripts/promotions/promotion.example.json` to a working file outside the repo; fill the product
+1. Copy `skills/promotions/assets/promotion.example.json` to a working file outside the repo; fill the product
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.

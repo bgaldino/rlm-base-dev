@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-30T01:25:50.083556Z",
+  "assembled_at": "2026-12-30T03:56:05.139651Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -869,6 +869,26 @@
           "feature": "billing",
           "patch_type": "add_layout_assignment",
           "description": "layout: UsageResource-RLM Usage Resource Layout"
+        },
+        {
+          "feature": "billing",
+          "patch_type": "add_tab_visibility",
+          "description": "tab: standard-CreditMemo"
+        },
+        {
+          "feature": "billing",
+          "patch_type": "add_tab_visibility",
+          "description": "tab: standard-Invoice"
+        },
+        {
+          "feature": "billing",
+          "patch_type": "add_tab_visibility",
+          "description": "tab: standard-LegalEntity"
+        },
+        {
+          "feature": "billing",
+          "patch_type": "add_tab_visibility",
+          "description": "tab: standard-Payment"
         },
         {
           "feature": "collections",

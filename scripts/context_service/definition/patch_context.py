@@ -82,7 +82,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION  # noqa: E402
+from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg  # noqa: E402
 from scripts.context_service._model import model_to_plan  # noqa: E402
 from scripts.context_service.definition.diff_context import (  # noqa: E402
     _definition_index,
@@ -367,13 +367,13 @@ def main(argv=None) -> int:
         "(read-only; never mutates an org).",
     )
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the org the patch would bring into line "
         "(NOT the CCI alias). In plan-vs-org mode this is the org compared to the "
         "plan.",
     )
     parser.add_argument(
-        "--source-org",
+        "--source-org", action=OneOrg,
         help="SF CLI alias/username for the source-of-truth org — enables "
         "org-vs-org mode (the patch makes --target-org match --source-org).",
     )

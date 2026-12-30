@@ -8,7 +8,7 @@ public with sharing class RLM_QuoteExportService {
     private static final Integer MAX_CSV_CHARACTERS = 3000000;
     private static final String CSV_HEADER =
         'Group 1,Group 2,Group 3,Group 4,Group 5,Bundle Product,Product,' +
-        'Selling Model Type,Pricing Term,Pricing Term Unit,Quantity';
+        'Selling Model Type,Pricing Term,Pricing Term Unit,Quantity,Pricing Term Count';
     // Rows the job reads besides the groups, lines, products, candidates and entries:
     // the run, the quote twice, two snapshots, the quote's currency, two counts and the
     // file, about 15 in all. Kept well above that.
@@ -331,7 +331,7 @@ public with sharing class RLM_QuoteExportService {
         List<QuoteLineItem> orderedRootLines = new List<QuoteLineItem>();
         for (QuoteLineItem lineRow : [
             SELECT Id, ParentQuoteLineItemId, Product2Id, PricebookEntryId,
-                Quantity, QuoteLineGroupId
+                Quantity, QuoteLineGroupId, PricingTermCount
             FROM QuoteLineItem
             WHERE QuoteId = :quoteRow.Id
             WITH USER_MODE
@@ -430,7 +430,8 @@ public with sharing class RLM_QuoteExportService {
                 resolution.sellingModelType,
                 resolution.pricingTerm,
                 resolution.pricingTermUnit,
-                formatDecimal(rootLine.Quantity)
+                formatDecimal(rootLine.Quantity),
+                lengthCell(resolution.sellingModelType, resolution.pricingTermUnit, rootLine.PricingTermCount)
             );
             if (rootLine.QuoteLineGroupId == null) {
                 ungroupedRows.add(row);
@@ -464,6 +465,7 @@ public with sharing class RLM_QuoteExportService {
                 csvRows.add(
                     csvRow(
                         pathByGroupId.get(leafGroupId),
+                        null,
                         null,
                         null,
                         null,
@@ -1067,7 +1069,8 @@ public with sharing class RLM_QuoteExportService {
         String sellingModelType,
         String pricingTerm,
         String pricingTermUnit,
-        String quantity
+        String quantity,
+        String pricingTermCount
     ) {
         List<String> cells = new List<String>();
         for (Integer i = 0; i < 5; i++) {
@@ -1083,6 +1086,7 @@ public with sharing class RLM_QuoteExportService {
         cells.add(escapeCsv(pricingTerm));
         cells.add(escapeCsv(pricingTermUnit));
         cells.add(escapeCsv(quantity));
+        cells.add(escapeCsv(pricingTermCount));
         return String.join(cells, ',');
     }
 
@@ -1103,6 +1107,20 @@ public with sharing class RLM_QuoteExportService {
     @TestVisible
     private static Boolean isPositiveQuantity(Decimal quantity) {
         return quantity != null && quantity > 0;
+    }
+
+    /**
+     * A term-defined line's length: the platform's own count of the row's pricing term unit, written
+     * exactly as stored (it is a fraction when the end date is not a whole number of terms). The unit
+     * is the row's Pricing Term Unit, and only a unit the import dates a line by carries a length
+     * (the import refuses a count on any other). Other selling models carry no length.
+     */
+    @TestVisible
+    private static String lengthCell(String sellingModelType, String pricingTermUnit, Decimal pricingTermCount) {
+        return sellingModelType == 'TermDefined' && RLM_SetUpQuoteInvocable.unitSetsEndDate(pricingTermUnit)
+            && pricingTermCount != null && pricingTermCount > 0
+            ? formatDecimal(pricingTermCount)
+            : null;
     }
 
     private static String formatDecimal(Decimal value) {

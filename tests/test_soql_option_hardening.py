@@ -1207,6 +1207,7 @@ def ctx_run(options, plan, resolve_id="CTX"):
         t._is_context_active = lambda cid: calls.append("is_active") or True
         t._set_context_active = lambda cid, active, dry_run: calls.append(("deactivate", dry_run))
         t._fetch_context_definition = lambda cid: calls.append("fetch") or {}
+        t._check_stored = lambda *a: None  # test_context_stored_state.py covers it
         t._post_context_tags = lambda cid, payload, dry_run: calls.append(("tags", dry_run))
         t._log_verification = lambda detail, p: calls.append("verify")
         t._activate_context_definition = lambda cid, dry_run: calls.append(("activate", dry_run))
@@ -1630,17 +1631,28 @@ check("reorder_app_launcher: a whitespace suite falls back to the default suite 
 print("reorder_app_launcher: the Collections app is matched under the platform's label or the repo's")
 
 
-def app_order(priority, labels):
-    """The labels in the order _build_ordered_app_ids puts them, for an org whose menu holds `labels`, and the warnings."""
+def app_order(priority, labels, flags=None, page_size=None):
+    """The labels in the order _build_ordered_app_ids puts them, for an org whose menu holds `labels`, and the warnings;
+    or the error's text and the warnings. With `page_size` the query answers in two pages."""
     warnings = []
     task = object.__new__(_reorder.ReorderAppLauncher)
     task.org_config = types.SimpleNamespace(instance_url="https://example.invalid", access_token="x")
+    task.project_config = types.SimpleNamespace(project__custom=flags or {})
     task.logger = types.SimpleNamespace(warning=lambda msg, *a: warnings.append(msg % a))
     records = [{"ApplicationId": f"app{i}", "Label": label, "SortOrder": i} for i, label in enumerate(labels)]
-    response = types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"records": records})
-    real_get, _reorder.requests.get = _reorder.requests.get, lambda *a, **k: response
+    next_url = "/services/data/v68.0/query/next-2000"
+    first = {"records": records} if page_size is None else \
+        {"records": records[:page_size], "done": False, "nextRecordsUrl": next_url}
+    pages = {"https://example.invalid/services/data/v68.0/query": first,
+             "https://example.invalid" + next_url: {"records": records[page_size or 0:], "done": True}}
+
+    def get(url, **k):
+        return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: pages[url])
+    real_get, _reorder.requests.get = _reorder.requests.get, get
     try:
         ids = task._build_ordered_app_ids(priority, "68.0")
+    except _reorder.CumulusCIException as exc:
+        return str(exc), warnings
     finally:
         _reorder.requests.get = real_get
     return [labels[int(i[3:])] for i in ids.split(",")], warnings
@@ -1673,6 +1685,38 @@ check("two apps with the same label: neither is lost from the order",
 got, warned = app_order(["Missing", "Billing"], ["Sales", None, "Billing", None])
 check("an app without a label never takes a missing app's place",
       got == ["Billing", "Sales", None, None] and len(warned) == 1, repr((got, warned)))
+
+print("reorder_app_launcher: an app that the build deploys itself must be there, the platform's own can be missing")
+_apps = REPO / "templates/applications"
+for _label, _paths in {"Revenue Cloud": ["base/RLM_Revenue_Cloud", "quantumbit/RLM_Revenue_Cloud", "tso/RLM_Revenue_Cloud"],
+                       "Billing": ["conditional/billing/standard__BillingConsole", "conditional/billing_ui/standard__BillingConsole"],
+                       "Collections": ["conditional/collections/standard__CollectionConsole"]}.items():
+    check(f"{_label}: each app file has a label that the task looks for",
+          all(re.search("<label>(.*?)</label>", (_apps / f"{p}.app-meta.xml").read_text())[1] in _reorder._names(_label)
+              for p in _paths))
+_looked_for = {"Revenue Cloud": "Revenue Cloud", "Billing": "Billing", "Collections": f"{_repo_label} or Collections"}
+_on = {"ux": True, "billing": True, "billing_ui": True, "collections": True}
+_rest = [name for name in _defaults if name != "Billing"]
+got, warned = app_order(_defaults, [*_rest, "Billing"], _on, page_size=len(_rest))
+check("a shipped app that is alone on the query's second page is found", got == _defaults and not warned, repr((got, warned)))
+for _missing, _flags, _fails in (
+        ("Revenue Cloud", {"ux": "true"}, True), ("Revenue Cloud", {**_on, "ux": False}, False), ("Revenue Cloud", {}, False),
+        ("Billing", {"ux": True, "billing": True}, True), ("Billing", {"ux": True, "billing_ui": True}, True),
+        ("Billing", {"ux": True, "collections": True}, False),
+        ("Collections", {"ux": True, "collections": True}, True), ("Collections", {**_on, "collections": "false"}, False),
+        *((name, _on, False) for name in _defaults if name not in _reorder.SHIPPED_APPS)):
+    got, warned = app_order(_defaults, [name for name in _defaults if name != _missing], _flags)
+    check(f"without {_missing} and with {_flags}: {'stops and names it' if _fails else 'only a warning'}",
+          (isinstance(got, str) and f"looks for: {_looked_for[_missing]}. " in got and not warned) if _fails
+          else (isinstance(got, list) and len(warned) == 1 and warned[0].endswith(f": {_missing}")), repr((got, warned)))
+got, warned = app_order([_repo_label], ["Sales"], _on)
+check("the repo's own label in the list: the missing app stops it too", isinstance(got, str) and _repo_label in got, repr(got))
+got, warned = app_order(["Collections", _repo_label], ["Sales"], _on)
+check("both labels in the list and the app missing: the app is named once, and once with its flag",
+      isinstance(got, str) and got.count(_looked_for["Collections"]) == 2 and got.count(": collections)") == 1, repr(got))
+got, warned = app_order(["Collections", _repo_label], ["Sales", _repo_label], _on)
+check("both labels in the list and the app there under one: only a warning",
+      got == [_repo_label, "Sales"] and len(warned) == 1, repr((got, warned)))
 
 # robot_e2e: headed and pause_for_recording take CumulusCI's boolean words (only "true" counted before).
 for value, want in ((None, False), ("", False), ("true", True), ("True", True), (" yes ", True), ("on", True),

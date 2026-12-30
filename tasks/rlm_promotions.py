@@ -254,7 +254,7 @@ class ManagePromotions(PromotionsOrgApi):
     task_options = {
         "operation": {"description": "apply (default), revert or status.", "required": False},
         "definition": {
-            "description": "Path to the promotion definition JSON (see scripts/promotions/promotion.example.json).",
+            "description": "Path to the promotion definition JSON (see skills/promotions/assets/promotion.example.json).",
             "required": True,
         },
         "quote_id": {

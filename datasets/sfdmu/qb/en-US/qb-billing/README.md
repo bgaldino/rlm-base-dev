@@ -117,7 +117,7 @@ Sets `DefaultBillingTreatmentId` on policies that are still Draft. BillingPolicy
 
 From API 67.0 the dev guide also documents creating both objects through the sObject API [Dev guide: sforce-api-objects-sequencepolicy] [Dev guide: sforce-api-objects-seqpolicyselectioncondition]. This repo has not tried that on API 67.0 or later, so the task stays on the Connect API.
 
-The legacy `resolveSeqPolicyConditionRefs.apex` (which resolved portable LegalEntity names in `SeqPolicySelectionCondition.FilterValue` to target-org IDs) is **retired** — selection conditions are now created directly by the Connect-API task, so no name→ID FilterValue resolution step is wired into `prepare_billing`. The `.apex` file remains on disk but is unused.
+An earlier Apex script, `resolveSeqPolicyConditionRefs.apex`, resolved portable LegalEntity names in `SeqPolicySelectionCondition.FilterValue` to target-org IDs. It has been removed: the Connect-API task now creates the selection conditions directly, so `prepare_billing` needs no separate name→ID resolution step.
 
 ### Field tokens in a sequence pattern (264)
 
