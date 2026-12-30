@@ -8,8 +8,8 @@ from scripts.build_harness.harness.io import load_json, load_jsonl, now_utc, wri
 
 # The CCI task stamp_git_commit logs one line ``RLM_BUILD_STAMP <compact json payload>`` and, when
 # RLM_BUILD_STAMP_OUT is set, writes the same payload to that file. The file is the source; the line
-# is a fallback. The line is one unbroken string, so terminal wrapping cannot split it as it did
-# the old ``Stamped org:`` line (the log's wrapped copy is never parsed).
+# is a best-effort fallback: Rich may wrap a long line across several tail entries, in which case it
+# does not parse and the verdict is ``unverified``.
 _STAMP_LINE_PREFIX = "RLM_BUILD_STAMP "
 
 OrgReader = Callable[[str], Optional[Dict[str, Any]]]

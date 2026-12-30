@@ -212,7 +212,14 @@ class BuildStamp:
         name = row.get("DeveloperName") or row.get("Label") or row.get("MasterLabel") or ""
         version = row.get("RLM_SchemaVersion__c")
         if version not in (None, ""):
-            return cls._from_v2(row, name, int(float(version)))
+            try:
+                parsed = int(float(version))
+            except (TypeError, ValueError):
+                # A hand-edited record must not break every read: show it as far as v1 can.
+                stamp = cls._from_v1(row, name)
+                stamp.notes.append(f"RLM_SchemaVersion__c is not a number ({version!r}): read as a v1 record")
+                return stamp
+            return cls._from_v2(row, name, parsed)
         return cls._from_v1(row, name)
 
     @classmethod

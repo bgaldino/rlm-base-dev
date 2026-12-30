@@ -523,6 +523,10 @@ def run_single_scenario(
                 )
                 continue
 
+            if step.target_name == "stamp_git_commit":
+                # An earlier attempt's file must not stand in for this attempt's stamp if the step
+                # dies before the task runs. A resume that skips this step keeps the file.
+                (scenario_dir / "build_stamp.json").unlink(missing_ok=True)
             base_cmd = ["cci", step.target_type, "run", step.target_name, "--org", org_alias]
             attempt = 0
             step_completed = False
