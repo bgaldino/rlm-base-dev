@@ -867,7 +867,7 @@ while IFS= read -r wt <&4; do
       if ui_said="$(cd "$REPO_ROOT" && env -u RLM_SETUP_UI_PYTHON "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$wt")"; then
         log "Browser setup venv: $ui_said"
       else
-        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). To try again, in $REPO_ROOT: python3 -m tasks.setup_ui_utils \"$wt\""
+        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). To try again, in $REPO_ROOT: python3 -m tasks.setup_ui_utils $(printf '%q' "$wt")"
       fi
     fi
   fi

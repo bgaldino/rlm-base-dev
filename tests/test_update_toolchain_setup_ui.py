@@ -14,6 +14,7 @@ Run with: python tests/test_update_toolchain_setup_ui.py
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -271,6 +272,22 @@ class UpdateToolchainSetupUi(unittest.TestCase):
             self.assertEqual(self.browser(checkout), ["install --only-shell chromium"], out)
         self.assertNotIn("WARN", out)
 
+    def repair_command(self, warning):
+        return warning.split(f"To try again, in {self.repo}: ")[-1]
+
+    def test_the_repair_command_runs_as_printed_whatever_the_path_holds(self):
+        other = self.tmp / 'a "b" $HOME `c`'
+        self.git("worktree", "add", "-q", "--detach", str(other))
+        out = self.rebuild(other, FAILS=str(other))
+        self.assertEqual(self.browser(other), [], out)
+        command = self.repair_command(next(line for line in out.splitlines() if line.startswith("WARN")))
+        (self.tmp / "bin").mkdir()
+        (self.tmp / "bin" / "python3").symlink_to(self.python)
+        proc = subprocess.run([BASH, "-c", command], cwd=self.repo, capture_output=True, text=True, timeout=300,
+                              env={**self.env, "PATH": f"{self.tmp / 'bin'}{os.pathsep}{self.env['PATH']}"})
+        self.assertEqual((proc.returncode, proc.stdout), (0, "browser ready\n"), command + proc.stderr)
+        self.assertEqual(self.browser(other), ["install --only-shell chromium"])
+
     def test_a_browser_that_does_not_come_back_is_a_warning_that_names_the_environment(self):
         other = self.tmp / "other"
         self.git("worktree", "add", "-q", str(other))
@@ -279,7 +296,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertEqual(len(warnings), 1, out)
         self.assertIn(f"{self.repo}/.venv-ui was rebuilt, but it isn't ready", warnings[0])
         self.assertIn("no network", warnings[0])
-        self.assertIn(f'in {self.repo}: python3 -m tasks.setup_ui_utils "{self.repo}"', warnings[0])
+        self.assertEqual(shlex.split(self.repair_command(warnings[0])), ["python3", "-m", "tasks.setup_ui_utils", str(self.repo)])
         self.assertTrue((self.repo / ".venv-ui" / "bin" / "python").exists())  # kept: it was there before
         self.assertEqual(self.browser(self.repo), [])
         self.assertEqual(self.browser(other), ["install --only-shell chromium"])
