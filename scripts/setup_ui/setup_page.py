@@ -231,9 +231,10 @@ _COMPONENT_NAMES_JS = """() => {
 class SetupPage:
     """One browser page in one org. Every wait goes through ``_until``, which keeps the timeline."""
 
-    def __init__(self, page, org, results, clock=time.monotonic):
+    def __init__(self, page, org, results, clock=time.monotonic, scratch_org=None):
         self.page = page
         self.org = org
+        self.scratch_org = scratch_org  # CumulusCI's name of the org, only when it is a scratch org
         self.results = results
         self.clock = clock
         self.console = deque(maxlen=50)
@@ -327,7 +328,7 @@ class SetupPage:
             if reached == "password":
                 self.results.warn(f"Salesforce asks for a new password; running {TASK} once, then opening a new session")
                 try:
-                    set_password_once_more()
+                    set_password_once_more(self.scratch_org)
                 except PasswordNotSet as exc:
                     raise StepFailed(str(exc), self.results.clean(exc.detail)) from None
                 continue
@@ -536,14 +537,16 @@ class SetupPage:
             found["incomplete"] = _first_line(exc)
 
 
-def run_step(steps, org, folder, clock=time.monotonic, browser=open_browser):
-    """Run ``steps(setup_page, results)`` in a new browser; write the results; return the exit code."""
+def run_step(steps, org, folder, clock=time.monotonic, browser=open_browser, scratch_org=None):
+    """Run ``steps(setup_page, results)`` in a new browser; write the results; return the exit code.
+
+    ``scratch_org`` is for ``set_password_once_more``: CumulusCI's name of the org, if it is a scratch org."""
     results = Results(folder, clock)
     try:
         with browser() as started:
             results.data["browser"] = started.version
             context = started.new_context(viewport={"width": 1600, "height": 1000})
-            steps(SetupPage(context.new_page(), org, results, clock), results)
+            steps(SetupPage(context.new_page(), org, results, clock, scratch_org), results)
         results.data["outcome"] = "passed"
         return 0
     except StepFailed as exc:

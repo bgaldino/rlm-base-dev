@@ -111,13 +111,16 @@ def _run_install(command: List[str]) -> None:
         raise RuntimeError(f"`{' '.join(command[1:4])}` failed: {text[-500:]}")
 
 
-def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger, env: Optional[dict] = None) -> None:
+def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger,
+                 scratch_org: Optional[str] = None) -> None:
     """Run one setup script; raise ``RuntimeError`` with the reason from its ``result.json``.
 
-    ``env`` is ``browser_environment`` of the org, for when Salesforce asks for a new password."""
+    ``scratch_org`` is ``scratch_org_name`` of the org, for when Salesforce asks for a new password."""
     cmd = [str(setup_ui_python(repo_root)), str(script), "--org", org, "--outputdir", str(folder)]
+    if scratch_org:
+        cmd += ["--scratch-org", scratch_org]
     try:
-        result = subprocess.run(cmd, cwd=str(repo_root), env=env, capture_output=True, text=True, timeout=1800)
+        result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=1800)
         output, code = result.stdout + result.stderr, result.returncode
     except subprocess.TimeoutExpired as exc:  # what it printed so far is bytes here, also with text=True
         output, code = b"".join((exc.stdout or b"", exc.stderr or b"")).decode("utf-8", "replace"), None

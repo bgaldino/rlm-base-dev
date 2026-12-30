@@ -1,12 +1,8 @@
 """Shared utilities for CCI tasks that invoke Robot Framework setup tests."""
 
-import os
-import sys
 from datetime import datetime
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from scratch_password import ORG_VARIABLE  # noqa: E402
+from typing import List, Optional
 
 try:
     from cumulusci.core.exceptions import TaskOptionsError
@@ -80,11 +76,15 @@ def robot_results_dir(base: Path, suite_path: Path) -> Path:
             name = f"{stem}_{count}"
 
 
-def browser_environment(org_config) -> dict:
-    """The environment for a browser step. It names the org only when CumulusCI knows it as a scratch org:
-    ``scripts/scratch_password.py`` then may set a new password there if Salesforce asks for one."""
-    env = {name: value for name, value in os.environ.items() if name != ORG_VARIABLE}
-    name = getattr(org_config, "name", None)
-    if getattr(org_config, "scratch", None) and name:
-        env[ORG_VARIABLE] = name
-    return env
+def scratch_org_name(org_config) -> Optional[str]:
+    """CumulusCI's name of the org, only when CumulusCI knows it as a scratch org; else None.
+
+    A browser step that is given this name may set a new password there if Salesforce asks for one
+    (``scripts/scratch_password.py``)."""
+    return (getattr(org_config, "name", None) or None) if getattr(org_config, "scratch", None) else None
+
+
+def scratch_org_arguments(org_config) -> List[str]:
+    """The arguments that give a Robot setup suite ``scratch_org_name``; none for any other org."""
+    name = scratch_org_name(org_config)
+    return ["--variable", f"SCRATCH_ORG:{name}"] if name else []

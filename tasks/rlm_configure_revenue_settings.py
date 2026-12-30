@@ -20,7 +20,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import browser_environment, check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
 from tasks.soql_utils import project_api_version, soql_quote
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/configure_revenue_settings.robot"
@@ -191,6 +191,7 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
             "robot",
             "--variable",
             f"ORG_ALIAS:{org_name}",
+            *scratch_org_arguments(self.org_config),
         ]
 
         # Pass optional overrides as Robot variables
@@ -224,7 +225,6 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
         result = subprocess.run(
             cmd,
             cwd=str(repo_root),
-            env=browser_environment(self.org_config),
             capture_output=True,
             text=True,
         )

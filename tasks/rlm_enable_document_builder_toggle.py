@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 # Before cumulusci: its project_config empties tasks.__path__, so a later `tasks.*` import can fail.
-from tasks.robot_utils import browser_environment, check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments, scratch_org_name
 from tasks.setup_ui_utils import BROKEN, MISSING, check_setup_ui, how_to_set_up, run_setup_ui
 
 try:
@@ -82,7 +82,7 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
         if suite.endswith(".py"):
             self.logger.info("Turning on the Document Builder controls in org %s (Playwright)", org_name)
             run_setup_ui(repo_root, suite_path, org_name, robot_results_dir(base, suite_path), self.logger,
-                         browser_environment(self.org_config))
+                         scratch_org_name(self.org_config))
         else:
             check_urllib3_for_robot(task_name="EnableDocumentBuilderToggle")
             self._run_robot(repo_root, suite_path, org_name, robot_results_dir(base, suite_path), reason)
@@ -97,6 +97,7 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
             "robot",
             "--variable",
             f"ORG_ALIAS:{org_name}",
+            *scratch_org_arguments(self.org_config),
             "--outputdir",
             str(out_path),
             str(suite_path),
@@ -109,7 +110,6 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
         result = subprocess.run(
             cmd,
             cwd=str(repo_root),
-            env=browser_environment(self.org_config),
             capture_output=True,
             text=True,
         )

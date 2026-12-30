@@ -254,7 +254,8 @@ class RobotRunMixin:
         suite.write_text(render_suite(tree / "robot" / "rlm-base" / "resources"))
         return tree, suite
 
-    def run_robot(self, name, tree=None, suite=None, extra_env=None, loglevel="DEBUG", include=None, exclude=None):
+    def run_robot(self, name, tree=None, suite=None, extra_env=None, loglevel="DEBUG", include=None, exclude=None,
+                  scratch_org=None):
         if tree is None:
             tree, suite = REPO, self.suite
         out = self.root / f"out-{name}"
@@ -267,12 +268,13 @@ class RobotRunMixin:
             STUB_CURRENT_URL=CURRENT_URL,
             FAKE_CCI_LOG=str(self.root / f"{name}.cci"),
         )
-        env.pop("RLM_SCRATCH_ORG", None)
         env.update(extra_env or {})
         cmd = [sys.executable, "-m", "robot", "--pythonpath", str(self.stubs), "--outputdir", str(out),
                "--loglevel", loglevel, "--variable", "ORG_ALIAS:my-alias", "--variable", "LIGHTNING_RENDER_WAIT:0s",
                "--variable", "SETUP_PAGE_SETTLE_TIMEOUT:2s",
                "--variable", f"EXECDIR:{tree}"]
+        if scratch_org:  # as a wrapper task passes it
+            cmd += ["--variable", f"SCRATCH_ORG:{scratch_org}"]
         for tag in include or []:
             cmd += ["--include", tag]
         for tag in exclude or []:
@@ -348,23 +350,22 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         # The first open and one fresh session, then the failure: no manual-login wait with ORG_ALIAS.
         self.assertEqual((self.root / "loginfail.nav").read_text().splitlines(), [FRONTDOOR, FRONTDOOR])
 
-    def change_password(self, name, **env):
+    def change_password(self, name, scratch_org=None, **env):
         """Open a Setup page that asks for a new password. Returns (exit code, output, opened, cci calls)."""
-        proc, out, emitted = self.run_robot(name, include=["changepw"], extra_env=env)
+        proc, out, emitted = self.run_robot(name, include=["changepw"], extra_env=env, scratch_org=scratch_org)
         self.assert_clean(proc, out, emitted)
         calls = self.root / f"{name}.cci"
         return (proc.returncode, proc.stdout, (self.root / f"{name}.nav").read_text().splitlines(),
                 calls.read_text().splitlines() if calls.exists() else [])
 
     def test_password_page_runs_the_task_once_and_opens_a_new_session(self):
-        code, output, opened, calls = self.change_password("changepw", STUB_CHANGE_PW="once", RLM_SCRATCH_ORG="my-org")
+        code, output, opened, calls = self.change_password("changepw", "my-org", STUB_CHANGE_PW="once")
         self.assertEqual(code, 0, output[-2000:])
         self.assertEqual(calls, ["task run set_scratch_org_password --org my-org"])
         self.assertEqual(opened, [FRONTDOOR, FRONTDOOR])
 
     def test_password_page_that_stays_stops_and_names_the_task(self):
-        code, output, opened, calls = self.change_password("changepwstays", STUB_CHANGE_PW="stays",
-                                                           RLM_SCRATCH_ORG="my-org")
+        code, output, opened, calls = self.change_password("changepwstays", "my-org", STUB_CHANGE_PW="stays")
         self.assertEqual(code, 1)
         self.assertIn("set_scratch_org_password", output)
         self.assertEqual(len(calls), 1)
@@ -375,6 +376,14 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("set_scratch_org_password", output)
         self.assertEqual((calls, opened), ([], [FRONTDOOR]))
+
+    def test_an_org_named_in_the_environment_is_ignored(self):
+        """Left in a shell, it need not be the org that the browser is in."""
+        left_over = {"RLM_" + "SCRATCH_ORG": "left-over", "SCRATCH_ORG": "left-over"}  # the first was read once
+        code, output, opened, calls = self.change_password("changepwenv", STUB_CHANGE_PW="stays", **left_over)
+        self.assertEqual((calls, opened), ([], [FRONTDOOR]))
+        self.assertEqual(code, 1)
+        self.assertIn("not started for a scratch org", output)
 
     def test_password_not_set_ends_the_whole_suite(self):
         """The real suite of three tests, each of which opens a page and turns a setting on."""
@@ -389,8 +398,8 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         ):
             with self.subTest(name):
                 run = f"documentbuilder{pages}"
-                proc, out, emitted = self.run_robot(run, tree=tree, suite=suite,
-                                                    extra_env={"RLM_SCRATCH_ORG": "my-org", **env})
+                proc, out, emitted = self.run_robot(run, tree=tree, suite=suite, extra_env=env,
+                                                    scratch_org="my-org")
                 self.assertIn("3 tests, 0 passed, 3 failed", proc.stdout)
                 self.assertIn("set_scratch_org_password", proc.stdout)
                 self.assertEqual(len((self.root / f"{run}.cci").read_text().splitlines()), 1)
@@ -552,9 +561,9 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                 suite.write_text("")
                 runs = []
 
-                def fake_robot(cmd, env=None, **_kwargs):
+                def fake_robot(cmd, **_kwargs):
                     # What a suite needs when Salesforce asks for a new password.
-                    self.assertEqual((env or {}).get("RLM_SCRATCH_ORG"), "my-org")
+                    self.assertEqual(cmd[cmd.index("SCRATCH_ORG:my-org") - 1], "--variable")
                     out = Path(cmd[cmd.index("--outputdir") + 1])
                     runs.append(out)
                     (out / "output.xml").write_text(f"run {len(runs)}")

@@ -6,15 +6,15 @@ session: the Robot suites (``robot/rlm-base/resources/SessionUrlGuard.py``) and 
 (``scripts/setup_ui/setup_page.py``). It runs the CumulusCI task, which makes the password inside the org,
 so no value passes through here.
 
-Only for a scratch org, as the task that started the browser step knows it: that task names the org in
-``RLM_SCRATCH_ORG`` (``browser_environment`` in ``tasks/robot_utils.py``), and only when it is one.
+Only for a scratch org, as the task that started the browser step knows it. That task names the org on the
+command line, and only when it is one (``scratch_org_name`` in ``tasks/robot_utils.py``): Robot gets it as
+the variable ``SCRATCH_ORG``, a Playwright script as ``--scratch-org``. The caller passes it on. It is never
+read from the environment, where it could be left over from another org.
 """
-import os
 import shutil
 import subprocess
 from pathlib import Path
 
-ORG_VARIABLE = "RLM_SCRATCH_ORG"  # CumulusCI's name of the scratch org; not set for any other org
 TASK = "set_scratch_org_password"
 _MINUTES = 5
 
@@ -33,13 +33,14 @@ def is_password_page(title):
     return "change your password" in str(title).lower()
 
 
-def set_password_once_more():
-    """Run the task for the scratch org of this browser step. Raises ``PasswordNotSet``, also the second time."""
+def set_password_once_more(org):
+    """Run the task for ``org``, CumulusCI's name of the scratch org that this browser step is in.
+
+    Raises ``PasswordNotSet``: when ``org`` is empty or None, when the task fails, and on a second call."""
     global _ran
     if _ran:
         raise PasswordNotSet(f"Salesforce still asks for a new password after {TASK} ran once more. "
                              "Open the org to see what it asks for")
-    org = os.environ.get(ORG_VARIABLE)
     if not org:
         raise PasswordNotSet("Salesforce asks for a new password, and this step was not started for a scratch org. "
                              f"If it is one, run `cci task run {TASK}` on it, then rerun")

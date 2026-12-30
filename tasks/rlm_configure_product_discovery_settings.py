@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci (see tasks/rlm_configure_search_index.py).
-from tasks.robot_utils import browser_environment, check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
@@ -224,7 +224,8 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
         if not suite_path.exists():
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
         out_path = robot_results_dir(repo_root / (self.options.get("outputdir") or DEFAULT_OUTPUT_DIR), suite_path)
-        cmd = [sys.executable, "-m", "robot", "--variable", f"ORG_ALIAS:{org_name}"]
+        cmd = [sys.executable, "-m", "robot", "--variable", f"ORG_ALIAS:{org_name}",
+               *scratch_org_arguments(self.org_config)]
         for variable, on in toggles.items():
             cmd += ["--variable", f"{variable}:{'true' if on else 'false'}"]
         cmd += ["--outputdir", str(out_path), str(suite_path)]
@@ -232,8 +233,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
         before = read_settings(org_name, str(repo_root))
         self.logger.info("Product Discovery settings before the toggles: %s", before)
         self.logger.info("Turning on Product Discovery toggles for org %s: %s", org_name, " ".join(cmd))
-        result = subprocess.run(cmd, cwd=str(repo_root), env=browser_environment(self.org_config),
-                                capture_output=True, text=True)
+        result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
         if result.returncode != 0:
             self.logger.error("Robot stdout: %s", result.stdout)
             self.logger.error("Robot stderr: %s", result.stderr)

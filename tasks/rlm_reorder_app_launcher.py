@@ -26,7 +26,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     CumulusCIException = TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import browser_environment, check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/reorder_app_launcher.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
@@ -213,6 +213,7 @@ class ReorderAppLauncher(BaseSalesforceTask):
             "robot",
             "--variable",
             f"ORG_ALIAS:{org_name}",
+            *scratch_org_arguments(self.org_config),
             "--variable",
             f"ORDERED_APP_IDS:{ordered_ids}",
             "--outputdir",
@@ -227,7 +228,6 @@ class ReorderAppLauncher(BaseSalesforceTask):
         result = subprocess.run(
             cmd,
             cwd=str(repo_root),
-            env=browser_environment(self.org_config),
             capture_output=True,
             text=True,
         )

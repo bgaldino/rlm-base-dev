@@ -264,19 +264,19 @@ class TaskTest(unittest.TestCase):
         os.environ.pop("CHROME_BINARY", None)
         self.commands = []
 
-    def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so"):
+    def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so",
+                 scratch=True):
         """Run the wrapper with its child processes faked. ``check`` and ``run`` are exit codes."""
         task = object.__new__(wrapper.EnableDocumentBuilderToggle)
         task.options = options or {}
-        task.org_config = types.SimpleNamespace(username="my-org", name="my-scratch", scratch=True)
+        task.org_config = types.SimpleNamespace(username="my-org", name="my-scratch", scratch=scratch)
         task.project_config = types.SimpleNamespace(repo_root=str(self.root))
         task.logger = logging.getLogger("setup-ui-test")
 
-        def child(cmd, env=None, **_kwargs):
+        def child(cmd, **_kwargs):
             self.commands.append(cmd)
             if "--check" in cmd:
                 return subprocess.CompletedProcess(cmd, check, f"{says}\nmore", "")
-            self.scratch_org = (env or {}).get("RLM_SCRATCH_ORG")
             if "robot" not in cmd and run and write:
                 folder = Path(cmd[cmd.index("--outputdir") + 1])
                 (folder / "result.json").write_text(json.dumps({"failure": {"reason": reason}}))
@@ -326,7 +326,17 @@ class TaskTest(unittest.TestCase):
         self.assertIsNone(self.run_task())
         self.assertEqual(self.engines(), ["playwright"])
         self.assertNotIn("WARNING", self.logs)
-        self.assertEqual(self.scratch_org, "my-scratch")  # for when Salesforce asks for a new password
+
+    def test_playwright_is_told_the_org_only_when_it_is_a_scratch_org(self):
+        # For when Salesforce asks for a new password. The script itself reads the command that the task made.
+        self.install()
+        for scratch, named in ((True, "my-scratch"), (False, None), (None, None)):
+            with self.subTest(scratch=scratch), mock.patch.object(step, "run_step", return_value=0) as run_step:
+                self.assertIsNone(self.run_task(scratch=scratch))
+                command = self.commands[-1]
+                self.assertEqual(step.main(command[2:]), 0)
+                self.assertEqual(run_step.call_args.args[1], "my-org")
+                self.assertEqual(run_step.call_args.kwargs, {"scratch_org": named})
 
     def test_playwright_failure_never_runs_robot(self):
         self.install()

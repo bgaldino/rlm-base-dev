@@ -326,27 +326,25 @@ if [ -n "$FAKE_CCI_FAILS" ]; then echo "Error: refused here" >&2; echo >&2; exit
 
 
 @contextlib.contextmanager
-def browser_step(org="my-scratch", fails=False, cci=True):
-    """What a browser step runs in: the calling task's variable, and a stand-in for cci. Yields its calls."""
+def browser_step(fails=False, cci=True, **left_over):
+    """What a browser step runs in: a stand-in for cci. Yields its calls."""
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder, "calls")
         log.write_text("")
         if cci:
             Path(folder, "cci").write_text(FAKE_CCI)
             Path(folder, "cci").chmod(0o755)
-        env = {"PATH": f"{folder}{os.pathsep}/usr/bin{os.pathsep}/bin", "FAKE_CCI_LOG": str(log)}
-        if org:
-            env[scratch_password.ORG_VARIABLE] = org
+        env = {"PATH": f"{folder}{os.pathsep}/usr/bin{os.pathsep}/bin", "FAKE_CCI_LOG": str(log), **left_over}
         if fails:
             env["FAKE_CCI_FAILS"] = "1"
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(scratch_password, "_ran", False):
             yield lambda: log.read_text().splitlines()
 
 
-def refused():
+def refused(org="my-scratch"):
     """Ask for a new password; return what the helper raised, or None."""
     try:
-        scratch_password.set_password_once_more()
+        scratch_password.set_password_once_more(org)
     except scratch_password.PasswordNotSet as exc:
         return exc
     return None
@@ -355,18 +353,21 @@ def refused():
 def test_the_helper_runs_the_task_once_per_browser_step():
     with browser_step() as calls:
         harness.check("the first time it runs the task", refused() is None)
-        harness.equal("for the org that the calling task named, from the repository",
+        harness.equal("for the org that the caller named, from the repository",
                       calls(), [f"{REPO}|task run {TASK} --org my-scratch"])
         error = refused()
         harness.check("the second time it stops and names the task", TASK in str(error) and "still" in str(error))
         harness.equal("without running it again", len(calls()), 1)
 
 
-def test_the_helper_stops_when_the_calling_task_named_no_scratch_org():
-    with browser_step(org=None) as calls:
-        error = refused()
-        harness.check("it names the task", TASK in str(error))
-        harness.equal("and runs nothing", calls(), [])
+def test_the_helper_stops_when_its_caller_named_no_scratch_org():
+    left_over = {"RLM_" + "SCRATCH_ORG": "left-over"}  # it was read from here once
+    for org in (None, ""):
+        with browser_step(**left_over) as calls:
+            error = refused(org)
+            harness.check(f"it says so and names the task ({org!r})",
+                          "not started for a scratch org" in str(error) and TASK in str(error))
+            harness.equal(f"and runs nothing, whatever the environment names ({org!r})", calls(), [])
 
 
 def test_the_helper_says_why_the_task_did_not_help():
@@ -379,16 +380,15 @@ def test_the_helper_says_why_the_task_did_not_help():
 
 
 def test_only_a_scratch_org_is_named_to_a_browser_step():
-    with mock.patch.dict(os.environ, {scratch_password.ORG_VARIABLE: "left-over", "KEPT": "1"}):
-        named = {scratch: robot_utils.browser_environment(types.SimpleNamespace(name="my-org", scratch=scratch))
-                 for scratch in (True, False, None)}
-        bare = robot_utils.browser_environment(types.SimpleNamespace(username="u"))
-    harness.equal("a scratch org is named", named[True].get(scratch_password.ORG_VARIABLE), "my-org")
-    for scratch, env in {**named, "no such field": bare}.items():
-        if scratch is not True:
-            harness.check(f"nothing is named, nor left over (scratch={scratch})",
-                          scratch_password.ORG_VARIABLE not in env)
-    harness.check("the rest of the environment is kept", all(env["KEPT"] == "1" for env in named.values()))
+    orgs = {f"scratch={scratch}": types.SimpleNamespace(name="my-org", scratch=scratch) for scratch in (False, None)}
+    orgs["no such field"] = types.SimpleNamespace(username="u", name="my-org")
+    orgs["no name"] = types.SimpleNamespace(username="u", scratch=True)
+    scratch = types.SimpleNamespace(name="my-org", scratch=True)
+    harness.equal("a scratch org is named to Playwright", robot_utils.scratch_org_name(scratch), "my-org")
+    harness.equal("and to Robot", robot_utils.scratch_org_arguments(scratch), ["--variable", "SCRATCH_ORG:my-org"])
+    for what, org in orgs.items():
+        harness.equal(f"nothing is named ({what})",
+                      (robot_utils.scratch_org_name(org), robot_utils.scratch_org_arguments(org)), (None, []))
 
 
 def test_the_page_is_known_by_its_title():
