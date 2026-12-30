@@ -153,9 +153,8 @@ Unresolved ESC associations (load qb-pcm before the model import), a non-admin's
 ## Diagnostic Commands
 
 ```bash
-# Check org build info
-sf data query -q "SELECT DeveloperName, RLM_Commit_Hash__c, RLM_Branch__c, \
-  RLM_Build_Timestamp__c, RLM_Feature_Flags__c FROM RLM_Build_Info__mdt" --target-org rlm-base__beta
+# Check org build info (add --record all for history; jq -e '.flags.pde == true' asserts)
+python -m scripts.build_stamp read --target-org rlm-base__beta --json
 
 # Check billing structure
 cci task run validate_billing_structure --org beta

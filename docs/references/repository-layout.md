@@ -152,6 +152,7 @@ rlm-base-dev/
 ├── scripts/                    # Utility scripts
 │   ├── apex/                   # Anonymous Apex scripts
 │   ├── ux/                     # CCI-free UX assembly + drift tooling (ux_tool.py: assemble, retrieve, diff, writeback)
+│   ├── build_stamp/            # Build stamp read/write (python -m scripts.build_stamp): collects, writes, reads back and parses RLM_Build_Info__mdt records; used by stamp_git_commit, the harness and the skills
 │   ├── bash/                   # Bash scripts
 │   ├── setup_ui/               # Playwright scripts for Setup pages, run in .venv-ui by a CCI task
 │   ├── sync_appmenu_from_user.py  # Retrieve running user's App Launcher order into templates/appMenus/base/ (no deploy)
@@ -203,7 +204,7 @@ rlm-base-dev/
 │   │   ├── composable-quote-approvals.md
 │   │   ├── dynamic-ux-assembly.md  # Dynamic UX assembly architecture, template layout, patch format, test plan
 │   │   ├── e2e-test-framework.md
-│   │   └── git-commit-stamping.md
+│   │   └── git-commit-stamping.md  # Build stamp schema v2: records, fields, payload, script, v1 compatibility
 │   └── salesforce/             # Salesforce Help and developer documentation snapshots (Markdown)
 ├── config/                     # Access catalog (assign_org_access, report_org_access), per-shape baselines, feature flag rules (check_flag_rules), org needs registry (generate_skill_manifest.py)
 ├── orgs/                       # Scratch org definitions

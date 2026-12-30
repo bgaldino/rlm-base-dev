@@ -354,13 +354,10 @@ the task writes (`sfdmu-data-plans` for a load, `decision-tables` for a refresh,
 `constraint-models`, `document-generation`, `expression-sets`); use CCI aliases only with `cci`
 and `<sf_alias_or_username>` with `sf`. Three writes belong here:
 
-- **`stamp_git_commit`** (also a step of `prepare_rlm_org`, which runs the `stamp_git_commit` flow). Wait for: none (synchronous). The
-  task is non-fatal and logs a deploy failure as a warning, so the exit code proves nothing. Run
-  `sf data query -q "SELECT DeveloperName, RLM_Commit_Hash__c, RLM_Full_Commit_Hash__c, RLM_Branch__c, RLM_CCI_Flow__c, RLM_Dirty_Tree__c FROM RLM_Build_Info__mdt" --target-org <sf_alias_or_username>`
-  and compare with the checkout the task ran from: one row `Latest`, `RLM_Full_Commit_Hash__c` equal to
-  `git rev-parse HEAD`, `RLM_Branch__c` the branch (a detached HEAD resolves differently), and `RLM_CCI_Flow__c`
-  the flow name you passed (`manual` by default; `prepare_rlm_org` when the build's `stamp_git_commit` flow ran it). No row, or an older hash, means the stamp did not land.
-  The type comes with the build-support bundle (`deploy_post_build_support`): on an org without it the query is refused and the stamp cannot land.
+- **`stamp_git_commit`** is synchronous and warns on failure by default. Give each manual attempt
+  a fresh `RLM_BUILD_RUN_ID`, then [read the records and compare the run ID, commit and flow](../build-harness/references/run-artifacts-and-flakes.md#checking-a-stamp).
+  `prepare_ux` and `prepare_snapshot_org` write history only. Other stamps also update `Latest` by
+  default. On older orgs run `deploy_post_build_support` first. See `docs/features/git-commit-stamping.md`.
 - **A Recycle Bin purge**: [its read-back](references/recycle-bin.md#read-back), which is itself a purge run.
 - **A full build** is run through the harness and read back as in the `build-harness` skill's
   Org read-back, not from the flow's exit code.

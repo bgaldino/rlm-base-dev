@@ -3887,13 +3887,15 @@
 
 ### `stamp_git_commit`
 
-**Description:** Stamps the current git commit hash, branch, timestamp, org definition, dirty-tree flag, and active feature flags into the org as a Custom Metadata Type record (RLM_Build_Info__mdt.Latest). Non-fatal: deploy failures are logged as warnings so this task never breaks a completed flow.
+**Description:** Stamps the build's provenance into the org as Custom Metadata Type records (RLM_Build_Info__mdt): commit, branch, dirty-tree flag, flow, org shape and release, toolchain versions, run context and boolean feature flags. Writes a history record and, unless history_only is true, Latest. Compares both stored fields and the complete payload. Logs record names and the verdict. For a full build RLM_BUILD_STAMP_OUT names a new file for the attempt's read-back receipt. Non-fatal by default: failures and read-back mismatches are warnings, so this task never breaks a completed flow; set fail_on_error true to fail instead. Implemented by scripts/build_stamp.
 
 **Class:** `tasks.rlm_stamp_commit.StampGitCommit`
 
 **Options:**
 
 - `flow_name`: `manual`
+- `fail_on_error`: `False`
+- `history_only`: `False`
 
 ---
 

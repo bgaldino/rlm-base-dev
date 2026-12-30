@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_DevHubOrgId__c</fullName>
+    <label>Dev Hub Org Id</label>
+    <description>Id of the dev hub org that created the scratch org. Blank for non-scratch orgs.</description>
+    <inlineHelpText>Dev hub org Id; scratch orgs only.</inlineHelpText>
+    <type>Text</type>
+    <length>255</length>
+    <required>false</required>
+    <unique>false</unique>
+    <externalId>false</externalId>
+</CustomField>
