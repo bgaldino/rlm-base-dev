@@ -158,8 +158,46 @@ def test_report_passes_the_manifest_sf_alias(tmp_path, monkeypatch) -> None:
     (scenario_dir / "scenario_manifest.json").write_text(
         json.dumps({"org_alias": "a", "sf_alias": "other__a"}), encoding="utf-8")
     seen = []
-    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_latest_stamp",
+    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_org_records",
                         lambda alias, sf_alias=None: seen.append(sf_alias))
     from scripts.build_harness.harness.provenance import write_all_build_provenance
     write_all_build_provenance(run_dir, {"scenario_results": [{"scenario_id": "s", "org_alias": "a"}]})
     assert seen == ["other__a"]
+
+
+def test_a_missing_history_record_is_a_mismatch_even_when_latest_matches(tmp_path, monkeypatch) -> None:
+    run_dir = _scenario(tmp_path, stamp_file=PAYLOAD)
+    scenario_dir = run_dir / "scenarios" / "s"
+    monkeypatch.setattr(provenance, "read_org_records", lambda alias, sf_alias=None: {"Latest": dict(PAYLOAD)})
+    monkeypatch.setattr(provenance, "_verdict", lambda i, o: "match" if i == o else "mismatch")
+    monkeypatch.setattr(provenance, "_history_name", lambda intended: "B20260101000000_abcdef12")
+    write_build_provenance(run_dir, scenario_dir, "s", "alias", "beta", {})
+    out = json.loads((scenario_dir / "build_provenance.json").read_text(encoding="utf-8"))["stamp_git_commit"]
+    assert out["history_checked"] is True and out["history"] is None
+    assert out["read_back"] == "mismatch"
+
+    both = {"Latest": dict(PAYLOAD), "B20260101000000_abcdef12": dict(PAYLOAD)}
+    (scenario_dir / "build_provenance.json").unlink()
+    monkeypatch.setattr(provenance, "read_org_records", lambda alias, sf_alias=None: both)
+    write_build_provenance(run_dir, scenario_dir, "s", "alias", "beta", {})
+    out = json.loads((scenario_dir / "build_provenance.json").read_text(encoding="utf-8"))["stamp_git_commit"]
+    assert out["read_back"] == "match"
+
+
+def test_a_reached_verdict_survives_regeneration_without_the_file_or_org(tmp_path) -> None:
+    run_dir = _scenario(tmp_path, stamp_file=PAYLOAD)
+    scenario_dir = run_dir / "scenarios" / "s"
+    first = _write(run_dir, lambda alias: dict(PAYLOAD))
+    assert first["read_back"] == "match"
+    (scenario_dir / "build_stamp.json").unlink()
+    again = _write(run_dir, lambda alias: None)
+    assert again["read_back"] == "match" and again["intended"] == PAYLOAD
+
+
+def test_effective_flags_in_provenance_redact_secret_looking_keys(tmp_path) -> None:
+    run_dir = _scenario(tmp_path, stamp_file=PAYLOAD)
+    scenario_dir = run_dir / "scenarios" / "s"
+    write_build_provenance(run_dir, scenario_dir, "s", "alias", "beta", {"api-key": "x", "pde": True},
+                           read_org=lambda alias: None)
+    flags = json.loads((scenario_dir / "build_provenance.json").read_text(encoding="utf-8"))["effective_flags"]
+    assert flags == {"api-key": "[REDACTED]", "pde": True}

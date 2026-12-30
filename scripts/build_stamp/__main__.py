@@ -113,6 +113,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     except BuildStampError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except Exception as exc:  # noqa: BLE001 - an unexpected response shape is an error line, not a traceback
+        print(f"error: unexpected {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

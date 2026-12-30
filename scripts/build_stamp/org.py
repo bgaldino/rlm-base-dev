@@ -56,7 +56,10 @@ def deploy(temp_dir: str, target_org: str, runner=None) -> None:
             f"Deploy returned invalid JSON.\nExit code: {result.returncode}\n"
             f"Stdout: {(result.stdout or '')[:500]}\nStderr: {(result.stderr or '')[:500]}"
         )
-    succeeded = (output.get("result") or {}).get("success")
+    if not isinstance(output, dict):
+        raise BuildStampError(f"Deploy returned an unexpected JSON value ({type(output).__name__})")
+    result_obj = output.get("result")
+    succeeded = result_obj.get("success") if isinstance(result_obj, dict) else None
     if succeeded is False:
         raise BuildStampError(f"Deploy failed: {extract_deploy_error(output)}")
     if succeeded is None and output.get("status", result.returncode) != 0:
@@ -65,8 +68,11 @@ def deploy(temp_dir: str, target_org: str, runner=None) -> None:
 
 def _existing_fields(target_org: str, runner) -> List[str]:
     described = sf_json(["sobject", "describe", "--sobject", TYPE_API_NAME, "--target-org", target_org],
-                        runner).get("result") or {}
-    return [f.get("name") for f in described.get("fields") or []]
+                        runner).get("result")
+    fields = described.get("fields") if isinstance(described, dict) else None
+    if not isinstance(fields, list):
+        raise BuildStampError("the describe response has no fields list")
+    return [f.get("name") for f in fields if isinstance(f, dict)]
 
 
 def query_rows(target_org: str, runner=None) -> List[Dict[str, Any]]:
@@ -78,8 +84,11 @@ def query_rows(target_org: str, runner=None) -> List[Dict[str, Any]]:
             wanted.append(f)
     soql = f"SELECT {', '.join(wanted)} FROM {TYPE_API_NAME}"
     out = sf_json(["data", "query", "--query", soql, "--target-org", target_org], runner)
-    rows = (out.get("result") or {}).get("records") or []
-    return [{k: v for k, v in r.items() if k != "attributes"} for r in rows]
+    result = out.get("result")
+    rows = result.get("records") if isinstance(result, dict) else None
+    if not isinstance(rows, list):
+        raise BuildStampError("the query response has no records list")
+    return [{k: v for k, v in r.items() if k != "attributes"} for r in rows if isinstance(r, dict)]
 
 
 def current_org_id(target_org: str, runner=None) -> Optional[str]:
@@ -98,7 +107,12 @@ def read_stamps(target_org: str, record_name: str = record.LATEST, runner=None,
     Raises ``BuildStampError`` if the query fails or the named record does not exist.
     """
     rows = query_rows(target_org, runner)
-    stamps = [BuildStamp.from_record(r) for r in rows]
+    try:
+        stamps = [BuildStamp.from_record(r) for r in rows]
+    except BuildStampError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a malformed record is an error to report, not a traceback
+        raise BuildStampError(f"a stored record could not be parsed: {type(exc).__name__}: {exc}")
     if record_name != "all":
         stamps = [s for s in stamps if s.record_name == record_name]
         if not stamps:
@@ -158,12 +172,67 @@ def compare(intended, stored) -> str:
     return compare_detail(intended, stored)[0]
 
 
+def _scalar_diffs(want: BuildStamp, row: Dict[str, Any]) -> List[str]:
+    """Differences between what was sent and the stored scalar fields (Text values cut to 255)."""
+    from .model import TEXT_MAX, as_bool, cut_text, normalize_datetime
+
+    def cut(v):
+        return None if v in (None, "") else cut_text(v, TEXT_MAX)
+
+    def txt(v):
+        return None if v in (None, "") else str(v)
+
+    pairs = [
+        ("RLM_Commit__c", cut(want.commit), txt(row.get("RLM_Commit__c"))),
+        ("RLM_Branch__c", cut(want.branch), txt(row.get("RLM_Branch__c"))),
+        ("RLM_CCIFlow__c", cut(want.flow), txt(row.get("RLM_CCIFlow__c"))),
+        ("RLM_OrgShape__c", cut(want.org_shape), txt(row.get("RLM_OrgShape__c"))),
+        ("RLM_OrgRelease__c", cut(want.org_release), txt(row.get("RLM_OrgRelease__c"))),
+        ("RLM_OriginalOrgId__c", cut(want.original_org_id), txt(row.get("RLM_OriginalOrgId__c"))),
+        ("RLM_DevHubOrgId__c", cut(want.dev_hub_org_id), txt(row.get("RLM_DevHubOrgId__c"))),
+        ("RLM_DirtyTree__c", bool(want.dirty), as_bool(row.get("RLM_DirtyTree__c"))),
+        ("RLM_StartedAt__c", want.started_at or None, normalize_datetime(row.get("RLM_StartedAt__c")) or None),
+        ("RLM_StampedAt__c", want.stamped_at or None, normalize_datetime(row.get("RLM_StampedAt__c")) or None),
+        ("RLM_SchemaVersion__c", want.schema_version, _int_or_none(row.get("RLM_SchemaVersion__c"))),
+    ]
+    return [f"{n}: intended {a!r}, stored {b!r}" for n, a, b in pairs if a != b]
+
+
+def _int_or_none(value: Any) -> Optional[int]:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def compare_row(want: BuildStamp, row: Dict[str, Any]) -> Tuple[str, List[str]]:
+    """Verdict for one stored row: the scalars and the payload are each compared with ``want``.
+
+    Neither may fill in for the other, so a scalar field that was not stored, or a payload that
+    is missing or unparseable, is a mismatch.
+    """
+    if not want.commit or not want.stamped_at:
+        return UNVERIFIED, ["nothing to compare"]
+    diffs = _scalar_diffs(want, row)
+    raw = row.get("RLM_Payload__c")
+    try:
+        parsed = json.loads(raw) if raw else None
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, dict):
+        diffs.append("payload: missing or not a JSON object")
+    else:
+        _verdict_p, payload_diffs = compare_detail(want, parsed)
+        diffs.extend(f"payload {d}" for d in payload_diffs)
+    return (MISMATCH if diffs else MATCH), diffs
+
+
 def read_back(stamp: BuildStamp, record_names: List[str], target_org: str,
               runner=None) -> Tuple[str, List[str]]:
     """Query the org and compare each written record with ``stamp``. Query failure is ``unverified``."""
     try:
         rows = {r.get("DeveloperName"): r for r in query_rows(target_org, runner)}
-    except BuildStampError as exc:
+    except Exception as exc:  # noqa: BLE001 - an unreadable org leaves the write unverified, never a traceback
         return UNVERIFIED, [f"read-back query failed: {exc}"]
     verdicts, diffs = [], []
     for name in record_names:
@@ -171,7 +240,10 @@ def read_back(stamp: BuildStamp, record_names: List[str], target_org: str,
             verdicts.append(MISMATCH)
             diffs.append(f"{name}: record not found after deploy")
             continue
-        verdict, d = compare_detail(stamp, BuildStamp.from_record(rows[name]))
+        try:
+            verdict, d = compare_row(stamp, rows[name])
+        except Exception as exc:  # noqa: BLE001
+            verdict, d = UNVERIFIED, [f"could not compare: {type(exc).__name__}: {exc}"]
         verdicts.append(verdict)
         diffs.extend(f"{name}: {x}" for x in d)
     if MISMATCH in verdicts:
@@ -194,6 +266,8 @@ class WriteResult:
 
 def plan_write(stamp: BuildStamp, latest: bool = True, record_name: Optional[str] = None) -> WriteResult:
     """Build the records without touching an org (``write --dry-run``)."""
+    if record_name is not None:
+        record.check_record_name(record_name)
     names = [record_name or record.history_name(stamp)]
     if latest and record.LATEST not in names:
         names.append(record.LATEST)
@@ -210,6 +284,17 @@ def write_stamp(stamp: BuildStamp, target_org: str, api_version: str, *, latest:
     read-back that can't run returns verdict ``unverified`` instead.
     """
     result = plan_write(stamp, latest=latest, record_name=record_name)
+    # History is append-only: a name already in the org is refused, never overwritten.
+    history = result.record_names[0]
+    try:
+        existing = {r.get("DeveloperName") for r in query_rows(target_org, runner)}
+    except Exception:  # noqa: BLE001 - no table yet (first stamp) or unreadable; the deploy decides
+        existing = set()
+    if history in existing:
+        raise BuildStampError(
+            f"history record {history!r} already exists in the org; history is append-only, so the "
+            "write is refused (a stamp in the same second for the same commit, or a reused --record-name)"
+        )
     temp_dir = tempfile.mkdtemp(prefix="rlm_stamp_")
     try:
         record.write_project(temp_dir, result.records, api_version)

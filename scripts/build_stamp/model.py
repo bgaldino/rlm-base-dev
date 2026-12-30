@@ -121,6 +121,13 @@ def parse_flat_yaml(text: str) -> Dict[str, Any]:
     return out
 
 
+def _int_or(value: Any, default: int) -> int:
+    try:
+        return int(float(value)) if value not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
 @dataclass
 class BuildStamp:
     commit: str = ""
@@ -178,9 +185,11 @@ class BuildStamp:
 
     @classmethod
     def from_payload(cls, payload: Dict[str, Any]) -> "BuildStamp":
-        git = dict(payload.get("git") or {})
-        org = dict(payload.get("org") or {})
-        run = dict(payload.get("run") or {})
+        def member(key):
+            value = payload.get(key)
+            return dict(value) if isinstance(value, dict) else {}
+
+        git, org, run = member("git"), member("org"), member("run")
         stamp = cls(
             commit=git.pop("commit", "") or "",
             branch=git.pop("branch", "") or "",
@@ -192,10 +201,10 @@ class BuildStamp:
             dev_hub_org_id=org.pop("dev_hub_org_id", None),
             started_at=run.pop("started_at", None),
             stamped_at=run.pop("stamped_at", None),
-            flags=dict(payload.get("flags") or {}),
-            toolchain=dict(payload.get("toolchain") or {}),
-            truncated=list(payload.get("truncated") or []),
-            schema_version=int(payload.get("schema_version") or SCHEMA_VERSION),
+            flags=member("flags"),
+            toolchain=member("toolchain"),
+            truncated=[str(t) for t in (payload.get("truncated") if isinstance(payload.get("truncated"), list) else [])],
+            schema_version=_int_or(payload.get("schema_version"), SCHEMA_VERSION),
         )
         git.pop("short", None)
         stamp.git, stamp.org, stamp.run = git, org, run
@@ -279,7 +288,8 @@ class BuildStamp:
             branch=_blank(row.get("RLM_Branch__c")) or "",
             dirty=bool(as_bool(row.get("RLM_Dirty_Tree__c"))),
             flow=_blank(row.get("RLM_CCI_Flow__c")) or "manual",
-            org_shape=_blank(row.get("RLM_Org_Definition__c")),
+            # v1 stored a decorated string such as "beta (scratch, orgs/beta.json)": keep the bare name.
+            org_shape=((_blank(row.get("RLM_Org_Definition__c")) or "").split(" (", 1)[0].strip() or None),
             stamped_at=normalize_datetime(row.get("RLM_Build_Timestamp__c")),
             flags=flags,
             schema_version=1,

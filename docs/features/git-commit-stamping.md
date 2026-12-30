@@ -16,7 +16,7 @@ Every stamp deploys two records in one deploy:
 
 | Record (`DeveloperName`) | What it is |
 |---|---|
-| `B<yyyymmddHHMMSS>_<sha8>` | A **history** record: the stamp time (UTC) and the first 8 characters of the commit, 24 characters. Never overwritten, never pruned. The flow is in `RLM_CCIFlow__c`, not in the name. |
+| `B<yyyymmddHHMMSS>_<sha8>` | A **history** record: the stamp time (UTC) and the first 8 characters of the commit, 24 characters. Never overwritten, never pruned: a write whose name already exists in the org is refused, and `--record-name` may not be `Latest`, longer than 40 characters, or a name already in use. The flow is in `RLM_CCIFlow__c`, not in the name. |
 | `Latest` | Overwritten by each stamp that writes it, so the current build stays a lookup by name. |
 
 `Latest` is written by `prepare_rlm_org` and by any stamp that is not history-only (`cci task run stamp_git_commit` and `write` without `--history-only` also overwrite it, with their own flow value such as `manual`). The flows `prepare_snapshot_org` (a snapshot repair) and `prepare_ux` write a **history record only**, with their own `RLM_CCIFlow__c` value. That is how to answer "was `prepare_ux` re-run after the main build?": read the history, newest first. An org created from a snapshot carries its source build's history and then adds its own record.
@@ -136,7 +136,7 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow m
 python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow manual --dry-run
 ```
 
-`write` collects, deploys both records, then **reads them back** and compares schema version, commit, stamp time, start time, flow, branch, dirty state, org shape, org release, the original and dev hub org Ids, and that the stored payload parses as JSON, with what it intended. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
+`write` collects, deploys both records, then **reads them back**. The stored scalar fields and the stored payload are each compared with what was sent (neither can fill in for the other, and a missing or unparseable payload is a mismatch), covering schema version, commit, stamp time, start time, flow, branch, dirty state, org shape, org release, and the original and dev hub org Ids. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
 
 `read` compares the stamped org Id with the org's current Id. A difference is reported as "snapshot/copy of build <id>".
 

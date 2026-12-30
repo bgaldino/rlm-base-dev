@@ -227,7 +227,7 @@ def test_no_file_of_a_run_holds_the_org_password(tmp_path, monkeypatch, failing_
     monkeypatch.setattr(scenario_runner, "probe_org", lambda *_args, **_kwargs: {"state": "present", "detail": ""})
     monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_kwargs: tmp_path / "project")
     monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _root: None)
-    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_latest_stamp", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("scripts.build_harness.harness.provenance.read_org_records", lambda *_args, **_kwargs: None)
 
     result = scenario_runner.run_single_scenario(
         root=tmp_path,
@@ -789,3 +789,23 @@ def test_build_stamp_env_from_run_manifest(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(scenario_runner, "_start_dirty", lambda _root: False)
     again = scenario_runner.build_stamp_env(tmp_path, run_dir, "s", scenario_dir)
     assert again["RLM_BUILD_START_DIRTY"] == "true"
+
+
+def test_build_stamp_env_never_overwrites_a_manifest_that_failed_to_load(tmp_path, monkeypatch) -> None:
+    run_dir = tmp_path / "run"
+    scenario_dir = run_dir / "scenarios" / "s"
+    scenario_dir.mkdir(parents=True)
+    manifest = run_dir / "run_manifest.json"
+    manifest.write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(scenario_runner, "_start_dirty", lambda _root: True)
+    env = scenario_runner.build_stamp_env(tmp_path, run_dir, "s", scenario_dir)
+    assert manifest.read_text(encoding="utf-8") == "{not json"
+    assert "RLM_BUILD_START_DIRTY" not in env
+
+
+def test_start_dirty_survives_undecodable_git_output(tmp_path, monkeypatch) -> None:
+    def boom(*_a, **_k):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")
+
+    monkeypatch.setattr(scenario_runner.subprocess, "run", boom)
+    assert scenario_runner._start_dirty(tmp_path) is None

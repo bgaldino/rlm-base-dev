@@ -125,7 +125,10 @@ class StampGitCommit(SFDXBaseTask):
                 "Org config has no username. This task requires an org with a username."
             )
 
-        out_path = os.environ.get(OUT_ENV)
+        history_only = _truthy(self.options.get("history_only"))
+        # Only the full-build stamp writes the file the harness compares with Latest; a
+        # history-only stamp ignores an exported RLM_BUILD_STAMP_OUT.
+        out_path = None if history_only else os.environ.get(OUT_ENV)
         if out_path:
             # A stale file from an earlier run must never stand in for this run's stamp.
             try:
@@ -135,7 +138,6 @@ class StampGitCommit(SFDXBaseTask):
 
         flow_name = self.options.get("flow_name") or "manual"
         fail_on_error = _truthy(self.options.get("fail_on_error"))
-        history_only = _truthy(self.options.get("history_only"))
         record_name = self.options.get("record_name") or None
 
         try:

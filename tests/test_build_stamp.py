@@ -91,7 +91,7 @@ class FakeRunner:
     """Answers git and sf from tables; records every call."""
 
     def __init__(self, git=None, sf=None, org_rows=None, deploy_stdout=None, deploy_returncode=0,
-                 fields=None):
+                 fields=None, rows_after_deploy=None):
         self.git = {
             ("rev-parse", "HEAD"): FULL,
             ("rev-parse", "--abbrev-ref", "HEAD"): "feature/x",
@@ -103,6 +103,7 @@ class FakeRunner:
         self.fields = fields if fields is not None else list(bs.model.V2_FIELDS)
         self.deploy_stdout = deploy_stdout or json.dumps({"status": 0, "result": {"success": True}})
         self.deploy_returncode = deploy_returncode
+        self.rows_after_deploy = rows_after_deploy
         self.calls = []
         self.deployed = {}
         self.sf_extra = sf or {}
@@ -142,6 +143,8 @@ class FakeRunner:
             base = Path(cwd, "force-app", "main", "default", "customMetadata")
             self.deployed = {p.name: p.read_text(encoding="utf-8") for p in base.glob("*.xml")}
             self.deployed["sfdx-project.json"] = Path(cwd, "sfdx-project.json").read_text(encoding="utf-8")
+            if self.rows_after_deploy is not None:
+                self.rows = list(self.rows_after_deploy)
             return completed(command, stdout=self.deploy_stdout, returncode=self.deploy_returncode)
         if command[1:3] == ["sobject", "describe"]:
             return completed(command, stdout=json.dumps(
@@ -171,6 +174,17 @@ def make_stamp(**kw):
 # ---------------------------------------------------------------- tests
 
 class Model(unittest.TestCase):
+    def test_v1_decorated_org_definition_reads_as_the_bare_shape(self):
+        row = dict(row_from_record_xml("v1_record.md-meta.xml"))
+        self.assertEqual(BuildStamp.from_record(row).org_shape, "beta")
+
+    def test_secret_looking_keys_are_redacted_whatever_the_separator(self):
+        from scripts.build_stamp.collect import flags_from_custom
+        out = flags_from_custom({"api-key": "x", "session_id": "y", "Access.Token": "z", "pde": True,
+                                 "client secret": "q"})
+        self.assertEqual(out, {"api-key": "[REDACTED]", "session_id": "[REDACTED]",
+                               "Access.Token": "[REDACTED]", "pde": True, "client secret": "[REDACTED]"})
+
     def test_schema_version_constant(self):
         self.assertEqual(bs.SCHEMA_VERSION, 2)
 
@@ -228,7 +242,7 @@ class Model(unittest.TestCase):
         self.assertEqual(stamp.branch, "feature/x")
         self.assertIs(stamp.dirty, False)
         self.assertEqual(stamp.flow, "prepare_rlm_org")
-        self.assertEqual(stamp.org_shape, "beta (scratch, orgs/beta.json)")
+        self.assertEqual(stamp.org_shape, "beta")  # the decorated v1 string is reduced to the bare name
         self.assertEqual(stamp.stamped_at, "2026-11-19T02:30:15Z")
         self.assertEqual(stamp.flags, {"billing": True, "qb": False})
         self.assertIsNone(stamp.original_org_id)
@@ -618,7 +632,7 @@ class Org(unittest.TestCase):
         rows = [dict(row_from_record_xml("v2_latest.md-meta.xml"))]  # placeholder, replaced below
         recs, _ = record.build_records(stamp, [name, "Latest"])
         rows = [record.parse_record_xml(x) for x in recs.values()]
-        runner = FakeRunner(org_rows=rows)
+        runner = FakeRunner(rows_after_deploy=rows)
         result = org.write_stamp(stamp, "stamp@example.com", "68.0", runner=runner)
         self.assertEqual(result.verdict, "match")
         self.assertEqual(result.record_names, [name, "Latest"])
@@ -634,6 +648,52 @@ class Org(unittest.TestCase):
             self.assertIn("stamp@example.com", cmd)
             self.assertNotIn("--access-token", cmd)
 
+    def test_existing_history_name_is_refused_and_nothing_deploys(self):
+        stamp = make_stamp()
+        name = record.history_name(stamp)
+        recs, _ = record.build_records(stamp, [name])
+        runner = FakeRunner(org_rows=[record.parse_record_xml(recs[name])])
+        with self.assertRaises(BuildStampError) as ctx:
+            org.write_stamp(stamp, "u@example.com", "68.0", runner=runner)
+        self.assertIn("append-only", str(ctx.exception))
+        self.assertFalse([c for c in runner.sf_calls() if c[1:4] == ["project", "deploy", "start"]])
+
+    def test_record_name_override_may_not_be_latest_or_malformed(self):
+        for bad in ("Latest", "x" * 41, "1abc", "a-b", "a__b", ""):
+            with self.subTest(bad=bad):
+                if bad == "":
+                    continue
+                with self.assertRaises(BuildStampError):
+                    org.plan_write(make_stamp(), record_name=bad)
+        self.assertEqual(org.plan_write(make_stamp(), record_name="Manual_1").record_names[0], "Manual_1")
+
+    def test_read_back_checks_scalars_and_payload_separately(self):
+        stamp = make_stamp()
+        name = record.history_name(stamp)
+        recs, _ = record.build_records(stamp, [name, "Latest"])
+        rows = [record.parse_record_xml(x) for x in recs.values()]
+        # Scalar commit blanked: the payload alone must not make this a match.
+        blank = [dict(r, RLM_Commit__c=None) for r in rows]
+        v, d = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=blank))
+        self.assertEqual(v, "mismatch")
+        self.assertTrue(any("RLM_Commit__c" in x for x in d))
+        # Payload blanked: the scalars alone must not make this a match.
+        nopayload = [dict(r, RLM_Payload__c=None) for r in rows]
+        v, d = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=nopayload))
+        self.assertEqual(v, "mismatch")
+        self.assertTrue(any("payload" in x for x in d))
+        v, _ = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=rows))
+        self.assertEqual(v, "match")
+
+    def test_unexpected_response_shapes_are_errors_not_tracebacks(self):
+        for out in ({"status": 0, "result": None}, {"status": 0, "result": {"records": None}}, [1, 2]):
+            with self.subTest(out=out):
+                runner = FakeRunner(sf={"data query": out})
+                with self.assertRaises(BuildStampError):
+                    org.read_stamps("u@example.com", "all", runner=runner, check_org=False)
+        row = dict(row_from_record_xml("v2_latest.md-meta.xml"), RLM_Payload__c='{"git": 5, "flags": 3, "run": "x"}')
+        self.assertEqual(BuildStamp.from_record(row).flags, {})
+
     def test_history_only_leaves_latest_alone(self):
         runner = FakeRunner()
         result = org.write_stamp(make_stamp(), "u@example.com", "68.0", latest=False, runner=runner,
@@ -647,11 +707,11 @@ class Org(unittest.TestCase):
         name = record.history_name(stamp)
         stale = make_stamp(commit=OTHER)
         recs, _ = record.build_records(stale, [name])
-        runner = FakeRunner(org_rows=[record.parse_record_xml(recs[name])])
+        runner = FakeRunner(rows_after_deploy=[record.parse_record_xml(recs[name])])
         result = org.write_stamp(stamp, "u@example.com", "68.0", runner=runner)
         self.assertEqual(result.verdict, "mismatch")
         self.assertTrue(any("Latest: record not found" in d for d in result.diffs))
-        self.assertTrue(any(d.startswith(f"{name}: commit") for d in result.diffs))
+        self.assertTrue(any(d.startswith(f"{name}: RLM_Commit__c") for d in result.diffs))
 
     def test_query_failure_after_deploy_is_unverified(self):
         runner = FakeRunner(sf={"sobject describe": {"status": 1, "message": "boom"}})

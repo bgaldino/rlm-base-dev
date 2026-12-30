@@ -35,11 +35,14 @@ def _start_dirty(root: Path) -> Optional[bool]:
             ["git", "-C", str(root), "status", "--porcelain", "-z"],
             capture_output=True, text=True, timeout=30,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ValueError):  # ValueError: undecodable output
         return None
     if result.returncode != 0:
         return None
-    return bool(dirty_paths(result.stdout))
+    try:
+        return bool(dirty_paths(result.stdout))
+    except Exception:  # noqa: BLE001 - optional stamping never stops a build (e.g. undecodable names)
+        return None
 
 
 def build_stamp_env(root: Path, run_dir: Path, scenario_id: str, scenario_dir: Path) -> Dict[str, str]:
@@ -51,17 +54,24 @@ def build_stamp_env(root: Path, run_dir: Path, scenario_id: str, scenario_dir: P
     """
     manifest_path = run_dir / "run_manifest.json"
     manifest: Dict[str, Any] = {}
+    loaded_ok = False
     if manifest_path.exists():
         try:
             loaded = load_json(manifest_path)
-            manifest = loaded if isinstance(loaded, dict) else {}
+            if isinstance(loaded, dict):
+                manifest, loaded_ok = loaded, True
         except (OSError, ValueError):
-            manifest = {}
-    if "start_dirty" not in manifest and manifest_path.exists():
+            pass
+    # Normally the run command records start_dirty before any org is created. This is the
+    # fallback for a manifest that predates it. Never rewrite a manifest that failed to load.
+    if loaded_ok and "start_dirty" not in manifest:
         dirty = _start_dirty(root)
         if dirty is not None:
             manifest["start_dirty"] = dirty
-            write_json(manifest_path, manifest)
+            try:
+                write_json(manifest_path, manifest)
+            except OSError:
+                pass
     env = {
         "RLM_BUILD_RUN_ID": run_dir.name,
         "RLM_BUILD_SCENARIO": scenario_id,
@@ -523,16 +533,19 @@ def run_single_scenario(
                 )
                 continue
 
-            if step.target_name == "stamp_git_commit":
-                # An earlier attempt's file must not stand in for this attempt's stamp if the step
-                # dies before the task runs. A resume that skips this step keeps the file.
-                (scenario_dir / "build_stamp.json").unlink(missing_ok=True)
             base_cmd = ["cci", step.target_type, "run", step.target_name, "--org", org_alias]
             attempt = 0
             step_completed = False
             latest_result: Dict[str, Any] = {}
             total_attempt_duration = 0.0
             while attempt <= retry_budget:
+                if step.target_name == "stamp_git_commit":
+                    # An earlier attempt's file must not stand in for this attempt's stamp if the
+                    # attempt dies before the task runs. A resume that skips this step keeps the file.
+                    try:
+                        (scenario_dir / "build_stamp.json").unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 latest_result = run_command(
                     root,
                     base_cmd,

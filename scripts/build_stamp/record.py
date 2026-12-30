@@ -1,6 +1,7 @@
 """CMDT record generation and parsing, and payload truncation. Pure: no sf, no git."""
 import json
 import os
+import re
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Tuple
 
@@ -14,6 +15,21 @@ LATEST = "Latest"
 # LongTextArea maximum assumed for the CMDT payload field; confirm live.
 PAYLOAD_MAX = 32768
 CMDT_DIR = os.path.join("force-app", "main", "default", "customMetadata")
+
+
+HISTORY_NAME_MAX = 40
+_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$")
+
+
+def check_record_name(name: str) -> None:
+    """Refuse a ``--record-name`` that would overwrite ``Latest`` or is not a valid, short API name."""
+    if name == LATEST:
+        raise BuildStampError("record name 'Latest' is reserved for the current build; history records are append-only")
+    if len(name) > HISTORY_NAME_MAX or not _NAME_RE.match(name):
+        raise BuildStampError(
+            f"record name {name!r} must be letters, digits and single underscores, start with a letter, "
+            f"and be at most {HISTORY_NAME_MAX} characters"
+        )
 
 
 def history_name(stamp: BuildStamp) -> str:

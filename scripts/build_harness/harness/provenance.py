@@ -68,6 +68,36 @@ def read_latest_stamp(org_alias: str, sf_alias: Optional[str] = None) -> Optiona
     return stamps[0].to_json_obj() if stamps else None
 
 
+def read_org_records(org_alias: str, sf_alias: Optional[str] = None) -> Optional[Dict[str, Dict[str, Any]]]:
+    """Every stamp record in the org by record name (JSON shape of ``read --json``); ``None`` if unreadable."""
+    from scripts.build_stamp import read_stamps
+
+    try:
+        stamps = read_stamps(sf_alias or f"rlm-base__{org_alias}", "all")
+    except Exception:  # noqa: BLE001 - an unreadable org never fails a run
+        return None
+    return {s.record_name: s.to_json_obj() for s in stamps}
+
+
+def _history_name(intended: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The history record the stamp meant to write, by the same rule the writer uses."""
+    if not intended:
+        return None
+    from scripts.build_stamp import BuildStamp, history_name
+
+    try:
+        return history_name(BuildStamp.from_payload(intended))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _redact_flags(flags: Dict[str, Any]) -> Dict[str, Any]:
+    """The flags with secret-looking keys redacted, by the same rule the org stamp uses."""
+    from scripts.build_stamp.collect import is_potential_secret_key
+
+    return {k: ("[REDACTED]" if is_potential_secret_key(k) else v) for k, v in (flags or {}).items()}
+
+
 def _verdict(intended: Optional[Dict[str, Any]], org: Optional[Dict[str, Any]]) -> str:
     if intended is None or org is None:
         return "unverified"
@@ -106,6 +136,9 @@ def write_build_provenance(
         None,
     )
 
+    # A verdict already reached for this same stamp event stands: regenerating the report later
+    # (org expired, intended file gone) must not turn a match or mismatch into "unverified".
+    prior_final = None
     # Keep the org stamp already read for this same stamp event. The org may be deleted or expired
     # by now, or a later stamp may have overwritten Latest; neither changes what this build wrote.
     # A resume that runs the stamp step again has a new recorded_at, so it is read afresh.
@@ -117,18 +150,41 @@ def write_build_provenance(
             prior = None
         if (
             isinstance(prior, dict)
-            and prior.get("org") is not None
             and prior.get("recorded_at") == stamp_event.get("recorded_at")
         ):
-            read_org = lambda _alias, _prior=prior["org"]: _prior  # noqa: E731
+            if prior.get("read_back") in ("match", "mismatch") and prior.get("intended") is not None:
+                prior_final = prior
+            elif prior.get("org") is not None:
+                read_org = lambda _alias, _prior=prior["org"]: _prior  # noqa: E731
 
     intended = _intended_payload(scenario_dir, stamp_event)
     org_stamp: Optional[Dict[str, Any]] = None
-    if stamp_event is not None and org_alias:
-        try:
-            org_stamp = (read_org or (lambda alias: read_latest_stamp(alias, sf_alias)))(org_alias)
-        except Exception:  # noqa: BLE001 - never fail the run on the read
-            org_stamp = None
+    history_stamp: Optional[Dict[str, Any]] = None
+    history_checked = False
+    if prior_final is not None:
+        intended = prior_final.get("intended")
+        org_stamp = prior_final.get("org")
+        history_stamp = prior_final.get("history")
+        history_checked = bool(prior_final.get("history_checked"))
+        verdict = prior_final["read_back"]
+    else:
+        if stamp_event is not None and org_alias:
+            try:
+                if read_org is None:
+                    records = read_org_records(org_alias, sf_alias)
+                    if records is not None:
+                        org_stamp = records.get("Latest")
+                        name = _history_name(intended)
+                        history_checked = name is not None
+                        history_stamp = records.get(name) if name else None
+                else:
+                    org_stamp = read_org(org_alias)
+            except Exception:  # noqa: BLE001 - never fail the run on the read
+                org_stamp = None
+        verdict = _verdict(intended, org_stamp)
+        if history_checked and verdict == "match":
+            # The task writes the history record and Latest together; both must hold the stamp.
+            verdict = _verdict(intended, history_stamp) if history_stamp is not None else "mismatch"
     stamp_summary = {
         "attempted": stamp_event is not None,
         "event_status": stamp_event.get("status") if stamp_event else None,
@@ -138,7 +194,9 @@ def write_build_provenance(
         "recorded_at": stamp_event.get("recorded_at") if stamp_event else None,
         "intended": intended,
         "org": org_stamp,
-        "read_back": _verdict(intended, org_stamp),
+        "history": history_stamp,
+        "history_checked": history_checked,
+        "read_back": verdict,
     }
 
     provenance = {
@@ -154,7 +212,7 @@ def write_build_provenance(
             "snapshot": run_manifest.get("snapshot"),
             "selected_scenarios": run_manifest.get("selected_scenarios"),
         },
-        "effective_flags": effective_flags,
+        "effective_flags": _redact_flags(effective_flags),
         "checkpoint": {
             "last_successful_step": checkpoint.get("last_successful_step"),
             "last_successful_target": checkpoint.get("last_successful_target"),

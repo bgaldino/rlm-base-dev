@@ -21,9 +21,11 @@ from .model import BuildStamp, BuildStampError, normalize_datetime
 # Regenerated during the build, so never counts as dirty.
 BUILD_OUTPUT_PATHS = ("unpackaged/post_ux/",)
 MAX_DIRTY_PATHS = 50
+# Matched against the key lower-cased with ``-``, ``_``, ``.`` and spaces removed, so
+# ``api-key``, ``API_KEY`` and ``apiKey`` are all caught.
 SECRET_KEY_FRAGMENTS = (
-    "token", "secret", "password", "passwd", "credential",
-    "apikey", "api_key", "private_key", "auth",
+    "token", "secret", "password", "passwd", "credential", "key", "auth",
+    "session", "cookie", "bearer", "jwt", "signature", "pwd",
 )
 ENV_RUN_ID = "RLM_BUILD_RUN_ID"
 ENV_SCENARIO = "RLM_BUILD_SCENARIO"
@@ -60,6 +62,8 @@ def sf_json(args: List[str], runner=None, timeout: int = 120, cwd: Optional[str]
         if check and result.returncode != 0:
             raise BuildStampError("sf command failed")
         return {"status": result.returncode, "result": output}
+    if not isinstance(output, dict):
+        raise BuildStampError(f"sf returned an unexpected JSON value ({type(output).__name__})")
     if check and output.get("status", result.returncode) != 0:
         raise BuildStampError(str(output.get("message") or "sf command failed"))
     return output
@@ -134,7 +138,7 @@ def collect_git(repo_root: str, runner=None) -> Dict[str, Any]:
 # ---------------------------------------------------------------- flags
 
 def is_potential_secret_key(key: str) -> bool:
-    lower = key.lower()
+    lower = re.sub(r"[-_.\s]", "", str(key).lower())
     return any(frag in lower for frag in SECRET_KEY_FRAGMENTS)
 
 

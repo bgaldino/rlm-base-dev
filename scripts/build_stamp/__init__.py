@@ -33,9 +33,10 @@ Public API (all raise ``BuildStampError`` on failure unless noted)::
 """
 from .collect import collect_stamp
 from .model import SCHEMA_VERSION, BuildStamp, BuildStampError
+from .record import history_name
 from .org import compare, compare_detail, plan_write, read_stamps, write_stamp
 
 __all__ = [
     "SCHEMA_VERSION", "BuildStamp", "BuildStampError", "collect_stamp", "write_stamp",
-    "read_stamps", "compare", "compare_detail", "plan_write",
+    "read_stamps", "history_name", "compare", "compare_detail", "plan_write",
 ]
