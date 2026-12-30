@@ -85,6 +85,8 @@ def scratch_org_name(org_config) -> Optional[str]:
 
 
 def scratch_org_arguments(org_config) -> List[str]:
-    """The arguments that give a Robot setup suite ``scratch_org_name``; none for any other org."""
-    name = scratch_org_name(org_config)
-    return ["--variable", f"SCRATCH_ORG:{name}"] if name else []
+    """The arguments that give a Robot setup suite ``scratch_org_name``, empty for any other org.
+
+    Always passed: Robot takes a variable that its command line does not set from ``ROBOT_OPTIONS``, which
+    could name another org."""
+    return ["--variable", f"SCRATCH_ORG:{scratch_org_name(org_config) or ''}"]

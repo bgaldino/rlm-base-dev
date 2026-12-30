@@ -388,7 +388,8 @@ def test_only_a_scratch_org_is_named_to_a_browser_step():
     harness.equal("and to Robot", robot_utils.scratch_org_arguments(scratch), ["--variable", "SCRATCH_ORG:my-org"])
     for what, org in orgs.items():
         harness.equal(f"nothing is named ({what})",
-                      (robot_utils.scratch_org_name(org), robot_utils.scratch_org_arguments(org)), (None, []))
+                      (robot_utils.scratch_org_name(org), robot_utils.scratch_org_arguments(org)),
+                      (None, ["--variable", "SCRATCH_ORG:"]))
 
 
 def test_the_page_is_known_by_its_title():
