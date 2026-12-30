@@ -455,11 +455,8 @@ class Collect(unittest.TestCase):
         runner = FakeRunner(git={("rev-parse", "--abbrev-ref", "HEAD"): "HEAD",
                                  ("describe", "--tags", "--exact-match", "HEAD"): "v264.1"})
         self.assertEqual(self.collect(runner)[1].branch, "v264.1")
-        runner = FakeRunner(git={("rev-parse", "--abbrev-ref", "HEAD"): "HEAD",
-                                 ("describe", "--tags", "--exact-match", "HEAD"):
-                                 subprocess.CalledProcessError(128, ["git"], stderr="no tag")})
+        runner = FakeRunner(git={("rev-parse", "--abbrev-ref", "HEAD"): "HEAD"})
         # a non-zero git exit (as the real runner returns it) falls back to the short hash
-        runner.git[("describe", "--tags", "--exact-match", "HEAD")] = BuildStampError("x")
         orig = runner.__call__
 
         def fail_describe(command, **kw):

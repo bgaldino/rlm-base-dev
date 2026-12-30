@@ -49,7 +49,8 @@ the step) and removes the file. Reports read events only, even if the org expire
 An attempt event with no result event after it is reported as interrupted. A task whose write raised
 before any read-back (a refused name, a missing type, a failed deploy) saves `read_back: failed` with
 its `error`; a deploy that timed out or did not finish may still land, so read the org to know. A
-missing receipt means `unverified`, and a step its `when:` skipped is not an attempt. A snapshot repair writes history only and has no full-build
+missing receipt means `unverified`. A step its `when:` skipped, or one the run never reached, is not
+an attempt and reads `not_attempted`. A snapshot repair writes history only and has no full-build
 receipt. See [commit stamping](../../../docs/features/git-commit-stamping.md).
 
 ### Checking a stamp

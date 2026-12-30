@@ -33,8 +33,9 @@ def write_build_provenance(
     # The task read both records right after deploy, so a report never needs a live org.
     event = stamp_event or {}
     receipt = event.get("stamp_receipt") or {}
+    attempted = interrupted or (stamp_event is not None and stamp_event.get("status") != "skipped")
     stamp_summary = {
-        "attempted": interrupted or (stamp_event is not None and stamp_event.get("status") != "skipped"),
+        "attempted": attempted,
         "interrupted_attempt": interrupted,
         "event_status": event.get("status"),
         "duration_seconds": event.get("duration_seconds"),
@@ -46,7 +47,7 @@ def write_build_provenance(
         "history": receipt.get("history"),
         "records": receipt.get("records", []),
         "diffs": receipt.get("diffs", []),
-        "read_back": receipt.get("read_back", "unverified"),
+        "read_back": receipt.get("read_back", "unverified") if attempted else "not_attempted",
     }
 
     provenance = {

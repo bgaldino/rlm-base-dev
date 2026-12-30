@@ -3,8 +3,8 @@ Custom CumulusCI task that stamps a build's provenance into a Salesforce org.
 
 A thin wrapper over ``scripts/build_stamp`` (the shared collect / write / read-back module,
 also used by the build harness and the skills). The module reads git from the repository root,
-gathers the org identity, release and toolchain, deploys a history record plus
-``RLM_Build_Info__mdt.Latest``, then reads the records back and compares them.
+gathers the org identity, release and toolchain, deploys a history record and, unless
+``history_only``, ``RLM_Build_Info__mdt.Latest``, then reads the records back and compares them.
 
 The log names the records and verdict. For a full build the harness supplies a private
 output file for this attempt's intended payload and the org read-back.
@@ -65,8 +65,8 @@ class StampGitCommit(SFDXBaseTask):
     ``RLM_Build_Info__mdt.Latest``), then reads them back.
 
     Non-fatal by default: a failure is logged as a warning so this task never breaks a flow that
-    has already completed all real work. Set ``fail_on_error`` to fail on a deploy failure or a
-    read-back mismatch.
+    has already completed all real work. Set ``fail_on_error`` to fail when the stamp cannot be
+    collected, deployed or saved, or reads back different; an unverified read-back only warns.
     """
 
     # SFDXBaseTask leaves this False, which makes cci reject --org.
@@ -84,8 +84,8 @@ class StampGitCommit(SFDXBaseTask):
         },
         "fail_on_error": {
             "description": (
-                "Fail the task on a deploy failure or a read-back mismatch instead of "
-                "logging a warning. Defaults to False."
+                "Fail the task when the stamp cannot be collected, deployed or saved, or reads "
+                "back different, instead of logging a warning. Defaults to False."
             ),
             "required": False,
         },
@@ -171,8 +171,8 @@ class StampGitCommit(SFDXBaseTask):
             )
         except Exception as exc:  # noqa: BLE001 - a stamp must never fail the build it describes
             self._fail(
-                f"{type(exc).__name__}: {exc}\nThe org build completed successfully but the commit "
-                "stamp may not have been deployed: read it back to know.",
+                f"{type(exc).__name__}: {exc}\nThe commit stamp may not have been deployed: "
+                "read it back to know.",
                 out_path,
                 fail_on_error,
             )
