@@ -532,7 +532,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    1. The interpreter that `RLM_SETUP_UI_PYTHON` names.
    2. Its own `.venv-ui`.
-   3. In a linked git worktree with none of its own: the main checkout's `.venv-ui`, when it can be run from there. `auto_fix_ui` leaves that one alone and names it; run the command in the main checkout to repair it.
+   3. In a linked git worktree with none of its own: the main checkout's `.venv-ui`, when it can be run from there. `auto_fix_ui` leaves that one alone and names it; run the command in the main checkout to repair it. CumulusCI does not run in a linked worktree, so to give a worktree its own (when its branch pins another version, for example), run `python3 -m tasks.setup_ui_utils` at its root.
 
    A separate clone has no link to your main checkout, so it needs its own environment, or the variable (in that clone's `.env.local`, for example):
 

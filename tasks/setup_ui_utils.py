@@ -92,7 +92,7 @@ def how_to_set_up(state: str = MISSING, detail: str = "") -> str:
         return f"{PYTHON_VARIABLE} is set, so repair that environment by hand (in Docker: pull or rebuild the image)"
     if is_borrowed(detail):
         return (f"Run this in the main checkout: {SETUP_COMMAND}. Or, when this branch pins another version, give "
-                "this checkout its own: python3 -m tasks.setup_ui_utils")
+                "this checkout its own, at its root: python3 -m tasks.setup_ui_utils")
     return f"{'Repair it' if state == BROKEN else 'Set it up'} with: {SETUP_COMMAND}"
 
 
