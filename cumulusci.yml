@@ -3161,9 +3161,10 @@ tasks:
       their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive
       where lines would post twice or to the wrong account, naming each. After writing it reads the rules back
       and fails if the org does not hold what it intended. A rule that is missing, or has another priority or
-      other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes
-      nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass
-      -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+      other filter rows, is reported and left alone, and the run still succeeds; with -o param1 strict the run fails,
+      names those rules and is undone as a whole. prepare_billing passes strict unless refresh is on. Safe to run
+      again. Changes nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns.
+      Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
     class_path: tasks.rlm_ledger_rules.ActivateLedgerRuleFilters
     options:
       path: scripts/apex/activateLedgerRuleFilters.apex
@@ -5306,10 +5307,12 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
       19:
         # Steps 2 and 4 load the filtered ledger rules Inactive, because SFDMU can't load their filter rows
-        # without repeating them. The class field they read deploys in step 1. It runs on a refresh too:
-        # the rules are there after the first load.
+        # without repeating them. The class field they read deploys in step 1. Those loads bring all six
+        # rules, so a missing or edited one stops the build. Step 24 is this step on a refresh.
         task: activate_ledger_rule_filters
-        when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
+        options:
+          param1: strict
       # prepare_billing_portal is step 23, after the sample accounts (step 22) its sample portal
       # user needs.
       20:
@@ -5328,6 +5331,11 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
       23:
         flow: prepare_billing_portal
+      24:
+        # Step 19 on a refresh, which loads no billing data: an org built before the six rules shipped has none
+        # of them, so a missing or edited rule is only reported. No step after 19 depends on it, so it is last.
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
 
   prepare_promotions:
     group: Revenue Lifecycle Management

@@ -469,22 +469,29 @@ def test_flows():
     task = block("activate_ledger_rule_filters", "tasks")
     check("task class and script", (re.search(r"class_path: (\S+)", task).group(1), re.search(r"path: (scripts\S+)", task).group(1)),
           ("tasks.rlm_ledger_rules.ActivateLedgerRuleFilters", "scripts/apex/activateLedgerRuleFilters.apex"))
-    billing = {name: (n, body) for n, name, body in steps("prepare_billing")}
+    # By step number: the script has two steps, one for a build and one for a refresh.
+    billing = {name: n for n, name, _ in reversed(steps("prepare_billing"))}
+    ledger = [(n, body) for n, name, body in steps("prepare_billing") if name == "activate_ledger_rule_filters"]
     check("runs after the field deploy and the data load",
-          all(billing["deploy_post_billing"][0] < billing[load][0] < billing["activate_ledger_rule_filters"][0]
+          all(billing["deploy_post_billing"] < billing[load] < n for n, _ in ledger
               for load in ("insert_billing_data", "insert_mfg_billing_data")), True)
-    check("the build writes, it does not only check", "param1" in billing["activate_ledger_rule_filters"][1], False)
     flag = "project_config.project__custom__"
-    guard = f"{flag}billing and ({flag}qb or {flag}mfg)"
-    whens = {name: re.findall(r"^        when: (.*)$", billing[name][1], re.M)[0]
-             for name in ("insert_billing_data", "insert_mfg_billing_data", "activate_ledger_rule_filters")}
-    check("runs wherever a plan's rules are, a refresh included", whens["activate_ledger_rule_filters"], guard)
-    check("which is where a plan loads, apart from a refresh",
-          [whens[name] for name in ("insert_billing_data", "insert_mfg_billing_data")],
-          [f"{flag}billing and not {flag}refresh and {flag}{data}" for data in ("qb", "mfg")])
+    either = f"({flag}qb or {flag}mfg)"
+    guard = f"{flag}billing and {either}"
+
+    def when(body):
+        return re.findall(r"^        when: (.*)$", body, re.M)
+    check("a build that loads the data fails on a rule that needs attention, a refresh only reports it",
+          [(when(body), re.findall(r"^          param1: (.*)$", body, re.M)) for _, body in ledger],
+          [([f"{flag}billing and not {flag}refresh and {either}"], ["strict"]),
+           ([f"{flag}billing and {flag}refresh and {either}"], [])])
+    check("no step ignores a failure", [n for n, body in ledger if "ignore_failure" in body], [])
+    check("the plans load wherever the strict step runs",
+          [when(body) for _, name, body in steps("prepare_billing") if name in ("insert_billing_data", "insert_mfg_billing_data")],
+          [[f"{flag}billing and not {flag}refresh and {flag}{data}"] for data in ("qb", "mfg")])
     ready = [body for _, name, body in steps("check_org_readiness") if name == "activate_ledger_rule_filters"]
     check("the readiness flow only checks", [re.findall(r"param1: (.*)", b) for b in ready], [["check"]])
-    check("the readiness step runs under the same condition", [re.findall(r"^        when: (.*)$", b, re.M) for b in ready], [[guard]])
+    check("the readiness step runs under the same condition", [when(b) for b in ready], [[guard]])
 
 
 if __name__ == "__main__":

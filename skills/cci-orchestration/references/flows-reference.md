@@ -307,11 +307,13 @@ Add the approval context tags and pricing steps to an org that is already built.
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
 18. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+   - `param1`: `strict`
 20. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
 21. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
 22. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
 23. **flow** `prepare_billing_portal`
+24. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
 
 ---
 
