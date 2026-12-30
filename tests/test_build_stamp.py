@@ -128,6 +128,8 @@ class FakeRunner:
                 out += "" if key[0] == "status" else "\n"
                 if kwargs.get("text") is False:
                     out = out.encode("utf-8")
+            elif kwargs.get("text") is not False:
+                out = out.decode("utf-8")  # text mode decodes, as subprocess does: bad bytes raise
             return completed(command, stdout=out)
         assert command[0] == "sf", command
         assert "--target-org" in command or command[1] == "--version" or command[1] == "plugins", command

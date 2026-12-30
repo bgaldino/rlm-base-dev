@@ -57,17 +57,26 @@ receipt. See [commit stamping](../../../docs/features/git-commit-stamping.md).
 ### Checking a stamp
 
 For a manual task, set `export RLM_BUILD_RUN_ID=$(python -c 'import uuid; print(uuid.uuid4())')`
-before **each** attempt. Set `RUN_ID=$RLM_BUILD_RUN_ID`, `COMMIT=$(git rev-parse HEAD)` and
-`FLOW=manual` (or the supplied flow name). For a harness run, use `run_id` and `git_sha` from
-`run_manifest.json` and `FLOW=prepare_rlm_org` or `FLOW=prepare_snapshot_org`. Set `TARGET` to
-the sf alias and `HISTORY_ONLY=true` for a history-only write (`prepare_ux` and snapshot repairs),
-`false` otherwise. A fresh run ID distinguishes a refused write from an older success.
+before **each** attempt. Set `RUN_ID=$RLM_BUILD_RUN_ID`, `COMMIT=$(git rev-parse HEAD)`,
+`FLOW=manual` (or the supplied flow name), and `HISTORY_ONLY=true` if the task ran with
+`history_only`, `false` otherwise. A fresh run ID distinguishes a refused write from an older success.
+
+For a harness run, use `run_id` and `git_sha` from `run_manifest.json`, and check each record the
+flow wrote:
+
+| Run | Records per scenario | Check with |
+|---|---|---|
+| Full build, `ux` on | a history-only record from `prepare_ux`, then a history record and `Latest` | `FLOW=prepare_ux HISTORY_ONLY=true`, then `FLOW=prepare_rlm_org HISTORY_ONLY=false` |
+| Full build, `ux` off | a history record and `Latest` | `FLOW=prepare_rlm_org HISTORY_ONLY=false` |
+| Snapshot repair (`run --snapshot`) | a history-only record | `FLOW=prepare_snapshot_org HISTORY_ONLY=true` |
+
+Set `TARGET` to the sf alias.
 
 After the task, check the rows in the org. If resuming the same run, also match the history name
 printed by the current task in its `RLM_BUILD_STAMP` line. Set `HISTORY` to that name for a resume
 and leave it empty only for a new run. A resume whose current name is unknown (refused before the
 verdict line, or one that skipped stamping) is unverified, not a match: do not run the check with an
-empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run holds one stamp per scenario. A standalone manual
+empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run stamps each scenario separately. A standalone manual
 task run exports no scenario: leave `SCENARIO` empty and the check does not filter on it.
 
 ```bash
@@ -81,7 +90,7 @@ python -m scripts.build_stamp read --target-org "$TARGET" --record all --json |
                  and .git.commit == $history[0].git.commit) end)'
 ```
 
-For a history-only write also compare `Latest` before and after. On a pre-v2 snapshot the repair
+For a history-only write that runs alone (a manual task, a snapshot repair) also compare `Latest` before and after; in a full build `prepare_rlm_org` rewrites it after `prepare_ux`. On a pre-v2 snapshot the repair
 cannot write the new fields yet. Deploy `deploy_post_build_support` on the copy and run
 `cci flow run stamp_snapshot_org --org <cci_alias>` with a fresh `RLM_BUILD_RUN_ID`. Its flow is `prepare_snapshot_org`.
 

@@ -882,7 +882,8 @@ def test_start_dirty_survives_undecodable_git_output(tmp_path, monkeypatch) -> N
     assert scenario_runner._start_dirty(tmp_path) is None
 
 
-def test_an_unreadable_stamp_receipt_fails_the_step_instead_of_recording_success(tmp_path, monkeypatch) -> None:
+def _run_stamp_step(tmp_path, monkeypatch, receipt_text):
+    """Run one stamp step whose task writes ``receipt_text`` and return its result event."""
     run_dir = tmp_path / "runs" / "run-receipt"
     run_dir.mkdir(parents=True)
     scenario_dir = run_dir / "scenarios" / "ent-default"
@@ -897,7 +898,7 @@ def test_an_unreadable_stamp_receipt_fails_the_step_instead_of_recording_success
     def fake_run_command(_root, command, *_args, **kwargs):
         if command[:3] in (["cci", "org", "scratch"], ["cci", "org", "info"]):
             return {"duration_seconds": 0, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
-        Path(kwargs["env"]["RLM_BUILD_STAMP_OUT"]).write_text("{not json", encoding="utf-8")
+        Path(kwargs["env"]["RLM_BUILD_STAMP_OUT"]).write_text(receipt_text, encoding="utf-8")
         return {"duration_seconds": 0, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
 
     monkeypatch.setattr(scenario_runner, "run_command", fake_run_command)
@@ -906,10 +907,49 @@ def test_an_unreadable_stamp_receipt_fails_the_step_instead_of_recording_success
         prepare_steps=[Step(step_number=1, target_type="flow", target_name="stamp_git_commit", when=None)],
         default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True, is_resume=False,
     )
-    assert result["status"] == "failed"
     rows = [json.loads(l) for l in (scenario_dir / "step_results.jsonl").read_text(encoding="utf-8").splitlines()]
     done = next(r for r in rows if r.get("phase") == "prepare_step" and r.get("target_name") == "stamp_git_commit")
+    return result, done
+
+
+@pytest.mark.parametrize("receipt_text", [
+    "{not json",                                 # malformed
+    "[]",                                        # not an object
+    json.dumps({"records": []}),                 # no verdict
+    json.dumps({"read_back": None}),
+    json.dumps({"read_back": ""}),
+    json.dumps({"read_back": ["match"]}),
+    json.dumps({"read_back": "ok"}),             # not a known verdict
+])
+def test_an_unreadable_stamp_receipt_fails_the_step_instead_of_recording_success(
+        tmp_path, monkeypatch, receipt_text) -> None:
+    result, done = _run_stamp_step(tmp_path, monkeypatch, receipt_text)
+    assert result["status"] == "failed"
     assert done["status"] == "failed" and done["failure_class"] == "stamp_receipt_unreadable"
+    assert "stamp_receipt" not in done
+
+
+def test_a_stamp_receipt_that_cannot_be_read_fails_the_step(tmp_path, monkeypatch) -> None:
+    real_load_json = scenario_runner.load_json
+
+    def boom(path):
+        if Path(path).name.startswith("build_stamp_"):
+            raise OSError("permission denied")
+        return real_load_json(path)
+
+    monkeypatch.setattr(scenario_runner, "load_json", boom)
+    result, done = _run_stamp_step(tmp_path, monkeypatch, json.dumps({"read_back": "match"}))
+    assert result["status"] == "failed"
+    assert done["failure_class"] == "stamp_receipt_unreadable"
+    assert done["failure_signature"] == "stamp receipt unreadable: OSError"
+
+
+@pytest.mark.parametrize("verdict", ["match", "mismatch", "unverified", "failed"])
+def test_a_stamp_receipt_with_a_known_verdict_reaches_the_result_event(tmp_path, monkeypatch, verdict) -> None:
+    receipt = {"read_back": verdict, "records": []}
+    _result, done = _run_stamp_step(tmp_path, monkeypatch, json.dumps(receipt))
+    assert done["status"] == "success"
+    assert done["stamp_receipt"] == receipt
 
 
 def test_start_dirty_samples_the_tree_by_the_stamp_rule(tmp_path) -> None:

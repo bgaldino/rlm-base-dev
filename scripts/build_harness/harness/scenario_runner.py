@@ -23,6 +23,8 @@ from tasks import flag_rules
 
 
 _PREFLIGHT_RETRY_LIMIT = 2
+# The verdicts a stamp receipt may hold; any other ``read_back`` makes the receipt unreadable.
+_STAMP_VERDICTS = frozenset({"match", "mismatch", "unverified", "failed"})
 
 
 def _start_dirty(root: Path) -> Optional[bool]:
@@ -549,11 +551,12 @@ def run_single_scenario(
                     cwd=project_root, emit_output=stream_output, env=attempt_env,
                 )
                 if receipt_path is not None and receipt_path.exists():
-                    # Read once. A receipt that exists but cannot be read, or holds no verdict,
+                    # Read once. A receipt that exists but cannot be read, or holds no known verdict,
                     # fails the step: success is never recorded without the verdict the task saved.
                     try:
                         receipt = load_json(receipt_path)
-                        if not isinstance(receipt, dict) or "read_back" not in receipt:
+                        verdict = receipt.get("read_back") if isinstance(receipt, dict) else None
+                        if not isinstance(verdict, str) or verdict not in _STAMP_VERDICTS:
                             raise ValueError("no read_back verdict")
                         latest_stamp_receipt = receipt
                     except (OSError, ValueError) as exc:
