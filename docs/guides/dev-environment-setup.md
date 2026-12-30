@@ -624,7 +624,9 @@ The script handles:
    worktree, the main checkout's. A fresh clone therefore needs
    `cci task run validate_setup -o auto_fix_ui true`, or the variable
    ([details](local-installation.md#playwright-for-document-builder-optional)).
-   The browser is in Playwright's per-user cache, shared by all checkouts. Nothing requires
+   The browser is inside `.venv-ui`, not in Playwright's per-user cache, so a rebuild onto a
+   new Python patch loses it: step 10 then warns and names the command that downloads it
+   again. Nothing requires
    `.venv-ui`, so an install that fails (a blocked download, for example) is a warning
    that names the command to run later, and doesn't make the run end nonzero
 10. `cci task run validate_setup` — verifies every check still passes,

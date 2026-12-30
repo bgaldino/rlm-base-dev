@@ -101,7 +101,8 @@ A linked worktree without its own `.venv-ui` uses the main checkout's. In a sand
 containerised session the main checkout may not be readable; the lookup then passes over it
 without an error, and the session uses its own environment. Create that one with
 `python3 -m tasks.setup_ui_utils` at the checkout's root, since CumulusCI does not run in a
-linked worktree (`cci task run validate_setup -o auto_fix_ui true` in a clone). The install writes the package
-inside the checkout, but the browser to Playwright's per-user cache. A sandbox that allows
-writes only inside the workspace therefore needs the browser already in that cache, or
-`PLAYWRIGHT_BROWSERS_PATH` set to a folder it may write, for the install and for each run.
+linked worktree (`cci task run validate_setup -o auto_fix_ui true` in a clone). The install writes both the
+package and the browser inside the checkout's `.venv-ui`, so a sandbox that allows writes only
+inside the workspace can hold them. It never uses a browser from Playwright's per-user cache.
+Both are downloads, so the install needs the network. `PLAYWRIGHT_BROWSERS_PATH`, when the
+session sets it, names another folder for the browser, for the install and for each run.

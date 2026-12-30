@@ -844,8 +844,9 @@ fi
 # main or worktree, has its own, so every one gets the gate venv's treatment.
 # tui-cci reinstalls its own requirements on its next run if any are missing.
 # .venv-ui (Playwright for scripts/setup_ui) is the same kind: made once, below or
-# by validate_setup's auto_fix_ui. Its browser is in Playwright's own cache, which a
-# rebuild leaves alone; validate_setup (step 9) names a pin that has moved on.
+# by validate_setup's auto_fix_ui. Its browser is inside it, so a rebuild onto a new
+# Python patch loses it: validate_setup (step 9) names that, as it does a pin that has
+# moved on, with the command that puts it right.
 TUI_SEEN=0
 UI_SEEN=0
 while IFS= read -r wt <&4; do

@@ -9,7 +9,8 @@ these is used:
 2. this checkout's own ``.venv-ui``
 3. in a linked worktree without one, the main checkout's, when it can be run from here
 
-It is never looked for in the home folder or anywhere else outside a checkout.
+It is never looked for in the home folder or anywhere else outside a checkout. Its browser is inside it
+too, not in Playwright's per-user cache, unless the caller sets ``PLAYWRIGHT_BROWSERS_PATH``.
 
 ``python -m tasks.setup_ui_utils [<checkout>]``, from the repo root, creates the environment in that
 checkout (default: this one). ``scripts/bash/update-toolchain.sh`` runs it with pyenv's Python, so
@@ -22,12 +23,13 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from scripts.ai.gate_python import main_checkout
 from scripts.build_harness.harness.failure import classify_signature
 
 PYTHON_VARIABLE = "RLM_SETUP_UI_PYTHON"
+BROWSERS_VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
 SETUP_COMMAND = "cci task run validate_setup -o auto_fix_ui true"
 _ANY_SCRIPT = "scripts/setup_ui/enable_document_builder.py"  # every script there takes --check
 _NOT_INSTALLED = 3  # the exit code of --check when something has to be installed
@@ -35,6 +37,16 @@ _NOT_INSTALLED = 3  # the exit code of --check when something has to be installe
 _BORROWED = "in the main checkout's environment"
 
 READY, MISSING, BROKEN = "ready", "missing", "broken"
+
+
+def setup_ui_env() -> Dict[str, str]:
+    """What every program started from the environment gets. ``0`` is Playwright's word for a browser
+    folder inside its own package, so inside ``.venv-ui``; without it, it uses one cache per user. A
+    folder that the caller names (the Docker image does) is kept."""
+    env = dict(os.environ)
+    if not env.get(BROWSERS_VARIABLE):
+        env[BROWSERS_VARIABLE] = "0"
+    return env
 
 
 def setup_ui_python(repo_root: Path) -> Path:
@@ -65,7 +77,7 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
         return MISSING, f"{where} does not exist"
     try:
         result = subprocess.run([str(python), str(Path(repo_root) / _ANY_SCRIPT), "--check"],
-                                capture_output=True, text=True, timeout=120)
+                                capture_output=True, text=True, timeout=120, env=setup_ui_env())
     except (OSError, subprocess.TimeoutExpired) as exc:
         return BROKEN, f"{python} could not be run ({type(exc).__name__}){whose}"
     # Its own message is the first line it prints; a Python error's is the last line on stderr.
@@ -89,7 +101,8 @@ def how_to_set_up(state: str = MISSING, detail: str = "") -> str:
     if wrong_browser(detail):  # and it installs no browser while CHROME_BINARY is set
         return "Set CHROME_BINARY to a browser that runs, or unset it" + ("" if own or is_borrowed(detail) else f" and run: {SETUP_COMMAND}")
     if own:
-        return f"{PYTHON_VARIABLE} is set, so repair that environment by hand (in Docker: pull or rebuild the image)"
+        return (f"{PYTHON_VARIABLE} is set, so repair that environment by hand, "
+                f"its browser with {BROWSERS_VARIABLE}=0 (in Docker: pull or rebuild the image)")
     if is_borrowed(detail):
         return (f"Run this in the main checkout: {SETUP_COMMAND}. Or, when this branch pins another version, give "
                 "this checkout its own, at its root: python3 -m tasks.setup_ui_utils")
@@ -119,7 +132,7 @@ def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
         if not os.environ.get("CHROME_BINARY"):
             browser = [python, "-m", "playwright", "install", "--only-shell", "chromium"]
             _run_install(browser)
-            # When its download fails, --force deletes the browser, and every clone uses that browser.
+            # When its download fails, --force has already deleted the browser that was there.
             if check_setup_ui(repo_root)[0] != READY:
                 _run_install(browser + ["--force"])
     except BaseException:  # Ctrl-C too
@@ -139,7 +152,7 @@ def _has_pip(python: str) -> bool:
 
 
 def _run_install(command: List[str]) -> None:
-    result = subprocess.run(command, capture_output=True, text=True, timeout=900)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=900, env=setup_ui_env())
     if result.returncode != 0:
         text = (result.stderr or result.stdout).strip()
         raise RuntimeError(f"`{' '.join(command[1:4])}` failed: {text[-500:]}")
@@ -154,7 +167,8 @@ def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger,
     if scratch_org:
         cmd += ["--scratch-org", scratch_org]
     try:
-        result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=1800)
+        result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=1800,
+                                env=setup_ui_env())
         output, code = result.stdout + result.stderr, result.returncode
     except subprocess.TimeoutExpired as exc:  # what it printed so far is bytes here, also with text=True
         output, code = b"".join((exc.stdout or b"", exc.stderr or b"")).decode("utf-8", "replace"), None

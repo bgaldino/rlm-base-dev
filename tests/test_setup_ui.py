@@ -420,6 +420,56 @@ class TaskTest(unittest.TestCase):
             self.assertNotEqual(classify_signature(reason), "transient", reason)
 
 
+class BrowserPlaceTest(unittest.TestCase):
+    """The browser is inside the environment: Playwright's per-user cache is neither filled nor used."""
+
+    def places(self, **env):
+        """The browser folder that each program started from the environment is given."""
+        seen = []
+
+        def run(cmd, **kwargs):
+            if "--version" not in cmd:
+                kind = "check" if "--check" in cmd else "run" if "--org" in cmd else cmd[2]
+                seen.append((kind, (kwargs.get("env") or os.environ).get("PLAYWRIGHT_BROWSERS_PATH")))
+            return subprocess.CompletedProcess(cmd, 0, "ok", "")
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils, "main_checkout", return_value=None), \
+                mock.patch.object(utils.subprocess, "run", side_effect=run):
+            for name in ("CHROME_BINARY", utils.PYTHON_VARIABLE, "PLAYWRIGHT_BROWSERS_PATH"):
+                os.environ.pop(name, None)
+            os.environ.update(env)
+            python = Path(root) / ".venv-ui" / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.write_text("")
+            utils.install_setup_ui(Path(root))
+            utils.run_setup_ui(Path(root), Path("script.py"), "my-org", Path(root), logging.getLogger("setup-ui-test"))
+        self.assertEqual([kind for kind, _ in seen], ["pip", "playwright", "check", "run"])
+        return {place for _, place in seen}
+
+    def test_the_install_the_check_and_the_run_all_look_inside_the_environment(self):
+        self.assertEqual(self.places(), {"0"})
+        self.assertEqual(self.places(PLAYWRIGHT_BROWSERS_PATH=""), {"0"})  # Playwright reads empty as its cache
+
+    def test_a_folder_that_the_caller_names_is_kept(self):
+        self.assertEqual(self.places(PLAYWRIGHT_BROWSERS_PATH="/opt/browsers"), {"/opt/browsers"})
+
+    def test_a_browser_that_is_not_in_there_is_reported_as_such(self):
+        started = mock.MagicMock()
+        started.return_value.__enter__.return_value.chromium.launch.side_effect = RuntimeError(
+            "BrowserType.launch: Executable doesn't exist at /x")
+        for place, said in (("0", f"the browser for Playwright is not installed inside {sys.prefix}\n"),
+                            ("/opt/browsers", "the browser for Playwright is not installed\n")):
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"PLAYWRIGHT_BROWSERS_PATH": place}), \
+                    mock.patch.dict(sys.modules, {"playwright": types.ModuleType("playwright"),
+                                                  "playwright.sync_api": mock.Mock(sync_playwright=started)}), \
+                    mock.patch.object(setup_page.metadata, "version", return_value=setup_page.pinned_version()), \
+                    contextlib.redirect_stdout(out):
+                os.environ.pop("CHROME_BINARY", None)
+                self.assertEqual(setup_page.check_installed(), utils._NOT_INSTALLED)
+            self.assertEqual(out.getvalue(), said)
+
+
 class LookupTest(unittest.TestCase):
     """Which environment a checkout uses, in real git checkouts. The interpreter is a stand-in."""
 
@@ -647,7 +697,7 @@ class ValidateSetupTest(unittest.TestCase):
             return commands, python, error
 
     def test_a_repair_starts_over_and_replaces_the_browser_only_if_it_still_does_not_start(self):
-        # A forced install whose download fails deletes the browser, and every clone uses that browser.
+        # A forced install whose download fails has already deleted the browser that was there.
         rebuilt = ["venv --clear", "pip install", "playwright install"]
         self.assertEqual(self.repair(), (rebuilt, "new", None))
         self.assertEqual(self.repair(left_over=True), (rebuilt, "new", None))

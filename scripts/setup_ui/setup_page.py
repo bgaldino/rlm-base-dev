@@ -167,7 +167,9 @@ def open_browser():
                                                   timeout=LAUNCH_SECONDS * 1000)
         except Exception as exc:
             if not chosen and "executable doesn't exist" in str(exc).lower():
-                raise NotInstalled("the browser for Playwright is not installed") from None
+                inside = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") == "0"  # as the tasks start this script
+                raise NotInstalled("the browser for Playwright is not installed"
+                                   + (f" inside {sys.prefix}" if inside else "")) from None
             raise StepFailed("the browser" + (" named by CHROME_BINARY" if chosen else "") + " did not start",
                              _why_not_started(exc)) from None
         try:
