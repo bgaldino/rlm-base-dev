@@ -796,6 +796,15 @@ class ValidateSetupTest(unittest.TestCase):
             utils.install_setup_ui(Path(root))
             self.assertEqual([call.args[0][2:4] for call in run.call_args_list], [["pip", "--version"], ["pip", "install"]])
 
+    def test_the_forced_install_is_the_same_command_with_force(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils, "check_setup_ui", return_value=(utils.MISSING, "")), \
+                mock.patch.object(utils.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+            os.environ.pop("CHROME_BINARY", None)
+            utils.install_setup_ui(Path(root))
+            first = [str(Path(root) / ".venv-ui" / "bin" / "python"), "-m", "playwright", "install", "--only-shell", "chromium"]
+            self.assertEqual([call.args[0] for call in run.call_args_list][2:], [first, first + ["--force"]])
+
     def repair(self, fails=None, states=(utils.READY,), start_over=True, there="all", left_over=False, how=None):
         """Install where ``there`` says what is there. Returns the commands, whose Python is left, and the error."""
         commands = []
