@@ -184,28 +184,29 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    lines priced at the last transaction price. The shipped procedure never has the step, because the step needs
    the library.
 10. `set_default_promotions_library` sets the library as the org's default. It deploys that one field of the
-   Product Discovery settings, reads the settings back and fails if another field changed.
+    Product Discovery settings, reads the settings back and fails if another field changed.
 
-   Steps 8 to 10 give the org its working default. The flow `prepare_promotions_default` runs step 1 and these three by
-   themselves, with the `tso` flag on too. Each one writes nothing when its part is right, so a second run does not
-   take pricing offline. Three things stop each of them before it writes: another library on the org is the default,
-   the procedure has a Promotion Execution step that names another library, or `enableGlobalPromotionsForRevenueCloud`
-   is off. **In the full flow steps 2 to 7 have run by then:** the settings, permission sets, context definition and the
-   library of step 7 stay. A default that names a library no longer on the org is replaced, and so is
-   `GlobalPromotionsManagement`. [Repo: tasks/rlm_promotions_setup.py]
+    Steps 8 to 10 give the org its working default. The flow `prepare_promotions_default` runs step 1 and these three by
+    themselves, with the `tso` flag on too. Each one writes nothing when its part is right, so a second run does not
+    take pricing offline. Three things stop each of them before it writes: another library on the org is the default,
+    the procedure has a Promotion Execution step that names another library, or `enableGlobalPromotionsForRevenueCloud`
+    is off. **In the full flow steps 2 to 7 have run by then:** the settings, permission sets, context definition and the
+    library of step 7 stay. A default that names a library no longer on the org is replaced, and so is
+    `GlobalPromotionsManagement`. [Repo: tasks/rlm_promotions_setup.py]
 11. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
-   `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
-   [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here, with
-   the setup of steps 1 to 10 done. Run the standalone task afterwards for later promotions or a revert.
+    `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
+    [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here, with
+    the setup of steps 1 to 10 done. Run the standalone task afterwards for later promotions or a revert.
 12. `log_promotions_left_for_spin` runs with the `tso` flag on: it logs what was left out.
 
-**A rebuild over the org takes the pricing step out.** `prepare_rlm_org` deploys the shipped procedure, and nothing
-fails. `activate_and_deploy_expression_sets` prints one warning, when the org's default library is the one this flow
+**A rebuild over the org takes the pricing step out.** `prepare_rlm_org` deploys the shipped procedure, and that
+deploy does not fail. `activate_and_deploy_expression_sets` prints one warning, when the org's default library is the one this flow
 makes. Discounts stop, the old Promotion adjustment rows stay on the lines, and Configure still
 opens. The next save of the default procedure on the Revenue Settings page is refused, which leaves the org without
 one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)). The task
-`configure_revenue_settings` makes no such save while the page already shows the procedure. Run
-`prepare_promotions_default` again. [Measured: 2026-12-28, by a save of the
+`configure_revenue_settings` makes no such save while the page already shows the procedure. If somebody selected another
+procedure by hand after the flow ran, that task clears it and saves the shipped one, so the build stops there [inferred from
+the task and the refusal; not run]. Either way run `prepare_promotions_default` again, and resume a stopped build after it. [Measured: 2026-12-28, by a save of the
 shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
 second run of the flow; 264, one Enterprise scratch org each; not a whole rebuild]
 
