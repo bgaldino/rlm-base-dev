@@ -5,6 +5,8 @@ import json
 import re
 import time
 
+from . import spec
+
 
 # The harness discards cci_project after success. Recreate the same flag context
 # in a throwaway directory. Do not infer table names from the checkout defaults.
@@ -97,7 +99,17 @@ def ordered_outcomes(rows, planned):
     return outcomes
 
 
-def read_back(docker, directory, job, owner, identity):
+def step_outcomes(text, planned):
+    """Apply the receipt rule to a raw ``step_results.jsonl``: each planned step once, in order.
+
+    Release (``read_back``) and the separate ``verify`` command both call this, so a
+    build cannot be released on results that verify would later reject.
+    """
+    return ordered_outcomes(recorded_results(text), planned)
+
+
+def read_back(docker, directory, job, owner, identity, planned=None):
+    """``planned`` maps step number to target name; it defaults to the captured source's plan."""
     scenario = f".harness/runs/{job['run_id']}/scenarios/{job['scenario_id']}"
     work = directory / "work"
 
@@ -111,8 +123,10 @@ def read_back(docker, directory, job, owner, identity):
     for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags"):
         if manifest[key] != job[key]:
             raise ValueError("Scenario manifest differs from job")
-    results = list(recorded_results(artifact("step_results.jsonl")))
-    last = results[-1] if results else {}
+    if planned is None:
+        planned = spec.step_names(directory / "source")
+    outcomes = step_outcomes(artifact("step_results.jsonl"), planned)
+    last = outcomes[max(outcomes)]
     if last.get("target_name") != "wait_for_org_readiness" or last.get("status") != "success":
         raise ValueError("No final readiness result")
     # A resumed run can reuse tables refreshed during an earlier attempt.

@@ -365,3 +365,28 @@ def test_detached_batch_reports_capacity_only_on_limiting_job(job, monkeypatch):
     assert full["reason"] == "hub_full" and full["capacity"] == capacity
     assert blocked["reason"] == "batch_blocked" and blocked["capacity"] is None
     assert blocked["blocked_by"] == other.name and other.name in blocked["next_action"]
+
+
+@pytest.mark.parametrize("worker_code", [10, 20, 30])
+def test_detached_result_keeps_the_worker_exit_code(job, monkeypatch, worker_code):
+    # A detached resume ends failed. Its record and status keep the worker's own code,
+    # so a refusal (20, 30) stays distinct from a failed step (10) after the caller left.
+    state(job, status="paused", host_verified=True, exit_code=4, updated_at="before")
+    read_fd, ack = os.pipe()
+
+    def coordinate(paths, **options):
+        os.read(read_fd, 1)
+        state(job, status="failed", host_verified=True, exit_code=worker_code, updated_at="done")
+        return [{"run_id": job.name, "status": "failed", "reason": "harness", "exit_code": worker_code}]
+
+    monkeypatch.setattr(launcher.live, "coordinate", coordinate)
+    try:
+        launcher._coordinate(dict(paths=[str(job)], options=dict(action="resume"),
+                                  reviewed=[launcher.digest(job)]), ack)
+    finally:
+        os.close(read_fd)
+    assert json.loads((job / "reconnect.json").read_text())["exit_code"] == worker_code
+    row = launcher.status(job)
+    assert row["status"] == "failed" and row["exit_code"] == worker_code
+    from scripts.build_harness.isolated import __main__ as cli
+    assert f"failed (exit {worker_code})" in cli._status_table([row])

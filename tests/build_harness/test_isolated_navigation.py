@@ -366,3 +366,38 @@ def test_keyboard_help_describes_navigation_and_uses_exit(monkeypatch) -> None:
             assert manager.screen.active_bindings["enter"].binding.action == "select_cursor"
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("key", ["enter", "space"])
+def test_enter_and_space_press_a_focused_home_button(monkeypatch, key) -> None:
+    monkeypatch.setattr(hubs, "default_hub", lambda: "hub-main")
+    monkeypatch.setattr(hubs, "authorized_hubs", lambda: ["hub-main"])
+
+    async def scenario() -> None:
+        manager = BuildManagerApp()
+        async with manager.run_test(size=(120, 32)) as pilot:
+            await pilot.press("right")
+            await pilot.pause()
+            assert manager.focused.id == "isolated-runner"
+            await pilot.press(key)
+            await pilot.pause()
+            screen = manager.screen
+            assert isinstance(screen, isolated_wizard.IsolatedWizardScreen)
+            # Space stays text in a field and never presses a button from a table.
+            field = screen.query_one("#alias-input")
+            field.focus()
+            await pilot.pause()
+            field.value = ""
+            await pilot.press("a", "space")
+            await pilot.pause()
+            assert field.value == "a " and manager.screen is screen
+            table = screen.query_one("#isolated-jobs")
+            table.focus()
+            await pilot.pause()
+            assert "space" not in screen.active_bindings or not manager.check_action("press_focused", ())
+            assert screen.active_bindings["enter"].binding.action == "select_cursor"
+            await pilot.press("space")
+            await pilot.pause()
+            assert manager.screen is screen and manager.focused is table
+
+    asyncio.run(scenario())

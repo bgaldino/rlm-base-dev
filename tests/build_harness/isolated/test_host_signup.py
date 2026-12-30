@@ -171,3 +171,37 @@ def test_signup_request_id_must_match_hub_row(tmp_path, monkeypatch):
     for saved in (other, "not-an-id"):
         with pytest.raises(live_auth.SalesforceError, match="signup request"):
             host_signup.confirm_signup(["sf"], JOB, HUB, started, None, saved)
+
+
+@pytest.mark.parametrize("created, record", [
+    (_created(orgId=HUB), None),  # The reply names another org.
+    (_created(scratchOrgInfo={"Id": "2SR999999999999AAA"}), None),  # The Hub row does not match.
+    ({"status": 0, "result": {"scratchOrgInfo": {"Id": REQUEST}}}, None),  # No identity.
+    (_created(), _record(DurationDays=30)),  # The registration does not match.
+])
+def test_request_id_is_saved_before_the_reply_is_judged(tmp_path, monkeypatch, created, record):
+    directory = _job_dir(tmp_path)
+    _patch_live(monkeypatch, created=created, record=record)
+    saved = []
+    with pytest.raises(live_auth.SalesforceError) as error:
+        host_signup.create_scratch(["sf"], directory, JOB, HUB, on_request_id=saved.append)
+    expected = created["result"]["scratchOrgInfo"]["Id"]
+    assert saved == [expected] and error.value.signup_id == expected
+
+
+def test_timed_out_request_id_is_saved(tmp_path, monkeypatch):
+    directory = _job_dir(tmp_path)
+    _patch_live(monkeypatch)
+
+    def timed_out(host, args, *, label, timeout=None):
+        if args[:3] == ["org", "list", "auth"]:
+            return {"result": []}
+        error = live_auth.SalesforceError("timed out")
+        error.signup_id = REQUEST
+        raise error
+
+    monkeypatch.setattr(live_auth, "_run", timed_out)
+    saved = []
+    with pytest.raises(live_auth.SalesforceError):
+        host_signup.create_scratch(["sf"], directory, JOB, HUB, on_request_id=saved.append)
+    assert saved == [REQUEST]

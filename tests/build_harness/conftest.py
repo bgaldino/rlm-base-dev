@@ -57,6 +57,11 @@ def _no_real_cci_flag_verification(monkeypatch):
 
     monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_a, **_k: None)
     monkeypatch.setattr(runner, "verify_project_flags", lambda *_a, **_k: None)
-    # No real `sf org display` either: an unreadable Organization.Id records none,
-    # which leaves a run on the alias-only path. Identity tests patch this themselves.
-    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: None)
+    # No real `sf org display` or CumulusCI keychain read either: signup records this id and
+    # every task finds CumulusCI's registration bound to it. Identity tests patch these themselves.
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: STUB_ORG_ID)
+    monkeypatch.setattr(scenario_runner, "check_cci_binding", lambda *_a, **_k: (None, False))
+
+
+# The Organization.Id the stubbed `sf org display` reports for every alias.
+STUB_ORG_ID = "00D00000000000ZAAA"

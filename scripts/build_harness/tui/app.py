@@ -827,7 +827,10 @@ class BuildManagerApp(App[None]):
         Binding("ctrl+q", "quit", "Exit", show=False, priority=True,
                 tooltip="Exit the app and return to the command prompt."),
         # Widgets keep their own arrows (text cursor, table rows, menus); only an
-        # unhandled arrow moves focus. Enter and Space use each widget's defaults.
+        # unhandled arrow moves focus. Enter uses each widget's defaults. Textual's
+        # Button binds Enter only, so Space presses a focused button here; a text
+        # field still types the space and a table keeps its own keys.
+        Binding("space", "press_focused", "Press button", show=False),
         *(Binding(key, f"navigate('{key}')", description, show=False)
           for key, description in (
               ("up", "Previous control"),
@@ -895,6 +898,8 @@ class BuildManagerApp(App[None]):
         self.push_screen(RunnerChoiceScreen())
 
     def check_action(self, action, parameters):
+        if action == "press_focused":
+            return isinstance(self.focused, Button) and not self.focused.disabled
         if action != "navigate":
             return super().check_action(action, parameters)
         focus = self.focused
@@ -904,6 +909,10 @@ class BuildManagerApp(App[None]):
         if key in ("left", "right"):
             return isinstance(focus, Button) and isinstance(focus.parent, Horizontal)
         return True
+
+    def action_press_focused(self) -> None:
+        """Space activates the focused button, as Enter does."""
+        self.focused.press()
 
     def action_navigate(self, key: str) -> None:
         """Move focus among controls with the arrows a focused widget did not use."""

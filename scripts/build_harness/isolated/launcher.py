@@ -264,8 +264,14 @@ def status(directory):
         selected = verification.validate(selected)
     elif state.get("feature_checks"):
         selected = verification.plan("legacy", list(verification.LEGACY))
+    # The worker harness's own code keeps a refusal (20, 30) distinct from a
+    # failed step after a detached caller has gone. The status stays "failed".
+    exit_code = state.get("exit_code") if state else submission.get("exit_code")
+    if type(exit_code) is not int:
+        exit_code = None
     return dict(run_id=directory.name, job_dir=str(directory), host_alias=job["sf_alias"],
                 context=(pending or state).get("context"), status=phase, host_verified=verified,
+                exit_code=exit_code,
                 verified=state.get("verified") is True, failed_task=failed_task,
                 capacity=capacity, blocked_by=blocked_by, org_deleted_at=state.get("org_deleted_at"),
                 next_action=next_action, verification=selected,
@@ -462,11 +468,13 @@ def submit(directories, *, reviewed=None, **options):
     return [dict(run_id=p.name, job_dir=str(p), status="submitted") for p in paths]
 
 
-def _record(directory, status, reason=None, *, capacity=None, previous=None, blocked_by=None):
+def _record(directory, status, reason=None, *, capacity=None, previous=None, blocked_by=None,
+            exit_code=None):
     # The original batch can still write submission.json while a sibling runs.
     path = directory / ("reconnect.json" if previous else "submission.json")
     atomic_write_json(path, dict(status=status, updated_at=live.stamp(), reason=reason, capacity=capacity,
-                                 blocked_by=blocked_by, previous_update=previous.get("updated_at") if previous else None))
+                                 blocked_by=blocked_by, exit_code=exit_code if type(exit_code) is int else None,
+                                 previous_update=previous.get("updated_at") if previous else None))
 
 
 def _coordinate(request, ack):
@@ -514,7 +522,8 @@ def _coordinate(request, ack):
                             previous=previous.get(directory))
             return
         for directory, result in zip(directories, results, strict=True):
-            _record(directory, result["status"], result.get("reason"), previous=previous.get(directory))
+            _record(directory, result["status"], result.get("reason"), previous=previous.get(directory),
+                    exit_code=result.get("exit_code"))
 
 
 if __name__ == "__main__":

@@ -275,3 +275,28 @@ def test_engine_id_must_be_reported(monkeypatch):
     worker, _ = _engine_worker(monkeypatch, "", None)
     with pytest.raises(live_docker.DockerError, match="engine ID"):
         worker.engine_id()
+
+
+def test_renamed_worker_is_found_by_its_recorded_container_id(monkeypatch):
+    # The worker was renamed after launch. Its original name is free on the same engine.
+    labels = {"org.rlm-base.isolated.owner": OWNER, "org.rlm-base.isolated.run-id": RUN}
+    container = "c" * 64
+    info = {"Id": container, "Config": {"Labels": labels}, "State": {"Status": "exited"}}
+    record = {"version": 3, "daemon_id": "engine-a", "container_id": container}
+    worker, removed = _engine_worker(monkeypatch, "engine-a", None)
+    looked_up = []
+
+    def inspect(name):
+        looked_up.append(name)
+        return info if name == container else None
+
+    monkeypatch.setattr(worker, "_inspect", inspect)
+    assert worker.idle_worker({"run_id": RUN}, OWNER, record=record) == container
+    assert looked_up[0] == container
+    # Cleanup must remove the kept worker, not report it gone.
+    worker.remove({"run_id": RUN}, OWNER, record=record)
+    assert removed == [container]
+    # Without a recorded ID the name is still the lookup.
+    looked_up.clear()
+    assert worker.idle_worker({"run_id": RUN}, OWNER, record={"version": 3}) is None
+    assert looked_up == ["rlm-build-" + RUN[4:]]

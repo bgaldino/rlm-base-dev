@@ -1,5 +1,5 @@
 # Extra checks after the standard isolated build checks. Add a named list
-# here to offer it in both the CLI and the TUI. Custom is chosen at launch.
+# here to offer it in both the CLI and the TUI. A custom set of checks is chosen on the command line with --verify-check.
 enhanced:
   - estimated_tax
   - large_stx

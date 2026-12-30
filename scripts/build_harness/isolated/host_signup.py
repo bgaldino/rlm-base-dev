@@ -51,12 +51,17 @@ def _check_alias_username_free(host, alias):
             raise live_auth.SalesforceError("Scratch alias collides with an existing host username")
 
 
-def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, before_request=None) -> dict:
+def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, before_request=None,
+                   on_request_id=None) -> dict:
     """Create one scratch org and return only identity fields checked on the host.
 
     The create request is deliberately issued once. A timeout or malformed response
     may mean Salesforce accepted the request, so callers must recover by inspection
     rather than retrying the destructive/ambiguous signup.
+
+    ``on_request_id`` receives the signup request ID as soon as a reply carries one,
+    before the reply is judged, so the caller can save it for recovery. Any error
+    raised after that carries the ID too.
     """
     if not isinstance(job, dict):
         raise live_auth.SalesforceError("Scratch creation inputs are invalid")
@@ -96,6 +101,8 @@ def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, 
         rejection = getattr(exc, "signup_rejection", None)
         if rejection in {"local", "remote"}:
             raise SignupRejected(remote_attempt=rejection == "remote") from None
+        if exc.signup_id and on_request_id is not None:
+            on_request_id(exc.signup_id)
         raise
 
     # A zero status with no identity proves nothing about which org the alias
@@ -104,13 +111,20 @@ def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, 
     info = result.get("scratchOrgInfo") if isinstance(result, dict) else None
     request = info.get("Id") if isinstance(info, dict) else None
     signup_id = request if isinstance(request, str) and live_auth.SIGNUP_ID.fullmatch(request) else None
-    if (not isinstance(result, dict) or not isinstance(result.get("orgId"), str)
-            or not live_auth._ORG_ID.fullmatch(result["orgId"])
-            or not isinstance(result.get("username"), str) or not result["username"]):
-        error = live_auth.SalesforceError("Create response has no scratch identity")
-        error.signup_id = signup_id
-        raise error
-    return confirm_signup(host, job, hub_id, started, created_payload, signup_id)
+    # Save the request before judging the reply: a mismatch below must not lose
+    # the only key that ties a later alias read to this signup.
+    if signup_id is not None and on_request_id is not None:
+        on_request_id(signup_id)
+    try:
+        if (not isinstance(result, dict) or not isinstance(result.get("orgId"), str)
+                or not live_auth._ORG_ID.fullmatch(result["orgId"])
+                or not isinstance(result.get("username"), str) or not result["username"]):
+            raise live_auth.SalesforceError("Create response has no scratch identity")
+        return confirm_signup(host, job, hub_id, started, created_payload, signup_id)
+    except live_auth.SalesforceError as exc:
+        if signup_id is not None:
+            exc.signup_id = signup_id
+        raise
 
 
 def confirm_signup(host, job, hub_id, started, created_payload=None, signup_id=None):

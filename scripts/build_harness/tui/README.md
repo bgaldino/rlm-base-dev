@@ -59,8 +59,9 @@ see edits in this checkout. Isolated builds use the selected commit unless you
 enable **Include uncommitted edits**.
 
 For isolated jobs, **Verify** adds feature checks to the usual readiness checks.
-Choose **Enhanced**, **Portals**, **Comprehensive** or **Custom**. Each job uses
-its own final flags. See [verification profiles](../../../docs/guides/isolated-docker-builds.md#choose-what-to-verify)
+Choose a named profile: **enhanced**, **portals** or **comprehensive**. Each
+job uses its own final flags. To run only chosen checks, use `--verify-check`
+on the command line. See [verification profiles](../../../docs/guides/isolated-docker-builds.md#choose-what-to-verify)
 for the expected states and the standalone read-only command.
 
 Both flag editors support search by name or description. **Reset overrides**

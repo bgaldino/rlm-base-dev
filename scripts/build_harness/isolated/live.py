@@ -154,6 +154,8 @@ class Build:
             identity = create_scratch(
                 self.host, self.directory, self.job, self.state["hub_id"],
                 before_request=lambda: self.record("starting", signup_started_at=stamp()),
+                # Durable before the reply is judged, so recovery can match on it.
+                on_request_id=lambda request: self.record("starting", signup_id=request),
             )
             self.record("starting", identity=identity, host_verified=True, signup_completed_at=stamp())
         _settle_build_claim(self, self.base)
@@ -337,6 +339,8 @@ class Build:
         if self.state.get("host_verified") and not self.state.get("dispatched"):
             if self.state.get("reconciled"):
                 identity = self.state.get("identity", {})
+                if continue_signup and not self.state.get("signup_id"):
+                    raise ValueError("No saved signup request ties the alias to this job")
                 if continue_signup and continue_signup != identity.get("org_id"):
                     raise ValueError("Recovered org ID differs from requested signup")
                 if not continue_signup:
@@ -348,6 +352,10 @@ class Build:
             return
         if self.state.get("signup_started_at") and not self.state.get("host_verified"):
             self.set_phase("signup_reconciliation")
+            # Without the request ID the alias may name another org, for example
+            # one an earlier rejection left behind. Never launch on that alone.
+            if continue_signup and not self.state.get("signup_id"):
+                raise ValueError("No saved signup request ties the alias to this job")
             identity = confirm_signup(self.host, self.job, self.state["hub_id"],
                                       datetime.fromisoformat(self.state["signup_started_at"]),
                                       None, self.state.get("signup_id"))

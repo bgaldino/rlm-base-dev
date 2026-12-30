@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from . import launcher, live, live_auth, spec
-from .readiness import ordered_outcomes, recorded_results
+from .readiness import step_outcomes
 
 
 class ReceiptError(ValueError):
@@ -49,7 +49,7 @@ def verify(directory: Path) -> dict:
         results = live._inside(directory, prefix + "step_results.jsonl").read_text()
         try:
             # Each step passes once, in order. Only a failed attempt may repeat.
-            outcomes = ordered_outcomes(recorded_results(results), planned)
+            outcomes = step_outcomes(results, planned)
         except ValueError:
             raise ReceiptError("Incomplete or unexpected step results") from None
         if state.get("feature_checks"):

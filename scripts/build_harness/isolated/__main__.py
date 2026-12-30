@@ -141,7 +141,11 @@ def _status_table(rows):
         updated = row.get("updated")
         if isinstance(updated, (int, float)):
             updated = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(updated))
-        values.append((str(row.get("run_id", "")), str(row.get("host_alias", "")), str(row.get("status", "unknown")),
+        state = str(row.get("status", "unknown"))
+        if state == "failed" and type(row.get("exit_code")) is int:
+            # Keep a worker harness refusal (20, 30) distinct from a failed step.
+            state = f"failed (exit {row['exit_code']})"
+        values.append((str(row.get("run_id", "")), str(row.get("host_alias", "")), state,
                        str(updated or ""), str(row.get("expiration") or ""),
                        str(row.get("next_action") or "")))
     widths = [max(len(headers[i]), *(len(row[i]) for row in values)) if values else len(headers[i])

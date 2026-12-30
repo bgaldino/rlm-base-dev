@@ -17,9 +17,12 @@ def built(tmp_path):
     (root / "attempt-1.started").write_text("2026-01-01T01:00:00Z\n")
     (path / "scenario_manifest.json").write_text(json.dumps(job))
     (path / "step_results.jsonl").write_text(json.dumps({
-        "target_name": "wait_for_org_readiness", "status": "success",
+        "step_number": 1, "target_name": "wait_for_org_readiness", "status": "success",
     }) + "\n")
     return job, path
+
+
+PLAN = {1: "wait_for_org_readiness"}
 
 
 class Worker:
@@ -55,7 +58,7 @@ def test_readback_waits_for_tables_then_checks_index(tmp_path, built, monkeypatc
     job.update(worker_sf_alias=job["sf_alias"], sf_alias="portal-test")
     worker = Worker()
     monkeypatch.setattr(readiness.time, "sleep", lambda duration: None)
-    result = readiness.read_back(worker, tmp_path, job, "owner", {"username": "test@example.invalid"})
+    result = readiness.read_back(worker, tmp_path, job, "owner", {"username": "test@example.invalid"}, PLAN)
     assert result == {"tables": 1, "index": "ready", "scratch": True}
     assert worker.catalog_checked and worker.queries == 2
 
@@ -73,5 +76,43 @@ def test_invalid_results_block_worker_cleanup(tmp_path, built, failure):
         path.rename(tmp_path / "outside")
         path.symlink_to(tmp_path / "outside")
     with pytest.raises(ValueError):
-        readiness.read_back(worker, tmp_path, job, "owner", {"username": "unrelated@example.invalid"})
+        readiness.read_back(worker, tmp_path, job, "owner", {"username": "unrelated@example.invalid"}, PLAN)
     assert not worker.catalog_checked and not worker.queries
+
+
+TWO_STEPS = {1: "deploy", 2: "wait_for_org_readiness"}
+
+
+@pytest.mark.parametrize("rows, ok", [
+    ([(1, "success"), (2, "success")], True),
+    ([(1, "skipped"), (2, "failed"), (2, "success")], True),
+    # Each ends on a successful readiness row, so a last-row check would pass them.
+    ([(1, "success"), (1, "success"), (2, "success")], False),
+    ([(2, "success")], False),
+    ([(2, "success"), (1, "success"), (2, "success")], False),
+])
+def test_release_uses_the_receipt_step_rule(tmp_path, built, monkeypatch, rows, ok):
+    """Release must reject every result sequence the separate verify command rejects."""
+    job, scenario = built
+    (scenario / "step_results.jsonl").write_text("".join(
+        json.dumps(dict(step_number=n, target_name=TWO_STEPS[n], status=s)) + "\n" for n, s in rows))
+    monkeypatch.setattr(readiness.time, "sleep", lambda duration: None)
+    # No plan passed: read_back reads it from the captured source, as verify does.
+    monkeypatch.setattr(readiness.spec, "step_names", lambda root: (
+        TWO_STEPS if root == tmp_path / "source" else pytest.fail("wrong source")))
+    worker = Worker()
+    identity = {"username": "test@example.invalid"}
+    if ok:
+        assert readiness.read_back(worker, tmp_path, job, "owner", identity)["index"] == "ready"
+    else:
+        with pytest.raises(ValueError, match="out of order|Incomplete"):
+            readiness.read_back(worker, tmp_path, job, "owner", identity)
+        assert not worker.catalog_checked and not worker.queries
+    text = (scenario / "step_results.jsonl").read_text()
+    try:
+        readiness.step_outcomes(text, TWO_STEPS)
+    except ValueError:
+        verified = False
+    else:
+        verified = True
+    assert verified is ok

@@ -200,7 +200,7 @@ With `--format json`, read `result` if `ok` is true. Otherwise inspect
 `results`, `job_key`, `next_command` and `capacity`.
 Once a worker harness has finished, each job row carries its `exit_code`. A
 row with status `failed` and `exit_code` 20 or 30 is a refusal by the worker
-harness, such as a blocked resume, not a failed step. A mix of refusals and other failures exits 10.
+harness, such as a blocked resume, not a failed step. A detached job keeps this code in its final record, and `status` shows it (`failed (exit 20)`). A mix of refusals and other failures exits 10.
 
 | Exit code | Meaning |
 |---:|---|
@@ -348,7 +348,7 @@ creation time, duration and expiration. Neither submits a second signup.
   Get its 18-character ID with `sf data query --target-org "$RLM_ORG_ALIAS" --query "SELECT Id, OrganizationType FROM Organization"`.
   Run `isolated_build recover --context "$RLM_DOCKER_CONTEXT" --continue-signup "$RLM_SCRATCH_ORG_ID" "$RLM_JOB_DIR"`
   after setting `RLM_SCRATCH_ORG_ID` to that ID. This works only before the first build attempt and preserves
-  the planned pause. A mismatch leaves the signup unresolved.
+  the planned pause. It also needs the signup request id the job saved when the create reply arrived; without one it refuses and launches nothing. A mismatch leaves the signup unresolved.
 - To retain the host login and release the unused worker, run
   `isolated_build recover --context "$RLM_DOCKER_CONTEXT" "$RLM_JOB_DIR"`. Once released, a job
   without a checkpoint cannot start or resume.
@@ -386,7 +386,8 @@ Keep Docker available until the workers have been released.
 
 Every successful isolated build checks scratch identity, decision tables and
 search readiness before releasing the worker. **Verify** adds feature checks.
-It starts off. In the TUI, turn it on and pick a profile or select **Custom**.
+It starts off. In the TUI, turn it on and pick a named profile. To run only
+chosen checks, use `--verify-check` on the command line.
 The batch shares one list of checks, evaluated against each job's own flags.
 
 | Selection | What it reads |
@@ -394,7 +395,7 @@ The batch shares one list of checks, evaluated against each job's own flags.
 | `enhanced` (default for `--verify`) | Estimated tax fields, large transaction fields and assignments, asset lifecycle fields and active flows, conditional partner tax grants |
 | `portals` | Billing and PRM network names, paths and statuses, plus the PRM bundle permission set |
 | `comprehensive` | Both sets of checks plus the Billing UI permission set |
-| Custom | Only the checks you select |
+| `--verify-check` (command line only) | Only the checks you name |
 
 An omitted override inherits the project and profile settings. Missing or
 non-boolean inputs to a selected check fail validation before signup. A flag

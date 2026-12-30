@@ -190,6 +190,9 @@ class Docker:
         ``record`` is the live state. Its engine and container IDs prove that "no such
         container" comes from the engine that started the worker. Without them, for a
         state written before they were recorded, absence is unknown.
+
+        The recorded container ID is looked up first: a worker renamed since launch is
+        still present. The name is a fallback only when neither finds the worker.
         """
         run_id, name = self._job(job, owner)
         engine = container = None
@@ -202,7 +205,11 @@ class Docker:
                 raise DockerError("Recorded worker container ID is invalid")
             if engine is not None and self.engine_id() != engine:
                 raise DockerError("The Docker context now points at a different engine")
-        info = self._inspect(name)
+        info = self._inspect(container) if container is not None else None
+        if info is not None and info.get("Id") != container:
+            raise DockerError("Worker container differs from the one launched")
+        if info is None:
+            info = self._inspect(name)
         if info is None:
             if record is not None and engine is None and (
                     type(record.get("version")) is not int or record["version"] < ENGINE_RECORD_VERSION):

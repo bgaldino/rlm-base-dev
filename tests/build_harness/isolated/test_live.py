@@ -14,6 +14,7 @@ from scripts.build_harness.isolated import __main__ as cli
 
 
 SERVER_NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+REQUEST = "2SR123456789012AAA"
 
 
 @pytest.fixture
@@ -125,7 +126,7 @@ def batch(tmp_path, monkeypatch):
     monkeypatch.setattr(live, "check_hub_compatibility", lambda *args, **kwargs: {"verified": True})
     monkeypatch.setattr(live, "stage_features", lambda *args: {})
     monkeypatch.setattr(live, "verify_features", lambda *args: {"verified": True})
-    def create(host, directory, job, hub, *, before_request):
+    def create(host, directory, job, hub, *, before_request, on_request_id=None):
         before_request()
         return {"org_id": job["sf_alias"], "username": "user" + job["sf_alias"]}
 
@@ -145,7 +146,7 @@ def test_parallel_host_signup_does_not_share_hub_or_import_worker_credentials(ba
     provisioned = []
     adopted = []
 
-    def signup(host, directory, job, hub_id, *, before_request):
+    def signup(host, directory, job, hub_id, *, before_request, on_request_id=None):
         before_request()
         assert host == ["fake"] and hub_id == "same-hub"
         barrier.wait(timeout=5)  # fails if a registry lock serializes the two signups
@@ -394,7 +395,7 @@ def test_timeout_detaches_and_recovery_collects_original_result(batch, monkeypat
 def test_definitive_signup_rejection_releases_claim_and_allows_cleanup(batch, monkeypatch):
     paths, fake = batch
 
-    def reject(*args, before_request):
+    def reject(*args, before_request, on_request_id=None):
         before_request()
         raise live.SignupRejected()
 
@@ -411,7 +412,7 @@ def test_rejected_signup_cleanup_recovery_never_reconfirms_or_launches(batch, mo
     paths, fake = batch
     fake.fail_cleanup = True
 
-    def reject(*args, before_request):
+    def reject(*args, before_request, on_request_id=None):
         before_request()
         raise live.SignupRejected()
 
@@ -425,7 +426,7 @@ def test_rejected_signup_cleanup_recovery_never_reconfirms_or_launches(batch, mo
 def test_remote_signup_rejection_keeps_claim_for_quota_propagation(batch, monkeypatch):
     paths, fake = batch
 
-    def reject(*args, before_request):
+    def reject(*args, before_request, on_request_id=None):
         before_request()
         raise live.SignupRejected(remote_attempt=True)
 
@@ -448,7 +449,7 @@ def test_signup_failure_never_launches_or_retries(batch, monkeypatch):
     paths, fake = batch
     calls = []
 
-    def signup(*args, before_request):
+    def signup(*args, before_request, on_request_id=None):
         before_request()
         calls.append(True)
         raise TimeoutError("SENSITIVE")
@@ -761,7 +762,7 @@ def test_counter_changes_cannot_release_confirmed_logins_before_propagation(batc
 def test_unresolved_host_signup_blocks_alias_reuse_even_with_other_slots(batch, monkeypatch):
     paths, fake = batch
 
-    def uncertain(*args, before_request):
+    def uncertain(*args, before_request, on_request_id=None):
         before_request()
         raise TimeoutError
 
@@ -823,14 +824,18 @@ def test_continue_verified_signup_requires_exact_org_without_recreating(batch, m
     calls = []
     org_id = "00D123456789012AAA"
 
-    def uncertain(*args, before_request):
+    def uncertain(*args, before_request, on_request_id=None):
         before_request()
+        on_request_id(REQUEST)
         calls.append(True)
         raise TimeoutError
 
     monkeypatch.setattr(live, "create_scratch", uncertain)
     assert run([path])[0]["status"] == "recoverable"
-    monkeypatch.setattr(live, "confirm_signup", lambda *args: dict(org_id=org_id, username="user"))
+    assert json.loads((path / "live.json").read_text())["signup_id"] == REQUEST
+    seen = []
+    monkeypatch.setattr(live, "confirm_signup",
+                        lambda *args: seen.append(args[-1]) or dict(org_id=org_id, username="user"))
     assert run([path], "recover", continue_signup="00D000000000000AAA")[0]["status"] == "recoverable"
     assert not fake.launches and not fake.removed
     monkeypatch.setattr(fake, "exec", lambda self, job, owner, command, data: None)
@@ -839,8 +844,61 @@ def test_continue_verified_signup_requires_exact_org_without_recreating(batch, m
     fake.code = 10
     assert run([path], "recover", continue_signup=org_id)[0]["status"] == "failed"
     assert fake.launches == [1] and calls == [True]
+    # Recovery matched the alias against the saved request.
+    assert seen and set(seen) == {REQUEST}
     with pytest.raises(ValueError, match="unresolved"):
         run([path], "recover", continue_signup=org_id)
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_request_id_from_a_judged_reply_survives_into_recovery(batch, monkeypatch, saved):
+    # The create reply carried a request ID, then the alias named another org.
+    paths, fake = batch
+    path = paths[0]
+    org_id = "00D123456789012AAA"
+
+    def mismatched(*args, before_request, on_request_id=None):
+        before_request()
+        if saved:
+            on_request_id(REQUEST)
+        # An older marker or a reply without a request ID saves nothing.
+        raise live.SalesforceError("Create response does not match the host scratch identity")
+
+    monkeypatch.setattr(live, "create_scratch", mismatched)
+    assert run([path])[0]["status"] == "recoverable"
+    state = json.loads((path / "live.json").read_text())
+    assert state.get("signup_id") == (REQUEST if saved else None)
+    seen = []
+    monkeypatch.setattr(live, "confirm_signup",
+                        lambda *args: seen.append(args[-1]) or dict(org_id=org_id, username="user"))
+    monkeypatch.setattr(fake, "exec", lambda self, job, owner, command, data: None)
+    monkeypatch.setattr(fake, "identify", lambda *args: dict(org_id=org_id, username="user"))
+    monkeypatch.setattr(fake, "verify", lambda *args: None)
+    result = run([path], "recover", continue_signup=org_id)[0]
+    if saved:
+        assert seen == [REQUEST] and fake.launches == [1]
+        return
+    # With no saved request the alias proves nothing: no read, no launch, still recoverable.
+    assert result["status"] == "recoverable" and result.get("unresolved_signup")
+    assert not seen and not fake.launches and not fake.removed
+    state = json.loads((path / "live.json").read_text())
+    assert not state.get("host_verified") and not state.get("dispatched")
+
+
+def test_reconciled_signup_without_request_id_never_launches(batch, monkeypatch):
+    paths, fake = batch
+    path = paths[0]
+    org_id = "00D123456789012AAA"
+    fake.fail_auth = True
+    assert run([path])[0]["status"] == "recoverable"
+    state = json.loads((path / "live.json").read_text())
+    state["reconciled"] = True
+    state["identity"]["org_id"] = org_id
+    live.write_state(path, state)
+    fake.fail_auth = False
+    monkeypatch.setattr(fake, "exec", lambda self, job, owner, command, data: None)
+    assert run([path], "recover", continue_signup=org_id)[0]["status"] == "recoverable"
+    assert not fake.launches and not fake.removed
 
 
 def test_bare_recover_after_signup_reconciliation_crash_does_not_launch(batch):
@@ -887,7 +945,7 @@ def test_signup_error_does_not_leak_to_evidence_or_json(batch, monkeypatch, caps
     path = batch[0][0]
     secret = "stub-do-not-print-token"
 
-    def fail(*args, before_request):
+    def fail(*args, before_request, on_request_id=None):
         before_request()
         raise RuntimeError(f"force://client:secret:{secret}@example.invalid")
 

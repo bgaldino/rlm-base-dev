@@ -526,3 +526,55 @@ def test_force_never_offers_a_job_whose_context_now_reaches_another_engine(monke
     assert job.name not in preview["eligible"]
     assert {"job_key": job.name, "reason": "worker_inactivity_unverified"} in preview["skipped"]
     assert job.exists()
+
+
+@pytest.mark.parametrize("idle", [False, True])
+def test_force_finds_a_renamed_worker_by_its_recorded_container_id(monkeypatch, tmp_path, idle):
+    # A disconnected job: dispatched, start marker taken, no exit code yet. Its
+    # worker still runs on the launching engine but under another name.
+    root = _root(monkeypatch, tmp_path)
+    job = _retained_job(root, "a", "recoverable")
+    path = job / "live.json"
+    state = json.loads(path.read_text())
+    state.pop("exit_code")
+    container = "c" * 64
+    state.update(version=3, daemon_id="engine-a", container_id=container, attempt=1, exclusive_start=True)
+    path.write_text(json.dumps(state))
+    (job / "work/.harness").mkdir(parents=True)
+    (job / "work/.harness/attempt-1.started").write_text("2026-01-01T00:00:00Z\n")
+
+    from scripts.build_harness.isolated import live_docker
+
+    removed = []
+    info = {"Id": container, "State": {"Status": "running"}, "Config": {"Labels": {
+        "org.rlm-base.isolated.owner": "owned", "org.rlm-base.isolated.run-id": job.name}}}
+
+    class Renamed(live_docker.Docker):
+        def __init__(self, context):
+            assert context == "test"
+
+        def engine_id(self):
+            return "engine-a"
+
+        def _inspect(self, name):
+            # Only the recorded ID reaches the worker; its original name is free.
+            return info if name == container and container not in removed else None
+
+        def _run(self, *args, **kwargs):
+            assert args[:2] == ("top", container)
+            return "PID COMMAND\n1 tini\n2 sleep" + ("" if idle else "\n3 bash\n4 python3")
+
+        def _remove_id(self, container_id):
+            removed.append(container_id)
+
+    monkeypatch.setattr(prune_jobs, "Docker", Renamed)
+    preview = prune_jobs.prune_jobs(force=True)
+    if not idle:
+        # A running build is never offered, and its folder stays.
+        assert job.name not in preview["eligible"]
+        assert {"job_key": job.name, "reason": "active_or_unsafe"} in preview["skipped"]
+        assert job.exists()
+        return
+    assert preview["jobs"][0]["release_worker"] is True
+    result = prune_jobs.prune_jobs(force=True, apply=True, confirm=preview["confirmation"])
+    assert result["removed"] == [job.name] and removed == [container]
