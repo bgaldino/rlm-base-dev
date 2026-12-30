@@ -70,7 +70,8 @@ def recorded_results(text):
         row = json.loads(line)
         if not isinstance(row, dict):
             raise ValueError("Invalid step result record")
-        if row.get("phase") != "stop_control":
+        # A stamp_attempt row only marks that an attempt began; the step's own row still follows it.
+        if row.get("phase") not in {"stop_control", "stamp_attempt"}:
             yield row
 
 

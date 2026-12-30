@@ -1600,3 +1600,29 @@ def test_start_dirty_samples_the_tree_by_the_stamp_rule(tmp_path) -> None:
     assert scenario_runner._start_dirty(tmp_path) is False  # build output never counts
     (tmp_path / "edited.txt").write_text("x", encoding="utf-8")
     assert scenario_runner._start_dirty(tmp_path) is True
+
+
+def test_a_refused_retry_keeps_the_stamp_verdict_and_removes_the_attempt_file(tmp_path, monkeypatch) -> None:
+    scenario_dir, _commands, config = _identity_harness(tmp_path, monkeypatch, "run-bind-stamp")
+    config["prepare_steps"] = [Step(2, "task", "stamp_git_commit", None)]
+    monkeypatch.setattr(scenario_runner.time, "sleep", lambda _s: None)
+    outputs = []
+
+    def _stamp(_root, cmd, *_a, **kwargs):
+        if "RLM_BUILD_STAMP_OUT" not in (kwargs.get("env") or {}):
+            return {"duration_seconds": 0, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+        path = kwargs["env"]["RLM_BUILD_STAMP_OUT"]
+        outputs.append(path)
+        Path(path).write_text(json.dumps({"read_back": "failed", "error": "deploy timed out"}), encoding="utf-8")
+        return {"duration_seconds": 0.1, "exit_code": 1, "failure_signature": "timeout",
+                "failure_class": "transient", "tail": ["stamp tail"]}
+
+    monkeypatch.setattr(scenario_runner, "run_command", _stamp)
+    check, _calls = _binding([(None, False), ("Could not read CumulusCI's registration.", True)])
+    monkeypatch.setattr(scenario_runner, "check_cci_binding", check)
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["failed_target"] == "org_binding_unconfirmed" and len(outputs) == 1
+    rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
+    failed = next(row for row in rows if row.get("phase") == "prepare_step")
+    assert failed["stamp_receipt"]["read_back"] == "failed" and failed["tail"] == ["stamp tail"]
+    assert not Path(outputs[0]).exists()

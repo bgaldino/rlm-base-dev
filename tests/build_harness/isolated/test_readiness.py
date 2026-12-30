@@ -142,3 +142,15 @@ def test_release_skips_a_refused_org_binding_row(tmp_path, built, monkeypatch, t
             readiness.read_back(worker, tmp_path, job, "owner", identity, TWO_STEPS)
         assert not worker.catalog_checked and not worker.queries
     _assert_verify_agrees(scenario, resumed)
+
+
+def test_a_stamp_attempt_marker_does_not_hide_or_replace_the_steps_result():
+    marker = {"phase": "stamp_attempt", "step_number": 2, "target_name": "wait_for_org_readiness", "attempt": 0}
+    done = [{"phase": "prepare_step", "step_number": n, "target_name": name, "status": "success"}
+            for n, name in TWO_STEPS.items()]
+    text = lambda rows: "\n".join(json.dumps(row) for row in rows)
+    # The marker precedes the step's own row, as the runner writes it.
+    assert set(readiness.step_outcomes(text([done[0], marker, done[1]]), TWO_STEPS)) == {1, 2}
+    # It never stands in for the result: a step with only its marker is incomplete.
+    with pytest.raises(ValueError, match="Incomplete"):
+        readiness.step_outcomes(text([done[0], marker]), TWO_STEPS)

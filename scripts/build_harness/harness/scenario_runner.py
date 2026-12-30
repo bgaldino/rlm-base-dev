@@ -873,7 +873,7 @@ def run_single_scenario(
                 binding_class = "transient" if inconclusive else "deterministic"
                 if refused_retry:
                     # The step already ran against the org: keep that failed attempt in the receipt.
-                    record_event({
+                    refused_row = {
                         "phase": "prepare_step", "step_number": step.step_number,
                         "target_type": step.target_type, "target_name": step.target_name,
                         "status": "failed", "duration_seconds": total_attempt_duration,
@@ -884,7 +884,13 @@ def run_single_scenario(
                         "retry_seconds": max(0.0, total_attempt_duration - float(latest_result.get("duration_seconds") or 0.0))
                         if attempt else 0.0,
                         "when": step.when,
-                    })
+                    }
+                    if step.target_name == "stamp_git_commit":
+                        # The last attempt's verdict is kept, as on any other failed stamp step.
+                        refused_row["tail"] = latest_result.get("tail", [])
+                        if latest_stamp_receipt is not None:
+                            refused_row["stamp_receipt"] = latest_stamp_receipt
+                    record_event(refused_row)
                 record_event({
                     "phase": "org_binding", "step_number": step.step_number, "target_type": "org",
                     "target_name": target, "status": "failed",
@@ -893,6 +899,9 @@ def run_single_scenario(
                     "exit_code": 1, "failure_signature": signature, "failure_class": binding_class,
                     "retries_used": 0,
                 })
+                for stale_receipt in attempt_receipt_paths:
+                    with suppress(OSError):
+                        stale_receipt.unlink(missing_ok=True)
                 write_checkpoint(failed_step=step.step_number, failed_target=target, failure_signature=signature)
                 # Kept resumable either way: a probe can be re-run, and a registration can be
                 # pointed back at the signed-up org if it still exists.
