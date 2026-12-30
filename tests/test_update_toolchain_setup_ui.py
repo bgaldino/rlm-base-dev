@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""update-toolchain.sh step 8 creates `.venv-ui` in the checkout it runs from, and only there.
+
+This runs the script's own step-8 block, from `TUI_SEEN=0` to the `TUI venv:` log line, under bash
+with `set -euo pipefail`, in a throwaway git repository that holds the real installer
+(tasks/setup_ui_utils.py and what it imports). The installer runs for real under `python -S`, which
+has no site-packages, so it also fails here if it ever needs more than the standard library. No
+network, no Playwright and no browser: the throwaway requirements.txt is empty, CHROME_BINARY is
+set, so no browser is downloaded, and the script that `--check` starts is a stand-in. `refresh_venv`
+is a stand-in too: it only prints what it was called with. Stdlib only.
+
+Run with: python tests/test_update_toolchain_setup_ui.py
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from tasks import setup_ui_utils as utils  # noqa: E402
+
+SCRIPT = REPO / "scripts" / "bash" / "update-toolchain.sh"
+# /bin/bash first: on macOS it is bash 3.2, which the script has to run under.
+BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"
+INSTALLER = ("tasks/setup_ui_utils.py", "scripts/__init__.py", "scripts/build_harness/__init__.py",
+             "scripts/build_harness/harness/__init__.py", "scripts/build_harness/harness/failure.py")
+# What a run may not inherit from the shell that starts this test.
+UNSET = ("CHROME_BINARY", utils.PYTHON_VARIABLE, "PIP_REQUIRE_VIRTUALENV", "PYTHONPATH", "PYTHONHOME")
+
+
+def step8():
+    m = re.search(r'^TUI_SEEN=0\n.*?^log "TUI venv:[^\n]*\n', SCRIPT.read_text(encoding="utf-8"), re.M | re.S)
+    if not m:
+        raise AssertionError('step 8, from `TUI_SEEN=0` to `log "TUI venv:`, not found in update-toolchain.sh')
+    return m.group(0)
+
+
+class UpdateToolchainSetupUi(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.env = {k: v for k, v in os.environ.items() if k not in UNSET and not k.startswith("GIT_")}
+        self.env.update(CHROME_BINARY="/stand-in", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        self.repo = self.tmp / "main checkout"  # a space, as a real path can have
+        for name in INSTALLER:
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO / name, self.repo / name)
+        (self.repo / "scripts" / "setup_ui").mkdir()
+        self.requirements("# nothing to install\n")
+        self.check_says("Playwright 1.0, browser 2.0", 0)
+        self.python = self.tmp / "python"
+        self.python.write_text(f'#!/bin/sh\nexec "{sys.executable}" -S "$@"\n')
+        self.python.chmod(0o755)
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "x")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.repo), *args], env=self.env, check=True, capture_output=True, timeout=60)
+
+    def requirements(self, text):
+        (self.repo / "scripts" / "setup_ui" / "requirements.txt").write_text(text)
+
+    def check_says(self, text, code):
+        """The script that check_setup_ui starts with --check."""
+        (self.repo / "scripts" / "setup_ui" / "enable_document_builder.py").write_text(
+            f"import sys\nprint({text!r})\nsys.exit({code})\n")
+
+    def run_step(self, **env):
+        prelude = ("set -euo pipefail\n"
+                   f'REPO_ROOT="{self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
+                   'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
+                   'fail_later() { printf "FAIL_LATER %s\\n" "$*"; }\n'
+                   'refresh_venv() { printf "REFRESH %s: %s\\n" "$2" "$1"; }\n')
+        # From another folder: the script is started from anywhere.
+        proc = subprocess.run([BASH, "-c", prelude + step8() + "echo WENT ON\n"], cwd=self.tmp,
+                              env={**self.env, **env}, capture_output=True, text=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue(proc.stdout.endswith("WENT ON\n"), proc.stdout)
+        self.assertNotIn("FAIL_LATER", proc.stdout)
+        return proc.stdout
+
+    def state(self):
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            return utils.check_setup_ui(self.repo)[0]
+
+    def test_a_missing_one_is_created_in_the_checkout_the_script_is_in(self):
+        out = self.run_step()
+        self.assertEqual(self.state(), utils.READY)
+        self.assertIn("LOG Browser setup venv: Playwright 1.0, browser 2.0\n", out)
+        self.assertIn("browser setup venv: 1 found", out)
+        self.assertNotIn("WARN", out)
+
+    def test_none_is_created_when_the_variable_names_another_interpreter(self):
+        out = self.run_step(**{utils.PYTHON_VARIABLE: "/other/.venv-ui/bin/python"})
+        self.assertFalse((self.repo / ".venv-ui").exists())
+        said = [line for line in out.splitlines() if utils.PYTHON_VARIABLE in line]
+        self.assertEqual(len(said), 1, out)
+        self.assertIn("this checkout uses $RLM_SETUP_UI_PYTHON (/other/.venv-ui/bin/python)", said[0])
+        self.assertNotIn("WARN", out)
+
+    def test_none_is_created_in_another_worktree(self):
+        other = self.tmp / "other"
+        self.git("worktree", "add", "-q", str(other))
+        self.run_step()
+        self.assertTrue((self.repo / ".venv-ui").is_dir())
+        self.assertFalse((other / ".venv-ui").exists())
+
+    def test_a_failed_install_warns_once_and_leaves_nothing_that_looks_ready(self):
+        self.requirements("-r not-there.txt\n")
+        out = self.run_step()
+        warnings = [line for line in out.splitlines() if line.startswith("WARN")]
+        self.assertEqual(len(warnings), 1, out)
+        self.assertIn("not-there.txt", warnings[0])  # the reason, from pip
+        self.assertIn("cci task run validate_setup -o auto_fix_ui true", warnings[0])
+        self.assertIn("browser setup venv: 0 found", out)
+        self.assertEqual(self.state(), utils.MISSING)
+        self.assertFalse((self.repo / ".venv-ui").exists())
+
+    def test_an_install_whose_browser_does_not_start_warns(self):
+        self.check_says("the browser did not start", 1)
+        out = self.run_step()
+        warnings = [line for line in out.splitlines() if line.startswith("WARN")]
+        self.assertEqual(len(warnings), 1, out)
+        self.assertIn("the browser did not start", warnings[0])
+        self.assertEqual(self.state(), utils.BROKEN)
+
+    def test_the_ones_that_exist_are_refreshed_and_not_installed_again(self):
+        other = self.tmp / "other"
+        self.git("worktree", "add", "-q", str(other))
+        for checkout in (self.repo, other):
+            (checkout / ".venv-ui").mkdir()
+        (other / ".harness" / "tui-venv").mkdir(parents=True)
+        out = self.run_step()
+        self.assertEqual([line for line in out.splitlines() if line.startswith("REFRESH")], [
+            f"REFRESH Browser setup venv: {self.repo}/.venv-ui",
+            f"REFRESH TUI venv: {other}/.harness/tui-venv",
+            f"REFRESH Browser setup venv: {other}/.venv-ui"])
+        self.assertEqual(list((self.repo / ".venv-ui").iterdir()), [])
+        self.assertNotIn("creating", out)
+        self.assertIn("TUI venv: 1 found, browser setup venv: 2 found", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
