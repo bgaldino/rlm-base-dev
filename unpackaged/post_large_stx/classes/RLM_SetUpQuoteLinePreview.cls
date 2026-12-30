@@ -125,7 +125,7 @@ public with sharing class RLM_SetUpQuoteLinePreview {
      * Names the CSV products that need a choice with no default: the product each row will add,
      * found the way its import finds it. Only the rows the import keeps are read: with groups in
      * the hierarchy, a row whose path names none of them is dropped, as in the line count. An
-     * expanded file (portableVersion 2 or later) reads the whole identifier in any case and adds
+     * expanded file (portableVersion 2 or 3, as the import decides it) reads the whole identifier in any case and adds
      * only a single match. An older file reads it as stored and,
      * when that finds nothing, the text before its last comma. Advice only: the lines are still
      * added as named, and a check that cannot finish gives no warning.
@@ -151,7 +151,7 @@ public with sharing class RLM_SetUpQuoteLinePreview {
                 if (item == null) {
                     continue;
                 }
-                if (isExpandedVersion(item.get('portableVersion'))) {
+                if (RLM_SetUpQuoteInvocable.isStrictPortableVersion(item.get('portableVersion'))) {
                     expanded = true;
                 }
                 if (!RLM_SetUpQuoteInvocable.csvRowPathLands(item, validPaths)) {
@@ -173,18 +173,16 @@ public with sharing class RLM_SetUpQuoteLinePreview {
             if (expanded) {
                 product2Ids.addAll(RLM_ProductCatalogPbeService.resolveExpandedProductIds(new Set<String>(identifiers)).values());
             } else {
+                // The import's own lookup, its comma fallback applied: an identifier that names an
+                // active product in any case takes no fallback, so another product is never named.
                 Map<String, PricebookEntry> byIdentifier = legacyEntries != null
                     ? legacyEntries
-                    : RLM_ProductCatalogPbeService.resolveProductsToPBEMap(
+                    : RLM_ProductCatalogPbeService.productIdsByIdentifierWithEntry(
                           identifiers,
                           RLM_ProductCatalogPbeService.resolveStandardPricebook2Id()
                       );
                 for (String identifier : identifiers) {
                     PricebookEntry pbe = byIdentifier.get(identifier);
-                    if (pbe == null && identifier.contains(',')) {
-                        String prefix = identifier.substring(0, identifier.lastIndexOf(',')).trim();
-                        pbe = String.isBlank(prefix) ? null : byIdentifier.get(prefix);
-                    }
                     if (pbe != null) {
                         product2Ids.add(pbe.Product2Id);
                     }
@@ -194,18 +192,6 @@ public with sharing class RLM_SetUpQuoteLinePreview {
         } catch (Exception e) {
             System.debug(LoggingLevel.WARN, 'CSV configuration check skipped: ' + e.getMessage());
             return null;
-        }
-    }
-
-    // Version 2 and the later layouts that add columns (3 adds each line's length) are expanded files.
-    private static Boolean isExpandedVersion(Object version) {
-        if (version == null) {
-            return false;
-        }
-        try {
-            return Decimal.valueOf(String.valueOf(version).trim()) >= 2;
-        } catch (Exception e) {
-            return false;
         }
     }
 

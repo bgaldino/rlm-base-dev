@@ -211,13 +211,13 @@ def _check_settings(entry: Any, *keys: str) -> None:
     if (not isinstance(entry.get("name"), str) or not entry["name"].strip() or set(entry) - {"name", "visibility", *keys}
             or entry.get("uiBehavior", "none") not in ("none", "required", "readonly")
             or not isinstance(rules, list)
-            or any(not isinstance(c, dict) or not c.get("field") or set(c) - {"field", "operator", "value"}
+            or any(not isinstance(c, dict) or not c.get("field") or "value" not in c or set(c) - {"field", "operator", "value"}
                    or not all(isinstance(text, str) or (key, text) == ("value", None) for key, text in c.items())
                    or c.get("operator", "EQUAL") not in OPERATORS
                    for c in rules)):
         form = "".join(f", {key}: required|readonly" for key in keys)
         raise UxError(f"an entry is a name, or {{name{form}, visibility: [{{field, operator, value}}]}} "
-                      f"with each of the three in quotes (no value: compared with blank), and an operator of {', '.join(OPERATORS)}: {entry}")
+                      f"with each of the three in quotes (value: \"\" compares with blank), and an operator of {', '.join(OPERATORS)}: {entry}")
 
 
 def _check_same(patch_type: str, entry: Any, on_page: List[Any]) -> None:
@@ -231,7 +231,7 @@ def _check_same(patch_type: str, entry: Any, on_page: List[Any]) -> None:
 def _append_visibility_rule(item: ET.Element, criteria: List[Dict[str, Any]]) -> None:
     """Add a <visibilityRule> with one <criteria> per entry. Multiple criteria are
     ANDed (FlexiPage default with no booleanFilter). Each criteria entry is
-    {field, operator, value}; an empty or missing value omits <rightValue>, which tests
+    {field, operator, value}; an empty or null value omits <rightValue>, which tests
     for a blank field; field may be 'Record.X' or a full '{!Record.X}'."""
     if not criteria:
         return
@@ -339,7 +339,7 @@ def _describe_insert_action(patch: Patch) -> str:
 
 
 def _crit_value(crit: Dict[str, Any]) -> str:
-    """A patch value as text; a missing or YAML-null value is blank, not "None"."""
+    """A patch value as text; a YAML-null value is blank, not "None"."""
     value = crit.get("value")
     return "" if value is None else str(value)
 
@@ -885,6 +885,14 @@ def _component_property(ci: Optional[ET.Element], patch: Patch) -> Optional[ET.E
                  if child_text(prop, "name") == patch.get("property")), None)
 
 
+def property_of(root: ET.Element, patch: Patch, identifier: Optional[str]) -> Optional[ET.Element]:
+    """The property that an ``add_component_property`` patch adds, as ``root`` gives it to the component."""
+    if patch.get("type") != "add_component_property":
+        return None
+    named = {**patch, "component_identifier": identifier}
+    return _component_property(_component(root, named), named)
+
+
 def _apply_add_component_property(root: ET.Element, patch: Patch, logger) -> None:
     """Give a component a list property it does not have, in name order: an org returns them so, and an
     unchanged one then shows no drift. The patch owns the whole property: one the component already has
@@ -966,6 +974,11 @@ def _apply_insert_after_xml(root: ET.Element, patch: Patch, logger) -> None:
     xml_fragment = patch.get("xml", "")
     if not anchor or not xml_fragment:
         raise UxError("insert_after_xml patch missing 'anchor' or 'xml'")
+    nameless = [_item_kind(item) for el in _patch_fragment(patch) for item in el.iter(f"{SF_NS_TAG}itemInstances")
+                if not _identifiers(item)]
+    if nameless:  # the write-back could not tell it from the org's own, and would put it into the template
+        raise UxError(f"insert_after_xml: {', '.join(kind[1] or 'an item' if kind else 'an empty item' for kind in nameless)} "
+                      f"needs an <identifier>, in the entry after {anchor!r}")
 
     text = indented_text(root)
     if anchor not in text:
@@ -1152,6 +1165,23 @@ def dropped(patch: Patch, new: Optional[Patch], was: ET.Element, org_root: ET.El
         gone.add(f"the property {patch['property']}")
     words, kept = ({f"its {local_tag(el)}" for el in _patch_fragment(p or {}) if local_tag(el) not in _NAMED} for p in (patch, new))
     return sorted(gone | (words - kept))
+
+
+def rebuilt_elsewhere(patch: Patch, was: ET.Element, org_root: ET.Element, others: Iterable[Patch]) -> List[str]:
+    """The components to which the org gave the list of an ``add_component_property`` patch, when the one the
+    patch names has none: someone can have built the list again on a component of another identifier. A list
+    that another ``add_component_property`` patch of the ``others`` adds is that patch's."""
+    if patch.get("type") != "add_component_property" or _component_property(_component(org_root, patch), patch) is not None:
+        return []
+    owned = {other["component_identifier"] for other in others
+             if other.get("type") == "add_component_property" and other["property"] == patch["property"]}
+
+    def having(root: ET.Element) -> Set[Optional[str]]:
+        lists = ((ci, find_elem(prop, "valueList")) for ci in root.iter(f"{SF_NS_TAG}componentInstance")
+                 for prop in [_component_property(ci, patch)] if prop is not None)
+        return {child_text(ci, "identifier") for ci, vlist in lists
+                if vlist is not None and sorted(list_values(vlist)) == sorted(patch["values"])}
+    return sorted(having(org_root) - having(was) - owned - {patch["component_identifier"], None})
 
 
 def own_values(patch: Patch) -> Set[str]:

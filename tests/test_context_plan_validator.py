@@ -126,6 +126,133 @@ def test_committed_plans_pass():
         check(f"committed manifest lints clean: {Path(m).parent.name}", not r.errors)
 
 
+def test_mapping_sections_in_the_wrong_shape_error():
+    for section, value, wanted in (
+            ("contextMappingUpdates", [{"name": "M"}], "contextMappingUpdates must be an object"),
+            ("contextMappings", {"contextMappings": {"name": "M"}}, "contextMappings must be an object"),
+            ("contextMappings", {"contextMappings": [{"description": "x"}]}, "entry must be an object with a name"),
+            ("contextMappingUpdates", {"contextMappings": ["M"]}, "entry must be an object")):
+        r = _validate({**_minimal_extend_plan(), section: value})
+        check(f"{section} {json.dumps(value)} errors", _has(_errors(r), wanted))
+    r = _validate({**_minimal_extend_plan(), "contextMappings": {"contextMappings": [{"name": "M"}]},
+                   "contextMappingUpdates": {"contextMappings": [{"contextMappingId": "11j1", "isDefault": True}]}})
+    check("both sections in the right shape pass", not r.errors)
+
+
+def test_nested_mapping_sections_in_the_wrong_shape_error():
+    node, row = {"contextNodeName": "N"}, {"contextAttributeName": "A"}
+    for value, wanted in (
+            (node, "contextNodeMappings must be a list"),
+            ({"contextNodeMappings": node}, "contextNodeMappings must be a list"),
+            (["N"], "contextNodeMappings[0] must be an object"),
+            ([{**node, "attributeMappings": row}], "attributeMappings must be a list"),
+            ([{**node, "attributeMappings": {"contextAttributeMappings": row}}], "attributeMappings must be a list"),
+            ([{**node, "attributeMappings": ["A"]}], "attributeMappings[0] must be an object")):
+        for section in ("contextMappings", "contextMappingUpdates"):
+            entry = {"name": "M", "contextNodeMappings": value}
+            r = _validate({**_minimal_extend_plan(), section: {"contextMappings": [entry]}})
+            check(f"{section} {json.dumps(value)} errors", _has(_errors(r), wanted))
+    for value in ([], [{**node, "attributeMappings": [row]}],
+                  {"contextNodeMappings": [{**node, "attributeMappings": {"contextAttributeMappings": [row]}}]}):
+        r = _validate({**_minimal_extend_plan(),
+                       "contextMappingUpdates": {"contextMappings": [{"name": "M", "contextNodeMappings": value}]}})
+        check(f"nested {json.dumps(value)} passes", not r.errors)
+
+
+def test_one_attribute_mapped_twice_from_one_object_errors():
+    rule = {"mappingName": "M", "contextNode": "N", "contextAttribute": "A__c", "sObject": "Quote", "sObjectField": "F"}
+    for second, refused in (({**rule, "sObject": "quote", "sObjectField": "G"}, True),
+                            ({**rule, "sObject": "Order"}, False),
+                            ({**rule, "mappingName": "Other"}, False),
+                            ({**rule, "contextNode": "Other"}, False)):
+        r = _validate({**_minimal_extend_plan(), "mappingRules": [rule, second]})
+        check(f"a second rule {json.dumps(second)} {'errors' if refused else 'passes'}",
+              _has(_errors(r), "more than once") == refused)
+
+
+SOURCE_KEYS = {"SOBJECT": ("sObject", "sObjectField", "childSObject", "childSObjectField"),
+               "CONTEXT": ("sourceContextNode", "sourceContextAttribute")}
+
+
+def _conflicting_bindings(manifests):
+    """``(rules read, conflicts)``: each attribute that the mapping rules bind to different sources.
+
+    The order of the applies could decide which source stays, and a run can end with success either way.
+    """
+    first, conflicts, read = {}, [], 0
+    for manifest in manifests:
+        loaded = json.loads(manifest.read_text())
+        for entry in loaded.get("contexts") or [loaded]:
+            plan = dict(entry)
+            if entry.get("planFile"):
+                plan = {**json.loads((manifest.parent / entry["planFile"]).read_text()), **entry}
+            for rule in plan.get("mappingRules") or []:
+                read += 1
+                where = (plan["developerName"], rule["mappingName"], rule["contextNode"], rule["contextAttribute"])
+                kind = (rule.get("mappingType") or "SOBJECT").upper()
+                source = {key: rule[key] for key in SOURCE_KEYS[kind] if rule.get(key)}
+                if kind == "SOBJECT" and "sObjectField" not in source:
+                    continue  # maps the attribute but binds it to nothing, so it has no source to compare
+                other_plan, other = first.setdefault(where, (manifest.parent.name, source))
+                # Salesforce matches object and field names whatever their case.
+                if {k: v.casefold() for k, v in source.items()} != {k: v.casefold() for k, v in other.items()}:
+                    conflicts.append("{}, mapping {}, node {}, attribute {}: ".format(*where)
+                                     + f"{other_plan} binds {other}, {manifest.parent.name} binds {source}")
+    return read, conflicts
+
+
+def test_shipped_plans_agree_on_shared_attributes():
+    # archive/ is left out: no flow applies its plans, and they are kept as they were.
+    read, conflicts = _conflicting_bindings(V.discover_manifests(include_archive=False))
+    check("the shipped plans hold mapping rules to compare", read > 0)
+    check("no two shipped plans bind one attribute to different sources: " + ("; ".join(conflicts) or "none"),
+          not conflicts)
+
+
+def test_conflicting_plans_are_named():
+    import tempfile
+    from pathlib import Path
+
+    def bind(field, attribute="Partner__c"):
+        return {"mappingName": "QuoteMap", "contextNode": "Header", "contextAttribute": attribute,
+                "sObject": "Quote", "sObjectField": field}
+
+    def conflicts_of(**plans):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifests = []
+            for name, (definition, rules) in plans.items():
+                folder = Path(tmp) / name
+                folder.mkdir()
+                (folder / "plan.json").write_text(json.dumps({"mappingRules": rules}))
+                manifests.append(folder / "manifest.json")
+                manifests[-1].write_text(json.dumps(
+                    {"contexts": [{"developerName": definition, "planFile": "plan.json"}]}))
+            return _conflicting_bindings(manifests)
+
+    read, conflicts = conflicts_of(One=("Ctx", [bind("PartnerId")]), Two=("Ctx", [bind("Other__c")]))
+    check("two plans with different sources are one conflict", (read, len(conflicts)) == (2, 1))
+    check("the conflict names both plans, the place and both sources",
+          all(word in conflicts[0] for word in ("One", "Two", "Ctx", "QuoteMap", "Header", "Partner__c",
+                                                "PartnerId", "Other__c")))
+    same = {**bind("partnerid"), "mappingType": "SOBJECT"}
+    check("the same source passes, whatever its case or a spelled-out default type",
+          conflicts_of(One=("Ctx", [bind("PartnerId")]), Two=("Ctx", [same])) == (2, []))
+    no_field = {key: value for key, value in bind("x").items() if key != "sObjectField"}
+    check("a rule without a field has no source, so it is no conflict in either order",
+          conflicts_of(One=("Ctx", [no_field]), Two=("Ctx", [bind("Other__c")])) == (2, [])
+          and conflicts_of(One=("Ctx", [bind("Other__c")]), Two=("Ctx", [no_field])) == (2, []))
+    context = {**no_field, "mappingType": "CONTEXT", "sourceContextNode": "Asset", "sourceContextAttribute": "A__c"}
+    check("a CONTEXT rule is compared by its source node and attribute alone",
+          conflicts_of(One=("Ctx", [context]), Two=("Ctx", [{**context, "mappedContextDefinitionName": "Ctx"}])) == (2, [])
+          and len(conflicts_of(One=("Ctx", [context]), Two=("Ctx", [bind("Other__c")]))[1]) == 1
+          and len(conflicts_of(One=("Ctx", [context]),
+                               Two=("Ctx", [{**context, "sourceContextAttribute": "B__c"}]))[1]) == 1)
+    check("another definition or another attribute is no conflict",
+          conflicts_of(One=("Ctx", [bind("PartnerId")]), Two=("Ctx2", [bind("Other__c")]),
+                       Three=("Ctx", [bind("Other__c", "Else__c")])) == (3, []))
+    check("no plans means no rules read, which the shipped-plan test refuses", _conflicting_bindings([]) == (0, []))
+
+
 # ----------------------------------------------------------------------
 # Tests — enums
 # ----------------------------------------------------------------------

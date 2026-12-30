@@ -52,7 +52,9 @@ you show only the first, still create and activate that order.
 1. On the quote choose **Create Order**, **Create Single Order**, **Finish**. Open the order and activate it.
 2. <a id="step-order-2"></a>On the order's **Fulfillment** tab choose **View Orchestration Plan**. If the tab says that there is no
    orchestration plan, refresh the page: the plan is made just after the activation. **Expect** five steps, two of them done
-   already. If the last card is cut off, choose **Zoom Out** above the plan.
+   already. If the last card is cut off, choose **Zoom Out** above the plan. One of the two, **IoT Health Check**, stands for a
+   call to an outside system. It is a mock that answers inside the org and sends nothing
+   ([on an org built earlier](whats-new.md#mock-integrations-on-an-older-org), deploy it again first).
 3. <a id="step-order-3"></a>Click the card **Work Order Completed** to select it, then choose **Complete** in its arrow menu. The menu is greyed out
    until the card is selected.
 4. <a id="step-order-4"></a>The card **Create Service Contract** is now In Progress. Select it, choose **Launch Flow** in its arrow menu, then **Next**.

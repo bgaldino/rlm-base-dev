@@ -136,16 +136,17 @@ Key facts:
   on the Layer-1 attribute, its tags, *and* every Layer-2 attribute mapping) —
   `trace_context.py` does exactly this.
   **Two phantom modes** (both look like "the mapping didn't take"):
-  (1) **field ABSENT** → the hydration write returns `success:true` but persists
-  nothing (phantom no-op) — check `FieldDefinition` before trusting a green
-  result; (2) **field PRESENT but the running user lacks FLS** → the write
+  (1) **field ABSENT** → on a definition that extends a standard one the write
+  returns success all the same, and the GET shows no binding — ask the Tooling API
+  for `EntityParticle` before trusting a green result
+  (`authoring-and-lifecycle.md` → *Hydration, persistence & the mapping intents*); (2) **field PRESENT but the running user lacks FLS** → the write
   *persists* (`ContextAttributeMapping` + `ContextAttrHydrationDetail` rows
   exist at the SObject layer) but the **Connect aggregated GET honors FLS and
   filters the binding out**, so the GET shows
   `contextAttrHydrationDetailList: []`. `trace_context.py` and `describe_context.py`
   read the stored rows as well and mark the binding. Granting FLS surfaces it **immediately — no activate/deactivate cycle
   and no definition change** (live-verified v67.0). So an empty list when a
-  data-layer row exists usually means **missing FLS**, not a failed mapping. (This is
+  data-layer row exists means **missing FLS or a missing field**. (This is
   the real cause of the Setup-UI "cycle + refresh before the new field appears"
   behavior — an FLS/describe-cache effect, not a version recompile: the bind
   itself lands in place on the *active* version.)
@@ -324,7 +325,8 @@ CONTEXT-to-CONTEXT mappings so referenced IDs exist.
 
 **2. Relationship-traversal (chained hydration)** — a SOBJECT rule that carries
 `childSObject` / `childSObjectField` to hydrate across a relationship hop.
-**Plans apply it via SObject REST**, not through the Connect PATCH; the validator emits an INFO note when it sees `childSObjectField`.
+**Plans apply it via SObject REST.** The Connect PATCH also takes both hops, for a row that already has them
+(`docs/references/context-service-patch-shapes.md`); the validator emits an INFO note when it sees `childSObjectField`.
 
 **3. CONTEXT-to-CONTEXT** — one context attribute sourced from another:
 
@@ -363,10 +365,15 @@ base** or **create-new** (`"create": true`). Recognized keys:
 | `contextAttributesByName` | Attributes: `nodeName`, `name`, `dataType`, `fieldType`, optional `isTransient` |
 | `contextMappings` | Mapping shells (name/description) + `generateInputMappings` / `generateSObjectMappings` |
 | `mappingRules` | The three mapping types above (`mappingName`, `contextNode`, `contextAttribute`, `mappingType`, `sObject`/`sObjectField` \| `sourceContext*` \| `childSObject*`) |
-| `contextTagsByName` | Context tags (the expression-set contract) |
-| `contextMappingUpdates` | In-place updates to existing mappings, written after `mappingRules`. For an attribute that is mapped already, give the row's `contextAttributeMappingId`, its `contextAttributeId` and its full `hydrationDetails`, with the ids exactly as the definition read returns them. A row with its binding but without the row id is sent with only a warning, and the platform may add a second row for the attribute [Measured: 2026-12-24, 264, scratch] |
-| `defaultMapping` | Name of the mapping to flag `isDefault:true` before activation (required to activate a freshly-created definition — else `DATA_MAPPING_NOT_FOUND`) |
+| `contextTagsByName` | Context tags (the expression-set contract); with `attributeName` on that attribute, without it on the node |
+| `contextNodes` / `contextTags` | Raw Connect bodies, posted on every run: a second run fails with `DUPLICATE_VALUE`. `apply_context_plan.py` posts `contextNodes` only when it creates the definition, and ignores it on an existing one. Prefer `contextNodeDefinitions` and `contextTagsByName`, which skip what exists |
+| `contextMappingUpdates` | In-place updates to existing mappings, written after `mappingRules`. For an attribute that is mapped already, give the row's `contextAttributeMappingId`, its `contextAttributeId` and its full `hydrationDetails`, with the ids exactly as the definition read returns them. A row without the row id is refused, because the platform may add a second row for the attribute [Measured: 2026-12-24, 264, scratch]. The id is one org's: in a plan for several orgs use `mappingRules`, which find the row themselves. Give each existing node mapping one entry and each attribute one row. A new node mapping (no `contextNodeMappingId`) is posted on every run, so it works once |
+| `defaultMapping` | Name of the mapping to flag `isDefault:true` before activation (required to activate a freshly-created definition — else `DATA_MAPPING_NOT_FOUND`). Only `apply_context_plan.py` reads it. For `manage_context_definition`, and for both, use `contextMappingUpdates` with `{"contextMappings": [{"name": "<mapping>", "isDefault": true}]}` |
 | `activate` | Activate the version after applying |
+
+After the writes the apply reads the definition again and **fails when something the plan names is not there**: an
+unresolved name, a rule whose attribute is bound to nothing, or, when the GET hides a rule's binding, a field that does
+not exist. What it does not cover: `docs/references/context-service-utility.md` → *The Check After the Writes*.
 
 **`__c`-suffix rule (scoped).** The `__c` convention distinguishes custom
 artifacts *added to a standard/extended base* from inherited standard names, so
