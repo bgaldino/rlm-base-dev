@@ -101,7 +101,17 @@ def dirty_paths(porcelain_z: str) -> List[str]:
     return out
 
 
+def real_repo_root(repo_root: str) -> str:
+    """The checkout git should read. The harness workspace symlinks every entry of the
+    checkout, ``.git`` included, so git run there reports the whole symlinked tree as dirty."""
+    dot_git = os.path.join(str(repo_root), ".git")
+    if os.path.islink(dot_git):
+        return os.path.dirname(os.path.realpath(dot_git))
+    return str(repo_root)
+
+
 def collect_git(repo_root: str, runner=None) -> Dict[str, Any]:
+    repo_root = real_repo_root(repo_root)
     commit = _git(repo_root, ["rev-parse", "HEAD"], runner)
     branch = _git(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"], runner)
     if branch == "HEAD":
@@ -156,7 +166,13 @@ def _fetch_text(url: str) -> str:
 _RELEASE_RE = re.compile(r"\b(Spring|Summer|Winter)\s*['\u2019]?\s*(\d{2})\b", re.I)
 
 
+_RELEASE_NAME_RE = re.compile(r"ReleaseName\s*=\s*(\d{3}\.\d+)")
+
+
 def parse_release(text: str) -> Optional[str]:
+    numbered = _RELEASE_NAME_RE.search(text or "")
+    if numbered:
+        return numbered.group(1)
     match = _RELEASE_RE.search(text or "")
     if match:
         return f"{match.group(1).capitalize()} '{match.group(2)}"

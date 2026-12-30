@@ -528,6 +528,19 @@ class Collect(unittest.TestCase):
     def test_release_parsing(self):
         self.assertEqual(collect.parse_release("Winter \u201927 Patch 1"), "Winter '27")
         self.assertIsNone(collect.parse_release("nothing here"))
+        page = "<html><pre>\nReleaseName=266.1\n</pre></html>"
+        self.assertEqual(collect.parse_release(page), "266.1")
+
+    def test_a_workspace_with_a_symlinked_dot_git_reads_the_real_checkout(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            real = os.path.join(tmp, "clone")
+            work = os.path.join(tmp, "workspace")
+            os.makedirs(os.path.join(real, ".git"))
+            os.makedirs(work)
+            os.symlink(os.path.join(real, ".git"), os.path.join(work, ".git"))
+            self.assertEqual(os.path.realpath(collect.real_repo_root(work)), os.path.realpath(real))
+            self.assertEqual(collect.real_repo_root(real), real)
         self.assertEqual(collect.resolve_org_release(None), "unknown")
 
 
