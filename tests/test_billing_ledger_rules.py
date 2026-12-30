@@ -161,7 +161,7 @@ def squeeze(text):
 # reads its result back.
 SCRIPT_LOGIC = {
     "param1 check, and only that, stops the writes": "Boolean checkOnly = modes.contains('check');",
-    "reads param1 in full, and refuses an unknown word or strict alone": """
+    "reads param1 in full, and refuses an unknown word": """
 Set<String> modes = new Set<String>();
 for (String mode : '%%%PARAM_1%%%'.toLowerCase().split(',')) {
     modes.add(mode.trim());
@@ -169,7 +169,7 @@ for (String mode : '%%%PARAM_1%%%'.toLowerCase().split(',')) {
 modes.removeAll(new Set<String>{ '', '%%%' + 'param_1' + '%%%' });
 Set<String> unknownModes = modes.clone();
 unknownModes.removeAll(new Set<String>{ 'check', 'strict' });
-if (!unknownModes.isEmpty() || (modes.contains('strict') && !modes.contains('check'))) {
+if (!unknownModes.isEmpty()) {
     throw new LedgerRuleFilterException(""",
     "looks up the six rules, the older ones and the general ones, and every filter row they have": """
 Set<String> allNames = new Set<String>(CLASS_BY_RULE.keySet());
@@ -202,7 +202,7 @@ for (BillingBatchFilterCriteria row : [
     "a missing rule counts as needing attention": """
     List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
     if (found == null) {
-        blocked++;
+        blocked.add(name);
         report.add('MISSING   ' + name""",
     "looks at every rule of that name, with the rows it has": """
     for (GeneralLedgerAcctAsgntRule rule : found) {
@@ -223,9 +223,9 @@ for (String oldName : REPLACED_BY.keySet()) {
             && rows[0].Operation == 'Equals'
             && rows[0].Value == CLASS_BY_RULE.get(name);
         if (!rows.isEmpty() && !rowIsRight) {
-            blocked++;
+            blocked.add(name);
             report.add('LEFT      ' + name""",
-    "a rule with another priority is left alone": "} else if (rule.Priority != 0) { blocked++; report.add('LEFT      ' + name",
+    "a rule with another priority is left alone": "} else if (rule.Priority != 0) { blocked.add(name); report.add('LEFT      ' + name",
     "a ready rule is skipped": """
         } else if (rowIsRight && rule.Status == 'Active') {
             ready++;
@@ -270,12 +270,22 @@ for (String oldName : REPLACED_BY.keySet()) {
     "writes in order, and never in check mode": "if (!checkOnly) { update toDeactivate; insert newRows; update toActivate; }",
     "prints the counts and a line for each rule": "' need attention.\\n' + String.join(report, '\\n'));",
     "a run that writes prints the state it intended": "if (!checkOnly) { System.debug(LoggingLevel.ERROR, 'INTENDED ' + JSON.serialize(intended)); }",
-    "strict fails on a rule to fix and on one that needs attention": """
-if (checkOnly && pending + blocked > 0) {
+    "strict alone fails after the writes, names the rules, and does not say what it intended": """
+System.debug(LoggingLevel.ERROR, '=== Filtered ledger rules' + (checkOnly ? ' (check only, nothing written)' : '')
+    + ': ' + ready + ' ready, ' + pending + (checkOnly ? ' to fix' : ' changed (' + newRows.size() + ' filter rows added)')
+    + ', ' + blocked.size() + ' need attention.\\n' + String.join(report, '\\n'));
+if (!checkOnly && modes.contains('strict') && !blocked.isEmpty()) {
+    throw new LedgerRuleFilterException(blocked.size() + ' ledger rule(s) need attention: ' + String.join(blocked, '; ')
+        + '. This run is undone, so no rule was activated or retired and no filter row was added. The report above '
+        + 'says what to do for each rule; then run activate_ledger_rule_filters again.');
+}
+if (!checkOnly) { System.debug(LoggingLevel.ERROR, 'INTENDED '""",
+    "check,strict fails on a rule to fix and on one that needs attention": """
+if (checkOnly && pending + blocked.size() > 0) {
     String advice = 'Lines of a rule that is not ready post to the general account. '
         + 'Run activate_ledger_rule_filters after every load of a billing plan.';
     if (modes.contains('strict')) {
-        throw new LedgerRuleFilterException((pending + blocked) + ' ledger rule(s) not ready. ' + advice);""",
+        throw new LedgerRuleFilterException((pending + blocked.size()) + ' ledger rule(s) not ready. ' + advice);""",
 }
 
 
@@ -289,6 +299,12 @@ def test_script():
     for label, text in SCRIPT_LOGIC.items():
         check(label, code.count(squeeze(text)), 1)
     check("says how to keep an older rule", "give it a filter row and a priority" in APEX, True)
+    # A catch would keep the writes of a failed strict run, which its message says are undone.
+    check("nothing catches an error", re.findall(r"\bcatch\b", code, re.I), [])
+    order = ["update toDeactivate;", "insert newRows;", "update toActivate;",
+             "throw new LedgerRuleFilterException(blocked.size()", "'INTENDED "]
+    check("the writes, then the strict throw, then the one INTENDED line",
+          re.findall("|".join(re.escape(squeeze(text)) for text in order), code), [squeeze(text) for text in order])
     check("field name", f"FIELD_NAME = '{FIELD}'" in APEX, True)
     check("the same field in the task", (task_module.LEDGER_FIELD, set(task_module.LEDGER_OBJECTS)), (FIELD, set(GENERAL)))
 
@@ -390,8 +406,9 @@ def test_read_back():
         check(f"{label}: does not pass as nothing intended", outcome, "refused")
 
 
-def run_task(param1, missing, wrong=(), log=True, fails=False):
-    """What the task does: 'ran' (Apex sent), 'read back', 'warned', or 'refused'."""
+def run_task(param1, missing, wrong=(), log=True, fails=False, errors=None, given=None):
+    """What the task does: 'ran' (Apex sent), 'read back', 'warned', or 'refused'. The text of its error is added to
+    `errors`, and the param1 the Apex step gets to `given`."""
     seen = []
     cls = type("Task", (task_module.ActivateLedgerRuleFilters,), {"__init__": lambda self: None})
     obj = cls()
@@ -403,8 +420,10 @@ def run_task(param1, missing, wrong=(), log=True, fails=False):
 
     def apex(self):
         seen.append("ran")
+        if given is not None:
+            given.append(self.options.get("param1"))
         if fails:
-            self._check_result({"status": 1, "data": {"compiled": True, "success": False, "exceptionMessage": "x"}})
+            self._check_result({"status": 1, "data": {"compiled": True, "success": False, "exceptionMessage": "x: rule A; rule B"}})
         logs = "12:00:00.0 (1)|USER_DEBUG|[1]|ERROR|INTENDED " + json.dumps(INTENT).replace('"', "&quot;") if log else ""
         self._check_result({"status": 0, "result": {"compiled": True, "success": True, "logs": logs}})
 
@@ -423,8 +442,10 @@ def run_task(param1, missing, wrong=(), log=True, fails=False):
     parent._run_task, task_module.objects_without_field, task_module.read_back = apex, answer, held
     try:
         obj._run_task()
-    except (task_module.CommandException, ApexException):
+    except (task_module.CommandException, ApexException) as exc:
         seen.append("refused")
+        if errors is not None:
+            errors.append(str(exc))
     finally:
         parent._run_task = saved
         for n in names:
@@ -438,12 +459,20 @@ def test_task():
     check("the org holds something else: fails", run_task(None, [], wrong=["x"]), ["ran", "read back", "shown", "refused"])
     check("the read-back can not run: fails", run_task(None, [], wrong=RuntimeError("x")), ["ran", "read back", "refused"])
     check("the script did not say what it intended: fails", run_task(None, [], log=False), ["ran", "refused"])
-    check("a script that throws fails the task", [run_task(m, [], fails=True) for m in (None, "check,strict")], [["ran", "refused"]] * 2)
+    given = []
+    check("a script that throws fails the task", [run_task(m, [], fails=True, given=given) for m in (None, "strict", "check,strict")], [["ran", "refused"]] * 3)
+    errors = []
+    run_task("strict", [], fails=True, errors=errors)
+    check("the task's error is the script's message, which names the rules", ["rule A; rule B" in e for e in errors], [True])
+    check("strict that passes is read back", [run_task(m, [], given=given) for m in ("strict", " Strict")], [["ran", "read back", "shown"]] * 2)
+    check("the script gets the param1 the task was given", given, [None, "strict", "check,strict", "strict", " Strict"])
+    check("strict, and the org holds something else: fails", run_task("strict", [], wrong=["x"]), ["ran", "read back", "shown", "refused"])
     check("check mode reads nothing back", [run_task(m, []) for m in ("check", "Check, strict")], [["ran"], ["ran"]])
     check("field missing: refuses before any Apex", run_task(None, gone), ["refused"])
     check("field missing, check: reports and does not fail", run_task("check", gone), ["warned"])
     check("an empty part of param1 changes nothing", run_task("check,", gone), ["warned"])
     check("field missing, check,strict: fails", run_task("check, strict", gone), ["refused"])
+    check("field missing, strict: refuses before any Apex", run_task("strict", gone), ["refused"])
     check("field not readable: refuses, even in check", run_task("check", RuntimeError("x")), ["refused"])
 
 
@@ -469,22 +498,29 @@ def test_flows():
     task = block("activate_ledger_rule_filters", "tasks")
     check("task class and script", (re.search(r"class_path: (\S+)", task).group(1), re.search(r"path: (scripts\S+)", task).group(1)),
           ("tasks.rlm_ledger_rules.ActivateLedgerRuleFilters", "scripts/apex/activateLedgerRuleFilters.apex"))
-    billing = {name: (n, body) for n, name, body in steps("prepare_billing")}
+    # By step number: the script has two steps, one for a build and one for a refresh.
+    billing = {name: n for n, name, _ in reversed(steps("prepare_billing"))}
+    ledger = [(n, body) for n, name, body in steps("prepare_billing") if name == "activate_ledger_rule_filters"]
     check("runs after the field deploy and the data load",
-          all(billing["deploy_post_billing"][0] < billing[load][0] < billing["activate_ledger_rule_filters"][0]
+          all(billing["deploy_post_billing"] < billing[load] < n for n, _ in ledger
               for load in ("insert_billing_data", "insert_mfg_billing_data")), True)
-    check("the build writes, it does not only check", "param1" in billing["activate_ledger_rule_filters"][1], False)
     flag = "project_config.project__custom__"
-    guard = f"{flag}billing and ({flag}qb or {flag}mfg)"
-    whens = {name: re.findall(r"^        when: (.*)$", billing[name][1], re.M)[0]
-             for name in ("insert_billing_data", "insert_mfg_billing_data", "activate_ledger_rule_filters")}
-    check("runs wherever a plan's rules are, a refresh included", whens["activate_ledger_rule_filters"], guard)
-    check("which is where a plan loads, apart from a refresh",
-          [whens[name] for name in ("insert_billing_data", "insert_mfg_billing_data")],
-          [f"{flag}billing and not {flag}refresh and {flag}{data}" for data in ("qb", "mfg")])
+    either = f"({flag}qb or {flag}mfg)"
+    guard = f"{flag}billing and {either}"
+
+    def when(body):
+        return re.findall(r"^        when: (.*)$", body, re.M)
+    check("a build that loads the data fails on a rule that needs attention, a refresh only reports it",
+          [(when(body), re.findall(r"^          param1: (.*)$", body, re.M)) for _, body in ledger],
+          [([f"{flag}billing and not {flag}refresh and {either}"], ["strict"]),
+           ([f"{flag}billing and {flag}refresh and {either}"], [])])
+    check("no step ignores a failure", [n for n, body in ledger if "ignore_failure" in body], [])
+    check("the plans load wherever the strict step runs",
+          [when(body) for _, name, body in steps("prepare_billing") if name in ("insert_billing_data", "insert_mfg_billing_data")],
+          [[f"{flag}billing and not {flag}refresh and {flag}{data}"] for data in ("qb", "mfg")])
     ready = [body for _, name, body in steps("check_org_readiness") if name == "activate_ledger_rule_filters"]
     check("the readiness flow only checks", [re.findall(r"param1: (.*)", b) for b in ready], [["check"]])
-    check("the readiness step runs under the same condition", [re.findall(r"^        when: (.*)$", b, re.M) for b in ready], [[guard]])
+    check("the readiness step runs under the same condition", [when(b) for b in ready], [[guard]])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.5.0"
+  version: "2.5.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -73,7 +73,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   ([detail](references/orchestration-and-reset.md#a-commitment-rate-that-is-not-live))
 - **DO NOT** read a zero `UsageBillingPeriodItem.OverageAmount` on an asset with no
   commitment as "nothing to bill" when its rated summary is non-zero: the platform's liable-summary job bills that
-  overage as 0. `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
+  overage as 0. `prepare_rating` step 10 (`patch_liable_summary_dpe`) patches it. An org
   built earlier needs a repair by hand ([steps](references/orchestration-and-reset.md#a-zero-overage-amount))
 - **DO NOT** read a non-zero `UsageRatableSummary.OverageQuantity` as commitment
   exhaustion — on ordinary rows it mirrors `TierQuantity` and means "beyond the

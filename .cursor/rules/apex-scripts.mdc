@@ -22,7 +22,7 @@ alwaysApply: false
 
 ## Activation Ordering
 - Rating objects (PUR, PUG) require specific platform activation ordering
-- See `activateRatingRecords.apex` for the 7-step pattern
+- See the header of `activateRatingRecords.apex` for the order
 - Always set `Status = 'Active'` (or equivalent) — don't assume records activate automatically
 
 ## Deactivation Before Deletion
