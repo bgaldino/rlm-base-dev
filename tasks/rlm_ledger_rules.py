@@ -10,7 +10,7 @@ access to, and nobody needs access to this field. The Tooling API lists it eithe
 
 With param1 "strict" a run that writes also fails when a rule needs attention. The script throws, which undoes
 that run, and its message, which names the rules, is this task's error. A strict run that passes is read back
-like any other.
+like any other; when that read-back fails, the task fails and what the script wrote stays.
 """
 import json
 import re
