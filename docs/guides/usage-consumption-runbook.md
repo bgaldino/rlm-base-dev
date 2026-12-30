@@ -58,7 +58,7 @@ alias — the two registries are different.
 ## Step 1 — Build a backdated asset
 
 Usage can only be rated against an asset that carries entitlements, and the period
-you record into must have **closed**. So the asset has to start in the past.
+you record into must have **ended more than three days ago**. So the asset has to start in the past.
 
 ```bash
 python scripts/build_quote_to_asset.py --org <alias> --accounts "Infinitech" --sku QB-DB-TOKEN
@@ -134,6 +134,9 @@ asset as the pack's target [Measured: 2026-12-24, 264, Enterprise scratch]. Repl
 > `QB-DB` and `QB-DB-TOKEN`. So when an overage charge is missing on a bundle, check the
 > anchor's policy; there was never one on the Pack to find.
 
+> ⛔ **Do step 2 before the next midnight in the org's default time zone.** The past periods of a backdated asset are open
+> to the daily run as soon as the asset exists, and it can close them empty `[inferred]`. Step 3 says why that is final.
+
 ---
 
 ## Step 2 — Record usage into a PAST period
@@ -142,13 +145,16 @@ Open `scripts/apex/consumeUsageProfile.apex` and set the three values at the top
 
 | Setting | Meaning |
 |---------|---------|
-| `USAGE_DATE` | Must fall in a **completed** billing period |
+| `USAGE_DATE` | Must fall in a billing period that ended **more than three days ago**. A period stays open for a wait after its end, 3 days by default ([Help](../salesforce/264/help/articles/ind.um_usage_orchestration_flow_stages.htm.md)), so one that ended later may not settle yet |
 | `MULTIPLIER` | `1` for baseline scenarios; `3` to drive commitment exhaustion and overage |
 | `ONLY_ACCOUNTS` | Empty = every anchor asset; otherwise a set of account names |
 
 ```bash
 sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ```
+
+On an org where another account's period for `USAGE_DATE` has already closed, name the new
+account in `ONLY_ACCOUNTS`: journals recorded into a closed period never rate and stay `Pending`.
 
 The standard profile is 5,000 CPU minutes + 50 TB storage = 25,500 tokens per month.
 
@@ -165,7 +171,8 @@ python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
 Rating is asynchronous and multi-stage, so this loops until no journal is pending and
-the rating jobs have settled. A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
+the rating jobs have settled. One run starts the whole chain, but it returns long before the jobs are done. If you start it
+another way, wait for the jobs, and start another run only if journals are still `Pending` when none is running. Once a pass leaves no journal pending, the later passes only poll the
 rating jobs: each orchestration run starts the Data Processing Engine chain over, so
 re-running it every interval would keep the chain busy and never let it settle.
 
@@ -176,12 +183,14 @@ re-running it every interval would keep the chain busy and never let it settle.
 >
 > | Exit | Meaning |
 > |------|---------|
-> | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 |
+> | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 for a period past its wait. A period that ended less than about three days ago can still be `InProgress`, and step 4's validator fails on one that holds usage |
 > | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, aggregation finished while rating jobs are still running, or new journals arrived while they ran |
 > | `2` | **Stalled:** journals pending, none moving, and no job running. Usually they are stranded behind a period that closed before the usage was recorded (see the ⛔ below). The output says if it found orchestration runs paused or a failed job instead ([what to do](#when-orchestrate-reports-a-stall)) |
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
-> So do not wait "just in case" after an exit `0`, and do not treat an exit `1` as a
+> So do not wait "just in case" after an exit `0` when the period is past its wait. When it
+> is not, exit `0` says only that the jobs are done: run `orchestrate` again after the wait,
+> or let the daily run do it, and then go to step 4. Do not treat an exit `1` as a
 > failed run — it means *come back and check*, which is why it is not `0`. One exception: a
 > traceback, usually naming `ApexRunError`, also exits `1`. A count of the journals or the
 > jobs, or an Apex run, failed (a lost connection, an expired login), so read that error first.
@@ -250,30 +259,37 @@ Developer shape scratch org]. To leave the rating jobs more room, start with `--
 If a run has exited `1`, read its last lines before you run it again, because every run starts the jobs over:
 
 - **"rating still in flight":** the journals are done. Do not run it again. Wait until the `BatchJob` query above
-  returns no rows on two looks a minute apart, then go to step 4.
+  returns no rows on two looks a minute apart, then go to step 4, if the period is past its wait.
 - **"gave up waiting" or "still ... pending after ... passes":** wait for the same two looks, then run
-  `python scripts/qb_usage.py report --org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4. If some are, run
+  `python scripts/qb_usage.py report --org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4, if the period is past its wait. If some are, run
   `orchestrate` again with `--passes 12 --max-wait 1800`: with the longer limit a real stall can exit `2`
   [Open: run it on an org with such a stall; tried with simulated job times only].
-- **"arrived while they ran":** run it again. Those journals came too late for that run. If their period
-  was already closed when they were recorded, a new run does not help: a closed summary never reopens, and usage recorded
-  afterwards is stranded permanently (see the ⛔ below).
+- **"arrived while they ran":** run it again. Those journals came too late for that run. But a run
+  closes the periods whose wait is over. So for a period that ended more than about three days ago, usage that arrived
+  during the run is usually too late, and a new run does not help: a closed summary never reopens (see the ⛔ below, which
+  also says how far this was measured).
 - **A traceback:** read the error first (see the exit codes above).
 
 ### When orchestrate reports a stall
 
 | The output says | What it means |
 |---|---|
-| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on two Enterprise orgs; on one they had not resumed an hour and a half later; the cause is not known [Measured: 2026-12-25, 264, two scratch orgs]. Check when they started: an old paused run does not explain today's journals, and a closed period is still possible. Find out before you reset the account |
+| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on two of five fresh orgs; the cause is not known. On both, the paused runs went away by themselves after about 4 and 24 hours, and the next daily run after that processed the usage [Measured: 2026-12-24 to 2026-12-26, 264, five scratch orgs]. **Don't reset the account: check the journals after each daily run** (the first one can pause too: it did on both orgs [Measured: 2026-12-25, 264, two Enterprise shape scratch orgs]; [what to check](../../skills/usage-consumption/references/orchestration-and-reset.md#when-runs-stay-paused)). Look at when the runs started: an old paused run does not explain today's journals, and a closed period is still possible |
 | A job did not complete | Read that job's error in **Setup → Data Processing Engine** first |
 | Neither | Usually the journals' period closed before the usage was recorded (see the ⛔ below). Also check that the usage was recorded on the anchor asset: journals on the commitment asset stay `Pending` too |
 
 "Could not read" and "visible to this user" mean what they say: the running user may not be able to
 see these rows. The reads were run as an administrator only.
 
-> ⛔ **Do not run `orchestrate` before step 2 for the period you care about.** The first
-> orchestration pass on an account closes every past period **empty**, and a closed
-> summary never reopens. Usage recorded afterwards is stranded permanently.
+> ⛔ **Do not run `orchestrate` before step 2 for the period you care about.** A run
+> closes every period that ended more than about three days ago, **with or without usage**,
+> and a closed summary never reopens. Usage recorded afterwards is stranded permanently.
+> The daily run does the same. Usage for a day still inside its wait was taken by the next
+> run [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+> One monthly period closed the same way: it ended on 26 December, took usage recorded after a
+> run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264,
+> one Developer shape scratch org, one asset, the default period boundary]. That is one period
+> on one org, so record first there too.
 
 ---
 
@@ -360,7 +376,7 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 >
 > `clearUsageData.apex` drains the summaries, but the period state on the
 > `UsageEntitlementAccount` / buckets survives, and a closed period never reopens. So
-> the "re-run a different usage period" in the table below is the literal constraint,
+> the "period no run has closed yet" in the table below is the literal constraint,
 > not a suggestion: record usage into the *same* period after a clear and the journals
 > are stranded exactly as if you had orchestrated before recording them —
 >
@@ -381,7 +397,7 @@ To rebuild from clean, the asset must go too:
 
 | Goal | Do this |
 |------|---------|
-| Clear usage, then use a **different** period | `clearUsageData.apex` alone (leave `DELETE_ASSET_RATE_CARD_ENTRIES = false`) |
+| Clear usage, then use a period **no run has closed yet** | `clearUsageData.apex` alone (leave `DELETE_ASSET_RATE_CARD_ENTRIES = false`). A run, by hand or daily, closes every period of the asset past its wait, not only the one you used: one run closed the five months after it, all empty [Measured: 2026-12-28, 264, one Developer shape scratch org]. So after a run only the current period and one still inside its wait are left, and neither can settle yet. For a settled result now, reset the account and rebuild the asset |
 | Re-test the **same** period | Full per-account reset via **Account Utilities** (admins only), then rebuild the asset — a usage clear is not enough (see above) |
 | Reload `qb-rates` design-time data | `clearUsageData.apex` with `DELETE_ASSET_RATE_CARD_ENTRIES = true` — ARCEs reference the RateCardEntry rows and block their replacement. The script doesn't touch `BindingObjectRateCardEntry`, the rates of assets bound to an account, contract or custom object; reloading over those is not measured |
 | Rebuild the asset from scratch | Full per-account reset via **Account Utilities** in the org, admins only (removes assets, orders, quotes **and** the usage graph), then rebuild |
@@ -395,16 +411,17 @@ teardown is expected on a large graph and is real progress, not a failure.
 
 | Symptom | Most likely cause |
 |---------|-------------------|
-| Rated usage is **zero**, no error | Ordering. Usage recorded after orchestrating that period, or booked into the current (still open) period |
-| Zero on a brand-new account | The first orchestration pass closed all past periods empty |
+| Rated usage is **zero**, no error | Ordering. Usage recorded after a run had closed that period, or booked into the current (still open) period |
+| Zero on a brand-new account | A run, by hand or the daily one, closed the periods past their wait before the usage was recorded |
 | Journals stuck at `Pending` | Uploaded to the commitment asset instead of the anchor, or one of the causes under [When orchestrate reports a stall](#when-orchestrate-reports-a-stall) |
 | Commitment discount not applied | Missing `UsageCmtAssetRelatedObj` link between commitment and anchor — **or** a stale `Commitment_based_Rate_Adjustment`: check its `LastSyncDate` is later than the newest `AssetRateAdjustment.SystemModstamp` for that commitment (**not** `LastModifiedDate` — an internal process advances only the former, so a `LastModifiedDate` comparison can read fresh while the table is stale) (only bites on orgs built before 2026-07-26, when it joined the `CreateAssetOrderEvent` refresh chain) |
 | Discount applied where you expected full price (or vice versa) past the commitment | `Lowest Commitment Rate` vs `Bounded Object Rate` on the commitment policy — design-time only, not visible in runtime data |
 | `OverageQuantity` non-zero, commitment not exhausted | Expected. It means "beyond the included allowance", not "beyond the commitment" |
 | `UsageRatableSummary` rated non-zero, but the period's `UsageBillingPeriodItem.OverageAmount` is **0**, on an asset with **no commitment** | The platform's `Create_Liable_Summary_v4` DPE: its `IF(ISNULL({CmtNetUnitRate}), …)` takes the wrong branch when no commitment rate exists. `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it on every build that has the `rating` flag on. An org built earlier needs `cci task run patch_liable_summary_dpe --org <alias>`. Then set the row's `Status` back to `LiableSummaryComplete` (the DPE only picks up `New` or `LiableSummaryComplete`) and orchestrate again. Measured 2026-12-07 on a fresh 264 build: 0 before, 15,500 × 0.7045 = 10,919.75 after |
+| A rated line is `RatingFailed` with `INTERNAL_ERROR` | Check first that the asset has rates: `AssetRateCardEntry`, or `BindingObjectRateCardEntry` when it is bound to an account, contract or custom object. Seen on one org whose asset had none |
 | Activation fails `FAILED_ACTIVATION` | Account has no shipping address or bill-to contact |
 | Prices right in USD, wrong in another currency | A pricing lookup step missing `CurrencyIsoCode` |
-| `CommitmentQuantity` / `CommitmentSpend` entitlement stuck `PENDING` | **Not supported by the platform:** Help's [Usage Management Limits](../salesforce/264/help/articles/ind.um_usage_management_limits.htm.md) says Consumption Management doesn't process monetary or quantity commitment products. Both model types hold every entitlement at `PENDING` with zero buckets while an `Anchor` on the same org reaches `PROCESSED`, so the asset looks fine and simply never rates (on 264: `CommitmentQuantity` re-measured 2026-12-07, `CommitmentSpend` 2026-08-14). Sell a token `Commit` product (`QB-CMT-TKN-*`) instead |
+| `CommitmentQuantity` / `CommitmentSpend` entitlement stuck `PENDING` | **Not supported by the platform:** Help's [Usage Management Limits](../salesforce/264/help/articles/ind.um_usage_management_limits.htm.md) says Consumption Management doesn't process monetary or quantity commitment products. Both model types hold every entitlement at `PENDING` with zero buckets while an `Anchor` on the same org reaches `PROCESSED`, so the asset looks fine and simply never rates (on 264: both read as `PENDING` on 2026-08-14; `QB-QTY-CMT` again on 2026-12-07, with 0 buckets). Sell a token `Commit` product (`QB-CMT-TKN-*`) instead |
 
 Deeper diagnosis: [Troubleshooting skill](../../skills/troubleshooting/references/usage-and-billing-errors.md)
 → *Usage & Consumption Errors*.

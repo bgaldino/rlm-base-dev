@@ -3,8 +3,9 @@
 // WHEN TO USE THIS vs RLM_AccountUtilities:
 //   * This script  -- ORG-WIDE, usage-only. Drains the whole usage graph across
 //     every account in a fixed, small number of queries. The right tool for
-//     resetting a scratch org between demo runs, and for clearing usage without
-//     touching orders, quotes, assets or opportunities.
+//     clearing usage without touching orders, quotes, assets or opportunities. It
+//     does not reopen a period: for another settled demo, reset the accounts and
+//     rebuild their assets.
 //   * RLM_AccountUtilities.delAccountRelatedObjects -- PER-ACCOUNT, full reset.
 //     Removes the account's usage graph *and* its transactional records. That is
 //     the in-org Reset Account action, for admins only (Modify All Data and View
@@ -32,7 +33,7 @@
 // a full round makes no progress.
 //
 // Scope: set ACCOUNT_NAME to limit to one account, or leave blank for the whole
-// org (the usual case on a scratch org being reset between demo runs).
+// org.
 
 // The 10,000-row DML limit is per TRANSACTION, not per statement. This script
 // issues up to 26 deletes (4 per round x 6 rounds, plus 2 tail deletes), so a

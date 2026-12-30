@@ -11,16 +11,18 @@
 // differ only by each currency's rate, which is exactly the property under test.
 // Any per-currency divergence beyond the rate is a bug.
 //
-// ⛔ NOT RERUNNABLE WITHOUT A CLEAR FIRST. This script starts the orchestration,
-// which CLOSES the period it just recorded into -- and a UsageSummary that has
+// ⛔ NOT RERUNNABLE FOR THE SAME PERIOD. This script starts the orchestration,
+// which CLOSES the period it just recorded into, if that period ended more than
+// about three days ago -- and a UsageSummary that has
 // reached RatableSummaryComplete never reopens. Journals uploaded by a second run
 // therefore stay Pending forever: never aggregated, never rated, and nothing
 // reports an error. The result reads as a rating defect when it is really a
 // second consume that could never land.
 //
-// To run again, clear the usage graph first:
-//     sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
-// then re-run this. (Re-running is NOT merely additive.)
+// To run again, for the same period or another past one, reset the accounts and rebuild
+// their assets. A usage clear is not enough: it does not reopen a period, and the run also
+// closed every other period of these assets that ended more than about three days ago.
+// (Re-running is NOT merely additive.)
 
 public class UsageConsumeException extends Exception {}
 
@@ -28,8 +30,9 @@ final Decimal COMPUTE_MINUTES = 500;   // UR-CPUTIME  -- crosses QB-DB's 300+ ov
 final Decimal STORAGE_TB = 20;         // UR-DATASTORAGE
 final String ORCHESTRATION_FLOW = 'RLM_OrchestrateUsageManagement';
 
-// MUST be a date inside a PAST, COMPLETED billing period. Drawdown and final
-// rating only settle once a period completes, and the current billing period
+// MUST be a date inside a billing period that ended more than three days ago.
+// Drawdown and final rating only settle once a period completes and its wait of
+// about three days is over, and the current billing period
 // stays open indefinitely -- usage booked into it sits at InProgress with the
 // buckets untouched, which reads as "full discount, no drawdown" and is not a
 // real result. Date.today() was used here originally and is exactly that trap.

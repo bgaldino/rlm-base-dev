@@ -115,7 +115,7 @@ Public Read Only [Help: ind.qocal_usageselling_record_sharing_settings].
 
 ```bash
 python scripts/build_quote_to_asset.py --org <sf_alias_or_username> --accounts "<account>" \
-    --sku QB-DB --start <first day of a closed month> --end <day before an anniversary> --binding-target account
+    --sku QB-DB --start <first day of a month that ended more than three days ago> --end <day before an anniversary> --binding-target account
 ```
 
 Repeat with `--allow-existing-asset` for a second asset bound to the same account. For a contract or a

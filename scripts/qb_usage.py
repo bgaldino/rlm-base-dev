@@ -20,19 +20,22 @@ access token is handled here.
 The companion Apex lives in scripts/apex/:
     consumeUsageProfile.apex  record usage        (run BEFORE orchestrating)
     validateRatedUsage.apex   assert the results  (run AFTER)
-    clearUsageData.apex       drain the graph     (run before an account reset)
+    clearUsageData.apex       clear usage only    (org-wide unless ACCOUNT_NAME is set;
+                                                   not needed before an account reset)
 
 ORDER MATTERS AND IS NOT RECOVERABLE. A UsageSummary that has reached
-RatableSummaryComplete never reopens, and the first orchestration pass on an
-account closes every past period empty -- so record usage BEFORE orchestrating
-that period, and book it into a PAST period, because drawdown and final rating
-only settle once a period completes. See
+RatableSummaryComplete never reopens, and an orchestration pass closes every
+period that ended more than about three days ago, with or without usage -- so
+record usage BEFORE orchestrating that period, and book it into a period past
+that wait, because drawdown and final rating only settle then. See
 datasets/sfdmu/qb/en-US/qb-rating/README.md.
 
 Exit codes (orchestrate):
     0  journals aggregated AND the rating jobs have settled -- no Data Processing
        Engine job running at two looks --quiet-window seconds apart, and none created
-       between them -- safe to validate
+       between them -- safe to validate a period past its wait (one that ended less than
+       about three days ago can still be InProgress, and the validator fails on it if it
+       holds usage)
     1  not ready, look again: journals still pending after the last pass, or jobs still
        running --max-wait seconds (default 900) after the first orchestration call with
        journals pending, or aggregation finished while Data Processing Engine
@@ -553,14 +556,15 @@ def print_stall(org, count):
             print(f"    paused at {row['CurrentElement']}, started {started}Z")
         print_resume_subscriber(org)
         print("  The journals may only be waiting on those runs, or their period may already "
-              "have closed\n  before the usage was recorded. Find out why the runs are paused "
-              "before you reset the\n  account.")
+              "have closed\n  before the usage was recorded. Do not reset the account: "
+              "check the journals\n  after the next daily run, and after the one that follows "
+              "if they are still Pending.")
         return
     else:
         print("  no paused orchestration run is visible to this user.")
     if failed is not False or error is not None:
         print("  The journals may also be stranded behind a period that already closed: usage "
-              "recorded\n  after its period was orchestrated never rates.")
+              "recorded\n  after its period closed never rates.")
     else:
         print("  Either rating is complete for every open period, or these journals are "
               "stranded behind\n  a period that already closed (unrecoverable: record usage "
@@ -727,7 +731,7 @@ def cmd_orchestrate(args):
         print(f"driving orchestration on {org} "
               f"(up to {args.passes} passes, {args.interval}s apart)")
         started = time.monotonic()
-        # One pass is not enough: it returns long before the jobs it starts are done. (On
+        # One pass starts the whole chain but returns long before its jobs are done. (On
         # all eight measured runs whose journals cleared, 2026-12-24 and 25, pass 1's
         # own chain aggregated them; the later passes only repeated Create Empty Summaries.
         # That is three orgs and 2 to 11 journals, not proof that a later pass is never
@@ -763,7 +767,8 @@ def cmd_orchestrate(args):
                         if print_jobs(org, NOT_TERMINAL, "still running:") is False:
                             print("  no job is running at this moment.")
                         print("  Check the jobs (Setup, Data Processing Engine) and run "
-                              "orchestrate again when none is\n  running. Do not reset anything "
+                              "orchestrate again when none is\n  running, if journals are still "
+                              "pending. Do not reset anything "
                               "while one runs. --max-wait sets the limit.")
                         return 1
                     if left == after:
@@ -787,7 +792,8 @@ def cmd_orchestrate(args):
                 late = pending()
                 if late:
                     print(f"  rating jobs settled, but {late} journal(s) arrived while they "
-                          "ran — run orchestrate again\n  to aggregate and rate them.")
+                          "ran — run orchestrate again\n  to aggregate and rate them, "
+                          "if their period is still open.")
                     return 1
                 print("  all journals processed and rating jobs settled "
                       f"(no job running or started for {args.quiet_window}s)")

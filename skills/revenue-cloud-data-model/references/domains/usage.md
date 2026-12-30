@@ -250,20 +250,26 @@ behaviour applied; you must read the policy.
 Each item below is a **mistake**, not an instruction. All three fail with **no
 error** — the rated summary simply reads zero:
 
-1. **Recording usage AFTER that period was orchestrated.** A `UsageSummary` that
+1. **Recording usage AFTER a run, by hand or daily, has closed that period.** A `UsageSummary` that
    has reached `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**,
    so journals arriving afterwards stay `Pending` forever.
    → *Record usage BEFORE orchestrating the period.*
 2. **Orchestrating an account for the first time before consuming.** The first pass
-   closes every past period EMPTY, and you get one attempt per account.
+   closes every period that ended more than about three days ago with whatever was recorded
+   by then, which here is nothing, and each of those periods gets one attempt per account
+   [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+   One monthly period closed the same way: it ended on 26 December, took usage recorded after a
+   run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264,
+   one Developer shape scratch org, one asset, the default period boundary].
    → *Consume first, then orchestrate.*
 3. **Booking into the CURRENT period.** It stays open indefinitely, so the usage
    sits at `InProgress` with buckets untouched — which reads as "full discount, no
    drawdown" and is not a real result.
-   → *Book into a PAST, completed period.*
+   → *Book into a period that ended more than three days ago.*
 
-A fourth, less severe: orchestration needs **several passes** to settle; one run is
-not enough, and stopping early looks like zero.
+A fourth, less severe: one orchestration run starts the whole chain, but it returns long
+**before the jobs are done**, and reading the result too early looks like zero. Wait for the jobs, and
+start another run only if journals are still `Pending` when none is running.
 
 The corresponding *rules* (stated positively, with worked arithmetic) are in
 `docs/guides/qb-consumption-demo-scenarios.md`.
@@ -278,7 +284,8 @@ The corresponding *rules* (stated positively, with worked arithmetic) are in
    `UsageRatableSummary` / `UsageBillingPeriodItem` all read 0, and
    `TransactionJournal` holds what you recorded.
    → *Re-testing one period needs a full account reset and an asset rebuild, not a
-   usage clear. A clear only frees you to use a DIFFERENT period.*
+   usage clear. A clear only frees you to use a period that NO run, by hand or daily, has closed yet: the current
+   one, or one still inside its wait. Neither can settle yet.*
 5. **A commitment sold after the org was built can rate at the undiscounted anchor
    rate.** Selling a commitment creates its `AssetRateAdjustment` rows, and the
    commitment rate is looked up through the `Commitment_based_Rate_Adjustment`
