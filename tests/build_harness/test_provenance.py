@@ -88,3 +88,12 @@ def test_an_attempt_with_no_result_event_replaces_the_old_match(tmp_path):
                           "stamp_receipt": dict(receipt, read_back="mismatch", diffs=["d"])})
     stamp = _report(tmp_path)["stamp_git_commit"]
     assert stamp["interrupted_attempt"] is False and stamp["read_back"] == "mismatch"
+
+
+def test_a_step_its_when_skipped_is_not_an_attempt(tmp_path):
+    scenario = tmp_path / "scenarios/s"
+    scenario.mkdir(parents=True)
+    append_jsonl(scenario / "step_results.jsonl",
+                 {"phase": "prepare_step", "target_name": "stamp_git_commit", "status": "skipped"})
+    stamp = _report(tmp_path)["stamp_git_commit"]
+    assert not stamp["attempted"] and stamp["event_status"] == "skipped"

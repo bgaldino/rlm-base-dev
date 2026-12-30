@@ -33,7 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.build_stamp import BuildStampError, collect_stamp, write_stamp
 from scripts.build_stamp.org import MISMATCH, UNVERIFIED
 
-#: Receipt verdict when nothing was written (the org's verdicts are match, mismatch, unverified).
+#: Receipt verdict when the write raised before any read-back (the read-back verdicts are match,
+#: mismatch, unverified). A deploy that timed out or did not finish may still land.
 FAILED = "failed"
 
 try:
@@ -124,7 +125,7 @@ class StampGitCommit(SFDXBaseTask):
             self._problem(f"could not write {OUT_ENV}: {exc}", fail_on_error)
 
     def _fail(self, message, out_path, fail_on_error):
-        """Nothing was written: say so in the receipt, so a report never reads it as unverified."""
+        """The write did not complete and the org was not read: say so, rather than leave no receipt."""
         self._save_receipt(out_path, {"read_back": FAILED, "error": message, "records": []}, False)
         self._problem(message, fail_on_error)
 
@@ -171,7 +172,7 @@ class StampGitCommit(SFDXBaseTask):
         except Exception as exc:  # noqa: BLE001 - a stamp must never fail the build it describes
             self._fail(
                 f"{type(exc).__name__}: {exc}\nThe org build completed successfully but the commit "
-                "stamp was not deployed.",
+                "stamp may not have been deployed: read it back to know.",
                 out_path,
                 fail_on_error,
             )

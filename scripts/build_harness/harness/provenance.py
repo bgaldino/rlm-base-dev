@@ -34,7 +34,7 @@ def write_build_provenance(
     event = stamp_event or {}
     receipt = event.get("stamp_receipt") or {}
     stamp_summary = {
-        "attempted": stamp_event is not None or interrupted,
+        "attempted": interrupted or (stamp_event is not None and stamp_event.get("status") != "skipped"),
         "interrupted_attempt": interrupted,
         "event_status": event.get("status"),
         "duration_seconds": event.get("duration_seconds"),
