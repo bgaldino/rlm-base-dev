@@ -448,8 +448,9 @@ if (!pugs.isEmpty()) {
 }
 
 // Step 7: Count the Draft records left. The updates above go on past a refused record, so that each error
-// is logged; with strict, this uncaught error stops the CumulusCI step. An Inactive record that could not be
-// activated is not counted: someone retired it.
+// is logged; with strict, this uncaught error stops the CumulusCI step. A refused Inactive grant or
+// non-token PUR is logged and not counted: someone retired it. A refused token PUR, Inactive or Draft, has already
+// stopped the run in step 4.
 Integer draftPurs = [SELECT COUNT() FROM ProductUsageResource WHERE Status = 'Draft'];
 Integer draftPugs = [SELECT COUNT() FROM ProductUsageGrant WHERE Status = 'Draft'];
 if (draftPurs + draftPugs > 0) {
