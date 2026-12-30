@@ -316,6 +316,10 @@ def open_org(directory):
         raise ValueError("Could not open the verified host alias")
 
 
+class SubmissionError(RuntimeError):
+    """A public reason from the local coordinator handshake."""
+
+
 def submit(directories, *, reviewed=None, **options):
     """Return only after the independent coordinator has acknowledged the submission."""
     paths = [Path(d).resolve(strict=True) for d in directories]
@@ -335,12 +339,18 @@ def submit(directories, *, reviewed=None, **options):
         os.close(write_fd)
         write_fd = None
         threading.Thread(target=process.wait, daemon=True).start()
-        with process.stdin as stream:
-            stream.write(json.dumps(request).encode())
+        try:
+            with process.stdin as stream:
+                stream.write(json.dumps(request).encode())
+        except BrokenPipeError:
+            raise SubmissionError("Coordinator exited before receiving the submission.") from None
         if not select.select([read_fd], [], [], 30)[0]:
-            raise RuntimeError("Submission unconfirmed. Check status before retrying.")
-        if os.read(read_fd, 1) != b"1":
-            raise RuntimeError("Submission refused. Check job ownership and the reviewed inputs.")
+            raise SubmissionError("Submission unconfirmed. Check status before retrying.")
+        reply = os.read(read_fd, 1)
+        if reply == b"0":
+            raise SubmissionError("Submission refused. Check job ownership and the reviewed inputs.")
+        if reply != b"1":
+            raise SubmissionError("Coordinator exited before confirming the submission. Check job status.")
     finally:
         os.close(read_fd)
         if write_fd is not None:
@@ -360,26 +370,30 @@ def _coordinate(request, ack):
     options = request["options"]
     previous = {}
     with ExitStack() as stack:
-        for directory in directories:
-            _read_job(directory)
-            # The batch submitter may still be monitoring a sibling after
-            # this job's own coordinator lease has been released.
-            lock = ".submission.lock" if options["action"] == "run" else ".reconnect.lock"
-            live._lock(stack, directory / lock, "a")
-            if _owned(directory / "job.json"):
-                raise ValueError("Already running")
-            if options["action"] == "run" and (directory / "live.json").exists():
-                raise ValueError("Already started")
-            if options["action"] != "run":
-                previous[directory] = load_json(directory / "live.json")
-                if not previous[directory]:
-                    raise ValueError("No live job to manage")
-        if [digest(d) for d in directories] != request["reviewed"]:
-            raise ValueError("Reviewed job changed")
-        for directory in directories:
-            _record(directory, "submitted", previous=previous.get(directory))
-        os.write(ack, b"1")
-        os.close(ack)
+        with os.fdopen(ack, "wb", buffering=0) as response:
+            try:
+                for directory in directories:
+                    _read_job(directory)
+                    # The batch submitter may still be monitoring a sibling after
+                    # this job's own coordinator lease has been released.
+                    lock = ".submission.lock" if options["action"] == "run" else ".reconnect.lock"
+                    live._lock(stack, directory / lock, "a")
+                    if _owned(directory / "job.json"):
+                        raise ValueError("Already running")
+                    if options["action"] == "run" and (directory / "live.json").exists():
+                        raise ValueError("Already started")
+                    if options["action"] != "run":
+                        previous[directory] = load_json(directory / "live.json")
+                        if not previous[directory]:
+                            raise ValueError("No live job to manage")
+                if [digest(d) for d in directories] != request["reviewed"]:
+                    raise ValueError("Reviewed job changed")
+                for directory in directories:
+                    _record(directory, "submitted", previous=previous.get(directory))
+            except ValueError:
+                response.write(b"0")
+                return
+            response.write(b"1")
         try:
             results = live.coordinate(directories, **options)
         except Exception as exc:

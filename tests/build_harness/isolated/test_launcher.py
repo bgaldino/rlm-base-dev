@@ -58,6 +58,13 @@ def test_submission_requires_same_manifest_and_unused_job(job):
     assert not (job / "submission.json").exists()
 
 
+def test_coordinator_startup_failure_is_distinct_from_refused_job(job, monkeypatch):
+    monkeypatch.setattr(launcher, "MODULE", "nonexistent_fixture_module")
+    with pytest.raises(launcher.SubmissionError, match="Coordinator exited"):
+        launcher.submit([job], action="run", context="vm")
+    assert not (job / "submission.json").exists()
+
+
 def test_detached_child_acknowledges_then_records_admission_failure(job):
     # Deliberately missing image. The child must fail before any Hub or Docker calls.
     assert launcher.submit([job], action="run", context="vm")[0]["status"] == "submitted"

@@ -115,6 +115,10 @@ def _result_code(command, result):
 
 def _error_code(command, exc):
     from .live import HubCapacityError, ResumeBlockedError
+    from .launcher import SubmissionError
+
+    if isinstance(exc, SubmissionError):
+        return 10, "submission_failed", str(exc)
 
     if isinstance(exc, HubCapacityError):
         message = "Dev Hub scratch capacity is unavailable."
