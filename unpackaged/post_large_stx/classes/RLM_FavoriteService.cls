@@ -165,6 +165,7 @@ public with sharing class RLM_FavoriteService {
             }
         }
 
+        List<Recipe> optionRecipes = new List<Recipe>();
         for (Integer index = 0; index < keptRows.size(); index++) {
             RLM_Favorite__mdt row = keptRows[index];
             Recipe recipe = keptRecipes[index];
@@ -191,8 +192,61 @@ public with sharing class RLM_FavoriteService {
             };
             if (productSetsOnly) option.put('memberCount', memberCount);
             result.add(option);
+            optionRecipes.add(recipe);
         }
+        addConfigurationWarnings(result, optionRecipes, pbeRows);
         return result;
+    }
+
+    private static Boolean isId(String value) {
+        try {
+            Id.valueOf(value);
+            return true;
+        } catch (Exception notAnId) {
+            return false;
+        }
+    }
+
+    /**
+     * Adds a configurationWarning to each option whose products include one that needs a
+     * choice with no default. Advice only: the Favorite still runs as recorded, and a check
+     * that cannot read the catalog, or cannot finish inside its row allowance, leaves the
+     * options without a warning. The wording promises no line: the count decides which
+     * members are added. One query per
+     * object for the whole list; a Product Set list reuses the entries it already read.
+     */
+    private static void addConfigurationWarnings(
+        List<Map<String, Object>> options,
+        List<Recipe> recipes,
+        Map<String, PricebookEntry> alreadyRead
+    ) {
+        try {
+            Set<String> pbeIds = new Set<String>();
+            for (Recipe recipe : recipes) {
+                for (String pbeId : collectPbeIds(recipe)) {
+                    if (isId(pbeId)) pbeIds.add(pbeId);
+                }
+            }
+            Map<String, PricebookEntry> pbes = alreadyRead.isEmpty() ? queryPbes(pbeIds) : alreadyRead;
+            Set<Id> productIds = new Set<Id>();
+            for (PricebookEntry pbe : pbes.values()) productIds.add(pbe.Product2Id);
+            Map<Id, String> needingAChoice = RLM_ProductConfigShape.needingAChoice(productIds);
+            if (needingAChoice.isEmpty()) return;
+            for (Integer index = 0; index < options.size(); index++) {
+                List<String> labels = new List<String>();
+                // Only the entries the run itself would add: active, on the recipe's price book and currency.
+                for (PricebookEntry pbe : filterValidPbes(recipes[index], pbes).values()) {
+                    if (needingAChoice.containsKey(pbe.Product2Id)) {
+                        String label = needingAChoice.get(pbe.Product2Id);
+                        if (!labels.contains(label)) labels.add(label);
+                    }
+                }
+                String warning = RLM_ProductConfigShape.warningText(labels, false);
+                if (warning != null) options[index].put('configurationWarning', warning);
+            }
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Configuration check skipped for the Favorite list: ' + e.getMessage());
+        }
     }
 
     private static void logLeftOut(RLM_Favorite__mdt row, Exception reason) {

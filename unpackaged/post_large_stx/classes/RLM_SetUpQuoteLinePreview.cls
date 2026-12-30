@@ -89,11 +89,13 @@ public with sharing class RLM_SetUpQuoteLinePreview {
         Integer newFromHierarchy = 0;
         List<Object> parentsList = parseParentsList(hierarchyJson);
         Boolean useCsv = String.isNotBlank(csvImportLineItemsJson);
+        // The entries the count finds; the advice below reuses them rather than read the catalog again.
+        Map<String, PricebookEntry> csvEntries = new Map<String, PricebookEntry>();
         if (useCsv) {
             // CSV lines resolve even with an empty hierarchy (CSV-only / ungrouped
             // modify where hierarchyJson is {"parents":[]}), so count them
             // regardless of whether parents are present.
-            newFromHierarchy = RLM_SetUpQuoteInvocable.countCsvImportLinesForPreview(hierarchyJson, csvImportLineItemsJson);
+            newFromHierarchy = RLM_SetUpQuoteInvocable.countCsvImportLinesForPreview(hierarchyJson, csvImportLineItemsJson, csvEntries);
         } else {
             if (parentsList != null && !parentsList.isEmpty()) {
                 newFromHierarchy = RLM_SetUpQuoteProductSets.sumExpectedQliCounts(productSetMode, productCountsJson);
@@ -113,7 +115,84 @@ public with sharing class RLM_SetUpQuoteLinePreview {
             projected = 0;
         }
 
-        return buildResponse(currentTotal, linesRemovedFromDeletes, existingAdds, newFromHierarchy, projected, null);
+        String configurationWarning = useCsv ? csvConfigurationWarning(hierarchyJson, csvImportLineItemsJson, csvEntries) : null;
+        return buildResponse(currentTotal, linesRemovedFromDeletes, existingAdds, newFromHierarchy, projected, null, configurationWarning);
+    }
+
+    private static final Integer CONFIGURATION_CHECK_MAX_PRODUCTS = 200;
+
+    /**
+     * Names the CSV products that need a choice with no default: the product each row will add,
+     * found the way its import finds it. Only the rows the import keeps are read: with groups in
+     * the hierarchy, a row whose path names none of them is dropped, as in the line count. An
+     * expanded file (portableVersion 2 or 3, as the import decides it) reads the whole identifier in any case and adds
+     * only a single match. An older file reads it as stored and,
+     * when that finds nothing, the text before its last comma. Advice only: the lines are still
+     * added as named, and a check that cannot finish gives no warning.
+     */
+    @TestVisible
+    private static String csvConfigurationWarning(String csvImportLineItemsJson) {
+        return csvConfigurationWarning(null, csvImportLineItemsJson, null);
+    }
+
+    /** legacyEntries, when given, are the older file's entries already resolved for these rows. */
+    private static String csvConfigurationWarning(
+        String hierarchyJson,
+        String csvImportLineItemsJson,
+        Map<String, PricebookEntry> legacyEntries
+    ) {
+        try {
+            Set<String> validPaths = new Set<String>();
+            RLM_SetUpQuoteInvocable.collectHierarchyPathsIntoSet(hierarchyJson, validPaths);
+            List<String> identifiers = new List<String>();
+            Boolean expanded = false;
+            for (Object itemObj : (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson)) {
+                Map<String, Object> item = (Map<String, Object>) itemObj;
+                if (item == null) {
+                    continue;
+                }
+                if (RLM_SetUpQuoteInvocable.isStrictPortableVersion(item.get('portableVersion'))) {
+                    expanded = true;
+                }
+                if (!RLM_SetUpQuoteInvocable.csvRowPathLands(item, validPaths)) {
+                    continue;
+                }
+                Object identifier = item.get('productIdentifier');
+                if (identifier != null && String.isNotBlank(String.valueOf(identifier))) {
+                    identifiers.add(String.valueOf(identifier).trim());
+                }
+            }
+            Set<String> distinct = new Set<String>();
+            for (String identifier : identifiers) {
+                distinct.add(expanded ? identifier.toLowerCase() : identifier);
+            }
+            if (distinct.size() > CONFIGURATION_CHECK_MAX_PRODUCTS) {
+                return null; // advice only: a very large file skips the check rather than risk the preview
+            }
+            Set<Id> product2Ids = new Set<Id>();
+            if (expanded) {
+                product2Ids.addAll(RLM_ProductCatalogPbeService.resolveExpandedProductIds(new Set<String>(identifiers)).values());
+            } else {
+                // The import's own lookup, its comma fallback applied: an identifier that names an
+                // active product in any case takes no fallback, so another product is never named.
+                Map<String, PricebookEntry> byIdentifier = legacyEntries != null
+                    ? legacyEntries
+                    : RLM_ProductCatalogPbeService.productIdsByIdentifierWithEntry(
+                          identifiers,
+                          RLM_ProductCatalogPbeService.resolveStandardPricebook2Id()
+                      );
+                for (String identifier : identifiers) {
+                    PricebookEntry pbe = byIdentifier.get(identifier);
+                    if (pbe != null) {
+                        product2Ids.add(pbe.Product2Id);
+                    }
+                }
+            }
+            return RLM_ProductConfigShape.warningFor(product2Ids);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'CSV configuration check skipped: ' + e.getMessage());
+            return null;
+        }
     }
 
     private static String buildResponse(
@@ -124,13 +203,26 @@ public with sharing class RLM_SetUpQuoteLinePreview {
         Integer projected,
         String error
     ) {
+        return buildResponse(currentTotal, linesRemoved, existingAdds, newHierarchy, projected, error, null);
+    }
+
+    private static String buildResponse(
+        Integer currentTotal,
+        Integer linesRemoved,
+        Integer existingAdds,
+        Integer newHierarchy,
+        Integer projected,
+        String error,
+        String configurationWarning
+    ) {
         Map<String, Object> out = new Map<String, Object>{
             'currentTotal' => currentTotal,
             'linesRemovedFromDeletes' => linesRemoved,
             'netExistingGroupDelta' => existingAdds,
             'newLinesFromHierarchy' => newHierarchy,
             'projectedTotal' => projected,
-            'error' => error
+            'error' => error,
+            'configurationWarning' => configurationWarning
         };
         return JSON.serialize(out);
     }

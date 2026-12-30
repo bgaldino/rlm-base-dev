@@ -664,6 +664,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       : this.favoriteDeveloperName;
   }
 
+  /** Set on an option when the recipe names a product that needs a choice with no default. */
+  get selectedRecipeConfigurationWarning() {
+    const options = this.isPcmProductSetMode
+      ? this.pcmProductSetOptions
+      : this.favoriteOptions;
+    const selected = (options || []).find(
+      (option) => option.value === this.selectedRecipeDeveloperName,
+    );
+    return selected?.configurationWarning || null;
+  }
+
   get favoriteCountValue() {
     return this.favoriteCount == null ? "" : this.favoriteCount;
   }
@@ -2831,6 +2842,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   async handleModify() {
     this._supersedeStatusRead();
+    this._supersedeHierarchyRead();
     this.exportQuotePending = false;
     this.isExportMode = false;
     this.isCreate = false;
@@ -2873,6 +2885,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   handleQuoteSelect(event) {
     this._supersedeStatusRead();
+    this._supersedeHierarchyRead();
     this.quoteId = event.detail.value || "";
     this.detectSelectedQuoteProductSet();
   }
@@ -3552,16 +3565,21 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this._existingGroupCounts = {};
       // The count typed for the previous quote is not the count for this one.
       this.ungroupedProductCount = 0;
+      // The tree lands only for the quote and step that asked: a later Next, a new pick or
+      // Back retires it.
+      const hierarchyRead = (this._hierarchyReadId || 0) + 1;
+      this._hierarchyReadId = hierarchyRead;
+      let tree;
       try {
         const raw = await getQuoteHierarchy({ quoteId: this.quoteId });
-        const parsed =
-          typeof raw === "string" ? JSON.parse(raw || "{}") : raw || {};
-        this.existingHierarchy = parsed;
+        tree = typeof raw === "string" ? JSON.parse(raw || "{}") : raw || {};
       } catch (e) {
         // eslint-disable-next-line no-console
         console.error("RLM_SetUpQuoteWizard: getQuoteHierarchy failed", e);
-        this.existingHierarchy = { parents: [] };
+        tree = { parents: [] };
       }
+      if (hierarchyRead !== this._hierarchyReadId) return;
+      this.existingHierarchy = tree;
       this.captureOriginalGroupNamesFromHierarchy();
       this.existingTreeDisplayJson = this.buildExistingGroupsTreeJson();
       this.existingHierarchyLoading = false;
@@ -3837,6 +3855,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.loading = false;
       this.setupProgressMessage = "";
     }
+  }
+
+  // Retires a pending quote tree read, so its answer lands on no later pick, step or quote.
+  _supersedeHierarchyRead() {
+    this._hierarchyReadId = (this._hierarchyReadId || 0) + 1;
   }
 
   _clearModifyCsvFileState() {
@@ -4146,6 +4169,37 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return "";
   }
 
+  /**
+   * The request inputs a reply answers, without the file's rows: the file is compared by
+   * identity (csvKey), so a large file is not serialized again on every render.
+   */
+  _quoteLinePreviewInputsKey(payload) {
+    return JSON.stringify({ ...payload, csvImportLineItemsJson: null });
+  }
+
+  /**
+   * The reply answers the file now chosen and every other input now set (a reply for an earlier
+   * file, or for counts, deletes or groups since changed, is not used).
+   */
+  _previewAnswersCurrentInputs(preview) {
+    return (
+      !!preview &&
+      preview.csvKey === this.activeCsvLineItemsJson &&
+      preview.inputsKey ===
+        this._quoteLinePreviewInputsKey(this._quoteLinePreviewPayloadFromState())
+    );
+  }
+
+  get quoteLinePreviewConfigurationWarning() {
+    const p = this.quoteLinePreview;
+    if (!this._previewAnswersCurrentInputs(p)) return null;
+    // Advice only: when the check failed, the seller is told it did not run.
+    if (p.error && p.csvKey) {
+      return "The file's products could not be checked for a choice with no default, so no advice is shown.";
+    }
+    return p.configurationWarning || null;
+  }
+
   get quoteLinePreviewBreakdownVisible() {
     const p = this.quoteLinePreview;
     return !!(p && !p.error);
@@ -4424,9 +4478,16 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   buildQuoteLinePreviewPayload() {
-    let existingGroupCountsJson = null;
     if (!this.isCreate) {
       this.syncExistingTreeFromChild();
+    }
+    return this._quoteLinePreviewPayloadFromState();
+  }
+
+  /** The preview request for the state as it is, read without syncing from the page. */
+  _quoteLinePreviewPayloadFromState() {
+    let existingGroupCountsJson = null;
+    if (!this.isCreate) {
       const counts = this._existingGroupCounts || {};
       if (Object.keys(counts).length) {
         existingGroupCountsJson = JSON.stringify(counts);
@@ -4456,14 +4517,20 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.quoteLinePreview = null;
       return;
     }
+    // The reply is tagged with the inputs it answers, so its advice shows only for those inputs.
+    const csvKey = this.activeCsvLineItemsJson;
+    let inputsKey = null;
     try {
       this.syncWizardCountsForLinePreview();
       const payload = this.buildQuoteLinePreviewPayload();
+      inputsKey = this._quoteLinePreviewInputsKey(payload);
       const res = await previewQuoteLineCounts({
         previewJson: JSON.stringify(payload),
       });
       const o = typeof res === "string" ? JSON.parse(res) : res;
       this.quoteLinePreview = {
+        csvKey,
+        inputsKey,
         currentTotal: o.currentTotal != null ? o.currentTotal : 0,
         projectedTotal: o.projectedTotal != null ? o.projectedTotal : 0,
         linesRemovedFromDeletes:
@@ -4473,11 +4540,23 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         newLinesFromHierarchy:
           o.newLinesFromHierarchy != null ? o.newLinesFromHierarchy : 0,
         error: o.error || null,
+        configurationWarning: o.configurationWarning || null,
       };
     } catch (e) {
       // eslint-disable-next-line no-console
       console.error("RLM_SetUpQuoteWizard: previewQuoteLineCounts failed", e);
+      if (inputsKey === null) {
+        try {
+          inputsKey = this._quoteLinePreviewInputsKey(
+            this._quoteLinePreviewPayloadFromState(),
+          );
+        } catch {
+          inputsKey = null;
+        }
+      }
       this.quoteLinePreview = {
+        csvKey,
+        inputsKey,
         currentTotal: 0,
         projectedTotal: 0,
         linesRemovedFromDeletes: 0,
@@ -4579,6 +4658,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   handleBack() {
     this._supersedeStatusRead();
+    this._supersedeHierarchyRead();
     // Back during a repeat-buy load drops that load's result.
     this.supersedeRepeatBuyLoad();
     this.repeatBuyLinesLoading = false;
@@ -4657,6 +4737,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.ungroupedProductCount = 0;
     this.productSetMode = PRODUCT_SET_QUANTUMBIT;
     this.existingHierarchy = null;
+    this._supersedeHierarchyRead();
     this.existingHierarchyLoading = false;
     this.groupsToDelete = [];
     this.groupRenames = {};
