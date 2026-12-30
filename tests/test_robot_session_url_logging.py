@@ -255,7 +255,7 @@ class RobotRunMixin:
         return tree, suite
 
     def run_robot(self, name, tree=None, suite=None, extra_env=None, loglevel="DEBUG", include=None, exclude=None,
-                  scratch_org=None):
+                  scratch_org=None, robot_args=()):
         if tree is None:
             tree, suite = REPO, self.suite
         out = self.root / f"out-{name}"
@@ -275,6 +275,7 @@ class RobotRunMixin:
                "--variable", f"EXECDIR:{tree}"]
         if scratch_org:  # as a wrapper task passes it
             cmd += ["--variable", f"SCRATCH_ORG:{scratch_org}"]
+        cmd += robot_args
         for tag in include or []:
             cmd += ["--include", tag]
         for tag in exclude or []:
@@ -350,9 +351,10 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         # The first open and one fresh session, then the failure: no manual-login wait with ORG_ALIAS.
         self.assertEqual((self.root / "loginfail.nav").read_text().splitlines(), [FRONTDOOR, FRONTDOOR])
 
-    def change_password(self, name, scratch_org=None, **env):
+    def change_password(self, name, scratch_org=None, robot_args=(), **env):
         """Open a Setup page that asks for a new password. Returns (exit code, output, opened, cci calls)."""
-        proc, out, emitted = self.run_robot(name, include=["changepw"], extra_env=env, scratch_org=scratch_org)
+        proc, out, emitted = self.run_robot(name, include=["changepw"], extra_env=env, scratch_org=scratch_org,
+                                          robot_args=robot_args)
         self.assert_clean(proc, out, emitted)
         calls = self.root / f"{name}.cci"
         return (proc.returncode, proc.stdout, (self.root / f"{name}.nav").read_text().splitlines(),
@@ -381,6 +383,20 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         """Left in a shell, it need not be the org that the browser is in."""
         left_over = {"RLM_" + "SCRATCH_ORG": "left-over", "SCRATCH_ORG": "left-over"}  # the first was read once
         code, output, opened, calls = self.change_password("changepwenv", STUB_CHANGE_PW="stays", **left_over)
+        self.assertEqual((calls, opened), ([], [FRONTDOOR]))
+        self.assertEqual(code, 1)
+        self.assertIn("not started for a scratch org", output)
+
+    def test_robot_options_cannot_name_an_org_to_a_wrapper_for_no_scratch_org(self):
+        """Robot takes a variable from ``ROBOT_OPTIONS`` when its command line does not set it."""
+        sys.path.insert(0, str(REPO))
+        self.addCleanup(sys.path.remove, str(REPO))
+        from tasks.robot_utils import scratch_org_arguments
+
+        passed = scratch_org_arguments(types.SimpleNamespace(name="my-org", scratch=False))
+        code, output, opened, calls = self.change_password(
+            "changepwoptions", STUB_CHANGE_PW="stays", ROBOT_OPTIONS="--variable SCRATCH_ORG:left-over",
+            robot_args=passed)
         self.assertEqual((calls, opened), ([], [FRONTDOOR]))
         self.assertEqual(code, 1)
         self.assertIn("not started for a scratch org", output)
