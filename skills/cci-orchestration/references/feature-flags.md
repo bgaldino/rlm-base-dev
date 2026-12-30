@@ -65,9 +65,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
-| `rates` | `True` | 4 flow step(s) |
-| `rating` | `True` | 14 flow step(s) |
-| `refresh` | `False` | 22 flow step(s) |
+| `rates` | `True` | 5 flow step(s) |
+| `rating` | `True` | 15 flow step(s) |
+| `refresh` | `False` | 24 flow step(s) |
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
@@ -583,7 +583,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
 - `prepare_rating` step 7 → `activate_rating_records`
-- `prepare_rating` step 8 → `activate_rates`
+- `prepare_rating` step 8 → `activate_rating_records`
+- `prepare_rating` step 9 → `activate_rates`
 
 ### `rating` (default: `True`)
 
@@ -596,8 +597,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
 - `prepare_rating` step 7 → `activate_rating_records`
-- `prepare_rating` step 8 → `activate_rates`
-- `prepare_rating` step 9 → `patch_liable_summary_dpe`
+- `prepare_rating` step 8 → `activate_rating_records`
+- `prepare_rating` step 9 → `activate_rates`
+- `prepare_rating` step 10 → `patch_liable_summary_dpe`
 - `refresh_all_decision_tables` step 3 → `refresh_dt_asset`
 - `refresh_all_decision_tables` step 4 → `refresh_dt_rating`
 - `refresh_all_decision_tables` step 5 → `refresh_dt_rating_discovery`
@@ -626,6 +628,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 4 → `insert_q3_rating_entitlements_data`
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
+- `prepare_rating` step 7 → `activate_rating_records`
+- `prepare_rating` step 8 → `activate_rating_records`
 
 ### `sample_data` (default: `True`)
 

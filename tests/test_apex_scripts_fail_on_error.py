@@ -31,6 +31,8 @@ MUST_FAIL = {
     "createTaxEngine.apex": "create_tax_engine",
     "activateRatingRecords.apex": "activate_rating_records",
 }
+# Of those, the task that throws only with param1 strict: a build must pass it. On a refresh the flow does not.
+ONLY_WITH_STRICT = {"activate_rating_records"}
 
 # Scripts that can still end normally after some of their work failed, and why each is as it is. A script
 # with a catch that does not rethrow and that is not named here fails this test.
@@ -163,6 +165,8 @@ def wiring_problems(cci):
                         continue
                     if step.get("ignore_failure"):
                         found.append(f"flow {flow}, step {number}: ignore_failure")
+                    if kind == "task" and name in ONLY_WITH_STRICT and (step.get("options") or {}).get("param1") != "strict":
+                        continue
                     if flow not in seen:
                         seen.add(flow)
                         pending.append(("flow", flow))
@@ -194,6 +198,8 @@ def test_the_build_check_fails_for_each_way_to_break_it():
             "the task runs another script": lambda cci: cci["tasks"][task]["options"].update(path="other.apex"),
             "its step is gone": lambda cci: step(cci, flow, "task", task).update(task="None"),
         }
+        if task in ONLY_WITH_STRICT:
+            broken["its step does not pass strict"] = lambda cci: step(cci, flow, "task", task).pop("options")
         for name, change in broken.items():
             cci = _cci()
             change(cci)

@@ -815,9 +815,11 @@ ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except 
 4. **task** `insert_q3_rating_entitlements_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
 5. **task** `insert_qb_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb`
 6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
-7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
-8. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
-9. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
+7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh`
+   - `param1`: `strict`
+8. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates and project_config.project__custom__refresh`
+9. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
+10. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
 
 ---
 

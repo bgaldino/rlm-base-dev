@@ -1142,7 +1142,7 @@
 
 ### `activate_rating_records`
 
-**Description:** Activate Rating Records
+**Description:** Set the rating records Active in the order the platform needs: unit-of-measure classes, usage resources, then product usage resources and grants. Goes on past a product usage resource or grant that the platform refuses, and logs the error. When one is still Draft at the end, the run logs how many and succeeds; with -o param1 strict it fails and is undone as a whole. It counts every Draft one in the org. prepare_rating passes strict unless refresh is on. Safe to run again.
 
 **Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
 

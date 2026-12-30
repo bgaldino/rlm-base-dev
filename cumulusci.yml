@@ -3205,7 +3205,12 @@ tasks:
 
   activate_rating_records:
     group: Revenue Lifecycle Management
-    description: Activate Rating Records
+    description: >
+      Set the rating records Active in the order the platform needs: unit-of-measure classes, usage resources, then
+      product usage resources and grants. Goes on past a product usage resource or grant that the platform refuses,
+      and logs the error. When one is still Draft at the end, the run logs how many and succeeds; with
+      -o param1 strict it fails and is undone as a whole. It counts every Draft one in the org. prepare_rating
+      passes strict unless refresh is on. Safe to run again.
     class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
     options:
       path: scripts/apex/activateRatingRecords.apex
@@ -5615,12 +5620,20 @@ flows:
         task: insert_q3_rates_data
         when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       7:
+        # Steps 1 to 4 load these records, so one that can't be activated stops the build.
         task: activate_rating_records
-        when: project_config.project__custom__rating and project_config.project__custom__rates
+        when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh
+        options:
+          param1: strict
       8:
+        # Step 7 on a refresh, which loads no rating data: a record still Draft is the org's own, so it is only
+        # logged.
+        task: activate_rating_records
+        when: project_config.project__custom__rating and project_config.project__custom__rates and project_config.project__custom__refresh
+      9:
         task: activate_rates
         when: project_config.project__custom__rating and project_config.project__custom__rates
-      9:
+      10:
         # The platform's liable-summary DPE bills an uncommitted asset's overage as 0 (todo 047).
         # Patches the org's own copy; idempotent, so it also runs on a refresh.
         task: patch_liable_summary_dpe
