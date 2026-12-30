@@ -1949,7 +1949,9 @@ tasks:
       home page and calls Aura AppLauncherController/saveOrder via synchronous XHR — no modal
       or DOM scraping required. Required on Trialforce-based orgs where the Metadata API cannot
       deploy an AppSwitcher containing managed ConnectedApp or Network entries and
-      AppMenuItem.SortOrder is platform read-only via all other APIs.
+      AppMenuItem.SortOrder is platform read-only via all other APIs. Fails when an app that this
+      build deploys (Revenue Cloud, Billing or Collections, by the project's flags) is not there
+      under its label; another listed app that the org lacks is a warning.
     class_path: tasks.rlm_reorder_app_launcher.ReorderAppLauncher
     options:
       suite: robot/rlm-base/tests/setup/reorder_app_launcher.robot
