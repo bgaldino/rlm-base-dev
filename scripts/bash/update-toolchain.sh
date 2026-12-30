@@ -867,7 +867,7 @@ while IFS= read -r wt <&4; do
       if ui_said="$(cd "$REPO_ROOT" && env -u RLM_SETUP_UI_PYTHON "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$wt")"; then
         log "Browser setup venv: $ui_said"
       else
-        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). Nothing requires it yet; to repair it, in $REPO_ROOT: python3 -m tasks.setup_ui_utils \"$wt\""
+        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). To try again, in $REPO_ROOT: python3 -m tasks.setup_ui_utils \"$wt\""
       fi
     fi
   fi
@@ -875,10 +875,9 @@ done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/
 # Create the missing one in the main checkout only: a linked worktree without its own
 # uses that one. (A clone that keeps its Git data elsewhere has no such checkout, so it
 # gets its own.) Nothing requires it yet, so a blocked download is a warning and not a
-# failed step. The install is validate_setup's own, which removes what it leaves half
-# made, and here also one that doesn't work (the Document Builder step fails on that, and
-# runs its Robot suite when there is none); pyenv's Python runs it, since it needs no
-# CumulusCI, and so becomes the venv's base.
+# failed step. The install is validate_setup's own. One that is installed and doesn't work
+# stays; what the installer prints says what the Document Builder step does then. pyenv's
+# Python runs it, since it needs no CumulusCI, and so becomes the venv's base.
 if [ -n "${RLM_SETUP_UI_PYTHON:-}" ]; then
   log "Browser setup venv: this checkout uses \$RLM_SETUP_UI_PYTHON ($RLM_SETUP_UI_PYTHON), so none is created"
 elif ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --where 2>/dev/null)"; then
@@ -890,7 +889,7 @@ elif [ ! -d "$ui_home/.venv-ui" ]; then
     UI_SEEN=$((UI_SEEN + 1))
     log "Browser setup venv: $ui_said"
   else
-    warn "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). Nothing requires it yet; to try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
+    warn "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). To try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
   fi
 fi
 log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"

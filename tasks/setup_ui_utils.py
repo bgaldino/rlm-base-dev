@@ -14,16 +14,16 @@ It is never looked for in the home folder or anywhere else outside a checkout. I
 too, not in Playwright's per-user cache, unless the caller sets ``PLAYWRIGHT_BROWSERS_PATH``.
 
 ``python -m tasks.setup_ui_utils [<checkout>]``, from the repo root, creates the environment in that
-checkout (default: this one). One that it created and that does not work is removed again: the Document
-Builder task then runs its Robot suite, and with a broken one it would fail. ``--where`` instead of a
-checkout prints the one whose ``.venv-ui`` this one is to use, and creates nothing.
+checkout (default: this one). One that is installed and does not work stays there; the message says what
+to do. ``--where`` instead of a checkout prints the one whose ``.venv-ui`` this one is to use, and creates
+nothing.
 ``scripts/bash/update-toolchain.sh`` runs both with pyenv's Python, so this module and what it imports
 stay standard library only.
 """
 
 import json
 import os
-import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -40,8 +40,6 @@ _ANY_SCRIPT = "scripts/setup_ui/enable_document_builder.py"  # every script ther
 _NOT_INSTALLED = 3  # the exit code of --check when something has to be installed
 
 _BORROWED = "in the main checkout's environment"
-_MARKER = ".created-by-run"  # in a .venv-ui made by install_setup_ui; it holds the _RUN of the process that made it
-_RUN = secrets.token_hex(16)
 
 READY, MISSING, BROKEN = "ready", "missing", "broken"
 
@@ -151,9 +149,7 @@ def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
         venv.rename(old)
     try:
         if rebuild:
-            venv.mkdir()  # fails when another process has put one here meanwhile
-            (venv / _MARKER).write_text(_RUN)
-            _run_install([sys.executable, "-m", "venv", str(venv)])
+            _run_install([sys.executable, "-m", "venv", "--clear", str(venv)])
         _run_install([python, "-m", "pip", "install", "--quiet", "-r",
                       str(Path(repo_root) / "scripts" / "setup_ui" / "requirements.txt")])
         if not os.environ.get("CHROME_BINARY"):
@@ -164,24 +160,11 @@ def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
                 _run_install(browser + ["--force"])
     except BaseException:  # Ctrl-C too
         if rebuild:
-            _remove_what_this_run_made(repo_root)
-        if keep:  # fails, and names both, when another one is here now
+            shutil.rmtree(venv, ignore_errors=True)
+        if keep:
             old.rename(venv)
         raise
     shutil.rmtree(old, ignore_errors=True)
-
-
-def _remove_what_this_run_made(repo_root: Path) -> bool:
-    """Remove ``.venv-ui`` when this process made it. Anything else that has that name by now stays: False."""
-    venv = Path(repo_root) / ".venv-ui"
-    try:
-        ours = (os.path.realpath(venv) == os.path.join(os.path.realpath(repo_root), ".venv-ui")  # no link
-                and (venv / _MARKER).read_text() == _RUN)
-    except (OSError, ValueError):
-        ours = False
-    if ours:
-        shutil.rmtree(venv, ignore_errors=True)
-    return ours
 
 
 def _has_pip(python: str) -> bool:
@@ -247,16 +230,20 @@ def main(arguments: List[str]) -> int:
         print(f"{PYTHON_VARIABLE} is set, so nothing was installed. Unset it to create a checkout's own .venv-ui")
         return 1
     repo_root = Path(arguments[0]) if arguments else this
-    venv = repo_root / ".venv-ui"
-    created = not os.path.lexists(venv)
     try:
         install_setup_ui(repo_root)
         state, detail = check_setup_ui(repo_root)
     except Exception as exc:
-        state, detail = BROKEN, str(exc)
-    if created and state != READY and not _remove_what_this_run_made(repo_root) and os.path.lexists(venv):
-        detail += f". {venv} was left as it is: it is not the one that this run made"
-    print(" ".join(detail.split()))
+        print(" ".join(str(exc).split()))
+        return 1
+    said = " ".join(detail.split())
+    if state != READY:
+        venv = repo_root / ".venv-ui"
+        step = "runs its Robot suite, with a warning" if state == MISSING else "stops and says how to repair it"
+        said += (f". {venv} stays there, and with it the Document Builder step {step}. "
+                 f"To repair it, in {this}: python3 -m tasks.setup_ui_utils {shlex.quote(str(repo_root))}. "
+                 f"To remove it: rm -rf {shlex.quote(str(venv))}")
+    print(said)
     return 0 if state == READY else 1
 
 

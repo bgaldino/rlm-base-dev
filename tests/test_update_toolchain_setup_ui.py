@@ -184,18 +184,21 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertFalse((self.repo / ".venv-ui").exists())
         self.assertEqual((old / "mark").read_text(), "the only one")
 
-    def test_one_whose_browser_does_not_start_is_removed_again(self):
-        # Left there it is BROKEN, and the Document Builder step fails. MISSING runs its Robot suite.
-        for code in (1, 3):
+    def test_one_whose_browser_does_not_start_stays_and_is_named(self):
+        venv = self.repo / ".venv-ui"
+        for code, step in ((1, "stops and says how to repair it"), (3, "runs its Robot suite, with a warning")):
             with self.subTest(code):
+                shutil.rmtree(venv, ignore_errors=True)
                 self.check_says("the browser did not start", code)
                 out = self.run_step()
                 warnings = [line for line in out.splitlines() if line.startswith("WARN")]
                 self.assertEqual(len(warnings), 1, out)
                 self.assertIn("the browser did not start", warnings[0])
-                self.assertIn("browser setup venv: 0 found", out)
-                self.assertFalse((self.repo / ".venv-ui").exists())
-                self.assertEqual(utils.check_setup_ui(self.repo)[1], ".venv-ui does not exist")
+                self.assertIn(f"{venv} stays there, and with it the Document Builder step {step}.", warnings[0])
+                self.assertIn(f"python3 -m tasks.setup_ui_utils '{self.repo}'", warnings[0])
+                self.assertIn(f"rm -rf '{venv}'", warnings[0])
+                self.assertTrue((venv / "bin" / "python").exists())
+                self.assertEqual(self.state(), utils.BROKEN if code == 1 else utils.MISSING)
 
     def test_the_ones_that_exist_are_refreshed_and_not_installed_again(self):
         other = self.tmp / "other"
