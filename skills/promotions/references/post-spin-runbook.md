@@ -133,7 +133,10 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    changed, when it is not the shipped one, `RLM_DefaultPricingProcedure`. **This release cannot set promotions up on
    another procedure yet:** on such an org add the step by hand
    ([what it needs](promotion-execution-and-side-panel.md#promotion-execution-step-path)).
-   The check reads the Revenue Settings page in a headless browser, because no metadata names the default, so it needs what the
+   An org has three separate selections of a pricing procedure: Product Discovery Settings (list prices), Salesforce Pricing Setup
+   (headless calls) and Revenue Settings (quotes and orders); the check reads the Revenue Settings one. [Help:
+   "Select a Pricing Procedure"]
+   It reads that page in a headless browser, because no metadata names that selection, so it needs what the
    [other browser steps](../../../robot/rlm-base/tests/setup/README.md) need. With none selected it warns and goes on.
    [Measured: 2026-12-29, 264, one Enterprise scratch org: another procedure, none and the shipped one]
 2. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
