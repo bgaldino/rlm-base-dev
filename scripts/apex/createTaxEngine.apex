@@ -1,7 +1,8 @@
 // Creates the mock tax engine provider and its tax engine, or only the engine when the provider is there.
 // With both there it changes nothing: they count by name and by their links (class, provider), and their other
 // values are left as they are, because an org may have edited them. Any failure ends in an uncaught error,
-// which fails the CumulusCI step.
+// which fails the CumulusCI step. The provider is created by a request, which the platform commits at once: if the
+// engine insert then fails, the step fails and the provider stays, and the next run creates only the engine.
 
 // Define the variables for the endpoint
 String baseUrl = URL.getOrgDomainUrl().toExternalForm();
@@ -67,7 +68,7 @@ if (engines.isEmpty()) {
     taxEngine.TaxEnginePostalCode = '94105';
     taxEngine.TaxEngineState = 'California';
     taxEngine.Status = 'Active';
-    
+
     // Insert the TaxEngine record
     insert taxEngine;
     System.debug('Created TaxEngine record with ID: ' + taxEngine.Id);
