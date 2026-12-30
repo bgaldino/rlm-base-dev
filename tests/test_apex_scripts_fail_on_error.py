@@ -7,7 +7,9 @@ CumulusCI fails an Apex step only when the script ends in an uncaught exception.
 the error and writes it to the debug log makes the step pass. No org: this reads the scripts'
 source and cumulusci.yml. It finds a catch that does not rethrow and, in the scripts of MUST_FAIL, a request
 or a partial-success DML call with no throw after it. It does not check that the throw is the right one, and
-for the other scripts it does not look for such calls; LEFT_AS_IS names the known ones.
+for the other scripts it does not look for such calls; LEFT_AS_IS names the known ones. So it finds a script
+that never fails, not one that misses some of its failures, by an early return or a dropped condition: only a
+run in an org shows that.
 """
 import re
 import sys
