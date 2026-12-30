@@ -4,7 +4,7 @@ What the build itself uses. `deploy_post_build_support` deploys this bundle on e
 
 | Component | Used by |
 |-----------|---------|
-| `RLM_Build_Info__mdt` | `stamp_git_commit`, which writes one v2 stamp record (commit, branch, flow, org context, JSON payload) per build, keeping history alongside a Latest record ([commit stamping](../../docs/features/git-commit-stamping.md)). Its page layout and the profiles that assign it come from `templates/` |
+| `RLM_Build_Info__mdt` | `stamp_git_commit`, which writes a v2 stamp (commit, branch, flow, org context, JSON payload) as a history record plus the Latest record ([commit stamping](../../docs/features/git-commit-stamping.md)). Its page layout and the profiles that assign it come from `templates/` |
 | `RLM_DecisionTableManagerController` + `RLM_DecisionTableManagerControllerTest` | `wait_for_org_readiness` and `check_decision_table_freshness`, which read its freshness verdicts. The Decision Table Manager component in `post_utils` uses it too |
 | Flow `RLM_Refresh_Decision_Tables_Bulk` | The controller, which can start a refresh only through a flow. Also `RLM_Refresh_Decision_Tables_By_Usage_Type` in `post_utils` and the Commerce refresh flow in `post_commerce` |
 

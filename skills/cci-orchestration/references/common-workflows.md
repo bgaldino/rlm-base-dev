@@ -39,7 +39,7 @@ cci task run assemble_and_deploy_ux -o deploy false
 python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
 python scripts/ux/ux_tool.py apply-drift
 
-# Stamp git commit (the task; there is no flow of that name), then read it back
+# Stamp git commit (the task, for `flow_name` and other options; the one-step flow of the same name is what the build runs), then read it back
 cci task run stamp_git_commit --org beta
 python -m scripts.build_stamp read --target-org <sf_alias_or_username> --json
 

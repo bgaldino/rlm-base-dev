@@ -53,15 +53,16 @@ def _intended_payload(scenario_dir: Path, stamp_event: Optional[Dict[str, Any]])
     return None
 
 
-def read_latest_stamp(org_alias: str) -> Optional[Dict[str, Any]]:
+def read_latest_stamp(org_alias: str, sf_alias: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """``Latest`` as read from the org (JSON shape of ``read --json``); ``None`` when it cannot be read.
 
-    ``org_alias`` is the CCI alias; its sf alias is ``rlm-base__<alias>``.
+    ``org_alias`` is the CCI alias. ``sf_alias`` is the sf CLI alias the runner derived for it;
+    without one, ``rlm-base__<alias>`` is assumed.
     """
     from scripts.build_stamp import read_stamps
 
     try:
-        stamps = read_stamps(f"rlm-base__{org_alias}", "Latest")
+        stamps = read_stamps(sf_alias or f"rlm-base__{org_alias}", "Latest")
     except Exception:  # noqa: BLE001 - an unreadable org never fails a run
         return None
     return stamps[0].to_json_obj() if stamps else None
@@ -86,6 +87,7 @@ def write_build_provenance(
     org_shape: str,
     effective_flags: Dict[str, Any],
     read_org: Optional[OrgReader] = None,
+    sf_alias: Optional[str] = None,
 ) -> None:
     run_manifest_path = run_dir / "run_manifest.json"
     run_manifest = load_json(run_manifest_path) if run_manifest_path.exists() else {}
@@ -104,11 +106,27 @@ def write_build_provenance(
         None,
     )
 
+    # A successful scratch_delete means the org can no longer be read: keep what was recorded
+    # before it was deleted instead of overwriting it with an unverified verdict.
+    provenance_path = scenario_dir / "build_provenance.json"
+    org_deleted = any(
+        event.get("phase") == "cleanup" and event.get("target_name") == "scratch_delete"
+        and event.get("status") == "success"
+        for event in step_events
+    )
+    if org_deleted and provenance_path.exists():
+        try:
+            prior = load_json(provenance_path).get("stamp_git_commit")
+        except (OSError, ValueError, AttributeError):
+            prior = None
+        if stamp_event is not None and isinstance(prior, dict) and prior.get("org") is not None:
+            read_org = lambda _alias, _prior=prior["org"]: _prior  # noqa: E731
+
     intended = _intended_payload(scenario_dir, stamp_event)
     org_stamp: Optional[Dict[str, Any]] = None
     if stamp_event is not None and org_alias:
         try:
-            org_stamp = (read_org or read_latest_stamp)(org_alias)
+            org_stamp = (read_org or (lambda alias: read_latest_stamp(alias, sf_alias)))(org_alias)
         except Exception:  # noqa: BLE001 - never fail the run on the read
             org_stamp = None
     stamp_summary = {

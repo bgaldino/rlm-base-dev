@@ -2,7 +2,8 @@
 
 Everything shells out through an injectable ``runner`` (``subprocess.run`` signature) so
 tests need no repository, org or network. Git is read with ``git -C <repo_root>``, never from
-the process cwd. Remote URLs, absolute paths and the dev hub username are never recorded.
+the process cwd. Git remote URLs, checkout paths and the dev hub username are never recorded;
+the one URL kept is the CI run link built from the standard ``GITHUB_*`` variables.
 """
 import hashlib
 import json
@@ -138,12 +139,19 @@ def is_potential_secret_key(key: str) -> bool:
 
 
 def flags_from_custom(custom: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """Scalar ``project.custom`` values only (no lists or dicts); secret-looking keys redacted."""
-    return {
-        k: ("[REDACTED]" if is_potential_secret_key(k) else v)
-        for k, v in (custom or {}).items()
-        if not isinstance(v, (list, dict))
-    }
+    """Scalar ``project.custom`` values only (no lists or dicts).
+
+    Secret-looking keys are redacted, and so is any text value that looks like a URL or a
+    filesystem path, whatever its key.
+    """
+    def redact(key: str, value: Any) -> Any:
+        if is_potential_secret_key(key):
+            return "[REDACTED]"
+        if isinstance(value, str) and ("://" in value or value.startswith(("/", "~", "\\"))):
+            return "[REDACTED]"
+        return value
+
+    return {k: redact(k, v) for k, v in (custom or {}).items() if not isinstance(v, (list, dict))}
 
 
 def load_custom_from_file(path: str) -> Dict[str, Any]:
@@ -205,9 +213,9 @@ def collect_org(target_org: str, runner=None, http_get=None) -> Dict[str, Any]:
     instance_url = display.get("instanceUrl")
     org_id = None
     try:
-        rows = sf_json(["data", "query", "--query",
+        rows = (sf_json(["data", "query", "--query",
                         "SELECT Id, OrganizationType, InstanceName, IsSandbox FROM Organization",
-                        "--target-org", target_org], runner).get("result", {}).get("records") or []
+                        "--target-org", target_org], runner).get("result") or {}).get("records") or []
         if rows:
             org_id = rows[0].get("Id")
             out["org_type"] = rows[0].get("OrganizationType")

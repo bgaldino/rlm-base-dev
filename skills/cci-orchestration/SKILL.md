@@ -354,7 +354,7 @@ the task writes (`sfdmu-data-plans` for a load, `decision-tables` for a refresh,
 `constraint-models`, `document-generation`, `expression-sets`); use CCI aliases only with `cci`
 and `<sf_alias_or_username>` with `sf`. Three writes belong here:
 
-- **`stamp_git_commit`** (also a step of `prepare_rlm_org`, and the last step of `prepare_snapshot_org` and `prepare_ux`, which write history only). Wait for: none (synchronous). The
+- **`stamp_git_commit`** (also a step of `prepare_rlm_org`; `prepare_ux` ends with it and `prepare_snapshot_org` runs it as `stamp_snapshot_org` just before its readiness wait, both writing history only). Wait for: none (synchronous). The
   task is non-fatal and logs a failed write as a warning, so the exit code proves nothing. Read it back:
   `python -m scripts.build_stamp read --target-org <sf_alias_or_username> --record all --json`
   (from the repository root), and compare with the checkout the task ran from:

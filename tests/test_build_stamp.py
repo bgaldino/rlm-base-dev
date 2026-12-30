@@ -306,7 +306,7 @@ class RecordXml(unittest.TestCase):
         self.assertTrue(row["RLM_Branch__c"].endswith("\u2026"))
         self.assertEqual(json.loads(row["RLM_Payload__c"])["git"]["branch"], branch)
         self.assertEqual(payload["git"]["branch"], branch)
-        # The read-back compares the cut value, so this is a match, not a false mismatch.
+        # Reading returns the whole value from the payload, so the read-back is a match.
         self.assertEqual(org.compare(stamp, BuildStamp.from_record(row)), "match")
 
     def test_oversized_payload_drops_sections_in_order_never_mid_json(self):
@@ -345,6 +345,31 @@ class RecordXml(unittest.TestCase):
             names = sorted(p.name for p in Path(tmp, record.CMDT_DIR).iterdir())
         self.assertEqual(names, ["RLM_Build_Info.B20261119023015_abc1234d.md-meta.xml",
                                  "RLM_Build_Info.Latest.md-meta.xml"])
+
+
+class Hardening(unittest.TestCase):
+    def test_a_clean_tree_never_lists_dirty_paths_as_dropped(self):
+        stamp = make_stamp()
+        stamp.git.pop("dirty_paths", None)
+        stamp.flags = {f"flag_{i}": True for i in range(3000)}
+        payload, _ = record.fit_payload(stamp, 20000)
+        self.assertNotIn("git.dirty_paths", payload["truncated"])
+
+    def test_text_cut_counts_utf16_units(self):
+        text = "\U0001F600" * 200  # 400 UTF-16 units
+        cut = cut_text(text, 255)
+        self.assertLessEqual(bs.model.utf16_len(cut), 255)
+        self.assertTrue(cut.endswith("\u2026"))
+
+    def test_custom_values_that_look_like_urls_or_paths_are_redacted(self):
+        out = collect.flags_from_custom(
+            {"ok": True, "home": "/Users/x/y", "site": "https://example.org/a", "name": "plain"}
+        )
+        self.assertEqual(out, {"ok": True, "home": "[REDACTED]", "site": "[REDACTED]", "name": "plain"})
+
+    def test_a_null_sf_result_is_not_a_crash(self):
+        with mock.patch.object(org, "sf_json", return_value={"status": 0, "result": None}):
+            self.assertIsNone(org.current_org_id("x"))
 
 
 class Dirty(unittest.TestCase):
@@ -555,6 +580,16 @@ class Compare(unittest.TestCase):
         self.assertEqual(org.compare(a, None), "unverified")
         self.assertEqual(org.compare(None, a), "unverified")
         self.assertEqual(org.compare(make_stamp(commit=""), a), "unverified")
+
+    def test_started_at_and_payload_validity_are_compared(self):
+        a = make_stamp(started_at="2026-11-19T01:00:00Z")
+        self.assertEqual(org.compare(a, make_stamp(started_at=None)), "mismatch")
+        broken = make_stamp(started_at="2026-11-19T01:00:00Z")
+        broken.notes.append("payload is not valid JSON; showing scalar fields only")
+        self.assertEqual(org.compare(a, broken), "mismatch")
+
+    def test_a_stored_record_with_no_commit_is_a_mismatch(self):
+        self.assertEqual(org.compare(make_stamp(), make_stamp(commit="")), "mismatch")
 
     def test_accepts_payload_dicts_and_is_deterministic(self):
         payload = json.loads(fixture("v2_payload.json"))

@@ -41,7 +41,7 @@ def _read(args) -> int:
     stamps = org.read_stamps(args.target_org, args.record)
     if args.json:
         objs = [s.to_json_obj() for s in stamps]
-        print(json.dumps(objs if args.record == "all" else objs[0], indent=2))
+        print(json.dumps(objs if args.record == "all" else objs[0], indent=2, default=str))
     else:
         print("\n\n".join(_table(s) for s in stamps))
     return 0

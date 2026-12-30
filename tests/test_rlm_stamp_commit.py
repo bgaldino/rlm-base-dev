@@ -179,7 +179,7 @@ class HappyPath(unittest.TestCase):
         text = lines[0].split(f"{mod.LOG_PREFIX} ", 1)[1]
         self.assertNotIn("\n", text)
         self.assertNotIn(" ", text, "compact JSON has no spaces, so Rich has nowhere to wrap it")
-        self.assertEqual(json.loads(text), PAYLOAD)
+        self.assertEqual(json.loads(text), dict(PAYLOAD, read_back="match"))
 
     def test_a_match_logs_no_warning(self):
         _, logs = self.run_task(make_task())
@@ -260,9 +260,11 @@ class Problems(unittest.TestCase):
         message = self.run_expecting_error({"fail_on_error": "true"}, write_result=bad)
         self.assertIn("branch: 'a' != 'b'", message)
 
-    def test_unverified_read_back_is_not_a_failure(self):
+    def test_unverified_read_back_warns_but_does_not_fail(self):
         _, logs = self.run_task(write_result=result(verdict="unverified"))
-        self.assertFalse([m for m in logs if m.startswith("WARNING")])
+        warnings = [m for m in logs if m.startswith("WARNING")]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("unverified", warnings[0])
 
     def test_an_unset_api_version_warns_before_any_work(self):
         task = make_task(project_config=make_project(api_version=None))

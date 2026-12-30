@@ -31,12 +31,24 @@ class BuildStampError(Exception):
     """A stamp could not be collected, written or read."""
 
 
+def utf16_len(text: str) -> int:
+    """Length in UTF-16 code units, which is how Salesforce counts field length."""
+    return len(text.encode("utf-16-le")) // 2
+
+
 def cut_text(value: Optional[str], limit: int = TEXT_MAX) -> str:
-    """Cut a Text field value to ``limit`` characters, ending in an ellipsis when cut."""
+    """Cut a Text field value to ``limit`` UTF-16 units, ending in an ellipsis when cut."""
     text = "" if value is None else str(value)
-    if len(text) <= limit:
+    if utf16_len(text) <= limit:
         return text
-    return text[: limit - 1] + "\u2026"
+    out, used = [], 0
+    for ch in text:
+        width = utf16_len(ch)
+        if used + width > limit - 1:
+            break
+        out.append(ch)
+        used += width
+    return "".join(out) + "\u2026"
 
 
 _DT_RE = re.compile(
@@ -229,8 +241,13 @@ class BuildStamp:
             "dev_hub_org_id": _blank(row.get("RLM_DevHubOrgId__c")),
         }
         for attr, value in scalars.items():
-            if value is not None:
-                setattr(stamp, attr, value)
+            if value is None:
+                continue
+            full = getattr(stamp, attr, None)
+            # A cut scalar ends in the ellipsis; the payload keeps the whole value.
+            if value.endswith("\u2026") and isinstance(full, str) and full.startswith(value[:-1]):
+                continue
+            setattr(stamp, attr, value)
         dirty = as_bool(row.get("RLM_DirtyTree__c"))
         if dirty is not None:
             stamp.dirty = dirty

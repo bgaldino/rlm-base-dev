@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from . import record
 from .collect import run_cmd, sf_json
-from .model import (BuildStamp, BuildStampError, V1_FIELDS, V2_FIELDS, cut_text)
+from .model import (BuildStamp, BuildStampError, V1_FIELDS, V2_FIELDS)
 
 DEPLOY_TIMEOUT_SECONDS = 300
 # Slightly below the subprocess timeout so sf can return its JSON before being killed.
@@ -84,8 +84,8 @@ def query_rows(target_org: str, runner=None) -> List[Dict[str, Any]]:
 
 def current_org_id(target_org: str, runner=None) -> Optional[str]:
     try:
-        rows = sf_json(["data", "query", "--query", "SELECT Id FROM Organization",
-                        "--target-org", target_org], runner).get("result", {}).get("records") or []
+        rows = (sf_json(["data", "query", "--query", "SELECT Id FROM Organization",
+                         "--target-org", target_org], runner).get("result") or {}).get("records") or []
         return rows[0].get("Id") if rows else None
     except BuildStampError:
         return None
@@ -123,19 +123,27 @@ def compare_detail(intended: Union[BuildStamp, Dict[str, Any], None],
     """Deterministic read-back verdict and the differences behind it.
 
     Both sides may be a ``BuildStamp`` or a payload dict. Compared: schema version, commit,
-    stamped_at, flow, branch (Text fields cut to 255 first, as the record stores them) and
-    dirty. ``unverified`` when either side is missing or has no commit/stamped_at to compare.
+    stamped_at, started_at, flow, branch, org shape, org release, original and dev hub org Ids
+    (the stored payload keeps whole values, so a cut Text field still matches), dirty, and that the stored
+    payload parsed as JSON. ``unverified`` when either side is missing or the intended side has
+    no commit/stamped_at to compare; a stored record with an empty commit is a ``mismatch``.
     """
     want, got = _coerce(intended), _coerce(stored)
     if want is None or got is None or not want.commit or not want.stamped_at:
         return UNVERIFIED, ["nothing to compare"]
     pairs = [
         ("schema_version", want.schema_version, got.schema_version),
-        ("commit", cut_text(want.commit), got.commit),
+        ("commit", want.commit, got.commit),
         ("stamped_at", want.stamped_at, got.stamped_at),
-        ("flow", cut_text(want.flow), got.flow),
-        ("branch", cut_text(want.branch), got.branch),
+        ("flow", want.flow, got.flow),
+        ("branch", want.branch, got.branch),
         ("dirty", want.dirty, got.dirty),
+        ("started_at", want.started_at or None, got.started_at or None),
+        ("org_shape", want.org_shape or None, got.org_shape or None),
+        ("org_release", want.org_release or None, got.org_release or None),
+        ("original_org_id", want.original_org_id or None, got.original_org_id or None),
+        ("dev_hub_org_id", want.dev_hub_org_id or None, got.dev_hub_org_id or None),
+        ("payload_is_json", True, not any("not valid JSON" in n for n in got.notes)),
     ]
     diffs = [f"{n}: intended {a!r}, stored {b!r}" for n, a, b in pairs if a != b]
     return (MISMATCH if diffs else MATCH), diffs

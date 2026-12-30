@@ -114,3 +114,18 @@ def test_write_all_survives_org_read_failure(tmp_path) -> None:
         run_dir, {"scenario_results": [{"scenario_id": "s", "org_alias": "alias"}]}, read_org=boom
     )
     assert (run_dir / "scenarios" / "s" / "build_provenance.json").exists()
+
+
+def test_a_deleted_org_keeps_the_verdict_recorded_before_the_delete(tmp_path) -> None:
+    run_dir = _scenario(tmp_path, stamp_file=PAYLOAD)
+    scenario_dir = run_dir / "scenarios" / "s"
+    first = _write(run_dir, lambda alias: dict(PAYLOAD))
+    with (scenario_dir / "step_results.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"phase": "cleanup", "target_name": "scratch_delete", "status": "success"}) + "\n")
+
+    def gone(alias):
+        raise AssertionError("the deleted org must not be read")
+
+    again = _write(run_dir, gone)
+    assert again["org"] == first["org"]
+    assert again["read_back"] == first["read_back"]

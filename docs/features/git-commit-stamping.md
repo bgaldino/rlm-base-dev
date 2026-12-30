@@ -142,7 +142,7 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow m
 
 ### CCI task
 
-**Task:** `stamp_git_commit` (class `tasks.rlm_stamp_commit.StampGitCommit`), a thin wrapper over the module. Options: `flow_name`, `fail_on_error`, `record_name`, `history_only`. It logs one `RLM_BUILD_STAMP {...}` JSON line. The `prepare_rlm_org` flow runs it as its `stamp_git_commit` step, with `flow_name: prepare_rlm_org`; `prepare_snapshot_org` and `prepare_ux` run it last, as history only. There is no `stamp_git_commit` **flow** any more: run the task.
+**Task:** `stamp_git_commit` (class `tasks.rlm_stamp_commit.StampGitCommit`), a thin wrapper over the module. Options: `flow_name`, `fail_on_error`, `record_name`, `history_only`. It logs one `RLM_BUILD_STAMP {...}` JSON line. The `prepare_rlm_org` flow runs it as its `stamp_git_commit` step, with `flow_name: prepare_rlm_org`; `prepare_snapshot_org` runs `stamp_snapshot_org` (history only) before its readiness wait, and `prepare_ux` runs it as its last step, as history only. `stamp_git_commit` and `stamp_snapshot_org` are also one-step flows, because the build harness refuses a step that sets options; stamp by hand with `cci task run stamp_git_commit`.
 
 **Non-fatal by default:** a failed write is logged as a warning, so the flow it ends keeps its result. Set `fail_on_error` to stop instead. The exit code of the task proves nothing either way: read the stamp back (`read`) as the owning skill says. The task needs the type from `deploy_post_build_support`; on an org that never had it the deploy is refused and the stamp cannot land.
 
@@ -326,7 +326,7 @@ The row `sf data query --json` returns for it, file `v2_row.json`:
 
 - A saved query that names the old fields fails on a fresh org, which does not have them. Use `read --json`.
 - An org built before schema v2 keeps its old fields. After a rebuild a `Latest` record carries both sets, and the old ones hold stale values. `read` ignores them whenever `RLM_SchemaVersion__c` is set, and adds a note that stale v1 fields are present. A query that names the v1 fields on such an org returns the stale values.
-- `cci flow run stamp_git_commit` is gone. Use `cci task run stamp_git_commit`.
+- `stamp_git_commit` is still a one-step flow (the build and the harness run it by name), but it now stamps with `flow_name: prepare_rlm_org`. To stamp by hand use `cci task run stamp_git_commit`, which takes `flow_name` and the other options.
 - The delete of a field is not a deploy step: the build never pushes destructive changes, which is why the old fields stay in older orgs.
 
 ## Robustness

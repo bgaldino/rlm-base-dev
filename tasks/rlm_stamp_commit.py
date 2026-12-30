@@ -33,7 +33,7 @@ from tasks.soql_utils import project_api_version
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.build_stamp import BuildStampError, collect_stamp, write_stamp
-from scripts.build_stamp.org import MISMATCH
+from scripts.build_stamp.org import MISMATCH, UNVERIFIED
 
 try:
     from cumulusci.tasks.sfdx import SFDXBaseTask
@@ -160,16 +160,23 @@ class StampGitCommit(SFDXBaseTask):
             )
             return
 
-        self.logger.info(
-            f"{LOG_PREFIX} {json.dumps(result.payload, sort_keys=True, separators=(',', ':'))}"
-        )
+        logged = dict(result.payload, read_back=result.verdict)
+        self.logger.info(f"{LOG_PREFIX} {json.dumps(logged, sort_keys=True, separators=(',', ':'))}")
 
         out_path = os.environ.get(OUT_ENV)
         if out_path:
-            with open(out_path, "w", encoding="utf-8") as f:
-                json.dump(result.payload, f, indent=2)
-                f.write("\n")
+            try:
+                with open(out_path, "w", encoding="utf-8") as f:
+                    json.dump(result.payload, f, indent=2)
+                    f.write("\n")
+            except OSError as exc:
+                self._problem(f"could not write {OUT_ENV}: {exc}", fail_on_error)
 
+        if result.verdict == UNVERIFIED:
+            self.logger.warning(
+                "The stamp was deployed but could not be read back: unverified, a human must read it back "
+                "(python -m scripts.build_stamp read --target-org <alias>)."
+            )
         if result.verdict == MISMATCH:
             diffs = "; ".join(result.diffs) or "no detail"
             self._problem(f"the stored stamp differs from what was written: {diffs}", fail_on_error)

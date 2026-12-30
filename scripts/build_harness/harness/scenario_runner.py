@@ -499,6 +499,7 @@ def run_single_scenario(
                 )
 
         stamp_env = build_stamp_env(root, run_dir, scenario_id, scenario_dir)
+        step_env = {k: v for k, v in stamp_env.items() if k != "RLM_BUILD_STAMP_OUT"}
         last_completed_step = 0
         for step in prepare_steps:
             if resume_from_step and step.step_number < resume_from_step:
@@ -534,7 +535,9 @@ def run_single_scenario(
                     print_prefix=f"[{scenario_id}] ",
                     cwd=project_root,
                     emit_output=stream_output,
-                    env=stamp_env,
+                    # Only the full-build stamp names the file the harness compares with the org; the
+                    # history-only stamps inside prepare_ux and snapshot flows must not write it.
+                    env=stamp_env if step.target_name == "stamp_git_commit" else step_env,
                 )
                 total_attempt_duration += float(latest_result.get("duration_seconds") or 0.0)
                 failure_class = latest_result["failure_class"]
@@ -607,6 +610,19 @@ def run_single_scenario(
 
         deleted_org = False
         if scenario_status == "success" and not keep_orgs:
+            # Read the stamp back while the org still exists; the finally block below keeps it.
+            try:
+                write_build_provenance(
+                    run_dir=run_dir,
+                    scenario_dir=scenario_dir,
+                    scenario_id=scenario_id,
+                    org_alias=org_alias,
+                    org_shape=org_shape,
+                    effective_flags=flags,
+                    sf_alias=sf_alias_for(project_name, org_alias),
+                )
+            except Exception:  # noqa: BLE001 - the finally block records a failure
+                pass
             delete_result = run_command(
                 root,
                 ["cci", "org", "scratch_delete", org_alias],
@@ -674,6 +690,7 @@ def run_single_scenario(
                 org_alias=org_alias,
                 org_shape=org_shape,
                 effective_flags=flags,
+                sf_alias=sf_alias_for(project_name, org_alias),
             )
         except Exception as exc:  # never let provenance failure mask the real result
             try:

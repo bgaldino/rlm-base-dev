@@ -4,7 +4,7 @@ import os
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Tuple
 
-from .model import BuildStamp, BuildStampError, TEXT_MAX, cut_text
+from .model import BuildStamp, BuildStampError, TEXT_MAX, cut_text, utf16_len
 
 MD_NS = "http://soap.sforce.com/2006/04/metadata"
 XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
@@ -38,19 +38,23 @@ def fit_payload(stamp: BuildStamp, max_len: int = PAYLOAD_MAX) -> Tuple[Dict[str
     stamp.truncated = []
     payload = stamp.to_payload()
     steps = (
-        ("toolchain", lambda p: p.__setitem__("toolchain", {})),
-        ("git.dirty_paths", lambda p: p["git"].pop("dirty_paths", None)),
-        ("flags", lambda p: p.__setitem__("flags", {})),
+        ("toolchain", lambda p: p.__setitem__("toolchain", {}),
+         lambda p: bool(p.get("toolchain"))),
+        ("git.dirty_paths", lambda p: p["git"].pop("dirty_paths", None),
+         lambda p: bool(p["git"].get("dirty_paths"))),
+        ("flags", lambda p: p.__setitem__("flags", {}), lambda p: bool(p.get("flags"))),
     )
     text = payload_text(payload)
-    for name, drop in steps:
-        if len(text) <= max_len:
+    for name, drop, present in steps:
+        if utf16_len(text) <= max_len:
             break
+        if not present(payload):
+            continue
         drop(payload)
         payload["truncated"].append(name)
         text = payload_text(payload)
-    if len(text) > max_len:
-        raise BuildStampError(f"payload is {len(text)} characters after dropping {payload['truncated']}; limit {max_len}")
+    if utf16_len(text) > max_len:
+        raise BuildStampError(f"payload is {utf16_len(text)} characters after dropping {payload['truncated']}; limit {max_len}")
     stamp.truncated = list(payload["truncated"])
     return payload, text
 

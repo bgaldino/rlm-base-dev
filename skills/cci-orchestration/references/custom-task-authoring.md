@@ -481,6 +481,7 @@ tasks:
 | `UX Personalization` | Flexipage/layout/profile assembly |
 | `E2E Testing` | Robot Framework UI tests |
 | `Data Management - Currency` | Currency rate updates |
+| `RLM Administration` | Flow group for the one-step `stamp_git_commit` and `stamp_snapshot_org` flows |
 
 ---
 
