@@ -215,7 +215,7 @@ Account utilities allow you to choose which data you would like to clear from yo
 ::: {.column}
 ### Usage Management Tool
 Navigate to Usage Tab on Account → Add Usage.
-Select Asset → add Single Entry or Upload CSV → Upload Usage. Set the *Transaction Date*, which starts at today, to a day in a period that ended more than three days ago and that no run has closed. The asset must have started before that day ([how to build one, and when to record](../../guides/usage-consumption-runbook.md#step-1--build-a-backdated-asset)).
+Select Asset → Single Entry or CSV Upload. For a Single Entry, first set the *Transaction Date*, which starts at today, to a day in a period that ended more than three days ago and that no run has closed, then press Upload Usage. A CSV takes its dates from the file (the same rule applies to them); press Confirm Upload. The asset must have started before that day ([how to build one, and when to record](../../guides/usage-consumption-runbook.md#step-1--build-a-backdated-asset)).
 Press Process Usage once, after the usage is recorded. It starts the whole chain of jobs (*can take 15 minutes or more*) for every account in the org. The button stays enabled while they run; don't press it again yet.
 Press **Monitor Workflow Services** on the same card and refresh the list. The jobs have finished when a *Create Liable Summary_v4* that started after your press is Completed. If a job failed, or none is running and that one is still not listed after a few minutes, the run may have stopped early `[inferred]`: see the usage runbook.
 Then open View Usage. If usage you recorded is still Pending, press Process Usage again.
