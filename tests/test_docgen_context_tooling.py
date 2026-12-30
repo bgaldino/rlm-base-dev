@@ -171,10 +171,10 @@ def test_link_calls_in_order():
     code, sent, err = _link_calls(["--dpe", "DpeB"], ["DpeA"], query=denied)
     check("a new link where queries are denied: no deploy, 1", code == 1 and "deploy" not in sent, repr((code, sent, err)))
     broken = failed(json.dumps({"message": "retrieve failed"}))
-    for label, query, want in (("no sign-in", no_sign_in, 2), ("a denied query", denied, 1), ("a query that works", None, 1)):
+    for label, query in (("no sign-in", no_sign_in), ("queries that work", None)):
         code, sent, err = _link_calls(["--dpe", "DpeB"], retrieve=broken, query=query)
-        check(f"a failed retrieve, then {label}: {want}", code == want and sent == ["retrieve", "query"]
-              and (want == 2 or "retrieve failed" in err), repr((code, sent, err)))
+        check(f"a failed retrieve, {label}: no query after it, 1 with its own message",
+              code == 1 and sent == ["retrieve"] and "retrieve failed" in err, repr((code, sent, err)))
 
 
 def test_link_transport():

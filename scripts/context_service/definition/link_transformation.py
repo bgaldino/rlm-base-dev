@@ -16,8 +16,9 @@ copy that it read, and after the deploy checks that every link it sent is there.
 Org access: writes.
 
 Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options,
-no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1.
+no ``sf`` CLI, or no connection or sign-in to the org. A failed retrieve gives 1 with its own message, also when the
+sign-in is missing (without ``--list``, the retrieve is the first call). A connection or sign-in lost after a write
+was sent gives 1.
 
 Usage:
     python scripts/context_service/definition/link_transformation.py \\
@@ -169,16 +170,7 @@ def main(argv=None) -> int:
             for name, kind, active in read_links(a.context, a.target_org):
                 print(f"{name}\t{kind}\tisActive={active}")
             return 0
-        try:
-            xml = retrieve(a.context, a.target_org)
-        except ContextClientError:
-            # `sf project` reports a missing sign-in like any failed retrieve; only a query shows which one it was.
-            try:
-                _context_id(a.context, a.target_org)
-            except ContextClientError as exc:
-                if exit_code(exc) == 2:
-                    raise
-            raise
+        xml = retrieve(a.context, a.target_org)
         if a.dpe in linked_dpes(xml):
             print(f"No change: {a.dpe} is already linked in {a.context}.")
             return 0
