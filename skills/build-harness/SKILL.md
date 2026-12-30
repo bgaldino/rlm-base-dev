@@ -174,7 +174,14 @@ Use the isolated build guide for the full host-created workflow.
 
 ### Resumable UI flakes on fresh orgs
 
-For the known resumable UI flakes and their evidence, see [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).
+`enable_document_builder_toggle`, run with its Robot suite, failed on a new `ent-sb0` org and passed on `resume` unchanged.
+**When a Robot-backed step fails, first compare its symptom with
+[the known case](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).** For that one, resume once.
+If the error says to check settings first, do that before you resume: the rerun may pass without checking them.
+A second failure is real: open its Robot log.
+Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`.
+
+---
 
 ## End-User Scratch Org Creation (Harness/TUI Path)
 

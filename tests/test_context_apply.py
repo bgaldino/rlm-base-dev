@@ -367,7 +367,7 @@ class HopReplacingTransport(RecordingTransport):
         node = version["contextMappings"][0]["contextNodeMappings"][0]
         node.update(contextNodeId="11o1", sObjectName="Quote")
         node["attributeMappings"].append(
-            {"contextAttributeName": "Plain__c", "contextAttributeId": "11n2"})
+            {"contextAttributeName": "Plain__c", "contextAttributeId": "11n2", "contextAttributeMappingId": "camPlain"})
         self.hop = node["attributeMappings"][0]["contextAttrHydrationDetailList"][0]
 
     def request(self, method, path, body=None, *, dry_run=None):
@@ -424,6 +424,14 @@ class NewNodeMappingTransport(RecordingTransport):
             mapping["contextNodeMappings"].append(self.node_mapping)
             self.soql_responses = _cam_probe_response()
         return {}
+
+    def sobject(self, method, sobject, record_id=None, body=None, *, dry_run=None):
+        answer = super().sobject(method, sobject, record_id, body)
+        if sobject == _apply.ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL:
+            self.node_mapping["attributeMappings"][0].setdefault("contextAttrHydrationDetailList", []).append(
+                {"contextAttrHydrationDetailId": answer["id"], "sObjectDomain": body["ObjectName"],
+                 "queryAttribute": body["QueryAttribute"], "childDetails": []})
+        return answer
 
 
 def test_traversal_rule_alone_creates_its_node_mapping():
@@ -627,6 +635,7 @@ def _payload_touching_one_attr():
                         "mappedContextNodeId": "11mcST",
                         "attributeMappings": [
                             {"contextAttributeId": "11n1",
+                             "contextAttributeMappingId": "11a1",
                              "contextInputAttributeName": "RampMode__c",
                              "hydrationDetails": {
                                  "contextAttrHydrationDetails": [
@@ -784,9 +793,8 @@ def test_apply_mapping_updates_skips_inherited_siblings():
           "Quantity" in names)
 
 
-def test_apply_mapping_updates_deduplicates_by_name_when_id_absent():
-    # The caller re-emits the same attribute WITHOUT its
-    # contextAttributeMappingId; merge must dedupe on (attrId, name).
+def test_apply_mapping_updates_does_not_send_a_row_twice():
+    # The caller re-emits the row; the merge must not add it again as a sibling.
     payload = _payload_touching_one_attr()
     t = RecordingTransport()
     _applier(t)._apply_mapping_updates("11O1", payload, detail=_detail_with_siblings())
@@ -794,8 +802,15 @@ def test_apply_mapping_updates_deduplicates_by_name_when_id_absent():
     inner = patch[2]["contextNodeMappings"][0]["attributeMappings"]["contextAttributeMappings"]
     names = [a.get("contextAttributeName") or a.get("contextInputAttributeName")
              for a in inner]
-    check("re-emitted attr not duplicated (dedup on attrId+name)",
-          names.count("RampMode__c") == 1)
+    check("re-emitted attr not duplicated", names.count("RampMode__c") == 1)
+    row = payload["contextMappings"][0]["contextNodeMappings"][0]["attributeMappings"][0]
+    del row["contextAttributeMappingId"]
+    t, error = RecordingTransport(), ""
+    try:
+        _applier(t)._apply_mapping_updates("11O1", payload, detail=_detail_with_siblings())
+    except _client.ContextClientError as exc:
+        error = str(exc)
+    check("without its row id it is refused, and nothing is sent", "11a1" in error and not t.requests, error)
 
 
 def test_apply_mapping_updates_without_detail_is_refused():
@@ -820,8 +835,8 @@ def test_apply_mapping_updates_post_branch_is_untouched():
                     {
                         "contextNodeName": "SalesTransaction",
                         "attributeMappings": [
-                            {"contextAttributeName": "New__c",
-                             "contextAttributeId": "11n9"},
+                            {"contextAttributeName": "RampMode__c",
+                             "contextAttributeId": "11n1"},
                         ],
                     }
                 ],
@@ -839,7 +854,7 @@ def test_apply_mapping_updates_post_branch_is_untouched():
         return
     inner = post[2]["contextNodeMappings"][0]["attributeMappings"]["contextAttributeMappings"]
     check("POST body carries exactly the caller's rows (no merge)",
-          len(inner) == 1 and inner[0].get("contextAttributeName") == "New__c")
+          len(inner) == 1 and inner[0].get("contextAttributeName") == "RampMode__c")
 
 
 def test_apply_mapping_updates_patch_shape_violation_raises_before_wire():
@@ -858,7 +873,7 @@ def test_apply_mapping_updates_patch_shape_violation_raises_before_wire():
                         "contextNodeName": "SalesTransaction",
                         "contextNodeMappingId": "11b1",
                         "attributeMappings": [
-                            {"contextAttributeId": "11n1",
+                            {"contextAttributeId": "11n1", "contextAttributeMappingId": "11a1",
                              "contextInputAttributeName": "RampMode__c"},
                         ],
                     }
@@ -896,8 +911,8 @@ def test_apply_mapping_updates_post_shape_violation_does_not_raise():
                     {   # no contextNodeMappingId → POST branch
                         "contextNodeName": "SalesTransaction",
                         "attributeMappings": [
-                            {"contextAttributeId": "11n9",
-                             "contextInputAttributeName": "New__c"},
+                            {"contextAttributeId": "11n1",
+                             "contextInputAttributeName": "RampMode__c"},
                         ],
                     }
                 ],
@@ -1830,9 +1845,9 @@ def test_order_nodes_parent_first_reorders_child_before_parent():
     check("parent is ordered before its child", ordered.index("Parent") < ordered.index("Child"))
 
 
-def test_order_nodes_parent_first_keeps_external_parent_as_root():
-    # A parentNodeName not declared in this batch (e.g. inherited base) is left
-    # in place (created as a root); no reordering error.
+def test_order_nodes_parent_first_keeps_a_node_with_an_external_parent():
+    # The order alone does not judge a parentNodeName that is not declared in this
+    # batch (e.g. inherited base): _refuse_unknown_parents does.
     defs = [{"name": "Leaf", "parentNodeName": "InheritedBase"}]
     ordered = [n["name"] for n in _apply._order_nodes_parent_first(defs)]
     check("node with external parent kept as-is", ordered == ["Leaf"])
@@ -2395,6 +2410,25 @@ def test_verification_wrong_hydration_field_is_binding_mismatch():
               for b in result["binding_mismatches"]))
     check("the rule still matched (not a missing rule)", not result["missing_rules"])
     check("a binding mismatch makes ok=False", result["ok"] is False)
+
+
+def test_verification_checks_every_rule_for_one_attribute():
+    # A plan naming one attribute twice: the last rule must not hide what an earlier one asks for.
+    base = {"mappingName": "QuoteEntitiesMapping", "contextNode": "SalesTransaction",
+            "contextAttribute": "TotalCost__c", "sObject": "Quote"}
+    missing = dict(base, sObjectField="Absent__c")
+    stored = dict(base, sObjectField="RLM_TotalCost__c")
+    result = _payload.plan_verification(_verif_detail(), {"mappingRules": [missing, stored]})
+    check("an earlier rule's missing field is a mismatch",
+          [b["expected"]["hydration"] for b in result["binding_mismatches"]] == [["Quote.Absent__c"]])
+    check("a missing field named before a stored one is not ok", result["ok"] is False)
+
+    input_only = dict(base, contextInputAttributeName="TotalCost__c")
+    result = _payload.plan_verification(
+        _verif_detail(hydration=False), {"mappingRules": [stored, input_only]})
+    check("an earlier rule's unbound attribute is reported", result["unbound"] == [stored])
+    check("an earlier rule's hydration gap is reported", len(result["hydration_gaps"]) == 1)
+    check("an unbound attribute before an input-only rule is not ok", result["ok"] is False)
 
 
 def test_verification_wrong_sobject_is_binding_mismatch():

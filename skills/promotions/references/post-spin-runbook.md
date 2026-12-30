@@ -292,7 +292,7 @@ definition's or the incumbent offers the larger discount (the largest discount w
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.
-2. Copy `scripts/promotions/promotion.example.json` to a working file outside the repo. Fill:
+2. Copy `skills/promotions/assets/promotion.example.json` to a working file outside the repo. Fill:
 
 | Key | Value |
 |-----|-------|

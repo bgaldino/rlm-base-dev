@@ -669,7 +669,7 @@ Select Catalog By Name
     ...    Also handles a late-arriving Choose Price Book modal (race condition).
     ...
     ...    When a Default Catalog is configured in Product Discovery Settings (see
-    ...    configure_product_discovery_settings.robot), Browse Catalogs skips the All
+    ...    the configure_product_discovery_settings task), Browse Catalogs skips the All
     ...    Catalogs picker entirely and opens directly into Browse Products for that
     ...    catalog — there is no datatable to select from and no Next button. Detect
     ...    that case up front and skip the picker interaction instead of failing. When the

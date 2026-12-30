@@ -299,6 +299,12 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
+        <!-- Read when a quote is exported: each term-defined line's length (RLM_QuoteExportService, WITH USER_MODE). -->
+        <editable>false</editable>
+        <field>QuoteLineItem.PricingTermCount</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
         <!-- Read in the repeat-buy line preview (getRepeatBuyLines, WITH USER_MODE). -->
         <editable>false</editable>
         <field>QuoteLineItem.TotalPrice</field>
