@@ -30,7 +30,7 @@ Usage:
     ... --get <FilterApiName>
     ... --create <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
     ... --update <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
-    ... --delete <FilterApiName> --confirm-delete     # without it, a preview
+    ... --delete <FilterApiName> --confirm     # without it, a preview
     ... --dry-run      # print the request; send nothing
 """
 
@@ -206,7 +206,7 @@ def main(argv=None) -> int:
     p.add_argument("--spec", help="Spec JSON file, or '-' for stdin (create, update).")
     p.add_argument("--label", help="Display name (create, update).")
     p.add_argument("--description", help="Description (create, update).")
-    p.add_argument("--confirm-delete", action="store_true", help="REQUIRED to delete; without it --delete only previews.")
+    p.add_argument("--confirm", action="store_true", help="REQUIRED to delete; without it --delete only previews.")
     p.add_argument("--dry-run", action="store_true", help="Print the request; send nothing.")
     a = p.parse_args(argv)
     org, want = a.target_org, None
@@ -236,8 +236,8 @@ def main(argv=None) -> int:
         if a.get:
             print(json.dumps(parse_filters_per_node(existing["filtersPerNode"]), indent=2))
         elif a.delete:
-            if a.dry_run or not a.confirm_delete:
-                print(f"[preview] would delete {name} from {a.context} in {org}. Pass --confirm-delete to delete it.")
+            if a.dry_run or not a.confirm:
+                print(f"[preview] would delete {name} from {a.context} in {org}. Pass --confirm to delete it.")
                 return 0
             by_id = f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}"
             wrote = True

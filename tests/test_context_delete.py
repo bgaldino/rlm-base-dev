@@ -293,14 +293,14 @@ class LinkedOrg:
 
 TRANSIENT = ("--set-transient", "Node__c.Attr__c", "true", "--deactivate-first")
 WARNING_COMMANDS = {  # command: (module, options, the options that make it write; None when it always writes)
-    "delete_context.py": (delete_context, (), None),
-    "delete_context.py --custom-teardown": (delete_context, ("--custom-teardown", "--deactivate-first"), "--confirm-delete"),
+    "delete_context.py": (delete_context, (), "--confirm"),
+    "delete_context.py --custom-teardown": (delete_context, ("--custom-teardown", "--deactivate-first"), "--confirm"),
     "delete_context.py --custom-teardown, preview without --deactivate-first": (delete_context, ("--custom-teardown",), "PREVIEW"),
     "mutate_context.py --set-transient, preview without --deactivate-first": (mutate_context, TRANSIENT[:-1], "PREVIEW"),
     "delete_context.py --delete-artifact": (
-        delete_context, ("--delete-artifact", "attribute", "Node__c.Attr__c", "--deactivate-first"), "--confirm-delete"),
+        delete_context, ("--delete-artifact", "attribute", "Node__c.Attr__c", "--deactivate-first"), "--confirm"),
     "delete_context.py --delete-definition": (
-        delete_context, ("--delete-definition", "--deactivate-first"), "--confirm-delete"),
+        delete_context, ("--delete-definition", "--deactivate-first"), "--confirm"),
     "mutate_context.py --deactivate-first": (mutate_context, TRANSIENT, "--confirm"),
     "apply_context_plan.py --deactivate-before": (
         apply_context_plan, ("--plan-file", "PLAN", "--skip-lint", "--deactivate-before"), None),
@@ -353,7 +353,7 @@ def test_a_failed_run_says_what_it_left_inactive():
     code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
     check("mutate --reactivate: says so when that fails", code == 1 and len(left(org)) == 1, repr(org.events))
     org = LinkedOrg(fail=[("DELETE", refused)])
-    code = org.run(delete_context, "--custom-teardown", "--deactivate-first", "--confirm-delete")
+    code = org.run(delete_context, "--custom-teardown", "--deactivate-first", "--confirm")
     check("delete: a refused delete names it", code == 1 and len(left(org)) == 1, repr(org.events))
     for exc in (refused, ValueError("bad plan")):
         org = LinkedOrg()
@@ -363,7 +363,7 @@ def test_a_failed_run_says_what_it_left_inactive():
     for module, cls, argv, errors in (
             (mutate_context, mutate_context.ContextMutator, (*TRANSIENT, "--confirm"),
              ((mutate_context.MutatePreflightError, 1), (ValueError, 2))),
-            (delete_context, delete_context.ContextDeleter, ("--custom-teardown", "--deactivate-first", "--confirm-delete"),
+            (delete_context, delete_context.ContextDeleter, ("--custom-teardown", "--deactivate-first", "--confirm"),
              ((delete_context.DeletePreflightError, 1), (ValueError, 2)))):
         step = "execute_set_transient" if module is mutate_context else "execute"
         for error, expected in errors:
@@ -393,7 +393,7 @@ def test_a_failed_run_says_what_it_left_inactive():
     applier.after_failure()
     check("a preview left nothing inactive", said == [], repr(said))
     for module, argv in ((mutate_context, (*TRANSIENT, "--confirm")),
-                         (delete_context, ("--custom-teardown", "--deactivate-first", "--confirm-delete"))):
+                         (delete_context, ("--custom-teardown", "--deactivate-first", "--confirm"))):
         org = LinkedOrg(fail=[("ContextAttribute" if module is mutate_context else "DELETE", KeyboardInterrupt())])
         try:
             code = org.run(module, *argv)
@@ -492,6 +492,18 @@ ORG_COMMANDS = {
     persist_context_instance: ("--context-id", "x"),
     query_context_instance: ("--context-id", "x"),
 }
+
+
+def test_a_deactivation_without_confirm_changes_nothing():
+    for argv in ((), ("--deactivate-only",)):
+        org = LinkedOrg()
+        code = org.run(delete_context, *argv)
+        text = "\n".join(org.events)
+        check(f"{argv}: nothing is sent, and one line says so and what to pass",
+              code == 0 and not org.writes and text.count("Nothing was changed") == 1 and "Pass --confirm" in text
+              and "Deactivated" not in text, text)
+        org = LinkedOrg()
+        check(f"{argv} with --confirm deactivates", org.run(delete_context, *argv, "--confirm") == 0 and org.writes)
 
 
 def test_the_org_is_named_once():

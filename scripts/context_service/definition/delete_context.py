@@ -3,15 +3,15 @@
 
 ⚠️  **DESTRUCTIVE.** There is no org-build CCI "delete-a-context" task; the
 supported lifecycle verb is *deactivation* (soft-disable), which this script
-does by default. A hard delete is **strictly opt-in** via ``--confirm-delete``
-and cannot be undone. Live-proven, for one-off teardown. This standalone script
+does unless a delete mode is given. Every mode only previews without ``--confirm``.
+A hard delete cannot be undone. Live-proven, for one-off teardown. This standalone script
 runs on the ``sf``-CLI transport — **no access token is ever handled or passed**
 (``--target-org`` is the *SF CLI* alias, e.g. ``rlm-base__beta``, never the CCI
 alias ``beta``). It is **not** wired into ``cumulusci.yml`` or any flow.
 
 Safety model (see ``_delete.py``):
-  * **Prefer deactivate.** With no ``--confirm-delete`` the script deactivates
-    the definition and stops — the recommended teardown, reversible except for linked DPE definitions.
+  * **Prefer deactivate.** With no delete mode the script deactivates
+    the definition and stops, given ``--confirm`` — the recommended teardown, reversible except for linked DPE definitions.
   * **Reverse-order teardown.** Granular deletes run child→parent using the
     by-id resources; the whole-definition delete is one DELETE (platform cascade).
   * **``baseReference`` guard.** Inherited (standard-base) artifacts cannot be
@@ -31,14 +31,14 @@ Modes (mutually exclusive):
                              custom dependents.
   --delete-definition        Delete the WHOLE definition (platform cascade).
 
-Preview first: without ``--confirm-delete`` every delete mode prints the ordered
-teardown plan and exits (a dry-run preview) — nothing is mutated.
+Preview first: without ``--confirm`` nothing is changed. A delete mode prints the ordered
+teardown plan; a deactivation says what it would do.
 
 Examples
 --------
-    # safe default: just deactivate
+    # just deactivate (without --confirm: a preview)
     python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
-        --developer-name RLM_QuoteDocGenContext
+        --developer-name RLM_QuoteDocGenContext --confirm
 
     # preview what a custom teardown would remove (no mutation)
     python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
@@ -47,17 +47,17 @@ Examples
     # actually strip custom artifacts (deactivating first if needed)
     python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext --custom-teardown \
-        --deactivate-first --confirm-delete
+        --deactivate-first --confirm
 
     # delete one custom attribute + its tag/attr-mapping
     python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --delete-artifact attribute SalesTransactionItem.RampMode__c \
-        --cascade --deactivate-first --confirm-delete
+        --cascade --deactivate-first --confirm
 
     # nuke a create-new definition entirely
     python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
-        --developer-name RLM_QuoteDocGenContext --delete-definition --confirm-delete
+        --developer-name RLM_QuoteDocGenContext --delete-definition --confirm
 """
 
 import argparse
@@ -119,9 +119,8 @@ def main(argv=None) -> int:
     parser.add_argument("--deactivate-first", action="store_true",
                         help="Deactivate the definition before deleting. Without it, "
                              "a delete on an active definition is refused.")
-    parser.add_argument("--confirm-delete", action="store_true",
-                        help="Actually perform the hard delete. Without it, delete modes "
-                             "only PREVIEW the teardown plan (no mutation).")
+    parser.add_argument("--confirm", action="store_true",
+                        help="Actually deactivate or delete. Without it, only PREVIEWS.")
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
                         help=f"API version (default {DEFAULT_API_VERSION}).")
     parser.add_argument("--json", action="store_true", help="Emit the result summary as JSON.")
@@ -129,13 +128,13 @@ def main(argv=None) -> int:
     eprint(f"Org: {args.target_org}")
 
     eprint("⚠️  delete_context.py performs DESTRUCTIVE hard deletes. The supported "
-           "teardown is deactivation; a hard delete requires --confirm-delete and "
+           "teardown is deactivation; both need --confirm, and a hard delete "
            "cannot be undone.")
 
-    # A delete mode without --confirm-delete is a preview; drive the transport in
+    # Without --confirm every mode is a preview; drive the transport in
     # dry_run so even the (guarded) deactivate/delete calls are logged, not run.
     is_delete_mode = bool(args.custom_teardown or args.delete_artifact or args.delete_definition)
-    preview = is_delete_mode and not args.confirm_delete
+    preview = not args.confirm
     transport = Transport(
         target_org=args.target_org, api_version=args.api_version,
         dry_run=preview, logger=eprint,
@@ -162,8 +161,11 @@ def main(argv=None) -> int:
             else:
                 warn_linked_transformations(transport, context_id)
                 deleter.deactivate(context_id)
+                if preview:
+                    eprint("[preview] Nothing was changed: the definition is still active. Pass --confirm to deactivate it.")
+                    return _emit({"context_id": context_id, "action": "none", "active": True, "preview": True}, args)
                 eprint("Deactivated. Re-run with a delete mode + "
-                       "--confirm-delete to hard-delete.")
+                       "--confirm to hard-delete.")
                 summary = {"context_id": context_id, "action": "deactivated"}
             return _emit(summary, args)
 
@@ -196,7 +198,7 @@ def main(argv=None) -> int:
 
         # ---- preview stops here ----------------------------------------- #
         if preview:
-            eprint("\n[preview] No mutation performed. Re-run with --confirm-delete "
+            eprint("\n[preview] No mutation performed. Re-run with --confirm "
                    "to execute" + (" (and --deactivate-first if active)." if active else "."))
             return 0
 

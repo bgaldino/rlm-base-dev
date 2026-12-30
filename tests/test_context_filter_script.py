@@ -192,18 +192,18 @@ def test_create_and_update_commands():
 
 def test_delete_command():
     org = Org(Old=_stored())
-    for extra in ((), ("--dry-run",), ("--dry-run", "--confirm-delete")):
+    for extra in ((), ("--dry-run",), ("--dry-run", "--confirm")):
         code, text = org.run("--delete", "Old", *extra)
         check(f"--delete {' '.join(extra)} is a preview and says so",
               code == 0 and not org.writes and "[preview]" in text and "deleted Old" not in text)
-    code, text = org.run("--delete", "Old", "--confirm-delete")
-    check("--confirm-delete deletes and reads back", code == 0 and "deleted Old" in text and not org.filters)
+    code, text = org.run("--delete", "Old", "--confirm")
+    check("--confirm deletes and reads back", code == 0 and "deleted Old" in text and not org.filters)
     org = Org(Old=_stored())
     org.ignore = True
-    check("a filter that is still there is an error", org.run("--delete", "Old", "--confirm-delete")[0] == 1)
+    check("a filter that is still there is an error", org.run("--delete", "Old", "--confirm")[0] == 1)
     org = Org(Old=_stored())
     keep, org.request = org.request, lambda *a, **k: (keep(*a, **k) if k.get("dry_run") else org.unlisted.add("Old")) or {}
-    check("one that only the list no longer shows is an error too", org.run("--delete", "Old", "--confirm-delete")[0] == 1)
+    check("one that only the list no longer shows is an error too", org.run("--delete", "Old", "--confirm")[0] == 1)
 
 
 def test_read_commands():
