@@ -71,12 +71,6 @@ class FlagEditorScreen(Screen[dict[str, Any] | None]):
     FlagEditorScreen #flag-actions { height: auto; margin-top: 1; }
     FlagEditorScreen #flag-actions Button { width: 1fr; min-width: 10; }
     FlagEditorScreen .flag-state.flag-on { background: $primary; color: $text; text-style: bold; }
-    FlagEditorScreen.compact #flags-panel { padding: 0 1; }
-    FlagEditorScreen.compact #flag-actions { margin-top: 0; }
-    FlagEditorScreen.compact #flag-search { height: 1; border: none; }
-    FlagEditorScreen.compact .flag-row { min-height: 1; margin-bottom: 0; }
-    FlagEditorScreen.compact .flag-state { height: 1; border: none; }
-    FlagEditorScreen.compact .flag-group { margin-top: 0; }
     FlagEditorScreen.small .flag-name { width: 1fr; min-width: 0; }
     FlagEditorScreen.small .flag-state { width: 10; min-width: 10; }
     FlagEditorScreen #flag-content { height: auto; }
@@ -131,7 +125,6 @@ class FlagEditorScreen(Screen[dict[str, Any] | None]):
         self._adapt_layout()
 
     def _adapt_layout(self) -> None:
-        self.set_class(self.size.width < 95 or self.size.height < 27, "compact")
         self.set_class(self.size.width < 62, "small")
         self.set_class(self.size.width < 95, "narrow")
 

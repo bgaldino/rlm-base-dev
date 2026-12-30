@@ -280,7 +280,7 @@ isolated_build logs --follow "$RLM_JOB_DIR"
 - `watch` shows steps, retries, elapsed time and resources. Use `watch --steps`
   to find the step number for your revision. The numbers in examples are illustrative.
 - `logs` shows selected events. Ctrl-C ends a follow command safely. Use
-  `timeline` or **Recent builds → Details** for task observations. Filter
+  `timeline` or **Isolated builds → Details** for task observations. Filter
   by `--step`, `--attempt` or `--task`. Check the flow too when a task repeats.
 - An `observed` task interval measures time between markers. Only a command with
   a recorded outcome can show success or failure. Older snapshots can lack

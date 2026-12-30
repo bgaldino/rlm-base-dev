@@ -39,7 +39,10 @@ from scripts.build_harness.tui.widgets.progress_format import format_step_label
 
 DEFAULT_SETTINGS_FILE = Path(__file__).with_name("settings.json")
 LOCAL_SETTINGS_FILE = Path(__file__).with_name("settings.local.json")
-COMPACT_LAYOUT_WIDTH = 120
+# One compact-layout threshold for the whole app: BuildManagerApp sets the `compact` class
+# on itself, and app.tcss keys every screen's compact rules off it.
+COMPACT_LAYOUT_WIDTH = 100
+COMPACT_LAYOUT_HEIGHT = 28
 TUI_RUNS_ROOT = REPO_ROOT / ".harness" / "tui-runs"
 CCI_UI_COMMAND_TIMEOUT_SECONDS = 60
 # With more events than this waiting, output lines are counted, not shown, so that the window keeps up.
@@ -322,16 +325,13 @@ class RunnerChoiceScreen(Screen[None]):
                     yield Static("Build one or more orgs in Docker. Choose source, flags and Hub per job.")
                 with Horizontal(classes="home-row"):
                     yield Button("Check setup", id="check-setup")
-                    yield Button("Recent builds", id="home-recent")
+                    yield Button("Isolated builds", id="home-recent")
                     yield Button("Exit", id="exit-button")
                 with Horizontal(classes="home-row", id="home-info"):
                     yield Static("Check Docker and Dev Hub capacity.", id="setup-result", markup=False)
-                    yield Static("See local and isolated builds.", id="recent-info")
+                    yield Static("See isolated builds on this computer.", id="recent-info")
                     yield Static("Isolated builds keep running.", id="exit-info")
         yield Footer()
-
-    def on_resize(self, event: events.Resize) -> None:
-        self.set_class(event.size.height < 25 or event.size.width < 72, "compact-home")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit-button":
@@ -346,7 +346,7 @@ class RunnerChoiceScreen(Screen[None]):
             self.app.push_screen(SetupScreen())
         elif event.button.id == "home-recent":
             from .isolated_dashboard import JobsScreen
-            self.app.push_screen(JobsScreen(include_local=True))
+            self.app.push_screen(JobsScreen())
 
 
 class AliasDaysScreen(Screen[None]):
@@ -889,6 +889,7 @@ class BuildManagerApp(App[None]):
         self.persistent_logging_enabled = _parse_bool_setting(self.settings, "persistent_logging", True)
         self.delete_org_on_failure = _parse_bool_setting(self.settings, "delete_org_on_failure", True)
         self._apply_theme_mode()
+        self._apply_compact_class()
 
         self.set_interval(0.2, self._drain_events)
         self.push_screen(RunnerChoiceScreen())
@@ -947,7 +948,15 @@ class BuildManagerApp(App[None]):
         self.set_class(True, "theme-dark" if is_dark_mode else "theme-light")
 
     def is_compact_layout(self) -> bool:
+        """Width half of the compact threshold, for stacking buttons; see `_apply_compact_class`."""
         return self.size.width < COMPACT_LAYOUT_WIDTH
+
+    def _apply_compact_class(self, size=None) -> None:
+        size = size or self.size
+        self.set_class(size.width < COMPACT_LAYOUT_WIDTH or size.height < COMPACT_LAYOUT_HEIGHT, "compact")
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._apply_compact_class(event.size)
 
     def start_build_and_show_output(self) -> None:
         if self._runner_thread and self._runner_thread.is_alive():

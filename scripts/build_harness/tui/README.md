@@ -51,12 +51,7 @@ The Docker section reports free, occupied and total worker slots for the selecte
 engine. **Image tag or ID** accepts a local `name:tag`, a digest or a full image ID.
 Leave it blank for `rlm-base:latest`. Review pins the resolved ID before launch.
 
-**Recent builds** combines isolated jobs on this computer with local CLI and
-TUI history from the current checkout. Local rows show the CCI alias. Select
-**Details** to see recorded steps from the latest 8 MiB of local events.
-An incomplete row has no confirmed final result. Local history is read-only.
-The local CLI stores scenario records in `.harness/runs` and the local TUI
-uses `.harness/tui-runs` when persistent logging is enabled. Isolated jobs
+**Isolated builds** lists the isolated jobs on this computer. Isolated jobs
 retain their existing controls. Starting the TUI runs no checks.
 
 Start either mode from a clone or a registered linked worktree. Local builds
@@ -93,7 +88,7 @@ start with one job and review its settings.
    aliases and resolved image before approving creation. When using another
    engine, enter its context under **Advanced Docker settings**. Shell variables
    in the CLI examples do not configure the TUI.
-5. Closing the view leaves submitted jobs running. Reopen **Recent builds**
+5. Closing the view leaves submitted jobs running. Reopen **Isolated builds**
    to monitor, recover or open an org with a verified login. The local logging
    and delete-on-failure preferences do not apply to isolated jobs.
 

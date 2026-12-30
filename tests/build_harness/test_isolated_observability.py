@@ -7,6 +7,7 @@ import pytest
 from textual.app import App
 
 from scripts.build_harness.tui import isolated_dashboard as dashboard
+from scripts.build_harness.tui.app import BuildManagerApp
 
 
 def job(name="one", **changes):
@@ -27,8 +28,16 @@ def job(name="one", **changes):
 
 
 class Demo(App):
+    # The real stylesheet and the app's own compact class, as the Build Manager sets them.
+    CSS_PATH = str(Path(dashboard.__file__).with_name("app.tcss"))
+    _apply_compact_class = BuildManagerApp._apply_compact_class
+
     def on_mount(self):
+        self._apply_compact_class()
         self.push_screen(dashboard.JobsScreen())
+
+    def on_resize(self, event):
+        self._apply_compact_class(event.size)
 
 
 @pytest.mark.parametrize("size", [(155, 21), (80, 24), (55, 18)])
@@ -164,64 +173,14 @@ def test_older_job_and_missing_or_changed_history(monkeypatch):
     asyncio.run(scenario())
 
 
-def test_combined_history_preserves_scenario_identity_and_is_read_only(monkeypatch):
-    isolated = job("worker", updated=4)
-    local = [job("same-run", job_dir=f"/runs/same-run/scenarios/{scenario}",
-                 scenario_id=scenario, org_alias="cci-" + scenario, updated=updated,
-                 source=source, status="passed", actions=[])
-             for scenario, updated, source in (("first", 3, "local-cli"), ("second", 1, "local-cli"),
-                                               ("tui", 2, "local-tui"))]
-    monkeypatch.setattr(dashboard.launcher, "statuses", lambda paths: [isolated])
-    monkeypatch.setattr(dashboard.local_history, "statuses", lambda: local)
-    monkeypatch.setattr(dashboard.local_history, "status",
-                        lambda run_id, scenario_id, *, source: next(
-                            row for row in local if row["run_id"] == run_id
-                            and row["scenario_id"] == scenario_id and row["source"] == source))
-    calls = []
-    monkeypatch.setattr(dashboard.local_history, "timeline", lambda row: calls.append(row["job_dir"]) or [])
-    monkeypatch.setattr(dashboard.launcher, "status", lambda *_: pytest.fail("local path passed to isolated"))
-    monkeypatch.setattr(dashboard, "_action", lambda *_: pytest.fail("local row action"))
-
-    async def scenario():
-        app = App()
-        async with app.run_test(size=(100, 24)) as pilot:
-            screen = dashboard.JobsScreen(include_local=True)
-            app.push_screen(screen)
-            await pilot.pause()
-            table = screen.query_one("#jobs-table")
-            assert table.row_count == 4
-            assert [str(table.get_row_at(i)[0]) for i in range(4)] == [
-                "Isolated", "Local CLI", "Local TUI", "Local CLI"]
-            assert not screen.query_one("#job-cleanup").disabled
-            table.move_cursor(row=3)
-            await pilot.pause()
-            assert screen.selection == local[1]["job_dir"]
-            assert "cci-second" in str(screen.query_one("#jobs-details").content)
-            assert "Worker" not in str(screen.query_one("#jobs-details").content)
-            for action in ("cleanup", "resume", "open", "stop", "cancel", "recover"):
-                assert screen.query_one("#job-" + action).disabled
-            assert await pilot.click("#job-details")
-            await pilot.pause()
-            assert calls == [local[1]["job_dir"]]
-            assert "cci-second" in str(app.screen.query_one("#detail-summary").content)
-            await pilot.press("escape")
-            await pilot.pause()
-            local[1]["updated"] = 10
-            await screen._refresh_jobs()
-            await pilot.pause()
-            assert screen.selection == local[1]["job_dir"] and table.cursor_row == 0
-    asyncio.run(scenario())
-
-
 def test_unchanged_dashboard_refresh_updates_in_place(monkeypatch):
     rows = [job("stable")]
     monkeypatch.setattr(dashboard.launcher, "statuses", lambda _paths: rows)
-    monkeypatch.setattr(dashboard.local_history, "statuses", lambda: [])
 
     async def scenario():
         app = Demo()
         async with app.run_test(size=(100, 24)) as pilot:
-            screen = dashboard.JobsScreen(include_local=True)
+            screen = dashboard.JobsScreen()
             app.push_screen(screen)
             await pilot.pause()
             table = screen.query_one("#jobs-table")
@@ -232,14 +191,3 @@ def test_unchanged_dashboard_refresh_updates_in_place(monkeypatch):
             assert table.row_count == 1
 
     asyncio.run(scenario())
-
-
-def test_local_details_uses_single_row_lookup(monkeypatch):
-    row = job("tui-one", source="local-tui", org_alias="local", scenario_id=None)
-    monkeypatch.setattr(dashboard.local_history, "statuses",
-                        lambda: pytest.fail("full history scan"))
-    monkeypatch.setattr(dashboard.local_history, "status", lambda *args, **kwargs: row)
-    monkeypatch.setattr(dashboard.local_history, "timeline", lambda _row: [])
-
-    found, events = dashboard.JobDetailsScreen(row)._read()
-    assert found is row and events == []

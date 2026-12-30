@@ -134,7 +134,7 @@ class IsolatedWizardScreen(Screen[None]):
             yield Static("", id="isolated-error", markup=False)
             with Horizontal(id="isolated-actions"):
                 yield Button("Back", id="back-button")
-                yield Button("Recent builds", id="recent-button")
+                yield Button("Isolated builds", id="recent-button")
                 yield Button("Check and review", id="review-button", variant="success")
         yield Footer()
 
@@ -256,7 +256,6 @@ class IsolatedWizardScreen(Screen[None]):
 
     def _adapt_layout(self) -> None:
         self.set_class(self.size.width < 94, "stacked")
-        self.set_class(self.size.height < 28 or self.size.width < 94, "compact-form")
         self.set_class(self.size.width < 64, "small-form")
 
     def _refresh_rows(self) -> None:
@@ -411,7 +410,7 @@ class IsolatedWizardScreen(Screen[None]):
             self.app.push_screen(FlagEditorScreen(draft), apply_flags)
         elif button == "recent-button":
             from .isolated_dashboard import JobsScreen
-            self.app.push_screen(JobsScreen(include_local=True))
+            self.app.push_screen(JobsScreen())
         elif button == "review-button":
             self.action_review()
         elif button in {"add-button", "duplicate-button", "remove-button"}:

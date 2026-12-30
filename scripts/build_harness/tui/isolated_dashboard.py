@@ -15,7 +15,6 @@ from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Static
 
 from scripts.build_harness.isolated import launcher, live, spec
-from . import local_history
 from .form_scroll import FormScroll
 from scripts.build_harness.isolated.live_docker import Docker
 from scripts.build_harness.isolated.prune_jobs import discard_draft
@@ -184,36 +183,12 @@ def _duration(seconds):
     return f"{hours}h {minutes:02}m" if hours else f"{minutes}m {seconds:02}s"
 
 
-_LOCAL = {"local-cli": "Local CLI", "local-tui": "Local TUI"}
-
-
 def _row_key(row):
-    # A single CLI run can contain multiple scenarios.
-    return row["job_dir"] if row.get("source") in _LOCAL else row["run_id"]
-
-
-def _local_summary(row, details):
-    lines = [
-        f"{_LOCAL[row['source']]}  ·  {row.get('scenario_id') or row['run_id']}  ·  {row['status']}",
-        f"CCI alias {row.get('org_alias') or '—'}  ·  Shape {row.get('org_shape') or '—'}  ·  "
-        f"Elapsed {_duration(row.get('elapsed_seconds'))}",
-    ]
-    if row.get("failed_task"):
-        lines.append(f"Failed task  ·  {row['failed_task']}")
-    if row.get("org_deleted"):
-        lines.append("Org deleted")
-    if row.get("next_action"):
-        lines.append(row["next_action"])
-    if details:
-        lines.extend([f"Run  ·  {row['run_id']}", f"Started  ·  {row.get('started_at') or '—'}",
-                      f"Finished  ·  {row.get('finished_at') or '—'}", row["job_dir"]])
-    return "\n".join(lines)
+    return row["run_id"]
 
 
 def _overview(row, *, details=False):
     """Keep readiness, worker disposition and login independent, including for old jobs."""
-    if row.get("source") in _LOCAL:
-        return _local_summary(row, details)
     status = row["status"]
     host = "verified" if row.get("host_verified") else "unverified"
     ready = "verified" if row.get("verified") else "unverified"
@@ -243,9 +218,6 @@ def _overview(row, *, details=False):
 
 
 def _timing_details(row):
-    if row.get("source") in _LOCAL:
-        return _local_summary(row, True)
-
     def duration(key):
         return _duration(row.get(key + "_seconds"))
 
@@ -302,12 +274,6 @@ class JobDetailsScreen(Screen):
         self.run_worker(self._reload())
 
     def _read(self):
-        if self.job.get("source") in _LOCAL:
-            row = local_history.status(self.job["run_id"], self.job.get("scenario_id"),
-                                       source=self.job["source"])
-            if row is None or _row_key(row) != _row_key(self.job):
-                raise ValueError("Local run no longer available")
-            return row, local_history.timeline(row)
         path = Path(self.job["job_dir"])
         row = launcher.status(path)
         if row["run_id"] != self.job["run_id"] or row["host_alias"] != self.job["host_alias"]:
@@ -332,10 +298,7 @@ class JobDetailsScreen(Screen):
                               Text(event.get("time") or "—"))
             if timeline:
                 table.move_cursor(row=len(timeline) - 1)
-                if row.get("source") in _LOCAL:
-                    note.update("Local step history · Read only · Showing the latest 8 MiB of events.")
-                else:
-                    note.update("Observed times span log markers. Unknown means no result was recorded. Refresh for new events.")
+                note.update("Observed times span log markers. Unknown means no result was recorded. Refresh for new events.")
             else:
                 note.update("No recorded task history for this build.")
         except (OSError, ValueError, KeyError, TypeError):
@@ -379,15 +342,11 @@ class JobsScreen(Screen):
     JobsScreen Button { min-width: 8; width: 1fr; }
     JobsScreen #stop-step { width: 2fr; }
     JobsScreen #jobs-note { height: auto; max-height: 3; color: $warning; }
-    JobsScreen.compact #output-panel { padding: 0 1; border: none; }
-    JobsScreen.compact Button, JobsScreen.compact Input { padding: 0; border: none; height: 1; min-width: 7; }
-    JobsScreen.compact #job-cleanup { width: 14; }
     """
 
-    def __init__(self, paths=(), *, include_local=False):
+    def __init__(self, paths=()):
         super().__init__()
         self.paths = list(paths)
-        self.include_local = include_local and not self.paths
         self.rows = {}
         self._display_order = []
         self._display_cells = {}
@@ -406,8 +365,7 @@ class JobsScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="output-panel"):
-            yield Static("Recent builds   ·   Local history for this checkout and isolated jobs on this computer."
-                         if self.include_local else "Isolated builds   ·   Closing this view leaves submitted jobs running.")
+            yield Static("Isolated builds   ·   Closing this view leaves submitted jobs running.")
             yield DataTable(id="jobs-table", cursor_type="row")
             yield Static("Looking for jobs…", id="jobs-details", markup=False)
             yield Static("", id="jobs-note", markup=False)
@@ -425,15 +383,11 @@ class JobsScreen(Screen):
         yield Footer()
 
     def on_mount(self):
-        self.on_resize()
         self.query_one(DataTable).add_columns("Runner", "Org alias", "State", "Steps", "Phase", "Elapsed",
                                               "Attempt", "Last task", "Heartbeat age", "Updated ago")
         self.set_interval(3, self._refresh_jobs)
         self._buttons()
         self.run_worker(self._refresh_jobs())
-
-    def on_resize(self):
-        self.set_class(self.size.height < 27 or self.size.width < 100, "compact")
 
     def _reset_confirmation(self):
         self.confirming = None
@@ -450,9 +404,6 @@ class JobsScreen(Screen):
         generation = self.generation
         try:
             rows = await asyncio.to_thread(launcher.statuses, self.paths)
-            if self.include_local:
-                local = await asyncio.to_thread(local_history.statuses)
-                rows = sorted([*rows, *local], key=lambda row: row.get("updated") or 0, reverse=True)
             if not table.is_attached or generation != self.generation:
                 return
             previous = self.rows.get(self.selection)
@@ -465,10 +416,8 @@ class JobsScreen(Screen):
                 self._reset_confirmation()
             rendered = []
             for row in rows:
-                runner = _LOCAL.get(row.get("source"))
-                alias = row.get("org_alias") if runner else row["host_alias"]
                 rendered.append((_row_key(row), (
-                    runner or "Isolated", Text(alias or "—"),
+                    "Isolated", Text(row["host_alias"] or "—"),
                     row["status"] + (" · stale" if row["stale"] else ""),
                     f"{row['steps']}/{row['planned_steps'] or '?'}", Text(row.get("phase") or "—"),
                     _duration(row.get("elapsed_seconds")), str(row.get("attempt") or "—"),
@@ -520,7 +469,6 @@ class JobsScreen(Screen):
 
     def _buttons(self):
         row = self.rows.get(self.selection)
-        # Local rows carry no actions, so their buttons stay off without a source check.
         actions = row["actions"] if row else []
         for action in ("stop", "clear", "cancel", "cleanup", "resume", "recover", "open"):
             wanted = {"clear": ("stop",), "recover": ("recover", "recover_signup")}.get(action, (action,))
@@ -530,8 +478,7 @@ class JobsScreen(Screen):
         self.query_one("#jobs-back", Button).disabled = self.busy
         self.query_one("#stop-step", Input).disabled = self.busy or "stop" not in actions
         self.query_one(DataTable).disabled = self.busy
-        empty = "No builds found." if self.include_local else "No isolated jobs found."
-        self.query_one("#jobs-details", Static).update(_overview(row) if row else empty)
+        self.query_one("#jobs-details", Static).update(_overview(row) if row else "No isolated jobs found.")
 
     async def on_button_pressed(self, event: Button.Pressed):
         if self.busy:

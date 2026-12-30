@@ -26,7 +26,7 @@
     margin: 0 0 1 0;
 }
 #isolated-panel { height: 1fr; padding: 0 1 2 1; }
-IsolatedWizardScreen.compact-form #isolated-panel { padding-bottom: 1; }
+App.compact IsolatedWizardScreen #isolated-panel { padding-bottom: 1; }
 #isolated-columns { height: 1fr; }
 #job-sidebar { width: 33%; min-width: 36; max-width: 54; height: 1fr; border-right: solid $primary; padding-right: 1; }
 #job-editor { width: 1fr; height: 1fr; padding-left: 2; }
@@ -49,16 +49,16 @@ IsolatedWizardScreen.stacked #isolated-columns { layout: vertical; }
 IsolatedWizardScreen.stacked #job-sidebar { width: 100%; min-width: 0; max-width: 100%; height: auto; border-right: none; padding-right: 0; }
 IsolatedWizardScreen.stacked #isolated-jobs { height: 3; }
 IsolatedWizardScreen.stacked #job-editor { padding-left: 0; width: 100%; }
-IsolatedWizardScreen.compact-form #isolated-panel .job-field,
-IsolatedWizardScreen.compact-form #isolated-panel .job-field Label,
-IsolatedWizardScreen.compact-form #isolated-panel Input,
-IsolatedWizardScreen.compact-form #isolated-panel Checkbox,
-IsolatedWizardScreen.compact-form #workers-label,
-IsolatedWizardScreen.compact-form #parallel-options { height: 1; border: none; }
-IsolatedWizardScreen.compact-form #isolated-panel Input { padding: 0 1; }
-IsolatedWizardScreen.compact-form #isolated-panel Input:focus { background: $primary 35%; }
-IsolatedWizardScreen.compact-form #job-tools,
-IsolatedWizardScreen.compact-form #job-tools Button { height: 1; border: none; }
+App.compact IsolatedWizardScreen #isolated-panel .job-field,
+App.compact IsolatedWizardScreen #isolated-panel .job-field Label,
+App.compact IsolatedWizardScreen #isolated-panel Input,
+App.compact IsolatedWizardScreen #isolated-panel Checkbox,
+App.compact IsolatedWizardScreen #workers-label,
+App.compact IsolatedWizardScreen #parallel-options { height: 1; border: none; }
+App.compact IsolatedWizardScreen #isolated-panel Input { padding: 0 1; }
+App.compact IsolatedWizardScreen #isolated-panel Input:focus { background: $primary 35%; }
+App.compact IsolatedWizardScreen #job-tools,
+App.compact IsolatedWizardScreen #job-tools Button { height: 1; border: none; }
 IsolatedWizardScreen.small-form #isolated-panel .job-field Label { width: 17; }
 IsolatedWizardScreen.small-form #isolated-actions Button { padding: 0; }
 .theme-light #log {
@@ -272,9 +272,9 @@ RunnerChoiceScreen #wizard-panel { align: center middle; }
 #build-home #build-options Static { width: 1fr; padding: 1 2; }
 #build-home Button { width: 1fr; min-width: 8; margin: 0 1; }
 #build-home #home-info Static { width: 1fr; padding: 1 1 0 1; color: $text-muted; }
-RunnerChoiceScreen.compact-home #wizard-panel { padding: 0; }
-RunnerChoiceScreen.compact-home #build-home #build-options Static { padding: 0 1 1 1; }
-RunnerChoiceScreen.compact-home #build-home Button { margin: 0; padding: 0; height: 1; border: none; }
+App.compact RunnerChoiceScreen #wizard-panel { padding: 0; }
+App.compact RunnerChoiceScreen #build-home #build-options Static { padding: 0 1 1 1; }
+App.compact RunnerChoiceScreen #build-home Button { margin: 0; padding: 0; height: 1; border: none; }
 
 SetupScreen #setup-panel { width: 100%; height: 1fr; padding: 1 2; }
 SetupScreen #setup-fields { height: 1fr; max-width: 90; }
@@ -284,3 +284,14 @@ SetupScreen #setup-hubs { width: 24; }
 SetupScreen #setup-status { height: auto; padding: 1 0; }
 SetupScreen #setup-actions { height: auto; }
 SetupScreen #setup-actions Button { margin-right: 1; }
+
+/* One compact layout for the whole app: BuildManagerApp sets `compact` on itself. */
+App.compact JobsScreen #output-panel { padding: 0 1; border: none; }
+App.compact JobsScreen Button, App.compact JobsScreen Input { padding: 0; border: none; height: 1; min-width: 7; }
+App.compact JobsScreen #job-cleanup { width: 14; }
+App.compact FlagEditorScreen #flags-panel { padding: 0 1; }
+App.compact FlagEditorScreen #flag-actions { margin-top: 0; }
+App.compact FlagEditorScreen #flag-search { height: 1; border: none; }
+App.compact FlagEditorScreen .flag-row { min-height: 1; margin-bottom: 0; }
+App.compact FlagEditorScreen .flag-state { height: 1; border: none; }
+App.compact FlagEditorScreen .flag-group { margin-top: 0; }

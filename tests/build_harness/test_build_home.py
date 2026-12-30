@@ -116,3 +116,19 @@ def test_home_layout_and_navigation_before_any_setup(monkeypatch):
             await pilot.press("left")
             assert manager.focused.id == "local-runner"
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("size,compact", [((80, 24), True), ((99, 40), True), ((120, 27), True),
+                                          ((120, 28), False), ((100, 40), False), ((120, 40), False)])
+def test_compact_class_is_set_by_the_app_alone(size, compact):
+    async def scenario():
+        manager = app.BuildManagerApp()
+        async with manager.run_test(size=size) as pilot:
+            await pilot.pause()
+            assert manager.has_class("compact") is compact
+            # No screen keeps its own threshold class.
+            assert not any(c.startswith("compact") for c in manager.screen.classes)
+            await pilot.resize_terminal(*(120, 40) if compact else (80, 24))
+            await pilot.pause()
+            assert manager.has_class("compact") is (not compact)
+    asyncio.run(scenario())
