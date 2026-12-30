@@ -185,7 +185,7 @@ def test_create_and_update_commands():
     check("conditions that were not stored are a read-back error", code == 1 and "filtersPerNode" in text, text)
     check("update of a missing filter gives 1", Org().run("--update", "No", spec=SPEC)[0] == 1)
     org = Org()
-    check("--dry-run sends nothing", org.run("--create", "New", "--dry-run", spec=SPEC)[0] == 0 and not org.writes)
+    check("--dry-run sends no write", org.run("--create", "New", "--dry-run", spec=SPEC)[0] == 0 and not org.writes)
     check("a bad spec is refused before any call", Org().run("--create", "New", spec={"Child": {"where": 1}})[0] == 2)
     check("a missing --spec is refused", Org().run("--create", "New")[0] == 2)
 

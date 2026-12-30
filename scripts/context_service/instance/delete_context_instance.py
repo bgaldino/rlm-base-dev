@@ -24,8 +24,8 @@ Org access: deletes.
 
 Exit codes: 0 the org accepted the call, or ``--dry-run`` logged it; 1 a call failed or the org refused it; 2 wrong options,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
-sends one small read (``GET /services/data/vXX.0/``).
+sign-in lost after a write was sent gives 1. A run whose first call would be a write first sends one
+small read (``GET /services/data/vXX.0/``). It stops the run only when it shows no connection or sign-in.
 
 Usage:
     # evict one instance

@@ -34,7 +34,7 @@ Usage:
     ... --create <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
     ... --update <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
     ... --delete <FilterApiName> --confirm     # without it, a preview
-    ... --dry-run      # print the request; send nothing
+    ... --dry-run      # only read: print the request of a create or update, or the preview of a delete
 """
 
 import html
@@ -184,7 +184,7 @@ def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, 
         answer = connect_request("POST", _base(ctx_id), {"filters": [body]}, target_org=org, dry_run=dry_run)
         filter_id = next((f.get("contextDefinitionFilterId") for f in answer.get("contextDefinitionFilterList") or []), None)
     if dry_run:
-        return f"[preview] {name}: nothing was sent"
+        return f"[preview] {name}: no write was sent"
     if not filter_id:
         raise ContextClientError(f"read-back: the org gave no id for {name}")
     # By id: after writes at the same time the list can omit a filter until the next write.
@@ -213,7 +213,7 @@ def main(argv=None) -> int:
     p.add_argument("--label", help="Display name (create, update).")
     p.add_argument("--description", help="Description (create, update).")
     p.add_argument("--confirm", action="store_true", help="REQUIRED to delete; without it --delete only previews.")
-    p.add_argument("--dry-run", action="store_true", help="Print the request; send nothing.")
+    p.add_argument("--dry-run", action="store_true", help="Change nothing: print the request of a create or update, or the preview of a delete.")
     a = p.parse_args(argv)
     org, want = a.target_org, None
     if a.create or a.update:

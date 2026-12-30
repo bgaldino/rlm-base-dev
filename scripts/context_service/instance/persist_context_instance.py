@@ -30,8 +30,8 @@ Org access: writes.
 Exit codes: 0 sent and not known to have failed (read the outcome that it prints), or logged by ``--dry-run``; 1 a call
 or the persist failed, no ``referenceId`` came back, or the query for the outcome failed, so that it is unknown; 2 wrong options, no such definition or mapping,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
-sends one small read (``GET /services/data/vXX.0/``).
+sign-in lost after a write was sent gives 1. A run whose first call would be a write first sends one
+small read (``GET /services/data/vXX.0/``). It stops the run only when it shows no connection or sign-in.
 
 Usage:
     python scripts/context_service/instance/persist_context_instance.py --target-org rlm-base__beta \

@@ -56,8 +56,9 @@ the setup path.
 | `list_context_interfaces.py` | Read-only | List (or GET one) context **definition interface** — not tied to a specific definition. |
 
 **Exit codes** (`--help` of each command has its own list): 0 done, nothing to do, or previewed; 1 the check or the work
-failed; 2 wrong options, an input file that cannot be read, no `sf` CLI, or no connection or sign-in to the org. Once a
-write was sent, a lost connection gives 1. Every command that calls an org prints `Org: <alias>` on stderr first.
+failed, also a plan file that can be read but is not a valid plan; 2 wrong options, an input file that cannot be read,
+no `sf` CLI, or no connection or sign-in to the org. Once a write was sent, a lost connection gives 1. A command that
+calls an org prints `Org: <alias>` on stderr before its first call.
 
 **Shared modules (imported, not run directly):**
 
@@ -90,7 +91,7 @@ python scripts/context_service/definition/validate_context_plan.py --include-arc
 
 Discovery skips `datasets/context_plans/archive/` unless `--include-archive` is
 passed. Exit code is 1 if any **ERROR** is found (or any warning under
-`--strict`), 2 for a file that is not there. The 9 active plans are known-good (0 errors, 0 warnings).
+`--strict`), 2 if a manifest or a plan file that it names cannot be read. The 9 active plans are known-good (0 errors, 0 warnings).
 
 Checks: JSON well-formedness; manifest → plan-file resolution; canonical
 `dataType`/`fieldType` enums (platform schema, v67.0); required keys on
@@ -598,7 +599,7 @@ the human view (`--json` leaves them raw). `--tags TAG …` switches to
 `query-tags` (`--leaner` → `query-tags-leaner`). `persist_context_instance.py` prints the
 returned `referenceId`, **polls `AsyncOperationTracker` by that id for the async
 outcome** (`--no-confirm` / `--poll-seconds` to control), reports `OK`/`FAILED`,
-exits non-zero on a confirmed failure, and emits the **FK caveat** (reference/lookup
+exits non-zero on a confirmed failure or when that outcome cannot be read, and emits the **FK caveat** (reference/lookup
 writes are not reliably saved by persist). `delete_context_instance.py` is the
 **runtime** delete — distinct from `delete_context.py`, which deactivates /
 hard-deletes a Context Definition.
