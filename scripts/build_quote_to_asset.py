@@ -5,7 +5,7 @@ Purpose
 -------
 Usage rating can only be exercised against assets that already carry usage
 entitlements and buckets, and the interesting cases are *backdated* — an asset
-purchased earlier so a billing period has actually closed. Producing that state
+purchased earlier so a billing period has actually ended. Producing that state
 by hand through the UI takes several minutes per account and is easy to get
 subtly wrong (a line that starts today, a quote in the user's currency instead
 of the account's). This script produces it reproducibly.

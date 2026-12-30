@@ -150,7 +150,7 @@ it. For copy-paste cleanup recipes, use `docs/guides/txn-data-harness.md`.
 ## Adjacent tool: `scripts/build_quote_to_asset.py`
 
 Usage rating needs **assets carrying usage entitlements**, and the interesting cases
-are **backdated** so a billing period has actually closed — a state this harness does
+are **backdated** so a billing period has actually ended — a state this harness does
 not produce. `scripts/build_quote_to_asset.py` builds that chain reproducibly
 (Opportunity → Quote via Place Sales Transaction → Order via `createOrdersFromQuote`
 → activation → asset), then verifies the usage buckets.

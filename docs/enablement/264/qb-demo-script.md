@@ -215,10 +215,11 @@ Account utilities allow you to choose which data you would like to clear from yo
 ::: {.column}
 ### Usage Management Tool
 Navigate to Usage Tab on Account → Add Usage.
-Select Asset → add Single Entry or Upload CSV → Upload Usage.
-Process Usage once the usage is recorded, and press it more than once (*may take 15-20 min*). It processes every account in the org.
-View Usage once workflow services confirm completion.
-*(Not walked on 264: no usage was loaded or processed.)*
+Select Asset → Single Entry or CSV Upload. For a Single Entry, first set the *Transaction Date*, which starts at today, to a day in a period that ended more than three days ago and that no run has closed, then press Upload Usage. A CSV takes its dates from the file (the same rule applies to them); press Confirm Upload. The asset must have started before that day ([how to build one, and when to record](../../guides/usage-consumption-runbook.md#step-1--build-a-backdated-asset)).
+Press Process Usage once, after the usage is recorded. It starts the whole chain of jobs (*can take 15 minutes or more*) for every account in the org. The button stays enabled while they run; don't press it again yet.
+Press **Monitor Workflow Services** on the same card and refresh the list. The jobs have finished when a *Create Liable Summary_v4* that started after your press is Completed. If a job failed, or none is running and that one is still not listed after a few minutes, the run may have stopped early `[inferred]`: see the usage runbook.
+Then open View Usage. If usage you recorded is still Pending, press Process Usage again.
+*(Walked on 264 on 2026-12-28: Process Usage and Monitor Workflow Services, as an administrator. Not walked: loading usage and View Usage.)*
 ![placeholder][img-PLACEHOLDER-usage-management-tool]
 :::
 ::: {.column}
@@ -513,7 +514,7 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|Revenue Cloud app → account → **Usage** tab → **Add Usage**, then **Process Usage**. The steps are in the Usage Management Tool part of the Demo Setup; worked scenarios are in [the consumption demo guide](../../guides/qb-consumption-demo-scenarios.md)<br><br>_The tab was seen on 264; loading and rating usage was not walked._|||
+|Revenue Cloud app → account → **Usage** tab → **Add Usage**, then **Process Usage**. The steps are in the Usage Management Tool part of the Demo Setup; worked scenarios are in [the consumption demo guide](../../guides/qb-consumption-demo-scenarios.md)<br><br>_Process Usage was walked on 264; loading usage and View Usage were not._|||
 |**Usage Product Guided Setup.** Setup has no page for it. See the Help article "Configure a Usage-Based Product with Guided Workflow"<br><br>_Not walked on 264._|This is the **Usage Product Guided Setup** enhancement: a guided wizard in place of a manual setup in many steps.|![placeholder][img-PLACEHOLDER-usage-guided-setup]|
 
 ---

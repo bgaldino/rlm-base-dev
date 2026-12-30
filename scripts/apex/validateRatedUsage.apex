@@ -232,7 +232,7 @@ if (pooledStreams > 0) {
 
 if (inScope.isEmpty()) {
     problems.add('No UsageRatableSummary covers the account/resource/period this run recorded. '
-        + 'Either the orchestration has not finished (re-run it and wait), or every journal '
+        + 'Either the orchestration has not finished (wait for its jobs), or every journal '
         + 'stranded -- see above.');
 } else {
     // Rating must have SETTLED: a row in flight can satisfy the arithmetic before any drawdown.
@@ -270,7 +270,7 @@ if (inScope.isEmpty()) {
     if (!unsettled.isEmpty()) {
         problems.add('UsageRatableSummary rows have not finished rating ('
             + unsettled.size() + '): ' + String.join(unsettled, ', ')
-            + ' -- orchestration has not settled. Re-run it and wait before validating.');
+            + ' -- wait until no job runs. A period inside its wait needs a later run.');
     }
 
     // A rated row must price what it OVERUSED: TotalAmount is OverageQuantity at NetUnitRate
@@ -548,7 +548,7 @@ if (!problems.isEmpty()) {
     // The CLI prints only this message on a failure, not the debug lines above.
     if (!notChecked.isEmpty()) msg += '\n\nNot checked:\n  - ' + String.join(notChecked, '\n  - ');
     msg += '\n\nPassed ' + passed.size() + ' other check(s). If the orchestration is still '
-        + 'running, wait and re-run -- rating and drawdown only settle once a period COMPLETES, '
+        + 'running, wait and re-run -- rating and drawdown settle about 3 days after a period ENDS, '
         + 'and the current billing period stays open.';
     throw new RatedUsageValidationException(msg);
 }

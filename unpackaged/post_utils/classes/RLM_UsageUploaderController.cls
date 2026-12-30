@@ -939,13 +939,13 @@ public with sharing class RLM_UsageUploaderController {
      * window first. An entitlement with none is absent from the result, which the caller
      * reports as hasCurrentBucket = false rather than as a zero bucket.
      *
-     * Each entitlement carries a term-length wallet (consumption null, balance 0) and one child
+     * Each entitlement carries a term-length bucket (consumption null, balance 0) and one child
      * under it: a monthly bucket holding the period's consumption and balance, or an open-ended
      * bucket (null end) carrying zeros (todo 051, measured on 264). All share the asset start,
-     * so "latest start" cannot tell them apart. Only a child with an end qualifies. The wallet
+     * so "latest start" cannot tell them apart. Only a child with an end qualifies. The term bucket
      * also covers today, so it must be excluded by shape, not by window: a backdated asset gets
-     * a monthly bucket for its first period only, and after that period only the wallet covers
-     * today. NO bucket has a null ParentId (the wallet's parent is a grant-binding target), so a
+     * a monthly bucket for its first period only, and after that period only the term bucket
+     * covers today. NO bucket has a null ParentId (the term bucket's parent is a UsageEntitlementAccount), so a
      * child is told by set membership: its ParentId is another bucket in the list.
      */
     @TestVisible

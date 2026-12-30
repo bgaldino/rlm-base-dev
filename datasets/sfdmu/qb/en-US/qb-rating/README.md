@@ -260,7 +260,8 @@ The CommitmentSpend product (`QB-MTY-CMT`) carries Usage-category PURs alongside
 "Consumption Management doesn't support processing of data from monetary and quantity
 commitment products" ([264 snapshot](../../../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
 The two products still load, sell and assetize for Usage Selling, but they never rate.
-On 264, `CommitmentQuantity` was re-measured on 2026-12-07 and `CommitmentSpend` on 2026-08-14.
+On 264, the entitlements of both read as `PENDING` on 2026-08-14, and those of `QB-QTY-CMT` again on 2026-12-07,
+with 0 buckets. No rate was read on 264.
 
 Live-verified 2026-07-24 on `pr308`. A `UsageModelType=Commit` (token) commitment
 assetizes cleanly — 3 `TransactionUsageEntitlement` rows all `PROCESSED`, its own
@@ -378,9 +379,13 @@ commitment", so it is not on its own evidence that a commitment was exceeded.
 The current billing period stays open, so a spike booked into it sits at
 `InProgress` with buckets untouched and no final rating — it looks like a
 full-discount, no-drawdown result. Book demo usage into a **past** period. Combined
-with the rule below, a backdated demo gets exactly one attempt per account:
-**build → consume into the target past period → orchestrate**, because the first
-orchestration pass on an account closes every past period empty.
+with the rule below, each period already past its wait gets one attempt per account:
+**build → consume into the target past period → orchestrate**, because an
+orchestration pass closes every period that ended more than about three days ago, with or
+without usage [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+One monthly period closed the same way: it ended on 26 December, took usage recorded after
+a run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30,
+264, one Developer shape scratch org, one asset, the default period boundary].
 
 ### Record usage BEFORE orchestrating that period — a closed summary never reopens
 
@@ -409,9 +414,9 @@ first orchestration pass.
 build asset  →  record usage  →  run orchestration   (repeat per period)
 ```
 
-There is no supported way to reopen a completed period. Recovery is to consume
-in a period that is still open, or to rebuild on an account whose periods have
-never been closed out. Note that `refreshUsageEntitlementBucket` does *not* do
+There is no supported way to reopen a closed period. The periods still
+open, the current one and one inside its wait, take usage but can't settle yet. For a
+settled result now, reset the account and rebuild the asset, or use a fresh account. Note that `refreshUsageEntitlementBucket` does *not* do
 this — it refreshes entitlement buckets for backdated assets, not summaries.
 
 ### Period Ordering: Billing >= Rating > Accumulation

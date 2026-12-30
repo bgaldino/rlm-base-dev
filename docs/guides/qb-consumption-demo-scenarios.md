@@ -33,23 +33,29 @@ summary is still open (`New` or `UsageSummaryInProgress`). Once the period reach
 journal arriving afterwards stays `Pending` forever — never aggregated, never
 rated, no error. The rated summary just reads `TierQuantity 0, TotalAmount 0`.
 
-**The first orchestration pass on an account closes every past period, empty.** So
-a backdated demo gets exactly one attempt per account. If you orchestrate before
-consuming, that period is gone; recover by consuming into a period that is still
-open, or rebuild on a fresh account.
+**A run closes every period that ended more than about three days ago, with or without
+usage** [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+The daily run does the same.
+One monthly period closed the same way: it ended on 26 December, took usage recorded after a
+run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264, one
+Developer shape scratch org, one asset, the default period boundary].
+So a period past its wait gets one attempt per account: a run closes it with whatever was
+recorded by then, which is nothing if you orchestrate before consuming. The periods still open, the current one and one inside its wait, take
+usage but can't settle yet. For a settled result now, reset the account and rebuild the asset, or use a fresh account.
 
 ### 2. Book usage into a PAST period
 
-Drawdown and final rating only settle when a period **completes**. The current
+Drawdown and final rating only settle when a period **completes** and its wait, about
+three days, is over. So use a period that ended more than three days ago. The current
 billing period stays open indefinitely, so usage booked into it sits at
 `InProgress` with buckets untouched — which reads as "full discount, no drawdown"
 and is not a result you can trust.
 
-### 3. Orchestration needs several passes
+### 3. Orchestration takes time: wait for the jobs
 
-Rating is asynchronous: the first pass starts a chain of jobs and returns long before they
-have summarised the journals and rated them. `RLM_UsageOrchestrationController.startOrchestration()` is safe to call
-repeatedly. `python scripts/qb_usage.py orchestrate --org <alias>` does the loop. In a loop of
+Rating is asynchronous: one run starts the whole chain of jobs, but it returns long before they
+have summarised the journals and rated them. Wait for the jobs, and start another run only if journals
+are still `Pending` when none is running. `python scripts/qb_usage.py orchestrate --org <alias>` waits for them. In a loop of
 your own, a pending count that does not fall is not the end: the journals clear only when a job
 that takes minutes is nearly done, so also check that no `BatchJob` is running
 ([how long it waits](usage-consumption-runbook.md#how-long-it-waits)).
@@ -296,7 +302,7 @@ Sharing the wallet pools the volume too, and here the higher tier costs **10.00 
 
 ```bash
 python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" --sku QB-DB \
-    --start <first day of a closed month> --end <day before the first anniversary> --binding-target account
+    --start <first day of a month that ended more than three days ago> --end <day before the first anniversary> --binding-target account
 ```
 
 Run it a second time with `--allow-existing-asset`, then record usage on both assets **before**
@@ -339,8 +345,8 @@ python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" \
     --sku QB-CMT-TKN-FLAT --link-commitment QB-DB-TOKEN
 ```
 
-Then record usage into a past period, orchestrate until no journal is pending, wait
-for the Data Processing Engine rating jobs to finish (none pending means
+Then record usage into a period that ended more than three days ago, orchestrate, and wait until no journal is pending
+and the Data Processing Engine rating jobs have finished (none pending means
 aggregated, not rated — see [the runbook](usage-consumption-runbook.md)), and assert:
 
 ```bash
