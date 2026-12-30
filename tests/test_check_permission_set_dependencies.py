@@ -179,7 +179,8 @@ class PermissionSetDependencies(unittest.TestCase):
                     fh.write('<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">'
                              "<label>Fixture</label></PermissionSet>")
             subprocess.run(["git", "add", "."], cwd=d, check=True)
-            subprocess.run(["git", "commit", "-qm", "x"], cwd=d, check=True)
+            subprocess.run(["git", "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+                            "commit", "-qm", "x"], cwd=d, check=True)
             os.remove(os.path.join(d, "gone." + ps))
             with open(os.path.join(d, "new." + ps), "w") as fh:
                 fh.write('<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">'
