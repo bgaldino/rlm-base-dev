@@ -30,9 +30,8 @@ Org access: writes.
 
 Exit codes: 0 created, or logged by ``--dry-run``; 1 a call failed or the org created no instance; 2 wrong options,
 unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1. A run whose first call would be a write first sends one
-small read (``GET /services/data/vXX.0/``). The write is not sent only when the client classes a failure of that
-read as exit 2, which is a missing sign-in or a failure with no body; nothing but the read was sent then.
+sign-in lost after a write was sent gives 1. Where the write is the
+command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
 
 Usage:
     # resolve the default mapping by name, hydrate from a file, capture the id

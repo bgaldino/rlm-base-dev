@@ -601,7 +601,6 @@ def _run_with_sf(module, argv, answer):
         return subprocess.CompletedProcess(args, 0, got if isinstance(got, str) else json.dumps(got), "")
 
     with tempfile.TemporaryDirectory() as folder, mock.patch.object(_client.subprocess, "run", run), \
-            mock.patch.object(_client, "_answered_orgs", set()), \
             contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
         plan = os.path.join(folder, "plan.json")
         with open(plan, "w", encoding="utf-8") as fh:
@@ -613,17 +612,20 @@ def _run_with_sf(module, argv, answer):
 def test_no_sf_and_no_sign_in_exit_2():
     refused = json.dumps([{"errorCode": "INSUFFICIENT_ACCESS", "message": "no"}])
     expired = json.dumps([{"errorCode": "INVALID_SESSION_ID", "message": "expired"}])
+    bad_header = json.dumps([{"errorCode": "INVALID_AUTH_HEADER", "message": "bad"}])
     for module, argv in ORG_COMMANDS.items():
         name = module.__name__.rsplit(".", 1)[1]
         argv = [*argv, "--skip-lint"] if module is apply_context_plan else FULL_ARGV.get(module, argv)
         for label, answer, want in (("no sf", FileNotFoundError("sf"), 2),
                                     ("an org that sf does not know", ("", "No authorization information found"), 2),
-                                    ("an expired sign-in", (expired, ""), 2), ("a refusal by the org", (refused, ""), 1)):
+                                    ("an expired sign-in", (expired, ""), 2), ("a refused auth header", (bad_header, ""), 2),
+                                    ("a refusal by the org", (refused, ""), 1)):
+            if module in WRITE_FIRST:
+                want = 1  # the first call is the write itself
             code, err, sent = _run_with_sf(module, argv, answer)
             check(f"{name}: {label} exits {want}", code == want and sent, repr((code, err[-300:])))
-            goes_on = want == 1 and module in WRITE_FIRST  # there a refusal of the added read does not stop the write
-            check(f"{name}: {label}: names the org, {'sends the write' if goes_on else 'sends no write'}",
-                  "Org: nobody" in err and (len(set(sent) - {"GET"}) == 1 if goes_on else
+            check(f"{name}: {label}: names the org, {'sends the write alone' if module in WRITE_FIRST else 'sends no write'}",
+                  "Org: nobody" in err and (len(sent) == 1 and sent[0] != "GET" if module in WRITE_FIRST else
                                             set(sent) <= ({"POST"} if module is query_context_instance else {"GET"})),
                   repr((sent, err[:200])))
 
@@ -639,10 +641,8 @@ WRITE_ANSWER = {"isSuccess": True, "contextId": "c1", "referenceId": "r1"}
 
 
 def _org(**on):
-    """An org for ``_run_with_sf``: ``root``, ``write`` and ``soql`` are its answers when the default will not do."""
+    """An org for ``_run_with_sf``: ``write`` and ``soql`` are its answers when the default will not do."""
     def answer(call):
-        if call == "GET":
-            return on.get("root", {})
         if call.startswith("GET query"):
             return on.get("soql", {"records": [{"Status": "Completed", "Response": "{}"}]})
         if call.startswith("GET connect/context-definitions/"):
@@ -652,33 +652,15 @@ def _org(**on):
     return answer
 
 
-def test_the_read_before_a_first_write():
-    """Through the real transport: what is sent, and which failures of the added read stop the write."""
+def test_a_runtime_write_is_sent_first():
+    """Through the real transport: no read is added before a first write."""
     for module, (argv, write) in WRITE_FIRST.items():
         name = module.__name__.rsplit(".", 1)[1]
         code, err, sent = _run_with_sf(module, argv, _org())
-        check(f"{name}: one GET of the API root, then the write",
-              code == 0 and sent[0] == "GET" and sent[1].startswith(write) and sent.count("GET") == 1, repr((code, sent, err[-200:])))
-        for label, root in (("access denied to the root", (json.dumps([{"errorCode": "API_DISABLED_FOR_ORG"}]), "")),
-                            ("a server error", ("<html>503</html>", "")), ("a timeout", subprocess.TimeoutExpired("sf", 1)),
-                            ("an answer that is not JSON", "<html>")):
-            code, err, sent = _run_with_sf(module, argv, _org(root=root))
-            check(f"{name}: {label} on that read does not stop the write",
-                  code == 0 and sent[1].startswith(write) and sent.count("GET") == 1, repr((code, sent, err[-200:])))
-        for label, root in (("no sign-in", NO_SIGN_IN), ("an expired sign-in", (json.dumps([{"errorCode": "INVALID_SESSION_ID"}]), ""))):
-            code, err, sent = _run_with_sf(module, argv, _org(root=root))
-            check(f"{name}: {label} on that read stops the run", code == 2 and sent == ["GET"], repr((code, sent, err[-200:])))
+        check(f"{name}: the write is the first call", code == 0 and sent[0].startswith(write), repr((code, sent, err[-200:])))
         code, err, sent = _run_with_sf(module, argv, _org(write=NO_SIGN_IN))
         check(f"{name}: a connection lost on the write itself is 1",
-              code == 1 and sent[1].startswith(write), repr((code, sent, err[-200:])))
-    by_definition = ("--context-definition-id", "11O1")
-    for module, argv in ((create_context_instance, ("--data", "{}", *by_definition)),
-                         (context_session, ("--data", "{}", *by_definition)),
-                         (persist_context_instance, ("--context-id", "x", "--poll-seconds", "0", *by_definition))):
-        code, err, sent = _run_with_sf(module, argv, _org())
-        check(f"{module.__name__.rsplit('.', 1)[1]}: a read that answered makes the added one unnecessary",
-              code == 0 and sent[0] == "GET connect/context-definitions/11O1" and sent[1].startswith("POST") and "GET" not in sent,
-              repr((code, sent, err[-200:])))
+              code == 1 and len(sent) == 1 and sent[0].startswith(write), repr((code, sent, err[-200:])))
 
 
 def _linked(call):

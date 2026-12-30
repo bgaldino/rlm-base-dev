@@ -42,10 +42,8 @@ Org access: writes.
 
 Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a step
 failed; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in
-to the org. A connection or sign-in lost after a write was sent gives 1. A run whose first call would be a write
-first sends one small read (``GET /services/data/vXX.0/``). The write is not sent only when the client classes a
-failure of that read as exit 2, which is a missing sign-in or a failure with no body; nothing but the read was sent
-then.
+to the org. A connection or sign-in lost after a write was sent gives 1. Where the write is the
+command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
 
 Usage:
     # hydrate from a file, query the result, persist to the same mapping.
@@ -215,8 +213,8 @@ def main(argv=None) -> int:
                              "definition; default mapping if omitted).")
     parser.add_argument("--no-confirm-persist", action="store_true",
                         help="Skip the AsyncOperationTracker poll after --persist "
-                             "(report only the referenceId; do not wait for the "
-                             "async outcome).")
+                             "(do not wait for the async outcome; a missing "
+                             "referenceId then does not fail the run).")
     parser.add_argument("--persist-poll-seconds", type=float, default=30.0,
                         help="Max seconds to poll AsyncOperationTracker for the "
                              "persist outcome (default 30).")
@@ -356,7 +354,7 @@ def main(argv=None) -> int:
     if summary.get("create_failed"):
         return 1
     # Any semantic (isSuccess:false) failure on update/tag/query/persist, or a
-    # live persist that returned no referenceId, is a non-zero exit (F4).
+    # polled persist that returned no referenceId, is a non-zero exit (F4).
     failures = summary.get("semantic_failures")
     if failures:
         for f in failures:
