@@ -12,7 +12,9 @@ RUN_ID = re.compile(r"^run-[0-9a-f]{32}$")
 
 
 def builds_base():
-    return Path.home() / ".rlm-builds"
+    # Resolve the operator-selected home once so a symlinked home does not
+    # make otherwise private artifact paths appear to cross a link boundary.
+    return Path.home().resolve() / ".rlm-builds"
 
 
 def jobs_root():

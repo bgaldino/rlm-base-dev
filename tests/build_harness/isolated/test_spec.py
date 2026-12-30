@@ -107,6 +107,17 @@ def test_refuse_late_private_file(checkout):
         spec.validate_job(folder)
 
 
+@pytest.mark.parametrize("control", ["config", "objects/info/alternates", "hooks/pre-commit"])
+def test_reject_changed_git_execution_controls(checkout, control):
+    folder = prepare(checkout)
+    path = folder / "source/.git" / control
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("changed control\n")
+
+    with pytest.raises(ValueError, match="Git controls changed"):
+        spec.validate_job(folder)
+
+
 def test_old_revision_without_harness_is_rejected(checkout):
     (checkout / "scripts/build_harness/scenarios.json").unlink()
     with pytest.raises(ValueError, match="scenarios.json"):

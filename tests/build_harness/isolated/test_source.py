@@ -90,6 +90,58 @@ def test_include_local_rejects_unreadable_git_settings(repo, tmp_path, monkeypat
     assert not (tmp_path / "frozen").exists()
 
 
+def test_read_source_file_ref_cannot_include_local(repo, git):
+    profile = repo / "scripts/build_harness/scenarios.json"
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    profile.write_text('{"scenarios": []}\n')
+    git(repo, "add", "scripts/build_harness/scenarios.json")
+    git(repo, "commit", "-m", "alternate profile")
+    git(repo, "branch", "alternate")
+    (repo / "scripts/build_harness/scenarios.json").write_text('{"scenarios": [{"scenario_id": "local"}]}\n')
+    git(repo, "add", "scripts/build_harness/scenarios.json")
+    git(repo, "commit", "-m", "advance current head")
+
+    with pytest.raises(ValueError, match="include_local.*current HEAD"):
+        source_module.read_source_file(repo, "alternate", True, "scripts/build_harness/scenarios.json")
+
+
+def test_capture_source_accepts_head_with_local_edits(repo, tmp_path):
+    profile = repo / "scripts/build_harness/scenarios.json"
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    profile.write_text('{"scenarios": [{"scenario_id": "local"}]}\n')
+
+    result = capture_source(repo, tmp_path / "frozen", ref="HEAD", include_local=True)
+
+    assert result["ref"] == "HEAD"
+    assert result["include_local"] is True
+    assert b'"local"' in (tmp_path / "frozen/scripts/build_harness/scenarios.json").read_bytes()
+
+
+def test_capture_source_accepts_current_head_sha_with_local_edits(repo, git, tmp_path):
+    profile = repo / "scripts/build_harness/scenarios.json"
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    profile.write_text('{"scenarios": []}\n')
+    head = git(repo, "rev-parse", "HEAD")
+
+    result = capture_source(repo, tmp_path / "frozen", ref=head, include_local=True)
+
+    assert result["commit"] == head
+    assert result["include_local"] is True
+
+
+def test_load_profiles_filters_ids_not_accepted_by_job_spec(repo, git):
+    profile = repo / "scripts/build_harness/scenarios.json"
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    profile.write_text('{"scenarios": ['
+                       '{"scenario_id":"ok-1"}, {"scenario_id":"a.b"}, '
+                       '{"scenario_id":"a@1"}, {"scenario_id":""}, '
+                       '{"scenario_id":"' + "x" * 101 + '"}] }')
+    git(repo, "add", "scripts/build_harness/scenarios.json")
+    git(repo, "commit", "-m", "profile ids")
+
+    assert source_module.load_profiles(repo) == ["ok-1"]
+
+
 def test_renames_are_reported_as_deleted_and_added_paths(repo: Path, git, tmp_path: Path) -> None:
     (repo / "old.txt").write_text("rename me")
     git(repo, "add", "old.txt")

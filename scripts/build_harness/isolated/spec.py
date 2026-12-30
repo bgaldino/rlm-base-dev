@@ -15,22 +15,23 @@ import yaml
 
 from scripts.build_harness.harness import config
 from ..harness.step_control import validate_stop_after_step
-from .fsutil import RUN_ID
+from .fsutil import RUN_ID, regular
 from scripts.build_harness.harness.task_events import EVENT_ID, declared_names
 from tasks import flag_rules
 
-from .source import DEFAULT_EXCLUDES, capture_source, clone_tree, tree_digest
+from .source import DEFAULT_EXCLUDES, capture_source, clone_tree, git_control_digest, tree_digest
+from .sf_cli import NAME as TOKEN
 
 
 def _token(value: str, field: str) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@+-]*", value):
+    if not isinstance(value, str) or not TOKEN.fullmatch(value):
         raise ValueError(f"Invalid {field}")
     return value
 
 
 def _file(root: Path, name: str) -> Path:
     path = root / name
-    if not path.is_file() or path.resolve() != path:
+    if not path.is_file() or not regular(path):
         raise ValueError(f"Selected revision needs a regular {name}")
     return path
 
@@ -275,8 +276,14 @@ def validate_job(directory: Path) -> dict:
                 or any(item.is_symlink() for item in runner.rglob("*"))
                 or tree_digest(runner) != job["runner_digest"]):
             raise ValueError("Captured runner changed. Prepare a new job.")
-    if tree_digest(root) != job["source"]["digest"]:
+    source_record = job["source"]
+    if tree_digest(root) != source_record["digest"]:
         raise ValueError("Captured source changed. Prepare a new job.")
+    # New jobs seal Git execution controls separately from the worktree digest.
+    # Older records remain readable and retain their original worktree-only seal.
+    if ("git_digest" in source_record
+            and git_control_digest(root) != source_record["git_digest"]):
+        raise ValueError("Captured Git controls changed. Prepare a new job.")
     scenario, settings = resolve_scenario(
         root, job["scenario_id"], job["job_overrides"], job["days"], job["run_id"],
         job.get("shape_override"), job.get("stop_after_step"),

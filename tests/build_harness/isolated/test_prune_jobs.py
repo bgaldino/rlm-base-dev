@@ -112,6 +112,66 @@ def test_minimum_age_is_conservative(monkeypatch, tmp_path):
         prune_jobs.prune_jobs(older_than_days=29)
 
 
+def test_symlinked_home_allows_verification_prune_without_crossing_receipt_links(monkeypatch, tmp_path):
+    real_home = tmp_path / "real-home"
+    verification = real_home / ".rlm-builds" / "verification"
+    receipt_dir = verification / "verify-test_123"
+    (receipt_dir / ".readback").mkdir(parents=True, mode=0o700)
+    verification.chmod(0o700)
+    verification.parent.chmod(0o700)
+    receipt_dir.chmod(0o700)
+    receipt = receipt_dir / ".readback/features.json"
+    receipt.write_text('{"status":"passed"}')
+    old = (datetime.now(timezone.utc) - timedelta(days=45)).timestamp()
+    os.utime(receipt, (old, old))
+    outside = tmp_path / "outside"
+    outside.mkdir(mode=0o700)
+    (outside / ".readback").mkdir()
+    (outside / ".readback/features.json").write_text('{"status":"passed"}')
+    (verification / "verify-test_234").symlink_to(outside, target_is_directory=True)
+    home_link = tmp_path / "home-link"
+    home_link.symlink_to(real_home, target_is_directory=True)
+    monkeypatch.setattr(prune_jobs.Path, "home", lambda: home_link)
+
+    result = prune_jobs.prune_jobs(verification=True, older_than_days=30, apply=True)
+
+    assert result["removed"] == ["verify-test_123"]
+    assert outside.exists()
+    assert (outside / ".readback/features.json").exists()
+
+
+def test_symlinked_home_allows_forced_prune_after_fingerprint_confirmation(monkeypatch, tmp_path):
+    real_home = tmp_path / "real-home"
+    root = real_home / ".rlm-builds" / "runs"
+    root.mkdir(parents=True, mode=0o700)
+    (root.parent).chmod(0o700)
+    root.chmod(0o700)
+    directory = _job(root, "a")
+    home_link = tmp_path / "home-link"
+    home_link.symlink_to(real_home, target_is_directory=True)
+    monkeypatch.setattr(prune_jobs.Path, "home", lambda: home_link)
+
+    preview = prune_jobs.prune_jobs(force=True)
+    result = prune_jobs.prune_jobs(force=True, apply=True, confirm=preview["confirmation"])
+
+    assert result["removed"] == [directory.name]
+    assert not directory.exists()
+
+
+def test_symlinked_builds_registry_is_still_rejected(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    outside = tmp_path / "outside-builds"
+    outside.mkdir(mode=0o700)
+    (home / ".rlm-builds").symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(prune_jobs.Path, "home", lambda: home)
+
+    with pytest.raises(ValueError, match="Unsafe verification receipt root"):
+        prune_jobs.prune_jobs(verification=True)
+
+    assert outside.exists()
+
+
 @pytest.mark.parametrize("submission", [None, "submission_failed", "cancelled"])
 def test_prunes_old_never_dispatched_jobs(monkeypatch, tmp_path, submission):
     root = _root(monkeypatch, tmp_path)

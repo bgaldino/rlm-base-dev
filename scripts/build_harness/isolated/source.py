@@ -15,6 +15,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from scripts.build_harness.harness.task_events import EVENT_ID
+
 
 _PRIVATE_PARTS = {
     ".git",
@@ -112,6 +114,14 @@ def _resolve_commit(source: Path, ref: str | None) -> tuple[str, str | None]:
     return commit.lower(), branch or None
 
 
+def _is_current_head(source: Path, ref: str | None, commit: str) -> bool:
+    """Treat aliases for the checked-out commit as current HEAD for local overlays."""
+    if ref in (None, "HEAD"):
+        return True
+    is_sha = isinstance(ref, str) and re.fullmatch(r"[0-9a-fA-F]{40}", ref)
+    return bool(is_sha and commit == _resolve_commit(source, None)[0])
+
+
 _PROFILE_PATH = "scripts/build_harness/scenarios.json"
 
 
@@ -120,7 +130,9 @@ def read_source_file(source: str | Path, ref: str | None, include_local: bool, r
     if relative_path not in {_PROFILE_PATH, "cumulusci.yml"}:
         raise ValueError("Unexpected build configuration path.")
     root = Path(source).expanduser().resolve(strict=True)
-    commit, _branch = _resolve_commit(root, ref or None)
+    commit, _branch = _resolve_commit(root, None if ref == "HEAD" else ref)
+    if include_local and not _is_current_head(root, ref, commit):
+        raise ValueError("include_local is supported only with the current HEAD")
     tree_entry = _git(root, "ls-tree", commit, "--", relative_path).stdout.decode("utf-8", "replace").strip()
     if not tree_entry:
         raise ValueError("Selected source has no configuration file.")
@@ -163,7 +175,7 @@ def load_profiles(source: str | Path, ref: str | None = None, include_local: boo
     for row in rows:
         if isinstance(row, dict) and isinstance(row.get("scenario_id"), str):
             name = row["scenario_id"]
-            if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@+-]*", name):
+            if EVENT_ID.fullmatch(name):
                 names.append(name)
     return sorted(set(names), key=str.casefold)
 
@@ -408,6 +420,40 @@ def tree_digest(root: Path) -> str:
     return h.hexdigest()
 
 
+def git_control_digest(root: Path) -> str:
+    """Seal Git config, hooks and alternates without hashing the object database."""
+    git_dir = Path(root) / ".git"
+    if git_dir.is_symlink() or not git_dir.is_dir():
+        raise ValueError("captured Git metadata is not a regular directory")
+    h = hashlib.sha256()
+    selected = [git_dir / "config", git_dir / "objects/info/alternates"]
+    hooks = git_dir / "hooks"
+    if hooks.exists() or hooks.is_symlink():
+        if hooks.is_symlink() or not hooks.is_dir():
+            raise ValueError("captured Git hooks are not a regular directory")
+        selected.extend(sorted(hooks.rglob("*"), key=lambda item: item.relative_to(git_dir).as_posix()))
+    for path in selected:
+        if not path.exists() and not path.is_symlink():
+            continue
+        rel = path.relative_to(git_dir).as_posix()
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"symlink in captured Git controls: {rel}")
+        if stat.S_ISDIR(info.st_mode):
+            h.update(b"d\0" + rel.encode() + b"\0")
+        elif stat.S_ISREG(info.st_mode):
+            h.update(b"f\0" + rel.encode() + b"\0")
+            h.update(b"x\0" if info.st_mode & 0o111 else b"-\0")
+            h.update(info.st_size.to_bytes(8))
+            with path.open("rb") as handle:
+                while chunk := handle.read(1024 * 1024):
+                    h.update(chunk)
+            h.update(b"\0")
+        else:
+            raise ValueError(f"unsupported file type in captured Git controls: {rel}")
+    return h.hexdigest()
+
+
 def capture_source(
     source: Path,
     destination: Path,
@@ -427,10 +473,10 @@ def capture_source(
         raise FileExistsError(f"capture destination already exists: {destination}")
     if not source.is_dir() or _git(source, "rev-parse", "--show-toplevel").stdout.decode().strip() != str(source):
         raise ValueError(f"source must be a Git worktree root: {source}")
-    if include_local and ref is not None:
-        raise ValueError("include_local is supported only with the current HEAD")
     exclusions = read_exclusions(exclude_file)
-    commit, branch = _resolve_commit(source, ref)
+    commit, branch = _resolve_commit(source, None if ref == "HEAD" else ref)
+    if include_local and not _is_current_head(source, ref, commit):
+        raise ValueError("include_local is supported only with the current HEAD")
     changed: list[str] = []
     before = ""
     if include_local:
@@ -446,7 +492,9 @@ def capture_source(
             after_paths, after = _working_changes(source, exclusions)
             if after_paths != changed or after != before or _status_fingerprint(destination, changed) != after:
                 raise RuntimeError("source changed while capture was running; capture discarded")
-        if ref is None and _resolve_commit(source, None)[0] != commit:
+        if (ref in (None, "HEAD") or
+                (isinstance(ref, str) and re.fullmatch(r"[0-9a-fA-F]{40}", ref))) and \
+                _resolve_commit(source, None)[0] != commit:
             raise RuntimeError("source HEAD changed while capture was running; capture discarded")
         digest = tree_digest(destination)
         return {
@@ -455,6 +503,7 @@ def capture_source(
             "branch": branch,
             "worktree": str(source),
             "digest": digest,
+            "git_digest": git_control_digest(destination),
             "changed_files": changed,
             "excluded_directories": list(exclusions),
             "include_local": bool(include_local),

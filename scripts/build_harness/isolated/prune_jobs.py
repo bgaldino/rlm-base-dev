@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import admission, spec
-from .fsutil import RUN_ID, builds_base, digest, jobs_root, load_json
+from .fsutil import RUN_ID, builds_base, digest, jobs_root, load_json, regular
 from .live_docker import Docker, DockerError
 
 _MIN_AGE_DAYS = 30
@@ -230,7 +230,7 @@ def discard_draft(directory: Path, original: os.stat_result, reviewed: str) -> b
     root = jobs_root()
     try:
         if (not shutil.rmtree.avoids_symlink_attacks or directory.parent != root
-                or directory.resolve() != directory or not _private_owned(root)
+                or not regular(directory) or not _private_owned(root)
                 or not os.path.samestat(directory.lstat(), original)):
             return False
         with ExitStack() as stack:
@@ -254,7 +254,7 @@ def discard_draft(directory: Path, original: os.stat_result, reviewed: str) -> b
 def _prune_verification(cutoff, older_than_days, apply):
     """Select only completed stand-alone verify-org receipts under the private root."""
     root = builds_base() / "verification"
-    if root.resolve() != root or (root.exists() and (not root.is_dir() or not _private_owned(root))):
+    if not regular(root) or (root.exists() and (not root.is_dir() or not _private_owned(root))):
         raise ValueError("Unsafe verification receipt root")
     eligible, skipped, removed = [], [], []
     for directory in sorted(root.glob("verify-*")):
@@ -361,7 +361,7 @@ def prune_jobs(*, verification: bool = False, older_than_days: int | None = None
             directory = root / label
             try:
                 with ExitStack() as stack:
-                    if directory.resolve() != directory or not _private_owned(directory):
+                    if not regular(directory) or not _private_owned(directory):
                         raise ValueError("Job changed")
                     _lock_files(directory, stack)
                     plan = _force_plan(directory, parent, cutoff if older_than_days else None)
