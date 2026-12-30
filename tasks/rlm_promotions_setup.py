@@ -19,7 +19,9 @@ Promotion Execution step that names another library, stops each task before it w
 Promotions for Transactions is off; only the removal works there.
 
 All of it works on the shipped default pricing procedure. CheckDefaultPricingProcedure runs first in both flows, and
-the removal asks the same: an org that prices with another procedure is refused before anything is written.
+each setup task and the removal ask the same first: an org that prices with another procedure is refused before any
+promotions setup is written. The question opens a page in a browser. On a scratch org whose user must set a new
+password, the sign-in sets one first, as in every browser step here.
 """
 import html
 import json
@@ -67,7 +69,8 @@ def step_library(step: Dict) -> str:
 
 def read_default_pricing_procedure(org_config, repo_root: str) -> str:
     """Label of the org's default pricing procedure, "" when none is selected. Read in a browser from the Revenue
-    Settings page, because no metadata names it. Raises when the page could not be read."""
+    Settings page, because no metadata names it. Raises when the page could not be read. Selects and saves nothing there;
+    the sign-in sets a new password when Salesforce asks the user of a scratch org for one."""
     check_urllib3_for_robot(task_name="read_default_pricing_procedure")
     root = Path(repo_root)
     out = robot_results_dir(root / "robot/rlm-base/results", Path(DEFAULT_SUITE))
@@ -76,7 +79,7 @@ def read_default_pricing_procedure(org_config, repo_root: str) -> str:
     answer = out / "default-pricing-procedure.txt"
     if result.returncode != 0 or not answer.is_file():
         raise CommandException("The org's default pricing procedure could not be read from the Revenue Settings page (see "
-                               f"{out / 'log.html'}). Nothing was changed.")
+                               f"{out / 'log.html'}). No promotions setup was changed.")
     return answer.read_text(encoding="utf-8").strip()
 
 
@@ -87,16 +90,17 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
 
     def _refuse_another_procedure(self):
         """Raise when the org's default pricing procedure is another one than the shipped one. None selected is not
-        another one: a refused save on the page leaves that, and putting the step back is how to repair it."""
+        another one: a refused save on the page leaves that, and the page takes the procedure again once the step is back."""
         self.logger.info("Reading the default pricing procedure from the Revenue Settings page (a browser, under a minute)")
         label = read_default_pricing_procedure(self.org_config, str(self.project_config.repo_root))
         if not label:
-            self.logger.warning("No default pricing procedure is selected on the Revenue Settings page. Select %s there when "
-                                "this has ended.", DEFAULT_PRICING_PROCEDURE)
+            self.logger.warning("No default pricing procedure is selected on the Revenue Settings page, and this does not select "
+                                "one. When it has ended, run configure_revenue_settings, or select %s there.",
+                                DEFAULT_PRICING_PROCEDURE)
         elif label != DEFAULT_PRICING_PROCEDURE:
             raise CommandException(
                 f"This org's default pricing procedure is {label}. This release sets promotions up only on the shipped one, "
-                f"{DEFAULT_PRICING_PROCEDURE}, and not yet on another. Nothing was changed. Add the Promotion Execution step to "
+                f"{DEFAULT_PRICING_PROCEDURE}, and not yet on another. No promotions setup was changed. Add the Promotion Execution step to "
                 "your procedure, or take it out, by hand: "
                 "skills/promotions/references/promotion-execution-and-side-panel.md.")
         else:
@@ -116,7 +120,7 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
         lib = self._our_library()
         if not lib or not self._ours_is_complete(lib):
             raise CommandException(f"Rule library {TRANSACTION_LIBRARY} is {'not complete' if lib else 'not on this org'}. "
-                                   "Run create_promotions_transaction_library first. Nothing was changed.")
+                                   "Run create_promotions_transaction_library first. No promotions setup was changed.")
         return lib
 
     def _procedure(self):
@@ -139,7 +143,7 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
                     f"This org's default promotions library is {default}, which this flow did not make, so the flow "
                     "leaves it alone. To keep it, use manage_promotions on its own. To replace it, take its Promotion "
                     f"Execution step out of {DEFAULT_PROCEDURE}, switch Promotions for Transactions off on the "
-                    f"Revenue Settings page, which clears the default, and run prepare_promotions again. This task changed nothing.")
+                    f"Revenue Settings page, which clears the default, and run prepare_promotions again. No promotions setup was changed.")
             self.logger.info("The default promotions library is set to %s, which is not on this org; it will be replaced.",
                              default)
         others = [(s["name"], step_library(s)) for s in steps
@@ -150,14 +154,14 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
                 + ", ".join(f"step {name} names {library or 'none'}" for name, library in others)
                 + ". To keep it, use manage_promotions on its own. To replace it, take that step out "
                 f"({REMOVE_COMMAND} takes out one that has this flow's step names; any other goes in the pricing "
-                "procedure builder) and run the flow again. This task changed nothing.")
+                "procedure builder) and run the flow again. No promotions setup was changed.")
         settings = read_settings(self.org_config.username, str(self.project_config.repo_root),
                                  "IndustriesUnifiedPromotions", "Unified Promotions")
         if settings.get(TRANSACTIONS_SETTING) != "true":
             # Measured: with the step in the procedure, prices keep the discount while promotions are hidden; and
             # pricing keeps failing with a library that was made while this setting was off.
             raise CommandException(f"{TRANSACTIONS_SETTING} is off, so promotions are switched off on this org. To set "
-                                   "them up, run deploy_promotions_settings first. This task changed nothing.")
+                                   "them up, run deploy_promotions_settings first. No promotions setup was changed.")
         return default
 
 
@@ -172,6 +176,7 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
     """Create the promotions rule library on the sales transaction context with its Active version, or reuse it."""
 
     def _run_task(self):
+        self._refuse_another_procedure()
         self.api = project_api_version(self.project_config, TaskOptionsError)
         if not self._sobject_exists("RuleLibrary"):
             raise CommandException("RuleLibrary is not available on this org; see the promotions skill, Org prerequisites.")
@@ -201,7 +206,7 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
     def _create(self) -> Dict:
         if not self._query(f"SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName = '{TRANSACTION_CONTEXT}'"):
             raise CommandException(f"Context definition {TRANSACTION_CONTEXT} is missing; the org needs the base build "
-                                   "(prepare_rlm_org) first. This task changed nothing.")
+                                   "(prepare_rlm_org) first. No promotions setup was changed.")
         body = self._check(self._api("POST", "/sobjects/RuleLibrary", json={
             "Name": TRANSACTION_LIBRARY, "ApiName": TRANSACTION_LIBRARY, "UsageType": LIBRARY_USAGE_TYPE,
             "ContextDefinitionName": TRANSACTION_CONTEXT}), "Create rule library") or {}
@@ -257,6 +262,7 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
         return problems
 
     def _add(self, wanted: Dict):
+        self._refuse_another_procedure()
         version, steps = self._procedure()
         self._refuse_unfit_org(steps)
         library = self._require_library()
@@ -264,7 +270,7 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
         if problems:
             raise CommandException(
                 f"{DEFAULT_PROCEDURE} has a part of the promotions step, or a changed one: {'; '.join(problems)}. "
-                f"Take it out ({REMOVE_COMMAND}), then run the flow again ({FLOW_COMMAND}). This task changed nothing.")
+                f"Take it out ({REMOVE_COMMAND}), then run the flow again ({FLOW_COMMAND}). No promotions setup was changed.")
         if problems is None:
             self._save(wanted)
         else:
@@ -329,13 +335,14 @@ class SetDefaultPromotionsLibrary(PromotionsSetupTask):
     """Name the flow's library as the org's default promotions library, once the procedure runs it (on demand)."""
 
     def _run_task(self):
+        self._refuse_another_procedure()
         self.api = project_api_version(self.project_config, TaskOptionsError)
         version, steps = self._procedure()
         default = self._refuse_unfit_org(steps)
         self._require_library()
         if not version.get("IsActive") or not any(s.get("actionType") == STEP_ACTION for s in steps):
             raise CommandException(f"{DEFAULT_PROCEDURE} is not active with a Promotion Execution step that names "
-                                   f"{TRANSACTION_LIBRARY}. Run add_promotion_execution_step first. This task changed nothing.")
+                                   f"{TRANSACTION_LIBRARY}. Run add_promotion_execution_step first. No promotions setup was changed.")
         if default == TRANSACTION_LIBRARY:
             self.logger.info("The default promotions library is already %s; nothing changed", TRANSACTION_LIBRARY)
             return

@@ -201,13 +201,24 @@ class Setup(unittest.TestCase):
         for label in ("Mine", mod.DEFAULT_PRICING_PROCEDURE + " Clone"):
             org = Org([OURS], steps=promotion_steps(), default_procedure=label)
             for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
-                self.refused(org, cls, f"procedure is {label}.*not yet on another. Nothing was changed.*by hand", **options)
+                self.refused(org, cls, f"procedure is {label}.*not yet on another. No promotions setup was changed.*by hand", **options)
+
+    def test_each_setup_task_run_by_itself_refuses_another_procedure(self):
+        """Each org is one on which the task writes when the shipped procedure is the default."""
+        for cls, libraries, steps in ((mod.CreatePromotionsTransactionLibrary, [], []),
+                                      (mod.ManagePromotionExecutionStep, [OURS], []),
+                                      (mod.SetDefaultPromotionsLibrary, [OURS], promotion_steps())):
+            org = Org(libraries, steps=steps)
+            self.run_task(org, cls)
+            self.assertTrue(org.writes, cls.__name__)
+            self.refused(Org(libraries, steps=steps, default_procedure="Mine"), cls, "procedure is Mine.*No promotions setup was changed")
 
     def test_an_org_with_no_default_procedure_goes_on_with_a_warning(self):
         """A refused save leaves that, and putting the step back is the repair."""
         for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
             t = self.run_task(Org([OURS], default_procedure=""), cls, **options)
             self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
+            self.assertIn("does not select one. When it has ended, run configure_revenue_settings", t.logger.warning.call_args.args[0])
 
     def test_the_tasks_take_no_other_procedure(self):
         for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep,
@@ -229,7 +240,7 @@ class Setup(unittest.TestCase):
 
                 with mock.patch.object(mod.subprocess, "run", robot):
                     if want is None:
-                        with self.assertRaisesRegex(Exception, "could not be read.*Nothing was changed"):
+                        with self.assertRaisesRegex(Exception, "could not be read.*No promotions setup was changed"):
                             mod.read_default_pricing_procedure(for_org, tmp)
                     else:
                         self.assertEqual(mod.read_default_pricing_procedure(for_org, tmp), want)

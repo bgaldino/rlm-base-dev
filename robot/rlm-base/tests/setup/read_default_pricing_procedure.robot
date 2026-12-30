@@ -1,5 +1,6 @@
 *** Settings ***
-Documentation     Read the org's default pricing procedure from the Revenue Settings page. Changes nothing.
+Documentation     Read the org's default pricing procedure from the Revenue Settings page. Selects and saves nothing there.
+...               On a scratch org whose user must set a new password, the shared sign-in sets one first.
 ...               No settings file or other metadata names it [Measured: 2026-12-30, 264, Enterprise scratch org],
 ...               so the page is the only place to read it.
 ...

@@ -12,7 +12,7 @@ Robot Framework tests that configure Salesforce Setup page options in the browse
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
 | `configure_core_pricing_setup.robot` | `configure_core_pricing_setup` | Set default Pricing Procedure on Salesforce Pricing Setup page (CorePricingSetup) |
 | `configure_product_discovery_settings.robot` | `configure_product_discovery_settings` | Turn on optional toggles on Product Discovery Settings (`/lightning/setup/ProductDiscoverySettings/home`) via JS shadow-DOM traversal. The task sets the Default Catalog itself, by a settings deploy, and runs this suite only when a toggle is asked for: in a build, with `index_and_search` on and `project__custom__qb` or `project__custom__mfg` |
-| `read_default_pricing_procedure.robot` | `check_default_pricing_procedure`, `remove_promotion_execution_step` | Read the default Pricing Procedure from Revenue Settings, for the on-demand promotions setup. Changes nothing |
+| `read_default_pricing_procedure.robot` | `check_default_pricing_procedure`, `create_promotions_transaction_library`, `add_promotion_execution_step`, `set_default_promotions_library`, `remove_promotion_execution_step` | Read the default Pricing Procedure from Revenue Settings, for the on-demand promotions setup. Selects and saves nothing on the page; a "Change Your Password" page is handled as below |
 
 ## Prerequisites
 

@@ -48,10 +48,11 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 > `enableGlobalPromotionsForRevenueCloud` is on: Configure stops with "We couldn't show promotions because
 > there's no active Promotions Rule Library." An org where an older version of the flow ran is in that state;
 > [run the new flow there](references/post-spin-runbook.md#open-the-configurator-again). **A rebuild takes the
-> step out with only a warning in its log, and discounts stop:** run `prepare_promotions_default` again. To switch promotions
+> step out, and discounts stop:** run `prepare_promotions_default` again. If somebody selected another default procedure by
+> hand, the build can also stop: [after a rebuild](references/post-spin-runbook.md#after-a-rebuild). To switch promotions
 > off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off). [Measured: 2026-12-28 and
-> 2026-12-29, the warning on the second day only, 264, two Enterprise scratch orgs]
-> **With the `tso` flag on the flow sets up less** and leaves the configurator open:
+> 2026-12-29, 264, two Enterprise scratch orgs]
+> **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 
 ## Quick Rules
@@ -204,7 +205,8 @@ Run each query after the write and compare; the task's own "Applied" log line is
   `sf data query -q "SELECT QuoteLineItemId, RecommendedPromotionId, Status, Reasoning FROM QuoteLineItemRecommendation WHERE QuoteLineItem.QuoteId = '<QuoteId>' AND Category = 'Promotion'" --target-org <sf_alias_or_username>`.
   `RecommendedPromotionId` of the target line's Applied row must equal the new promotion's `Id`; every other
   line must keep the Applied or Skipped row it had before. After revert the Applied row names the incumbent.
-- **Rule libraries (`prepare_promotions`):** synchronous.
+- **Rule libraries (`prepare_promotions`; with the `tso` flag on it makes no `RLM_SalesTransactionPromotions`, step or
+  default, so expect none of the three that was not there before):** synchronous.
   `sf data query -q "SELECT Id, ApiName, ContextDefinitionName FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'" --target-org <sf_alias_or_username>`
   must return `RLM_SalesTransactionPromotions` on `RLM_SalesTransactionContext`, and a complete library beside it for
   quote recommendations (`GlobalPromotionsManagement`, unless the org had its own). For each,
