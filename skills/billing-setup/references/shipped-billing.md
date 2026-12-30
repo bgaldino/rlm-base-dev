@@ -24,8 +24,8 @@ only 24 runs on a `refresh` build, and it runs on no other
 | 9 | `validate_billing_structure` | Stops the build when a billing treatment has no policy |
 | 10 | `activate_billing_records` | Activates treatment items, treatments and policies |
 | 12 | `deploy_billing_id_settings` | Sets the org's default billing treatment (*Billing Treatment - USA - Advance*), default legal entity, tax treatment and GL accounts |
-| 19 | `activate_ledger_rule_filters` | Gives the six filtered ledger rules their filter rows, activates them and reads them back; stops the build when one is missing or edited ([accounting.md](../../billing-payments/references/accounting.md#the-filtered-rules)) |
-| 24 | `activate_ledger_rule_filters` | The same on a `refresh`, where a missing or edited rule is only reported |
+| 19 | `activate_ledger_rule_filters` | Gives the six filtered ledger rules their filter rows, activates them and reads them back; stops the build when one is missing, or has another priority or other filter rows, and does not check any other edit, such as another posting account ([accounting.md](../../billing-payments/references/accounting.md#the-filtered-rules)) |
+| 24 | `activate_ledger_rule_filters` | The same on a `refresh`, where a rule that would stop step 19 is only reported |
 
 The `qb-billing` README has every step and its flag conditions
 [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].

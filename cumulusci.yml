@@ -3207,10 +3207,11 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Set the rating records Active in the order the platform needs: unit-of-measure classes, usage resources, then
-      product usage resources and grants. Goes on past a product usage resource or grant that the platform refuses,
-      and logs the error. When one is still Draft at the end, the run logs how many and succeeds; with
-      -o param1 strict it fails and is undone as a whole. It counts every Draft one in the org. prepare_rating
-      passes strict unless refresh is on. Safe to run again.
+      product usage resources and grants. A token product usage resource that the platform refuses stops the run, with
+      or without strict. The run goes on past any other product usage resource or grant that is refused, and logs the
+      error. When one is still Draft at the end, the run logs how many and succeeds; with -o param1 strict it fails
+      and is undone as a whole. It counts every Draft one in the org. prepare_rating passes strict unless refresh is
+      on. Safe to run again.
     class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
     options:
       path: scripts/apex/activateRatingRecords.apex
@@ -5313,7 +5314,8 @@ flows:
       19:
         # Steps 2 and 4 load the filtered ledger rules Inactive, because SFDMU can't load their filter rows
         # without repeating them. The class field they read deploys in step 1. Those loads bring all six
-        # rules, so a missing or edited one stops the build. Step 24 is this step on a refresh.
+        # rules, so one that is missing, or has another priority or other filter rows, stops the build.
+        # Step 24 is this step on a refresh.
         task: activate_ledger_rule_filters
         when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
         options:
@@ -5338,7 +5340,7 @@ flows:
         flow: prepare_billing_portal
       24:
         # Step 19 on a refresh, which loads no billing data: an org built before the six rules shipped has none
-        # of them, so a missing or edited rule is only reported. No step after 19 depends on it, so it is last.
+        # of them, so what stops step 19 is only reported here. No step after 19 depends on it, so it is last.
         task: activate_ledger_rule_filters
         when: project_config.project__custom__billing and project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
 

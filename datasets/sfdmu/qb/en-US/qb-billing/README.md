@@ -28,12 +28,12 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | 16   | `deploy_post_billing_ui`                | billing_ui         | Deploys Billing UI LWC components, Apex, fields, permset from `unpackaged/post_billing_ui` |
 | 17   | `assign_permission_sets`                | billing_ui         | Assigns the `RLM_BillingUI`, `RLM_BillingUIAssetAttributes` and `RLM_CollectionsDashboard` permission sets to the running user |
 | 18   | `apply_context_billing_order`           | billing+billing_ui | Patches `RLM_BillingContext` Order node — maps `BillingArrangement__std` → `RLM_Billing_Arrangement__c` and `BillingProfile__std` → `RLM_Billing_Profile__c` |
-| 19   | `activate_ledger_rule_filters`          | billing+(qb or mfg)+!refresh | With `param1: strict`, so a missing or edited rule stops the build. Runs `activateLedgerRuleFilters.apex`: gives the six filtered ledger rules their filter rows, activates them and reads them back; see [General Ledger](#general-ledger-objects-10-11) |
+| 19   | `activate_ledger_rule_filters`          | billing+(qb or mfg)+!refresh | With `param1: strict`, so a rule that is missing, or has another priority or other filter rows stops the build; any other edit, such as another posting account, is not checked. Runs `activateLedgerRuleFilters.apex`: gives the six filtered ledger rules their filter rows, activates them and reads them back; see [General Ledger](#general-ledger-objects-10-11) |
 | 20   | `recalculate_billing_psg_after_settings` | billing           | Recalculates `RLM_RCB` after the billing settings add fields                            |
 | 21   | `create_invoice_schedulers`             | billing+!refresh   | Creates the inactive sample invoice schedulers in `InvoiceSchedulers.json` via the Connect API; see [Sample invoice schedulers](#sample-invoice-schedulers-connect-api) |
 | 22   | `seed_billing_arrangement_sample`       | billing+qb+tax+sample_data+!refresh | Runs `seedBillingArrangementSample.apex`: sample accounts, a 40/30/30 billing arrangement and three standalone schedules with custom invoice group keys; see [Split billing and invoice grouping samples](#split-billing-and-invoice-grouping-samples-apex-seed) |
 | 23   | `prepare_billing_portal` (flow)         | see that flow      | Self-Service Billing Portal steps, after the step 22 sample accounts its sample user needs |
-| 24   | `activate_ledger_rule_filters`          | billing+(qb or mfg)+refresh | Step 19 on a refresh, without `strict`: a missing or edited rule is reported and the step passes |
+| 24   | `activate_ledger_rule_filters`          | billing+(qb or mfg)+refresh | Step 19 on a refresh, without `strict`: a rule that would stop step 19 is reported and the step passes |
 
 ### Task Definition
 
