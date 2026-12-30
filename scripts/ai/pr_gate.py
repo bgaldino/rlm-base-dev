@@ -1098,8 +1098,8 @@ CHECKS = [
                   "tasks/rlm_validate_setup.py",
                   # todo 501: the Robot wrappers' option reads.
                   "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
-                  # The suite asserts the Collections app label the task falls back to.
-                  "templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml",
+                  # The suite asserts the labels of the apps the App Launcher step looks for.
+                  "templates/applications/",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",
@@ -1246,7 +1246,7 @@ CHECKS = [
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
                   ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
                   # It also checks the paths that start the browser suite's workflow: these must exist there.
-                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/sf_errors.py",
+                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py",
                   "scripts/ai/check_robot_session_urls.py",
                   # docker-publish's :latest rule runs the workflow's own coordinates script.
                   "tests/test_docker_publish.py",
@@ -1268,6 +1268,15 @@ CHECKS = [
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
+        # The scratch org password is random and checked, and no setup step fills in the form for it. The
+        # checks on the Apex script and on typing report a file, a line and a rule without quoting the line.
+        name="scratch_org_password",
+        cmd=["python", "tests/test_scratch_org_password.py"],
+        triggers=["scripts/apex/setScratchOrgPassword.apex", "scripts/scratch_password.py", "scripts/setup_ui/",
+                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/test_scratch_org_password.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
         # Robot results must never hold a session URL: runs the real setup/E2E navigation
         # keywords in a Robot process against a fake sf and a stub SeleniumLibrary, then scans
         # output.xml/log.html (incl. log.html's compressed strings). No org or browser needed.
@@ -1276,7 +1285,8 @@ CHECKS = [
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
         triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
-                  "scripts/session_url.py", "scripts/sf_errors.py"],  # SessionUrlGuard.py loads both
+                  # What SessionUrlGuard.py loads.
+                  "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py"],
         # It also loads every setup-suite task module, one of which imports requests.
         deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
@@ -1286,11 +1296,13 @@ CHECKS = [
         # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
         # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
         # (before that, a direct run exited 0 having run nothing).
-        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py"],
+        # test_docgen_template_tokens.py compares the shipped templates with their data mappers.
+        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
-        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
+        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py",
+                  "unpackaged/post_docgen/", "unpackaged/post_manufacturing_docgen/", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),

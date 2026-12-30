@@ -13,6 +13,7 @@ runs Robot. Don't move another one without the owner's decision.
 | The page helper: sign-in, wait, read, click, reload, results, evidence | `scripts/setup_ui/setup_page.py` |
 | The controls and their order | `scripts/setup_ui/enable_document_builder.py` |
 | The CCI side: find the environment, check it, run the script | `tasks/setup_ui_utils.py` |
+| "Change Your Password" at sign-in: run `set_scratch_org_password` once, then a new session; shared with Robot | `scripts/scratch_password.py` |
 | The session URL: fetch and redact, shared with `SessionUrlGuard.py` and `ui_check.py` | `scripts/session_url.py` |
 
 Playwright has an environment of its own, `.venv-ui` at the repository root, never CumulusCI's. One command creates or repairs it.

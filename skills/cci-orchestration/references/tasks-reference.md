@@ -3867,13 +3867,9 @@
 
 ### `set_scratch_org_password`
 
-**Description:** Set a permanent password for the scratch-org admin user and clear the "change password at next login" flag. Prevents the frontdoor login used by Robot setup steps (sf org open --url-only) from being redirected to the "Change Your Password" screen, which would otherwise break prepare_docgen and other UI-toggle steps. Scratch-org only.
+**Description:** Give the running user of a scratch org a new random password, which clears the "change password at next login" flag that would send browser steps to the "Change Your Password" page. Nothing logs or keeps the password: sign in with `sf org open`. Refuses an org that is not a scratch org, and fails when the user's LastPasswordChangeDate did not move.
 
-**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
-
-**Options:**
-
-- `path`: `scripts/apex/setScratchOrgPassword.apex`
+**Class:** `tasks.rlm_set_scratch_org_password.SetScratchOrgPassword`
 
 ---
 
@@ -4086,7 +4082,7 @@
 
 ### `reorder_app_launcher`
 
-**Description:** Applies a priority order to the App Launcher. The Python task queries all AppMenuItem records via the Salesforce REST API (SOQL), builds a priority-ordered ApplicationId list (priority_app_labels first, remaining apps after in their current relative order), and passes the list to a Robot Framework test. The Robot test navigates to the Lightning home page and calls Aura AppLauncherController/saveOrder via synchronous XHR — no modal or DOM scraping required. Required on Trialforce-based orgs where the Metadata API cannot deploy an AppSwitcher containing managed ConnectedApp or Network entries and AppMenuItem.SortOrder is platform read-only via all other APIs.
+**Description:** Applies a priority order to the App Launcher. The Python task queries all AppMenuItem records via the Salesforce REST API (SOQL), builds a priority-ordered ApplicationId list (priority_app_labels first, remaining apps after in their current relative order), and passes the list to a Robot Framework test. The Robot test navigates to the Lightning home page and calls Aura AppLauncherController/saveOrder via synchronous XHR — no modal or DOM scraping required. Required on Trialforce-based orgs where the Metadata API cannot deploy an AppSwitcher containing managed ConnectedApp or Network entries and AppMenuItem.SortOrder is platform read-only via all other APIs. Fails when an app that this build deploys (Revenue Cloud, Billing or Collections, by the project's flags) is not there under its label; another listed app that the org lacks is a warning.
 
 **Class:** `tasks.rlm_reorder_app_launcher.ReorderAppLauncher`
 

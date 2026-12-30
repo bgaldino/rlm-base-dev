@@ -18,7 +18,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/configure_core_pricing_setup.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
@@ -75,6 +75,7 @@ class ConfigureCorePricingSetup(BaseSalesforceTask):
             "robot",
             "--variable",
             f"ORG_ALIAS:{org_name}",
+            *scratch_org_arguments(self.org_config),
         ]
 
         if self.options.get("pricing_procedure"):
