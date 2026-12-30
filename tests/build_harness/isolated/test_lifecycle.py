@@ -167,3 +167,17 @@ def test_superseded_attempts_are_counted_once_and_missing_splits_are_unknown(job
     assert summary["step_seconds"] == 16
     assert summary["retry_seconds"] == 12
     assert summary["metrics"] == {"peak_mib": 22}
+
+
+def test_a_refused_retry_is_not_counted_as_retry_time(jobdir):
+    monitor = telemetry.Monitor(jobdir, dict(run_id=jobdir.name, scenario_id="small"), lambda _: None)
+    monitor.scenario_dir.mkdir(parents=True)
+    rows = [
+        dict(phase="prepare_step", step_number=2, status="failed", duration_seconds=7, retries_used=0,
+             retry_seconds=0.0),
+        dict(phase="org_binding", step_number=2, status="failed", duration_seconds=0.0, retries_used=0),
+    ]
+    monitor.steps_path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    summary = monitor.summary()
+    assert summary["failed"] == 1 and summary["retries"] == 0
+    assert summary["step_seconds"] == 7 and summary["retry_seconds"] == 0
