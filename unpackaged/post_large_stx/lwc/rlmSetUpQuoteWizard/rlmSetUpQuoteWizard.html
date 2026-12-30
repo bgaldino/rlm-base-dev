@@ -1,47 +1,85 @@
 <template>
-    <div class="modal-overlay">
+    <div class="modal-overlay" onkeydown={handleModalKeydown}>
         <div class={modalCardClass} role="dialog" aria-modal="true" aria-labelledby="setup-quote-modal-title" tabindex="-1">
             <header class="modal-header">
                 <div class="modal-header-text">
                     <h2 class="modal-title" id="setup-quote-modal-title">Set Up Quote</h2>
-                    <p class="modal-subtitle">Create or modify a quote and set up hierarchy</p>
+                    <p class="modal-subtitle">Build, update, reuse, or export complex quote structures</p>
                 </div>
                 <lightning-button-icon icon-name="utility:close" alternative-text="Close" onclick={handleClose} class="close-btn"></lightning-button-icon>
             </header>
 
             <div class="step-indicator-wrap">
-                <ul class="step-indicator" aria-label="Wizard steps">
+                <ol class="step-indicator" aria-label="Wizard progress">
                     <template for:each={stepsList} for:item="s">
-                        <li key={s.id} class="step-indicator-item" data-step-id={s.id}>
-                            <span class={s.stepClass}>
+                        <li key={s.id} class="step-indicator-item" data-step-id={s.id} aria-current={s.ariaCurrent}>
+                            <span class={s.stepClass} aria-hidden="true">
                                 <template if:true={s.isCompleted}>
-                                    <lightning-icon icon-name="utility:success" size="xx-small" alternative-text="Done" class="step-icon step-icon-done"></lightning-icon>
+                                    <lightning-icon icon-name="utility:success" size="xx-small" class="step-icon step-icon-done"></lightning-icon>
                                 </template>
                                 <template if:false={s.isCompleted}>
                                     <span class="step-num">{s.stepNum}</span>
                                 </template>
                             </span>
-                            <span class="step-label">{s.label}</span>
+                            <span class="step-progress-count" aria-hidden="true">of {s.totalSteps}</span>
+                            <span class="step-label" aria-hidden="true">{s.label}</span>
+                            <span class="slds-assistive-text">{s.accessibleLabel}</span>
                             <template if:false={s.isLast}>
-                                <span class="step-connector">→</span>
+                                <span class="step-connector" aria-hidden="true"></span>
                             </template>
                         </li>
                     </template>
-                </ul>
+                </ol>
             </div>
 
             <div class="modal-body">
-                <!-- Step 1: Create or Modify (clickable cards) -->
+                <!-- Step 1: choose the operation for this Quote-launched session -->
                 <template if:true={isStep1}>
-                    <div class="wizard-card">
-                        <h3 class="wizard-card-title">Create or Modify</h3>
-                        <p class="slds-m-bottom_medium slds-text-body_regular">Create a new quote or modify an existing one.</p>
-                        <div class="choice-cards">
-                            <button type="button" class="choice-card" onclick={handleCreate} data-choice="create">
-                                <span class="choice-card-label">Create a new quote</span>
+                    <div class="wizard-card intent-card">
+                        <div class="intent-intro">
+                            <p class="intent-kicker">Choose a workflow</p>
+                            <h3 class="wizard-card-title" data-step-heading tabindex="-1">What do you want to accomplish?</h3>
+                            <p class="intent-helper">Choose an action to continue. Changes require review; exports begin preparing immediately.</p>
+                        </div>
+                        <div class="choice-cards intent-choice-cards" role="group" aria-label="Available quote workflows">
+                            <button type="button" class="choice-card intent-choice-card" onclick={handleModify} data-choice="modify" data-initial-focus aria-labelledby="modify-intent-label" aria-describedby="modify-intent-description">
+                                <span class="intent-choice-icon">
+                                    <lightning-icon icon-name="utility:edit" size="small"></lightning-icon>
+                                </span>
+                                <span class="intent-choice-content">
+                                    <span class="intent-choice-heading">
+                                        <span class="choice-card-label" id="modify-intent-label">{modifyIntentLabel}</span>
+                                        <span class="intent-choice-scope" aria-hidden="true">{modifyIntentScope}</span>
+                                    </span>
+                                    <span class="intent-choice-description" id="modify-intent-description">{modifyIntentDescription}</span>
+                                </span>
+                                <lightning-icon class="intent-choice-arrow" icon-name="utility:chevronright" size="x-small"></lightning-icon>
                             </button>
-                            <button type="button" class="choice-card" onclick={handleModify} data-choice="modify">
-                                <span class="choice-card-label">Modify an existing quote</span>
+                            <button type="button" class="choice-card intent-choice-card" onclick={handleCreate} data-choice="create" aria-labelledby="create-intent-label" aria-describedby="create-intent-description">
+                                <span class="intent-choice-icon">
+                                    <lightning-icon icon-name="utility:add" size="small"></lightning-icon>
+                                </span>
+                                <span class="intent-choice-content">
+                                    <span class="intent-choice-heading">
+                                        <span class="choice-card-label" id="create-intent-label">Create a new quote</span>
+                                        <span class="intent-choice-scope" aria-hidden="true">New quote</span>
+                                    </span>
+                                    <span class="intent-choice-description" id="create-intent-description">Start clean, then add products manually, from CSV, from previous quotes, or from a certified Favorite.</span>
+                                </span>
+                                <lightning-icon class="intent-choice-arrow" icon-name="utility:chevronright" size="x-small"></lightning-icon>
+                            </button>
+                            <button type="button" class="choice-card intent-choice-card" onclick={handleExportIntent} data-choice="export" aria-labelledby="export-intent-label" aria-describedby="export-intent-description">
+                                <span class="intent-choice-icon">
+                                    <lightning-icon icon-name="utility:download" size="small"></lightning-icon>
+                                </span>
+                                <span class="intent-choice-content">
+                                    <span class="intent-choice-heading">
+                                        <span class="choice-card-label" id="export-intent-label">Export quote structure</span>
+                                        <span class="intent-choice-scope" aria-hidden="true">{exportIntentScope}</span>
+                                    </span>
+                                    <span class="intent-choice-description" id="export-intent-description">Start generating a portable CSV of a quote’s products, quantities, and hierarchy.</span>
+                                </span>
+                                <lightning-icon class="intent-choice-arrow" icon-name="utility:chevronright" size="x-small"></lightning-icon>
                             </button>
                         </div>
                     </div>
@@ -50,10 +88,10 @@
                 <!-- Step 2: Quote -->
                 <template if:true={isStep2}>
                     <div class="wizard-card">
-                        <h3 class="wizard-card-title">Quote details</h3>
+                        <h3 class="wizard-card-title" data-step-heading tabindex="-1">Quote details</h3>
                         <template if:true={isCreate}>
+                            <lightning-input data-step="quote-name" label="New quote name" value={newQuoteName} oninput={handleNewQuoteNameInput} onchange={handleNewQuoteNameChange} onkeydown={handleQuoteNameKeydown} required></lightning-input>
                             <template if:true={showCreateModeEntryControls}>
-                                <lightning-input data-step="quote-name" label="New quote name" value={newQuoteName} oninput={handleNewQuoteNameInput} onchange={handleNewQuoteNameChange} onkeydown={handleQuoteNameKeydown} required></lightning-input>
                                 <p class="slds-text-body_small slds-m-top_small slds-m-bottom_x-small slds-text-color_weak">Choose creation mode (locked for this run).</p>
                                 <div class="choice-cards slds-m-bottom_small">
                                     <button type="button" class={createModeScratchClass} data-mode="SCRATCH" onclick={handleCreateModeChange}>
@@ -62,14 +100,83 @@
                                     <button type="button" class={createModeCsvClass} data-mode="CSV" onclick={handleCreateModeChange}>
                                         <span class="choice-card-label">Create from CSV</span>
                                     </button>
+                                    <button type="button" class={createModeFavoriteClass} data-mode="FAVORITE" onclick={handleCreateModeChange}>
+                                        <span class="choice-card-label">Create with Favorite</span>
+                                    </button>
                                     <button type="button" class={createModePreviousClass} data-mode="PREVIOUS_QUOTES" onclick={handleCreateModeChange}>
                                         <span class="choice-card-label">Create from previous quotes</span>
                                     </button>
+                                    <template if:true={hasCertifiedProductSets}>
+                                        <button type="button" class={createModeProductSetClass} data-mode="PRODUCT_SET" onclick={handleCreateModeChange}>
+                                            <span class="choice-card-label">Create with Product Set</span>
+                                        </button>
+                                    </template>
                                 </div>
-                            </template>
-                            <template if:false={showCreateModeEntryControls}>
-                                <p class="slds-text-body_small slds-m-bottom_x-small"><strong>New quote name:</strong> {newQuoteName}</p>
-                                <p class="slds-text-body_small slds-m-bottom_small"><strong>Mode:</strong> Create from previous quotes</p>
+                                <template if:true={showFavoriteCreateInputs}>
+                                    <div class="slds-box slds-m-bottom_small">
+                                        <lightning-combobox
+                                            data-step="favorite-name"
+                                            label="Favorite"
+                                            value={favoriteDeveloperName}
+                                            options={favoriteOptions}
+                                            onchange={handleFavoriteChange}
+                                            required
+                                        ></lightning-combobox>
+                                        <lightning-input
+                                            data-step="favorite-count"
+                                            class="slds-m-top_small"
+                                            type="number"
+                                            label="Quantity"
+                                            value={favoriteCountValue}
+                                            min="1"
+                                            max="5000"
+                                            step="1"
+                                            onchange={handleFavoriteCountChange}
+                                            required
+                                        ></lightning-input>
+                                        <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
+                                            Enter any whole number from 1–5000. Products are added at quote level with the org-certified Favorite recipe.
+                                        </p>
+                                        <template if:true={favoriteConfigurationError}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{favoriteConfigurationError}</p>
+                                        </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
+                                        </template>
+                                    </div>
+                                </template>
+                                <template if:true={showProductSetCreateInputs}>
+                                    <div class="slds-box slds-m-bottom_small">
+                                        <lightning-combobox
+                                            data-step="product-set-name"
+                                            label="Product Set"
+                                            value={pcmProductSetDeveloperName}
+                                            options={pcmProductSetOptions}
+                                            onchange={handlePcmProductSetChange}
+                                            required
+                                        ></lightning-combobox>
+                                        <lightning-input
+                                            data-step="favorite-count"
+                                            class="slds-m-top_small"
+                                            type="number"
+                                            label="Transaction lines"
+                                            value={favoriteCountValue}
+                                            min="0"
+                                            max="5000"
+                                            step="1"
+                                            onchange={handleFavoriteCountChange}
+                                        ></lightning-input>
+                                        <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
+                                            {selectedRecipeHelpText}
+                                        </p>
+                                        <template if:true={pcmProductSetConfigurationError}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{pcmProductSetConfigurationError}</p>
+                                        </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
+                                        </template>
+                                    </div>
+                                </template>
                             </template>
                             <template if:true={showQuoteInfoProductSetSelector}>
                                 <lightning-radio-group
@@ -102,6 +209,9 @@
                                         <p class="loading-message">Loading recent quotes…</p>
                                     </div>
                                 </template>
+                                <template if:true={repeatBuySourceError}>
+                                    <p class="slds-text-body_small slds-m-bottom_small slds-text-color_error">{repeatBuySourceError}</p>
+                                </template>
                                 <lightning-dual-listbox
                                     name="repeatbuy-quotes"
                                     label="Select source quotes (one or more)"
@@ -111,36 +221,52 @@
                                     value={repeatBuySelectedQuoteIds}
                                     onchange={handleRepeatBuyQuotesSelect}
                                 ></lightning-dual-listbox>
+                                <template if:true={repeatBuyLinesLoading}>
+                                    <div class="loading-wrap slds-m-top_x-small">
+                                        <lightning-spinner alternative-text="Loading quote lines" size="small"></lightning-spinner>
+                                        <p class="loading-message">Loading lines from the selected quotes…</p>
+                                    </div>
+                                </template>
                             </template>
                         </template>
                         <template if:false={isCreate}>
-                            <template if:true={quoteOptionsLoading}>
-                                <div class="loading-wrap">
-                                    <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
-                                    <p class="loading-message">Loading quotes…</p>
-                                </div>
+                            <template if:true={isQuoteRecordContext}>
+                                <p class="slds-text-body_regular slds-m-bottom_small">
+                                    <strong>Quote:</strong> {currentQuoteLabel}
+                                </p>
+                                <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">
+                                    This operation modifies only the quote from which Set Up Quote was opened.
+                                </p>
                             </template>
-                            <template if:false={quoteOptionsLoading}>
-                                <lightning-combobox
-                                    data-step="quote-id"
-                                    label="Select an existing quote"
-                                    value={quoteId}
-                                    options={quoteOptionsForCombobox}
-                                    onchange={handleQuoteSelect}
-                                    placeholder="Select a quote"
-                                    required>
-                                </lightning-combobox>
-                                <template if:true={showQuoteInfoProductSetSelector}>
-                                    <lightning-radio-group
-                                        class="slds-m-top_medium slds-m-bottom_x-small"
-                                        label="Product set"
-                                        options={productSetOptions}
-                                        value={productSetMode}
-                                        type="radio"
-                                        onchange={handleProductSetModeChange}
-                                    ></lightning-radio-group>
-                                    <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">{quoteInfoProductSetHelpText}</p>
+                            <template if:false={isQuoteRecordContext}>
+                                <template if:true={quoteOptionsLoading}>
+                                    <div class="loading-wrap">
+                                        <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+                                        <p class="loading-message">Loading quotes…</p>
+                                    </div>
                                 </template>
+                                <template if:false={quoteOptionsLoading}>
+                                    <lightning-combobox
+                                        data-step="quote-id"
+                                        label="Select an existing quote"
+                                        value={quoteId}
+                                        options={quoteOptionsForCombobox}
+                                        onchange={handleQuoteSelect}
+                                        placeholder="Select a quote"
+                                        required>
+                                    </lightning-combobox>
+                                </template>
+                            </template>
+                            <template if:true={showQuoteInfoProductSetSelector}>
+                                <lightning-radio-group
+                                    class="slds-m-top_medium slds-m-bottom_x-small"
+                                    label="Product set"
+                                    options={productSetOptions}
+                                    value={productSetMode}
+                                    type="radio"
+                                    onchange={handleProductSetModeChange}
+                                ></lightning-radio-group>
+                                <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">{quoteInfoProductSetHelpText}</p>
                             </template>
                         </template>
                         <template if:true={showTransactionTypeSelector}>
@@ -160,7 +286,7 @@
                 <!-- Step 3: Build group hierarchy (Create or Modify: CSV or manual for new groups) -->
                 <template if:true={isStep3}>
                     <div class="wizard-card">
-                        <h3 class="wizard-card-title">Build group hierarchy</h3>
+                        <h3 class="wizard-card-title" data-step-heading tabindex="-1">Build group hierarchy</h3>
                         <template if:true={isCreate}>
                             <template if:true={isCreatePreviousMode}>
                                 <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">
@@ -189,7 +315,7 @@
                                 </template>
                                 <template if:true={importMethod}>
                                     <template if:true={isCsvImport}>
-                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">Select a CSV file with the exact header and columns (Group 1–5, Bundle Product, Product, Quantity). Each row is a path: Group 2 is under Group 1, Group 3 under Group 2, and so on. Use the same Group 1 text on every row of a branch so you do not create a second top-level group.</p>
+                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Each row is a path: Group 2 is under Group 1, Group 3 under Group 2, and so on. Use the same Group 1 text on every row of a branch so you do not create a second top-level group. A line with a fixed term starts on the day it is imported and runs for the Pricing Term Count of a 12-column file (one pricing term when that cell is blank), for one pricing term from an 11-column file, or for one year from an 8-column file. An exported count is the line's billed units, copied as stored, not the time it was in service.</p>
                                         <input type="file" accept=".csv" class="slds-m-bottom_small" onchange={handleCsvFileChange} />
                                         <template if:true={csvFileError}>
                                             <pre class="slds-m-bottom_small slds-text-color_error csv-debug-block">{csvFileError}</pre>
@@ -246,6 +372,30 @@
                                                 Add from CSV
                                             </button>
                                         </li>
+                                        <li>
+                                            <button
+                                                type="button"
+                                                class={modifyRailFavoriteClass}
+                                                data-rail="favorite"
+                                                onclick={handleModifyRailSelect}
+                                                aria-current={modifyRailFavoriteAriaCurrent}
+                                            >
+                                                Favorites
+                                            </button>
+                                        </li>
+                                        <template if:true={hasCertifiedProductSets}>
+                                            <li>
+                                                <button
+                                                    type="button"
+                                                    class={modifyRailProductSetClass}
+                                                    data-rail="productSet"
+                                                    onclick={handleModifyRailSelect}
+                                                    aria-current={modifyRailProductSetAriaCurrent}
+                                                >
+                                                    Product Sets
+                                                </button>
+                                            </li>
+                                        </template>
                                     </ul>
                                 </nav>
                                 <div class="modify-hierarchy-pane">
@@ -289,7 +439,7 @@
                                     <div class={modifyPaneCsvClass}>
                                         <h4 class="slds-text-heading_small slds-m-bottom_x-small">Add from CSV</h4>
                                         <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">
-                                            Select a CSV file with the exact header and columns (Group 1–5, Bundle Product, Product, Quantity). Rows are added to matching existing groups; missing groups are created automatically.
+                                            Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Rows are added to matching existing groups; missing groups are created automatically. A line with a fixed term starts on the day it is imported and runs for the Pricing Term Count of a 12-column file (one pricing term when that cell is blank), for one pricing term from an 11-column file, or for one year from an 8-column file. An exported count is the line's billed units, copied as stored, not the time it was in service.
                                         </p>
                                         <input type="file" accept=".csv" class="slds-m-bottom_small" onchange={handleCsvFileChange} />
                                         <template if:true={csvFileError}>
@@ -312,6 +462,75 @@
                                             ></c-rlm-set-up-quote-hierarchy-tree>
                                         </template>
                                     </div>
+                                    <div class={modifyPaneFavoriteClass}>
+                                        <h4 class="slds-text-heading_small slds-m-bottom_x-small">Favorites</h4>
+                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">
+                                            Add the certified Favorite directly to the quote. No quote line group is selected.
+                                        </p>
+                                        <lightning-combobox
+                                            data-step="favorite-name"
+                                            label="Favorite"
+                                            value={favoriteDeveloperName}
+                                            options={favoriteOptions}
+                                            onchange={handleFavoriteChange}
+                                            required
+                                        ></lightning-combobox>
+                                        <lightning-input
+                                            data-step="favorite-count"
+                                            class="slds-m-top_small"
+                                            type="number"
+                                            label="Quantity"
+                                            value={favoriteCountValue}
+                                            min="1"
+                                            max="5000"
+                                            step="1"
+                                            onchange={handleFavoriteCountChange}
+                                            required
+                                        ></lightning-input>
+                                        <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
+                                            {selectedRecipeHelpText}
+                                        </p>
+                                        <template if:true={favoriteConfigurationError}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{favoriteConfigurationError}</p>
+                                        </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
+                                        </template>
+                                    </div>
+                                    <div class={modifyPaneProductSetClass}>
+                                        <h4 class="slds-text-heading_small slds-m-bottom_x-small">Product Sets</h4>
+                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">
+                                            Add certified default set members directly to the quote in deterministic round-robin order.
+                                        </p>
+                                        <lightning-combobox
+                                            data-step="product-set-name"
+                                            label="Product Set"
+                                            value={pcmProductSetDeveloperName}
+                                            options={pcmProductSetOptions}
+                                            onchange={handlePcmProductSetChange}
+                                            required
+                                        ></lightning-combobox>
+                                        <lightning-input
+                                            data-step="favorite-count"
+                                            class="slds-m-top_small"
+                                            type="number"
+                                            label="Transaction lines"
+                                            value={favoriteCountValue}
+                                            min="0"
+                                            max="5000"
+                                            step="1"
+                                            onchange={handleFavoriteCountChange}
+                                        ></lightning-input>
+                                        <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
+                                            {selectedRecipeHelpText}
+                                        </p>
+                                        <template if:true={pcmProductSetConfigurationError}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{pcmProductSetConfigurationError}</p>
+                                        </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
+                                        </template>
+                                    </div>
                                 </div>
                             </div>
                         </template>
@@ -332,8 +551,11 @@
                 <!-- Step 4: Assign repeated lines to groups -->
                 <template if:true={isStep4}>
                     <div class="wizard-card">
-                        <h3 class="wizard-card-title">Assign repeated lines to groups</h3>
+                        <h3 class="wizard-card-title" data-step-heading tabindex="-1">{stepTitle}</h3>
                         <template if:true={repeatBuyAssignmentsVisible}>
+                            <template if:true={repeatBuyUnpricedMessage}>
+                                <div class="slds-text-color_error slds-m-bottom_small" role="alert">{repeatBuyUnpricedMessage}</div>
+                            </template>
                             <lightning-input
                                 type="search"
                                 label="Filter repeated lines (product / SKU / group)"
@@ -343,9 +565,16 @@
                             <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
                                 Historical prices are reference-only; final pricing is recalculated.
                             </p>
-                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
-                                Select rows with the first checkbox, then set target group once using "Apply to selected". Use row actions for duplicate/remove.
-                            </p>
+                            <template if:true={repeatBuyHasRealGroups}>
+                                <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
+                                    Select rows with the first checkbox, then set target group once using "Apply to selected". Use row actions for duplicate/remove.
+                                </p>
+                            </template>
+                            <template if:false={repeatBuyHasRealGroups}>
+                                <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
+                                    The source quote has no groups. Repeated lines will remain at quote level; adjust quantities or remove lines as needed.
+                                </p>
+                            </template>
                             <div class="repeat-master-detail slds-m-top_small">
                                 <nav class="repeat-master-nav" aria-label="Source quote and group hierarchy">
                                     <template for:each={repeatBuyMasterNodes} for:item="node">
@@ -493,11 +722,14 @@
                 <!-- Step 5: Product count per group (independent step) -->
                 <template if:true={isStep5}>
                     <div class="wizard-card">
-                        <h3 class="wizard-card-title">Product count per group</h3>
+                        <h3 class="wizard-card-title" data-step-heading tabindex="-1">Product count per group</h3>
                         <template if:true={showQuoteLinePreviewBanner}>
                             <div class={quoteLinePreviewBannerClass} role="status">
                                 <template if:true={quoteLinePreviewShowStatusLine}>
                                     <p class="quote-line-preview-primary slds-text-body_regular">{quoteLinePreviewStatusLine}</p>
+                                </template>
+                                <template if:true={quoteLinePreviewConfigurationWarning}>
+                                    <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">{quoteLinePreviewConfigurationWarning}</p>
                                 </template>
                                 <template if:true={quoteLinePreviewBreakdownVisible}>
                                     <div class="quote-line-preview-simple slds-text-body_small slds-m-top_x-small slds-text-color_weak">
@@ -582,7 +814,7 @@
                                             onchange={handleUngroupedProductCountChange}
                                         ></lightning-input>
                                         <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
-                                            These products will be added directly to the quote without a quote line group.
+                                            {ungroupedProductCountNote}
                                         </p>
                                     </div>
                                 </template>
@@ -674,7 +906,7 @@
                 <!-- Step 6: Large Deal (hidden when Modify + quote already Large Deal) -->
                 <template if:true={isStep6}>
                     <div class="wizard-card">
-                        <h3 class="wizard-card-title">Large Deal</h3>
+                        <h3 class="wizard-card-title" data-step-heading tabindex="-1">Large Deal</h3>
                         <lightning-input
                             data-step="large-deal"
                             type="checkbox"
@@ -691,12 +923,151 @@
 
                 <!-- Step 7: Confirm -->
                 <template if:true={isStep7}>
+                    <template if:true={isExportMode}>
+                        <div class="wizard-card export-wizard-card">
+                            <h3 class="wizard-card-title" data-step-heading tabindex="-1">Generate portable quote export</h3>
+                            <p class="export-intro">
+                                We are creating one complete file with quote structure and selling-model semantics. Pricing and other commercial fields are excluded. Each fixed-term line carries its Pricing Term Count: its billed units, copied as stored, not the time it was in service. It imports for that many units from the day it is imported. A line with no stored count runs for one pricing term, and a line whose unit sets no end date is exported without a count and imports without dates.
+                            </p>
+                            <section
+                                class={exportStatusClass}
+                                aria-labelledby="export-progress-title"
+                            >
+                                <template if:false={exportHasFailed}>
+                                    <p class="slds-assistive-text" role="status" aria-live="polite" aria-atomic="true">
+                                        {exportStatusTitle}. {exportStatusMessage}
+                                    </p>
+                                </template>
+                                <template if:true={exportHasFailed}>
+                                    <p class="slds-assistive-text" role="alert">
+                                        {exportStatusTitle}. {exportStatusMessage}
+                                    </p>
+                                </template>
+                                <div class="export-progress-heading">
+                                    <p class="export-progress-kicker">Portable CSV</p>
+                                    <h4
+                                        id="export-progress-title"
+                                        class="export-progress-title"
+                                    >
+                                        {exportStatusTitle}
+                                    </h4>
+                                    <p class="export-progress-message">{exportStatusMessage}</p>
+                                    <template if:true={exportLongWait}>
+                                        <p class="export-progress-long-wait">
+                                            This is taking longer than usual, but the server request is still active.
+                                        </p>
+                                    </template>
+                                </div>
+
+                                <ol class="export-milestones" aria-label="Export progress">
+                                    <template for:each={exportMilestones} for:item="milestone">
+                                        <li
+                                            key={milestone.id}
+                                            class={milestone.itemClass}
+                                            aria-current={milestone.ariaCurrent}
+                                        >
+                                            <span class="export-milestone-marker" aria-hidden="true">
+                                                <template if:true={milestone.showCompletedIcon}>
+                                                    <lightning-icon icon-name="utility:check" size="xx-small"></lightning-icon>
+                                                </template>
+                                                <template if:true={milestone.showErrorIcon}>
+                                                    <lightning-icon icon-name="utility:error" size="xx-small"></lightning-icon>
+                                                </template>
+                                                <template if:true={milestone.showActiveMarker}>
+                                                    <span class="export-milestone-pulse"></span>
+                                                </template>
+                                                <template if:true={milestone.showReadyIcon}>
+                                                    <lightning-icon icon-name="utility:download" size="xx-small"></lightning-icon>
+                                                </template>
+                                                <template if:true={milestone.showNumber}>
+                                                    <span>{milestone.number}</span>
+                                                </template>
+                                            </span>
+                                            <span class="export-milestone-copy">
+                                                <span class="export-milestone-label">{milestone.label}</span>
+                                                <span class="export-milestone-state">{milestone.stateText}</span>
+                                                <span class="export-milestone-description">{milestone.description}</span>
+                                            </span>
+                                        </li>
+                                    </template>
+                                </ol>
+
+                                <template if:true={exportPollingUnavailable}>
+                                    <div class="export-poll-warning" role="status">
+                                        <lightning-icon icon-name="utility:warning" size="x-small"></lightning-icon>
+                                        <div>
+                                            <p class="export-poll-warning-title">Status temporarily unavailable</p>
+                                            <p>The export may still be running. Use Check now to try again.</p>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <div class="export-progress-meta" role="group" aria-label="Export request details">
+                                    <template if:true={exportRunId}>
+                                        <span>Request {exportRunId}</span>
+                                        <span class="export-meta-separator" aria-hidden="true">•</span>
+                                    </template>
+                                    <span>{exportLastCheckedLabel}</span>
+                                    <template if:true={exportStatusDurationLabel}>
+                                        <span class="export-meta-separator" aria-hidden="true">•</span>
+                                        <span>{exportStatusDurationLabel}</span>
+                                    </template>
+                                </div>
+
+                                <template if:true={exportIsRunning}>
+                                    <div class="export-safe-close">
+                                        <lightning-icon icon-name="utility:info" size="x-small"></lightning-icon>
+                                        <p>{exportSafeCloseMessage}</p>
+                                    </div>
+                                </template>
+                                <template if:true={exportIsComplete}>
+                                    <p class="export-file-name">File: {exportFileName}</p>
+                                </template>
+                            </section>
+
+                            <template if:true={exportHasSnapshot}>
+                                <details class="export-snapshot">
+                                    <summary>
+                                        <span class="export-snapshot-title">Export snapshot</span>
+                                        <span class="export-snapshot-headline">{exportSnapshotHeadline}</span>
+                                    </summary>
+                                    <div class="confirm-summary-rows export-snapshot-details">
+                                        <div class="confirm-row"><span class="confirm-label">Quote</span><span class="confirm-value">{exportSummary.quoteLabel}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Physical quote lines</span><span class="confirm-value">{exportSummary.physicalLineCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Exported product roots</span><span class="confirm-value">{exportSummary.exportedRootCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Generated children omitted</span><span class="confirm-value">{exportSummary.omittedGeneratedChildCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Groups</span><span class="confirm-value">{exportSummary.groupCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Empty leaf groups</span><span class="confirm-value">{exportSummary.emptyGroupCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Bundle roots</span><span class="confirm-value">{exportSummary.bundleRootCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Standalone roots</span><span class="confirm-value">{exportSummary.standaloneRootCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">One Time roots</span><span class="confirm-value">{exportSummary.oneTimeRootCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Evergreen roots</span><span class="confirm-value">{exportSummary.evergreenRootCount}</span></div>
+                                        <div class="confirm-row"><span class="confirm-label">Term Defined roots</span><span class="confirm-value">{exportSummary.termDefinedRootCount}</span></div>
+                                    </div>
+                                </details>
+                            </template>
+                            <template if:true={exportHasWarnings}>
+                                <div class="export-warning slds-m-top_medium" role="status">
+                                    <template for:each={exportWarnings} for:item="warning">
+                                        <p key={warning}>{warning}</p>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <template if:false={isExportMode}>
                     <div class="wizard-card">
-                        <h3 class="wizard-card-title">Review and run</h3>
+                        <h3 class="wizard-card-title" data-step-heading tabindex="-1">Review and run</h3>
+                        <template lwc:if={removalRunRefusal}>
+                            <div class="slds-text-color_error slds-m-bottom_small" role="alert">{removalRunRefusal}</div>
+                        </template>
                         <template if:true={showQuoteLinePreviewBanner}>
                             <div class={quoteLinePreviewBannerClass} role="status">
                                 <template if:true={quoteLinePreviewShowStatusLine}>
                                     <p class="quote-line-preview-primary slds-text-body_regular">{quoteLinePreviewStatusLine}</p>
+                                </template>
+                                <template if:true={quoteLinePreviewConfigurationWarning}>
+                                    <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">{quoteLinePreviewConfigurationWarning}</p>
                                 </template>
                                 <template if:true={quoteLinePreviewBreakdownVisible}>
                                     <div class="quote-line-preview-simple slds-text-body_small slds-m-top_x-small slds-text-color_weak">
@@ -730,6 +1101,12 @@
                         <div class="confirm-summary-rows">
                             <div class="confirm-row"><span class="confirm-label">Mode</span><span class="confirm-value">{confirmModeLabel}</span></div>
                             <div class="confirm-row"><span class="confirm-label">Quote</span><span class="confirm-value">{confirmQuoteLabel}</span></div>
+                            <template if:true={isFavoriteLikeMode}>
+                                <div class="confirm-row"><span class="confirm-label">{selectedRecipeLabel}</span><span class="confirm-value">{favoriteDisplayName}</span></div>
+                                <div class="confirm-row"><span class="confirm-label">Requested count</span><span class="confirm-value">{requestedRecipeCountValue}</span></div>
+                                <div class="confirm-row"><span class="confirm-label">Current quote lines</span><span class="confirm-value">{favoriteCurrentLineCount}</span></div>
+                                <div class="confirm-row"><span class="confirm-label">Estimated post-run total</span><span class="confirm-value">{favoriteEstimatedPostRunTotal}</span></div>
+                            </template>
                             <template if:true={confirmProductSetVisible}>
                                 <div class="confirm-row"><span class="confirm-label">Product set</span><span class="confirm-value">{confirmProductSetLabel}</span></div>
                             </template>
@@ -743,28 +1120,35 @@
                                 <div class="confirm-row"><span class="confirm-label">New subgroups under existing</span><span class="confirm-value">{confirmNewSubgroupsCount} new subgroup(s)</span></div>
                             </template>
                             <template if:true={confirmUngroupedProductCount}>
-                                <div class="confirm-row"><span class="confirm-label">Product count for quote</span><span class="confirm-value">{confirmUngroupedProductCount} ungrouped product(s)</span></div>
+                                <div class="confirm-row"><span class="confirm-label">Product count for quote</span><span class="confirm-value">{confirmUngroupedProductLabel}</span></div>
                             </template>
                             <div class="confirm-row"><span class="confirm-label">Large Deal</span><span class="confirm-value">{confirmLargeDealLabel}</span></div>
                         </div>
-                        <div class="confirm-hierarchy-wrap">
-                            <p class="slds-text-body_small slds-m-bottom_x-small confirm-hierarchy-heading">Hierarchy</p>
-                            <template if:true={confirmHasHierarchy}>
-                                <c-rlm-set-up-quote-hierarchy-tree
-                                    data-step="hierarchy-confirm"
-                                    display-hierarchy-json={confirmDisplayHierarchyJson}
-                                    product-counts-json={confirmEffectiveProductCountsJson}
-                                    show-product-counts={hierarchyConfirmShowProductCounts}
-                                    allow-add-nodes={hierarchyConfirmAllowAddNodes}
-                                    allow-rename={hierarchyConfirmAllowRename}
-                                    suppress-sync={hierarchyConfirmSuppressSync}
-                                    show-section-header={hierarchyConfirmShowSectionHeader}
-                                ></c-rlm-set-up-quote-hierarchy-tree>
-                            </template>
-                            <template if:false={confirmHasHierarchy}>
-                                <p class="slds-text-color_weak slds-text-body_small">No groups added.</p>
-                            </template>
-                        </div>
+                        <template if:false={isFavoriteLikeMode}>
+                            <div class="confirm-hierarchy-wrap">
+                                <p class="slds-text-body_small slds-m-bottom_x-small confirm-hierarchy-heading">Hierarchy</p>
+                                <template if:true={confirmHasHierarchy}>
+                                    <c-rlm-set-up-quote-hierarchy-tree
+                                        data-step="hierarchy-confirm"
+                                        display-hierarchy-json={confirmDisplayHierarchyJson}
+                                        product-counts-json={confirmEffectiveProductCountsJson}
+                                        show-product-counts={hierarchyConfirmShowProductCounts}
+                                        allow-add-nodes={hierarchyConfirmAllowAddNodes}
+                                        allow-rename={hierarchyConfirmAllowRename}
+                                        suppress-sync={hierarchyConfirmSuppressSync}
+                                        show-section-header={hierarchyConfirmShowSectionHeader}
+                                    ></c-rlm-set-up-quote-hierarchy-tree>
+                                </template>
+                                <template if:false={confirmHasHierarchy}>
+                                    <p class="slds-text-color_weak slds-text-body_small">No groups added.</p>
+                                </template>
+                            </div>
+                        </template>
+                        <template if:true={isFavoriteLikeMode}>
+                            <p class="slds-m-top_medium slds-text-body_small slds-text-color_weak">
+                                Exact capacity depends on this org’s certified configuration. The request runs once, is never auto-split, and adds products at quote level.
+                            </p>
+                        </template>
                         <p class="slds-m-top_medium slds-text-body_small">Click Run to execute Set Up Quote.</p>
                         <template if:true={loading}>
                             <div class="loading-wrap slds-m-top_medium">
@@ -773,13 +1157,20 @@
                             </div>
                         </template>
                     </div>
+                    </template>
                 </template>
 
                 <!-- Step 8: Result -->
                 <template if:true={isStep8}>
                     <div class="wizard-card">
-                        <h3 class="wizard-card-title">Result</h3>
-                        <template if:true={result}>
+                        <h3 class="wizard-card-title" data-step-heading tabindex="-1">Result</h3>
+                        <template if:true={loading}>
+                            <div class="loading-wrap slds-m-top_medium">
+                                <lightning-spinner alternative-text="Running Set Up Quote" size="small"></lightning-spinner>
+                                <p class="loading-message">{setupProgressMessage}</p>
+                            </div>
+                        </template>
+                        <template if:true={isTraditionalResult}>
                             <template if:true={result.success}>
                                 <div class="result-block result-success">
                                     <lightning-icon icon-name="utility:success" size="small" class="result-icon"></lightning-icon>
@@ -798,6 +1189,9 @@
                                     <div>
                                         <p class="result-title">Failed</p>
                                         <p class="result-detail">{result.errorMessage}</p>
+                                        <template if:true={result.quoteId}>
+                                            <p class="result-detail slds-m-top_x-small">Quote Id: {result.quoteId}. Select Done to open the retained quote for retry or cleanup.</p>
+                                        </template>
                                     </div>
                                 </div>
                             </template>
@@ -822,7 +1216,7 @@
                     </template>
                     <template if:true={isStep4}>
                         <template if:true={isCreatePreviousMode}>
-                            <lightning-button label="Next" variant="brand" onclick={handleAssignRepeatNext} disabled={loading}></lightning-button>
+                            <lightning-button label="Next" variant="brand" onclick={handleAssignRepeatNext} disabled={assignRepeatNextDisabled}></lightning-button>
                         </template>
                         <template if:false={isCreatePreviousMode}>
                             <lightning-button label="Next" variant="brand" onclick={handleProductCountsNext} disabled={loading}></lightning-button>
@@ -838,8 +1232,20 @@
                 <template if:true={showSubmit}>
                     <lightning-button label="Run" variant="brand" onclick={handleSubmit} disabled={loading}></lightning-button>
                 </template>
+                <template if:true={showExportActions}>
+                    <template if:true={showExportRefresh}>
+                        <lightning-button label={exportRefreshLabel} onclick={handleRefreshExportStatus} disabled={exportChecking}></lightning-button>
+                    </template>
+                    <template if:true={showExportRetry}>
+                        <lightning-button label="Retry export" variant="brand" onclick={handleRetryExport} disabled={loading} class="export-retry-action"></lightning-button>
+                    </template>
+                    <template if:true={showExportDownload}>
+                        <a class="slds-button slds-button_brand" href={exportDownloadUrl} download={exportFileName} target="_blank" rel="noopener">Download CSV</a>
+                    </template>
+                    <lightning-button label="Close" onclick={handleExportDone} class="export-close-action"></lightning-button>
+                </template>
                 <template if:true={showDone}>
-                    <lightning-button label="Done" variant="brand" onclick={handleDone}></lightning-button>
+                    <lightning-button label={doneButtonLabel} variant="brand" onclick={handleDone}></lightning-button>
                 </template>
             </footer>
         </div>

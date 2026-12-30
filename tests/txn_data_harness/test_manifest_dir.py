@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = REPO_ROOT / "skills" / "txn-data-harness" / "scripts"
 # Every child process starts with this guard, so no test here can reach an org or the `sf`
 # program whatever the machine's sign-in is: building the org client, resolving a sign-in or
 # starting any program records a mark in the file named by RLM_TEST_SENTINEL and ends the child.
@@ -27,7 +28,7 @@ def _stop(what, code):
         fh.write(what + "\\n")
     raise SystemExit(code)
 subprocess.Popen = lambda *a, **k: _stop("spawn", 98)
-from scripts.txn_data_harness import auth
+from txn_data_harness import auth
 auth.resolve_auth = lambda *a, **k: _stop("sign-in", 97)
 auth.SfRestClient.__init__ = lambda *a, **k: _stop("client", 97)
 auth.SfRestClient.from_alias = classmethod(lambda *a, **k: _stop("client", 97))
@@ -38,12 +39,12 @@ module = sys.argv[1]
 sys.argv = [module] + sys.argv[2:]
 runpy.run_module(module, run_name="__main__", alter_sys=True)
 """
-CODE = GUARD + "from scripts.txn_data_harness.manifests import MANIFEST_DIR; print(MANIFEST_DIR)"
+CODE = GUARD + "from txn_data_harness.manifests import MANIFEST_DIR; print(MANIFEST_DIR)"
 
 
 def _env(**extra: str) -> dict:
     env = {k: v for k, v in os.environ.items() if k != "RLM_OUTPUT_ROOT"}
-    env["PYTHONPATH"] = str(REPO_ROOT)
+    env["PYTHONPATH"] = os.pathsep.join([str(SCRIPTS), str(SCRIPTS / "_shared")])
     env.update(extra)
     return env
 
@@ -88,9 +89,14 @@ def _run(args: list[str], cwd: Path, **extra: str) -> subprocess.CompletedProces
     return _exec(["-c", BOOT, *args], cwd, _env(**extra))
 
 
+def _errors(run: subprocess.CompletedProcess) -> list[str]:
+    """The lines on stderr, without the one that names the org."""
+    return [ln for ln in run.stderr.splitlines() if ln.strip() and ln != "Org: x"]
+
+
 def _one_line_stop(run: subprocess.CompletedProcess) -> None:
     assert not run.reached_org, "the client was built or a program started before the folder check"
-    lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
+    lines = _errors(run)
     assert run.returncode != 0, run.stdout
     assert len(lines) == 1 and "Traceback" not in run.stderr, run.stderr
 
@@ -99,9 +105,9 @@ def test_uncreatable_output_root_stops_every_entry_point_in_one_line(tmp_path: P
     blocker = tmp_path / "file"
     blocker.write_text("x", encoding="utf-8")
     bad = str(blocker / "sub")
-    for args in (["scripts.txn_data_harness.cli", "prune", "--older-than", "1d"],
-                 ["scripts.txn_data_harness.cli", "inspect", "--latest"],
-                 ["scripts.txn_data_harness.generate", "--org", "x", "--dry-run"]):
+    for args in (["txn_harness", "prune", "--older-than", "1d"],
+                 ["txn_harness", "inspect", "--latest"],
+                 ["txn_harness", "plan", "--target-org", "x"]):
         run = _run(args, tmp_path, RLM_OUTPUT_ROOT=bad)
         if "usage:" in run.stderr:  # an argument spelled wrongly would hide the check
             raise AssertionError(run.stderr)
@@ -113,7 +119,7 @@ def test_deleted_current_folder_stops_in_one_line(tmp_path: Path) -> None:
     gone = tmp_path / "gone"
     gone.mkdir()
     code = GUARD + ("import os, shutil, sys; os.chdir(sys.argv[1]); shutil.rmtree(sys.argv[1]); "
-            "from scripts.txn_data_harness.cli import main; "
+            "from txn_harness import main; "
             "sys.exit(main(['prune', '--older-than', '1d']))")
     run = _exec(["-c", code, str(gone)], tmp_path, _env())
     # The folder is gone before the import, so the rule cannot read it.
@@ -124,17 +130,18 @@ def test_deleted_current_folder_stops_in_one_line(tmp_path: Path) -> None:
 def test_plugin_cache_copy_stops_in_one_line(tmp_path: Path) -> None:
     import shutil
     copy = tmp_path / "plugins" / "cache" / "m" / "p" / "v1"
-    shutil.copytree(REPO_ROOT / "scripts", copy / "scripts",
-                    ignore=shutil.ignore_patterns("__pycache__", "out"))
-    run = _run(["scripts.txn_data_harness.cli", "prune", "--older-than", "1d"], copy,
-               PYTHONPATH=str(copy))
+    scripts = copy / SCRIPTS.relative_to(REPO_ROOT)
+    shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    (copy / "cumulusci.yml").touch()  # what marks this repository
+    run = _run(["txn_harness", "prune", "--older-than", "1d"], copy,
+               PYTHONPATH=os.pathsep.join([str(scripts), str(scripts / "_shared")]))
     _one_line_stop(run)
     assert "RLM_OUTPUT_ROOT" in run.stderr, run.stderr
     assert not (copy / "scripts" / "txn_data_harness" / "out").exists()
 
 
 def test_unusable_dir_cannot_be_pruned(tmp_path: Path) -> None:
-    code = GUARD + ("import datetime as dt; from scripts.txn_data_harness import manifests as m; "
+    code = GUARD + ("import datetime as dt; from txn_data_harness import manifests as m; "
             "m.prune_old_runs(dt.timedelta(days=1), dry_run=False)")
     (tmp_path / "f").write_text("x", encoding="utf-8")
     run = _exec(["-c", code], tmp_path,
@@ -146,18 +153,17 @@ def test_unusable_dir_cannot_be_pruned(tmp_path: Path) -> None:
 # Only commands that start NEW runs write here. `step` and `unapply` save back to the manifest
 # file they were given and check that file instead: test_resume_writes_back.py.
 
-CLI = "scripts.txn_data_harness.cli"
-GEN = "scripts.txn_data_harness.generate"
+CLI = "txn_harness"
 WRITERS = {  # command line -> exit code of "could not run, nothing written"
-    "run": ([GEN, "--org", "x"], 4),
-    "q2c": ([CLI, "quote-to-cash", "--org", "x"], 4),
+    "run": ([CLI, "run", "--target-org", "x"], 4),
+    "q2c": ([CLI, "quote-to-cash", "--target-org", "x"], 4),
 }
 
 
 def _assert_refused(run: subprocess.CompletedProcess, code: int) -> None:
     assert run.returncode == code, (run.returncode, run.stdout, run.stderr)
     assert not run.reached_org, "the client was built or a program started before the folder check"
-    lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
+    lines = _errors(run)
     assert len(lines) == 1 and "Traceback" not in run.stderr, run.stderr
     assert "run files" in run.stderr, run.stderr
 
@@ -198,14 +204,14 @@ def test_read_only_parent_stops_every_writer(tmp_path: Path) -> None:
 
 
 def test_writer_creates_the_folder_when_it_can(tmp_path: Path) -> None:
-    run = _run([GEN, "--org", "x"], tmp_path)  # the folder is made first, then the stand-in client stops it
+    run = _run([CLI, "run", "--target-org", "x"], tmp_path)  # the folder is made first, then the stand-in client stops it
     assert (tmp_path / "scripts" / "txn_data_harness" / "out").is_dir(), run.stderr
     assert run.reached_org and run.returncode == 97, (run.returncode, run.stderr)  # stopped by the stub, not an org
 
 
 def test_dry_run_writes_nothing(tmp_path: Path) -> None:
     (tmp_path / "scripts").write_text("x", encoding="utf-8")
-    run = _run([GEN, "--org", "x", "--dry-run"], tmp_path)
+    run = _run([CLI, "run", "--target-org", "x", "--dry-run"], tmp_path)
     assert "run files" not in run.stderr or run.returncode != 0
     assert (tmp_path / "scripts").is_file()
 
@@ -218,7 +224,7 @@ def _json_stdout(run: subprocess.CompletedProcess) -> dict:
 def test_verify_json_uses_its_could_not_run_contract(tmp_path: Path) -> None:
     blocker = tmp_path / "f"
     blocker.write_text("x", encoding="utf-8")
-    run = _run([CLI, "verify", "--org", "x", "--latest", "--json"], tmp_path,
+    run = _run([CLI, "verify", "--target-org", "x", "--latest", "--json"], tmp_path,
                RLM_OUTPUT_ROOT=str(blocker / "sub"))
     assert run.returncode == 2, (run.stdout, run.stderr)
     body = _json_stdout(run)
@@ -227,7 +233,7 @@ def test_verify_json_uses_its_could_not_run_contract(tmp_path: Path) -> None:
 
 def test_verify_with_ids_does_not_need_the_folder(tmp_path: Path) -> None:
     (tmp_path / "scripts").write_text("x", encoding="utf-8")
-    run = _run([CLI, "verify", "--org", "x", "--invoice-ids", "3ttAAAAAAAAAAAAAAA", "--json"],
+    run = _run([CLI, "verify", "--target-org", "x", "--invoice-ids", "3ttAAAAAAAAAAAAAAA", "--json"],
                tmp_path)
     assert "run files" not in run.stdout + run.stderr, run.stderr
 
@@ -235,6 +241,6 @@ def test_verify_with_ids_does_not_need_the_folder(tmp_path: Path) -> None:
 def test_commands_that_never_touch_manifests_do_not_need_the_folder(tmp_path: Path) -> None:
     blocker = tmp_path / "f"
     blocker.write_text("x", encoding="utf-8")
-    run = _run([CLI, "credit-memo", "--org", "x", "--invoice", "3ttAAAAAAAAAAAAAAA"], tmp_path,
+    run = _run([CLI, "credit-memo", "--target-org", "x", "--invoice", "3ttAAAAAAAAAAAAAAA"], tmp_path,
                RLM_OUTPUT_ROOT=str(blocker / "sub"))
     assert "run files" not in run.stderr, run.stderr

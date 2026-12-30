@@ -1,0 +1,56 @@
+name: Browser setup scripts
+
+# The suite that runs scripts/setup_ui/ in a real browser, against a faked org: no org, no secrets.
+# It takes too long for the gate and needs Playwright, which the gate does not install. It runs only
+# for the paths below, so it must never become a required check: a filtered run reports nothing, and
+# a required check that reports nothing blocks the pull request.
+on:
+  pull_request:
+    paths:
+      - "scripts/setup_ui/**"
+      # The other pin of the same Playwright version; Dependabot moves the two together.
+      - "scripts/doc_snapshot/requirements.txt"
+      # What the scripts and the suite import from elsewhere in the repository.
+      - "scripts/session_url.py"
+      - "scripts/scratch_password.py"
+      - "scripts/sf_errors.py"
+      - "scripts/ai/check_robot_session_urls.py"
+      - "tests/test_setup_ui_browser.py"
+      - ".github/workflows/setup-ui-browser.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setup-ui-browser-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-suite:
+    name: Setup scripts in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      # The version comes from the pin, and the browser from that version: neither is written here.
+      - name: Install the pinned Playwright and its browser
+        run: |
+          set -euo pipefail
+          python -m pip install -r scripts/setup_ui/requirements.txt
+          python -m playwright install --only-shell --with-deps chromium
+
+      - name: Check that the browser starts
+        run: python scripts/setup_ui/enable_document_builder.py --check
+
+      - name: Run the browser suite
+        run: python tests/test_setup_ui_browser.py

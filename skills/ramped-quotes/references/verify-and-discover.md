@@ -101,7 +101,7 @@ per-period subtotal and **% of TCV**, and the ramp-by-product matrix (grouped on
 `RampIdentifier`, labelled by `Product2.Name`/`StockKeepingUnit`). Sum the
 platform-computed **`NetTotalPrice`** for TCV and subtotals — it is the
 **post-discount, prorated** line total that propagates to the posted invoice
-(`scripts/txn_data_harness/docs/contracts-sales-txn-quote.md`). Do **not** sum `TotalPrice`:
+(`skills/txn-data-harness/references/contracts-sales-txn-quote.md`). Do **not** sum `TotalPrice`:
 it isn't reliably the net total. In the 2026-11-11 UI ramps (fresh 264 `ent-sb0` scratch orgs) it
 equalled quantity × net on Term lines but stayed at the un-uplifted price on One-Time and Evergreen
 lines (Quick Rule 10). Do **not** derive totals from `Quantity × NetUnitPrice` either (unreliable for
@@ -123,7 +123,7 @@ sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Name, CurrencyIsoCode FROM Account WHERE Name = '<name>'"
 # PricebookEntry — a ramp needs BOTH Product2Id and this. Match the SKU on
 # Product2.StockKeepingUnit (the repo's SKU field, per scripts/build_quote_to_asset.py
-# and scripts/txn_data_harness/discovery.py — NOT ProductCode). Filter to the ACCOUNT
+# and skills/txn-data-harness/scripts/txn_data_harness/discovery.py — NOT ProductCode). Filter to the ACCOUNT
 # currency and require BOTH the entry and the product active (IsActive = true AND
 # Product2.IsActive = true), and read the selling model: a product can expose several
 # (e.g. Evergreen / Term Monthly / Term Annual) and the model dictates which line

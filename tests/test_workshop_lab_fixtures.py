@@ -137,12 +137,14 @@ Poll = namedtuple("Poll", "asset_ids status")
 
 @contextmanager
 def _fake_modules(**modules):
-    """Stand in for txn_data_harness submodules (which import requests): name -> namespace."""
+    """Stand in for txn_data_harness submodules: name -> namespace."""
     import importlib
-    pkg = importlib.import_module("scripts.txn_data_harness")
+    pkg = importlib.import_module("txn_data_harness")
+    # scripts/ stands first on the path here (build_quote_to_asset puts it there), and holds a folder of this name.
+    assert pkg.__file__ and pkg.__file__.startswith(str(fx.HARNESS)), pkg
     saved = {}
     for short, fake in modules.items():
-        name = f"scripts.txn_data_harness.{short}"
+        name = f"txn_data_harness.{short}"
         saved[short] = (sys.modules.get(name), pkg.__dict__.get(short))
         sys.modules[name] = fake
         setattr(pkg, short, fake)
@@ -150,7 +152,7 @@ def _fake_modules(**modules):
         yield
     finally:
         for short, (module, attr) in saved.items():
-            name = f"scripts.txn_data_harness.{short}"
+            name = f"txn_data_harness.{short}"
             if module is None:
                 sys.modules.pop(name, None)
             else:

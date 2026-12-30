@@ -495,12 +495,13 @@ try:
     task.logger = logging.getLogger("test_deploy_es_run")
     calls = []
     task._check_versions = lambda: calls.append("read-back")
+    task._warn_promotions_step_gone = lambda: calls.append("promotions look")
     task.check_only = True
     check("check_only: the deploy runs and the read-back is skipped",
           task._run_task() == "deployed" and calls == [], calls)
     task.check_only = False
     check("a real deploy runs the read-back",
-          task._run_task() == "deployed" and calls == ["read-back"], calls)
+          task._run_task() == "deployed" and calls == ["promotions look", "read-back"], calls)
     check("_get_package_zip keeps the package it returns",
           task._deployed_package == _BaseStub.package)
     _BaseStub.package = {"ExpressionSetDefinition": ["X"]}  # a collision map, not a zip
@@ -745,5 +746,51 @@ try:
 finally:
     os.chdir(start_dir)
     restore()
+
+print("\n[promotions] a rebuild that drops the promotions pricing step says so once, and never stops")
+
+
+def promotions_logs(settings, package_=package):
+    """The log of the look alone; ``settings`` is what the org answers, or an exception."""
+    task_ = make_task("fail", deployed_rows(), package_)
+    task_.project_config = types.SimpleNamespace(repo_root=str(REPO))
+    reads = []
+
+    def fake(username, cwd):
+        reads.append(username)
+        if isinstance(settings, Exception):
+            raise settings
+        return settings
+
+    real, mod.read_settings = mod.read_settings, fake
+    try:
+        task_._warn_promotions_step_gone()
+    finally:
+        mod.read_settings = real
+    return task_.logs, reads
+
+
+FIELD = mod.DEFAULT_LIBRARY_FIELD
+logs, reads = promotions_logs({FIELD: mod.PROMOTIONS_LIBRARY})
+check("an org that ran the flow: exactly one warning, which names the cure",
+      [level for level, _ in logs] == ["WARNING"]
+      and "cci flow run prepare_promotions_default" in logs[0][1], logs)
+check("…after one read of the settings", len(reads) == 1, reads)
+check("an org that never ran the flow: one read and nothing printed",
+      promotions_logs({"defaultCatalog": "x"}) == ([], ["u@x.test"]))
+check("another default library, which the flow did not make: nothing printed",
+      promotions_logs({FIELD: "Somebody_Elses"})[0] == [])
+logs, _ = promotions_logs(RuntimeError("retrieve failed"))
+check("a read that fails is one info line, not a warning and not a stop",
+      [level for level, _ in logs] == ["INFO"] and "retrieve failed" in logs[0][1], logs)
+other = build_package([f for f in sent if not f.name.startswith(PRICING + ".")])
+check("a deploy without the pricing procedure reads nothing",
+      promotions_logs({FIELD: mod.PROMOTIONS_LIBRARY}, other) == ([], []))
+check("nothing deployed: reads nothing",
+      promotions_logs({FIELD: mod.PROMOTIONS_LIBRARY}, None) == ([], []))
+promotions_source = (REPO / "tasks" / "rlm_promotions.py").read_text(encoding="utf-8")
+check("the library and field names are those of the promotions tasks",
+      f'TRANSACTION_LIBRARY = "{mod.PROMOTIONS_LIBRARY}"' in promotions_source
+      and f'DEFAULT_LIBRARY_FIELD = "{FIELD}"' in promotions_source)
 
 sys.exit(harness.finish())

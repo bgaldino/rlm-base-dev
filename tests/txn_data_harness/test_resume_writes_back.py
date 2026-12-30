@@ -16,13 +16,14 @@ from pathlib import Path
 
 import pytest
 
-from .test_manifest_dir import GUARD, _env, _exec
+from test_manifest_dir import GUARD, _env, _exec
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHILD = GUARD + """
 import json, sys
-from scripts.txn_data_harness import auth, cli
-from scripts.txn_data_harness.discovery import Account
+from txn_data_harness import auth
+import txn_harness as cli
+from txn_data_harness.discovery import Account
 def _note(what):
     with open(os.environ["RLM_TEST_CALLS"], "a", encoding="utf-8") as fh:
         fh.write(what + "\\n")
@@ -66,7 +67,7 @@ def _cli(args: list[str], cwd: Path, root: Path | None = None):
 
 
 def _step(ref: str, cwd: Path, root: Path | None = None):
-    return _cli(["step", "--org", "x", "--manifest", ref, "--to-stage", "invoice_posted"],
+    return _cli(["step", "--target-org", "x", "--manifest", ref, "--to-stage", "invoice_posted"],
                 cwd, root)
 
 
@@ -147,7 +148,7 @@ def test_read_only_destination_stops_before_any_stage(tmp_path: Path, what: str)
         target.chmod(0o600 if what == "file" else 0o700)
     assert run.returncode == 1, (run.stdout, run.stderr)
     assert calls == [], "the client was built or a stage ran before the save check"
-    lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
+    lines = [ln for ln in run.stderr.splitlines() if ln.strip() and ln != "Org: x"]
     assert len(lines) == 1 and str(source.resolve()) in run.stderr, run.stderr
     assert json.loads(source.read_text())["reached_stage"] == "invoice_draft"
 
@@ -158,7 +159,7 @@ def test_unapply_records_the_new_row_in_the_file_it_was_given(tmp_path: Path) ->
                        payment_application_ids=["0b1"])
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    run, calls = _cli(["unapply", "--org", "x", "--manifest", str(source), "--only", "payment"],
+    run, calls = _cli(["unapply", "--target-org", "x", "--manifest", str(source), "--only", "payment"],
                       elsewhere)
     assert run.returncode == 0, (run.stdout, run.stderr)
     assert "unapply 0b1" in calls
@@ -175,7 +176,7 @@ def test_unapply_with_a_read_only_destination_stops_before_the_org(
     target = source if what == "file" else source.parent
     target.chmod(0o400 if what == "file" else 0o500)
     try:
-        run, calls = _cli(["unapply", "--org", "x", "--manifest", str(source)], tmp_path)
+        run, calls = _cli(["unapply", "--target-org", "x", "--manifest", str(source)], tmp_path)
     finally:
         target.chmod(0o600 if what == "file" else 0o700)
     assert run.returncode == 2, (run.stdout, run.stderr)
@@ -184,8 +185,8 @@ def test_unapply_with_a_read_only_destination_stops_before_the_org(
 
 
 def test_a_new_run_still_writes_under_the_output_root(tmp_path: Path) -> None:
-    from scripts.txn_data_harness.manifests import manifest_file, write_manifest
-    from scripts.txn_data_harness.models import Manifest
+    from txn_data_harness.manifests import manifest_file, write_manifest
+    from txn_data_harness.models import Manifest
 
     m = Manifest(run_id="DEMO-NEW")
     assert m.source_path is None
@@ -208,8 +209,8 @@ def test_a_broken_output_root_does_not_block_a_resume_of_a_file_elsewhere(tmp_pa
 
 def test_a_missing_manifest_stops_in_one_line_before_the_org(tmp_path: Path) -> None:
     run, calls = _step(str(tmp_path / "nope.json"), tmp_path)
-    assert run.returncode == 1 and calls == [], (run.stdout, run.stderr)
-    lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
+    assert run.returncode == 2 and calls == [], (run.stdout, run.stderr)
+    lines = [ln for ln in run.stderr.splitlines() if ln.strip() and ln != "Org: x"]
     assert len(lines) == 1 and "Traceback" not in run.stderr, run.stderr
 
 
@@ -228,7 +229,7 @@ def test_a_step_with_nothing_left_runs_on_a_read_only_manifest(tmp_path: Path) -
 
 
 def test_a_save_keeps_the_file_mode_the_user_chose(tmp_path: Path) -> None:
-    from scripts.txn_data_harness.manifests import load_manifest, write_manifest
+    from txn_data_harness.manifests import load_manifest, write_manifest
 
     source = _manifest(tmp_path / "runs" / f"{RUN}.json")
     source.chmod(0o600)
@@ -242,8 +243,8 @@ def test_a_save_keeps_the_file_mode_the_user_chose(tmp_path: Path) -> None:
 def test_a_copy_of_a_loaded_manifest_keeps_its_file(tmp_path: Path) -> None:
     import dataclasses
 
-    from scripts.txn_data_harness.manifests import load_manifest
-    from scripts.txn_data_harness.models import Manifest
+    from txn_data_harness.manifests import load_manifest
+    from txn_data_harness.models import Manifest
 
     source = _manifest(tmp_path / f"{RUN}.json")
     m = load_manifest(str(source))

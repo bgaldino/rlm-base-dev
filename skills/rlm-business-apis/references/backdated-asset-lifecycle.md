@@ -60,9 +60,9 @@ doesn't need replacing:
 - **Ours on top:** the `RLM_ARC_AssetValidator` pre-check (blocks swap/upgrade/downgrade,
   transfer and rollback for the asset types 264 Help still excludes), separate Swap/Upgrade/
   Downgrade choices, English labels, and a **confirmation screen for every backdated date**
-  (amend/cancel, renew, transfer, swap/upgrade/downgrade), which Help recommends. When the platform refuses an
-  amendment, renewal or cancellation, a screen shows the reason, and the viewer still gets it to mark the row
-  [Measured: 2026-12-27, 264, scratch]. A refused swap, upgrade, downgrade, transfer or rollback goes only to the viewer [Repo: the flow].
+  (amend/cancel, renew, transfer, swap/upgrade/downgrade), which Help recommends. When the platform refuses
+  any of these actions, or a rollback, a screen shows the reason, and the viewer still gets it to mark the row
+  [Measured: 2026-12-28, 264, scratch].
 
 To diff against a newer template: Flow Builder → open *Amend, Renew, and Cancel Assets* → Save
 As a new flow (don't activate) → retrieve it. The template itself can't be retrieved (it's a
@@ -182,10 +182,11 @@ Set `Status = Activated` on each returned order (create the order from a returne
 - **billing address and a bill-to contact**. Otherwise: *"We couldn't activate the Order. Enter the
   billing address and bill to contact associated with the account, and try again."*
   - This differs from new-sale orders on 262, which activated without them (txn-data-harness:
-    `scripts/txn_data_harness/docs/contracts-sales-txn-quote.md`).
+    `skills/txn-data-harness/references/contracts-sales-txn-quote.md`).
   - On 264, one quote-created new-sale order activated with billing not gating
     (`building-usage-assets.md`), and the harness's direct order reached a Posted invoice
-    (txn-data-harness: `followups.md`). A direct-Place new-sale order on 264 without an
+    (txn-data-harness:
+    `skills/txn-data-harness/references/open-probes.md`). A direct-Place new-sale order on 264 without an
     AppUsageAssignment, on an account with addresses and a contact, activated with a shipping
     address only; one with no address fields, on an account with neither, was refused with a
     variant of that message that also names the shipping address

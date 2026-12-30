@@ -5,15 +5,16 @@ Opportunities, Quotes, Orders, activated Assets, Billing Schedules, **Posted
 Invoices**, and optionally credits and payments applied to them — by driving the
 real transaction lifecycle.
 
-The tool lives at [`scripts/txn_data_harness/`](../../scripts/txn_data_harness/); its
-[`README.md`](../../scripts/txn_data_harness/README.md) is the CLI/flag/config reference.
+The tool lives at [`skills/txn-data-harness/`](../../skills/txn-data-harness/SKILL.md); its
+[`command-line.md`](../../skills/txn-data-harness/references/command-line.md) is the CLI/flag/config reference.
+`cli <command>` in this text is short for `python skills/txn-data-harness/scripts/txn_harness.py <command>`, also in the harness's own messages.
 This guide is the **operational** companion: how to run it against a live org,
 verify the output, and clean up afterward.
 
 **Where run files go.** The paths and commands below assume a clone run from its root, where
 manifests are written to `scripts/txn_data_harness/out/`. From a plugin install, run from your
-own folder with the install folder on `PYTHONPATH`, for example
-`PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli plan --org <sf-alias>`;
+own folder with the script's full path, for example
+`python <install folder>/skills/txn-data-harness/scripts/txn_harness.py plan --target-org <sf-alias>`;
 the same `scripts/txn_data_harness/out/` path then sits under your current folder, or under
 `RLM_OUTPUT_ROOT`. The harness finds its run files only from the folder they were written under,
 so keep working from one folder or set `RLM_OUTPUT_ROOT`. Run files hold org record data and
@@ -47,7 +48,7 @@ demo invoices is to run the actual chain:
 
 Every endpoint, body, response shape, and async-polling rule the tool relies on is
 live-verified and locked in
-[`scripts/txn_data_harness/CONTRACTS.md`](../../scripts/txn_data_harness/CONTRACTS.md). Read it
+[`skills/txn-data-harness/references/contracts.md`](../../skills/txn-data-harness/references/contracts.md). Read it
 before changing `lifecycle.py`.
 
 ## Prerequisites
@@ -72,50 +73,43 @@ before changing `lifecycle.py`.
 ### 1. Dry run first (no writes)
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --dry-run
+python skills/txn-data-harness/scripts/txn_harness.py plan --target-org <sf-alias>
 ```
 
 This resolves auth + discovery and prints the planned account/product/pricebook,
 the stages each spec would run, and any stage caps — **without creating anything**.
-Always start here to confirm discovery picked sane records.
+Always start here to confirm discovery picked sane records. `cli run --dry-run` does the same.
 
-Composable CLI equivalent:
-
-```bash
-python -m scripts.txn_data_harness.cli plan --org <sf-alias>
-```
+On the other commands that write (`step`, `rate`, `quote-to-cash`, `unapply`,
+`apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule`), `--dry-run`
+only prints the org and what the command was asked to do. It does not read the org and checks
+nothing. Without it they write at once.
 
 ### 2. Single full chain
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --count 1 --target-stage invoice_posted -v
+python skills/txn-data-harness/scripts/txn_harness.py run --target-org <sf-alias> --count 1 --target-stage invoice_posted -v
 ```
 
 Watch the log walk the chain. On success the manifest at
 `scripts/txn_data_harness/out/<run_id>.json` carries `reached_stage:
 "invoice_posted"` and a populated `invoice_number`.
 
-Composable CLI equivalent:
-
-```bash
-python -m scripts.txn_data_harness.cli run --org <sf-alias> --count 1 --target-stage invoice_posted -v
-```
-
 ### 3. Stage stops
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --target-stage order_activated  # stops after activation
-python -m scripts.txn_data_harness.generate --org <sf-alias> --target-stage invoice_draft     # leaves a Draft invoice
+python skills/txn-data-harness/scripts/txn_harness.py run --target-org <sf-alias> --target-stage order_activated  # stops after activation
+python skills/txn-data-harness/scripts/txn_harness.py run --target-org <sf-alias> --target-stage invoice_draft     # leaves a Draft invoice
 ```
 
 Settlement past the Posted invoice needs a `settlement:` block, so it runs from
 a config (all three kinds):
 
 ```bash
-python -m scripts.txn_data_harness.cli plan --org <sf-alias> \
-  --config scripts/txn_data_harness/scenarios/sales_txn_quote/17-settlement.yaml
-python -m scripts.txn_data_harness.cli run --org <sf-alias> \
-  --config scripts/txn_data_harness/scenarios/sales_txn_quote/17-settlement.yaml --concurrency 1
+python skills/txn-data-harness/scripts/txn_harness.py plan --target-org <sf-alias> \
+  --config skills/txn-data-harness/assets/scenarios/sales_txn_quote/17-settlement.yaml
+python skills/txn-data-harness/scripts/txn_harness.py run --target-org <sf-alias> \
+  --config skills/txn-data-harness/assets/scenarios/sales_txn_quote/17-settlement.yaml --concurrency 1
 ```
 
 `--concurrency 1` is required when a settlement target shares its account with
@@ -123,13 +117,13 @@ another transaction in the batch: posting an invoice applies the account's open
 payment balance to it. The manifest's `settlement` block (via `cli inspect`) gives the application
 level read from the org, the credit memo and payment ids, the application
 records, the amounts applied, and anything the platform applied at post.
-Contract: `scripts/txn_data_harness/docs/contracts-billing-settlement.md`
+Contract: `skills/txn-data-harness/references/contracts-billing-settlement.md`
 (Line Level and Header Level live-verified on 264).
 
 ### 4. Volume + concurrency
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --count 25 --concurrency 4
+python skills/txn-data-harness/scripts/txn_harness.py run --target-org <sf-alias> --count 25 --concurrency 4
 ```
 
 Re-run to confirm batches **accumulate** — each run gets a distinct
@@ -139,13 +133,13 @@ high values are untested against API limits and billing-engine async contention.
 ### 5. Mixed config run
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --config scripts/txn_data_harness/config.example.yaml --dry-run
+python skills/txn-data-harness/scripts/txn_harness.py plan --target-org <sf-alias> --config skills/txn-data-harness/assets/config.example.yaml
 ```
 
 The bundled example mixes a billable-account `invoice_posted` spec with a
 pipeline-only account. The latter auto-caps at `order_draft` when it lacks a
-`BillingAccount`, but still leaves behind quotes and orders. Drop `--dry-run` to
-execute.
+`BillingAccount`, but still leaves behind quotes and orders. To execute, use
+`cli run` with the same options.
 
 ### Usage products
 
@@ -183,7 +177,7 @@ harness exposes it as a one-shot subcommand rather than a per-scenario
 stage:
 
 ```bash
-python -m scripts.txn_data_harness.cli rate --org <sf-alias>
+python skills/txn-data-harness/scripts/txn_harness.py rate --target-org <sf-alias>
 ```
 
 The command first reads the org for the Apex class it calls
@@ -201,7 +195,7 @@ sf data query --target-org <sf-alias> -q "
   WHERE UniqueIdentifier LIKE 'txn-harness-%' GROUP BY Status"
 ```
 
-The example scenario is at `scripts/txn_data_harness/scenarios/sales_txn_quote/12-usage-consumption.yaml`.
+The example scenario is at `skills/txn-data-harness/assets/scenarios/sales_txn_quote/12-usage-consumption.yaml`.
 
 ### Spreading quotes over time (`start_date`)
 
@@ -228,9 +222,9 @@ recorded as `start_date` in each run manifest.
 For AI agents and manual recovery work, use the subcommand entry point:
 
 ```bash
-python -m scripts.txn_data_harness.cli inspect --latest
-python -m scripts.txn_data_harness.cli inspect --manifest scripts/txn_data_harness/out/<run_id>.json
-python -m scripts.txn_data_harness.cli inspect --latest --json
+python skills/txn-data-harness/scripts/txn_harness.py inspect --latest
+python skills/txn-data-harness/scripts/txn_harness.py inspect --manifest scripts/txn_data_harness/out/<run_id>.json
+python skills/txn-data-harness/scripts/txn_harness.py inspect --latest --json
 ```
 
 `inspect` prints a compact human-readable summary by default. Pass `--json` for
@@ -242,14 +236,14 @@ the step state. New manifests record `account_name` and line details, but pass
 `--account` explicitly for older manifests or when you want to be unambiguous:
 
 ```bash
-python -m scripts.txn_data_harness.cli step --org <sf-alias> \
+python skills/txn-data-harness/scripts/txn_harness.py step --target-org <sf-alias> \
   --manifest scripts/txn_data_harness/out/<run_id>.json \
   --account "<billing-ready-account-name>" \
   --to-stage invoice_draft
 ```
 
 The step command uses the same step registry as full runs, so it preserves the
-hard barriers from `CONTRACTS.md`: quote before order, shipping before activate,
+hard barriers from `contracts.md`: quote before order, shipping before activate,
 poll BillingSchedules after activation, generate a Draft invoice before post, and
 link `Invoice.ReferenceEntityId` only after posting.
 
@@ -262,10 +256,10 @@ Rebuild it from disk later with `report`, and clean up accumulated manifests by
 age with `prune`:
 
 ```bash
-python -m scripts.txn_data_harness.cli report <base_run_id>            # JSON
-python -m scripts.txn_data_harness.cli report <base_run_id> --markdown
-python -m scripts.txn_data_harness.cli prune --older-than 7d           # dry run
-python -m scripts.txn_data_harness.cli prune --older-than 7d --yes     # delete
+python skills/txn-data-harness/scripts/txn_harness.py report <base_run_id>            # JSON
+python skills/txn-data-harness/scripts/txn_harness.py report <base_run_id> --markdown
+python skills/txn-data-harness/scripts/txn_harness.py prune --older-than 7d           # dry run
+python skills/txn-data-harness/scripts/txn_harness.py prune --older-than 7d --confirm     # delete
 ```
 
 `prune` only ever touches the harness's own `out/` directory.
@@ -291,8 +285,8 @@ under `--json`. `--latest` reads only the newest manifest; after a
 batch of several scenarios, repeat `--manifest` or pass the ids:
 
 ```bash
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> --latest --json
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+python skills/txn-data-harness/scripts/txn_harness.py verify --target-org <sf-alias> --latest --json
+python skills/txn-data-harness/scripts/txn_harness.py verify --target-org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId>
 ```
 
@@ -304,7 +298,7 @@ through stage by stage, see the [Quote-to-Cash Runbook](quote-to-cash-runbook.md
 
 ### Transient-failure retries
 
-Both `generate`/`cli run` retry **transient** scenario failures (network timeouts,
+`cli run` retries **transient** scenario failures (network timeouts,
 `UNABLE_TO_LOCK_ROW`, `REQUEST_LIMIT_EXCEEDED`, HTTP 429/5xx) up to `--max-retries`
 times (default 2), resuming from the last checkpointed stage. **Deterministic**
 failures (missing field, unmet precondition) fail fast. The manifest records the
@@ -347,8 +341,8 @@ sf data query --target-org <sf-alias> -q "
 >
 > `Invoice.ReferenceEntityId` is **null on freshly generated** invoices and is set
 > by the tool only **after posting** (Draft rejects the write). The deterministic
-> back-link that always works is `InvoiceLine.BillingScheduleId` — see CONTRACTS.md
-> → *Invoice correlation*.
+> back-link that always works is `InvoiceLine.BillingScheduleId` — see
+> `contracts-sales-txn-quote.md` → *Invoice correlation*.
 
 ## Cleanup
 
@@ -407,8 +401,8 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
 
 | Symptom | Likely cause / fix |
 | ------- | ------------------ |
-| `ERROR: could not authenticate` (exit 2) | `sf` can't resolve `--org`. Confirm the **sf** alias (not CCI) with `sf org display --target-org <alias>`. |
-| `discovery failed` / `could not resolve … account/product` (exit 3) | No billing-ready account, or the pinned `--account`/`--product` name/SKU doesn't exist. Run `--dry-run` to see what discovery found. |
+| `ERROR: could not authenticate` (exit 2) | `sf` can't resolve `--target-org`. Confirm the **sf** alias (not CCI) with `sf org display --target-org <alias>`. |
+| `discovery failed` / `could not resolve … account/product` (exit 3) | No billing-ready account, or the pinned `--account`/`--product` name/SKU doesn't exist. Run `cli plan` to see what discovery found. |
 | `bad config` (exit 4) | Malformed YAML or an invalid `target_stage`/`count`. The message names the offending scenario index. |
 | Scenario capped to `order_draft` unexpectedly | The account has no `BillingAccount` — it can't be activated/invoiced. Pin a billing-ready account or accept the cap (quotes + orders still land). |
 | Product won't place (PST fails) | A clean `PricebookEntry` isn't sufficient for every product. Default-configured bundles can place because PST expands the component graph server-side. Bundles whose mandatory slots need user choice will fail; pin a known-good simple SKU for your dataset. |

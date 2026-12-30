@@ -6,41 +6,41 @@ import json
 
 import pytest
 
-from scripts.txn_data_harness import cli
-from scripts.txn_data_harness.manifests import write_manifest
-from scripts.txn_data_harness.models import Manifest
+import txn_harness as cli
+from txn_data_harness.manifests import write_manifest
+from txn_data_harness.models import Manifest
 
 
-def test_plan_delegates_to_generate_with_dry_run(monkeypatch) -> None:
+GENERATE_OPTIONS = {  # every option of the generator, each away from its default
+    "--api-version": "67.0", "--transport": "cli", "--config": "config.yaml", "--count": "7",
+    "--target-stage": "order_draft", "--account": "A b", "--product": "P-1", "--with-opportunity": None,
+    "--opportunity-stage": "Won", "--concurrency": "9", "--poll-timeout": "11", "--max-retries": "0",
+    "--no-probe": None, "--keep-probes": None, "--verbose": None,
+}
+
+
+@pytest.mark.parametrize("command, dry_run", [
+    (["plan"], True), (["run"], False), (["run", "--dry-run"], True)])
+def test_plan_and_run_hand_every_option_to_the_generator(monkeypatch, command, dry_run) -> None:
     calls = []
-    monkeypatch.setattr("scripts.txn_data_harness.cli.generate.main", lambda argv: calls.append(argv) or 0)
+    monkeypatch.setattr("txn_harness.generate.main", lambda args: calls.append(args) or 0)
+    given = [part for name, value in GENERATE_OPTIONS.items()
+             for part in ([name] if value is None else [name, value])]
 
-    exit_code = cli.main(["plan", "--org", "sf-alias", "--config", "config.yaml", "-vv"])
+    assert cli.main([*command, "--target-org", "sf-alias"]) == 0
+    assert cli.main([*command, "--target-org", "sf-alias", *given]) == 0
+    assert cli.main([*command, "--target-org=sf-alias", "--account=-x"]) == 0
 
-    assert exit_code == 0
-    assert calls == [[
-        "--org", "sf-alias",
-        "--config", "config.yaml",
-        "--api-version", "68.0",
-        "--transport", "requests",
-        "--concurrency", "4",
-        "--poll-timeout", "180",
-        "--max-retries", "2",
-        "--dry-run",
-        "-vv",
-    ]]
-
-
-def test_run_delegates_to_generate_without_dry_run(monkeypatch) -> None:
-    calls = []
-    monkeypatch.setattr("scripts.txn_data_harness.cli.generate.main", lambda argv: calls.append(argv) or 0)
-
-    exit_code = cli.main(["run", "--org", "sf-alias", "--count", "2", "--with-opportunity"])
-
-    assert exit_code == 0
-    assert "--dry-run" not in calls[0]
-    assert "--with-opportunity" in calls[0]
-    assert calls[0][0:2] == ["--org", "sf-alias"]
+    plain, full, dashed = map(vars, calls)
+    assert plain["target_org"] == full["target_org"] == "sf-alias"
+    assert plain["dry_run"] is full["dry_run"] is dry_run
+    for name, value in GENERATE_OPTIONS.items():
+        key = name[2:].replace("-", "_")
+        assert str(full[key]) == (value or ("1" if key == "verbose" else "True")), name
+        assert full[key] != plain[key], name
+    assert set(full) == {n[2:].replace("-", "_") for n in GENERATE_OPTIONS} | {
+        "command", "func", "target_org", "dry_run", "_target_org_given"}
+    assert dashed["account"] == "-x"  # a value that starts with a dash gets through
 
 
 def test_inspect_manifest_path_prints_summary(tmp_path, capsys) -> None:
@@ -61,7 +61,7 @@ def test_inspect_manifest_path_prints_summary(tmp_path, capsys) -> None:
 def test_inspect_latest_uses_newest_manifest(tmp_path, monkeypatch, capsys) -> None:
     old = write_manifest(Manifest(run_id="DEMO-OLD"), manifest_dir=tmp_path)
     new = write_manifest(Manifest(run_id="DEMO-NEW"), manifest_dir=tmp_path)
-    monkeypatch.setattr("scripts.txn_data_harness.cli.list_manifests", lambda: [new, old])
+    monkeypatch.setattr("txn_harness.list_manifests", lambda: [new, old])
 
     exit_code = cli.main(["inspect", "--latest", "--json"])
 
@@ -106,13 +106,13 @@ def test_inspect_default_surfaces_order_link_warning(tmp_path, capsys) -> None:
 def test_step_reports_missing_account_without_org_calls(tmp_path, monkeypatch, capsys) -> None:
     path = write_manifest(Manifest(run_id="DEMO-1", reached_stage="quote_placed"), manifest_dir=tmp_path)
     monkeypatch.setattr(
-        "scripts.txn_data_harness.cli.SfRestClient.from_alias",
+        "txn_harness.SfRestClient.from_alias",
         lambda *_args, **_kwargs: object(),
     )
 
     exit_code = cli.main([
         "step",
-        "--org", "sf-alias",
+        "--target-org", "sf-alias",
         "--manifest", str(path),
         "--to-stage", "order_draft",
     ])
@@ -125,7 +125,7 @@ def test_step_reports_missing_account_without_org_calls(tmp_path, monkeypatch, c
 def test_step_rejects_run_only_flags(flag) -> None:
     argv = [
         "step",
-        "--org", "sf-alias",
+        "--target-org", "sf-alias",
         "--manifest", "DEMO-1",
         "--to-stage", "invoice_posted",
         flag, "1",
@@ -157,7 +157,7 @@ def _rate_stubs(monkeypatch, problems):
 def test_rate_checks_the_org_then_starts_the_flow(monkeypatch, capsys) -> None:
     seen = _rate_stubs(monkeypatch, [])
 
-    exit_code = cli.main(["rate", "--org", "sf-alias"])
+    exit_code = cli.main(["rate", "--target-org", "sf-alias"])
 
     assert exit_code == 0
     assert seen["checks"] == [("sf-alias", "RLM_OrchestrateUsageManagement")]
@@ -167,14 +167,14 @@ def test_rate_checks_the_org_then_starts_the_flow(monkeypatch, capsys) -> None:
 def test_rate_checks_for_the_flow_it_was_given(monkeypatch) -> None:
     seen = _rate_stubs(monkeypatch, [])
 
-    assert cli.main(["rate", "--org", "sf-alias", "--flow-name", "My_Flow"]) == 0
+    assert cli.main(["rate", "--target-org", "sf-alias", "--flow-name", "My_Flow"]) == 0
     assert seen["checks"] == [("sf-alias", "My_Flow")]
 
 
 def test_rate_stops_before_any_apex_when_the_org_lacks_what_it_calls(monkeypatch, capsys) -> None:
     seen = _rate_stubs(monkeypatch, ["this org has no Apex class X, which this command calls."])
 
-    exit_code = cli.main(["rate", "--org", "sf-alias"])
+    exit_code = cli.main(["rate", "--target-org", "sf-alias"])
 
     captured = capsys.readouterr()
     assert exit_code == 1
@@ -198,7 +198,7 @@ def test_rate_carries_on_when_the_org_could_not_be_read(monkeypatch, capsys) -> 
 
     monkeypatch.setattr(cli.subprocess, "run", run)
 
-    exit_code = cli.main(["rate", "--org", "sf-alias"])
+    exit_code = cli.main(["rate", "--target-org", "sf-alias"])
 
     captured = capsys.readouterr()
     assert exit_code == 0
@@ -220,7 +220,7 @@ def test_rate_stops_on_what_the_real_check_does_not_find(monkeypatch, capsys) ->
 
     monkeypatch.setattr(cli.subprocess, "run", run)
 
-    exit_code = cli.main(["rate", "--org", "sf-alias"])
+    exit_code = cli.main(["rate", "--target-org", "sf-alias"])
 
     captured = capsys.readouterr()
     assert exit_code == 1
@@ -234,5 +234,5 @@ def test_rate_stops_on_what_the_real_check_does_not_find(monkeypatch, capsys) ->
 def test_rate_refuses_a_bad_flow_name_before_it_reads_the_org(monkeypatch, capsys) -> None:
     seen = _rate_stubs(monkeypatch, [])
 
-    assert cli.main(["rate", "--org", "sf-alias", "--flow-name", "bad name"]) == 1
+    assert cli.main(["rate", "--target-org", "sf-alias", "--flow-name", "bad name"]) == 2
     assert seen["checks"] == [] and seen["apex"] == []

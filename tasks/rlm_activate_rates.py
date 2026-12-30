@@ -3,7 +3,7 @@ Activate RateCardEntry records via the Salesforce REST API.
 
 In Release 262, updating RateCardEntry.Status via Apex anonymous DML (SOAP)
 raises UNKNOWN_EXCEPTION (500) — a platform regression. The REST API works
-correctly. This task replaces the activateRateCardEntries.apex script.
+correctly. This task replaced an earlier Apex script, since removed.
 
 Idempotent: queries only Draft records; no-ops if all are already Active.
 Uses the Composite API (25 records per request) for efficiency.
@@ -32,9 +32,9 @@ class ActivateRateCardEntries(BaseSalesforceTask):
     Activates all Draft RateCardEntry records by setting Status = 'Active'.
     Uses the Salesforce REST Composite API to batch updates (25 per request).
 
-    This task replaces the Apex-based activateRateCardEntries.apex approach
-    which fails in Release 262 due to a platform regression in the SOAP
-    Execute Anonymous endpoint for RateCardEntry DML.
+    This task replaced an earlier Apex script, since removed, which failed in
+    Release 262 due to a platform regression in the SOAP Execute Anonymous
+    endpoint for RateCardEntry DML.
     """
 
     def _run_task(self):

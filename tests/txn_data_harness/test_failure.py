@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.txn_data_harness.auth import SfApiError
-from scripts.txn_data_harness.failure import classify_exception, classify_signature
-from scripts.txn_data_harness.lifecycle import LifecycleError
+from txn_data_harness.auth import SfApiError
+from txn_data_harness.failure import classify_exception, classify_signature
+from txn_data_harness.lifecycle import LifecycleError
 
 
 @pytest.mark.parametrize("text", [

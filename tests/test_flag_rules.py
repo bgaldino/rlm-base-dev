@@ -8,6 +8,7 @@ see a Setup page, a license, a record a data plan needs or what Apex does at run
 """
 import collections
 import csv
+import itertools
 import json
 import random
 import re
@@ -99,16 +100,12 @@ class Check(unittest.TestCase):
         self.assertEqual(ids(fr.check({**mfg, "mfg_core": False}).errors), ["mfg-needs-mfg-core"])
         self.assertEqual(fr.report(fr.check({**mfg, "mfg_core": False, "dro": False})), "")
 
-    def test_constraint_models_without_the_bundle_give_one_warning_and_no_models_give_none(self):
-        for qb, mfg, wanted in ((True, False, ["constraint-models-without-engine"]),
-                                (True, True, ["constraint-models-without-engine"]),
-                                (False, True, ["mfg-constraint-models-without-engine"]),
-                                (False, False, [])):
-            for data in (True, False):
-                with self.subTest(qb=qb, mfg=mfg, constraints_data=data):
-                    flags = {**CUSTOM, "constraints": False, "constraints_data": data, "qb": qb, "mfg": mfg}
-                    found = [name for name in ids(fr.check(flags).warnings) if "constraint-models" in name]
-                    self.assertEqual(found, wanted if data else [])
+    def test_constraint_data_needs_the_bundle_that_turns_the_engine_on(self):
+        for qb, mfg, data in itertools.product((True, False), repeat=3):
+            with self.subTest(qb=qb, mfg=mfg, constraints_data=data):
+                flags = {**CUSTOM, "constraints": False, "constraints_data": data, "qb": qb, "mfg": mfg}
+                found = "constraints-data-needs-constraints" in ids(fr.check(flags).errors)
+                self.assertEqual(found, data)
 
     def test_account_forecasting_needs_the_manufacturing_core_and_data(self):
         aaf = {**CUSTOM, "mfg": True, "mfg_core": True, "mfg_aaf": True, "dro": False}
@@ -779,12 +776,13 @@ SCANNED = {
     "tso-pages-need-payments": ({}, "templates/applications/tso"),
     "billing-ui-pages-need-collections": ({}, "templates/flexipages/standalone/billing_ui"),
     "asset-actions-need-utils": ({}, "unpackaged/post_asset_lifecycle_actions"),
-    "mfg-core-needs-constraints": ({}, "unpackaged/post_manufacturing_core/permissionsets"),
+    "mfg-core-needs-constraints": ({"constraints_data": False}, "unpackaged/post_manufacturing_core/permissionsets"),
 }
 #: Rules the scan cannot see, and why.
 NOT_SCANNED = {
     "billing-needs-tax": "deploy_billing_id_settings looks up records the tax data creates",
     "billing-needs-data": "deploy_billing_id_settings looks up records the billing data creates",
+    "constraints-data-needs-constraints": "the field the plan fills is the platform's, and a setting shows it",
     "sample-data-needs-data": "the sample accounts' currencies are records of the pricing data",
     "mfg-docgen-needs-docgen": "the library is made by a task, and the scan does not read document templates",
     "mfg-needs-mfg-core": "the plan names the flows in its CSV files, which the scan does not read",
@@ -949,7 +947,7 @@ class Scan(unittest.TestCase):
         sets = [CUSTOM] + [{**CUSTOM, **s["flag_overrides"]} for s in SCENARIOS]
         sets += [{**CUSTOM, name: not CUSTOM[name]} for name in FLAGS]
         pick = random.Random(616)
-        while len(sets) < 400:
+        while len(sets) < 550:
             sets.append({**CUSTOM, **{name: pick.random() < 0.5 for name in FLAGS}})
         checked = 0
         for flags in sets:

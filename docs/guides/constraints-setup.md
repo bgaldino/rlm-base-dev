@@ -10,12 +10,12 @@ provides the current ordering, task options, and guards.
 
 ### Phase 1: Metadata Setup (steps 1-4)
 
-These steps run when the `constraints` flag is `true`; step 1 also runs when only `constraints_data` is, because step 5 picks one of its records:
+These steps run when the `constraints` flag is `true`; step 2 also runs when only `constraints_data` is, a case [the flag check stops](#constraints_data-needs-constraints), because step 5 picks one of its records:
 
 | Step | Task | Condition | Purpose |
 |------|------|-----------|---------|
-| 1 | `insert_qb_transactionprocessingtypes_data` | `constraints` or `constraints_data` | Load TransactionProcessingType SFDMU records |
-| 2 | `deploy_post_constraints` | `constraints` | Deploy constraint-related metadata |
+| 1 | `deploy_post_constraints` | `constraints` | Deploy constraint-related metadata, with the settings that turn the Advanced Configurator on |
+| 2 | `insert_qb_transactionprocessingtypes_data` | `constraints` or `constraints_data` | Load TransactionProcessingType SFDMU records |
 | 3 | `assign_permission_sets` | `constraints` | Assign constraint permission sets |
 | 4 | `apply_context_constraint_engine_node_status` | `constraints` | Apply context attribute mappings |
 
@@ -53,15 +53,26 @@ The manufacturing models do not need the manufacturing core (`mfg_core`, step 30
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `constraints` | `true` | Enable constraint metadata deployment (steps 1-4) |
-| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-15, and step 1) |
+| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-15, and step 2); needs `constraints` |
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
 | `mfg` | `false` | Manufacturing dataset family gate (steps 11-15) |
 
-Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb` or `mfg`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:
+Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb` or `mfg`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own, run:
 
 ```bash
 cci flow run prepare_constraints --org <cci_alias>
 ```
+
+### `constraints_data` needs `constraints`
+
+Both are on by default, so to build without constraints turn off both. With only `constraints` off, the
+flag check stops the build at its start (rule `constraints-data-needs-constraints`): step 1 is skipped, so
+before step 2 nothing turns on the setting that gives the transaction processing types their rule engine field.
+
+Do not use `flag_rules_allow` for this rule on a new org. The build then runs until step 24 of
+`prepare_rlm_org`, this flow, and stops at `insert_qb_transactionprocessingtypes_data`, which reports the
+missing `RuleEngine` field. That load passes only on an org where the setting is already on, such as one
+built earlier with `constraints` on. This flow run on its own has no flag check, and stops at the same load.
 
 ## Constraint Model Data Plans
 
@@ -89,7 +100,7 @@ The data plan for Transaction Processing Types is located at:
 
 - `datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes`
 
-It is loaded by `insert_qb_transactionprocessingtypes_data` (step 1) and is required before `deploy_post_constraints`.
+It is loaded by `insert_qb_transactionprocessingtypes_data` (step 2), after `deploy_post_constraints`. `TransactionProcessingType.RuleEngine` is on the object only once that deploy has turned `enableAdvancedConfigurator` on; without it the load fails, because it could not set the field.
 
 If you need to manage TransactionProcessingType records directly (outside the SFDMU plan), use:
 
@@ -135,13 +146,13 @@ For full plan structure, verification output details, and the sObject API workar
 
 ## Setup Page Automation
 
-Before constraint data can be imported, three Revenue Settings must be configured that cannot be set via Metadata API:
+Before constraint data can be imported, three Revenue Settings must be configured. The first two cannot be set via Metadata API. The third is on once step 1 has run, so step 5 only checks it [Measured: 2026-12-27, 264, scratch]:
 
 1. **Default Transaction Type** must be set to "Advanced Configurator"
 2. **Set Up Asset Context for Product Configurator** must be set (default: `RLM_AssetContext`)
 3. **Set Up Configuration Rules and Constraints with Constraints Engine** toggle must be enabled
 
-The `enable_constraints_settings` task (step 5) automates all three using Robot Framework browser automation, following the same pattern as `enable_timeline`. It requires the same Robot Framework / SeleniumLibrary / webdriver-manager dependencies (see [Prerequisites](local-installation.md#setup-for-headless-robot-runs)).
+The `enable_constraints_settings` task (step 5) handles all three using Robot Framework browser automation, following the same pattern as `enable_timeline`. It requires the same Robot Framework / SeleniumLibrary / webdriver-manager dependencies (see [Prerequisites](local-installation.md#setup-for-headless-robot-runs)).
 
 The Asset Context field uses the same combobox-recipe LWC pattern as the Pricing and Usage Rating fields — a `div.container-combobox-recipe` inside its own `<li>` setup-assistant step. All XPath selectors are scoped to the Asset Context `<li>` element to prevent cross-section interference. The automation clears any previously set value (pill) before selecting the target, and `configure_revenue_settings` (inside `prepare_revenue_settings`, called at `prepare_rlm_org` step 26) does **not** touch this field, preventing accidental clearing of the value set during the constraints phase.
 

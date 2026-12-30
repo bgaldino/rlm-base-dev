@@ -187,6 +187,9 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
 - `mcp_auth.py status`, and `--prime` of the proxy and of `write_connector_config.py`, end with 1, not 2, when nobody is signed in
   to the gateway. `mcp_auth.py` also ends with 4 when it could not refresh the cached sign-in and kept it, and with 5 when
   the org refused `client_credentials`.
+- The commands of the Transaction Data Harness (`python skills/txn-data-harness/scripts/txn_harness.py`) that start a run (`plan`, `run`,
+  `quote-to-cash`) also end with 3 when the org lacks an account, a product or a setting that the run needs or does not
+  answer the reads for them, and with 4 when the config cannot be used or no folder can take the run files.
 - `detect_doors.py` exits 0 when `sf` is missing or nobody is signed in, where the table says 2. To report that
   is its purpose, so this stays.
 - `detect_doors.py` says `Org access: none`. It names no org, but it runs `sf org list`, which may ask a dev hub

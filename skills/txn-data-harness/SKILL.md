@@ -26,17 +26,19 @@ metadata:
 
 ## Quick Rules
 
-1. **Plan before writes:** run `cli plan` or `generate --dry-run` before creating records.
-2. **Use an sf alias, not a CCI alias:** `--org <sf-alias>`, not a CCI-only alias.
-3. **Use manifests as truth:** inspect and verify by ids in `scripts/txn_data_harness/out/<run_id>.json` (plugin install: same path
-   under your current folder or `RLM_OUTPUT_ROOT`; run with `PYTHONPATH=<install folder>`). `cli` is `python -m scripts.txn_data_harness.cli`.
-   Run files are found only from the folder they were written under: stay in one folder or set `RLM_OUTPUT_ROOT`. `step` and `unapply` save back to the manifest they were given. Manifests hold org record data.
+1. **Plan before writes:** run `cli plan` before creating records. On `step`, `rate` and the settlement commands `--dry-run`
+   only repeats what you asked for: it does not read the org. Without it they write at once.
+2. **Use an sf alias, not a CCI alias:** `--target-org <sf-alias>`, not a CCI-only alias.
+3. **Use manifests as truth:** inspect and verify by ids in `scripts/txn_data_harness/out/<run_id>.json` (outside a clone: same path
+   under your current folder or `RLM_OUTPUT_ROOT`). `cli` is `python3 "<skill_dir>/scripts/txn_harness.py"`; `<skill_dir>` is the absolute path of
+   the folder that holds this file. It needs the Python packages `requests` and `PyYAML`. The run files stay in `scripts/txn_data_harness/out/` on
+   purpose, although the harness lives in this skill: `step` continues from them, and older runs lie there. Run files are found only from the folder they were written under: stay in one folder or set `RLM_OUTPUT_ROOT`. `step` and `unapply` save back to the manifest they were given. Manifests hold org record data.
 4. **Start with smoke:** run one small scenario before any volume or concurrency.
 5. **Treat runs as additive:** re-running creates a new batch; there is no idempotency or dedup.
 6. **Verify in Salesforce before claiming success:** `--dry-run` and unit tests do not prove lifecycle behavior.
 7. **Usage is two-step:** `target_stage: usage_upload` writes `TransactionJournal` rows; `cli rate` starts the
    separate org-wide async rating flow once per batch.
-8. **Lifecycle/API changes require contracts:** read `CONTRACTS.md`, update tests, and live-verify the changed
+8. **Lifecycle/API changes require contracts:** read [`contracts.md`](references/contracts.md), update tests, and live-verify the changed
    behavior before presenting it as verified.
 9. **Completed-stage checkpoints:** `reached_stage` records durable stage completion, not "step started"; activation
    reaches `order_activated` only after BillingSchedule and asset polling finish.
@@ -64,7 +66,7 @@ metadata:
 
 ## DO NOT
 
-- **DO NOT** pass a CCI alias to `--org`; this harness uses the `sf` CLI alias
+- **DO NOT** pass a CCI alias to `--target-org`; this harness uses the `sf` CLI alias
   registry.
 - **DO NOT** run a write command without a successful plan/dry-run first.
 - **DO NOT** use `Order.Description` in SOQL filters for cleanup; it is not
@@ -74,7 +76,7 @@ metadata:
 - **DO NOT** present `--dry-run` or unit tests as Salesforce lifecycle
   verification. A behavioral claim needs a live smoke run.
 - **DO NOT** edit lifecycle payloads from memory; check
-  `scripts/txn_data_harness/CONTRACTS.md` and update it with any verified change.
+  `contracts.md` and update it with any verified change.
 - **DO NOT** create a payment for an account before its invoice posts, or
   apply a payment to the invoice id without knowing the org is at Header
   Level: posting can absorb open balances, and Line Level refuses an invoice
@@ -83,7 +85,7 @@ metadata:
   settlement, unapply and rule-based application were measured at Header Level,
   those two were not, and `cli verify` skips them there.
 - **DO NOT** copy org aliases, run ids, or invoice or order numbers from
-  `CONTRACTS.md` / `scripts/txn_data_harness/docs/followups.md` into operator
+  `contracts.md` / [`open-probes.md`](references/open-probes.md) into operator
   docs. Those are evidence notebooks; reusable docs use placeholders or
   labeled example data.
 
@@ -93,12 +95,12 @@ metadata:
 | ----------- | --------------- | ----- |
 | Generate Sales/Revenue Cloud demo transactions | Yes | Plan first, then run one smoke scenario. |
 | Mint standalone-billing Draft or Posted invoices (no PST chain) | Yes | `15-standalone-billing*.yaml`; which one, and its `TaxTreatment`: `scenario-kinds.md`. |
-| Credit or pay demo invoices (partial, exact, over-payment) | Yes | `target_stage: payment_applied` with a `settlement:` block; see `scenarios/*/17-settlement.yaml`. Both levels verified on 264. |
+| Credit or pay demo invoices (partial, exact, over-payment) | Yes | `target_stage: payment_applied` with a `settlement:` block; see `assets/scenarios/*/17-settlement.yaml`. Both levels verified on 264. |
 | Inspect or continue a partial harness run | Yes | Use manifest-driven `inspect` / `step`. |
 | Verify orders/invoices created by the harness | Yes | Query by manifest ids. |
 | Clean up harness-created records | Yes | Explain non-deletable leftovers. |
-| Modify harness lifecycle/API behavior | Yes | Also read `CONTRACTS.md` and run tests. |
-| Add or revise scenario YAML examples | Yes | Also update `scenarios/README.md`. |
+| Modify harness lifecycle/API behavior | Yes | Also read `contracts.md` and run tests. |
+| Add or revise scenario YAML examples | Yes | Also update [`scenario-files.md`](references/scenario-files.md). |
 | Change skill guidance itself | Maybe | Also read `skill-authoring/SKILL.md`. |
 | Create SFDMU data plans | No | Use `sfdmu-data-plans/SKILL.md`. |
 | Use general Revenue Cloud REST APIs | Maybe | Use `rlm-business-apis/SKILL.md` for API reference. |
@@ -115,6 +117,11 @@ SOQL by manifest ids, `cli verify` for payments or credits. Scale only after the
 `--concurrency` gradually. `cli step` continues a partial run; pass `--account` for older manifests or if ambiguity
 is risky. Before adding a quote-creation path to either tool, read that script's docstring; use Place, not direct
 `QuoteLineItem` DML.
+
+More references: every flag, stage, sign-in and limit of the command in [`command-line.md`](references/command-line.md); recipes and stop
+conditions per command in [`command-recipes.md`](references/command-recipes.md). `contracts.md` is the index of the measured contracts:
+[shared](references/contracts-shared.md), [quote path](references/contracts-sales-txn-quote.md), [direct order](references/contracts-sales-txn-order.md),
+[invoice ingestion](references/contracts-invoice-ingestion.md) and [settlement](references/contracts-billing-settlement.md).
 
 ## Cleanup
 
@@ -141,12 +148,12 @@ billing-ready account for the target dataset.
 
 ### User asks: "Make some invoices that are partly paid and one that was over-paid"
 
-1. Start from `scenarios/invoice_ingestion/17-settlement.yaml` (or the
+1. Start from `assets/scenarios/invoice_ingestion/17-settlement.yaml` (or the
    `sales_txn_quote` one) and set `payment: {percent: 50}` / `{percent: 120}`.
 2. Run `cli plan`, then `cli run --concurrency 1` (required).
 3. Inspect the manifest's `settlement` block: `application_level`,
    `payment_mode`, `payment_amount_applied`, `invoice_balance`, warnings.
-4. Verify with `cli verify --org <sf-alias> --manifest <run_id>` (it reads the manifest's `invoice_id` and
+4. Verify with `cli verify --target-org <sf-alias> --manifest <run_id>` (it reads the manifest's `invoice_id` and
    `payment_ids`; report its checked and skipped counts). Query by hand only
    what it does not check, such as the credit memo by `credit_memo_ids`.
 
@@ -158,7 +165,7 @@ child products, not attribute values.
 
 ### User asks: "Change the PST payload"
 
-Read `scripts/txn_data_harness/CONTRACTS.md` first, update tests in
+Read `contracts.md` first, update tests in
 `tests/txn_data_harness/test_lifecycle_payloads.py`, and live-verify the changed
 contract before presenting it as verified.
 
@@ -168,16 +175,12 @@ For harness code or docs changes, run:
 
 ```bash
 python -m pytest tests/txn_data_harness/
-python -m compileall scripts/txn_data_harness
-python -m scripts.txn_data_harness.generate --help
-python -m scripts.txn_data_harness.cli --help
-python -m scripts.txn_data_harness.cli step --help
-python -m scripts.txn_data_harness.cli verify --help
+python3 "<skill_dir>/scripts/txn_harness.py" --help
 ```
 
 For behavioral lifecycle changes, also run a live smoke scenario against a
 scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
-changes, run `cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
+changes, run `cli verify --target-org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
 what it does not require (that the credit memo is `Posted`, and its `TotalAmountWithTax` against the
 scenario, by `credit_memo_ids`).
 

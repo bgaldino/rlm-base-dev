@@ -177,7 +177,8 @@ private class RLM_SetUpQuoteAsyncServiceTest {
     private static RLM_Setup_Quote_Run__c runRow(Id runId) {
         return [
             SELECT Id, RLM_Quote_Id__c, RLM_Mode__c, RLM_Status__c, RLM_Current_Batch__c,
-                RLM_Last_Error__c, RLM_State_JSON__c, RLM_Payload_Content_Version_Id__c
+                RLM_Last_Error__c, RLM_State_JSON__c, RLM_Payload_Content_Version_Id__c,
+                RLM_Persisted_Line_Count__c
             FROM RLM_Setup_Quote_Run__c
             WHERE Id = :runId
             WITH SYSTEM_MODE
@@ -423,6 +424,37 @@ private class RLM_SetUpQuoteAsyncServiceTest {
     }
 
     @IsTest
+    static void aCsvIntoTheQuotesOwnGroupCompletesWithoutAddingAGroup() {
+        Fixture f = buildFixture('SqCsvSameGroup', false);
+        insert new QuoteLineGroup(QuoteId = f.quote.Id, Name = 'Group A', SortOrder = 1);
+        fastSettle();
+        StubBatches batches = new StubBatches();
+        batches.target = f;
+        batches.linesPerCall = 2;
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        // The file's rows go into the group the quote already has, so the group count stays at one.
+        RLM_SetUpQuoteAsyncService.RunPlan same = plan('CSV', f.quote.Id, 0, new List<Integer>{ 2 });
+        same.batches[0].expectedGroupCount = 1;
+        Id runId = (Id) start(same).get('runId');
+        System.assertEquals('Waiting', statusOf(runId));
+        Map<String, Object> done = env(RLM_SetUpQuoteAsyncService.continueRun(runId));
+        System.assertEquals('Completed', done.get('status'), String.valueOf(done));
+
+        // Control: a run told to expect one group more than the quote holds fails once it is quiet.
+        Fixture other = buildFixture('SqCsvOneGroupMore', false);
+        insert new QuoteLineGroup(QuoteId = other.quote.Id, Name = 'Group A', SortOrder = 1);
+        batches.target = other;
+        RLM_SetUpQuoteAsyncService.RunPlan more = plan('CSV', other.quote.Id, 0, new List<Integer>{ 2 });
+        more.batches[0].expectedGroupCount = 2;
+        Id moreRun = (Id) start(more).get('runId');
+        System.assertEquals('Waiting', statusOf(moreRun));
+        Map<String, Object> failed = env(RLM_SetUpQuoteAsyncService.continueRun(moreRun));
+        System.assertEquals('Failed', failed.get('status'), String.valueOf(failed));
+        System.assert(String.valueOf(failed.get('errorMessage')).contains('at least 2 groups'), String.valueOf(failed));
+    }
+
+    @IsTest
     static void aPartlySavedCsvFailsEvenAboveItsEstimate() {
         Fixture f = buildFixture('SqCsvPartial', false);
         fastSettle();
@@ -439,7 +471,29 @@ private class RLM_SetUpQuoteAsyncServiceTest {
 
         System.assertEquals('Failed', failed.get('status'), 'A partial save must not complete the run.');
         System.assert(String.valueOf(failed.get('errorMessage')).contains('error log'), String.valueOf(failed));
+        System.assert(String.valueOf(failed.get('errorMessage')).contains('stay on the quote'), String.valueOf(failed));
         System.assertEquals(null, runRow(runId).RLM_Payload_Content_Version_Id__c);
+        System.assertEquals(3, runRow(runId).RLM_Persisted_Line_Count__c, 'A failed run records the lines the platform saved.');
+        System.assertEquals(3, failed.get('persistedLineCount'));
+    }
+
+    @IsTest
+    static void aQuoteWithNoPriceBookGetsTheStandardOneWhenARunStarts() {
+        Fixture f = buildFixture('SqNoBook', false);
+        fastSettle();
+        f.quote.Pricebook2Id = null;
+        update f.quote;
+        RLM_SetUpQuoteAsyncService.batchGateway = new StubBatches();
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+
+        Map<String, Object> started = start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 1 }));
+
+        System.assertEquals(true, started.get('success'), String.valueOf(started));
+        System.assertEquals(
+            Test.getStandardPricebookId(),
+            [SELECT Pricebook2Id FROM Quote WHERE Id = :f.quote.Id].Pricebook2Id,
+            'A quote with no price book is given the standard one.'
+        );
     }
 
     @IsTest
@@ -1118,5 +1172,61 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(0, s.pendingCount);
         System.assertEquals(0, s.failedCount);
         System.assertEquals(0, s.errorCount);
+    }
+
+    @IsTest
+    static void aCsvRowWithNoEntryInALaterBatchRefusesTheStartAndWritesNothing() {
+        Fixture f = buildFixture('SqCsvLaterRow', false);
+        StubBatches batches = new StubBatches();
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        StubPatcher patcher = new StubPatcher();
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = patcher;
+        RLM_SetUpQuoteAsyncService.RunPlan p = plan('CSV', f.quote.Id, 0, new List<Integer>{ 1, 1 });
+        p.batches[0].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":'
+            + JSON.serialize('[{"path":null,"productIdentifier":"SqCsvLaterRow","quantity":1}]'));
+        p.batches[1].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":'
+            + JSON.serialize('[{"path":null,"productIdentifier":"SQ-NO-SUCH-ROW","quantity":1}]'));
+        Integer versionsBefore = [SELECT COUNT() FROM ContentVersion];
+
+        Map<String, Object> refused = start(p);
+
+        System.assertEquals(false, refused.get('success'), String.valueOf(refused));
+        System.assert(String.valueOf(refused.get('errorMessage')).contains('SQ-NO-SUCH-ROW'), String.valueOf(refused));
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Setup_Quote_Run__c WITH SYSTEM_MODE], 'no run is created');
+        System.assertEquals(versionsBefore, [SELECT COUNT() FROM ContentVersion], 'no plan file is saved');
+        System.assertEquals(0, patcher.calls, 'the quote is not marked Large Deal');
+        System.assertEquals(0, batches.calls, 'no batch is sent');
+
+        // Control: when every batch's rows have an entry, the run starts.
+        p.batches[1].inputJson = p.batches[0].inputJson;
+        Map<String, Object> started = start(p);
+        System.assertEquals(true, started.get('success'), String.valueOf(started));
+    }
+
+    private static String strictRows(List<String> codes, String modelType) {
+        List<Object> rows = new List<Object>();
+        for (String code : codes) {
+            rows.add(new Map<String, Object>{ 'portableVersion' => 2, 'productIdentifier' => code, 'sellingModelType' => modelType, 'quantity' => '1' });
+        }
+        return JSON.serialize(JSON.serialize(rows));
+    }
+
+    @IsTest
+    static void theStartCheckCountsRepeatedRowsAndNumbersThemAcrossBatches() {
+        Fixture f = buildFixture('SqCsvRepeat', false);
+        RLM_SetUpQuoteAsyncService.batchGateway = new StubBatches();
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        RLM_SetUpQuoteAsyncService.RunPlan p = plan('CSV', f.quote.Id, 0, new List<Integer>{ 1, 2 });
+        p.batches[0].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":' + strictRows(new List<String>{ 'SQ-NOPE-A' }, 'OneTime'));
+        p.batches[1].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":' + strictRows(new List<String>{ 'SQ-NOPE-B', 'SQ-NOPE-B' }, 'OneTime'));
+
+        String message = String.valueOf(start(p).get('errorMessage'));
+        System.assert(message.contains('No active product matches the identifier (3 rows, first at row 1: \'SQ-NOPE-A\')'), message);
+
+        // A row of the second batch is numbered after the rows of the first.
+        p.batches[1].inputJson = inputFor(f.quote.Id, '"csvImportLineItemsJson":' + strictRows(new List<String>{ 'SQ-NOPE-A', 'SQ-NOPE-A' }, 'Monthly'));
+        message = String.valueOf(start(p).get('errorMessage'));
+        System.assert(message.contains('Selling model type must be OneTime, Evergreen or TermDefined (2 rows, first at row 2: \'SQ-NOPE-A\')'), message);
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Setup_Quote_Run__c WITH SYSTEM_MODE], 'no run is created');
     }
 }

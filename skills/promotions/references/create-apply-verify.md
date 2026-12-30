@@ -39,7 +39,7 @@ SELECT Id, Name FROM ProductSellingModel WHERE Name = '<SellingModelName>'
 
 Body (one product, one selling model, one reward). The shape mirrors the documented sample
 [Dev guide: Create Promotions]; the checked-in example is
-`scripts/promotions/promotion.example.json` [Repo: scripts/promotions/promotion.example.json].
+`skills/promotions/assets/promotion.example.json` [Repo: skills/promotions/assets/promotion.example.json].
 
 ```json
 {
@@ -87,6 +87,8 @@ Facts about the body:
   that feature is on]
 - The shared rule library is referenced by id and name; every promotion's rule is compiled into it.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
+- An automatic promotion (`isAutomatic` true) must have no `promotionCode` and no `eligibleCoupons`: with them the create was
+  refused with "You can't assign a coupon to an automatic promotion". [Measured: 2026-12-29, 264, one Enterprise scratch org]
 - The response carries the new id at `promotionDetails.id`.
   [Measured: 2026-09-08, 264, demo org, not a fresh build]
 
@@ -155,7 +157,7 @@ promotion; the name lives in the per-line row. [Measured: 2026-09-08, 264, demo 
   that API. [Measured: 2026-09-08, 264, demo org, not a fresh build] It also needs a saved quote or order:
   `salesTransactionId` and `lineItemIds` are both required. [Dev guide: Get Eligible Promotions (POST)]
   On a fresh build it also needed an org default promotions rule library on the sales transaction context, which
-  `prepare_promotions` does not set up; without it the call returned 500 for all six inputs tried:
+  `prepare_promotions` now sets up; without it the call returned 500 for all six inputs tried:
   [the default library](promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library).
   [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]
   Read [what that default does to pricing](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)

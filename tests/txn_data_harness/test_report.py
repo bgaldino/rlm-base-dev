@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from scripts.txn_data_harness.manifests import summarize_manifest
-from scripts.txn_data_harness.models import Manifest
-from scripts.txn_data_harness.report import build_batch_report, render_markdown
+from txn_data_harness.manifests import summarize_manifest
+from txn_data_harness.models import Manifest
+from txn_data_harness.report import build_batch_report, render_markdown
 
 
 def _ok(run_id: str, stage: str = "invoice_posted", kind: str = "sales_txn_quote") -> Manifest:

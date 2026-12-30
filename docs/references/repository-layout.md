@@ -81,6 +81,7 @@ rlm-base-dev/
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
 │   ├── post_promotions_settings/ # Unified Promotions settings (on-demand prepare_promotions)
+│   ├── post_promotions_settings_tso/ # The same without the setting that blocks the configurator (prepare_promotions, tso flag)
 │   ├── post_qb_guidedselling/  # QuantumBit guided selling questions and scripts (guidedselling and qb flags)
 │   ├── post_qb_images/         # Product images the qb data names (prepare_product_data, qb flag)
 │   ├── post_quantumbit/        # QuantumBit theme, brand images and demo-only metadata (quantumbit flag)
@@ -159,7 +160,6 @@ rlm-base-dev/
 │   ├── expand_currency_rates_data.py   # Regenerate per-currency qb-rates rows
 │   ├── build_quote_to_asset.py    # Build a backdated Quote -> Order -> Asset chain for usage rating
 │   ├── qb_usage.py                # Audit / report / orchestrate the usage-rating pipeline
-│   ├── run_as_probe.py            # Count rows / try DML as one user (throwaway System.runAs test class)
 │   ├── sfdmu_product_view.py      # Capture/compare what the configurator shows for a shape's products (layering check)
 │   └── validate_sfdmu_v5_datasets.py # Validate/fix SFDMU v5 compliance
 ├── docs/                       # Documentation

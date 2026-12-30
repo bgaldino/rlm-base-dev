@@ -81,6 +81,8 @@ source org is not protected. A few settings no step restores came back different
 GraphQL API on, `enableNameFieldsUserPIIEnabled` on, the default forecast categories, and
 `enableLightningPreviewPref` off (the build's `deploy_quantumbit` turns that one on). Change them in
 Setup if they matter.
+If `prepare_promotions` ran on the source org, run it again on the new org before you price: whether its settings, library
+and default library come through was not measured.
 
 Record Ids all change; settings that hold a record Id (billing defaults, the default catalog) are
 remapped by the platform. Named and external credential definitions are copied, but whether their

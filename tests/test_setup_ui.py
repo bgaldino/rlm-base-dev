@@ -215,7 +215,7 @@ class CheckTest(unittest.TestCase):
 class FilesTest(unittest.TestCase):
     def test_same_playwright_as_the_doc_snapshots(self):
         other = (REPO / "scripts" / "doc_snapshot" / "requirements.txt").read_text(encoding="utf-8")
-        self.assertIn(f"playwright=={setup_page.pinned_version()} ", other)
+        self.assertEqual(re.findall(r"^playwright==(\S+)", other, re.MULTILINE), [setup_page.pinned_version()])
 
     def test_no_file_is_dropped_by_the_ignore_rules(self):
         # .gitignore and .dockerignore both leave out every name that starts with "playwright".
@@ -227,6 +227,7 @@ class FilesTest(unittest.TestCase):
         # reused quote inside an f-string expression is an error before 3.12, which ast does not report.
         import tokenize
         paths = [*(REPO / "scripts" / "setup_ui").glob("*.py"), REPO / "scripts" / "session_url.py",
+                 REPO / "scripts" / "scratch_password.py",
                  *(REPO / "tasks" / name for name in (
                      "setup_ui_utils.py", "rlm_enable_document_builder_toggle.py", "rlm_validate_setup.py"))]
         for path in paths:
@@ -263,11 +264,12 @@ class TaskTest(unittest.TestCase):
         os.environ.pop("CHROME_BINARY", None)
         self.commands = []
 
-    def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so"):
+    def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so",
+                 scratch=True):
         """Run the wrapper with its child processes faked. ``check`` and ``run`` are exit codes."""
         task = object.__new__(wrapper.EnableDocumentBuilderToggle)
         task.options = options or {}
-        task.org_config = types.SimpleNamespace(username="my-org")
+        task.org_config = types.SimpleNamespace(username="my-org", name="my-scratch", scratch=scratch)
         task.project_config = types.SimpleNamespace(repo_root=str(self.root))
         task.logger = logging.getLogger("setup-ui-test")
 
@@ -324,6 +326,17 @@ class TaskTest(unittest.TestCase):
         self.assertIsNone(self.run_task())
         self.assertEqual(self.engines(), ["playwright"])
         self.assertNotIn("WARNING", self.logs)
+
+    def test_playwright_is_told_the_org_only_when_it_is_a_scratch_org(self):
+        # For when Salesforce asks for a new password. The script itself reads the command that the task made.
+        self.install()
+        for scratch, named in ((True, "my-scratch"), (False, None), (None, None)):
+            with self.subTest(scratch=scratch), mock.patch.object(step, "run_step", return_value=0) as run_step:
+                self.assertIsNone(self.run_task(scratch=scratch))
+                command = self.commands[-1]
+                self.assertEqual(step.main(command[2:]), 0)
+                self.assertEqual(run_step.call_args.args[1], "my-org")
+                self.assertEqual(run_step.call_args.kwargs, {"scratch_org": named})
 
     def test_playwright_failure_never_runs_robot(self):
         self.install()
@@ -396,7 +409,8 @@ class TaskTest(unittest.TestCase):
         # A reason that reads like a network problem would be replaced by a pointer to result.json.
         source = (REPO / "scripts" / "setup_ui" / "setup_page.py").read_text(encoding="utf-8")
         source += (REPO / "scripts" / "setup_ui" / "enable_document_builder.py").read_text(encoding="utf-8")
-        reasons = re.findall(r'StepFailed\(\s*f?"([^"]+)"', source)
+        source += (REPO / "scripts" / "scratch_password.py").read_text(encoding="utf-8")
+        reasons = re.findall(r'(?:StepFailed|PasswordNotSet)\(\s*f?"([^"]+)"', source)
         self.assertGreater(len(reasons), 8)
         for reason in reasons:
             self.assertNotEqual(classify_signature(reason), "transient", reason)

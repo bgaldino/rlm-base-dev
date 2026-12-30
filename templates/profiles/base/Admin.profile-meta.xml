@@ -77,4 +77,8 @@
     <layoutAssignments>
         <layout>RLM_Build_Info__mdt-RLM Build Info Layout</layout>
     </layoutAssignments>
+    <tabVisibilities>
+        <tab>standard-Asset</tab>
+        <visibility>DefaultOn</visibility>
+    </tabVisibilities>
 </Profile>

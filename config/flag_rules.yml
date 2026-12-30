@@ -122,6 +122,16 @@ rules:
       An org can have one brand: both ship the same two logo names, and the first one deployed stays.
       quantumbit is on by default. Turn quantumbit off to build with badger, or turn badger off.
 
+  - id: constraints-data-needs-constraints
+    severity: error
+    when: {constraints_data: true}
+    needs: {constraints: true}
+    fails_at: prepare_constraints/insert_qb_transactionprocessingtypes_data
+    basis: derived
+    message: >-
+      The transaction processing types name a rule engine, in a field that the org has only after the
+      settings that constraints deploys. Turn constraints on, or turn constraints_data off.
+
   - id: mfg-core-needs-constraints
     severity: error
     when: {mfg_core: true}
@@ -279,28 +289,6 @@ rules:
     basis: derived
     message: >-
       Estimated tax on quotes and orders will stay off: it needs tax on.
-
-  - id: constraint-models-without-engine
-    severity: warning
-    when: {constraints_data: true, qb: true}
-    needs: {constraints: true}
-    fails_at: prepare_constraints/deploy_post_constraints
-    basis: derived
-    message: >-
-      Constraint models will be imported without the post_constraints bundle (settings, fields and
-      triggers), its permission set and the context change, which need constraints on. Whether the
-      models then work is not known.
-
-  - id: mfg-constraint-models-without-engine
-    severity: warning
-    when: {constraints_data: true, qb: false, mfg: true}
-    needs: {constraints: true}
-    fails_at: prepare_constraints/deploy_post_constraints
-    basis: derived
-    message: >-
-      The manufacturing constraint models will be imported without the post_constraints bundle
-      (settings, fields and triggers), its permission set and the context change, which need
-      constraints on. Whether the models then work is not known.
 
   - id: rating-needs-analytics
     severity: warning

@@ -312,6 +312,9 @@ class RunE2ETests(BaseSalesforceTask):
         base = Path(self.options.get("outputdir", "robot/rlm-base/results"))
         cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
         cmd.append(str(suite))
+        # A wrapper of a setup suite also adds *scratch_org_arguments(self.org_config), from
+        # tasks.robot_utils, for when Salesforce asks for a new password: the org's name for a scratch
+        # org, an empty value for any other. An E2E wrapper does not.
         result = subprocess.run(cmd, cwd=str(Path.cwd()))
         if result.returncode != 0:
             raise CommandException(f"Robot exited with {result.returncode}")
@@ -391,7 +394,7 @@ url = f"{self.org_config.instance_url}/services/data/v68.0/query/"
 | `self.org_config.username` | Salesforce username (e.g. `test-abc@example.com`) | `sf` CLI `--target-org` |
 | `self.org_config.access_token` | OAuth token | REST API `Authorization` header |
 | `self.org_config.instance_url` | `https://xx.my.salesforce.com` | REST API base URL |
-| `self.org_config.name` | CCI alias (e.g. `beta`) | Logging only — NOT valid for `sf` CLI |
+| `self.org_config.name` | CCI alias (e.g. `beta`) | Logging, and `--org` of a `cci` command — NOT valid for `sf` CLI |
 | `self.org_config.scratch` | `True` if scratch org | Conditional logic |
 
 ### Robot Framework wrapper pattern for org resolution
@@ -547,7 +550,7 @@ tasks:
 | `rlm_dpe_definition.py` | `DpeDefinitionTask`, `DeployDpeBundle` | Base for a task that changes a Data Processing Engine definition, and the deploy of a bundle that holds one: leaves one on the org as it is and warns when it differs; on request replaces it, and puts the org's own back if that fails |
 | `rlm_large_stx_favorites.py` | `SeedLargeStxFavorites` | Write the large_stx Favorite recipes (`RLM_Favorite` custom metadata) from `config/large_stx_favorites.json`, resolved to the org's own price book entry Ids, and read them back |
 | `rlm_patch_liable_summary_dpe.py` | `PatchLiableSummaryDpe` | Patch the org's `Create_Liable_Summary_v4` overage expression (deactivate, deploy, reactivate, read back) |
-| `rlm_configure_core_pricing_setup.py`, `rlm_configure_product_discovery_settings.py` | `ConfigureCorePricingSetup`, `ConfigureProductDiscoverySettings` | Robot wrappers for the Pricing Setup default procedure and the Product Discovery default catalog |
+| `rlm_configure_core_pricing_setup.py`, `rlm_configure_product_discovery_settings.py` | `ConfigureCorePricingSetup`, `ConfigureProductDiscoverySettings` | A Robot wrapper for the Pricing Setup default procedure; a settings deploy with read-back for the Product Discovery default catalog, and a Robot suite for its toggles |
 | `rlm_configure_search_index.py`, `rlm_rebuild_search_index.py` | `ConfigureSearchIndex`, `RebuildSearchIndex`, `CheckSearchIndexReadiness` | PCM search index configure, rebuild and readiness check via the Connect API |
 | `rlm_enable_change_data_capture.py` | `EnableChangeDataCapture` | Select Quote and Order for Change Data Capture |
 | `rlm_create_persona_user.py` | `CreatePersonaUser` | Create a persona user |
@@ -555,6 +558,7 @@ tasks:
 | `rlm_mcp.py` | `ConfigureMcpServers` | Activate hosted MCP servers and build the custom sales-transactions server |
 | `rlm_sharing.py` | `SetOrgWideDefaultsSharingOnly`, `AssertSObjectOWDs` | Set the sharing-only org-wide defaults, and assert sObject OWDs |
 | `rlm_validate_keys.py` | `ValidateSourceDataKeys` | Pre-extraction check of a plan's externalId key fields |
+| `rlm_set_scratch_org_password.py` | `SetScratchOrgPassword` | Give the scratch org user a new random password and check that it changed |
 | `soql_utils.py` | (utilities) | Option readers `option_text`, `option_flag`, `requested_names` (see **Task Options**); `soql_quote`, `soql_like_prefix` (LIKE prefixes), `split_names`, `require_identifier`, `positive_int` for every option that reaches SOQL; `project_api_version` |
 | `robot_utils.py` | (utilities) | Robot Framework utility functions |
 

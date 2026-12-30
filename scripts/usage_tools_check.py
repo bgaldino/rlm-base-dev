@@ -1,6 +1,6 @@
 """Check that an org holds what starts the usage orchestration, before any Apex is sent.
 
-`qb_usage.py orchestrate` and `python -m scripts.txn_data_harness.cli rate` both send
+`qb_usage.py orchestrate` and the `rate` command of the `txn-data-harness` skill both send
 anonymous Apex that calls `RLM_UsageOrchestrationController.startOrchestration(<flow>)`.
 On an org without that class the Apex does not compile, and the error names an unknown
 type, not what is missing or where it comes from. When the flow cannot be started, the

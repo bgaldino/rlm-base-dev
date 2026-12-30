@@ -17,9 +17,10 @@ to import this without dragging in the validator's world. These functions return
 plain data; a caller that wants to *report* on what they return does that with
 its own machinery.
 
-The one runtime primitive here, `collect_target_row_errors`, reads what a LOAD left
-behind rather than the plan itself; it lives here for the same reason (the task and
-any script that checks a load must agree on what counts as a rejected row).
+The runtime primitives here (`collect_target_row_errors`, `parse_dropped_fields`) read
+what a LOAD left behind or printed rather than the plan itself; they live here for the
+same reason (the task and any script that checks a load must agree on what counts as a
+rejected row or a dropped field).
 
 The canonical implementations were extracted verbatim from
 `validate_sfdmu_v5_datasets.py` (the most complete/guarded copy); their long-form
@@ -34,7 +35,7 @@ import csv
 import json
 import os
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 # The TypeScript numeric enum SFDMU loads `operation` against, index-ordered.
 # Index 8 (`unknown`) is the enum's own fallback: a value that resolves to a
@@ -361,3 +362,44 @@ def format_target_row_errors(found: List[dict]) -> str:
                      f"{item['rows']} row(s) rejected [{item['file']}] -- "
                      + " | ".join(item["samples"]))
     return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------------
+# Fields a load left out
+# --------------------------------------------------------------------------------
+# When the org lacks a field that a plan's query names (a setting or license that adds it is not
+# there yet, or never will be), SFDMU leaves the field out, loads the rest and exits 0. Its only
+# record is a warning on stderr, `{Object.Field} Missing in the Target and will be excluded from the
+# migration` (measured 2026-12-27, SFDMU 5.8.0). A lookup is named by its Id field. SFDMU prints
+# nothing for a lookup that the query names only by path (`Parent.Name` without `ParentId`).
+_DROPPED_FIELD_RE = re.compile(r"\{([^{}.]+)\.([^{}]+)\} Missing in (?:the Target|both Source and Target)\b")
+_SFDMU_OUTPUT_DIRS = ("source", "target", "reports")
+
+
+def parse_dropped_fields(output: str) -> List[Tuple[str, str]]:
+    """`(object, field)` for each field that SFDMU's output says it left out, once each, in order."""
+    return list(dict.fromkeys(_DROPPED_FIELD_RE.findall(output)))
+
+
+def count_filled_rows(plan_dir: str, object_name: str, field: str) -> int:
+    """How many rows of the plan's `<object_name>.csv` hold a value for `field`.
+
+    A lookup's values are in its relationship columns (`ParentId` in `Parent.Name`). Of several files
+    for one object (one per pass), the one with the most such rows counts."""
+    name = field.lower()
+    path = (name[:-1] + "r." if name.endswith("__c") else name[:-2] + "." if name.endswith("id") else None)
+    csv.field_size_limit(max(csv.field_size_limit(), 2 ** 31 - 1))
+    most = 0
+    for root, dirs, files in os.walk(plan_dir):
+        if root == plan_dir:
+            dirs[:] = [d for d in dirs if d not in _SFDMU_OUTPUT_DIRS]
+        for file in files:
+            if file.lower() != f"{object_name.lower()}.csv":
+                continue
+            with open(os.path.join(root, file), newline="", encoding="utf-8-sig") as handle:
+                reader = csv.reader(handle)
+                columns = [i for i, column in enumerate(next(reader, []))
+                           if column.lower() == name or (path and column.lower().startswith(path))]
+                most = max(most, sum(any(i < len(row) and row[i].strip() not in SFDMU_ROW_SUCCESS_MARKERS
+                                         for i in columns) for row in reader))
+    return most

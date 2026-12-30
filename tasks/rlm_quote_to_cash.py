@@ -2,7 +2,7 @@
 
 ``cci task run verify_quote_to_cash --org <cci-alias>`` runs
 
-    python -m scripts.txn_data_harness.cli quote-to-cash --org <username>
+    python skills/txn-data-harness/scripts/txn_harness.py quote-to-cash --target-org <username>
 
 from the repo root with CumulusCI's own interpreter: one transaction from quote
 to an applied payment, then the read-only balance checks. The task fails when
@@ -23,8 +23,8 @@ except ImportError:  # importable for offline tests without CumulusCI
 
 def harness_command(python: str, username: str, config=None) -> list:
     """The harness command line the task runs."""
-    cmd = [python, "-m", "scripts.txn_data_harness.cli", "quote-to-cash",
-           "--org", username]
+    cmd = [python, "skills/txn-data-harness/scripts/txn_harness.py", "quote-to-cash",
+           "--target-org", username]
     if config:
         cmd += ["--config", str(config)]
     return cmd
@@ -42,7 +42,7 @@ class VerifyQuoteToCash(BaseTask):
             "description": (
                 "Scenario config whose scenarios target payment_applied, relative "
                 "to the repo root (default: the harness's "
-                "scenarios/sales_txn_quote/20-quote-to-cash.yaml)."
+                "assets/scenarios/sales_txn_quote/20-quote-to-cash.yaml)."
             ),
             "required": False,
         },

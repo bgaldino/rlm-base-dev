@@ -96,6 +96,7 @@ foundations:
       path: skills/dro-plans/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "dro-objects"
       purpose: "Author, load CSV/SFDMU, and maintain DRO order fulfillment configuration and handle affected in-flight plans"
       consumed_by_pmos: []
       sub_skills:
@@ -105,6 +106,7 @@ foundations:
         - skills/dro-plans/references/updates-and-runtime.md
         - skills/dro-plans/references/examples-and-grounding.md
         - skills/dro-plans/references/fulfillment-operations.md
+        - skills/dro-plans/references/org-needs.md
       related_skills:
         - billing-setup
         - cci-orchestration
@@ -211,15 +213,18 @@ foundations:
 
     - id: renewal-asset-creation
       path: skills/renewal-asset-creation/SKILL.md
-      version: "1.2.1"
+      version: "1.3.0"
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "billing-license"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
         - skills/renewal-asset-creation/references/augment-and-reset.md
         - skills/renewal-asset-creation/references/auto-renew-template.md
         - skills/renewal-asset-creation/references/renewal-terms.md
+        - skills/renewal-asset-creation/references/builder-org-requirements.md
+        - skills/renewal-asset-creation/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
@@ -259,6 +264,7 @@ foundations:
       path: skills/advanced-approvals/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "approvals-bundle"
       purpose: "Advanced Approvals: modeling sign-off matrices (cumulative levels, chains, conditions), submit/review/recall/reject actions, Smart Approvals and Preview limits, and the repo's shipped quote approval"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, a live end-to-end run of the shipped quote approval on a QuantumBit build (2026-11-10), and live measurements of approver types, reviewer access, delegation and rule-based auto-approvals on a 264 build (2026-11-26)
@@ -270,6 +276,7 @@ foundations:
         - skills/advanced-approvals/references/approval-operations.md
         - skills/advanced-approvals/references/flow-redeploy-versions.md
         - skills/advanced-approvals/references/shipped-quote-approval.md
+        - skills/advanced-approvals/references/org-needs.md
       related_skills:
         - billing-setup
         - pricing-procedures
@@ -277,9 +284,10 @@ foundations:
 
     - id: transaction-line-editor
       path: skills/transaction-line-editor/SKILL.md
-      version: "2.0.2"
+      version: "2.0.3"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -312,6 +320,7 @@ foundations:
       path: skills/quote-negotiation-rounds/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "Negotiation or bid rounds as quote versions: deep clone of a quote and what carries over, naming and relating rounds, an internal-only round, per-round discounts and approvals, and which round syncs and becomes the order"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, plus two live Connect API quote clones on a QuantumBit scratch org (2026-11-10)
@@ -331,6 +340,7 @@ foundations:
       path: skills/asset-lifecycle-changes/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "Model and verify amendments, swaps, cancellations and renewals: mapping a change policy, where prices and attributes land, bundle-component limits, credits by selling model, end-to-end verification"
       consumed_by_pmos: []
       provenance: 264 Help snapshot, repo skills, and live lifecycle runs on QuantumBit builds (2026-11-05)
@@ -489,9 +499,10 @@ foundations:
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
-      version: "2.1.1"
+      version: "2.1.2"
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       provenance: live-verified on 264/v68.0 orgs 2026-07 through 2026-11-26 (field legality, build sequence, ramp flow contract)
@@ -530,18 +541,27 @@ foundations:
       min_door: "workstation"
       full_doors: "workstation"
       org_needs: "qb-catalog,usage-tools"
-      purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data via scripts/txn_data_harness"
+      purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data with the skill's own command"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
         - skills/txn-data-harness/references/scenario-kinds.md
         - skills/txn-data-harness/references/settlement.md
         - skills/txn-data-harness/references/workflow-and-commands.md
         - skills/txn-data-harness/references/org-needs.md
+        - skills/txn-data-harness/references/command-line.md
+        - skills/txn-data-harness/references/command-recipes.md
+        - skills/txn-data-harness/references/contracts-billing-settlement.md
+        - skills/txn-data-harness/references/contracts-invoice-ingestion.md
+        - skills/txn-data-harness/references/contracts-sales-txn-order.md
+        - skills/txn-data-harness/references/contracts-sales-txn-quote.md
+        - skills/txn-data-harness/references/contracts-shared.md
+        - skills/txn-data-harness/references/contracts.md
+        - skills/txn-data-harness/references/open-probes.md
+        - skills/txn-data-harness/references/scenario-files.md
       related_skills:
         - billing-setup
       tooling:
-        - scripts/txn_data_harness/cli.py
-        - scripts/txn_data_harness/generate.py
+        - skills/txn-data-harness/scripts/txn_harness.py
       grounding_inputs:
         - foundations.grounding.qb_scenario
 
@@ -604,9 +624,10 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.3.0"
+      version: "2.3.1"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
       consumed_by_pmos: [feature-plan, spec]
       sub_skills:
@@ -649,9 +670,10 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "3.1.4"
+      version: "3.1.5"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + traced platform behaviour for element parameters and validation
@@ -927,6 +949,7 @@ foundations:
       path: skills/build-harness/SKILL.md
       min_door: "build"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Local build harness for prepare_rlm_org: profiling and test runs, .harness/runs artifacts, checkpoint resume, and the CCI Build Manager TUI including its scratch-org creation path"
       consumed_by_pmos: []
       sub_skills:
@@ -1063,6 +1086,7 @@ foundations:
       path: skills/repo-integration/SKILL.md
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Adding new features to Foundations"
       consumed_by_pmos: []
       sub_skills:
@@ -1076,6 +1100,7 @@ foundations:
       path: skills/robot-testing/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Robot Framework setup + E2E patterns"
       consumed_by_pmos: []
       sub_skills:
@@ -1089,6 +1114,7 @@ foundations:
       path: skills/troubleshooting/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "Build/deploy debug patterns; live-org evidence capture; large-deal preprocess/reprice reference"
       consumed_by_pmos: []
       sub_skills:
@@ -1099,6 +1125,7 @@ foundations:
         - skills/troubleshooting/references/pricing-and-rating-errors.md
         - skills/troubleshooting/references/usage-and-billing-errors.md
         - skills/troubleshooting/references/environment-and-auth-errors.md
+        - skills/troubleshooting/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - data-processing-engine
@@ -1244,6 +1271,7 @@ foundations:
       path: skills/pde-org-build/SKILL.md
       min_door: "build"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Build a PDE org through the build harness and resume an interrupted build, with a self-reverting script + Cloud-Agent command"
       consumed_by_pmos: []
       tooling:
@@ -1253,8 +1281,11 @@ foundations:
       path: skills/odt-authoring/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "omnistudio-license"
       purpose: "OmniDataTransform authoring, validation, hierarchy analysis, and execution patterns"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/odt-authoring/references/org-needs.md
       tooling:
         - scripts/docgen/docgen_odt_validate.py
         - scripts/docgen/docgen_odt_compare.py
@@ -1266,7 +1297,7 @@ foundations:
       path: skills/document-generation/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
-      org_needs: "docgen-bundle"
+      org_needs: "docgen-license,omnistudio-license,docgen-bundle"
       purpose: "Document template (.docx) authoring, token extraction, template lifecycle, and end-to-end generation"
       consumed_by_pmos: []
       sub_skills:
@@ -1293,6 +1324,7 @@ foundations:
       path: skills/salesforce-contracts/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "contracts-license"
       purpose: "Salesforce Contracts CLM setup, org queries, clause and template authoring, lifecycle diagnosis, and migration"
       consumed_by_pmos: []
       sub_skills:
@@ -1301,6 +1333,7 @@ foundations:
         - skills/salesforce-contracts/references/data-model-and-queries.md
         - skills/salesforce-contracts/references/sharing-and-access.md
         - skills/salesforce-contracts/references/contract-record-behaviors.md
+        - skills/salesforce-contracts/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - renewal-asset-creation
@@ -1312,8 +1345,11 @@ foundations:
       path: skills/df-workshop-setup/SKILL.md
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "qb-catalog"
       purpose: "Capture/replay DF Hands-On workshop org drift (seeded quotes, ramps, anchors, config) into a clone and verify it before TrialForce/OrgFarm templating"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/df-workshop-setup/references/org-needs.md
       related_skills:
         - billing-setup
       tooling:
@@ -1413,9 +1449,10 @@ foundations:
 
     - id: product-catalog-loading
       path: skills/product-catalog-loading/SKILL.md
-      version: "1.1.2"
+      version: "1.2.0"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: 'Load a product catalog into an org, edit it there, rebuild the catalog search index, set up browsing and qualification, and clone products (deep clone) in Revenue Cloud Product Catalog Management (PCM), and read each change back. Covers turning a catalog model into a data plan, load order, the classification attribute check and when a second pass is needed, attributes and picklist defaults changed on a live org, product images (DisplayUrl), searchable and filterable fields, Full and Partial index rebuilds, and guided selection. Use when Place says "Could not find product", a loaded product does not show in search, a load left attribute values wrong, or a category became its own parent. Use product-catalog-modeling to decide what the catalog should be, sfdmu-data-plans for export.json, externalIds and passes, and quote-negotiation-rounds to clone a quote.'
       consumed_by_pmos: []
       sub_skills:
@@ -1424,6 +1461,7 @@ foundations:
         - skills/product-catalog-loading/references/editing-in-an-org.md
         - skills/product-catalog-loading/references/plan-loading.md
         - skills/product-catalog-loading/references/search-index.md
+        - skills/product-catalog-loading/references/org-needs.md
       related_skills:
         - decision-tables
         - product-catalog-modeling

@@ -13,11 +13,6 @@ Library           ${EXECDIR}/robot/rlm-base/resources/SessionUrlGuard.py
 ${SETUP_PAGE_LOAD_TIMEOUT}    20s
 ${SETUP_PAGE_SETTLE_TIMEOUT}  60s
 ${TOGGLE_CLICK_TIMEOUT}       30s
-# Password used to complete a forced "Change Your Password" reset if frontdoor
-# login lands there (safety net; the set_scratch_org_password CCI task normally
-# clears the must-reset flag first). Keep in sync with
-# scripts/apex/setScratchOrgPassword.apex.
-${SCRATCH_NEW_PASSWORD}       Cumulus1234!
 # Shared JS helper — pierces lightning-input → lightning-primitive-input-toggle → input.
 # Prepended to the _LabelToggleJS block, which both ensure and verify use.
 ${_JS_GET_INPUT_FROM_TOGGLE}    function getInputFromToggle(li){if(!li.shadowRoot)return null;var inp=li.shadowRoot.querySelector('input[role="switch"],input[type="checkbox"]');if(inp)return inp;var n=li.shadowRoot.querySelector('lightning-primitive-input-toggle');if(n&&n.shadowRoot)return n.shadowRoot.querySelector('input[role="switch"],input[type="checkbox"]');return null;}
@@ -177,43 +172,22 @@ _Is Login Page
     RETURN    ${is_login}
 
 _Handle Change Password If Needed
-    [Documentation]    Safety net for scratch org definitions (e.g. the TSO-derived
-    ...    tfid-cdo-rlm template) that flag the admin user to reset password at next
-    ...    login. When that happens, frontdoor (sf org open --url-only) redirects to
-    ...    "Change Your Password" instead of the requested Setup page, so every toggle
-    ...    lookup fails on the wrong page. The set_scratch_org_password CCI task
-    ...    (prepare_core step 2) normally clears the flag before any UI step; this
-    ...    keyword completes the reset in-browser if the page is still reached, then
-    ...    returns to the target Setup URL.
+    [Documentation]    When Salesforce shows "Change Your Password" instead of the page, runs the
+    ...    set_scratch_org_password task once (scratch orgs only, as the calling CumulusCI task knows
+    ...    it) and opens a new session. Ends the whole run, naming that task, if the task fails or the
+    ...    page is still there. Never fills in the form. Some scratch org definitions, such as the TSO-derived tfid-cdo-rlm
+    ...    template, flag the admin user this way; prepare_core step 2 normally clears the flag.
     [Arguments]    ${setup_path}    ${url}=${EMPTY}
-    ${title}=    Get Title
-    ${title_lower}=    Convert To Lower Case    ${title}
-    ${is_change_pw}=    Run Keyword And Return Status    Should Contain    ${title_lower}    change your password
-    Return From Keyword If    not ${is_change_pw}
-    Log    "Change Your Password" page detected; completing reset in-browser and continuing.
-    ${pw_inputs}=    Get WebElements    css:input[type="password"]
-    ${count}=    Get Length    ${pw_inputs}
-    Run Keyword If    ${count} == 0    Fail
-    ...    msg=Change Your Password page reached but no password inputs found. Run `cci task run set_scratch_org_password` against this org, then retry.
-    # New Password + Confirm New Password take the same value; frontdoor reset
-    # does not require the current password. Input Password masks the value in log.html.
-    FOR    ${el}    IN    @{pw_inputs}
-        Input Password    ${el}    ${SCRATCH_NEW_PASSWORD}
+    FOR    ${attempt}    IN RANGE    2
+        ${title}=    Get Title
+        ${asks}=    Is Change Password Page    ${title}
+        IF    not ${asks}    RETURN
+        # The second call in one run fails with the reason, so the loop ends here if the page stays.
+        Set Scratch Org Password Once More
+        _Open Target Page    ${setup_path}    ${url}
+        Wait Until Page Contains Element    css:body    timeout=${SETUP_PAGE_LOAD_TIMEOUT}
+        Sleep    3s    reason=Allow the page to load in the new session
     END
-    ${clicked}=    Run Keyword And Return Status    Click Element
-    ...    xpath=//*[(self::input or self::button) and (contains(translate(@value,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'change password') or contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'change password'))]
-    Run Keyword If    not ${clicked}    Click Element    css:input[type="submit"], button[type="submit"]
-    Wait Until Keyword Succeeds    20s    2s    _Change Password Page Gone
-    _Open Target Page    ${setup_path}    ${url}
-    Wait Until Page Contains Element    css:body    timeout=${SETUP_PAGE_LOAD_TIMEOUT}
-    Sleep    3s    reason=Allow Setup page to load after password change
-
-_Change Password Page Gone
-    [Documentation]    Succeeds once the browser has navigated away from the
-    ...    "Change Your Password" page (drives Wait Until Keyword Succeeds).
-    ${title}=    Get Title
-    ${title_lower}=    Convert To Lower Case    ${title}
-    Should Not Contain    ${title_lower}    change your password
 
 Enable Toggle By Label
     [Documentation]    Finds a toggle by its visible label (e.g. "Document Builder") and turns it ON. Verifies the toggle is on after click; fails if it did not enable.

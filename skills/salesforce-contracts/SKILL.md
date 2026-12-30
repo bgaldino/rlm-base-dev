@@ -13,12 +13,15 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "contracts-license"
 ---
 
 # Salesforce Contracts — Setup and Content Workflows
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill for Salesforce Contracts, Salesforce's CLM capability. It covers
@@ -67,7 +70,7 @@ in Salesforce orgs and the Revenue Cloud Foundations repository.
 | Use this skill when… | Also read… |
 |---|---|
 | Enabling CLM or diagnosing missing setup | `references/setup-and-diagnostics.md` |
-| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `references/sharing-and-access.md`; check a user with `scripts/run_as_probe.py` (`apex-security-hardening`) |
+| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `references/sharing-and-access.md`; check a user with `run_as_probe.py` (`apex-security-hardening`) |
 | Contact roles, signature status, quote-to-contract start date | `references/contract-record-behaviors.md` |
 | Querying contract, state, clause, or template configuration | `references/data-model-and-queries.md` and `revenue-cloud-data-model` |
 | Creating or changing clauses or templates | `references/content-and-migration.md` |
@@ -180,7 +183,7 @@ need before the write.
   with `--use-tooling-api`: one row, `IsActive` as intended. Then `sf api request rest`
   GET of `/services/data/v68.0/tooling/sobjects/RestrictionRule/<Id>` and compare
   `Metadata` (`recordFilter`, `userCriteria`, `targetEntity`, `enforcementType`, `active`) with the body sent.
-  Enforcement is a separate result: run `scripts/run_as_probe.py` as a user inside and one
+  Enforcement is a separate result: run `run_as_probe.py` as a user inside and one
   outside the criteria and compare the user-mode and system-mode counts with the intended
   filter (`apex-security-hardening`). After deleting a rule, the query returns no row.
 - **Context Service for contracts** (`enable_clm_context_service`). The toggle has no API

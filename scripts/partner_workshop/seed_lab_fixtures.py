@@ -78,6 +78,8 @@ from typing import NamedTuple, Optional, Tuple
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+HARNESS = REPO_ROOT / "skills" / "txn-data-harness" / "scripts"
+sys.path += [str(HARNESS), str(HARNESS / "_shared")]  # the package txn_data_harness and its helpers
 
 ACCOUNT = "Infinitech"
 RUN_PREFIX = "WS-FIX"
@@ -342,8 +344,8 @@ def fixture_state(client, fixture: Fixture, account_id: str, wait: bool = False)
 
 def build_lines(client, fixture: Fixture, currency: Optional[str]):
     """Resolve the fixture's lines to harness LineItems (one PBE each)."""
-    from scripts.txn_data_harness import discovery
-    from scripts.txn_data_harness.models import LineItem
+    from txn_data_harness import discovery
+    from txn_data_harness.models import LineItem
 
     lines = []
     for spec in fixture.lines:
@@ -367,7 +369,7 @@ def find_draft_invoice(client, order_id: str) -> Tuple[bool, str]:
     """(True, "draft invoice N") if the order's billing schedules have a Draft invoice, else
     (False, why the fixture is unfinished). Read-only: it never sends a draft request, since the
     request has no idempotency key and an earlier run may or may not have sent one."""
-    from scripts.txn_data_harness import lifecycle
+    from txn_data_harness import lifecycle
 
     schedule_ids = lifecycle.poll_billing_schedules(
         client, order_id, expected_count=lifecycle.count_order_items(client, order_id), timeout=POLL_TIMEOUT)
@@ -397,7 +399,7 @@ def find_draft_invoice(client, order_id: str) -> Tuple[bool, str]:
 
 def draft_invoice(client, fixture: Fixture, order_id: str) -> None:
     """Draft-invoice a newly activated order's billing schedules, once."""
-    from scripts.txn_data_harness import lifecycle
+    from txn_data_harness import lifecycle
 
     schedule_ids = lifecycle.poll_billing_schedules(
         client, order_id, expected_count=lifecycle.count_order_items(client, order_id), timeout=POLL_TIMEOUT)
@@ -420,7 +422,7 @@ def order_assets(client, order_id: str, skus, wait: bool = False) -> int:
     """
     # Imported here: lifecycle pulls in requests, and the read-only paths before an order is
     # found stay stdlib-only for tests/test_workshop_lab_fixtures.py.
-    from scripts.txn_data_harness import lifecycle
+    from txn_data_harness import lifecycle
 
     deadline = time.monotonic() + POLL_TIMEOUT
     missing = None  # the last settled read's missing-product error
@@ -472,7 +474,7 @@ def precheck(client, fixture: Fixture, account):
     """The read-only lookups a build needs first, raising where the build would stop: each line's
     price book entry and, for a bundle, every child's component relationship. Returns the lines
     and bundle links (None for the ramp, whose builder places its own line)."""
-    from scripts.txn_data_harness import discovery, lifecycle
+    from txn_data_harness import discovery, lifecycle
 
     if fixture.ramp:
         discovery.resolve_product(client, RAMP_SKU, selling_model="Term Annual",
@@ -491,7 +493,7 @@ def build_fixture(client, ctx, account, fixture: Fixture, org: str) -> None:
         if returncode:
             raise RuntimeError(f"build_quote_to_asset.py exited {returncode}; see its output above")
         return
-    from scripts.txn_data_harness import lifecycle
+    from txn_data_harness import lifecycle
 
     opportunity_id = None
     if ctx.opportunity_stage:
@@ -558,8 +560,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     if not args.org:
         ap.error("--org is required (an sf CLI alias or username)")
 
-    from scripts.txn_data_harness import discovery
-    from scripts.txn_data_harness.auth import SfRestClient
+    from txn_data_harness import discovery
+    from txn_data_harness.auth import SfRestClient
 
     client = SfRestClient.from_alias(args.org)
     ctx = discovery.discover(client, account_name=ACCOUNT)

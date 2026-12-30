@@ -40,7 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, response_failure  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
     CONTEXT_ID_SCOPE_NOTE,
@@ -67,7 +67,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Create (hydrate) a runtime Context Service instance (EXPERIMENTAL)."
     )
-    parser.add_argument("--target-org", required=True,
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     add_mapping_source_args(parser)
     add_data_args(parser)

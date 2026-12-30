@@ -20,7 +20,7 @@
     "@salesforce/eslint-config-lwc": "^4.1.2",
     "@salesforce/sfdx-lwc-jest": "^8.0.2",
     "eslint": "^9.39.4",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "prettier": "^3.10.3",
     "prettier-plugin-apex": "^2.4.0"
   },

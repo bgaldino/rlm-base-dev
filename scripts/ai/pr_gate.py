@@ -878,12 +878,18 @@ CHECKS = [
         # Offline definition, payload and apply/revert flow of manage_promotions (todo 186).
         # Run through pytest (its `__main__` calls pytest.main); FlowWiringTests reads
         # cumulusci.yml with PyYAML. pyproject.toml shapes pytest collection.
-        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py", "tests/test_promotions_setup.py"],
         # tasks/soql_utils.py: the task reads its options through it (todo 488).
-        triggers=["tasks/rlm_promotions.py", "scripts/promotions/", "tests/test_promotions_task.py",
+        # The setup tasks build on the overlay task and the settings helpers. FlowWiringTests also reads
+        # every shipped expression set, settings file and org definition.
+        triggers=["tasks/rlm_promotions.py", "skills/promotions/assets/", "tests/test_promotions_task.py",
+                  "tasks/rlm_promotions_setup.py", "tests/test_promotions_setup.py",
+                  "tasks/rlm_expression_set_connect.py", "tasks/rlm_configure_product_discovery_settings.py",
+                  "skills/expression-sets/scripts/", "datasets/expression_set_overlays/",
+                  "force-app/main/default/expressionSetDefinition/", "unpackaged/", "orgs/",
                   "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py"],
-        deps=["pytest", "PyYAML"], gating=True,
+        deps=["pytest", "PyYAML", "requests"], gating=True,
     ),
     dict(
         name="cci_task_option_values",
@@ -908,6 +914,8 @@ CHECKS = [
                   "datasets/sfdmu/qb/en-US/qb-pricing/",
                   # TestSFDMUIdempotency's AssignedTo placeholder case copies qb-dro (todo 329).
                   "datasets/sfdmu/qb/en-US/qb-dro/",
+                  # A field the org lacks fails the load: the cases load the shipped transaction types.
+                  "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes/",
                   "tests/test_sfdmu_id_lookup_wiring.py"],
         deps=["cumulusci"], gating=True,
     ),
@@ -960,6 +968,14 @@ CHECKS = [
         # Runs both apply paths, the CCI task and the scripts, against one fake platform.
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
                   "tests/_harness.py", "tests/test_context_stored_state.py"],
+        deps=["cumulusci", "requests"], gating=True,
+    ),
+    dict(
+        name="context_apply_failures",
+        cmd=["python", "tests/test_context_apply_failures.py"],
+        # Both apply paths against a fake org that refuses each request in turn.
+        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+                  "tests/_harness.py", "tests/test_context_apply_failures.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -1082,8 +1098,8 @@ CHECKS = [
                   "tasks/rlm_validate_setup.py",
                   # todo 501: the Robot wrappers' option reads.
                   "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
-                  # The suite asserts the Collections app label the task falls back to.
-                  "templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml",
+                  # The suite asserts the labels of the apps the App Launcher step looks for.
+                  "templates/applications/",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",
@@ -1178,7 +1194,8 @@ CHECKS = [
              "tests/test_access_catalog.py",
              "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
-             "tests/test_flag_rules.py"],  # run in sequence
+             "tests/test_flag_rules.py",
+             "tests/test_load_order.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1215,7 +1232,9 @@ CHECKS = [
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
-                  # It also compares the guided selling answers with the product values and the index fields.
+                  # test_load_order.py compares the custom fields every plan fills with those deployed before it.
+                  "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/test_load_order.py",
+                  # test_flag_rules.py also compares the guided selling answers with the product values and the index fields.
                   "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
                   # It also checks that this script names every manufacturing document template.
                   "scripts/apex/activateMfgDocgenTemplates.apex",
@@ -1226,6 +1245,9 @@ CHECKS = [
                   # The workflow security policy (SHA pins, allowed owners, permissions, no
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
                   ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
+                  # It also checks the paths that start the browser suite's workflow: these must exist there.
+                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py",
+                  "scripts/ai/check_robot_session_urls.py",
                   # docker-publish's :latest rule runs the workflow's own coordinates script.
                   "tests/test_docker_publish.py",
                   # quote_est_tax: the partner permission set and the setting must deploy with
@@ -1246,6 +1268,22 @@ CHECKS = [
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
+        # The scratch org password is random and checked, and no setup step fills in the form for it. The
+        # checks on the Apex script and on typing report a file, a line and a rule without quoting the line.
+        name="scratch_org_password",
+        cmd=["python", "tests/test_scratch_org_password.py"],
+        triggers=["scripts/apex/setScratchOrgPassword.apex", "scripts/scratch_password.py", "scripts/setup_ui/",
+                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/test_scratch_org_password.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
+        # No anonymous Apex script of the build hides a failure in a catch, and no step ignores one.
+        name="apex_scripts_fail_on_error",
+        cmd=["python", "tests/test_apex_scripts_fail_on_error.py"],
+        triggers=["scripts/apex/", "cumulusci.yml", "tests/_harness.py", "tests/test_apex_scripts_fail_on_error.py"],
+        deps=["PyYAML"], gating=True,
+    ),
+    dict(
         # Robot results must never hold a session URL: runs the real setup/E2E navigation
         # keywords in a Robot process against a fake sf and a stub SeleniumLibrary, then scans
         # output.xml/log.html (incl. log.html's compressed strings). No org or browser needed.
@@ -1254,7 +1292,8 @@ CHECKS = [
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
         triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
-                  "scripts/session_url.py", "scripts/sf_errors.py"],  # SessionUrlGuard.py loads both
+                  # What SessionUrlGuard.py loads.
+                  "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py"],
         # It also loads every setup-suite task module, one of which imports requests.
         deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
@@ -1264,11 +1303,13 @@ CHECKS = [
         # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
         # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
         # (before that, a direct run exited 0 having run nothing).
-        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py"],
+        # test_docgen_template_tokens.py compares the shipped templates with their data mappers.
+        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
-        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
+        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py",
+                  "unpackaged/post_docgen/", "unpackaged/post_manufacturing_docgen/", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),
@@ -1294,7 +1335,7 @@ CHECKS = [
         # scripts/_output_root.py places the run manifests; a test compares with soql_literal.py.
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
-        triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
+        triggers=["scripts/build_harness/", "skills/txn-data-harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "tests/_harness.py", "tests/conftest.py",
                   "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
@@ -1618,7 +1659,7 @@ CLAIMED_SUITES = _claimed_suites()
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
     "tests/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
-                                      "run by hand after a change to scripts/setup_ui/",
+                                      ".github/workflows/setup-ui-browser.yml runs it",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 

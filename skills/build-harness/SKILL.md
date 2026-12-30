@@ -8,6 +8,7 @@ metadata:
   writes_org: "true"
   min_door: "build"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Build Harness
@@ -170,10 +171,10 @@ class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what ea
 
 ### Resumable UI flakes on fresh orgs
 
-Two Robot-backed steps failed on a new `ent-sb0` org and passed on `resume` unchanged:
-`enable_document_builder_toggle` (Robot) and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
-compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
-For those, resume once (restore the discover-products flow first if the error says it is lost or unknown).
+`enable_document_builder_toggle`, run with its Robot suite, failed on a new `ent-sb0` org and passed on `resume` unchanged.
+**When a Robot-backed step fails, first compare its symptom with
+[the known case](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).** For that one, resume once.
+If the error says to check settings first, do that before you resume: the rerun may pass without checking them.
 A second failure is real: open its Robot log.
 Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`.
 

@@ -159,7 +159,7 @@ Upsert all DRO objects in dependency order
 | 5  | FulfillmentStepDefinitionGroup  | Upsert    | `Name`                                                             | 5       | Consolidated from 10 → 5 groups; all typed `Fulfillment` |
 | 6  | User                            | ReadOnly  | `Name`                                                             | 1       | Lookup only — dynamic user resolution for AssignedTo |
 | 7  | Group                           | ReadOnly  | `Name`                                                             | 0       | Lookup only — Queue references (`WHERE Type = 'Queue'`) |
-| 8  | IntegrationProviderDef          | ReadOnly  | `DeveloperName`                                                    | 4       | Lookup only — referenced by FSD/FFR/FSJR |
+| 8  | IntegrationProviderDef          | ReadOnly  | `DeveloperName`                                                    | 2       | Lookup only — referenced by FSD/FFR/FSJR |
 | 9  | FulfillmentStepDefinition       | Upsert    | `Name`                                                             | 10      | Simplified from 17; removed Order Processing/Asset Conversion/Tenant Provisioning steps |
 | 10 | FulfillmentStepDependencyDef    | Upsert    | `Name`                                                             | 9       | Simplified from 13; removed dependencies on deleted steps |
 | 11 | ProductFulfillmentScenario      | Upsert    | `Name`                                                             | 10      | Simplified from 13; removed standalone QB-DB-TOKEN scenarios |
@@ -240,7 +240,7 @@ All external IDs use portable, human-readable fields:
 
 - `User.csv` (1 record — placeholder for dynamic user resolution; required for AssignedTo lookup)
 - `Group.csv` (0 records — Queue lookup; `WHERE Type = 'Queue'`)
-- `IntegrationProviderDef.csv` (4 records — `DeveloperName`; referenced by FSD/FFR/FSJR)
+- `IntegrationProviderDef.csv` (2 records — `DeveloperName`; referenced by FSD/FFR/FSJR)
 
 One CSV exists in the directory but is **not referenced** in `export.json`:
 
@@ -290,7 +290,7 @@ qb-dro/
 │  Source CSVs — ReadOnly lookups (in export.json)
 ├── User.csv                             # 1 record (dynamic user placeholder; required for AssignedTo)
 ├── Group.csv                            # 0 records (Queue lookup)
-├── IntegrationProviderDef.csv           # 4 records (DeveloperName reference)
+├── IntegrationProviderDef.csv           # 2 records (DeveloperName reference)
 │
 │  Source CSVs — Supporting (not in export.json)
 ├── UserAndGroup.csv                     # 1 record (dynamic user placeholder)
@@ -421,7 +421,7 @@ Similarly, `ProductFulfillmentScenario` has `SourceIdentifier` and `SourceClassI
 1. **Fix auto-num Name externalIds**: Replace `Name` on FulfillmentFalloutRule, FulfillmentStepJeopardyRule, ValTfrm, and ProductDecompEnrichmentRule with portable composite keys or human-readable Names
 2. **Add unloaded fields to SOQL** (see Schema Notes): Add `RunAsUserId`, `ExecuteOnConditionData`, `ResumeOnConditionData`, `ExecuteOnRuleId` to FulfillmentStepDefinition; `ConditionData`, `UsageType` to FulfillmentTaskAssignmentRule; `ScenarioRuleId` to ProductFulfillmentScenario; `ExecuteOnRuleId` to ProductFulfillmentDecompRule
 3. **Handle polymorphic fields**: Implement `$ObjectType` suffix handling for ExpressionSet/Ruleset/DecisionMatrixDefinition polymorphic targets when these features are used
-4. **IntegrationProviderDef in export.json**: Already present as a `ReadOnly` lookup (4 records, `DeveloperName`) — referenced by FSD/FFR/FSJR
+4. **IntegrationProviderDef in export.json**: Already present as a `ReadOnly` lookup (2 records, `DeveloperName`) — referenced by FSD/FFR/FSJR
 5. **Extraction available**: Use `extract_qb_dro_data` (Data Management - Extract). Run all extracts: `cci flow run run_qb_extracts --org <org>`. Idempotency: `test_qb_dro_idempotency` / `cci flow run run_qb_idempotency_tests --org <org>`.
 6. **Clean up extra CSVs**: One CSV in the directory is not referenced in `export.json` — `UserAndGroup.csv` (supporting file for dynamic user resolution). Remove it or document it.
 7. **Populate placeholder objects**: Investigate whether ValTfrmGrp, ValTfrm, ProductDecompEnrichmentRule, and FulfillmentTaskAssignmentRule should have data for 260 DRO features

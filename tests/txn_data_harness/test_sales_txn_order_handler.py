@@ -24,11 +24,11 @@ handler-level contract.
 
 from __future__ import annotations
 
-from scripts.txn_data_harness.handlers import (
+from txn_data_harness.handlers import (
     SCENARIO_HANDLERS,
     SalesTxnOrderHandler,
 )
-from scripts.txn_data_harness.models import STAGES_ORDER, Manifest
+from txn_data_harness.models import STAGES_ORDER, Manifest
 
 
 # ---------------------------------------------------------------------------
@@ -55,7 +55,7 @@ def test_stages_omit_quote_placed() -> None:
 
 def test_step_graph_maps_order_draft_to_order_direct() -> None:
     """``order_direct`` is the internal step name registered in
-    :data:`scripts.txn_data_harness.steps.STEP_REGISTRY`; the public
+    :data:`txn_data_harness.steps.STEP_REGISTRY`; the public
     ``order_draft`` stage maps to it through STEP_GRAPH. The base handler
     falls back to the public name for any stage not listed here, so the
     map must NOT carry identity entries for the shared tail."""

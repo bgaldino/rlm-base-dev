@@ -148,14 +148,13 @@ before the failing step.
 
 **Cause:** the setting `enableGlobalPromotionsForRevenueCloud` is on and the org has no default promotions library.
 
-**Fix:** [turn that one setting off](../../promotions/references/post-spin-runbook.md#open-the-configurator-again),
-unless the org needs promotions on quotes.
+**Fix:** give the org a default library, or switch promotions off:
+[both ways](../../promotions/references/post-spin-runbook.md#open-the-configurator-again).
 
 ### Promotions tab shows "Something went wrong"
 
 The tab is there only while the setting `enableGlobalPromotionsForRevenueCloud` is on. A default build no longer
-turns it on, because with it on and no default promotions library a person cannot open the product configurator
-([how to turn it off, and for which orgs](../../promotions/references/post-spin-runbook.md#open-the-configurator-again)).
+turns it on, because with it on and no default promotions library a person cannot open the product configurator.
 With it off the side panel has no Promotions tab. [Measured: 2026-12-26, 264, one default Enterprise scratch build]
 
 **Cause:** the build assigns the licence `RevPromotionsManagementPsl` but not the standard permission
@@ -163,9 +162,10 @@ set `RevPromotionsManagement` ("Apply Promotions on Sales Transactions"). Field 
 applied-date fields fixes only the GraphQL query; `getPromotionDetails` still errors.
 
 **Fix:** assign the permission set to the agent. After it, the tab loads [Measured: 2026-12-16,
-264.15.x, ent-r1 harness build]. That is not enough everywhere: on four scratch orgs, after complete
-`prepare_promotions` runs that gave the user the set, the tab said "This page has an error" [Measured: 2026-12-27,
-264]. [Open: what else the tab needs]
+264.15.x, ent-r1 harness build]. If it then says "This page has an error", as it did on four scratch orgs without a
+default promotions library [Measured: 2026-12-27, 264], run
+[`prepare_promotions_default`](../../promotions/references/post-spin-runbook.md#setup-flow-prepare_promotions). With that
+kind of default the tab listed a promotion and applied it [Measured: 2026-12-28, 264, one Enterprise scratch org].
 
 ### Custom app cannot be created
 

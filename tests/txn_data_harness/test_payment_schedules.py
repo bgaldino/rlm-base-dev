@@ -1,5 +1,4 @@
-"""``cli invoice-run``, ``cli payment-schedule`` and the ``payment_schedule`` check
-(todo 523), offline.
+"""``cli invoice-run``, ``cli payment-schedule`` and the ``payment_schedule`` check, offline.
 
 Shapes follow the 2026-11-28 measurements on 264 (Line Level, no payment gateway):
 the invoice-scheduler POST answers ``{"billingBatchScheduler": {"id"}}``; a Once,
@@ -15,13 +14,14 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.txn_data_harness import cli, lifecycle
-from scripts.txn_data_harness.auth import SfApiError
-from scripts.txn_data_harness.lifecycle import SettlementError
-from scripts.txn_data_harness.verify import fetch_records, run_checks
+from txn_data_harness import lifecycle
+import txn_harness as cli
+from txn_data_harness.auth import SfApiError
+from txn_data_harness.lifecycle import SettlementError
+from txn_data_harness.verify import fetch_records, run_checks
 
-from .test_credit_memo import FakeOrg
-from .test_verify_billing import RecordedClient
+from test_credit_memo import FakeOrg
+from test_verify_billing import RecordedClient
 
 ACCOUNT = "001ACCT000000001AA"
 OTHER = "001ACCT000000002AA"
@@ -283,7 +283,7 @@ class CliOrg:
 
 
 def _invoice_run(*extra):
-    return cli.main(["invoice-run", "--org", "fake", "--account", "Infinitech", *extra])
+    return cli.main(["invoice-run", "--target-org", "fake", "--account", "Infinitech", *extra])
 
 
 def test_a_draft_run_lists_its_invoices_and_passes_without_balance_checks(monkeypatch,
@@ -359,7 +359,7 @@ def test_a_run_not_done_in_time_is_exit_1(monkeypatch, capsys):
 
 
 def _payment_schedule(*extra):
-    return cli.main(["payment-schedule", "--org", "fake", "--invoice", INVOICE, *extra])
+    return cli.main(["payment-schedule", "--target-org", "fake", "--invoice", INVOICE, *extra])
 
 
 def test_creates_a_schedule_and_item_for_the_open_balance(monkeypatch, capsys):
@@ -427,5 +427,5 @@ def test_a_skipped_schedule_check_fails_the_command(monkeypatch, capsys):
 
 def test_verify_takes_payment_schedule_ids(monkeypatch):
     org = CliOrg(monkeypatch)
-    assert cli.main(["verify", "--org", "fake", "--payment-schedule-ids", SCHEDULE]) == 0
+    assert cli.main(["verify", "--target-org", "fake", "--payment-schedule-ids", SCHEDULE]) == 0
     assert org.first("fetch")[1:] == ([], [], [], [SCHEDULE])

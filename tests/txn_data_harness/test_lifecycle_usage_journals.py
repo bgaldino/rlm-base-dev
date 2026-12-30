@@ -6,12 +6,12 @@ from datetime import datetime, timezone
 
 import pytest
 
-from scripts.txn_data_harness.lifecycle import (
+from txn_data_harness.lifecycle import (
     LifecycleError,
     create_usage_journals,
     fetch_assets_product_ids,
 )
-from scripts.txn_data_harness.models import (
+from txn_data_harness.models import (
     LineItem,
     ResolvedUsageSpec,
     ResolvedUsageTarget,

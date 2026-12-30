@@ -40,6 +40,7 @@ Run: python tests/test_workflow_policy.py
 """
 import os
 import re
+import subprocess
 import sys
 
 import yaml
@@ -351,6 +352,27 @@ for name in names + sorted(local_actions):
           interpolating_in(doc))
     check(f"{name}: no attacker-controlled event value in an action input",
           not untrusted_inputs_in(doc), untrusted_inputs_in(doc))
+
+print("\nThe browser suite's workflow runs for what it covers, and never as the required check")
+published = {}
+for name in names:
+    with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as fh:
+        for key, job in (yaml.safe_load(fh).get("jobs") or {}).items():
+            published.setdefault(str((job or {}).get("name") or key), []).append(name)
+check("only pr-checks.yml publishes the required check's name",
+      published.get("Mechanical checks") == ["pr-checks.yml"], published.get("Mechanical checks"))
+with open(os.path.join(WORKFLOWS, "setup-ui-browser.yml"), encoding="utf-8") as fh:
+    browser_paths = yaml.safe_load(fh)[True]["pull_request"]["paths"]  # YAML reads the key `on` as true
+imported = {"scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py",
+            "scripts/ai/check_robot_session_urls.py"}
+check("a change to what the suite and the scripts import starts it", imported <= set(browser_paths),
+      imported - set(browser_paths))
+gone = [p for p in browser_paths if not os.path.exists(os.path.join(REPO, p.removesuffix("/**")))]
+check("every path that starts it exists", not gone, gone)
+tracked = subprocess.run(["git", "grep", "-lE", "^playwright==", "--", "*requirements*.txt"],
+                         cwd=REPO, capture_output=True, text=True).stdout.split()
+missed = [f for f in tracked if not any(f == p or (p.endswith("/**") and f.startswith(p[:-2])) for p in browser_paths)]
+check("a change to any Playwright pin starts it", len(tracked) >= 2 and not missed, (tracked, missed))
 
 print("\nThe rule reads the parsed key, however YAML spells it")
 SHA = "c" * 40

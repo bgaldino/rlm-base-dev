@@ -49,13 +49,14 @@
       "measured": "2026-12-27, 264, Enterprise scratch org"
     },
     "billing-license": {
-      "title": "the Billing license",
+      "title": "the Billing license and one billing setup object",
       "look_for": [
-        {"license": "RevLifecycleMgmtBillingPsl"}
+        {"license": "RevLifecycleMgmtBillingPsl"},
+        {"object": "BillingPolicy"}
       ],
-      "source": "the org's licenses",
+      "source": "the org's licenses; the object stands for billing being set up. On two scratch orgs the license was present and the billing setup objects were not, and what brings them is not measured",
       "basis": "measured",
-      "measured": "2026-12-27, 264, Enterprise scratch org"
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     },
     "billing-advanced-license": {
       "title": "the Billing Advanced license",
@@ -87,14 +88,15 @@
       "measured": "2026-12-27, 264, Enterprise scratch org"
     },
     "rate-management-license": {
-      "title": "the Rate Management licenses",
+      "title": "the Rate Management licenses and one rating object",
       "look_for": [
         {"license": "RatingDesignTimePsl"},
-        {"license": "RatingRunTimePsl"}
+        {"license": "RatingRunTimePsl"},
+        {"object": "RateCard"}
       ],
-      "source": "the org's licenses",
+      "source": "the org's licenses; the object stands for Rate Management being set up. On two scratch orgs the licenses were present and the rating objects were not, and what brings them is not measured",
       "basis": "measured",
-      "measured": "2026-12-27, 264, Enterprise scratch org"
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     },
     "usage-management-license": {
       "title": "the Usage Management license",
@@ -104,6 +106,54 @@
       "source": "the org's licenses",
       "basis": "measured",
       "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "contracts-license": {
+      "title": "the Salesforce Contracts licenses",
+      "look_for": [
+        {"license": "ContractManagementUser"},
+        {"license": "ClauseManagementUser"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "docgen-license": {
+      "title": "the document generation designer license",
+      "look_for": [
+        {"license": "DocGenDesignerPsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "omnistudio-license": {
+      "title": "the OmniStudio license",
+      "look_for": [
+        {"license": "OmniStudioDesigner"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "approvals-bundle": {
+      "title": "the quote approval flow, its submit class and permission set",
+      "look_for": [
+        {"permission_set": "RLM_Approvals", "from": "unpackaged/post_approvals"},
+        {"apex_class": "RLM_AA_Submit_Approval", "from": "unpackaged/post_approvals"},
+        {"flow": "RLM_Quote_Smart_Approval", "from": "unpackaged/post_approvals"}
+      ],
+      "source": "the optional approvals bundle",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "dro-objects": {
+      "title": "the Dynamic Revenue Orchestrator objects",
+      "look_for": [
+        {"object": "FulfillmentStepDefinition"}
+      ],
+      "source": "Dynamic Revenue Orchestrator; what brings its objects to an org is not measured, and on two scratch orgs its switches being on did not",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     }
   }
 }

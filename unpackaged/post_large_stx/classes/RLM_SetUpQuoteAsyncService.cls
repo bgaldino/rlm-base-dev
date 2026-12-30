@@ -65,7 +65,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     private static final String BATCH_FAILED_MESSAGE =
         'The Set Up Quote builder could not add one of the batches to the quote. Ask an administrator to check the debug log.';
     private static final String SAVE_FAILED_MESSAGE =
-        'The platform reported an error while saving the quote lines. Ask an administrator to check the quote\'s error log.';
+        'The platform reported an error while saving the quote lines. Any lines it did save stay on the quote. Ask an administrator to check the quote\'s error log.';
     private static final String BAD_PLAN_MESSAGE = 'The plan for this run is not valid. Rebuild it in the Set Up Quote builder.';
 
     /** A refusal whose message is safe to show the user. */
@@ -187,13 +187,18 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             if (actualStartingCount != plan.startingLineCount) {
                 throw new RunException('The quote\'s lines changed after the plan was made. Rebuild the plan and run it again.');
             }
+            if (plan.mode == MODE_CSV) {
+                refuseUnaddableCsvRows(plan, quoteId);
+            }
             Boolean favorite = plan.mode == MODE_FAVORITE;
             String favoriteName = favorite ? RLM_FavoriteService.normalizeFavoriteName(plan.batches[0].favoriteDeveloperName) : null;
             Boolean needsLargeDeal = !(plan.mode == MODE_CSV && plan.preserveStandardQuote == true)
                 && !RLM_SetUpQuoteRunStore.isLargeDeal(quoteId);
 
             beforeStart = Database.setSavepoint();
-            if (favorite) {
+            if (!favorite) {
+                ensureQuotePriceBook(quoteId);
+            } else {
                 // Fills the Price Book when it is missing, and refuses a recipe that is not certified.
                 RLM_FavoriteService.prepareMissingQuoteContext(quoteId, favoriteName);
                 if (!needsLargeDeal) {
@@ -240,6 +245,55 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             }
             return errorEnvelope(e);
         }
+    }
+
+    /**
+     * Each batch checks its own rows only when it is sent, after earlier batches have saved theirs.
+     * The rows of every batch are checked together here, before the run writes anything, by the
+     * rules the batches apply to the quote as it is at the start. Each batch's rows are read once and
+     * only the distinct ones are kept, so a long file of repeated rows is checked in little memory.
+     */
+    private static void refuseUnaddableCsvRows(RunPlan plan, Id quoteId) {
+        RLM_SetUpQuoteInvocable.CsvRowCheck rows = new RLM_SetUpQuoteInvocable.CsvRowCheck();
+        for (BatchPlan batch : plan.batches) {
+            Object batchRows = ((Map<String, Object>) JSON.deserializeUntyped(batch.inputJson)).get('csvImportLineItemsJson');
+            if (batchRows == null || String.isBlank(String.valueOf(batchRows))) continue;
+            Object parsed;
+            try {
+                parsed = JSON.deserializeUntyped(String.valueOf(batchRows));
+            } catch (Exception e) {
+                throw new RunException(BAD_PLAN_MESSAGE);
+            }
+            if (!(parsed instanceof List<Object>)) {
+                throw new RunException(BAD_PLAN_MESSAGE);
+            }
+            rows.add((List<Object>) parsed);
+        }
+        if (rows.size() == 0) {
+            return;
+        }
+        try {
+            RLM_SetUpQuoteInvocable.checkCsvRowsForQuote(quoteId, rows);
+        } catch (RLM_SetUpQuoteInvocable.RLM_SetUpQuoteException e) {
+            throw new RunException(e.getMessage());
+        }
+    }
+
+    /**
+     * A quote with no price book cannot be configured, so the run gives it the standard one, as the
+     * builder's own save does when it picks a price book entry. A quote that has one is left alone.
+     */
+    private static void ensureQuotePriceBook(Id quoteId) {
+        Quote row = [SELECT Id, Pricebook2Id FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1];
+        if (row.Pricebook2Id != null) {
+            return;
+        }
+        try {
+            row.Pricebook2Id = RLM_ProductCatalogPbeService.resolveStandardPricebook2Id();
+        } catch (RLM_ProductCatalogPbeService.ProductCatalogPbeException e) {
+            throw new RunException('The quote has no price book and the standard price book was not found. Set a price book on the quote, then run again.');
+        }
+        update as user row;
     }
 
     /** Advances the run one step if work is due, and returns its status envelope. */
@@ -559,6 +613,8 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         if (elapsed < grace) {
             return;
         }
+        // Recorded before any failure branch: lines the platform saved stay on the quote, and the row says how many.
+        run.RLM_Persisted_Line_Count__c = settlement.lineCount;
         if (settlement.pendingCount > 0 || settlement.calculationUnsettled) {
             if (elapsed > WAIT_TIMEOUT_SECONDS) {
                 finish(out, RLM_SetUpQuoteRunStore.FAILED, 'The platform did not finish saving the lines within an hour. Check the quote, then start a new run.');

@@ -12,7 +12,7 @@ Supported metadata types:
                   add_component_property, raw insert_after_xml)
   layouts      — copy base + conditional overrides (billing, constraints, mfg_core)
   applications — copy from versioned templates based on active features
-  profiles     — strip-and-build: base grants + feature layout patches
+  profiles     — strip-and-build: base grants + feature layout, app and tab patches
   objects      — compactLayouts, listViews and object actionOverrides
 
 Entry points: ``python scripts/ux/ux_tool.py assemble`` and the
@@ -72,6 +72,7 @@ PROFILE_PATCH_FIELDS = {
     "add_layout_assignment": ("layout",),
     "replace_layout_assignment": ("old_layout", "new_layout"),
     "add_app_visibility": ("application",),
+    "add_tab_visibility": ("tab",),
 }
 
 VALID_TYPES: Set[str] = {"all", "flexipages", "layouts", "applications", "profiles", "objects"}
@@ -84,6 +85,8 @@ def _profile_patch_description(patch: Dict[str, Any]) -> str:
         return f"layout: {patch.get('layout', '?')}"
     if ptype == "add_app_visibility":
         return f"app: {patch.get('application', '?')}"
+    if ptype == "add_tab_visibility":
+        return f"tab: {patch.get('tab', '?')}"
     return ptype
 
 
@@ -92,25 +95,43 @@ def _profile_patch_description(patch: Dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 def _add_layout_assignment(root: ET.Element, layout: str, record_type: Optional[str] = None) -> None:
-    """Append a <layoutAssignments> element to a profile root."""
+    """Add a <layoutAssignments> element to a profile root, after the ones it has."""
     la = make_elem("layoutAssignments")
     sub_elem(la, "layout", layout)
     if record_type:
         sub_elem(la, "recordType", record_type)
-    root.append(la)
+    _insert_with_siblings(root, "layoutAssignments", la, alone_at=len(root))
 
 
 def _add_app_visibility(root: ET.Element, application: str, default: bool = False) -> None:
-    """Add an <applicationVisibilities> element to a profile root, after the ones it has.
-
-    The Metadata API refuses a profile whose elements of one type are not together.
-    """
+    """Add an <applicationVisibilities> element to a profile root, after the ones it has."""
     av = make_elem("applicationVisibilities")
     sub_elem(av, "application", application)
     sub_elem(av, "default", str(default).lower())
     sub_elem(av, "visible", "true")
-    siblings = findall_elem(root, "applicationVisibilities")
-    root.insert(list(root).index(siblings[-1]) + 1 if siblings else 0, av)
+    _insert_with_siblings(root, "applicationVisibilities", av)
+
+
+def _add_tab_visibility(root: ET.Element, tab: str) -> None:
+    """Turn the tab on: in the profile's setting for it, else in a new one after the ones it has."""
+    for tv in findall_elem(root, "tabVisibilities"):
+        name, visibility = find_elem(tv, "tab"), find_elem(tv, "visibility")
+        if name is not None and name.text == tab and visibility is not None:
+            visibility.text = "DefaultOn"
+            return
+    tv = make_elem("tabVisibilities")
+    sub_elem(tv, "tab", tab)
+    sub_elem(tv, "visibility", "DefaultOn")
+    _insert_with_siblings(root, "tabVisibilities", tv)
+
+
+def _insert_with_siblings(root: ET.Element, tag: str, elem: ET.Element, alone_at: int = 0) -> None:
+    """Insert ``elem`` after the profile's last ``tag`` element, or at ``alone_at`` when it has none.
+
+    The Metadata API refuses a profile whose elements of one type are not together.
+    """
+    siblings = findall_elem(root, tag)
+    root.insert(list(root).index(siblings[-1]) + 1 if siblings else alone_at, elem)
 
 
 # ---------------------------------------------------------------------------
@@ -463,8 +484,11 @@ class UxAssembler:
             page_stem = fname[: -len(FLEXIPAGE_SUFFIX)]
             for patch_feature, patch_file in active_patch_files(patches_dir, page_stem, features):
                 patch_data = load_yaml(patch_file)
-                for patch in patch_data.get("patches", []):
-                    apply_patch(root, patch, self.logger)
+                for patch in patch_data.get("patches") or []:
+                    try:
+                        apply_patch(root, patch, self.logger)
+                    except UxError as error:
+                        raise UxError(f"{patch_feature}/{patch_file.name}: {error}") from error
                     patches_applied.append(
                         {"feature": patch_feature, "patch_type": patch.get("type"),
                          "description": describe_patch(patch)}
@@ -834,7 +858,7 @@ class UxAssembler:
         """
         Build profiles via strip-and-build:
         1. Start with base profile template (full access grants)
-        2. Apply feature-specific layout/app patches in order
+        2. Apply feature-specific layout, app and tab patches in order
         3. Write to output
 
         The base template in templates/profiles/base/ should already contain
@@ -871,7 +895,7 @@ class UxAssembler:
                 if not patch_file.exists():
                     continue
                 patch_data = load_yaml(patch_file)
-                for patch in patch_data.get("patches", []):
+                for patch in patch_data.get("patches") or []:
                     self._apply_profile_patch(root, patch)
                     patches_applied.append(
                         {"feature": feature_dir, "patch_type": patch.get("type"),
@@ -985,7 +1009,7 @@ class UxAssembler:
         required = PROFILE_PATCH_FIELDS.get(ptype)
         if required is None:
             raise UxError(f"Unknown profile patch type '{ptype}': {patch}")
-        missing = [k for k in required if not patch.get(k)]
+        missing = [k for k in required if not str(patch.get(k) or "").strip()]
         if missing:
             raise UxError(f"{ptype} profile patch missing {', '.join(repr(k) for k in missing)}: {patch}")
 
@@ -998,6 +1022,9 @@ class UxAssembler:
                 if layout_el is not None and layout_el.text == patch["old_layout"]:
                     layout_el.text = patch["new_layout"]
                     return
+
+        elif ptype == "add_tab_visibility":
+            _add_tab_visibility(root, patch["tab"])
 
         else:
             _add_app_visibility(root, patch["application"], patch.get("default", False))

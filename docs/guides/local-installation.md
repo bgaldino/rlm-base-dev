@@ -496,7 +496,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Setup for headless robot runs
 
-   Required if you use Robot-backed setup tasks such as `enable_clm_context_service`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `configure_product_discovery_settings`, `enable_timeline`, or `reorder_app_launcher`. `enable_document_builder_toggle` (in `prepare_docgen`) needs it too unless [Playwright](#playwright-for-document-builder-optional) is installed:
+   Required if you use Robot-backed setup tasks such as `enable_clm_context_service`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `enable_timeline`, or `reorder_app_launcher`, `configure_product_discovery_settings` with a toggle, or the on-demand `prepare_promotions`, `prepare_promotions_default`, their setup tasks and `remove_promotion_execution_step`. `enable_document_builder_toggle` (in `prepare_docgen`) needs it too unless [Playwright](#playwright-for-document-builder-optional) is installed:
 
    1. **Python packages** — Robot Framework, selenium (4.10+), SeleniumLibrary, webdriver-manager, urllib3. Keep them in the **same environment as CumulusCI** so CCI tasks can run the `robot` command. A full dependency set is in **`robot/requirements.txt`**. If you use **pipx** for CumulusCI (recommended):
      ```bash
@@ -520,7 +520,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Playwright for Document Builder (optional)
 
-   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. Install it once per clone:
+   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. Install it once per clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes:
 
    ```bash
    cci task run validate_setup -o auto_fix_ui true

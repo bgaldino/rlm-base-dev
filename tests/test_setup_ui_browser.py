@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """scripts/setup_ui/ in a real browser, against a faked Salesforce org (no org, no network).
 
-Not part of pr_gate.py, whose environment has no Playwright. Run it after changing scripts/setup_ui/:
+Not part of pr_gate.py, whose environment has no Playwright. .github/workflows/setup-ui-browser.yml
+runs it on a pull request that changes what it covers. By hand:
 
     .venv-ui/bin/python tests/test_setup_ui_browser.py
 
@@ -22,6 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO / "scripts" / "setup_ui"), str(REPO / "scripts" / "ai")]
 import check_robot_session_urls as scanner  # noqa: E402
 import enable_document_builder as step  # noqa: E402
+import scratch_password  # noqa: E402  (setup_page's folder list has scripts/)
 import setup_page  # noqa: E402
 
 SID = "00DSENTINELORG0001!SENTINELSESSIONSENTINELSESSION"
@@ -130,7 +132,7 @@ class FakeOrg:
 
 
 class SetupUiBrowserTest(unittest.TestCase):
-    def run_step(self, org, **seconds):
+    def run_step(self, org, named=None, **seconds):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
@@ -151,7 +153,7 @@ class SetupUiBrowserTest(unittest.TestCase):
                   "LOGIN_SECONDS": 1, **seconds}
         with mock.patch.multiple(setup_page, **limits), mock.patch("builtins.print") as printed, \
                 mock.patch.object(setup_page, "fetch_session_url", return_value=FRONTDOOR):
-            code = setup_page.run_step(step.steps, "my-org", self.folder, browser=browser)
+            code = setup_page.run_step(step.steps, "my-org", self.folder, browser=browser, **(named or {}))
         self.printed = "\n".join(str(call.args[0]) for call in printed.call_args_list)
         self.result = json.loads((self.folder / "result.json").read_text())
         timeline = self.folder / "timeline.jsonl"  # absent only when no page opened at all
@@ -434,10 +436,42 @@ class SetupUiBrowserTest(unittest.TestCase):
         self.assertIn("login page", self.result["failure"]["reason"])
         self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 2)
 
-    def test_password_page_names_the_task(self):
-        org = FakeOrg(sign_ins=["<title>Change Your Password | Salesforce</title>"])
-        self.assertEqual(self.run_step(org), 1)
+    PASSWORD_PAGE = "<title>Change Your Password | Salesforce</title><input type=password>"
+
+    def ask_for_password(self, org, scratch_org="my-scratch", env=None):
+        """Run the step with a stand-in for the command that sets the password; return its calls."""
+        with mock.patch.dict("os.environ", env or {}), mock.patch.object(scratch_password, "_ran", False), \
+                mock.patch.object(scratch_password, "_run_task") as run:
+            self.code = self.run_step(org, {"scratch_org": scratch_org} if scratch_org else None)
+        return [call.args for call in run.call_args_list]
+
+    def test_password_page_runs_the_task_once_and_opens_a_new_session(self):
+        org = FakeOrg(sign_ins=[self.PASSWORD_PAGE])
+        self.assertEqual(self.ask_for_password(org), [("my-scratch",)])
+        self.assertEqual(self.code, 0, self.printed)
+        self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 2)
+
+    def test_password_page_that_stays_names_the_task(self):
+        org = FakeOrg(sign_ins=[self.PASSWORD_PAGE] * 5)
+        self.assertEqual(len(self.ask_for_password(org)), 1)
+        self.assertEqual(self.code, 1)
         self.assertIn("set_scratch_org_password", self.result["failure"]["reason"])
+        self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 2)
+
+    def test_password_page_without_a_scratch_org_stops_at_once(self):
+        org = FakeOrg(sign_ins=[self.PASSWORD_PAGE] * 5)
+        self.assertEqual(self.ask_for_password(org, scratch_org=None), [])
+        self.assertEqual(self.code, 1)
+        self.assertIn("set_scratch_org_password", self.result["failure"]["reason"])
+        self.assertEqual(org.opened.count("/secur/frontdoor.jsp"), 1)
+
+    def test_an_org_named_in_the_environment_is_ignored(self):
+        # Left in a shell, it need not be the org that the browser is in.
+        org = FakeOrg(sign_ins=[self.PASSWORD_PAGE] * 5)
+        left_over = {"RLM_" + "SCRATCH_ORG": "left-over", "SCRATCH_ORG": "left-over"}  # the first was read once
+        self.assertEqual(self.ask_for_password(org, scratch_org=None, env=left_over), [])
+        self.assertEqual(self.code, 1)
+        self.assertIn("not started for a scratch org", self.result["failure"]["reason"])
 
     def test_no_screenshot_before_the_setup_domain(self):
         org = FakeOrg(sign_ins=["<title>Loading</title><p>stuck</p>"])

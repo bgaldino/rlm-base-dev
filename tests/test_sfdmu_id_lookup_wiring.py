@@ -132,7 +132,7 @@ class _FakeScratch(ScratchOrgConfig):
 
 
 def run_task(options, query, plan_src=None, exit_code=0, org_config=None, sfdmu_output="", runs=None, edit=None,
-             sfdmu=None):
+             sfdmu=None, sfdmu_warnings=None):
     """Run _run_task on a fresh copy of `plan_src`; return (before, after, error, temp, logs).
 
     `edit(plan)` changes the copy first; `sfdmu(plan, folder)` stands in for the run in `folder`."""
@@ -154,6 +154,8 @@ def run_task(options, query, plan_src=None, exit_code=0, org_config=None, sfdmu_
     done = _Done()
     done.returncode = exit_code
     done.stdout = done.stderr = sfdmu_output
+    if sfdmu_warnings is not None:
+        done.stderr = sfdmu_warnings
     saved = (rs.sf_query_records, rs.subprocess.run)
 
     def fake_run(command, *_a, **_k):
@@ -513,6 +515,8 @@ check("extract: exit 0 completes, exit 1 fails, a raised error propagates",
       outcomes, {0: None, 1: "CommandException", "raise": "RuntimeError"})
 check("extract: the success path ran end to end",
       any(m.startswith("Extraction complete") for m in extract_logs), True)
+check("extract: SFDMU's warnings are in the log, from the run that passed",
+      [m for m in extract_logs if m.startswith("SFDMU: ")], ["SFDMU: <redacted>"])
 check("extract: the token is never logged (command, SFDMU output, error)",
       [m for m in extract_logs if "PERSISTENT_TOKEN" in m], [])
 check("extract: the raised error is still logged, redacted",
@@ -700,6 +704,20 @@ check("idempotency load: the token is in a temp copy while SFDMU runs, never in 
       idem_seen, [(True, True, False)] * 2)
 check("idempotency load: SFDMU's output is beside the plan",
       (idem_dir / "target" / "Widget_update_target.csv").is_file(), True)
+idem_warnings = []
+for run_once in ("_run_load_once", "_run_extract_once"):
+    task = idem_task()
+    task.logger = type("L", (), {"info": lambda *_a, **_k: None, "warning": lambda _self, m: idem_warnings.append(m)})()
+    task._get_org_for_cli = lambda: "someone@example.com"
+    saved_run = rs.subprocess.run
+    rs.subprocess.run = lambda *_a, **_k: type("R", (), {
+        "returncode": 0, "stdout": "", "stderr": "{Widget.Old} Missing in the Target and will be excluded"})()
+    try:
+        getattr(task, run_once)(str(idem_dir))
+    finally:
+        rs.subprocess.run = saved_run
+check("idempotency load and extract: SFDMU's warnings are in the log", idem_warnings,
+      ["SFDMU: {Widget.Old} Missing in the Target and will be excluded"] * 2)
 shutil.rmtree(idem_root, ignore_errors=True)
 
 print("TestSFDMUIdempotency: dynamic_assigned_to_user resolves the placeholder on both loads")
@@ -1130,5 +1148,56 @@ check("a real increase still fails",
       compare(["Widget"], {"Widget": 1}, {"Widget": 2}),
       (["Widget: count increased from 1 to 2 (not idempotent)"], []))
 check("equal counts pass", compare(["Widget"], {"Widget": 2}, {"Widget": 2}), ([], []))
+
+print("LoadSFDMUData: a field the org lacks")
+TYPES = REPO / "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes"
+
+
+def dropped_by_sfdmu(*names):
+    """What SFDMU 5.8.0 prints on stderr, with exit code 0, for each field that the org lacks."""
+    return "".join(f"Warning: \x1b[33m[19:34:00.468] [WARNING] [WARNING] {{{n}}} Missing in the Target and will be "
+                   "excluded from the migration.\x1b[0m\n" for n in names)
+
+
+def load_with(output, options=None):
+    """(error's type, its text, the log) of a load of the transaction types."""
+    _, _, error, _, logs = run_task(options or {}, org_with_every_pur, plan_src=TYPES, sfdmu_warnings=output)
+    return type(error).__name__, str(error), logs
+
+
+RULE_ENGINE = dropped_by_sfdmu("TransactionProcessingType.RuleEngine")
+kind, text, logs = load_with(RULE_ENGINE)
+check("a dropped field that the CSV fills fails the load", kind, "CommandException")
+check("...naming the field and how many rows lose a value",
+      "TransactionProcessingType.RuleEngine (3 row(s))" in text, True)
+kind, text, logs = load_with(dropped_by_sfdmu("TransactionProcessingType.TaxPreference", "TransactionProcessingType.Gone"))
+check("a dropped field that no CSV row fills does not", kind, "NoneType")
+check("...but SFDMU's warning is in the log, which a passing load used to leave out",
+      any("WARNING" in m and "TaxPreference" in m for m in logs), True)
+for ignored in (["TransactionProcessingType.RuleEngine"], "transactionprocessingtype.ruleengine, Product2.X",
+                "[TransactionProcessingType.RuleEngine]"):
+    kind, text, logs = load_with(RULE_ENGINE, {"ignore_dropped_fields": ignored})
+    check(f"ignore_dropped_fields {ignored!r}: a warning", (kind, any("ignore_dropped_fields" in m and "RuleEngine" in m
+                                                                     for m in logs)), ("NoneType", True))
+kind, text, logs = load_with(RULE_ENGINE + dropped_by_sfdmu("TransactionProcessingType.SaveType"),
+                             {"ignore_dropped_fields": ["TransactionProcessingType.RuleEngine"]})
+check("another field than the listed one still fails", (kind, "SaveType" in text, "RuleEngine" in text),
+      ("CommandException", True, False))
+for value, want in (("false", "NoneType"), ("", "CommandException"), (None, "CommandException")):
+    kind, text, logs = load_with(RULE_ENGINE, {"fail_on_dropped_fields": value})
+    check(f"fail_on_dropped_fields {value!r}: {want}, and the log names the field either way",
+          (kind, any("RuleEngine (3 row(s))" in m for m in logs)), (want, True))
+for options, needle in (({"fail_on_dropped_fields": "maybe"}, "fail_on_dropped_fields"),
+                        ({"ignore_dropped_fields": ["RuleEngine"]}, "Object.Field"),
+                        ({"ignore_dropped_fields": {"A.B": "why"}}, "ignore_dropped_fields")):
+    runs = []
+    _, _, error, _, _ = run_task(options, org_with_every_pur, plan_src=TYPES, runs=runs)
+    check(f"{options}: refused before the load", (type(error).__name__, needle in str(error), runs),
+          ("TaskOptionsError", True, []))
+kind, text, logs = load_with("Warning: [WARNING] {A.B.C} Referenced field removed from the script query. It will be "
+                             "added automatically if required.\nWarning: 00Dxx!TOKEN\n")
+check("SFDMU's routine note about referenced fields is left out of the log, and the token is redacted",
+      (kind, [m for m in logs if m.startswith("SFDMU: ") and ("Referenced field" in m or "00Dxx!TOKEN" in m)],
+       any(m.startswith("SFDMU: Warning: ") for m in logs)), ("NoneType", [], True))
 
 sys.exit(harness.finish())
