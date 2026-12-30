@@ -84,6 +84,7 @@ from typing import Any, Dict, List, Optional, Set
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     active_version,
@@ -558,6 +559,7 @@ def main(argv=None) -> int:
     parser.add_argument("--verbose", action="store_true", help="List every attribute in --unmapped.")
     parser.add_argument("--json", action="store_true", help="Emit the query result as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     try:
         context_id = args.context_id
@@ -572,7 +574,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if isinstance(defn, list):
         defn = defn[0] if defn and isinstance(defn[0], dict) else {}

@@ -46,7 +46,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
 from scripts.context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for  # noqa: E402
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
 
@@ -199,6 +199,10 @@ def main(argv=None) -> int:
     # 1. Offline lint preflight.
     if not args.skip_lint:
         if not _offline_lint(manifest_path):
+            try:
+                _load_manifest_plans(manifest_path)
+            except (ValueError, OSError):
+                return 2  # not a finding about the plan: it could not be read
             return 1
     if args.validate_only:
         eprint("validate-only: offline lint complete; no org mutation performed.")
@@ -226,6 +230,7 @@ def main(argv=None) -> int:
     if args.no_activate:
         activate = False
 
+    eprint(f"Org: {args.target_org}")
     transport = Transport(
         target_org=args.target_org, api_version=args.api_version,
         dry_run=args.dry_run, logger=eprint,
@@ -254,7 +259,8 @@ def main(argv=None) -> int:
         except (ContextClientError, ValueError) as exc:
             eprint(f"FAILED for {dev}: {exc}")
             applier.after_failure()
-            exit_code = 1
+            # A ValueError here is a plan that the org's definition does not fit: failed work, not unread input.
+            exit_code = code_for(exc, transport) if isinstance(exc, ContextClientError) else 1
             # Stop, as the task does: a later entry can activate the definition that failed.
             left = [f"entry {i} ({name_of(p)})" for i, p in enumerate(plans[number:], start=number + 1)]
             if left:

@@ -82,7 +82,7 @@ def _run_link(linked, *argv, refuse=None, after=None, before=None, active=True):
             mock.patch.object(link, "retrieve", lambda *a: org["xml"]), mock.patch.object(link, "deploy", deploy), \
             mock.patch.object(link, "read_links", lambda *a: [
                 (d, "dpe", True) for d in (after if deployed else before) or link.linked_dpes(org["xml"])]), \
-            mock.patch.object(link, "is_active", lambda *a: active), \
+            mock.patch.object(link, "_context_id", lambda *a: "11O1"), mock.patch.object(link, "is_active", lambda *a: active), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         try:
             code = link.main(["--target-org", "o", "--context", "Ctx", *argv])

@@ -44,6 +44,7 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    exit_code,
     OneOrg,
     connect_get,
     connect_request,
@@ -216,6 +217,8 @@ def main(argv=None) -> int:
             want = build_filters_per_node(json.loads(sys.stdin.read() if a.spec == "-" else Path(a.spec).read_text(encoding="utf-8")))
         except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
             p.error(f"--spec: {exc}")
+    eprint(f"Org: {org}")
+    wrote = False  # a write was sent, whatever came of it; the reads before it show a missing sign-in
     try:
         ctx = _resolve(a.context, org)
         ctx_id = ctx["contextDefinitionId"]
@@ -237,17 +240,19 @@ def main(argv=None) -> int:
                 print(f"[preview] would delete {name} from {a.context} in {org}. Pass --confirm-delete to delete it.")
                 return 0
             by_id = f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}"
+            wrote = True
             connect_request("DELETE", by_id, target_org=org)
             # By id, since the list can omit a stored filter. A filter that is gone answers isSuccess false.
             if connect_get(by_id, org).get("isSuccess") is not False:
                 raise ContextClientError(f"read-back: {name} is still in the org")
             print(f"deleted {name} from {a.context} in {org}")
         else:
+            wrote = not a.dry_run
             print(save(ctx, org, name, existing, want, a.label, a.description, a.dry_run))
         return 0
     except (ContextClientError, ValueError) as exc:
         eprint(f"ERROR: {exc}")
-        return 1
+        return exit_code(exc) if isinstance(exc, ContextClientError) and not wrote else 1
 
 
 if __name__ == "__main__":

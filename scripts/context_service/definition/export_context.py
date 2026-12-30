@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
 from scripts.context_service._model import model_to_plan  # noqa: E402
 from scripts.context_service.definition.diff_context import _fetch_model  # noqa: E402
 
@@ -100,12 +100,13 @@ def main(argv=None) -> int:
         help=f"API version (default {DEFAULT_API_VERSION}).",
     )
     args = parser.parse_args(argv)
+    print(f"Org: {args.target_org}", file=sys.stderr)
 
     try:
         model = _fetch_model(args.developer_name, args.target_org, args.api_version)
     except ContextClientError as exc:
         print(f"Error: {exc}", file=sys.stderr)
-        return 1
+        return exit_code(exc)
     if model is None:
         print(
             f"Error: no context definition '{args.developer_name}' in "
@@ -121,7 +122,11 @@ def main(argv=None) -> int:
     text = json.dumps(plan, indent=2)
     if args.out:
         out_path = Path(args.out)
-        out_path.write_text(text + "\n", encoding="utf-8")
+        try:
+            out_path.write_text(text + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"Error: --out cannot be written: {exc}", file=sys.stderr)
+            return 2
         print(f"Wrote plan: {out_path}", file=sys.stderr)
     else:
         print(text)

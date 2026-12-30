@@ -65,6 +65,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     eprint,
@@ -153,6 +154,7 @@ def main(argv=None) -> int:
         help="Suppress the stderr commentary (stdout is JSON either way).",
     )
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     try:
         context_definition_id = args.context_definition_id
@@ -175,7 +177,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if not detail:
         eprint("Error: empty or unexpected response for the context definition.")
@@ -220,7 +222,11 @@ def main(argv=None) -> int:
     text = json.dumps(skeleton, indent=2)
     if args.out:
         out_path = Path(args.out)
-        out_path.write_text(text + "\n", encoding="utf-8")
+        try:
+            out_path.write_text(text + "\n", encoding="utf-8")
+        except OSError as exc:
+            eprint(f"Error: --out cannot be written: {exc}")
+            return 2
         eprint(f"Wrote hydration payload: {out_path}")
     else:
         print(text)

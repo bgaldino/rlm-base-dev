@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient  # noqa: E402
 
 
@@ -102,6 +102,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="Emit the raw response as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     transport = Transport(target_org=args.target_org, api_version=args.api_version,
                           dry_run=False, logger=eprint)
@@ -114,7 +115,7 @@ def main(argv=None) -> int:
             response = client.list_definition_interfaces()
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if args.json:
         print(json.dumps(response, indent=2))

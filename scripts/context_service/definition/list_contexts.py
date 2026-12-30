@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     active_version,
@@ -61,6 +62,7 @@ def main(argv=None) -> int:
         "--json", action="store_true", help="Emit machine-readable JSON."
     )
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     # includeInactive/includeUpgrade surface inactive defs + upgrade availability.
     path = "connect/context-definitions?includeInactive=true&includeUpgrade=true"
@@ -68,7 +70,7 @@ def main(argv=None) -> int:
         definitions = listed_definitions(connect_get(path, args.target_org, args.api_version))
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     rows = [_row(d) for d in definitions]
 

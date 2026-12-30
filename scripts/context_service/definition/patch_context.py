@@ -82,12 +82,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
 from scripts.context_service._model import model_to_plan  # noqa: E402
 from scripts.context_service.definition.diff_context import (  # noqa: E402
     _definition_index,
     _fetch_model,
-    _load_plan_models,
+    read_plan,
     diff_models,
 )
 
@@ -410,6 +410,15 @@ def main(argv=None) -> int:
     if args.source_org and args.apply_to == "plan":
         parser.error("--apply-to plan is only valid in plan-vs-org mode.")
 
+    plan_models = {}
+    if args.plan_file:
+        try:
+            plan_models = read_plan(args.plan_file)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+    print(f"Org: {args.target_org}" + (f" (source: {args.source_org})" if args.source_org else ""), file=sys.stderr)
+
     try:
         # Build {developerName: (source_model, target_model, custom_only,
         # source_is_full)} so each definition serializes from its source (the
@@ -418,15 +427,6 @@ def main(argv=None) -> int:
         # is an additive repo plan (target-only artifacts are inherited base).
         entries = {}
         if args.plan_file:
-            plan_path = Path(args.plan_file).resolve()
-            if not plan_path.is_file():
-                print(f"Error: plan file not found: {args.plan_file}", file=sys.stderr)
-                return 1
-            plan_models = _load_plan_models(plan_path)
-            if not plan_models:
-                print("Error: plan declared no definitions (no developerName).",
-                      file=sys.stderr)
-                return 1
             target_index = _definition_index(args.target_org, args.api_version)
             for name, plan_model in plan_models.items():
                 org_model = _fetch_model(name, args.target_org, args.api_version,
@@ -454,7 +454,7 @@ def main(argv=None) -> int:
                 entries[name] = (source or {}, target or {}, False, True)
     except ContextClientError as exc:
         print(f"Error: {exc}", file=sys.stderr)
-        return 1
+        return exit_code(exc)
 
     # plan-vs-org mode diffs in ``plan_mode`` so a sparse, additive plan does not
     # flag an org-only default mapping as drift (see diff_context._shell_default_differs);
@@ -475,7 +475,11 @@ def main(argv=None) -> int:
         return 0
 
     if args.out:
-        _write_patches(patches, Path(args.out))
+        try:
+            _write_patches(patches, Path(args.out))
+        except OSError as exc:
+            print(f"Error: --out cannot be written: {exc}", file=sys.stderr)
+            return 2
     else:
         # stdout: emit just the apply-ready plan(s); metadata to stderr.
         plans = [p["plan"] for p in patches.values()]

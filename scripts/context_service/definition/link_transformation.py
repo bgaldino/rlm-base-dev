@@ -35,6 +35,7 @@ sys.path[:0] = [str(REPO_ROOT / "scripts"), str(REPO_ROOT)]
 from _output_root import output_root  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     _run_sf,
@@ -156,11 +157,15 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     if a.list == bool(a.dpe):
         p.error("give --dpe or --list")
+    eprint(f"Org: {a.target_org}")
+    wrote = False  # the deploy was sent, whatever came of it
     try:
         if a.list:
             for name, kind, active in read_links(a.context, a.target_org):
                 print(f"{name}\t{kind}\tisActive={active}")
             return 0
+        # A query first: `sf project` reports a missing sign-in like any failed retrieve, a query does not.
+        _context_id(a.context, a.target_org)
         xml = retrieve(a.context, a.target_org)
         if a.dpe in linked_dpes(xml):
             print(f"No change: {a.dpe} is already linked in {a.context}.")
@@ -180,6 +185,7 @@ def main(argv=None) -> int:
             print(f"Would link {a.dpe}; links now: {', '.join(linked_dpes(xml)) or 'none'}.")
             return 0
         print(f"Saved {a.context} to {save_backup(a.context, xml)}")
+        wrote = True
         deploy(a.context, new, a.target_org)
         links = [name for name, _, _ in read_links(a.context, a.target_org)]
         gone = [name for name in linked_dpes(new) if name not in links]
@@ -190,7 +196,7 @@ def main(argv=None) -> int:
         return 0
     except (ContextClientError, OSError) as exc:
         eprint(f"ERROR: {exc}")
-        return 1
+        return 1 if wrote else exit_code(exc)
 
 
 if __name__ == "__main__":

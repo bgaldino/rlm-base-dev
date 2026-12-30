@@ -69,6 +69,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     eprint,
@@ -125,6 +126,7 @@ def main(argv=None) -> int:
                         help=f"API version (default {DEFAULT_API_VERSION}).")
     parser.add_argument("--json", action="store_true", help="Emit the result summary as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint("⚠️  delete_context.py performs DESTRUCTIVE hard deletes. The supported "
            "teardown is deactivation; a hard delete requires --confirm-delete and "
@@ -218,11 +220,11 @@ def main(argv=None) -> int:
     except ContextClientError as exc:
         eprint(f"\nFAILED: {exc}")
         deleter.after_failure()
-        return 1
+        return exit_code(exc, transport)
     except ValueError as exc:
         eprint(f"\nFAILED: {exc}")
         deleter.after_failure()
-        return 2
+        return exit_code(exc, transport)
     except BaseException:  # Ctrl-C too
         deleter.after_failure()
         raise

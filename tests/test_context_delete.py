@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from unittest import mock
@@ -525,6 +526,72 @@ def test_two_rows_with_one_name_are_told_apart_by_id():
           {"mapping": None, "node-mapping": "Quote", "attr-mapping": "Quote"})
     check("the id picks one", [a["id"] for a in plan(catalog, kind="attr-mapping", name="11R2")] == ["11R2"])
     check("an id of another kind picks nothing", _delete._match_targets(catalog, "attribute", "11R2") == [])
+
+
+CREATE = ("--data", "{}", "--mapping-id", "11j1", "--context-definition-id", "11O1")
+FULL_ARGV = {  # where the options above end before the first call; with a mapping id that call would be a write
+    build_hydration_data: ("--developer-name", "Ctx"), context_session: CREATE, create_context_instance: CREATE,
+    persist_context_instance: ("--context-id", "x", "--target-mapping-id", "11j1"),
+}
+
+
+def _run_with_sf(module, argv, answer):
+    """(exit code, stderr, the HTTP methods sent) of a command whose every ``sf`` call gets ``answer``."""
+    sent, err = [], io.StringIO()
+
+    def run(args, **_kwargs):
+        sent.append(args[args.index("-X") + 1] if "-X" in args else " ".join(args[1:3]))
+        if isinstance(answer, Exception):
+            raise answer
+        return subprocess.CompletedProcess(args, 1, *answer)
+
+    with tempfile.TemporaryDirectory() as folder, mock.patch.object(_client.subprocess, "run", run), \
+            contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        plan = os.path.join(folder, "plan.json")
+        with open(plan, "w", encoding="utf-8") as fh:
+            json.dump({"developerName": "Ctx"}, fh)
+        code = module.main([*(plan if a == "none.json" else a for a in argv), "--target-org", "nobody"])
+    return code, err.getvalue(), sent
+
+
+def test_no_sf_and_no_sign_in_exit_2():
+    refused = json.dumps([{"errorCode": "INSUFFICIENT_ACCESS", "message": "no"}])
+    expired = json.dumps([{"errorCode": "INVALID_SESSION_ID", "message": "expired"}])
+    for module, argv in ORG_COMMANDS.items():
+        name = module.__name__.rsplit(".", 1)[1]
+        argv = [*argv, "--skip-lint"] if module is apply_context_plan else FULL_ARGV.get(module, argv)
+        for label, answer, want in (("no sf", FileNotFoundError("sf"), 2),
+                                    ("an org that sf does not know", ("", "No authorization information found"), 2),
+                                    ("an expired sign-in", (expired, ""), 2), ("a refusal by the org", (refused, ""), 1)):
+            code, err, sent = _run_with_sf(module, argv, answer)
+            check(f"{name}: {label} exits {want}", code == want and sent, repr((code, err[-300:])))
+            check(f"{name}: {label}: names the org, sends no write", "Org: nobody" in err and set(sent) <= {"GET"}
+                  or module.__name__.endswith("query_context_instance"), repr((sent, err[:200])))
+
+
+def test_after_a_write_the_exit_is_1():
+    transport = _client.Transport("o", logger=lambda *_: None)
+    lost = _client.ContextClientError("lost", returncode=1)
+    with mock.patch.object(_client, "connect_request", lambda *_a, **_k: {}):
+        transport.request("GET", "x")
+        transport.request("POST", "query-record", {}, dry_run=False)
+        check("reads, a read by POST included, leave a lost connection at 2", _client.exit_code(lost, transport) == 2)
+        transport.request("PATCH", "x", {})
+    check("after a write a lost connection is 1", _client.exit_code(lost, transport) == 1)
+    check("after a write a ValueError is 1", _client.exit_code(ValueError("x"), transport) == 1)
+
+
+def test_an_input_file_that_cannot_be_read_exits_2():
+    with tempfile.TemporaryDirectory() as folder:
+        bad = os.path.join(folder, "bad.json")
+        with open(bad, "w", encoding="utf-8") as fh:
+            fh.write("{")
+        for module, more in ((apply_context_plan, ()), (diff_context, ()), (patch_context, ())):
+            for path in (bad, os.path.join(folder, "none.json")):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    code = module.main(["--target-org", "o", "--plan-file", path, *more])
+                check(f"{module.__name__.rsplit('.', 1)[1]}: {os.path.basename(path)} exits 2", code == 2, err.getvalue()[-200:])
 
 
 def test_no_script_reads_the_org_another_way():

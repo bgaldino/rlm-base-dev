@@ -40,7 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, response_failure  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
     CONTEXT_ID_SCOPE_NOTE,
@@ -89,6 +89,7 @@ def main(argv=None) -> int:
     output.add_argument("--id-only", action="store_true",
                         help="Emit just the bare contextId (stdout), for $(...) capture.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(EXPERIMENTAL_BANNER)
 
@@ -120,7 +121,7 @@ def main(argv=None) -> int:
         return 2
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     tagged_data = None
     if args.tagged_data is not None:
@@ -140,7 +141,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     eprint(CONTEXT_ID_SCOPE_NOTE)
 

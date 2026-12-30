@@ -681,6 +681,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.manifests:
         manifest_paths = [Path(p).resolve() for p in args.manifests]
+        missing = [p for p in args.manifests if not Path(p).is_file()]
+        if missing:
+            print(f"Error: no such file: {', '.join(missing)}", file=sys.stderr)
+            return 2
     else:
         manifest_paths = discover_manifests(args.include_archive)
         if not manifest_paths:

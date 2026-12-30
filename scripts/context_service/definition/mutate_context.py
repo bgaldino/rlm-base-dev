@@ -89,6 +89,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    exit_code,
     DEFAULT_API_VERSION,
     LEFT_INACTIVE,
     OneOrg,
@@ -181,6 +182,7 @@ def main(argv=None) -> int:
                         help=f"API version (default {DEFAULT_API_VERSION}).")
     parser.add_argument("--json", action="store_true", help="Emit the result summary as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint("mutate_context.py — one granular in-place edit. The org-build path for "
            "context changes is a plan via manage_context_definition.")
@@ -300,11 +302,11 @@ def main(argv=None) -> int:
     except ContextClientError as exc:
         eprint(f"\nFAILED: {exc}")
         mut.after_failure(args.reactivate)
-        return 1
+        return exit_code(exc, transport)
     except (ValueError, argparse.ArgumentTypeError) as exc:
         eprint(f"\nFAILED: {exc}")
         mut.after_failure(args.reactivate)
-        return 2
+        return 1 if getattr(transport, "wrote", False) else 2
     except BaseException:  # Ctrl-C too
         mut.after_failure(args.reactivate)
         raise

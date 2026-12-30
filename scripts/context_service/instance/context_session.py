@@ -60,7 +60,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._resolve import fetch_detail, resolve_definition_id  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, RuntimeSession  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
@@ -224,6 +224,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="Emit the full session summary as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(EXPERIMENTAL_BANNER)
     eprint(CONTEXT_ID_SCOPE_NOTE)
@@ -251,7 +252,7 @@ def main(argv=None) -> int:
             return 2
         except ContextClientError as exc:
             eprint(f"Error: {exc}")
-            return 1
+            return exit_code(exc)
 
     # Build the create spec unless reusing an existing instance.
     create_spec = None
@@ -280,7 +281,7 @@ def main(argv=None) -> int:
             return 2
         except ContextClientError as exc:
             eprint(f"Error: {exc}")
-            return 1
+            return exit_code(exc)
         tagged_data = None if args.tagged_data is None else (args.tagged_data == "true")
         create_spec = {
             "context_definition_id": context_definition_id,
@@ -303,7 +304,7 @@ def main(argv=None) -> int:
             return 2
         except ContextClientError as exc:
             eprint(f"Error: {exc}")
-            return 1
+            return exit_code(exc)
 
     query_spec = {"children": not args.no_children} if args.query else None
 
@@ -322,7 +323,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if args.json:
         print(json.dumps(summary, indent=2, default=str))

@@ -36,7 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, decode_compound_fields, flatten_query_records, response_failure  # noqa: E402
 from scripts.context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE  # noqa: E402
 
@@ -87,6 +87,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="Emit the raw response as JSON (compound values left raw).")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(CONTEXT_ID_SCOPE_NOTE)
 
@@ -121,7 +122,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     result = result if isinstance(result, dict) else {}
     if args.json:

@@ -122,6 +122,25 @@ def active_query(context_id: str) -> str:
     return f"SELECT IsActive FROM ContextDefinitionVersion WHERE ContextDefinitionId = '{context_id}'"
 
 
+_AUTH_CODES = {"INVALID_SESSION_ID", "INVALID_AUTH_HEADER"}
+
+
+def exit_code(exc: Exception, transport: Any = None) -> int:
+    """The exit code for a failure: 2 for bad input, no ``sf``, or no connection or sign-in to the org, else 1.
+
+    ``sf`` prints whatever the org answers, so a failure without an answer means that it never got through: it does
+    not know the org, could not sign in or could not reach it. Its many messages for that are not read. Always 1 once
+    ``transport`` has sent a write: 2 tells the caller that nothing was done.
+    """
+    if getattr(transport, "wrote", False):
+        return 1
+    if not isinstance(exc, ContextClientError):
+        return 2 if isinstance(exc, ValueError) else 1
+    if isinstance(exc.__cause__, FileNotFoundError) or _AUTH_CODES.intersection(exc.error_codes):
+        return 2
+    return 2 if exc.returncode and not exc.body else 1
+
+
 def written_text(written: List[str]) -> str:
     """One line on the writes that a failed run had made, ``written`` naming each; "" when there are none."""
     if not written:
@@ -593,6 +612,25 @@ class Transport:
         self.api_version = api_version
         self.dry_run = dry_run
         self.logger = logger or eprint
+        self.wrote = False  # a write was sent, whatever came of it
+        self._answered = False
+
+    def _before(self, method: str, dry_run: Optional[bool]) -> bool:
+        """Whether this call is a dry run; notes a write before it is sent.
+
+        A run whose first call is a write reads first. A missing sign-in then shows on the read, where it is certain
+        that nothing was written. A ``dry_run`` given with the call marks a read, also when it is a POST.
+        """
+        dry = self.dry_run if dry_run is None else dry_run
+        if dry_run is None and not dry and method.upper() not in ("GET", "HEAD"):
+            if not self._answered:
+                connect_get("", self.target_org, self.api_version)
+            self.wrote = True
+        return dry
+
+    def _answer(self, answer: Any) -> Any:
+        self._answered = True
+        return answer
 
     def request(self, method: str, path: str, body: Any = None,
                 *, dry_run: Optional[bool] = None) -> Any:
@@ -600,24 +638,24 @@ class Transport:
         # runtime path uses it to force read-shaped POSTs (query-record,
         # query-tags) to execute even under a dry-run session (see _runtime.py /
         # the dry-run contract). ``None`` (the design-time default) inherits.
-        return connect_request(
+        dry = self._before(method, dry_run)
+        return self._answer(connect_request(
             method, path, body,
             target_org=self.target_org, api_version=self.api_version,
-            dry_run=self.dry_run if dry_run is None else dry_run,
-            logger=self.logger,
-        )
+            dry_run=dry, logger=self.logger,
+        ))
 
     def sobject(self, method: str, sobject: str, record_id: Optional[str] = None,
                 body: Any = None, *, dry_run: Optional[bool] = None) -> Any:
-        return sobjects_request(
+        dry = self._before(method, dry_run)
+        return self._answer(sobjects_request(
             method, sobject, record_id, body,
             target_org=self.target_org, api_version=self.api_version,
-            dry_run=self.dry_run if dry_run is None else dry_run,
-            logger=self.logger,
-        )
+            dry_run=dry, logger=self.logger,
+        ))
 
     def soql(self, query: str, tooling: bool = False) -> List[Dict[str, Any]]:
         # Reads always execute (non-mutating), even under dry_run.
-        return soql_query(
+        return self._answer(soql_query(
             query, target_org=self.target_org, api_version=self.api_version, tooling=tooling
-        )
+        ))

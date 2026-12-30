@@ -40,7 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, response_failure  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
     CONTEXT_ID_SCOPE_NOTE,
@@ -79,6 +79,7 @@ def main(argv=None) -> int:
                         help="Max seconds to poll AsyncOperationTracker for the "
                              "persist outcome (default 30).")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(EXPERIMENTAL_BANNER)
     eprint(CONTEXT_ID_SCOPE_NOTE)
@@ -93,7 +94,7 @@ def main(argv=None) -> int:
         return 2
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     transport = Transport(target_org=args.target_org, api_version=args.api_version,
                           dry_run=args.dry_run, logger=eprint)
@@ -105,7 +106,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if args.dry_run:
         eprint("[dry-run] persist only logged — nothing written.")
