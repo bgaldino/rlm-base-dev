@@ -549,9 +549,13 @@ class SetupUiVenv(unittest.TestCase):
                     if k != "RLM_SETUP_UI_PYTHON" and not k.startswith("GIT_")}
         self.env.update(HOME=str(self.tmp), GIT_CONFIG_NOSYSTEM="1")
         self.main, self.other = self.tmp / "main", self.tmp / "other"
+        for name in ("tasks/setup_ui_utils.py", "scripts/ai/gate_python.py", "scripts/build_harness/harness/failure.py"):
+            (self.main / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO / name, self.main / name)
         for args in (["init", "-q", str(self.main)],
+                     ["-C", str(self.main), "add", "-A"],
                      ["-C", str(self.main), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-                      "commit", "-q", "--allow-empty", "-m", "x"],
+                      "commit", "-q", "-m", "x"],
                      ["-C", str(self.main), "worktree", "add", "-q", str(self.other)]):
             subprocess.run(["git", *args], env=self.env, check=True, capture_output=True, timeout=60)
 
@@ -568,6 +572,12 @@ class SetupUiVenv(unittest.TestCase):
     def test_a_worktree_with_its_own_does_not_hide_it(self):
         (self.other / ".venv-ui").mkdir()
         self.assertEqual(self.said(self.other), "missing: ~/main/.venv-ui\n")
+
+    def test_a_clone_with_its_git_data_elsewhere_is_named_itself(self):
+        (self.tmp / "metadata").mkdir()
+        subprocess.run(["git", "clone", "-q", "--separate-git-dir", str(self.tmp / "metadata" / "store"),
+                        str(self.main), str(self.tmp / "separate")], env=self.env, check=True, capture_output=True, timeout=60)
+        self.assertEqual(self.said(self.tmp / "separate"), "missing: ~/separate/.venv-ui\n")
 
     def test_nothing_is_said_when_it_is_there_or_another_interpreter_is_named(self):
         self.assertEqual(self.said(self.main, RLM_SETUP_UI_PYTHON="/other/python"), "")

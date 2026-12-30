@@ -528,6 +528,19 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(utils.setup_ui_python(self.clone), self.clone / ".venv-ui" / "bin" / "python")
         self.assertEqual(utils.check_setup_ui(self.clone), (utils.MISSING, ".venv-ui does not exist"))
 
+    def test_git_data_kept_elsewhere_makes_no_main_checkout_of_its_folder(self):
+        separate = self.tmp / "separate"
+        (self.tmp / "metadata").mkdir()
+        self.git("clone", "-q", "--separate-git-dir", self.tmp / "metadata" / "store", self.main, separate)
+        self.git("-C", separate, "worktree", "add", "-q", self.tmp / "separate-linked")
+        self.install(self.tmp / "metadata")  # beside the data: not an environment of any checkout
+        for checkout in (separate, self.tmp / "separate-linked"):
+            self.assertEqual(utils.setup_ui_python(checkout), checkout / ".venv-ui" / "bin" / "python")
+            self.assertEqual(utils.check_setup_ui(checkout), (utils.MISSING, ".venv-ui does not exist"))
+            self.assertEqual(utils.environment_checkout(checkout), checkout)
+        for checkout in (self.main, self.linked):
+            self.assertEqual(utils.environment_checkout(checkout), self.main)
+
     def test_a_main_checkout_that_cannot_be_used_from_here_is_passed_over(self):
         own = self.linked / ".venv-ui" / "bin" / "python"
         self.assertEqual(utils.setup_ui_python(self.linked), own)  # it has none

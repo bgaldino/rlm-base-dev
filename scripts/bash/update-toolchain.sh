@@ -860,12 +860,11 @@ while IFS= read -r wt <&4; do
   fi
 done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 # Create the missing one in the main checkout only: a linked worktree without its own
-# uses that one. Nothing requires it yet, so a blocked download is a warning and not a
+# uses that one. (A clone that keeps its Git data elsewhere has no such checkout, so it
+# gets its own.) Nothing requires it yet, so a blocked download is a warning and not a
 # failed step. The install is validate_setup's own, which removes what it leaves half
 # made; pyenv's Python runs it, since it needs no CumulusCI, and so becomes the venv's base.
-if ui_home="$(gate_python --default-venv 2>/dev/null)"; then
-  ui_home="$(dirname "$ui_home")"
-else
+if ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --where 2>/dev/null)"; then
   ui_home="$REPO_ROOT"  # not a git checkout, so there is no other
 fi
 if [ -n "${RLM_SETUP_UI_PYTHON:-}" ]; then

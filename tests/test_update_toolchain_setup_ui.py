@@ -41,11 +41,6 @@ def step8():
     return m.group(0)
 
 
-def gate_python():
-    """The script's own helper that starts scripts/ai/gate_python.py, which names the main checkout."""
-    return re.search(r"^gate_python\(\) \{.*\}$", SCRIPT.read_text(encoding="utf-8"), re.M).group(0) + "\n"
-
-
 class UpdateToolchainSetupUi(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp()).resolve()
@@ -83,7 +78,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
                    f'REPO_ROOT="{checkout or self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
                    'fail_later() { printf "FAIL_LATER %s\\n" "$*"; }\n'
-                   'refresh_venv() { printf "REFRESH %s: %s\\n" "$2" "$1"; }\n' + gate_python())
+                   'refresh_venv() { printf "REFRESH %s: %s\\n" "$2" "$1"; }\n')
         # From another folder: the script is started from anywhere.
         proc = subprocess.run([BASH, "-c", prelude + step8() + "echo WENT ON\n"], cwd=self.tmp,
                               env={**self.env, **env}, capture_output=True, text=True, timeout=300)
@@ -128,6 +123,16 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         # The worktree then uses that one.
         with mock.patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(utils.setup_ui_python(other), self.repo / ".venv-ui" / "bin" / "python")
+
+    def test_a_clone_with_its_git_data_elsewhere_gets_its_own(self):
+        separate = self.tmp / "separate"
+        (self.tmp / "metadata").mkdir()
+        self.git("clone", "-q", "--separate-git-dir", str(self.tmp / "metadata" / "store"), str(self.repo), str(separate))
+        out = self.run_step(separate)
+        self.assertTrue((separate / ".venv-ui" / "bin" / "python").exists(), out)
+        self.assertFalse((self.tmp / "metadata" / ".venv-ui").exists())
+        self.assertFalse((self.repo / ".venv-ui").exists())
+        self.assertNotIn("WARN", out)
 
     def test_a_failed_install_warns_once_and_leaves_nothing_that_looks_ready(self):
         self.requirements("-r not-there.txt\n")

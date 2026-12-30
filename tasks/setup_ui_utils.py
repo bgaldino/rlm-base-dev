@@ -7,14 +7,16 @@ these is used:
 
 1. the interpreter that ``RLM_SETUP_UI_PYTHON`` names (the Docker image sets it)
 2. this checkout's own ``.venv-ui``
-3. in a linked worktree without one, the main checkout's, when it can be run from here
+3. in a linked worktree without one, the main checkout's, when it can be run from here (``.git`` is a
+   folder there; a clone that keeps its Git data elsewhere has only its own)
 
 It is never looked for in the home folder or anywhere else outside a checkout. Its browser is inside it
 too, not in Playwright's per-user cache, unless the caller sets ``PLAYWRIGHT_BROWSERS_PATH``.
 
 ``python -m tasks.setup_ui_utils [<checkout>]``, from the repo root, creates the environment in that
 checkout (default: this one). ``scripts/bash/update-toolchain.sh`` runs it with pyenv's Python, so
-this module and what it imports stay standard library only.
+this module and what it imports stay standard library only. ``--where`` instead of a checkout prints the
+checkout whose ``.venv-ui`` this one is to use, and creates nothing.
 """
 
 import json
@@ -61,9 +63,17 @@ def _main_checkouts_python(repo_root: Path) -> Optional[Path]:
     it cannot be run from here too: a sandbox or a container may not see the main checkout."""
     if (Path(repo_root) / ".venv-ui").exists():
         return None
-    main = main_checkout(Path(repo_root))
-    python = main / ".venv-ui" / "bin" / "python" if main else None
+    home = environment_checkout(repo_root)
+    python = home / ".venv-ui" / "bin" / "python" if home else None
     return python if python and os.access(python, os.X_OK) else None
+
+
+def environment_checkout(repo_root: Path) -> Optional[Path]:
+    """The checkout whose ``.venv-ui`` is the one to share and to create: the main checkout, also from a
+    linked worktree. This one itself when its Git data is kept elsewhere: the folder that holds the data is
+    then no checkout. None when Git does not say."""
+    main = main_checkout(Path(repo_root))
+    return main if main is None or (main / ".git").is_dir() else Path(repo_root)
 
 
 def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
@@ -195,7 +205,15 @@ def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger,
 
 def main(arguments: List[str]) -> int:
     """Create or complete ``.venv-ui``; print one line, what is ready or why it is not. 0 when ready."""
-    repo_root = Path(arguments[0]) if arguments else Path(__file__).resolve().parents[1]
+    this = Path(__file__).resolve().parents[1]
+    if arguments == ["--where"]:
+        home = environment_checkout(this)
+        if home is None:
+            print(f"Git does not say which is the main checkout of {this}", file=sys.stderr)
+            return 1
+        print(home)
+        return 0
+    repo_root = Path(arguments[0]) if arguments else this
     try:
         install_setup_ui(repo_root)
         state, detail = check_setup_ui(repo_root)
