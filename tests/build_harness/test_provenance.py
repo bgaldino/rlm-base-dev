@@ -28,7 +28,7 @@ def test_preserve_the_task_verdict_and_raw_evidence_on_regeneration(tmp_path, ve
     name = "B20261119023015_abc1234d"
     history = dict(latest, DeveloperName=name)
     if verdict == "mismatch":
-        latest["RLM_Commit__c"] = None  # Never fill this from the payload and report a match.
+        latest["RLM_Commit__c"] = None  # The task's verdict is copied, never recomputed from the rows.
     if verdict == "unverified":
         latest = history = None
     receipt = {"intended": load_json(FIXTURES / "v2_payload.json"), "records": [name, "Latest"],

@@ -123,7 +123,12 @@ class FakeRunner:
                 raise AssertionError(f"unexpected git call: {command}")
             if isinstance(self.git[key], BaseException):
                 raise self.git[key]
-            return completed(command, stdout=self.git[key] + ("" if key[0] == "status" else "\n"))
+            out = self.git[key]
+            if isinstance(out, str):
+                out += "" if key[0] == "status" else "\n"
+                if kwargs.get("text") is False:
+                    out = out.encode("utf-8")
+            return completed(command, stdout=out)
         assert command[0] == "sf", command
         assert "--target-org" in command or command[1] == "--version" or command[1] == "plugins", command
         joined = " ".join(command)
@@ -443,6 +448,13 @@ class Collect(unittest.TestCase):
         self.assertEqual(stamp.git["dirty_count"], 2)
         import hashlib
         self.assertEqual(stamp.git["diff_sha256"], hashlib.sha256(b"diff-bytes\n").hexdigest())
+
+    def test_a_dirty_file_that_is_not_utf8_is_hashed_not_fatal(self):
+        import hashlib
+        runner = FakeRunner(git={("status", "--porcelain", "-z"): " M data.csv\0",
+                                 ("diff", "HEAD", "--", ".", ":(exclude)unpackaged/post_ux"): b"caf\xe9\n"})
+        _, stamp = self.collect(runner)
+        self.assertEqual(stamp.git["diff_sha256"], hashlib.sha256(b"caf\xe9\n").hexdigest())
 
     def test_dirty_paths_capped_at_fifty_but_counted(self):
         entries = "".join(f"?? f{i}.txt\0" for i in range(60))

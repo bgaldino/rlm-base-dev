@@ -65,7 +65,7 @@ class StampGitCommit(SFDXBaseTask):
     ``RLM_Build_Info__mdt.Latest``), then reads them back.
 
     Non-fatal by default: a failure is logged as a warning so this task never breaks a flow that
-    has already completed all real work. Set ``fail_on_error`` to fail when the stamp cannot be
+    has already completed all real work. A missing org or username always raises TaskOptionsError. Set ``fail_on_error`` to fail when the stamp cannot be
     collected, deployed or saved, or reads back different; an unverified read-back only warns.
     """
 

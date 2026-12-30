@@ -28,12 +28,13 @@ ENV_START_COMMIT = "RLM_BUILD_START_COMMIT"
 ENV_START_DIRTY = "RLM_BUILD_START_DIRTY"
 
 
-def run_cmd(command: List[str], runner=None, timeout: int = 60, cwd: Optional[str] = None):
-    """Run a command; return the CompletedProcess. Missing binary, timeout and undecodable output
-    become BuildStampError."""
+def run_cmd(command: List[str], runner=None, timeout: int = 60, cwd: Optional[str] = None,
+            text: bool = True):
+    """Run a command; return the CompletedProcess (bytes output when ``text`` is False). Missing
+    binary, timeout and undecodable text output become BuildStampError."""
     runner = runner or subprocess.run
     try:
-        return runner(command, capture_output=True, text=True, check=False, timeout=timeout, cwd=cwd)
+        return runner(command, capture_output=True, text=text, check=False, timeout=timeout, cwd=cwd)
     except FileNotFoundError:
         raise BuildStampError(f"{command[0]} not found. Ensure it is installed and in PATH.")
     except subprocess.TimeoutExpired:
@@ -68,11 +69,12 @@ def sf_json(args: List[str], runner=None, timeout: int = 120, cwd: Optional[str]
 
 # ---------------------------------------------------------------- git
 
-def _git(repo_root: str, args: List[str], runner=None, strip: bool = True) -> str:
+def _git(repo_root: str, args: List[str], runner=None, strip: bool = True, text: bool = True):
     command = ["git", "-C", str(repo_root)] + list(args)
-    result = run_cmd(command, runner, timeout=30)
+    result = run_cmd(command, runner, timeout=30, text=text)
     if result.returncode != 0:
-        raise BuildStampError(f"git command failed: {shlex.join(command)}\n{result.stderr}")
+        stderr = result.stderr if text else (result.stderr or b"").decode("utf-8", "replace")
+        raise BuildStampError(f"git command failed: {shlex.join(command)}\n{stderr}")
     return result.stdout.strip() if strip else result.stdout
 
 
@@ -125,10 +127,11 @@ def collect_git(repo_root: str, runner=None) -> Dict[str, Any]:
     info: Dict[str, Any] = {"commit": commit, "branch": branch, "dirty": bool(paths)}
     if paths:
         exclude = [f":(exclude){p.rstrip('/')}" for p in BUILD_OUTPUT_PATHS]
-        diff = _git(repo_root, ["diff", "HEAD", "--", "."] + exclude, runner, strip=False)
+        # Bytes: a dirty file that is not UTF-8 must not stop the stamp.
+        diff = _git(repo_root, ["diff", "HEAD", "--", "."] + exclude, runner, strip=False, text=False)
         info["dirty_count"] = len(paths)
         info["dirty_paths"] = paths[:MAX_DIRTY_PATHS]
-        info["diff_sha256"] = hashlib.sha256(diff.encode("utf-8")).hexdigest()
+        info["diff_sha256"] = hashlib.sha256(diff).hexdigest()
     return info
 
 

@@ -135,7 +135,7 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow m
 python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow manual --dry-run
 ```
 
-`write` collects, deploys both records, then **reads them back**. For each record it compares every scalar field and separately compares the complete JSON object sent after truncation, including the flags, toolchain and run ID. A missing field or malformed payload fails verification. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
+`write` collects, deploys the history record and `Latest` (only the history record with `--history-only`), then **reads them back**. For each record it compares every scalar field and separately compares the complete JSON object sent after truncation, including the flags, toolchain and run ID. A missing field or malformed payload fails verification. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
 
 `read` compares the stamped org Id with the org's current Id. A difference is reported as "snapshot/copy of build <id>".
 
