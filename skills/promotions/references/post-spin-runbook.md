@@ -503,7 +503,7 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |
 | "Not available on this org: ..." | Feature objects absent | Prerequisites above |
-| "Expected exactly one promotions rule library" | None or several | Create or name it; set `ruleLibraryName` |
+| "Expected exactly one promotions rule library" | None or several. With `quote_id` it says "found 0" when `RLM_SalesTransactionPromotions` is the only one on the org, because that is not a library for quote recommendations | Create or name it; set `ruleLibraryName` |
 | Active, but no Applied row names it | Line not capable, or an equal or larger discount wins | Matching file |
 | Refresh answers success, nothing applied | Refresh success is not a match | Read the verify query |
 | Create answers an error naming the library | Library missing or wrong usage type | Prerequisites |
