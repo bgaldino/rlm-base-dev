@@ -1,7 +1,8 @@
 feature: billing
 feature_flag: billing
 # Adds layout assignments for billing-specific objects (General Ledger, Invoice Line, Usage Resource), and
-# turns on three tabs of the Billing app that a Developer org has off for administrators.
+# turns on four tabs of the Billing app that an org has off for administrators: Invoices on Enterprise and
+# Developer orgs, the other three on Developer orgs.
 patches:
   - type: add_layout_assignment
     layout: "GeneralLedgerAccount-RLM General Ledger Account Layout"
@@ -14,6 +15,9 @@ patches:
 
   - type: add_tab_visibility
     tab: "standard-CreditMemo"
+
+  - type: add_tab_visibility
+    tab: "standard-Invoice"
 
   - type: add_tab_visibility
     tab: "standard-LegalEntity"
