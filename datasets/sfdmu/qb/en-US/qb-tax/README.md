@@ -10,7 +10,7 @@ This plan is executed as **step 2** of the `prepare_tax` flow (when `tax=true`, 
 
 | Step | Task                     | When (`when:`)                | Description                                                |
 |------|--------------------------|-------------------------------|------------------------------------------------------------|
-| 1    | `create_tax_engine`      | `tax`                         | Runs `createTaxEngine.apex` (creates TaxEngineProvider + TaxEngine via REST API) |
+| 1    | `create_tax_engine`      | `tax`                         | Runs `createTaxEngine.apex` (creates the TaxEngineProvider via REST API and the TaxEngine by an Apex insert) |
 | 2    | `insert_tax_data`        | `tax` and not `refresh` and `qb` | Runs this SFDMU plan (2 passes)               |
 | 3    | `insert_q3_tax_data`     | `tax` and not `refresh` and `qb` and `q3` | Maps the q3 products onto this plan's policies |
 | 4    | `insert_mfg_tax_data`    | `tax` and not `refresh` and `mfg` | Runs the manufacturing tax plan, mfg-tax               |
@@ -56,7 +56,7 @@ Apex Prerequisite       Pass 1 (SFDMU)           Pass 2 (SFDMU)          Apex Ac
 ──────────────────      ─────────────────        ─────────────────       ─────────────────
 createTaxEngine.apex -> Insert/Upsert all   ->   Activate TaxTreatment   activateTaxRecords.apex
 (TaxEngineProvider +    objects in Draft          + set TaxPolicy          (activates remaining
- TaxEngine via REST)    + assign TaxPolicy         defaults                TaxTreatment + TaxPolicy)
+ TaxEngine)             + assign TaxPolicy         defaults                TaxTreatment + TaxPolicy)
                         to Product2
 ```
 
@@ -72,7 +72,7 @@ createTaxEngine.apex -> Insert/Upsert all   ->   Activate TaxTreatment   activat
 | 6 | TaxPolicy        | Upsert    | `Name`                             | 3       |
 | 7 | Product2         | Update    | `StockKeepingUnit`                 | 316     |
 
-**Note:** TaxTreatment and TaxPolicy use `skipExistingRecords: true` to avoid updating records that already exist. Product2 is Update-only (sets `TaxPolicyId`). The `create_tax_engine` Apex script creates TaxEngineProvider and TaxEngine via REST API before this SFDMU pass runs, so the SFDMU upsert of those objects acts as a safety net.
+**Note:** TaxTreatment and TaxPolicy use `skipExistingRecords: true` to avoid updating records that already exist. Product2 is Update-only (sets `TaxPolicyId`). The `create_tax_engine` Apex script creates the TaxEngineProvider (via REST API) and the TaxEngine before this SFDMU pass runs, so the SFDMU upsert of those objects acts as a safety net.
 
 **Multicurrency regions:** LegalEntity now spans seven currencies — US (USD), Canada (CAD, corrected from USD), EU (EUR), UK (GBP), Australia (AUD), Switzerland (CHF), Japan (JPY) — to back the per-region billing treatments in `qb-billing`. The two Default-selection treatments are US-only. 'Tax Policy for LE' (`TreatmentSelection = LegalEntity`, added for the q3 products in todo 210) has one non-taxable treatment per legal entity, 'Tax Treatment for <region> LE', and defaults to the US one. No qb product uses it.
 
@@ -91,7 +91,7 @@ Pass 2 activates TaxTreatment (sets `Status`) and sets `DefaultTaxTreatmentId` o
 
 ### `createTaxEngine.apex` (Prerequisite)
 
-Creates the TaxEngineProvider and TaxEngine via REST API callout. Requires:
+Creates the TaxEngineProvider with a REST API request and the TaxEngine with an Apex insert. Requires:
 - `ApexClass` named `RLM_MockTaxAdapter` (deployed as metadata)
 - `NamedCredential` named `RLM_MockTax` (deployed as metadata)
 

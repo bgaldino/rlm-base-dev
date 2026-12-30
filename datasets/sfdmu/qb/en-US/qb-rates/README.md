@@ -77,8 +77,9 @@ Rate resolution at runtime goes through decision tables
 (`Rate_Card_Entry_Resolution*`, `Asset_Rate_Decision_Table*`, …), which cache the
 rate data. **Loading rates does not refresh them.** A full `prepare_rlm_org` is
 safe because `refresh_all_decision_tables` runs near the end, after
-`prepare_rating` — but `prepare_rating` on its own stops at `activate_rates`, so
-an ad-hoc reload leaves the tables holding the *previous* rates and rating keeps
+`prepare_rating` — but `prepare_rating` on its own refreshes no decision table
+(after `activate_rates` it only patches the usage summary definition), so an
+ad-hoc reload leaves the tables holding the *previous* rates and rating keeps
 using the old values with no error anywhere.
 
 After reloading this plan by itself, run:
