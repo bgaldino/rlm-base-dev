@@ -54,6 +54,11 @@ def sf_json(args: List[str], runner=None, timeout: int = 120, cwd: Optional[str]
             f"sf returned invalid JSON.\nExit code: {result.returncode}\n"
             f"Stdout: {(result.stdout or '')[:500]}\nStderr: {(result.stderr or '')[:500]}"
         )
+    if isinstance(output, list):
+        # `sf plugins --json` prints a bare list, not the usual {"status", "result"} envelope.
+        if check and result.returncode != 0:
+            raise BuildStampError("sf command failed")
+        return {"status": result.returncode, "result": output}
     if check and output.get("status", result.returncode) != 0:
         raise BuildStampError(str(output.get("message") or "sf command failed"))
     return output
@@ -249,7 +254,7 @@ def collect_toolchain(repo_root: str, api_version: Optional[str] = None, runner=
     try:
         plugins = sf_json(["plugins"], runner, timeout=60).get("result") or []
         for plugin in plugins if isinstance(plugins, list) else []:
-            if plugin.get("name") == "sfdmu":
+            if isinstance(plugin, dict) and plugin.get("name") == "sfdmu":
                 tc["sfdmu"] = plugin.get("version")
     except BuildStampError:
         pass

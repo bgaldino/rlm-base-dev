@@ -230,6 +230,15 @@ class Problems(unittest.TestCase):
         )
         self.assertIn("deploy failed: boom", message)
 
+    def test_an_unexpected_exception_is_a_warning_not_a_failed_build(self):
+        _, logs = self.run_task(collect_exc=AttributeError("'list' object has no attribute 'get'"))
+        warnings = [m for m in logs if m.startswith("WARNING")]
+        self.assertTrue([m for m in warnings if "AttributeError" in m])
+        message = self.run_expecting_error(
+            {"fail_on_error": True}, collect_exc=AttributeError("'list' object has no attribute 'get'")
+        )
+        self.assertIn("AttributeError", message)
+
     def test_collect_failure_follows_the_same_rule(self):
         _, logs = self.run_task(collect_exc=mod.BuildStampError("git unavailable"))
         self.assertTrue([m for m in logs if "git unavailable" in m and m.startswith("WARNING")])

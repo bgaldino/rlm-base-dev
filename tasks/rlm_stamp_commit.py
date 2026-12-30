@@ -152,9 +152,9 @@ class StampGitCommit(SFDXBaseTask):
                 latest=not history_only,
                 record_name=record_name,
             )
-        except BuildStampError as exc:
+        except Exception as exc:  # noqa: BLE001 - a stamp must never fail the build it describes
             self._problem(
-                f"{exc}\nThe org build completed successfully but the commit "
+                f"{type(exc).__name__}: {exc}\nThe org build completed successfully but the commit "
                 "stamp was not deployed.",
                 fail_on_error,
             )

@@ -134,8 +134,9 @@ class FakeRunner:
         if command[1] == "--version":
             return completed(command, stdout="@salesforce/cli/2.140.6 darwin-arm64 node-v22.1.0\n")
         if command[1] == "plugins":
+            # The real `sf plugins --json` prints a bare list, not the {"status", "result"} envelope.
             return completed(command, stdout=json.dumps(
-                {"status": 0, "result": [{"name": "sfdmu", "version": "5.6.4"}, {"name": "x", "version": "1"}]}))
+                [{"name": "sfdmu", "version": "5.6.4"}, {"name": "x", "version": "1"}]))
         if command[1:4] == ["project", "deploy", "start"]:
             cwd = kwargs["cwd"]
             base = Path(cwd, "force-app", "main", "default", "customMetadata")
