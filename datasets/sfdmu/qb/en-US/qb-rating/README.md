@@ -126,7 +126,7 @@ PUR uses `Upsert` with `skipExistingRecords: true` on its traversal key. PURP an
 
 **File:** `scripts/apex/activateRatingRecords.apex`
 
-PUR and PUG activation (and UoMClass / UsageResource activation) follows a strict 7-step dependency order. It runs as `prepare_rating` step 7:
+PUR and PUG activation (and UoMClass / UsageResource activation) follows a strict dependency order. It runs as `prepare_rating` step 7:
 
 | Step | What                                      | Why                                                                |
 |------|-------------------------------------------|--------------------------------------------------------------------|
@@ -137,10 +137,13 @@ PUR and PUG activation (and UoMClass / UsageResource activation) follows a stric
 | 4    | Token PUR -> Active                       | Must precede Step 5; products with Token PURs require them Active before usage PURs can activate |
 | 5    | ALL non-Token PUR -> clear+activate       | TokenResourceId=null + Status='Active' in single DML               |
 | 6    | ProductUsageGrant -> Active               | Depends on parent PUR being active                                 |
+| 7    | Fail when a PUR or PUG is still Draft     | A refused record is logged and the run goes on; without this the build would pass with it |
 
 **Step 3 explained:** Some PURs (QB-DB;UR-\*, QB-QTY-CMT;UR-\*) don't get `TokenResourceId` auto-populated at SFDMU insert time. The clear+activate workaround in Step 5 only prevents auto-population when `TokenResourceId` changes from a non-null value to null -- a null-to-null assignment is a no-op that doesn't block auto-population. Step 3 pre-populates `TokenResourceId` from `UsageResource.TokenResourceId` on these Draft PURs so that Step 5's clear is a real change.
 
 The script is **idempotent** (when it runs; `activate_rating_records` is gated on `rating and rates`, so with rates off a standalone reload leaves any newly inserted Draft rows unactivated) — all activation steps filter on `Status != 'Active'`. Step 2.5 is a safety net: a reload of a built org inserts no duplicates, so it finds nothing, as on a fresh build. Re-running on an already-activated org is a safe no-op.
+
+**When step 7 fails**, the whole run is undone, so nothing it activated or deleted stays. The errors are in the task's output, one line per refused record. Fix the cause and run the task again. It counts every Draft PUR and PUG in the org, not only this plan's. An Inactive record that could not be activated is not counted.
 
 ## Products and Usage Model Types
 

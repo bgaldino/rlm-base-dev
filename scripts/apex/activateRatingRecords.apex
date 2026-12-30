@@ -8,7 +8,7 @@
 //   cci task run activate_rating_records --org <alias>
 //   sf apex run --target-org <alias> --file scripts/apex/activateRatingRecords.apex
 //
-// Activation order (7 steps):
+// Activation order:
 //   1. UnitOfMeasureClass > Active  (qb-rating loads it as Draft and never sends Status again)
 //   2. UsageResource > Active       (same)
 //   2.5. Remove duplicate PURs that overlap another Draft or Active PUR by effective period
@@ -23,6 +23,7 @@
 //   5. ALL non-Token PUR > clear+activate (TokenResourceId=null + Status='Active'); a PUR whose
 //      token its UsageResource doesn't carry keeps it (q3's DS PURs, todo 319)
 //   6. ProductUsageGrant > Active
+//   7. Fail, undoing the whole run, when a PUR or PUG is still Draft
 //
 // API 260 Platform Behaviors:
 //   - Auto-population: The platform auto-populates TokenResourceId on non-Token
@@ -432,4 +433,14 @@ if (!pugs.isEmpty()) {
     System.debug('Activated ' + successCount + '/' + pugs.size() + ' ProductUsageGrant record(s).');
 } else {
     System.debug('All ProductUsageGrant records are already Active.');
+}
+
+// Step 7: Fail when a Draft record is left. The updates above go on past a refused record, so that each error
+// is logged; this one stops the CumulusCI step. An Inactive record that could not be activated is not counted:
+// someone retired it.
+Integer draftPurs = [SELECT COUNT() FROM ProductUsageResource WHERE Status = 'Draft'];
+Integer draftPugs = [SELECT COUNT() FROM ProductUsageGrant WHERE Status = 'Draft'];
+if (draftPurs + draftPugs > 0) {
+    throw new DmlException(draftPurs + ' ProductUsageResource and ' + draftPugs + ' ProductUsageGrant record(s) '
+        + 'could not be activated; the errors are in the log above. This run changed nothing: fix the cause and run it again.');
 }
