@@ -148,7 +148,7 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 
 ### Run harness tests
 
-Quick Rule 5 has the command. If the TUI venv is missing, [create it first](references/implementation-notes.md#create-the-tui-venv).
+See rule 5. If needed, [create the venv](references/implementation-notes.md#create-the-tui-venv).
 
 ## Run Artifacts to Inspect
 
@@ -259,7 +259,8 @@ harness's own record, not the org's state, so read the org after a build or resu
   `sf data query -q "SELECT CronJobDetail.Name, State, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_%'" --target-org <sf_alias_or_username>`
   and expect one `WAITING` row each for `RLM_Auto_Renew` and `RLM_OrchestrateUsageManagement`
   (the name carries a `-<version>` suffix), with a future `NextFireTime`.
-- **The stamp.** `python -m scripts.build_stamp read --target-org <sf_alias_or_username> --json | jq -e '.run.run_id == "<run_id>" and (.git.start_commit // .git.commit) == "<git_sha>"'` (`run_id` and `git_sha` in the run's `run_manifest.json`; the run id ties it to this run, so an older stamp on the same commit cannot pass). On a `--snapshot` run `Latest` names the source build, not this one.
+- **The stamp.** [Check the history record](references/run-artifacts-and-flakes.md#checking-a-stamp)
+  by run ID and start commit. Check `Latest` for full builds. Snapshots preserve it.
 - **Resume.** The harness's `step_results.jsonl` and `checkpoint.json` (`last_successful_step`) record
   progress, not org state. After a resume that layered onto a half-applied step, query the objects
   that step owns with the owning skill's read-back (for example `sfdmu-data-plans`, `decision-tables`).

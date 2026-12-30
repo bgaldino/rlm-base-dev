@@ -25,7 +25,7 @@ def check_record_name(name: str) -> None:
     """Refuse a ``--record-name`` that would overwrite ``Latest`` or is not a valid, short API name."""
     if name.lower() == LATEST.lower():
         raise BuildStampError("record name 'Latest' is reserved for the current build; history records are append-only")
-    if len(name) > HISTORY_NAME_MAX or not _NAME_RE.match(name):
+    if len(name) > HISTORY_NAME_MAX or not _NAME_RE.fullmatch(name):
         raise BuildStampError(
             f"record name {name!r} must be letters, digits and single underscores, start with a letter, "
             f"and be at most {HISTORY_NAME_MAX} characters"

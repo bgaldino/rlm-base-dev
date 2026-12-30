@@ -41,8 +41,40 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow <
 
 `read --json | jq -e '<expr>'` is the assertion (the exit code is the check). `write` reads back what it deployed:
 exit 0 written and read back, 1 failed, 2 written but unverified (1 with `--strict`). The harness sets `RLM_BUILD_RUN_ID`,
-`RLM_BUILD_SCENARIO`, `RLM_BUILD_STARTED_AT`, `RLM_BUILD_START_COMMIT` and `RLM_BUILD_START_DIRTY` to every step, and `RLM_BUILD_STAMP_OUT` only to the `stamp_git_commit` step, so the history-only stamps in `prepare_ux` and snapshot flows never replace the intended stamp. A snapshot run records no read-back (its stamp is history only, and `Latest` names the source build). The read happens before a successful run deletes its org, and a later regeneration (`harness report`) keeps the org stamp it already read for the same stamp event instead of re-reading, so an expired org or a later overwrite of `Latest` does not change the recorded verdict. `build_provenance.json` holds the intended stamp, the stamp read from the org and their `match`, `mismatch` or `unverified`
-verdict. Records, fields and the format of both schemas: [`docs/features/git-commit-stamping.md`](../../../docs/features/git-commit-stamping.md).
+`RLM_BUILD_SCENARIO`, the start time, start commit and known start dirty state to the build steps. Each
+`stamp_git_commit` attempt gets its own `RLM_BUILD_STAMP_OUT` path. The task queries the two stored rows
+after deployment. The harness saves the final attempt's receipt in `step_results.jsonl` and removes
+the temporary file. Reports use that event alone, even if the org expires or `Latest` changes.
+A missing receipt means `unverified`. A snapshot repair writes history only and has no full-build
+receipt. See [commit stamping](../../../docs/features/git-commit-stamping.md).
+
+### Checking a stamp
+
+For a manual task, set `export RLM_BUILD_RUN_ID=$(python -c 'import uuid; print(uuid.uuid4())')`
+before **each** attempt. Set `RUN_ID=$RLM_BUILD_RUN_ID`, `COMMIT=$(git rev-parse HEAD)` and
+`FLOW=manual` (or the supplied flow name). For a harness run, use `run_id` and `git_sha` from
+`run_manifest.json` and `FLOW=prepare_rlm_org` or `FLOW=prepare_snapshot_org`. Set `TARGET` to
+the sf alias and `HISTORY_ONLY=true` for a history-only write (`prepare_ux` and snapshot repairs),
+`false` otherwise. A fresh run ID distinguishes a refused write from an older success.
+
+After the task, check the rows in the org. If resuming the same run, also match the history name
+printed by the current task in its `RLM_BUILD_STAMP` line. Set `HISTORY` to that name for a resume
+and leave it empty for a new run. A resume that skips stamping retains the previous receipt.
+
+```bash
+python -m scripts.build_stamp read --target-org "$TARGET" --record all --json |
+  jq -e --arg r "$RUN_ID" --arg c "$COMMIT" --arg f "$FLOW" --arg h "${HISTORY:-}" --argjson only "$HISTORY_ONLY" '
+    [.[] | select(.run.run_id == $r and .run.flow == $f and (.git.start_commit // .git.commit) == $c)] as $rows |
+    [$rows[] | select(.record_name != "Latest" and ($h == "" or .record_name == $h))] as $history |
+    ($history | length) == 1 and
+      (if $only then ([$rows[] | select(.record_name == "Latest")] | length) == 0
+       else any($rows[]; .record_name == "Latest" and .run.stamped_at == $history[0].run.stamped_at
+                 and .git.commit == $history[0].git.commit) end)'
+```
+
+For a history-only write also compare `Latest` before and after. On a pre-v2 snapshot the repair
+cannot write the new fields yet. Deploy `deploy_post_build_support` on the copy and run
+`stamp_snapshot_org` again with a fresh manual run ID. Its flow is `prepare_snapshot_org`.
 
 ## Before you file a log
 

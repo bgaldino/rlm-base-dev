@@ -21,12 +21,6 @@ from .model import BuildStamp, BuildStampError, normalize_datetime
 # Regenerated during the build, so never counts as dirty.
 BUILD_OUTPUT_PATHS = ("unpackaged/post_ux/",)
 MAX_DIRTY_PATHS = 50
-# Matched against the key lower-cased with ``-``, ``_``, ``.`` and spaces removed, so
-# ``api-key``, ``API_KEY`` and ``apiKey`` are all caught.
-SECRET_KEY_FRAGMENTS = (
-    "token", "secret", "password", "passwd", "credential", "key", "auth",
-    "session", "cookie", "bearer", "jwt", "signature", "pwd",
-)
 ENV_RUN_ID = "RLM_BUILD_RUN_ID"
 ENV_SCENARIO = "RLM_BUILD_SCENARIO"
 ENV_STARTED_AT = "RLM_BUILD_STARTED_AT"
@@ -137,28 +131,9 @@ def collect_git(repo_root: str, runner=None) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- flags
 
-def is_potential_secret_key(key: str) -> bool:
-    lower = re.sub(r"[-_.\s]", "", str(key).lower())
-    return any(frag in lower for frag in SECRET_KEY_FRAGMENTS)
-
-
-_WIN_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
-
-
-def flags_from_custom(custom: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """Scalar ``project.custom`` values only (no lists or dicts).
-
-    Secret-looking keys are redacted, and so is any text value that looks like a URL or a
-    filesystem path, whatever its key.
-    """
-    def redact(key: str, value: Any) -> Any:
-        if is_potential_secret_key(key):
-            return "[REDACTED]"
-        if isinstance(value, str) and ("://" in value or value.startswith(("/", "~", "\\")) or _WIN_PATH_RE.match(value)):
-            return "[REDACTED]"
-        return value
-
-    return {k: redact(k, v) for k, v in (custom or {}).items() if not isinstance(v, (list, dict))}
+def flags_from_custom(custom: Optional[Mapping[str, Any]]) -> Dict[str, bool]:
+    """Only boolean feature switches belong in a stamp. Never copy free-form settings."""
+    return {k: v for k, v in (custom or {}).items() if isinstance(v, bool)}
 
 
 def load_custom_from_file(path: str) -> Dict[str, Any]:

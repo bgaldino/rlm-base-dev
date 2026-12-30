@@ -7,7 +7,7 @@ Offline tests for tasks/rlm_stamp_commit.StampGitCommit, a thin wrapper over scr
 
 The git, dirty-tree, flag, XML and deploy logic lives in scripts/build_stamp and is tested in
 tests/test_build_stamp.py. Here `collect_stamp` and `write_stamp` are faked, so the suite checks
-only what the wrapper decides: the arguments it passes, the single log line, the output file,
+only what the wrapper decides: the arguments it passes, the verdict log, the attempt receipt,
 and when a problem is a warning or an error. CumulusCI is optional; the module's no-CumulusCI
 fallback is loaded on purpose in one case. No git, no `sf`, no org.
 """
@@ -60,7 +60,7 @@ def result(verdict="match", diffs=None, payload=None):
         payload=dict(PAYLOAD if payload is None else payload),
         verdict=verdict,
         diffs=list(diffs or []),
-        records={},
+        rows={"Latest": {"DeveloperName": "Latest"}, "B1_abc": {"DeveloperName": "B1_abc"}},
         record_names=["B1_abc", "Latest"],
     )
 
@@ -172,26 +172,34 @@ class HappyPath(unittest.TestCase):
         fakes, _ = self.run_task(make_task({"history_only": "false"}))
         self.assertIs(fakes.write.call_args.kwargs["latest"], True)
 
-    def test_logs_one_compact_json_line(self):
+    def test_logs_only_names_and_verdict(self):
         _, logs = self.run_task(make_task())
-        lines = [m for m in logs if mod.LOG_PREFIX in m]
-        self.assertEqual(len(lines), 1)
-        text = lines[0].split(f"{mod.LOG_PREFIX} ", 1)[1]
-        self.assertNotIn("\n", text)
-        self.assertNotIn(" ", text, "compact JSON has no spaces, so Rich has nowhere to wrap it")
-        self.assertEqual(json.loads(text), dict(PAYLOAD, read_back="match"))
+        lines = [m.split(mod.LOG_PREFIX, 1)[1] for m in logs if mod.LOG_PREFIX in m]
+        self.assertEqual(lines, [" B1_abc,Latest match"])
 
     def test_a_match_logs_no_warning(self):
         _, logs = self.run_task(make_task())
         self.assertFalse([m for m in logs if m.startswith("WARNING")])
 
-    def test_payload_is_written_to_the_out_file_when_the_env_is_set(self):
+    def test_receipt_preserves_the_actual_write_and_read_back(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "stamp.json")
             with mock.patch.dict(os.environ, {mod.OUT_ENV: out}):
                 self.run_task(make_task())
             with open(out, encoding="utf-8") as f:
-                self.assertEqual(json.load(f), PAYLOAD)
+                receipt = json.load(f)
+            self.assertEqual(receipt["intended"], PAYLOAD)
+            self.assertEqual(receipt["org"], result().rows["Latest"])
+            self.assertEqual(receipt["history"], result().rows["B1_abc"])
+            self.assertEqual(receipt["read_back"], "match")
+            self.assertEqual(receipt["records"], result().record_names)
+
+    def test_history_only_ignores_an_exported_receipt_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "stamp.json"
+            with mock.patch.dict(os.environ, {mod.OUT_ENV: str(out)}):
+                self.run_task(make_task({"history_only": True}))
+                self.assertFalse(out.exists())
 
     def test_no_out_file_without_the_env(self):
         env = {k: v for k, v in os.environ.items() if k != mod.OUT_ENV}
@@ -209,14 +217,14 @@ class Problems(unittest.TestCase):
                 task._run_task()
         return fakes, logs.output
 
-    def test_a_stale_out_file_is_removed_before_the_stamp_runs(self):
+    def test_never_replaces_an_existing_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = os.path.join(tmp, "stamp.json")
-            with open(out, "w", encoding="utf-8") as f:
-                f.write("{\"stale\": true}")
-            with mock.patch.dict(os.environ, {mod.OUT_ENV: out}):
-                self.run_task(write_exc=mod.BuildStampError("deploy failed: boom"))
-            self.assertFalse(os.path.exists(out))
+            out = Path(tmp) / "stamp.json"
+            out.write_text("previous", encoding="utf-8")
+            with mock.patch.dict(os.environ, {mod.OUT_ENV: str(out)}):
+                _, logs = self.run_task()
+            self.assertTrue(any("could not write" in line for line in logs))
+            self.assertEqual(out.read_text(encoding="utf-8"), "previous")
 
     def run_expecting_error(self, options=None, **fake_kwargs):
         task = make_task(options)

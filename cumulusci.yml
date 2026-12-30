@@ -4380,10 +4380,10 @@ tasks:
     description: >
       Stamps the build's provenance into the org as Custom Metadata Type records
       (RLM_Build_Info__mdt): commit, branch, dirty-tree flag, flow, org shape and release,
-      toolchain versions, run context and active feature flags. Writes a history record and,
-      unless history_only is true, Latest; then reads them back and compares. Logs one
-      RLM_BUILD_STAMP line with the payload (also written to the file named by the
-      RLM_BUILD_STAMP_OUT environment variable). Non-fatal by default: failures and read-back
+      toolchain versions, run context and boolean feature flags. Writes a history record and,
+      unless history_only is true, Latest. Compares both stored fields and the complete payload.
+      Logs record names and the verdict. For a full build RLM_BUILD_STAMP_OUT names a new file
+      for the attempt's read-back receipt. Non-fatal by default: failures and read-back
       mismatches are warnings, so this task never breaks a completed flow; set fail_on_error
       true to fail instead. Implemented by scripts/build_stamp.
     class_path: tasks.rlm_stamp_commit.StampGitCommit

@@ -12,11 +12,11 @@ When debugging issues or auditing org configurations, there was no way to trace 
 
 ### Records
 
-Every stamp deploys two records in one deploy:
+A full stamp deploys both records together. A history-only stamp deploys the first row alone.
 
 | Record (`DeveloperName`) | What it is |
 |---|---|
-| `B<yyyymmddHHMMSS>_<sha8>` | A **history** record: the stamp time (UTC) and the first 8 characters of the commit, 24 characters. Never overwritten, never pruned: a write whose name already exists in the org is refused, and `--record-name` may not be `Latest`, longer than 40 characters, or a name already in use. The flow is in `RLM_CCIFlow__c`, not in the name. |
+| `B<yyyymmddHHMMSS>_<sha8>` | A **history** record: the stamp time (UTC) and the first 8 characters of the commit, 24 characters. The writer refuses an existing name or a failed lookup. Use one writer per org because the lookup and deploy are separate. `--record-name` must be a valid API name of at most 40 characters and cannot be `Latest` in any case. The flow is in `RLM_CCIFlow__c`, not in the name. |
 | `Latest` | Overwritten by each stamp that writes it, so the current build stays a lookup by name. |
 
 `Latest` is written by `prepare_rlm_org` and by any stamp that is not history-only (`cci task run stamp_git_commit` and `write` without `--history-only` also overwrite it, with their own flow value such as `manual`). The flows `prepare_snapshot_org` (a snapshot repair) and `prepare_ux` write a **history record only**, with their own `RLM_CCIFlow__c` value. That is how to answer "was `prepare_ux` re-run after the main build?": read the history, newest first. An org created from a snapshot carries its source build's history and then adds its own record.
@@ -64,8 +64,7 @@ Every stamp deploys two records in one deploy:
   },
   "flags": {
     "billing": true,
-    "qb": false,
-    "api_token": "[REDACTED]"
+    "qb": false
   },
   "org": {
     "original_org_id": "00DXX0000000001AAA",
@@ -98,7 +97,7 @@ Every stamp deploys two records in one deploy:
 | Section | Holds |
 |---|---|
 | `git` | `commit`, `short`, `branch`, `dirty`; when dirty, `dirty_count`, the first 50 repo-relative `dirty_paths` and `diff_sha256` (of `git diff HEAD`); with a harness run, `start_commit`, `commit_drift` and `dirty_at_start` |
-| `flags` | The scalar values of `project.custom` (`pde`, `billing`, ...) as a real object. List and dict values are left out; keys that look like secrets, and text values that look like a URL or a filesystem path, are written as `[REDACTED]` |
+| `flags` | Only boolean switches from `project.custom`, including disabled switches. Older records may also contain other scalar values. |
 | `org` | `original_org_id`, `dev_hub_org_id`, `release`, `shape`, `org_type`, `instance`; for scratch orgs `created` and `expires`. Unresolved values are empty, not an error |
 | `toolchain` | `python`, `cci`, `sf`, `sfdmu` and `api_version` |
 | `run` | `flow`, `started_at`, `stamped_at`; from the harness `run_id` and `scenario`; in GitHub Actions a run URL |
@@ -136,13 +135,13 @@ python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow m
 python -m scripts.build_stamp write --target-org <sf_alias_or_username> --flow manual --dry-run
 ```
 
-`write` collects, deploys both records, then **reads them back**. The stored scalar fields and the stored payload are each compared with what was sent (neither can fill in for the other, and a missing or unparseable payload is a mismatch), covering schema version, commit, stamp time, start time, flow, branch, dirty state, org shape, org release, and the original and dev hub org Ids. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
+`write` collects, deploys both records, then **reads them back**. For each record it compares every scalar field and separately compares the complete JSON object sent after truncation, including the flags, toolchain and run ID. A missing field or malformed payload fails verification. Exit 0 means written and read back; 1 means failed (deploy failed, mismatch, or unverified under `--strict`); 2 means written but the read-back could not be completed. `--history-only` leaves `Latest` alone; `--out <file>` also saves the intended payload. `read --json` prints the payload plus `record_name`, `source_schema` and `notes`.
 
 `read` compares the stamped org Id with the org's current Id. A difference is reported as "snapshot/copy of build <id>".
 
 ### CCI task
 
-**Task:** `stamp_git_commit` (class `tasks.rlm_stamp_commit.StampGitCommit`), a thin wrapper over the module. Options: `flow_name`, `fail_on_error`, `record_name`, `history_only`. It logs one `RLM_BUILD_STAMP {...}` JSON line. The `prepare_rlm_org` flow runs it as its `stamp_git_commit` step, with `flow_name: prepare_rlm_org`; `prepare_snapshot_org` runs `stamp_snapshot_org` (history only) before its readiness wait, and `prepare_ux` runs it as its last step, as history only. `stamp_git_commit` and `stamp_snapshot_org` are also one-step flows, because the build harness refuses a step that sets options; stamp by hand with `cci task run stamp_git_commit`.
+**Task:** `stamp_git_commit` (class `tasks.rlm_stamp_commit.StampGitCommit`), a thin wrapper over the module. Options: `flow_name`, `fail_on_error`, `record_name`, `history_only`. It logs `RLM_BUILD_STAMP` with the record names and verdict. The harness receives the intended payload, queried rows, verdict and differences in a new file for each attempt. The `prepare_rlm_org` flow runs it as its `stamp_git_commit` step, with `flow_name: prepare_rlm_org`; `prepare_snapshot_org` runs `stamp_snapshot_org` (history only) before its readiness wait, and `prepare_ux` runs it as its last step, as history only. `stamp_git_commit` and `stamp_snapshot_org` are also one-step flows, because the build harness refuses a step that sets options; stamp by hand with `cci task run stamp_git_commit`.
 
 **Non-fatal by default:** a failed write is logged as a warning, so the flow it ends keeps its result. Set `fail_on_error` to stop instead. The exit code of the task proves nothing either way: read the stamp back (`read`) as the owning skill says. The task needs the type from `deploy_post_build_support`; on an org that never had it the deploy is refused and the stamp cannot land.
 
@@ -277,7 +276,7 @@ Record file `v2_latest.md-meta.xml` (a history record has the same fields and th
     </values>
     <values>
         <field>RLM_Payload__c</field>
-        <value xsi:type="xsd:string">{"schema_version":2,"git":{"commit":"abc1234def5678abc1234def5678abc1234def56","short":"abc1234","branch":"feature/x","dirty":true,"dirty_count":2,"dirty_paths":["force-app/a.cls","docs/b.md"],"diff_sha256":"0000000000000000000000000000000000000000000000000000000000000001","start_commit":"abc1234def5678abc1234def5678abc1234def56","commit_drift":false,"dirty_at_start":false},"flags":{"billing":true,"qb":false,"api_token":"[REDACTED]"},"org":{"original_org_id":"00DXX0000000001AAA","dev_hub_org_id":"00DXX0000000002AAA","release":"Summer '26","shape":"beta","org_type":"Developer Edition","instance":"CS1","created":"2026-11-19T00:01:00Z","expires":"2026-11-26"},"toolchain":{"python":"3.13.1","cci":"4.0.0","sf":"2.140.6","sfdmu":"5.6.4","api_version":"68.0"},"run":{"flow":"prepare_rlm_org","started_at":"2026-11-19T00:00:00Z","stamped_at":"2026-11-19T02:30:15Z","run_id":"20261119T000000Z-abc","scenario":"ent-default"},"truncated":[]}</value>
+        <value xsi:type="xsd:string">{"schema_version":2,"git":{"commit":"abc1234def5678abc1234def5678abc1234def56","short":"abc1234","branch":"feature/x","dirty":true,"dirty_count":2,"dirty_paths":["force-app/a.cls","docs/b.md"],"diff_sha256":"0000000000000000000000000000000000000000000000000000000000000001","start_commit":"abc1234def5678abc1234def5678abc1234def56","commit_drift":false,"dirty_at_start":false},"flags":{"billing":true,"qb":false},"org":{"original_org_id":"00DXX0000000001AAA","dev_hub_org_id":"00DXX0000000002AAA","release":"Summer '26","shape":"beta","org_type":"Developer Edition","instance":"CS1","created":"2026-11-19T00:01:00Z","expires":"2026-11-26"},"toolchain":{"python":"3.13.1","cci":"4.0.0","sf":"2.140.6","sfdmu":"5.6.4","api_version":"68.0"},"run":{"flow":"prepare_rlm_org","started_at":"2026-11-19T00:00:00Z","stamped_at":"2026-11-19T02:30:15Z","run_id":"20261119T000000Z-abc","scenario":"ent-default"},"truncated":[]}</value>
     </values>
 </CustomMetadata>
 ```
@@ -302,7 +301,7 @@ The row `sf data query --json` returns for it, file `v2_row.json`:
   "RLM_DevHubOrgId__c": "00DXX0000000002AAA",
   "RLM_StartedAt__c": "2026-11-19T00:00:00.000+0000",
   "RLM_StampedAt__c": "2026-11-19T02:30:15.000+0000",
-  "RLM_Payload__c": "{\"schema_version\":2,\"git\":{\"commit\":\"abc1234def5678abc1234def5678abc1234def56\",\"short\":\"abc1234\",\"branch\":\"feature/x\",\"dirty\":true,\"dirty_count\":2,\"dirty_paths\":[\"force-app/a.cls\",\"docs/b.md\"],\"diff_sha256\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"start_commit\":\"abc1234def5678abc1234def5678abc1234def56\",\"commit_drift\":false,\"dirty_at_start\":false},\"flags\":{\"billing\":true,\"qb\":false,\"api_token\":\"[REDACTED]\"},\"org\":{\"original_org_id\":\"00DXX0000000001AAA\",\"dev_hub_org_id\":\"00DXX0000000002AAA\",\"release\":\"Summer '26\",\"shape\":\"beta\",\"org_type\":\"Developer Edition\",\"instance\":\"CS1\",\"created\":\"2026-11-19T00:01:00Z\",\"expires\":\"2026-11-26\"},\"toolchain\":{\"python\":\"3.13.1\",\"cci\":\"4.0.0\",\"sf\":\"2.140.6\",\"sfdmu\":\"5.6.4\",\"api_version\":\"68.0\"},\"run\":{\"flow\":\"prepare_rlm_org\",\"started_at\":\"2026-11-19T00:00:00Z\",\"stamped_at\":\"2026-11-19T02:30:15Z\",\"run_id\":\"20261119T000000Z-abc\",\"scenario\":\"ent-default\"},\"truncated\":[]}"
+  "RLM_Payload__c": "{\"schema_version\":2,\"git\":{\"commit\":\"abc1234def5678abc1234def5678abc1234def56\",\"short\":\"abc1234\",\"branch\":\"feature/x\",\"dirty\":true,\"dirty_count\":2,\"dirty_paths\":[\"force-app/a.cls\",\"docs/b.md\"],\"diff_sha256\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"start_commit\":\"abc1234def5678abc1234def5678abc1234def56\",\"commit_drift\":false,\"dirty_at_start\":false},\"flags\":{\"billing\":true,\"qb\":false},\"org\":{\"original_org_id\":\"00DXX0000000001AAA\",\"dev_hub_org_id\":\"00DXX0000000002AAA\",\"release\":\"Summer '26\",\"shape\":\"beta\",\"org_type\":\"Developer Edition\",\"instance\":\"CS1\",\"created\":\"2026-11-19T00:01:00Z\",\"expires\":\"2026-11-26\"},\"toolchain\":{\"python\":\"3.13.1\",\"cci\":\"4.0.0\",\"sf\":\"2.140.6\",\"sfdmu\":\"5.6.4\",\"api_version\":\"68.0\"},\"run\":{\"flow\":\"prepare_rlm_org\",\"started_at\":\"2026-11-19T00:00:00Z\",\"stamped_at\":\"2026-11-19T02:30:15Z\",\"run_id\":\"20261119T000000Z-abc\",\"scenario\":\"ent-default\"},\"truncated\":[]}"
 }
 ```
 

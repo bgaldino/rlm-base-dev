@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+import uuid
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -45,37 +47,23 @@ def _start_dirty(root: Path) -> Optional[bool]:
         return None
 
 
-def build_stamp_env(root: Path, run_dir: Path, scenario_id: str, scenario_dir: Path) -> Dict[str, str]:
+def build_stamp_env(run_dir: Path, scenario_id: str) -> Dict[str, str]:
     """The run context the build stamp records (read by ``scripts.build_stamp``).
 
-    The start commit and time come from the run manifest. The start dirty flag is computed once,
-    the first time it is needed, and kept in the manifest so a resume reports the run's start,
-    not the tree as it is now.
+    Start state comes only from the run manifest. Missing start_dirty means unknown.
     """
     manifest_path = run_dir / "run_manifest.json"
     manifest: Dict[str, Any] = {}
-    loaded_ok = False
     if manifest_path.exists():
         try:
             loaded = load_json(manifest_path)
             if isinstance(loaded, dict):
-                manifest, loaded_ok = loaded, True
+                manifest = loaded
         except (OSError, ValueError):
             pass
-    # Normally the run command records start_dirty before any org is created. This is the
-    # fallback for a manifest that predates it. Never rewrite a manifest that failed to load.
-    if loaded_ok and "start_dirty" not in manifest:
-        dirty = _start_dirty(root)
-        if dirty is not None:
-            manifest["start_dirty"] = dirty
-            try:
-                write_json(manifest_path, manifest)
-            except OSError:
-                pass
     env = {
         "RLM_BUILD_RUN_ID": run_dir.name,
         "RLM_BUILD_SCENARIO": scenario_id,
-        "RLM_BUILD_STAMP_OUT": str(scenario_dir / "build_stamp.json"),
     }
     if manifest.get("started_at"):
         env["RLM_BUILD_STARTED_AT"] = str(manifest["started_at"])
@@ -509,8 +497,7 @@ def run_single_scenario(
                     can_resume=probe["state"] != "missing",
                 )
 
-        stamp_env = build_stamp_env(root, run_dir, scenario_id, scenario_dir)
-        step_env = {k: v for k, v in stamp_env.items() if k != "RLM_BUILD_STAMP_OUT"}
+        stamp_env = build_stamp_env(run_dir, scenario_id)
         last_completed_step = 0
         for step in prepare_steps:
             if resume_from_step and step.step_number < resume_from_step:
@@ -537,26 +524,26 @@ def run_single_scenario(
             attempt = 0
             step_completed = False
             latest_result: Dict[str, Any] = {}
+            latest_stamp_receipt: Optional[Dict[str, Any]] = None
             total_attempt_duration = 0.0
             while attempt <= retry_budget:
+                latest_stamp_receipt = None
+                attempt_env = dict(stamp_env)
                 if step.target_name == "stamp_git_commit":
-                    # An earlier attempt's file must not stand in for this attempt's stamp if the
-                    # attempt dies before the task runs. A resume that skips this step keeps the file.
-                    try:
-                        (scenario_dir / "build_stamp.json").unlink(missing_ok=True)
-                    except OSError:
-                        pass
+                    receipt_path = scenario_dir / f"build_stamp_{uuid.uuid4().hex}.json"
+                    attempt_env["RLM_BUILD_STAMP_OUT"] = str(receipt_path)
                 latest_result = run_command(
-                    root,
-                    base_cmd,
-                    log_path,
-                    print_prefix=f"[{scenario_id}] ",
-                    cwd=project_root,
-                    emit_output=stream_output,
-                    # Only the full-build stamp names the file the harness compares with the org; the
-                    # history-only stamps inside prepare_ux and snapshot flows must not write it.
-                    env=stamp_env if step.target_name == "stamp_git_commit" else step_env,
+                    root, base_cmd, log_path, print_prefix=f"[{scenario_id}] ",
+                    cwd=project_root, emit_output=stream_output, env=attempt_env,
                 )
+                if step.target_name == "stamp_git_commit":
+                    # A retry that never reaches the task cannot inherit the previous receipt.
+                    with suppress(OSError, ValueError):
+                        receipt = load_json(receipt_path)
+                        if isinstance(receipt, dict):
+                            latest_stamp_receipt = receipt
+                    with suppress(OSError):
+                        receipt_path.unlink(missing_ok=True)
                 total_attempt_duration += float(latest_result.get("duration_seconds") or 0.0)
                 failure_class = latest_result["failure_class"]
                 if latest_result["exit_code"] == 0:
@@ -586,6 +573,8 @@ def run_single_scenario(
             }
             if step.target_name == "stamp_git_commit":
                 event_payload["tail"] = latest_result.get("tail", [])
+                if latest_stamp_receipt is not None:
+                    event_payload["stamp_receipt"] = latest_stamp_receipt
             record_event(event_payload)
 
             if step_completed:
@@ -628,19 +617,6 @@ def run_single_scenario(
 
         deleted_org = False
         if scenario_status == "success" and not keep_orgs:
-            # Read the stamp back while the org still exists; the finally block below keeps it.
-            try:
-                write_build_provenance(
-                    run_dir=run_dir,
-                    scenario_dir=scenario_dir,
-                    scenario_id=scenario_id,
-                    org_alias=org_alias,
-                    org_shape=org_shape,
-                    effective_flags=flags,
-                    sf_alias=sf_alias_for(project_name, org_alias),
-                )
-            except Exception:  # noqa: BLE001 - the finally block records a failure
-                pass
             delete_result = run_command(
                 root,
                 ["cci", "org", "scratch_delete", org_alias],
@@ -708,7 +684,6 @@ def run_single_scenario(
                 org_alias=org_alias,
                 org_shape=org_shape,
                 effective_flags=flags,
-                sf_alias=sf_alias_for(project_name, org_alias),
             )
         except Exception as exc:  # never let provenance failure mask the real result
             try:

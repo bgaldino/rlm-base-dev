@@ -12,7 +12,7 @@ Public API (all raise ``BuildStampError`` on failure unless noted)::
         git is read with ``git -C repo_root``; org identity/release, toolchain and run context
         (env: RLM_BUILD_RUN_ID, RLM_BUILD_SCENARIO, RLM_BUILD_STARTED_AT,
         RLM_BUILD_START_COMMIT, RLM_BUILD_START_DIRTY, GITHUB_*) are best-effort and left empty
-        when unresolved. ``custom`` is ``project.custom``; scalars only, secrets redacted.
+        when unresolved. ``custom`` is ``project.custom``; only boolean feature flags are collected.
 
     write_stamp(stamp, target_org, api_version, *, latest=True, record_name=None,
                 do_read_back=True, runner=None) -> WriteResult

@@ -178,13 +178,6 @@ class Model(unittest.TestCase):
         row = dict(row_from_record_xml("v1_record.md-meta.xml"))
         self.assertEqual(BuildStamp.from_record(row).org_shape, "beta")
 
-    def test_secret_looking_keys_are_redacted_whatever_the_separator(self):
-        from scripts.build_stamp.collect import flags_from_custom
-        out = flags_from_custom({"api-key": "x", "session_id": "y", "Access.Token": "z", "pde": True,
-                                 "client secret": "q"})
-        self.assertEqual(out, {"api-key": "[REDACTED]", "session_id": "[REDACTED]",
-                               "Access.Token": "[REDACTED]", "pde": True, "client secret": "[REDACTED]"})
-
     def test_schema_version_constant(self):
         self.assertEqual(bs.SCHEMA_VERSION, 2)
 
@@ -354,18 +347,16 @@ class RecordXml(unittest.TestCase):
     def test_project_files(self):
         recs, _ = record.build_records(make_stamp(), ["B20261119023015_abc1234d", "Latest"])
         with tempfile.TemporaryDirectory() as tmp:
-            record.write_project(tmp, recs, "v68.0")
-            self.assertEqual(json.loads(Path(tmp, "sfdx-project.json").read_text())["sourceApiVersion"], "68.0")
+            for version in ("v68.0", "70.0"):
+                record.write_project(tmp, recs, version)
+                self.assertEqual(json.loads(Path(tmp, "sfdx-project.json").read_text())["sourceApiVersion"],
+                                 version.lstrip("v"))
             names = sorted(p.name for p in Path(tmp, record.CMDT_DIR).iterdir())
         self.assertEqual(names, ["RLM_Build_Info.B20261119023015_abc1234d.md-meta.xml",
                                  "RLM_Build_Info.Latest.md-meta.xml"])
 
 
 class Hardening(unittest.TestCase):
-    def test_windows_paths_and_urls_are_redacted_from_flags(self):
-        out = bs.collect.flags_from_custom({"a": "C:\\Users\\x", "b": "D:/work", "c": "https://h/x", "d": "plain"})
-        self.assertEqual(out, {"a": "[REDACTED]", "b": "[REDACTED]", "c": "[REDACTED]", "d": "plain"})
-
     def test_compare_sees_a_corrupt_stored_payload_through_a_json_object(self):
         stamp = make_stamp()
         stored = stamp.to_json_obj()
@@ -384,12 +375,6 @@ class Hardening(unittest.TestCase):
         cut = cut_text(text, 255)
         self.assertLessEqual(bs.model.utf16_len(cut), 255)
         self.assertTrue(cut.endswith("\u2026"))
-
-    def test_custom_values_that_look_like_urls_or_paths_are_redacted(self):
-        out = collect.flags_from_custom(
-            {"ok": True, "home": "/Users/x/y", "site": "https://example.org/a", "name": "plain"}
-        )
-        self.assertEqual(out, {"ok": True, "home": "[REDACTED]", "site": "[REDACTED]", "name": "plain"})
 
     def test_a_null_sf_result_is_not_a_crash(self):
         with mock.patch.object(org, "sf_json", return_value={"status": 0, "result": None}):
@@ -426,20 +411,11 @@ class Dirty(unittest.TestCase):
 
 
 class Flags(unittest.TestCase):
-    def test_scalars_only_and_secrets_redacted(self):
-        out = collect.flags_from_custom({
-            "billing": True, "count": 3, "permsets": ["A"], "nested": {"a": 1},
-            "GitHub_Token": "ghp_real", "db_password": "hunter2", "client_secret": "shh",
-            "sf_auth_url": "force://x", "my_apikey": "k1", "service_credential": "c1",
-        })
-        self.assertEqual(out["billing"], True)
-        self.assertEqual(out["count"], 3)
-        self.assertNotIn("permsets", out)
-        self.assertNotIn("nested", out)
-        for key in ("GitHub_Token", "db_password", "client_secret", "sf_auth_url", "my_apikey",
-                    "service_credential"):
-            self.assertEqual(out[key], "[REDACTED]", key)
-        self.assertNotIn("ghp_real", json.dumps(out))
+    def test_only_boolean_switches_can_reach_a_stamp(self):
+        custom = {"billing": True, "qb": False, "count": 1, "permsets": ["A"], "nested": {"a": 1},
+                  "api-key": "x", "session_id": "y", "Access.Token": "z", "client secret": "q",
+                  "arbitrary_setting": "secret", "path": "datasets/example", "url": "https://h/x"}
+        self.assertEqual(collect.flags_from_custom(custom), {"billing": True, "qb": False})
 
     def test_none_and_empty(self):
         self.assertEqual(collect.flags_from_custom(None), {})
@@ -626,16 +602,19 @@ class Compare(unittest.TestCase):
 
 
 class Org(unittest.TestCase):
+    def test_deploy_wait_is_below_subprocess_timeout(self):
+        self.assertLess(org.DEPLOY_WAIT_MINUTES * 60, org.DEPLOY_TIMEOUT_SECONDS)
+
     def test_write_deploys_history_and_latest_in_one_deploy_then_reads_back(self):
         stamp = make_stamp()
         name = record.history_name(stamp)
-        rows = [dict(row_from_record_xml("v2_latest.md-meta.xml"))]  # placeholder, replaced below
         recs, _ = record.build_records(stamp, [name, "Latest"])
         rows = [record.parse_record_xml(x) for x in recs.values()]
         runner = FakeRunner(rows_after_deploy=rows)
         result = org.write_stamp(stamp, "stamp@example.com", "68.0", runner=runner)
         self.assertEqual(result.verdict, "match")
         self.assertEqual(result.record_names, [name, "Latest"])
+        self.assertEqual(set(result.rows), {name, "Latest"})
         deploys = [c for c in runner.sf_calls() if c[1:4] == ["project", "deploy", "start"]]
         self.assertEqual(len(deploys), 1)
         self.assertEqual(deploys[0], ["sf", "project", "deploy", "start", "--source-dir", "force-app",
@@ -644,6 +623,9 @@ class Org(unittest.TestCase):
         self.assertEqual(sorted(k for k in runner.deployed if k.endswith(".xml")),
                          sorted([f"RLM_Build_Info.{name}.md-meta.xml", "RLM_Build_Info.Latest.md-meta.xml"]))
         self.assertEqual(json.loads(runner.deployed["sfdx-project.json"])["sourceApiVersion"], "68.0")
+        query_cmds = [c for c in runner.sf_calls() if c[1:3] == ["data", "query"]]
+        self.assertFalse([c for c in runner.sf_calls() if c[1:3] == ["sobject", "describe"]])
+        self.assertTrue(any("WHERE DeveloperName IN" in c[c.index("--query") + 1] for c in query_cmds))
         for cmd in runner.sf_calls():
             self.assertIn("stamp@example.com", cmd)
             self.assertNotIn("--access-token", cmd)
@@ -683,6 +665,32 @@ class Org(unittest.TestCase):
         v, _ = org.read_back(stamp, [name, "Latest"], "u@example.com", FakeRunner(org_rows=rows))
         self.assertEqual(v, "match")
 
+    def test_payload_read_back_is_exact_type_sensitive_and_does_not_echo_values(self):
+        stamp = make_stamp(flags={"count": 1, "enabled": True}, run={"run_id": "run-123"})
+        name = record.history_name(stamp)
+        recs, _ = record.build_records(stamp, [name])
+        row = record.parse_record_xml(recs[name])
+        for change in ("scalar type", "run id", "schema version"):
+            with self.subTest(change=change):
+                payload = json.loads(row["RLM_Payload__c"])
+                if change == "scalar type":
+                    payload["flags"]["count"] = True  # Equal to 1 in Python, distinct in JSON.
+                elif change == "run id":
+                    payload["run"]["run_id"] = "private-run-value"
+                else:
+                    payload.pop("schema_version")
+                verdict, diffs = org.compare_row(stamp, dict(row, RLM_Payload__c=json.dumps(payload)))
+                self.assertEqual(verdict, "mismatch")
+                self.assertTrue(any("payload: stored JSON differs" in d for d in diffs))
+                self.assertNotIn("private-run-value", " ".join(diffs))
+
+    def test_failed_collision_precheck_fails_closed_without_describe(self):
+        runner = FakeRunner(sf={"data query": {"status": 1, "message": "query failed"}})
+        with self.assertRaisesRegex(BuildStampError, "could not verify history record name"):
+            org.write_stamp(make_stamp(), "u@example.com", "68.0", runner=runner)
+        self.assertFalse([c for c in runner.sf_calls() if c[1:3] == ["sobject", "describe"]])
+        self.assertFalse([c for c in runner.sf_calls() if c[1:4] == ["project", "deploy", "start"]])
+
     def test_unexpected_response_shapes_are_errors_not_tracebacks(self):
         for out in ({"status": 0, "result": None}, {"status": 0, "result": {"records": None}}, [1, 2]):
             with self.subTest(out=out):
@@ -712,9 +720,16 @@ class Org(unittest.TestCase):
         self.assertTrue(any(d.startswith(f"{name}: RLM_Commit__c") for d in result.diffs))
 
     def test_query_failure_after_deploy_is_unverified(self):
-        runner = FakeRunner(sf={"sobject describe": {"status": 1, "message": "boom"}})
-        result = org.write_stamp(make_stamp(), "u@example.com", "68.0", runner=runner)
+        backing = FakeRunner()
+
+        def fail_readback(command, **kwargs):
+            if command[1:3] == ["data", "query"] and backing.deployed:
+                return completed(command, stdout=json.dumps({"status": 1, "message": "boom"}), returncode=1)
+            return backing(command, **kwargs)
+
+        result = org.write_stamp(make_stamp(), "u@example.com", "68.0", runner=fail_readback)
         self.assertEqual(result.verdict, "unverified")
+        self.assertEqual(result.rows, {})
         self.assertTrue(result.deployed)
 
     def test_deploy_failures_raise(self):
@@ -729,6 +744,12 @@ class Org(unittest.TestCase):
         with self.assertRaisesRegex(BuildStampError, "invalid JSON"):
             org.write_stamp(make_stamp(), "u@example.com", "68.0",
                             runner=FakeRunner(deploy_stdout="nope", deploy_returncode=2))
+        with self.assertRaisesRegex(BuildStampError, "Deploy failed: command failed"):
+            org.write_stamp(make_stamp(), "u@example.com", "68.0", runner=FakeRunner(
+                deploy_stdout=json.dumps({"message": "command failed"}), deploy_returncode=1))
+        done_false = json.dumps({"status": 0, "result": {"success": True, "done": False}})
+        with self.assertRaisesRegex(BuildStampError, "did not finish"):
+            org.write_stamp(make_stamp(), "u@example.com", "68.0", runner=FakeRunner(deploy_stdout=done_false))
 
     def test_sf_missing_and_timeout(self):
         def missing(command, **kw):
@@ -822,9 +843,17 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Deploy failed: nope", err)
         # 2: written, read-back could not run; 1 under --strict
-        unverified = FakeRunner(sf={"sobject describe": {"status": 1, "message": "boom"}})
+        backing = FakeRunner()
+
+        def fail_readback(command, **kwargs):
+            if command[1:3] == ["data", "query"] and backing.deployed:
+                return completed(command, stdout=json.dumps({"status": 1, "message": "boom"}), returncode=1)
+            return backing(command, **kwargs)
+
+        unverified = fail_readback
         self.assertEqual(self.run_cli(argv, unverified)[0], 2)
-        unverified = FakeRunner(sf={"sobject describe": {"status": 1, "message": "boom"}})
+        backing = FakeRunner()
+        unverified = fail_readback
         self.assertEqual(self.run_cli(argv + ["--strict"], unverified)[0], 1)
         # 1: read-back mismatch (org holds nothing)
         self.assertEqual(self.run_cli(argv, FakeRunner(org_rows=[]))[0], 1)

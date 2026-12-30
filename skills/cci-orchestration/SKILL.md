@@ -354,16 +354,10 @@ the task writes (`sfdmu-data-plans` for a load, `decision-tables` for a refresh,
 `constraint-models`, `document-generation`, `expression-sets`); use CCI aliases only with `cci`
 and `<sf_alias_or_username>` with `sf`. Three writes belong here:
 
-- **`stamp_git_commit`** (also a step of `prepare_rlm_org`; `prepare_ux` ends with it and `prepare_snapshot_org` runs it as `stamp_snapshot_org` just before its readiness wait, both writing history only). Wait for: none (synchronous). The
-  task is non-fatal and logs a failed write as a warning, so the exit code proves nothing. Read it back:
-  `python -m scripts.build_stamp read --target-org <sf_alias_or_username> --record all --json`
-  (from the repository root). Note the time before running the task (`START=$(date -u +%Y-%m-%dT%H:%M:%SZ)`), then assert the
-  newest record is this write, not an older one on the same commit and flow:
-  `jq -e --arg s "$START" '.[0].run.stamped_at >= $s and .[0].git.commit == "'"$(git rev-parse HEAD)"'" and .[0].run.flow == "<flow>"'`
-  (`manual` unless you passed `flow_name`), plus a `Latest` entry (`.[] | select(.record_name == "Latest")`) for a full build.
-  A refused write leaves the earlier record in place, so a stamp time before `$START` means the stamp did not land.
-  `python -m scripts.build_stamp write` does this read-back itself (exit 0). The type comes with the build-support bundle (`deploy_post_build_support`): on an org without it the stamp cannot land.
-  Format and fields: `docs/features/git-commit-stamping.md`.
+- **`stamp_git_commit`** is synchronous and warns on failure by default. Give each manual attempt
+  a fresh `RLM_BUILD_RUN_ID`, then [read the records and compare the run ID, commit and flow](../build-harness/references/run-artifacts-and-flakes.md#checking-a-stamp).
+  `prepare_ux` and `prepare_snapshot_org` write history only. Other stamps also update `Latest` by
+  default. On older orgs run `deploy_post_build_support` first. See `docs/features/git-commit-stamping.md`.
 - **A Recycle Bin purge**: [its read-back](references/recycle-bin.md#read-back), which is itself a purge run.
 - **A full build** is run through the harness and read back as in the `build-harness` skill's
   Org read-back, not from the flow's exit code.

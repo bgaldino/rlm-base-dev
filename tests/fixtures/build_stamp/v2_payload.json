@@ -17,8 +17,7 @@
   },
   "flags": {
     "billing": true,
-    "qb": false,
-    "api_token": "[REDACTED]"
+    "qb": false
   },
   "org": {
     "original_org_id": "00DXX0000000001AAA",

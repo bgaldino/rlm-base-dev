@@ -423,7 +423,7 @@ Each run writes:
 - scenario identity (`scenario_id`, `org_alias`, `org_shape`)
 - effective flags snapshot
 - checkpoint summary
-- `stamp_git_commit`: the stamp the run intended (`build_stamp.json`, from the shared `scripts/build_stamp` module), the stamp read back from the org, and whether they match (`match`, `mismatch` or `unverified`). The harness passes the run id, scenario, start time and start commit to the stamp, so the stamp shows a commit that moved during the build ([commit stamping](../features/git-commit-stamping.md)). To read an org's stamp by hand: `python -m scripts.build_stamp read --target-org <sf_alias_or_username> --json`
+- `stamp_git_commit` holds the final attempt's intended payload, queried `Latest` and history rows, differences and verdict (`match`, `mismatch` or `unverified`). The task reads both records directly after deploy and the harness saves that receipt in `step_results.jsonl`. Reports work offline. Without a receipt the verdict is `unverified`. See [commit stamping](../features/git-commit-stamping.md).
 
 `report.md` includes:
 

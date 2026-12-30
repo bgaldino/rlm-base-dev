@@ -6,10 +6,8 @@ also used by the build harness and the skills). The module reads git from the re
 gathers the org identity, release and toolchain, deploys a history record plus
 ``RLM_Build_Info__mdt.Latest``, then reads the records back and compares them.
 
-The task logs ONE line, ``RLM_BUILD_STAMP <compact json>``, which is the payload that was
-written. It is a single short-token line on purpose: Rich wraps long log lines at 80 columns, so
-a consumer that scrapes the log must not depend on a multi-field human sentence. When the
-environment variable ``RLM_BUILD_STAMP_OUT`` names a file, the payload is also written there.
+The log names the records and verdict. For a full build the harness supplies a private
+output file for this attempt's intended payload and the org read-back.
 
 Usage:
     In cumulusci.yml:
@@ -44,7 +42,7 @@ except ImportError:
     TaskOptionsError = Exception
     BaseProjectKeychain = object
 
-#: Environment variable naming a file that receives the written payload as JSON.
+#: Attempt-specific JSON receipt requested by the harness.
 OUT_ENV = "RLM_BUILD_STAMP_OUT"
 #: Prefix of the single log line carrying the payload.
 LOG_PREFIX = "RLM_BUILD_STAMP"
@@ -126,16 +124,7 @@ class StampGitCommit(SFDXBaseTask):
             )
 
         history_only = _truthy(self.options.get("history_only"))
-        # Only the full-build stamp writes the file the harness compares with Latest; a
-        # history-only stamp ignores an exported RLM_BUILD_STAMP_OUT.
         out_path = None if history_only else os.environ.get(OUT_ENV)
-        if out_path:
-            # A stale file from an earlier run must never stand in for this run's stamp.
-            try:
-                os.remove(out_path)
-            except OSError:
-                pass
-
         flow_name = self.options.get("flow_name") or "manual"
         fail_on_error = _truthy(self.options.get("fail_on_error"))
         record_name = self.options.get("record_name") or None
@@ -170,14 +159,18 @@ class StampGitCommit(SFDXBaseTask):
             )
             return
 
-        logged = dict(result.payload, read_back=result.verdict)
-        self.logger.info(f"{LOG_PREFIX} {json.dumps(logged, sort_keys=True, separators=(',', ':'))}")
-
+        self.logger.info(f"{LOG_PREFIX} {','.join(result.record_names)} {result.verdict}")
         if out_path:
             try:
-                with open(out_path, "w", encoding="utf-8") as f:
-                    json.dump(result.payload, f, indent=2)
-                    f.write("\n")
+                with open(out_path, "x", encoding="utf-8") as f:
+                    json.dump({
+                        "intended": result.payload,
+                        "records": result.record_names,
+                        "read_back": result.verdict,
+                        "diffs": result.diffs,
+                        "org": result.rows.get("Latest"),
+                        "history": result.rows.get(result.record_names[0]),
+                    }, f)
             except OSError as exc:
                 self._problem(f"could not write {OUT_ENV}: {exc}", fail_on_error)
 
