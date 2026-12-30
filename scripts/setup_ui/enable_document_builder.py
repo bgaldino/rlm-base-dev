@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Turn on the three Document Generation controls that ``prepare_docgen`` needs.
 
-    export PLAYWRIGHT_BROWSERS_PATH=0  # the browser inside .venv-ui; the task sets this itself
     .venv-ui/bin/python scripts/setup_ui/enable_document_builder.py --org <username> --outputdir <folder>
     .venv-ui/bin/python scripts/setup_ui/enable_document_builder.py --check
 

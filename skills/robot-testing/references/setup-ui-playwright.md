@@ -20,9 +20,9 @@ Playwright has an environment of its own, `.venv-ui` at the root of a checkout, 
 that `RLM_SETUP_UI_PYTHON` names (the Docker image sets it), then its own `.venv-ui`, then, in a linked worktree, the main
 checkout's. `scripts/bash/update-toolchain.sh` creates the main checkout's. One command creates or repairs a checkout's own: run it
 in a fresh clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes. It leaves a borrowed one alone.
-The browser is inside `.venv-ui` too, not in Playwright's per-user cache: every task that starts this Python sets
-`PLAYWRIGHT_BROWSERS_PATH=0`, unless your shell sets that variable already (the Docker image does). Set it yourself when you start
-a script by hand:
+The browser is inside `.venv-ui` too, not in Playwright's per-user cache: the installer and the scripts themselves
+set `PLAYWRIGHT_BROWSERS_PATH=0`, unless your shell sets that variable already (the Docker image does). Only a
+`playwright install` that you type yourself needs it set. The command that creates or repairs:
 
 ```bash
 cci task run validate_setup -o auto_fix_ui true
@@ -101,7 +101,7 @@ A Robot run in the same folder pattern has `engine: robot` with the reason Playw
 ## Checks
 
 - `python tests/test_setup_ui.py`: no browser, no org; part of the gate.
-- `PLAYWRIGHT_BROWSERS_PATH=0 .venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 7 minutes; the first run on a GitHub runner
+- `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 7 minutes; the first run on a GitHub runner
   took 422 seconds [Measured: 2026-12-28]). It isn't in the gate.
   The workflow `setup-ui-browser.yml` runs it on a pull request that changes `scripts/setup_ui/`, the Playwright pin or what the suite
   imports. It is not a required check, so read its result before you merge.

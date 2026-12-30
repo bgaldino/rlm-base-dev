@@ -4,7 +4,7 @@
 Not part of pr_gate.py, whose environment has no Playwright. .github/workflows/setup-ui-browser.yml
 runs it on a pull request that changes what it covers. By hand:
 
-    PLAYWRIGHT_BROWSERS_PATH=0 .venv-ui/bin/python tests/test_setup_ui_browser.py
+    .venv-ui/bin/python tests/test_setup_ui_browser.py
 
 A request handler inside the browser answers for the org's hosts: a sign-in page that moves on to
 the Setup domain, and two Setup pages whose switches have the names and nesting of the real ones.

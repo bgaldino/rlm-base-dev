@@ -477,6 +477,54 @@ class BrowserPlaceTest(unittest.TestCase):
                 self.assertEqual(setup_page.check_installed(), utils._NOT_INSTALLED)
             self.assertEqual(out.getvalue(), said)
 
+    def test_the_script_started_by_hand_does_not_use_the_per_user_cache(self):
+        # A stand-in for Playwright that looks for its browser where the real one does, and starts it.
+        with tempfile.TemporaryDirectory() as tmp:
+            home, packages = Path(tmp) / "home", Path(tmp) / "packages"
+            package = packages / "playwright"
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_text("")
+            (package / "sync_api.py").write_text(
+                "import contextlib, os, pathlib, subprocess, types\n"
+                "@contextlib.contextmanager\n"
+                "def sync_playwright():\n"
+                "    place = os.environ.get('PLAYWRIGHT_BROWSERS_PATH') or pathlib.Path.home() / 'cache'\n"
+                "    place = pathlib.Path(__file__).parent if place == '0' else pathlib.Path(place)\n"
+                "    def launch(**options):\n"
+                "        if not (place / 'browser').exists():\n"
+                "            raise RuntimeError(f\"Executable doesn't exist at {place}\")\n"
+                "        subprocess.run([str(place / 'browser')], check=True)\n"
+                "        return types.SimpleNamespace(version='2.0', close=lambda: None)\n"
+                "    yield types.SimpleNamespace(chromium=types.SimpleNamespace(launch=launch))\n")
+            info = packages / f"playwright-{setup_page.pinned_version()}.dist-info"
+            info.mkdir()
+            (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: playwright\nVersion: {setup_page.pinned_version()}\n")
+
+            def browser(folder):
+                folder.mkdir(exist_ok=True, parents=True)
+                (folder / "browser").write_text('#!/bin/sh\necho x > "$0.started"\n')
+                (folder / "browser").chmod(0o755)
+                return folder / "browser.started"
+
+            def check(**env):
+                names = ("CHROME_BINARY", "PLAYWRIGHT_BROWSERS_PATH")
+                base = {name: value for name, value in os.environ.items() if name not in names}
+                return subprocess.run([sys.executable, str(REPO / utils._ANY_SCRIPT), "--check"], capture_output=True, text=True,
+                                      timeout=60, env={**base, "HOME": str(home), "PYTHONPATH": str(packages), **env})
+            cached = browser(home / "cache")
+            for env in ({}, {"PLAYWRIGHT_BROWSERS_PATH": ""}):
+                result = check(**env)
+                self.assertEqual(result.returncode, utils._NOT_INSTALLED, result.stdout + result.stderr)
+                self.assertIn("the browser for Playwright is not installed inside", result.stdout)
+                self.assertFalse(cached.exists())
+            named = browser(Path(tmp) / "named")  # a folder that the caller names is kept
+            self.assertEqual(check(PLAYWRIGHT_BROWSERS_PATH=str(named.parent)).returncode, 0)
+            self.assertTrue(named.exists())
+            inside = browser(package)
+            self.assertEqual(check().returncode, 0)
+            self.assertTrue(inside.exists())
+            self.assertFalse(cached.exists())
+
 
 class LookupTest(unittest.TestCase):
     """Which environment a checkout uses, in real git checkouts. The interpreter is a stand-in."""
