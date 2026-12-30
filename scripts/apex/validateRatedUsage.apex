@@ -14,8 +14,6 @@
 // resources a commitment covers, for all time. On a shared target the rated rows can include
 // another product's.
 //
-// Collects every failure and throws once with a full report.
-//
 // NB: Apex cannot construct the built-in Exception; a subclass is required.
 public class RatedUsageValidationException extends Exception {}
 
@@ -60,9 +58,9 @@ Set<Id> qbAssetIds = qbAssets.keySet();
 
 // The GRANT BINDING TARGET is what the platform rates against: the asset itself for a
 // Self binding, otherwise the account, contract, custom object extension or anchor
-// asset the line was bound to. Assets bound to one target share a wallet and get ONE
-// UsageRatableSummary per resource, and on a non-asset target that row has no AssetId
-// (measured on 264, 2026-12-24).
+// asset the line was bound to. Assets bound to one account share a wallet and get ONE
+// UsageRatableSummary per resource; sharing a contract or custom object was not measured.
+// On a non-asset target a row has no AssetId (measured on 264, 2026-12-24).
 Map<Id, Id> targetByAsset = new Map<Id, Id>();
 for (Asset a : qbAssets.values()) {
     targetByAsset.put(a.Id, a.BindingInstanceTargetId == null ? a.Id : a.BindingInstanceTargetId);
@@ -180,8 +178,8 @@ if (!amountOnly.isEmpty()) {
         + 'not seen before: ' + String.join(amountOnly.values(), ', ')
         + ' -- look at its OverageQuantity, NetUnitRate and who last changed it');
 }
-// Per-KEY coverage: one stream (say one of seven currencies) can produce no summary at all
-// while the others do.
+// Per-KEY coverage: one stream (say one of seven currencies) can have no summary while the
+// others do.
 Set<String> representedKeys = new Set<String>();
 Set<String> activeKeys = new Set<String>();
 for (UsageRatableSummary r : inScope) {
@@ -306,7 +304,6 @@ if (inScope.isEmpty()) {
             }
         }
         Set<Id> drawerIds = targetsByDrawer.keySet();
-        // Window-scoped like the buckets below.
         Set<Id> drawnTargetIds = new Set<Id>();
         for (AggregateResult ar : [SELECT TransactionUsageEntitlement.AssetId assetId,
                                           SUM(ConsumedEntitlement) c
@@ -350,8 +347,7 @@ if (inScope.isEmpty()) {
         checkedRows++;
         Decimal expected = (r.OverageQuantity * r.NetUnitRate).setScale(4);
         Decimal actual = r.TotalAmount.setScale(4);
-        // Tolerance absorbs the platform's own float noise (an exact 34,850 is
-        // stored as 34849.9999998), not a genuine pricing difference.
+        // Tolerance for the platform's float noise: an exact 34,850 is stored as 34849.9999998.
         if ((expected - actual).abs() > 0.01) {
             mismatched.add(r.Account.Name + '/' + r.UsageResource.Code
                 + ' overage=' + r.OverageQuantity + ' x rate=' + r.NetUnitRate
@@ -451,7 +447,8 @@ Integer otherPairs = 0;
 for (Id anchorAssetId : anchorToCommitments.keySet()) {
     Id anchorTargetId = targetByAsset.containsKey(anchorAssetId)
         ? targetByAsset.get(anchorAssetId) : anchorAssetId;
-    // Another target's state must not decide this run.
+    // A pair anchored on another target must not decide this run. Limit: a commitment linked to
+    // two targets has one total, so the other target's draw can count here.
     if (!journalTargetIds.contains(anchorTargetId)) {
         otherPairs += anchorToCommitments.get(anchorAssetId).size();
         continue;
@@ -528,7 +525,7 @@ if (idlePairs > 0) {
         + String.valueOf(USAGE_PERIOD_START) + '..' + String.valueOf(USAGE_PERIOD_END));
 }
 if (otherPairs > 0) {
-    notChecked.add('commitment draw-order for ' + otherPairs + ' linked pair(s) on targets with no usage in the period');
+    notChecked.add('commitment draw-order for ' + otherPairs + ' linked pair(s) on targets with no QuantumBit usage in the period');
 }
 if (anchorToCommitments.isEmpty()) {
     notChecked.add('commitment draw-order: no UsageCmtAssetRelatedObj links exist');

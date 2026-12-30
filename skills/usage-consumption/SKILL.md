@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.5.0"
+  version: "2.5.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
