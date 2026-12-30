@@ -28,6 +28,10 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
     @AuraEnabled public Map<String, Object> termedIds { get; private set; }
     @AuraEnabled public Map<String, Object> bundleIds { get; private set; }
     @AuraEnabled public Boolean nestedGroups { get; private set; }
+    /** Pick the sampled products through Get Products instead of the price book alone; see RLM_PSTCreatePayloadAndRun. */
+    @AuraEnabled public Boolean useDiscovery { get; private set; }
+    /** The catalog discovery lists; blank means every catalog. Used only with useDiscovery. */
+    @AuraEnabled public String discoveryCatalogId { get; private set; }
 
     /**
      * @description Private constructor to enforce object creation via the Builder.
@@ -55,6 +59,8 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
         this.termedIds = builder.termedIds;
         this.bundleIds = builder.bundleIds;
         this.nestedGroups = builder.nestedGroups;
+        this.useDiscovery = builder.useDiscovery;
+        this.discoveryCatalogId = builder.discoveryCatalogId;
     }
 
 
@@ -92,6 +98,8 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
         public Map<String, Object> termedIds = new Map<String, Object>();
         public Map<String, Object> bundleIds = new Map<String, Object>();
         public Boolean nestedGroups = false;
+        public Boolean useDiscovery = false;
+        public String discoveryCatalogId;
 
         // Fluent "with" methods for chaining
         public Builder withContextId(String contextId) { this.contextId = contextId; return this; }
@@ -115,6 +123,8 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
         public Builder withTermedIds(Map<String, Object> termedIds) {this.termedIds = termedIds; return this;}
         public Builder withBundleIds(Map<String, Object> bundleIds) {this.bundleIds = bundleIds; return this;}
         public Builder withNestedGroups(Boolean nestedGroups) {this.nestedGroups = nestedGroups; return this;}
+        public Builder withDiscovery(Boolean useDiscovery) {this.useDiscovery = useDiscovery; return this;}
+        public Builder withDiscoveryCatalogId(String discoveryCatalogId) {this.discoveryCatalogId = discoveryCatalogId; return this;}
         /**
          * @description Constructs the RLM_PSTAddPayloadRequest from the builder state; it does not validate it.
          * @return A new, immutable RLM_PSTAddPayloadRequest instance.

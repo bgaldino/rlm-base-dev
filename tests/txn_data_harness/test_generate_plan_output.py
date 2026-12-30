@@ -1,11 +1,11 @@
-"""Tests for plan/dry-run rendering in scripts.txn_data_harness.generate."""
+"""Tests for plan/dry-run rendering in txn_data_harness.generate."""
 
 from __future__ import annotations
 
-from scripts.txn_data_harness.config import ProductOption, ScenarioSpec
-from scripts.txn_data_harness.discovery import Account, Product
-from scripts.txn_data_harness.generate import _print_pst_spec
-from scripts.txn_data_harness.models import ResolvedOption, ResolvedSpec
+from txn_data_harness.config import ProductOption, ScenarioSpec
+from txn_data_harness.discovery import Account, Product
+from txn_data_harness.generate import _print_pst_spec
+from txn_data_harness.models import ResolvedOption, ResolvedSpec
 
 
 def _resolved(kind: str, target_stage: str, effective_stage: str) -> ResolvedSpec:

@@ -124,7 +124,7 @@ An anchor that is itself bound to the account can't be the pack's target: Place 
     the `Order` before setting `Status = Activated` (Billing isn't gating for these new-sale
     orders; in one measured run, amend/cancel/renew orders on 264 also needed the billing address
     and a bill-to contact, see `rlm-business-apis/references/backdated-asset-lifecycle.md`). The txn harness does
-    this (`scripts/txn_data_harness/lifecycle.py`). `scripts/build_quote_to_asset.py` has no
+    this (`skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py`). `scripts/build_quote_to_asset.py` has no
     address step; whether its path needs one hasn't been verified, given the Infinitech example
     shown above. If activation stops with this message, check the account's
     address first, then the order's Shipping fields.

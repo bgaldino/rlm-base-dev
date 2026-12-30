@@ -1335,7 +1335,7 @@ CHECKS = [
         # scripts/_output_root.py places the run manifests; a test compares with soql_literal.py.
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
-        triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
+        triggers=["scripts/build_harness/", "skills/txn-data-harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "tests/_harness.py", "tests/conftest.py",
                   "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",

@@ -7,8 +7,8 @@ import subprocess
 
 import pytest
 
-from scripts.txn_data_harness import auth
-from scripts.txn_data_harness.auth import SfCliError
+from txn_data_harness import auth
+from txn_data_harness.auth import SfCliError
 
 TOKEN = "00DWt000000TOKEN!AQEAQsecretsecretsecret"
 

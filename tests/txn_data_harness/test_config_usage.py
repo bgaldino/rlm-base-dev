@@ -6,7 +6,7 @@ import argparse
 
 import pytest
 
-from scripts.txn_data_harness.config import ConfigError, load_scenarios
+from txn_data_harness.config import ConfigError, load_scenarios
 
 
 def _args(**overrides) -> argparse.Namespace:

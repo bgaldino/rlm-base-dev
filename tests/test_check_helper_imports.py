@@ -56,8 +56,8 @@ check("two helpers in one import are two findings", len(hits("from scripts impor
 print("everything else is left alone")
 for label, source, rel in [
     ("the plain name", "from sf_errors import a\nimport soql_literal", "tasks/x.py"),
-    ("a package under scripts/", "from scripts.txn_data_harness.auth import a\nimport scripts.txn_data_harness", "tests/x.py"),
-    ("from scripts import <package>", "from scripts import txn_data_harness", "tests/x.py"),
+    ("a package under scripts/", "from scripts.context_service.auth import a\nimport scripts.context_service", "tests/x.py"),
+    ("from scripts import <package>", "from scripts import context_service", "tests/x.py"),
     ("a relative import inside a package", "from .sf_errors import a", "scripts/pkg/x.py"),
     ("a relative import outside scripts/", "from ..sf_errors import a", "tasks/pkg/x.py"),
     ("prose and paths in a string", '"see scripts.sf_errors for more"\n"scripts/sf_errors.py"', "tasks/x.py"),

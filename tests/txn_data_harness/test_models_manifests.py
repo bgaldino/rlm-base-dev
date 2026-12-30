@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import os
 
-from scripts.txn_data_harness.manifests import (
+from txn_data_harness.manifests import (
     list_manifests,
     load_manifest,
     summarize_manifest,
     write_manifest,
 )
-from scripts.txn_data_harness.models import LineItem, Manifest
+from txn_data_harness.models import LineItem, Manifest
 
 
 def test_manifest_from_dict_ignores_unknown_future_keys() -> None:

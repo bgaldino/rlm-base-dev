@@ -28,8 +28,8 @@ from dataclasses import dataclass
 
 import pytest
 
-from scripts.txn_data_harness import cli as cli_mod
-from scripts.txn_data_harness.config import (
+import txn_harness as cli_mod
+from txn_data_harness.config import (
     ConfigError,
     InvoiceIngestionScenarioSpec,
     InvoiceLineSpec,
@@ -38,18 +38,18 @@ from scripts.txn_data_harness.config import (
     ScenarioTaxDefaults,
     _coerce_spec,
 )
-from scripts.txn_data_harness.discovery import (
+from txn_data_harness.discovery import (
     Account,
     InvoiceLineProduct,
     OrgContext,
 )
-from scripts.txn_data_harness.handlers import (
+from txn_data_harness.handlers import (
     SCENARIO_HANDLERS,
     InvoiceIngestionHandler,
 )
-from scripts.txn_data_harness.handlers.invoice_ingestion import STEP_GRAPH
-from scripts.txn_data_harness.lifecycle import LifecycleError
-from scripts.txn_data_harness.models import (
+from txn_data_harness.handlers.invoice_ingestion import STEP_GRAPH
+from txn_data_harness.lifecycle import LifecycleError
+from txn_data_harness.models import (
     Manifest,
     ResolvedInvoiceIngestionSpec,
     ResolvedInvoiceLine,
@@ -529,11 +529,11 @@ def test_run_drafts_an_invoice(monkeypatch, fake_client, billable_account) -> No
         return "1nvDRAFT", None, ["iln1"]
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest
+        "txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest
     )
     # promote_to_posted shouldn't be called on a Draft target -- guard it.
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.post_invoice",
+        "txn_data_harness.steps.lifecycle.post_invoice",
         lambda *a, **kw: pytest.fail("post_invoice must not run for target=invoice_draft"),
     )
     manifest = InvoiceIngestionHandler().run(
@@ -564,10 +564,10 @@ def test_run_posts_an_invoice_with_short_circuit_promote(
         return "1nvPOSTED", "INV-0001", ["iln1"]
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest
+        "txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.post_invoice",
+        "txn_data_harness.steps.lifecycle.post_invoice",
         lambda *a, **kw: pytest.fail("post_invoice should not run -- already Posted"),
     )
     manifest = InvoiceIngestionHandler().run(
@@ -593,7 +593,7 @@ def test_run_records_lifecycle_error_without_raising(
         raise LifecycleError("ingest_invoice", "kaboom")
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice", boom
+        "txn_data_harness.steps.lifecycle.ingest_invoice", boom
     )
     manifest = InvoiceIngestionHandler().run(
         client=fake_client,
@@ -621,11 +621,11 @@ def test_run_retries_transient_draft_ingest_without_observed_invoice(
         return "1nvDRAFT", None, ["iln1"]
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice",
+        "txn_data_harness.steps.lifecycle.ingest_invoice",
         flaky_ingest,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.handlers.invoice_ingestion.time.sleep",
+        "txn_data_harness.handlers.invoice_ingestion.time.sleep",
         sleeps.append,
     )
 
@@ -662,14 +662,14 @@ def test_run_retries_transient_posted_ingest_without_observed_invoice(
         return "1nvDRAFT", None, ["iln1"]
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice", flaky_ingest
+        "txn_data_harness.steps.lifecycle.ingest_invoice", flaky_ingest
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.post_invoice",
+        "txn_data_harness.steps.lifecycle.post_invoice",
         lambda *a, **kw: "INV-0042",
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.handlers.invoice_ingestion.time.sleep",
+        "txn_data_harness.handlers.invoice_ingestion.time.sleep",
         sleeps.append,
     )
 
@@ -703,11 +703,11 @@ def test_run_does_not_retry_ingest_after_invoice_id_is_observed(
         )
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice",
+        "txn_data_harness.steps.lifecycle.ingest_invoice",
         partial_ingest,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.handlers.invoice_ingestion.write_manifest",
+        "txn_data_harness.handlers.invoice_ingestion.write_manifest",
         lambda m: writes.append(m),
     )
 
@@ -741,7 +741,7 @@ def test_run_does_not_retry_transient_ingest_after_invoice_id_is_observed(
         )
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice",
+        "txn_data_harness.steps.lifecycle.ingest_invoice",
         partial_transient_ingest,
     )
 
@@ -929,7 +929,7 @@ def test_cli_step_resumes_draft_to_posted(
     """``cli step --to-stage invoice_posted`` on a Draft ingestion manifest runs
     only ``promote_to_posted`` (the resume math the test in
     ``remaining_steps`` pins is the same logic the CLI relies on)."""
-    from scripts.txn_data_harness import manifests as manifests_mod
+    from txn_data_harness import manifests as manifests_mod
 
     # Point the on-disk manifest store at the tmpdir.
     monkeypatch.setattr(manifests_mod, "MANIFEST_DIR", tmp_path)
@@ -967,12 +967,12 @@ def test_cli_step_resumes_draft_to_posted(
         return "INV-PROMOTED"
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.post_invoice", fake_post
+        "txn_data_harness.steps.lifecycle.post_invoice", fake_post
     )
     # Guard: ingest_invoice MUST NOT run on a Draft->Posted resume. The
     # resume math pins this to a one-step plan: just promote_to_posted.
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.ingest_invoice",
+        "txn_data_harness.steps.lifecycle.ingest_invoice",
         lambda *a, **kw: pytest.fail(
             "ingest_invoice must not run on Draft->Posted resume"
         ),
@@ -1028,7 +1028,7 @@ def test_cli_step_rejects_pst_stage_against_ingestion_manifest(
 ) -> None:
     """A user accidentally passing ``--to-stage order_activated`` against an
     ingestion manifest must fail loudly (cross-kind step rejection)."""
-    from scripts.txn_data_harness import manifests as manifests_mod
+    from txn_data_harness import manifests as manifests_mod
 
     monkeypatch.setattr(manifests_mod, "MANIFEST_DIR", tmp_path)
     draft = Manifest(
@@ -1079,7 +1079,7 @@ def test_cli_step_unknown_manifest_kind_rejects(
 ) -> None:
     """A manifest from a newer harness (unknown kind) must fail loudly
     instead of silently routing through the PST handler."""
-    from scripts.txn_data_harness import manifests as manifests_mod
+    from txn_data_harness import manifests as manifests_mod
 
     monkeypatch.setattr(manifests_mod, "MANIFEST_DIR", tmp_path)
     bogus = Manifest(

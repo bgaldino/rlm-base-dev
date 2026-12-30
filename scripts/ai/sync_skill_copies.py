@@ -62,7 +62,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SHARED = "_shared"
 #: Installed packages a skill's scripts may import. The skill says that it needs them.
-PACKAGES = frozenset({"requests"})
+PACKAGES = frozenset({"requests", "yaml"})
 #: Files that a skill gets because its text gives their command: {skill: (path of the source, ...)}.
 LISTED = {
     "revenue-cloud-data-model": (

@@ -1,4 +1,4 @@
-"""Tests for scripts.txn_data_harness.config."""
+"""Tests for txn_data_harness.config."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from scripts.txn_data_harness.config import ConfigError, load_scenarios
+from txn_data_harness.config import ConfigError, load_scenarios
 
 
 def _args(**overrides) -> argparse.Namespace:

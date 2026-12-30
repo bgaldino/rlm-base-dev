@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.txn_data_harness.lifecycle import AssetPollResult, LifecycleError
-from scripts.txn_data_harness.models import LineItem, Manifest
-from scripts.txn_data_harness.steps import (
+from txn_data_harness.lifecycle import AssetPollResult, LifecycleError
+from txn_data_harness.models import LineItem, Manifest
+from txn_data_harness.steps import (
     StepContext,
     execute_step,
     run_activate,
@@ -30,7 +30,7 @@ def _ctx(fake_client, org_context, billable_account, term_product, checkpoint=No
 
 def test_run_quote_updates_manifest(monkeypatch, fake_client, org_context, billable_account, term_product) -> None:
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.place_sales_transaction",
+        "txn_data_harness.steps.lifecycle.place_sales_transaction",
         lambda *_args, **_kwargs: "0Q0QUOTE",
     )
     manifest = run_quote(_ctx(fake_client, org_context, billable_account, term_product), Manifest(run_id="DEMO-1"))
@@ -47,7 +47,7 @@ def test_run_quote_checkpoints_partial_quote_id_on_failure(
         raise LifecycleError("quote_placed", "PST failed", record_id="0Q0PARTIAL")
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.place_sales_transaction",
+        "txn_data_harness.steps.lifecycle.place_sales_transaction",
         fail_place,
     )
     manifest = Manifest(run_id="DEMO-1")
@@ -87,7 +87,7 @@ def test_order_direct_step_places_and_writes_app_usage_assignment(
     """The order_direct step MUST follow ``place_order_transaction`` with a
     ``create_app_usage_assignment`` POST -- without that row, downstream
     activation is a silent no-op (no BillingSchedule, no Asset). See
-    docs/contracts-sales-txn-order.md §2a.
+    references/contracts-sales-txn-order.md §2a.
     """
     called: list[str] = []
 
@@ -100,11 +100,11 @@ def test_order_direct_step_places_and_writes_app_usage_assignment(
         return "0pVAUA"
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.place_order_transaction",
+        "txn_data_harness.steps.lifecycle.place_order_transaction",
         fake_place,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.create_app_usage_assignment",
+        "txn_data_harness.steps.lifecycle.create_app_usage_assignment",
         fake_aua,
     )
     manifest = execute_step(
@@ -131,7 +131,7 @@ def test_order_direct_step_checkpoints_partial_order_id_on_failure(
         raise LifecycleError("order", "pricing failed", record_id="801PARTIAL")
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.place_order_transaction",
+        "txn_data_harness.steps.lifecycle.place_order_transaction",
         fail_place,
     )
     manifest = Manifest(run_id="DEMO-1")
@@ -169,11 +169,11 @@ def test_run_activate_uses_order_item_count_for_bs_and_order_id_for_assets(
     captured: dict[str, object] = {}
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.set_shipping_address",
+        "txn_data_harness.steps.lifecycle.set_shipping_address",
         lambda *_a, **_kw: None,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.activate_order",
+        "txn_data_harness.steps.lifecycle.activate_order",
         lambda *_a, **_kw: None,
     )
 
@@ -190,13 +190,13 @@ def test_run_activate_uses_order_item_count_for_bs_and_order_id_for_assets(
         return AssetPollResult([f"A-{i}" for i in range(5)], "converged")
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.count_order_items", fake_count
+        "txn_data_harness.steps.lifecycle.count_order_items", fake_count
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.poll_billing_schedules", fake_bs
+        "txn_data_harness.steps.lifecycle.poll_billing_schedules", fake_bs
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.poll_assets", fake_assets
+        "txn_data_harness.steps.lifecycle.poll_assets", fake_assets
     )
 
     ctx = _ctx(fake_client, org_context, billable_account, term_product)
@@ -217,15 +217,15 @@ def test_run_activate_does_not_mark_stage_when_billing_poll_fails(
     monkeypatch, fake_client, org_context, billable_account, term_product
 ) -> None:
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.set_shipping_address",
+        "txn_data_harness.steps.lifecycle.set_shipping_address",
         lambda *_a, **_kw: None,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.count_order_items",
+        "txn_data_harness.steps.lifecycle.count_order_items",
         lambda *_a, **_kw: 1,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.activate_order",
+        "txn_data_harness.steps.lifecycle.activate_order",
         lambda *_a, **_kw: None,
     )
 
@@ -233,7 +233,7 @@ def test_run_activate_does_not_mark_stage_when_billing_poll_fails(
         raise LifecycleError("billing_schedule", "request timed out")
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.poll_billing_schedules",
+        "txn_data_harness.steps.lifecycle.poll_billing_schedules",
         fail_billing_poll,
     )
 
@@ -252,19 +252,19 @@ def test_run_activate_does_not_mark_stage_when_asset_poll_hard_fails(
     monkeypatch, fake_client, org_context, billable_account, term_product
 ) -> None:
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.set_shipping_address",
+        "txn_data_harness.steps.lifecycle.set_shipping_address",
         lambda *_a, **_kw: None,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.count_order_items",
+        "txn_data_harness.steps.lifecycle.count_order_items",
         lambda *_a, **_kw: 1,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.activate_order",
+        "txn_data_harness.steps.lifecycle.activate_order",
         lambda *_a, **_kw: None,
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.poll_billing_schedules",
+        "txn_data_harness.steps.lifecycle.poll_billing_schedules",
         lambda *_a, **_kw: ["BS-1"],
     )
 
@@ -272,7 +272,7 @@ def test_run_activate_does_not_mark_stage_when_asset_poll_hard_fails(
         raise LifecycleError("activate", "request timed out")
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.poll_assets",
+        "txn_data_harness.steps.lifecycle.poll_assets",
         fail_asset_poll,
     )
 
@@ -301,7 +301,7 @@ def test_run_post_records_optional_order_link_failure(
     monkeypatch, fake_client, org_context, billable_account, term_product
 ) -> None:
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.post_invoice",
+        "txn_data_harness.steps.lifecycle.post_invoice",
         lambda *_a, **_kw: "INV-1",
     )
 
@@ -309,7 +309,7 @@ def test_run_post_records_optional_order_link_failure(
         raise LifecycleError("post", "request timed out")
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.link_invoice_to_order",
+        "txn_data_harness.steps.lifecycle.link_invoice_to_order",
         fail_link,
     )
 

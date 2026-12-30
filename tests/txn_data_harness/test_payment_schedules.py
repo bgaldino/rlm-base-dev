@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.txn_data_harness import cli, lifecycle
-from scripts.txn_data_harness.auth import SfApiError
-from scripts.txn_data_harness.lifecycle import SettlementError
-from scripts.txn_data_harness.verify import fetch_records, run_checks
+from txn_data_harness import lifecycle
+import txn_harness as cli
+from txn_data_harness.auth import SfApiError
+from txn_data_harness.lifecycle import SettlementError
+from txn_data_harness.verify import fetch_records, run_checks
 
-from .test_credit_memo import FakeOrg
-from .test_verify_billing import RecordedClient
+from test_credit_memo import FakeOrg
+from test_verify_billing import RecordedClient
 
 ACCOUNT = "001ACCT000000001AA"
 OTHER = "001ACCT000000002AA"
