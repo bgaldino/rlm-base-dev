@@ -17,6 +17,9 @@ from .sf_cli import NAME, run_cli
 
 _ORG_ID = re.compile(r"00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\Z")
 SIGNUP_ID = re.compile(r"\b2SR[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\b")
+# These errors reject the request before Salesforce allocates a scratch org.
+# Other CLI failures remain ambiguous, even when the alias is not visible.
+_SIGNUP_REJECTION_CODES = {"InvalidParameter", "InvalidScratchOrgConfig", "NoDefaultDevHubError"}
 _USERNAME = re.compile(r"[^\s'\"\\]{1,255}\Z")
 _TIMEOUT = 120
 
@@ -45,6 +48,10 @@ def _run(prefix: list[str], args: list[str], *, label: str, timeout: int = _TIME
     if (completed.returncode or not isinstance(payload, dict)
             or type(payload.get("status")) is not int or payload["status"] != 0):
         error = SalesforceError(f"{label} failed")
+        if (args[:3] == ["org", "create", "scratch"] and completed.returncode != 69
+                and isinstance(payload, dict) and type(payload.get("status")) is int
+                and payload["status"] != 0 and payload.get("name") in _SIGNUP_REJECTION_CODES):
+            error.signup_rejected = True
         # sf reports a timed-out signup in the JSON error message. Retain
         # only its unique request ID, never the message or raw output.
         if (args[:3] == ["org", "create", "scratch"] and completed.returncode == 69

@@ -245,19 +245,23 @@ def test_recover_cleanup_without_creation(batch):
     assert fake.launches == [1]
 
 
-def test_no_launch_on_auth_failure(batch):
+def test_auth_failure_after_signup_keeps_org_for_recovery(batch):
     paths, fake = batch
     fake.fail_auth = True
-    assert run(paths[:1])[0]["status"] == "failed"
-    assert fake.removed == ["alias-1"] and not fake.launches
+    assert run(paths[:1])[0]["status"] == "recoverable"
+    state = json.loads((paths[0] / "live.json").read_text())
+    assert state["host_verified"] and not state.get("disposed_at")
+    assert not fake.removed and not fake.launches
 
 
-def test_failed_adoption_holds_quota_until_a_fresh_post_propagation_response(batch):
+def test_failed_adoption_is_recoverable_and_retains_quota_until_retry(batch):
     paths, fake = batch
     fake.limit = 1
     fake.fail_auth = True
-    assert run(paths[:1])[0]["status"] == "failed"
-    assert fake.removed == ["alias-1"] and not fake.launches
+    assert run(paths[:1])[0]["status"] == "recoverable"
+    state = json.loads((paths[0] / "live.json").read_text())
+    assert state["host_verified"] and state["identity"]["org_id"] == "alias-1"
+    assert not state.get("disposed_at") and not fake.removed and not fake.launches
     with pytest.raises(live.HubCapacityError) as reserved:
         run(paths[1:], "check")
     assert reserved.value.capacity["pending"] == 1
@@ -273,6 +277,9 @@ def test_failed_adoption_holds_quota_until_a_fresh_post_propagation_response(bat
     assert consumed.value.capacity["active_remaining"] == consumed.value.capacity["daily_remaining"] == 0
     fake.limit = 1
     assert run(paths[1:], "check")[0]["status"] == "ready"
+    fake.fail_auth = False
+    assert run(paths[:1], "recover")[0]["status"] == "passed"
+    assert fake.launches == [1] and fake.removed == ["alias-1"]
 
 
 def test_long_build_settles_the_anchor_taken_before_its_first_step(batch, monkeypatch):
@@ -370,6 +377,22 @@ def test_timeout_detaches_and_recovery_collects_original_result(batch, monkeypat
     (paths[0] / "work/.harness/attempt-1.exit").write_text("0")
     assert run(paths[:1], "recover")[0]["status"] == "passed"
     assert fake.launches == [1]
+
+
+def test_definitive_signup_rejection_releases_claim_and_allows_cleanup(batch, monkeypatch):
+    paths, fake = batch
+
+    def reject(*args, before_request):
+        before_request()
+        raise live.SignupRejected("private CLI response")
+
+    monkeypatch.setattr(live, "create_scratch", reject)
+    result = run(paths[:1])[0]
+    assert result["status"] == "failed" and result["reason"] == "scratch-signup-rejected"
+    assert result["disposed_at"] and fake.removed == ["alias-1"]
+    assert not fake.launches
+    assert "private CLI response" not in (paths[0] / "live.json").read_text()
+    assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
 
 
 def test_signup_failure_never_launches_or_retries(batch, monkeypatch):
@@ -769,6 +792,18 @@ def test_continue_verified_signup_requires_exact_org_without_recreating(batch, m
     assert fake.launches == [1] and calls == [True]
     with pytest.raises(ValueError, match="unresolved"):
         run([path], "recover", continue_signup=org_id)
+
+
+def test_bare_recover_after_signup_reconciliation_crash_does_not_launch(batch):
+    paths, fake = batch
+    path = paths[0]
+    fake.fail_auth = True
+    assert run([path])[0]["status"] == "recoverable"
+    state = json.loads((path / "live.json").read_text())
+    state["reconciled"] = True
+    live.write_state(path, state)
+    assert run([path], "recover")[0]["status"] == "failed"
+    assert not fake.launches and fake.removed == ["alias-1"]
 
 
 def test_verification_inputs_checked_before_creation(batch):

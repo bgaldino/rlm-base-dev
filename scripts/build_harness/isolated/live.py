@@ -23,7 +23,7 @@ from .lifecycle import Timeline, safe_reason
 from .features import stage_features, verify_features
 from .verification import require_flags, validate as validate_verification
 from .hub_compat import check_hub_compatibility
-from .host_signup import confirm_signup, create_scratch
+from .host_signup import SignupRejected, confirm_signup, create_scratch
 from .live_auth import Salesforce, SalesforceError, register_worker_scratch
 from .live_docker import Docker, DockerError, MAX_WORKERS, WORKER_CPUS, WORKER_MIB
 from .fsutil import atomic_write_json, builds_base, digest
@@ -315,6 +315,16 @@ class Build:
 
     def recover_signup(self, continue_signup):
         """Reconcile an existing request. Only an exact opt-in starts the build."""
+        if self.state.get("host_verified") and not self.state.get("dispatched"):
+            if self.state.get("reconciled"):
+                identity = self.state.get("identity", {})
+                if not continue_signup or continue_signup != identity.get("org_id"):
+                    self.cleanup()
+                    return
+            self.adopt()
+            self.launch(1, self.state.get("stop_after_step"), self.state.get("stop_origin") == "cleared")
+            self.finish(self.wait())
+            return
         if self.state.get("signup_started_at") and not self.state.get("host_verified"):
             self.set_phase("signup_reconciliation")
             identity = confirm_signup(self.host, self.job, self.state["hub_id"],
@@ -361,12 +371,19 @@ class Build:
             self.emit(f"{self.state['status']} stopped ({reason})")
             if self.state.get("cleanup_pending"):
                 self.record("cleanup_failed", reason=reason)
+            elif isinstance(exc, SignupRejected):
+                self.state["no_creation"] = True
+                self.record("failed", reason="scratch-signup-rejected", retained=True)
+                try:
+                    self.cleanup()
+                except Exception:
+                    self.record("cleanup_failed", reason="scratch-signup-rejected", cleanup_pending=True)
             elif (self.state.get("signup_started_at") and not self.state.get("host_verified")
                   and not self.state.get("dispatched")):
                 if isinstance(exc, SalesforceError) and exc.signup_id:
                     self.state["signup_id"] = exc.signup_id
                 self.record("recoverable", reason=reason, retained=True)
-            elif not self.state.get("dispatched"):
+            elif not self.state.get("dispatched") and not self.state.get("host_verified"):
                 self.record("failed", reason=reason)
                 try:
                     self.cleanup()
@@ -381,8 +398,8 @@ class Build:
 def unresolved_signup(state):
     """A host request needs an explicit choice between starting and releasing."""
     return bool(state.get("host_create") and state.get("signup_started_at")
-                and not state.get("host_verified") and not state.get("dispatched")
-                and not state.get("cleanup_pending"))
+                and not state.get("dispatched") and not state.get("cleanup_pending")
+                and (not state.get("host_verified") or state.get("reconciled")))
 
 
 def _result(state):

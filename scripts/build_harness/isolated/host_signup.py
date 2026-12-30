@@ -9,6 +9,10 @@ from . import hub_compat, live_auth
 from .sf_cli import NAME
 
 
+class SignupRejected(live_auth.SalesforceError):
+    """The CLI definitively rejected a create request before creating an org."""
+
+
 def _timestamp(value):
     if not isinstance(value, str):
         return None
@@ -78,11 +82,16 @@ def create_scratch(host: list[str], directory: Path, job: dict, hub_id: str, *, 
     if before_request is not None:
         before_request()
     started = datetime.now(timezone.utc)
-    created_payload = live_auth._run(host, [
-        "org", "create", "scratch", "--definition-file", str(config_file),
-        "--no-namespace", "--target-dev-hub", hub, "--duration-days", str(days),
-        "--alias", alias, "--wait", str(wait_minutes), "--json",
-    ], label="Host scratch creation", timeout=(wait_minutes + 1) * 60)
+    try:
+        created_payload = live_auth._run(host, [
+            "org", "create", "scratch", "--definition-file", str(config_file),
+            "--no-namespace", "--target-dev-hub", hub, "--duration-days", str(days),
+            "--alias", alias, "--wait", str(wait_minutes), "--json",
+        ], label="Host scratch creation", timeout=(wait_minutes + 1) * 60)
+    except live_auth.SalesforceError as exc:
+        if getattr(exc, "signup_rejected", False):
+            raise SignupRejected("Scratch signup was rejected") from None
+        raise
 
     return confirm_signup(host, job, hub_id, started, created_payload)
 
