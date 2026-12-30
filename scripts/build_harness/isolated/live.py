@@ -23,6 +23,7 @@ from .lifecycle import Timeline, safe_reason
 from .features import stage_features, verify_features
 from .verification import require_flags, validate as validate_verification
 from .hub_compat import check_hub_compatibility
+from .statuses import signup_rejected
 from .host_signup import SignupRejected, confirm_signup, create_scratch
 from .live_auth import Salesforce, SalesforceError, register_worker_scratch
 from .live_docker import Docker, DockerError, MAX_WORKERS, WORKER_CPUS, WORKER_MIB
@@ -315,6 +316,9 @@ class Build:
 
     def recover_signup(self, continue_signup):
         """Reconcile an existing request. Only an exact opt-in starts the build."""
+        if signup_rejected(self.state):
+            self.cleanup()
+            return
         if self.state.get("host_verified") and not self.state.get("dispatched"):
             if self.state.get("reconciled"):
                 identity = self.state.get("identity", {})
@@ -402,7 +406,8 @@ class Build:
 
 def unresolved_signup(state):
     """A host request needs an explicit choice between starting and releasing."""
-    return bool(state.get("host_create") and state.get("signup_started_at")
+    return bool(not signup_rejected(state) and not state.get("disposed_at")
+                and state.get("host_create") and state.get("signup_started_at")
                 and not state.get("dispatched") and not state.get("cleanup_pending")
                 and (not state.get("host_verified") or state.get("reconciled")))
 
@@ -550,7 +555,7 @@ def _load_job(path, lease, *, base, action, context, verification, continue_sign
             if resolved_stop is not None and resolved_stop < boundary:
                 raise ResumeBlockedError(f"Step {resolved_stop} is before the resume boundary")
         if (action == "cleanup" and state.get("host_create") and state.get("signup_started_at")
-                and not state.get("host_verified")):
+                and not state.get("host_verified") and not signup_rejected(state)):
             raise ValueError("Recover the host signup before cleanup")
         if action == "recover" and not (state.get("dispatched") or state.get("cleanup_pending")
                                          or state.get("host_create")):

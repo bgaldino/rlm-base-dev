@@ -327,6 +327,10 @@ build timeout. During `signup`, the CLI and dashboard show elapsed signup time.
 If the Hub leaves the edition blank, the harness checks the scratch org's own
 `OrganizationType` and verifies the org ID again.
 
+A definitive local validation error releases the reservation. If the Hub reports a terminal signup rejection, the worker is released and its reservation follows the normal limits propagation window. An ambiguous response keeps the reservation.
+
+If signup was verified but worker adoption failed, restore Docker access and run `recover` on that job. It retries adoption and launch against the original org.
+
 If signup times out, check `status` and the original Hub before requesting
 another org. For an unresolved signup with a retained worker, choose one path
 **before** running recovery. Both paths check the original alias, Hub record,
@@ -512,8 +516,8 @@ isolated_build prune --format json
 ```
 
 Review `eligible` and `skipped`. Eligible jobs were never launched or have
-a released worker and a confirmed outcome. A signup requires a verified host
-login. Normal pruning skips pending claims, active locks, ambiguous outcomes and resumable jobs. Save anything you need before applying. The command rechecks
+a released worker and a confirmed outcome. A created org requires a verified host
+login. A definitive rejection becomes eligible after its reservation settles. Normal pruning skips pending claims, active locks, ambiguous outcomes and resumable jobs. Save anything you need before applying. The command rechecks
 eligibility and deletes **all** qualifying job directories, including source,
 logs and receipts. Compare `removed` with the preview.
 

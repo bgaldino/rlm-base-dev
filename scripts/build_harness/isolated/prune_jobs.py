@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import admission, spec
+from .statuses import signup_rejected
 from .fsutil import RUN_ID, builds_base, digest, jobs_root, load_json, regular
 from .live_docker import Docker, DockerError
 
@@ -103,7 +104,7 @@ def _eligible(directory: Path, cutoff: datetime, base: Path) -> tuple[bool, str 
             cancelled = state.get("exclusive_start") is True and state.get("launch_cancelled") is True
             stopped = state.get("dispatched") is True and (state.get("exit_code") is not None or cancelled)
             released_failed = status == "failed" and (
-                before_signup or (state.get("host_verified") is True and (before_launch or stopped))
+                before_signup or signup_rejected(state) or (state.get("host_verified") is True and (before_launch or stopped))
             )
             if (not (passed or released_failed) or not state.get("disposed_at")
                     or state.get("retained") or state.get("cleanup_pending")):

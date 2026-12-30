@@ -486,3 +486,16 @@ def test_force_interactive_warning_and_confirmation(monkeypatch, tmp_path, capsy
         warning = capsys.readouterr().err
         assert "permanently" in warning and job.name in warning and "confirmation token" in warning
         assert job.exists() == (expected != 0)
+
+
+@pytest.mark.parametrize("marker", ["no_creation", "signup_rejected_remote"])
+def test_released_rejected_signup_is_prunable_after_claim_settles(monkeypatch, tmp_path, marker):
+    job = _job(_root(monkeypatch, tmp_path), "b", status="failed", verified=False)
+    path = job / "live.json"
+    state = json.loads(path.read_text())
+    state.update(host_create=True, dispatched=False, signup_started_at="before disposal")
+    path.write_text(json.dumps(state))
+    assert prune_jobs.prune_jobs()["eligible"] == []
+    state[marker] = True
+    path.write_text(json.dumps(state))
+    assert prune_jobs.prune_jobs()["eligible"] == [job.name]
