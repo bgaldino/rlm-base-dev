@@ -300,7 +300,11 @@ def test_script():
         check(label, code.count(squeeze(text)), 1)
     check("says how to keep an older rule", "give it a filter row and a priority" in APEX, True)
     # A catch would keep the writes of a failed strict run, which its message says are undone.
-    check("nothing catches an error", re.findall(r"\bcatch\b", code), [])
+    check("nothing catches an error", re.findall(r"\bcatch\b", code, re.I), [])
+    order = ["update toDeactivate;", "insert newRows;", "update toActivate;",
+             "throw new LedgerRuleFilterException(blocked.size()", "'INTENDED "]
+    check("the writes, then the strict throw, then the one INTENDED line",
+          re.findall("|".join(re.escape(squeeze(text)) for text in order), code), [squeeze(text) for text in order])
     check("field name", f"FIELD_NAME = '{FIELD}'" in APEX, True)
     check("the same field in the task", (task_module.LEDGER_FIELD, set(task_module.LEDGER_OBJECTS)), (FIELD, set(GENERAL)))
 
@@ -402,8 +406,9 @@ def test_read_back():
         check(f"{label}: does not pass as nothing intended", outcome, "refused")
 
 
-def run_task(param1, missing, wrong=(), log=True, fails=False, errors=None):
-    """What the task does: 'ran' (Apex sent), 'read back', 'warned', or 'refused'. The text of its error is added to `errors`."""
+def run_task(param1, missing, wrong=(), log=True, fails=False, errors=None, given=None):
+    """What the task does: 'ran' (Apex sent), 'read back', 'warned', or 'refused'. The text of its error is added to
+    `errors`, and the param1 the Apex step gets to `given`."""
     seen = []
     cls = type("Task", (task_module.ActivateLedgerRuleFilters,), {"__init__": lambda self: None})
     obj = cls()
@@ -415,6 +420,8 @@ def run_task(param1, missing, wrong=(), log=True, fails=False, errors=None):
 
     def apex(self):
         seen.append("ran")
+        if given is not None:
+            given.append(self.options.get("param1"))
         if fails:
             self._check_result({"status": 1, "data": {"compiled": True, "success": False, "exceptionMessage": "x: rule A; rule B"}})
         logs = "12:00:00.0 (1)|USER_DEBUG|[1]|ERROR|INTENDED " + json.dumps(INTENT).replace('"', "&quot;") if log else ""
@@ -452,11 +459,13 @@ def test_task():
     check("the org holds something else: fails", run_task(None, [], wrong=["x"]), ["ran", "read back", "shown", "refused"])
     check("the read-back can not run: fails", run_task(None, [], wrong=RuntimeError("x")), ["ran", "read back", "refused"])
     check("the script did not say what it intended: fails", run_task(None, [], log=False), ["ran", "refused"])
-    check("a script that throws fails the task", [run_task(m, [], fails=True) for m in (None, "strict", "check,strict")], [["ran", "refused"]] * 3)
+    given = []
+    check("a script that throws fails the task", [run_task(m, [], fails=True, given=given) for m in (None, "strict", "check,strict")], [["ran", "refused"]] * 3)
     errors = []
     run_task("strict", [], fails=True, errors=errors)
     check("the task's error is the script's message, which names the rules", ["rule A; rule B" in e for e in errors], [True])
-    check("strict that passes is read back", [run_task(m, []) for m in ("strict", " Strict")], [["ran", "read back", "shown"]] * 2)
+    check("strict that passes is read back", [run_task(m, [], given=given) for m in ("strict", " Strict")], [["ran", "read back", "shown"]] * 2)
+    check("the script gets the param1 the task was given", given, [None, "strict", "check,strict", "strict", " Strict"])
     check("strict, and the org holds something else: fails", run_task("strict", [], wrong=["x"]), ["ran", "read back", "shown", "refused"])
     check("check mode reads nothing back", [run_task(m, []) for m in ("check", "Check, strict")], [["ran"], ["ran"]])
     check("field missing: refuses before any Apex", run_task(None, gone), ["refused"])
