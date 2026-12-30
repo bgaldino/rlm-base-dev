@@ -744,6 +744,18 @@ class ValidateSetupTest(unittest.TestCase):
         for step in ("pip", "playwright"):  # one that is being completed is not removed either
             self.assertEqual(self.repair(fails=step, start_over=False)[1], "old")
 
+    def test_the_direct_command_removes_only_what_it_created(self):
+        for there in (False, True):
+            with self.subTest(there=there), tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                    mock.patch.object(utils, "install_setup_ui", lambda path: (path / ".venv-ui").mkdir(exist_ok=True)), \
+                    mock.patch.object(utils, "check_setup_ui", return_value=(utils.BROKEN, "no")), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                os.environ.pop(utils.PYTHON_VARIABLE, None)
+                if there:
+                    (Path(root) / ".venv-ui").mkdir()
+                self.assertEqual(utils.main([root]), 1)
+                self.assertEqual((Path(root) / ".venv-ui").exists(), there)
+
     def test_a_first_install_that_fails_leaves_nothing(self):
         for step in ("venv", "pip", "playwright"):
             with self.subTest(step):

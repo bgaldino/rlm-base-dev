@@ -159,13 +159,16 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertEqual(self.state(), utils.MISSING)
         self.assertFalse((self.repo / ".venv-ui").exists())
 
-    def test_an_install_whose_browser_does_not_start_warns(self):
+    def test_one_whose_browser_does_not_start_is_removed_again(self):
+        # Left there it is BROKEN, and the Document Builder step fails. MISSING runs its Robot suite.
         self.check_says("the browser did not start", 1)
         out = self.run_step()
         warnings = [line for line in out.splitlines() if line.startswith("WARN")]
         self.assertEqual(len(warnings), 1, out)
         self.assertIn("the browser did not start", warnings[0])
-        self.assertEqual(self.state(), utils.BROKEN)
+        self.assertIn("browser setup venv: 0 found", out)
+        self.assertEqual(self.state(), utils.MISSING)
+        self.assertFalse((self.repo / ".venv-ui").exists())
 
     def test_the_ones_that_exist_are_refreshed_and_not_installed_again(self):
         other = self.tmp / "other"

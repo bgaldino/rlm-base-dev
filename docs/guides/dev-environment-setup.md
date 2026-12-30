@@ -627,8 +627,11 @@ The script handles:
    The browser is inside `.venv-ui`, not in Playwright's per-user cache, so a rebuild onto a
    new Python patch loses it: step 10 then warns and names the command that downloads it
    again. Nothing requires
-   `.venv-ui`, so an install that fails (a blocked download, for example) is a warning
-   that names the command to run later, and doesn't make the run end nonzero
+   `.venv-ui`, so an install that fails (a blocked download, for example), or a new
+   environment whose browser doesn't start, is a warning that names the command to run
+   later, and doesn't make the run end nonzero. What the script created is removed again,
+   so the Document Builder step runs its Robot suite. If Git doesn't say which checkout is
+   the main one, the script creates none and warns
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 

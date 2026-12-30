@@ -14,7 +14,8 @@ It is never looked for in the home folder or anywhere else outside a checkout. I
 too, not in Playwright's per-user cache, unless the caller sets ``PLAYWRIGHT_BROWSERS_PATH``.
 
 ``python -m tasks.setup_ui_utils [<checkout>]``, from the repo root, creates the environment in that
-checkout (default: this one). ``scripts/bash/update-toolchain.sh`` runs it with pyenv's Python, so
+checkout (default: this one). One that it created and that does not work is removed again: the Document
+Builder task then runs its Robot suite, and with a broken one it would fail. ``scripts/bash/update-toolchain.sh`` runs it with pyenv's Python, so
 this module and what it imports stay standard library only. ``--where`` instead of a checkout prints the
 checkout whose ``.venv-ui`` this one is to use, and creates nothing.
 """
@@ -214,11 +215,15 @@ def main(arguments: List[str]) -> int:
         print(home)
         return 0
     repo_root = Path(arguments[0]) if arguments else this
+    venv = repo_root / ".venv-ui"
+    created = not os.path.lexists(venv)
     try:
         install_setup_ui(repo_root)
         state, detail = check_setup_ui(repo_root)
     except Exception as exc:
         state, detail = BROKEN, str(exc)
+    if created and state != READY:
+        shutil.rmtree(venv, ignore_errors=True)
     print(" ".join(detail.split()))
     return 0 if state == READY else 1
 

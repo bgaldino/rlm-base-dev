@@ -195,7 +195,9 @@ the procedure and collect one report per machine.
   an alias, with or without a system Node on PATH, already current).
 - `python tests/test_update_toolchain_setup_ui.py` passes after any change to the update script's
   step 8 or to `tasks/setup_ui_utils.py`: `.venv-ui` is created in the main checkout only, not when
-  `RLM_SETUP_UI_PYTHON` is set, and a failed install warns and leaves none behind.
+  `RLM_SETUP_UI_PYTHON` is set or Git names no main checkout, and when the install or the final
+  check fails, the script warns and removes the environment it created, so the Document Builder
+  step still finds none and runs its Robot suite.
   `python tests/test_setup_ui.py` covers which environment a checkout uses.
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
