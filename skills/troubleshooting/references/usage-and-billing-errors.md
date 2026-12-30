@@ -16,7 +16,10 @@ The most common usage failure — and it is **silent**. Three causes, all orderi
    `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**; journals
    arriving later stay `Pending` forever.
 2. **An orchestration pass, the daily run included, closes every period that ended more than
-   about three days ago, EMPTY if nothing was recorded yet** [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily; a monthly period was not measured].
+   about three days ago, EMPTY if nothing was recorded yet** [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+   One monthly period closed the same way: it ended on 26 December, took usage recorded after a
+   run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264,
+   one Developer shape scratch org, one asset, the default period boundary].
 3. **Usage was booked into the CURRENT period.** It stays `InProgress` with buckets
    untouched — which looks like "full discount, no drawdown".
 

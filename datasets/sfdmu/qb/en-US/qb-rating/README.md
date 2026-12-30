@@ -378,7 +378,10 @@ full-discount, no-drawdown result. Book demo usage into a **past** period. Combi
 with the rule below, a backdated demo gets exactly one attempt per account:
 **build → consume into the target past period → orchestrate**, because an
 orchestration pass closes every period that ended more than about three days ago, with or
-without usage [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily; a monthly period was not measured].
+without usage [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
+One monthly period closed the same way: it ended on 26 December, took usage recorded after
+a run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30,
+264, one Developer shape scratch org, one asset, the default period boundary].
 
 ### Record usage BEFORE orchestrating that period — a closed summary never reopens
 

@@ -29,14 +29,18 @@ The one-day condition and the wait below are two separate statements about two s
     three days with a delay of 0 is not explained, so do not treat the policy's rating delay as the control for the wait.
     On another org, of Developer shape, 22, 23 and 24 December each closed 3 days and 8 hours after the day ended, by the daily run. A run by
     hand on 25 December had left all three open
-    [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily]. A monthly period was not read through its wait.
+    [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily].
+    One monthly period, 27 November to 26 December, stayed open through the runs of 28 and 29 December and closed with
+    the daily run of 30 December, also 3 days and 8 hours after it ended [Measured: 2026-12-28 to 2026-12-30, 264, one
+    Developer shape scratch org, one asset, the default period boundary].
 - **A run before the period ends.** It still summarises recorded usage, with provisional amounts. The same run left a
   monthly resource's December `UsageRatableSummary` `InProgress`, with an amount for the usage so far, while November's was
   `RatingComplete` [Measured: 2026-12-11, 264, one scratch org]. No such run has been seen to settle its period, so do
   not plan a demo on settling the current one early.
 
-It is inferred, not measured, that settling also needs the move to the next billing period [Open: read a monthly period's summaries on
-each of the first four days after it ends].
+It is inferred, not measured, that settling also needs the move to the next billing period. In that monthly case the next period's
+summaries were there from the first run, two days before the period closed, so having them did not close it [Open: read when
+the usage entitlement account moves, for a period that is still inside its wait].
 
 **Usage recorded late.** Record a period's usage before you orchestrate it.
 
@@ -46,7 +50,9 @@ each of the first four days after it ends].
   before, after a run had already gone over them. The next run rated it, and the amounts held when the days closed, also where
   the closing daily run was the first to see the usage
   [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily].
-- **For a monthly period** this was not measured, so do not rely on the wait to take late usage.
+- **For a monthly period** it counted too, once: usage recorded about a day and a half after the period had ended, and after
+  a run, was taken by the next run, and the amount held when the period closed [Measured: 2026-12-28 to 2026-12-30,
+  264, one Developer shape scratch org, one asset, the default period boundary]. Don't plan on it: record first.
 
 A later run rates an open period again: with more usage recorded, the ratable summary was rated on the new total, tiers
 included, while the liable summary kept its first amount, because its job did not run that time. The run was about a day

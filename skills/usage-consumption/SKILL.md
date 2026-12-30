@@ -33,8 +33,8 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 ## Quick Rules
 
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
-   A closed period never takes usage again. Usage inside the wait counted, but only
-   daily rating was read [Measured: 2026-12-25 to 2026-12-28, 264, one Developer scratch org].
+   A closed period never takes usage again. Usage inside the wait counted: one resource
+   rated daily, one monthly period [Measured: 2026-12-25 to 2026-12-30, 264, two Developer orgs].
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
    period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. Use a period
    that ended more than 3 days ago; exit `0` from `orchestrate` doesn't mean a period inside its wait has settled. Once a

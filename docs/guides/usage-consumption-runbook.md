@@ -283,7 +283,10 @@ see these rows. The reads were run as an administrator only.
 > and a closed summary never reopens. Usage recorded afterwards is stranded permanently.
 > The daily run does the same. Usage for a day still inside its wait was taken by the next
 > run [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
-> A monthly period was not measured, so record first there too.
+> One monthly period closed the same way: it ended on 26 December, took usage recorded after a
+> run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-12-30, 264,
+> one Developer shape scratch org, one asset, the default period boundary]. That is one period
+> on one org, so record first there too.
 
 ---
 
