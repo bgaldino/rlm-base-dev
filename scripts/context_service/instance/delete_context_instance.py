@@ -22,7 +22,7 @@ never the CCI alias.
 
 Org access: deletes.
 
-Exit codes: 0 the org accepted the call, or ``--dry-run`` logged it; 1 a call failed; 2 wrong options,
+Exit codes: 0 the org accepted the call, or ``--dry-run`` logged it; 1 a call failed or the org refused it; 2 wrong options,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
 sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
 sends one small read (``GET /services/data/vXX.0/``).
@@ -44,7 +44,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient  # noqa: E402
 from scripts.context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE, EXPERIMENTAL_BANNER  # noqa: E402
 
@@ -99,6 +99,7 @@ def main(argv=None) -> int:
             result = client.delete_instance(args.context_id)
             done = f"instance {args.context_id}"
             note = ""
+        raise_if_refused(result, f"clear {done}")
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
         return exit_code(exc, transport)

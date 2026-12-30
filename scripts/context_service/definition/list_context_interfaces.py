@@ -14,7 +14,7 @@ alias. Pinned to Release 262 / v67.0 (resource added in 62.0) — verify-live.
 
 Org access: reads.
 
-Exit codes: 0 listed; 1 a call failed; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
+Exit codes: 0 listed; 1 a call failed or no such interface; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
     python scripts/context_service/definition/list_context_interfaces.py --target-org rlm-base__beta
@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient  # noqa: E402
 
 
@@ -112,6 +112,7 @@ def main(argv=None) -> int:
     try:
         if args.interface:
             response = client.get_definition_interface(args.interface)
+            raise_if_refused(response, f"return interface {args.interface}")
         else:
             response = client.list_definition_interfaces()
     except ContextClientError as exc:

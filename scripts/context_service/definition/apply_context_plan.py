@@ -52,7 +52,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
 from scripts.context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for  # noqa: E402
+from scripts.context_service._client import (  # noqa: E402
+    UNREADABLE, CommandArgumentParser, ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for)
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
 
@@ -91,8 +92,8 @@ def _load_manifest_plans(manifest_path: Path):
     return plans
 
 
-def _offline_lint(manifest_path: Path) -> bool:
-    """Run the offline validator; return True if no ERRORs. Prints a summary."""
+def _offline_lint(manifest_path: Path) -> int:
+    """Run the offline validator and print a summary: 0 without ERRORs, 2 for a file that cannot be read, else 1."""
     result = validate_manifest(manifest_path)
     errors = result.errors
     warnings = result.warnings
@@ -102,9 +103,9 @@ def _offline_lint(manifest_path: Path) -> bool:
     if errors:
         eprint(f"Offline lint: {len(errors)} error(s), {len(warnings)} warning(s) — "
                f"fix errors before applying.")
-        return False
+        return 2 if result.unreadable else 1
     eprint(f"Offline lint OK ({len(warnings)} warning(s)).")
-    return True
+    return 0
 
 
 def _render_verification(verification: dict) -> None:
@@ -201,21 +202,18 @@ def main(argv=None) -> int:
 
     # 1. Offline lint preflight.
     if not args.skip_lint:
-        if not _offline_lint(manifest_path):
-            try:
-                _load_manifest_plans(manifest_path)
-            except (ValueError, OSError):
-                return 2  # not a finding about the plan: it could not be read
-            return 1
+        failed = _offline_lint(manifest_path)
+        if failed:
+            return failed
     if args.validate_only:
         eprint("validate-only: offline lint complete; no org mutation performed.")
         return 0
 
     try:
         plans = _load_manifest_plans(manifest_path)
-    except (ValueError, OSError, json.JSONDecodeError) as exc:
+    except (ValueError, OSError) as exc:
         eprint(f"Failed to load plan: {exc}")
-        return 2
+        return 2 if isinstance(exc, UNREADABLE) else 1
 
     # Every plan's entries, before the first plan is applied.
     for plan in plans:

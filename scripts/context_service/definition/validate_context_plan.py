@@ -46,8 +46,8 @@ Usage
 
 Org access: none.
 
-Exit codes: 0 no error; 1 an error, a warning under ``--strict``, or no manifest found; 2 wrong options or a file that
-is not there.
+Exit codes: 0 no error; 1 an error, a warning under ``--strict``, or no manifest found; 2 wrong options, or a
+manifest or a plan file that it names cannot be read: not there, not UTF-8 text or not JSON.
 """
 
 import json
@@ -110,6 +110,7 @@ class Issue:
 class PlanResult:
     path: str
     issues: List[Issue] = field(default_factory=list)
+    unreadable: bool = False  # the manifest, or a plan file that it names, could not be read
 
     def add(self, severity: Severity, message: str, location: str = ""):
         self.issues.append(Issue(severity, message, location))
@@ -142,6 +143,8 @@ def _load_json(path: Path):
             return json.load(handle)
     except json.JSONDecodeError as exc:
         return _LoadError(f"is not valid JSON: {exc}")
+    except UnicodeDecodeError as exc:
+        return _LoadError(f"is not UTF-8 text: {exc}")
     except OSError as exc:
         return _LoadError(str(exc))
 
@@ -609,6 +612,7 @@ def validate_manifest(manifest_path: Path) -> PlanResult:
     result = PlanResult(path=str(manifest_path.relative_to(REPO_ROOT)) if _under_repo(manifest_path) else str(manifest_path))
     loaded = _load_json(manifest_path)
     if isinstance(loaded, _LoadError):
+        result.unreadable = True
         result.add(Severity.ERROR, f"manifest {loaded.message}")
         return result
     if not isinstance(loaded, dict):
@@ -635,6 +639,7 @@ def validate_manifest(manifest_path: Path) -> PlanResult:
         ploc = f"{cloc} -> {plan_file}"
         plan_loaded = _load_json(plan_path)
         if isinstance(plan_loaded, _LoadError):
+            result.unreadable = True
             result.add(Severity.ERROR, f"planFile {plan_loaded.message}", ploc)
             continue
         # The manifest entry can override/augment the plan file (task merges them).
@@ -694,8 +699,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     total_errors = 0
     total_warnings = 0
+    unreadable = False
     for manifest_path in manifest_paths:
         result = validate_manifest(manifest_path)
+        unreadable = unreadable or result.unreadable
         errors = result.errors
         warnings = result.warnings
         infos = [i for i in result.issues if i.severity is Severity.INFO]
@@ -712,6 +719,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"Summary: {len(manifest_paths)} manifest(s), "
           f"{total_errors} error(s), {total_warnings} warning(s).")
 
+    if unreadable:
+        return 2
     if total_errors:
         return 1
     if args.strict and total_warnings:

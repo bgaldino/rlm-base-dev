@@ -204,6 +204,10 @@ def test_delete_command():
     org = Org(Old=_stored())
     keep, org.request = org.request, lambda *a, **k: (keep(*a, **k) if k.get("dry_run") else org.unlisted.add("Old")) or {}
     check("one that only the list no longer shows is an error too", org.run("--delete", "Old", "--confirm")[0] == 1)
+    org = Org(Old=_stored())
+    org.request = lambda *a, **k: org.filters.clear() or {"isSuccess": False, "message": "no"}  # and the read that follows
+    code, text = org.run("--delete", "Old", "--confirm")  # is refused in the words for a filter that is gone
+    check("a refused delete is an error, whatever the read-back says", code == 1 and "did not delete Old" in text, text)
 
 
 def test_read_commands():

@@ -43,7 +43,8 @@ Caveats
 
 Org access: reads.
 
-Exit codes: 0 compared, whether or not anything differs; 1 a call failed; 2 wrong options, a plan that cannot be read,
+Exit codes: 0 compared, whether or not anything differs; 1 a call failed, or the plan is not valid or
+defines nothing; 2 wrong options, a plan that cannot be read,
 no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
@@ -53,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
+    UNREADABLE,
     ContextClientError,
     CommandArgumentParser,
     exit_code,
@@ -367,16 +369,19 @@ def _load_plan_models(manifest_path: Path) -> dict:
 
 
 def read_plan(plan_file: str) -> dict:
-    """The models of a ``--plan-file``; ValueError, a caller's exit 2, when it cannot be read or defines nothing."""
+    """The models of a ``--plan-file``; ValueError, a caller's exit 2, when it cannot be read, and ContextClientError,
+    exit 1, when it can but is not a plan or defines nothing."""
     path = Path(plan_file).resolve()
     if not path.is_file():
         raise ValueError(f"plan file not found: {plan_file}")
     try:
         models = _load_plan_models(path)
-    except (OSError, ValueError, TypeError, AttributeError) as exc:
+    except UNREADABLE as exc:
         raise ValueError(f"plan file {plan_file} cannot be read: {exc}") from exc
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ContextClientError(f"plan file {plan_file} is not a valid plan: {exc}") from exc
     if not models:
-        raise ValueError("plan declared no definitions (no developerName).")
+        raise ContextClientError("plan declared no definitions (no developerName).")
     return models
 
 
@@ -514,9 +519,9 @@ def main(argv=None) -> int:
     if args.plan_file:
         try:
             plan_models = read_plan(args.plan_file)
-        except ValueError as exc:
+        except (ValueError, ContextClientError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
-            return 2
+            return exit_code(exc)
     print(f"Org: {args.target_org}" + (f" (source: {args.source_org})" if args.source_org else ""), file=sys.stderr)
 
     try:

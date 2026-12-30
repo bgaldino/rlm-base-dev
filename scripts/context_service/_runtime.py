@@ -657,6 +657,7 @@ class RuntimeContextClient:
         :func:`summarize_persist_tracker`. A persist that "succeeded"
         synchronously but wrote nothing (``errorNodes`` populated, or a ``Failure``
         status) comes back with ``is_failure=True`` — the whole point of the poll.
+        A row that cannot be read raises, since the outcome is then unknown.
 
         ``sleep`` is injectable so unit tests can drive the loop without real time.
         """
@@ -667,7 +668,12 @@ class RuntimeContextClient:
         elapsed = 0.0
         last_row: Optional[Dict[str, Any]] = None
         while True:
-            rows = self.t.soql(soql)
+            try:
+                rows = self.t.soql(soql)
+            except _client.ContextClientError as exc:
+                raise _client.ContextClientError(
+                    f"the persist was sent, but its outcome is unknown: AsyncOperationTracker Id={reference_id} could "
+                    f"not be read. {exc}", error_codes=exc.error_codes, body=exc.body, returncode=exc.returncode) from exc
             last_row = rows[0] if rows else None
             summary = summarize_persist_tracker(last_row)
             if summary["is_terminal"]:
@@ -798,6 +804,7 @@ class RuntimeSession:
             context_id = self._extract_context_id(resp)
             summary["created"] = bool(context_id)
             if not context_id:
+                summary["create_failed"] = True
                 self.log("Create returned no contextId; aborting session.")
                 return summary
 
@@ -894,7 +901,7 @@ class RuntimeSession:
         finally:
             if should_evict:
                 try:
-                    self.client.delete_instance(context_id)
+                    _client.raise_if_refused(self.client.delete_instance(context_id), f"evict instance {context_id}")
                     summary["deleted"] = not self.dry_run
                 except Exception as cleanup_exc:  # noqa: BLE001
                     summary["delete_failed"] = str(cleanup_exc)

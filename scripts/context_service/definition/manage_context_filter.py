@@ -51,6 +51,7 @@ from scripts.context_service._client import (  # noqa: E402
     OneOrg,
     connect_get,
     connect_request,
+    raise_if_refused,
     definition_developer_name,
     eprint,
     normalize_definition_list,
@@ -246,7 +247,7 @@ def main(argv=None) -> int:
                 return 0
             by_id = f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}"
             wrote = True
-            connect_request("DELETE", by_id, target_org=org)
+            raise_if_refused(connect_request("DELETE", by_id, target_org=org), f"delete {name}")
             # By id, since the list can omit a stored filter. A filter that is gone answers isSuccess false.
             if connect_get(by_id, org).get("isSuccess") is not False:
                 raise ContextClientError(f"read-back: {name} is still in the org")

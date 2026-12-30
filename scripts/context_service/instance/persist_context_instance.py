@@ -28,7 +28,7 @@ mapping when the name is omitted).
 Org access: writes.
 
 Exit codes: 0 sent and not known to have failed (read the outcome that it prints), or logged by ``--dry-run``; 1 a call
-or the persist failed, or no ``referenceId`` came back; 2 wrong options, no such definition or mapping,
+or the persist failed, no ``referenceId`` came back, or the query for the outcome failed, so that it is unknown; 2 wrong options, no such definition or mapping,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
 sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
 sends one small read (``GET /services/data/vXX.0/``).
@@ -132,14 +132,15 @@ def main(argv=None) -> int:
 
     # persist-records is async: the referenceId is an AsyncOperationTracker Id,
     # not a success signal. Poll it for the real outcome unless --no-confirm.
-    outcome = None
+    outcome, unknown = None, False
     if reference_id and not args.no_confirm:
         try:
             outcome = client.confirm_persist(
                 reference_id, poll_seconds=args.poll_seconds
             )
         except ContextClientError as exc:
-            eprint(f"Warning: could not confirm persist outcome: {exc}")
+            eprint(f"Error: {exc}")
+            unknown = True
 
     if args.json:
         payload = {"persist": result}
@@ -155,7 +156,7 @@ def main(argv=None) -> int:
             eprint("persist outcome: not confirmed (--no-confirm); check "
                    f"AsyncOperationTracker Id={reference_id}.")
 
-    if isinstance(outcome, dict) and outcome.get("is_failure"):
+    if unknown or (isinstance(outcome, dict) and outcome.get("is_failure")):
         return 1
     # A live persist that did not fail synchronously yet returned no referenceId
     # cannot be confirmed — do not report a success we cannot substantiate (F4).

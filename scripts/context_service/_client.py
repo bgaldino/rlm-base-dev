@@ -85,6 +85,12 @@ def is_refusal(answer: Any) -> bool:
     )
 
 
+def raise_if_refused(answer: Any, what: str) -> None:
+    """ContextClientError when the answer to a write, HTTP 2xx or not, says that it did not succeed."""
+    if is_refusal(answer):
+        raise ContextClientError(f"the org did not {what}: {json.dumps(answer)[:500]}")
+
+
 def _parsed(answer: Any) -> Any:
     """The body of an answer, from its text if that is what is given; None for text that is not JSON."""
     try:
@@ -121,6 +127,9 @@ def active_query(context_id: str) -> str:
     """The query that shows whether a definition is active, for a run that could not confirm it."""
     return f"SELECT IsActive FROM ContextDefinitionVersion WHERE ContextDefinitionId = '{context_id}'"
 
+
+# What reading a JSON file raises when it cannot be read, a caller's exit 2; content that will not do is another matter.
+UNREADABLE = (OSError, UnicodeDecodeError, json.JSONDecodeError)
 
 _AUTH_CODES = {"INVALID_SESSION_ID", "INVALID_AUTH_HEADER"}
 

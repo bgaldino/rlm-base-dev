@@ -77,8 +77,8 @@ Auth is delegated to the sf CLI (see _client.py) — no tokens handled here.
 
 Org access: reads.
 
-Exit codes: 0 patch written or printed, or nothing to patch; 1 a call failed; 2 wrong options, a plan that cannot be
-read, ``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
+Exit codes: 0 patch written or printed, or nothing to patch; 1 a call failed, or the plan is not valid
+or defines nothing; 2 wrong options, a plan that cannot be read, ``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
 import json
@@ -415,9 +415,9 @@ def main(argv=None) -> int:
     if args.plan_file:
         try:
             plan_models = read_plan(args.plan_file)
-        except ValueError as exc:
+        except (ValueError, ContextClientError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
-            return 2
+            return exit_code(exc)
     print(f"Org: {args.target_org}" + (f" (source: {args.source_org})" if args.source_org else ""), file=sys.stderr)
 
     try:

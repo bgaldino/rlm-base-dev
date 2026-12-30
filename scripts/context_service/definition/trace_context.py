@@ -95,6 +95,7 @@ from scripts.context_service._client import (  # noqa: E402
     active_version,
     attr_tag_list,
     connect_get,
+    is_refusal,
     definition_developer_name,
     eprint,
     iter_nodes,
@@ -582,6 +583,9 @@ def main(argv=None) -> int:
         defn = defn[0] if defn and isinstance(defn[0], dict) else {}
     if not isinstance(defn, dict) or not defn:
         eprint("Error: empty or unexpected response for the context definition.")
+        return 1
+    if is_refusal(defn):  # an unknown id is answered with HTTP 200
+        eprint(f"Error: the org returned no context definition '{context_id}': {json.dumps(defn)[:500]}")
         return 1
 
     index = build_index(show_stored_bindings(defn, args.target_org, args.api_version))

@@ -395,9 +395,9 @@ class ContextDeleter:
         self.log(f"Deleting whole context definition {context_id} "
                  f"(platform cascade).")
         try:
-            self.t.request(
+            _client.raise_if_refused(self.t.request(
                 "DELETE", ep.DEFINITION_ITEM.format(context_definition_id=context_id)
-            )
+            ), "delete it")
         except _client.ContextClientError as exc:
             raise self._annotate_delete_error(exc, context_id, "definition") from exc
         return {"context_id": context_id, "deleted": "definition"}
@@ -492,7 +492,7 @@ class ContextDeleter:
         for art in ordered:
             self.log(f"Deleting {art['kind']}: {art['name']} (id={art['id']})")
             try:
-                self.t.request("DELETE", art["path"])
+                _client.raise_if_refused(self.t.request("DELETE", art["path"]), "delete it")
             except _client.ContextClientError as exc:
                 # Reverse-order teardown: on a mid-list failure the operator needs
                 # to know what was already removed (the state you don't want to be

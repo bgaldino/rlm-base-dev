@@ -438,9 +438,12 @@ def test_a_failed_run_says_what_it_left_inactive():
     org = LinkedOrg(fail=[("11O1false", refused)])
     org.run(mutate_context, *TRANSIENT, "--confirm")
     check("a refused deactivation left nothing inactive", not left(org), repr(org.events))
-    org = LinkedOrg(fail=[("11O1false", lost)])
-    org.run(mutate_context, *TRANSIENT, "--confirm")
-    check("one whose answer was lost may have", len(left(org)) == 1, repr(org.events))
+    for module, argv in ((mutate_context, (*TRANSIENT, "--confirm")), (delete_context, ("--confirm",)),
+                         (delete_context, ("--custom-teardown", "--deactivate-first", "--confirm"))):
+        org = LinkedOrg(fail=[("11O1false", lost)])
+        code = org.run(module, *argv)
+        check(f"one whose answer was lost may have, and the exit is 1: {module.__name__.rsplit('.', 1)[-1]} {argv[0]}",
+              code == 1 and len(org.writes) == 1 and (len(left(org)) == 1 or argv == ("--confirm",)), repr((code, org.events)))
 
 
 def test_an_edit_that_changes_nothing_leaves_the_definition_alone():
@@ -671,6 +674,77 @@ def test_the_read_before_a_first_write():
               repr((code, sent, err[-200:])))
 
 
+def _linked(call):
+    """What an org with DETAIL and no linked DPE answers ``_run_with_sf``."""
+    if call.startswith("GET query"):
+        return {"records": []}
+    if call.startswith("GET"):
+        return {"contextDefinitionTransformations": []} if call.endswith("/context-transformations") else DETAIL
+    return {"isSuccess": True}
+
+
+def test_what_reaches_sf_from_a_preview_and_from_a_deactivation():
+    by_id = ("--context-definition-id", "11O1")
+    for module, argv in ((delete_context, ()), (delete_context, ("--deactivate-only",)),
+                         (delete_context, ("--delete-definition", "--deactivate-first")),
+                         (delete_context, ("--custom-teardown", "--deactivate-first")), (mutate_context, TRANSIENT),
+                         (apply_context_plan, ("--plan-file", "none.json", "--skip-lint", "--deactivate-before", "--dry-run"))):
+        code, err, sent = _run_with_sf(module, (*argv, *by_id), _linked)
+        check(f"{module.__name__.rsplit('.', 1)[1]} {' '.join(argv)}: sf gets reads only",
+              code == 0 and sent and all(c.startswith("GET") for c in sent), repr((code, sent, err[-200:])))
+    code, err, sent = _run_with_sf(delete_context, ("--confirm", *by_id), _linked)
+    writes = [c for c in sent if not c.startswith("GET")]
+    check("delete_context --confirm: one PATCH, which makes the definition inactive",
+          code == 0 and len(writes) == 1 and writes[0].startswith("PATCH connect/context-definitions/11O1 ")
+          and json.loads(writes[0].split(" ", 2)[2])["isActive"] in (False, "false"), repr((code, writes)))
+
+
+def test_an_answer_that_reports_no_success_is_1():
+    refusal = {"isSuccess": False, "message": "no"}
+    for more in ((), ("--json",), ("--id-only",)):
+        for label, answer in (("an empty answer", {}), ("a refusal", refusal)):
+            code, err, _ = _run_with_sf(create_context_instance, (*CREATE, *more), _org(write=answer))
+            check(f"create {' '.join(more)}: {label} is 1", code == 1 and "Error: create returned" in err, repr((code, err[-200:])))
+    code, err, sent = _run_with_sf(context_session, (*CREATE, "--query", "--persist"), _org(write={}))
+    check("context_session: no contextId stops the session, 1", code == 1 and len(sent) == 2, repr((code, sent)))
+    for argv in (("--context-id", "x"), ("--clear-schema-cache", "--developer-name", "Ctx")):
+        code, err, _ = _run_with_sf(delete_context_instance, argv, _org(write=refusal))
+        check(f"delete_context_instance {argv[0]}: a refusal is 1", code == 1 and "Cleared" not in err, repr((code, err[-200:])))
+    ok = _org()
+    code, err, _ = _run_with_sf(context_session, CREATE, lambda call: refusal if call.startswith("DELETE") else ok(call))
+    check("context_session: a refused cleanup is 1", code == 1 and "did not evict instance c1" in err, repr((code, err[-200:])))
+    for module, argv in ((delete_context, ("--delete-definition", "--deactivate-first", "--confirm")),
+                         (delete_context, ("--custom-teardown", "--deactivate-first", "--confirm"))):
+        org = LinkedOrg()
+        org.refusal = "DELETE"
+        code = org.run(module, *argv)
+        check(f"delete_context {argv[0]}: a refused delete is 1", code == 1 and any("did not delete it" in e for e in org.events),
+              repr((code, org.events)))
+    for module in (describe_context, trace_context):
+        for more in ((), ("--json",), *((("--unmapped",),) if module is trace_context else ())):
+            code, err, sent = _run_with_sf(module, ("--id", "11O9", *more), lambda _c: {"contextDefinitionId": "11O9", "isSuccess": False})
+            check(f"{module.__name__.rsplit('.', 1)[1]} {' '.join(more)}: an id that is not there is 1",
+                  code == 1 and "no context definition '11O9'" in err and len(sent) == 1, repr((code, sent, err[-200:])))
+    for more in ((), ("--json",)):
+        code, err, _ = _run_with_sf(list_context_interfaces, ("--interface", "No", *more), lambda _c: refusal)
+        check(f"list_context_interfaces --interface {' '.join(more)}: a refusal is 1",
+              code == 1 and "did not return interface No" in err, repr((code, err[-200:])))
+
+
+def test_a_persist_whose_outcome_cannot_be_read_is_1():
+    session = ("--context-id", "x", "--persist", "--target-mapping-id", "11j1", "--persist-poll-seconds", "0")
+    persist = FULL_ARGV[persist_context_instance]
+    for module, argv, skip in ((persist_context_instance, persist, "--no-confirm"), (context_session, session, "--no-confirm-persist")):
+        name = module.__name__.rsplit(".", 1)[1]
+        for label, soql in (("a lost connection", NO_SIGN_IN), ("a refusal", (json.dumps([{"errorCode": "INVALID_TYPE"}]), "")),
+                            ("a timeout", subprocess.TimeoutExpired("sf", 1))):
+            code, err, sent = _run_with_sf(module, argv, _org(soql=soql))
+            check(f"{name}: {label} on the query for the outcome is 1 and says that it is unknown",
+                  code == 1 and "its outcome is unknown" in err and sent[-1].startswith("GET query"), repr((code, sent, err[-200:])))
+        code, _, sent = _run_with_sf(module, (*argv, skip), _org(soql=NO_SIGN_IN))
+        check(f"{name}: {skip} sends no such query, 0", code == 0 and not any("query" in c for c in sent), repr((code, sent)))
+
+
 def test_after_a_write_the_exit_is_1():
     transport = _client.Transport("o", logger=lambda *_: None)
     lost = _client.ContextClientError("lost", returncode=1)
@@ -683,17 +757,30 @@ def test_after_a_write_the_exit_is_1():
     check("after a write a ValueError is 1", _client.exit_code(ValueError("x"), transport) == 1)
 
 
-def test_an_input_file_that_cannot_be_read_exits_2():
+def test_an_unreadable_plan_is_2_and_an_invalid_one_is_1():
+    files = {"not JSON": (b"{", 2), "not UTF-8": (b'{"developerName": "\xff"}', 2), "not there": (None, 2),
+             "a nested file not there": (b'{"contexts": [{"planFile": "gone.json"}]}', 2),
+             "a nested file not JSON": (b'{"contexts": [{"planFile": "not JSON"}]}', 2),
+             "a list": (b"[]", 1), "an entry that is no object": (b'{"contexts": [1]}', 1), "no name": (b"{}", 1)}
     with tempfile.TemporaryDirectory() as folder:
-        bad = os.path.join(folder, "bad.json")
-        with open(bad, "w", encoding="utf-8") as fh:
-            fh.write("{")
-        for module, more in ((apply_context_plan, ()), (diff_context, ()), (patch_context, ())):
-            for path in (bad, os.path.join(folder, "none.json")):
-                err = io.StringIO()
-                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                    code = module.main(["--target-org", "o", "--plan-file", path, *more])
-                check(f"{module.__name__.rsplit('.', 1)[1]}: {os.path.basename(path)} exits 2", code == 2, err.getvalue()[-200:])
+        for name, (content, _) in files.items():
+            if content is not None:
+                with open(os.path.join(folder, name), "wb") as fh:
+                    fh.write(content)
+        for module, more in ((apply_context_plan, ()), (apply_context_plan, ("--validate-only",)), (apply_context_plan, ("--skip-lint",)),
+                             (diff_context, ()), (patch_context, ()), (validate_context_plan, None)):
+            label = f"{module.__name__.rsplit('.', 1)[1]} {' '.join(more or ())}"
+            for name, (_, want) in files.items():
+                # the comparisons skip an entry that is no object, so that "defines nothing" is what they say
+                err, sent, path = io.StringIO(), [], os.path.join(folder, name)
+                argv = [path] if more is None else ["--target-org", "o", "--plan-file", path, *more]
+                with mock.patch.object(_client.subprocess, "run", lambda *a, **_k: sent.append(a)), \
+                        contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+                    try:
+                        code = module.main(argv)
+                    except Exception as exc:
+                        code = repr(exc)
+                check(f"{label}: {name} is {want}", code == want and not sent, repr((code, err.getvalue()[-200:])))
 
 
 def test_no_script_reads_the_org_another_way():

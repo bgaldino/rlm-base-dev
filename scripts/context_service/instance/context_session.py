@@ -40,7 +40,7 @@ does not mutate the value — node-name paths behave identically).
 
 Org access: writes.
 
-Exit codes: 0 every step was sent and none is known to have failed; 1 a call or a step failed; 2 wrong options,
+Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a step failed; 2 wrong options,
 unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
 sign-in lost after a write was sent gives 1; to tell the two apart, a run whose first call would be a write first
 sends one small read (``GET /services/data/vXX.0/``).

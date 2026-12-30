@@ -163,12 +163,15 @@ def main(argv=None) -> int:
     if create_failed:
         eprint("Error: create returned isSuccess:false — the instance was not "
                f"hydrated ({failure}). Response: {json.dumps(info)}")
+    context_id = info.get("contextId") or info.get("id")
+    if not create_failed and not context_id:
+        eprint(f"Error: create returned no contextId. Response: {json.dumps(info)}")
+        create_failed = True
     if args.id_only:
-        context_id = info.get("contextId") or info.get("id") or ""
         if create_failed:
             return 1
         print(context_id)
-        return 0 if context_id else 1
+        return 0
     if args.json:
         print(json.dumps(info, indent=2))
         return 1 if create_failed else 0

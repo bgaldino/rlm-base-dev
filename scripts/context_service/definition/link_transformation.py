@@ -169,9 +169,16 @@ def main(argv=None) -> int:
             for name, kind, active in read_links(a.context, a.target_org):
                 print(f"{name}\t{kind}\tisActive={active}")
             return 0
-        # A query first: `sf project` reports a missing sign-in like any failed retrieve, a query does not.
-        _context_id(a.context, a.target_org)
-        xml = retrieve(a.context, a.target_org)
+        try:
+            xml = retrieve(a.context, a.target_org)
+        except ContextClientError:
+            # `sf project` reports a missing sign-in like any failed retrieve; only a query shows which one it was.
+            try:
+                _context_id(a.context, a.target_org)
+            except ContextClientError as exc:
+                if exit_code(exc) == 2:
+                    raise
+            raise
         if a.dpe in linked_dpes(xml):
             print(f"No change: {a.dpe} is already linked in {a.context}.")
             return 0
