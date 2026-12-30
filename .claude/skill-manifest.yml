@@ -627,6 +627,8 @@ foundations:
         - skills/cci-orchestration/references/org-cleanup.md
         - skills/cci-orchestration/references/project-configuration.md
         - skills/cci-orchestration/references/recycle-bin.md
+      related_skills:
+        - build-harness
       provenance: hand-authored + auto-generated reference
       auto_generated_subfiles:
         - skills/cci-orchestration/references/tasks-reference.md
