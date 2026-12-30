@@ -4,8 +4,8 @@ Change a choice on a fuel cell or a generator, and the configurator adds the par
 Quote two generators, and the switchgear that joins them is added.
 
 **Before you start:** [the org, the user and the app](manufacturing-demo-runbooks.md). If Configure stops with "We couldn't
-show promotions because there's no active Promotions Rule Library.", the org was built before the fix, or somebody ran
-`prepare_promotions` on it: see
+show promotions because there's no active Promotions Rule Library.", the org was built before the fix, or somebody turned
+the promotions settings on: see
 [What's New](whats-new.md#open-the-configurator-on-an-org-you-already-built).
 
 ## 1. Fuel cell: a certificate adds its equipment

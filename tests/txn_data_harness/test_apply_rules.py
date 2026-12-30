@@ -12,8 +12,9 @@ import sys
 
 import pytest
 
-from scripts.txn_data_harness import cli, lifecycle
-from scripts.txn_data_harness.auth import SfApiError
+from txn_data_harness import lifecycle
+import txn_harness as cli
+from txn_data_harness.auth import SfApiError
 
 ACCOUNT = "001ACCT000000001AA"
 PAYMENT, MEMO = "0aQPAY0000000001AA", "50gMEMO000000001AA"
@@ -63,7 +64,7 @@ def test_resolve_account_id_by_id_and_by_escaped_name():
 def test_resolve_account_id_escapes_line_breaks_like_soql_quote():
     """The harness escapes a name by the shared rule (scripts/soql_literal.py)."""
     from soql_literal import soql_quote, soql_text
-    from scripts.txn_data_harness.discovery import _sql_escape
+    from txn_data_harness.discovery import _sql_escape
 
     nasty = "a'b\\c\nd\re"
     assert _sql_escape(nasty) == soql_text(nasty)

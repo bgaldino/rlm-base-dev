@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.txn_data_harness import config, discovery, runner, cli, lifecycle
-from scripts.txn_data_harness.models import LineItem
+from txn_data_harness import config, discovery, runner, lifecycle
+import txn_harness as cli
+from txn_data_harness.models import LineItem
 
 
 def pbe(currency='USD', model='Annual', suffix=''):
@@ -185,7 +186,7 @@ def test_explicit_null_currency_returns_to_account_default():
 
 
 def test_pbe_resolution_reads_later_query_pages(monkeypatch):
-    from scripts.txn_data_harness.auth import SfRestClient
+    from txn_data_harness.auth import SfRestClient
     client = SfRestClient(alias='test', instance_url='https://example.invalid', access_token='test')
     paths = []
     def request(method, path, body=None):
@@ -201,7 +202,7 @@ def test_pbe_resolution_reads_later_query_pages(monkeypatch):
 @pytest.mark.parametrize('probe', ['product', 'account'])
 @pytest.mark.parametrize('field', ['CurrencyIsoCode', 'UnrelatedField'])
 def test_currency_probe_uses_api_response_not_request_path(fake_client, probe, field):
-    from scripts.txn_data_harness.auth import SfApiError
+    from txn_data_harness.auth import SfApiError
     calls = []
     error = SfApiError(400, f'INVALID_FIELD: No such column {field}',
                        'GET', '/query?q=SELECT+Id,CurrencyIsoCode+FROM+PricebookEntry')
@@ -233,8 +234,8 @@ def test_currency_probe_uses_api_response_not_request_path(fake_client, probe, f
 @pytest.mark.parametrize('dry_run', [True, False])
 def test_direct_generate_reports_mixed_currency_without_traceback(
         monkeypatch, capsys, fake_client, dry_run):
-    from scripts.txn_data_harness import generate
-    from scripts.txn_data_harness.discovery import Account
+    from txn_data_harness import generate
+    from txn_data_harness.discovery import Account
     account = Account(id='account', name='Account', currency_iso_code='USD')
     ctx = SimpleNamespace(default_account=lambda: account)
     fake_client.query_responses = [[pbe('USD')], [pbe('EUR')]]

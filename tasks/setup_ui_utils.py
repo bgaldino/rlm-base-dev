@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature
 
@@ -111,9 +111,14 @@ def _run_install(command: List[str]) -> None:
         raise RuntimeError(f"`{' '.join(command[1:4])}` failed: {text[-500:]}")
 
 
-def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger) -> None:
-    """Run one setup script; raise ``RuntimeError`` with the reason from its ``result.json``."""
+def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger,
+                 scratch_org: Optional[str] = None) -> None:
+    """Run one setup script; raise ``RuntimeError`` with the reason from its ``result.json``.
+
+    ``scratch_org`` is ``scratch_org_name`` of the org, for when Salesforce asks for a new password."""
     cmd = [str(setup_ui_python(repo_root)), str(script), "--org", org, "--outputdir", str(folder)]
+    if scratch_org:
+        cmd += ["--scratch-org", scratch_org]
     try:
         result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=1800)
         output, code = result.stdout + result.stderr, result.returncode

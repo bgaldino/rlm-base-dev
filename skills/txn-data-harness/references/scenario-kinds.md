@@ -5,7 +5,7 @@ new product prices 0 or fails with `ProductDetailsNotFound`, or when a new accou
 
 ## Which config to use for a standalone invoice
 
-Use `scenarios/invoice_ingestion/15-standalone-billing-draft.yaml` (Draft), `15-standalone-billing.yaml` (non-taxable Posted; needs an active non-taxable `TaxTreatment`), or `15-standalone-billing-taxable.yaml` (tax-on Posted; additionally needs an active taxable `TaxTreatment`).
+Use `assets/scenarios/invoice_ingestion/15-standalone-billing-draft.yaml` (Draft), `15-standalone-billing.yaml` (non-taxable Posted; needs an active non-taxable `TaxTreatment`), or `15-standalone-billing-taxable.yaml` (tax-on Posted; additionally needs an active taxable `TaxTreatment`).
 
 ## The three scenario kinds (Quick Rule 11)
 
@@ -18,8 +18,8 @@ Use `scenarios/invoice_ingestion/15-standalone-billing-draft.yaml` (Draft), `15-
   identical to the quote path. The AppUsageAssignment row is the
   assetization-pipeline gate — without it, activation can silently skip
   downstream BillingSchedule/Asset work. Live-verified contract:
-  `scripts/txn_data_harness/docs/contracts-sales-txn-order.md`. Reference
-  config: `scenarios/sales_txn_order/16-direct-orders.yaml`.
+  `contracts-sales-txn-order.md`. Reference
+  config: `assets/scenarios/sales_txn_order/16-direct-orders.yaml`.
 - `kind: invoice_ingestion` skips PST and `POST`s a typed Composite-Graph
   payload to `/commerce/invoicing/.../actions/ingest`, minting an
   `Invoice` (`CreationMode = External`) directly. Both `invoice_draft`
@@ -34,9 +34,9 @@ Use `scenarios/invoice_ingestion/15-standalone-billing-draft.yaml` (Draft), `15-
   `Status=Active`) — the harness discovers it at bootstrap and stamps
   it on every taxable line, raising `LifecycleError` with seed
   instructions when missing. Reference configs:
-  `scenarios/invoice_ingestion/15-standalone-billing-draft.yaml` (Draft),
-  `scenarios/invoice_ingestion/15-standalone-billing.yaml` (non-taxable
-  Posted), `scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`
+  `assets/scenarios/invoice_ingestion/15-standalone-billing-draft.yaml` (Draft),
+  `assets/scenarios/invoice_ingestion/15-standalone-billing.yaml` (non-taxable
+  Posted), `assets/scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`
   (tax-on Posted).
 
 Legacy `sales_transaction` and `transaction` kind names are rejected at
@@ -80,6 +80,6 @@ on 264 with non-default children of `QB-BDL-STND` (not included in the bundle
 price) and of `QB-BDL-R750` (included in the bundle price): each quote held exactly
 the chosen lines and their relationships. It chooses child products only, not
 attribute values. Contract and live checks:
-`scripts/txn_data_harness/docs/contracts-sales-txn-quote.md` → *Bundles with a
+`contracts-sales-txn-quote.md` → *Bundles with a
 saved composition*. A scenario YAML can't express this yet; call
 the function from Python.

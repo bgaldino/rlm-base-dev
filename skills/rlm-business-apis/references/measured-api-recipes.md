@@ -46,7 +46,7 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   `SELECT Id, Product2Id, ProductCode FROM PricebookEntry WHERE ProductCode IN (...) AND
   Pricebook2Id = <book> AND IsActive = true AND ProductSellingModel.Name = '<model>'` and, in a multi-currency org only,
   `AND CurrencyIsoCode = '<ccy>'` (the field is absent on a single-currency org and the query
-  fails with `INVALID_FIELD`; [Repo: scripts/txn_data_harness/discovery.py] retries without it);
+  fails with `INVALID_FIELD`; [Repo: skills/txn-data-harness/scripts/txn_data_harness/discovery.py] retries without it);
   code alone returns one row per selling model, and per currency in a multi-currency org.
 - In-process Apex form, no callout (809 ms, 2 SOQL for two lines): build `RevSalesTrxn.GraphRequest`,
   then `RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph,

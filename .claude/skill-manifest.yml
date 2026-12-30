@@ -541,18 +541,27 @@ foundations:
       min_door: "workstation"
       full_doors: "workstation"
       org_needs: "qb-catalog,usage-tools"
-      purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data via scripts/txn_data_harness"
+      purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data with the skill's own command"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
         - skills/txn-data-harness/references/scenario-kinds.md
         - skills/txn-data-harness/references/settlement.md
         - skills/txn-data-harness/references/workflow-and-commands.md
         - skills/txn-data-harness/references/org-needs.md
+        - skills/txn-data-harness/references/command-line.md
+        - skills/txn-data-harness/references/command-recipes.md
+        - skills/txn-data-harness/references/contracts-billing-settlement.md
+        - skills/txn-data-harness/references/contracts-invoice-ingestion.md
+        - skills/txn-data-harness/references/contracts-sales-txn-order.md
+        - skills/txn-data-harness/references/contracts-sales-txn-quote.md
+        - skills/txn-data-harness/references/contracts-shared.md
+        - skills/txn-data-harness/references/contracts.md
+        - skills/txn-data-harness/references/open-probes.md
+        - skills/txn-data-harness/references/scenario-files.md
       related_skills:
         - billing-setup
       tooling:
-        - scripts/txn_data_harness/cli.py
-        - scripts/txn_data_harness/generate.py
+        - skills/txn-data-harness/scripts/txn_harness.py
       grounding_inputs:
         - foundations.grounding.qb_scenario
 

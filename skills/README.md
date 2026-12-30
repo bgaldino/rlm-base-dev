@@ -158,7 +158,7 @@ Read it rather than guessing flags:
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |
 | `skills/decision-tables/scripts/*` | `decision-tables` → `toolkit-scripts.md` |
 | `skills/mcp-integration/scripts/*` | `mcp-integration` → `client-tooling.md` |
-| `scripts/txn_data_harness/*` | `txn-data-harness` |
+| `skills/txn-data-harness/scripts/*` | `txn-data-harness` |
 | `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |
 | `skills/cci-orchestration/scripts/*` | `cci-orchestration` → `recycle-bin.md` |
 | `skills/apex-security-hardening/scripts/*` | `apex-security-hardening` |

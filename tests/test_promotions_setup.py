@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Offline checks for tasks/rlm_promotions_setup.py: the default promotions library, the pricing step, the way back.
+
+    python tests/test_promotions_setup.py
+
+No org: a stubbed org keeps its libraries, procedure and settings between tasks, so what a read finds is what the
+last write left. Behaviour against a real org is verified live.
+"""
+import html
+import json
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+import tasks  # noqa: E402
+
+# The first CumulusCI import empties the path of the `tasks` package, and this module needs two others that import
+# CumulusCI. cci puts the path back when it loads the project; do the same here.
+try:
+    import cumulusci.core.config.project_config  # noqa: E402,F401
+except ImportError:
+    pass
+tasks.__path__ = [str(REPO / "tasks")]
+from tasks import rlm_promotions_setup as mod  # noqa: E402
+
+OURS, CART = mod.TRANSACTION_LIBRARY, mod.LIBRARY_NAME
+OVERLAY = json.loads(mod.OVERLAY.read_text())
+STEPS = [s["name"] for s in OVERLAY["addSteps"]]
+BEFORE, AFTER = "2026-01-01T00:00:00.000+0000", "2026-01-03T00:00:00.000+0000"
+MADE = "2026-01-02T00:00:00.000+0000"
+FIELD = mod.DEFAULT_LIBRARY_FIELD
+
+
+def resp(body=None, status=200):
+    return SimpleNamespace(status_code=status, text=json.dumps(body) if body is not None else "", json=lambda: body)
+
+
+def base_step(name, seq):
+    return {"name": name, "stepType": "ListGroup", "sequenceNumber": seq}
+
+
+def promotion_steps(library=OURS):
+    """The three steps as the org returns them: HTML-escaped, with no label or placement."""
+    steps = [{k: v for k, v in deepcopy(s).items() if k not in ("label", "placement")} for s in OVERLAY["addSteps"]]
+    steps[0]["sequenceNumber"] = 2
+    steps[2]["customElement"]["parameters"][0]["value"] = library
+    for criterion in steps[1]["advancedCondition"]["criteria"]:
+        if "value" in criterion:
+            criterion["value"] = html.escape(criterion["value"], quote=True).replace("&#x27;", "&#39;")
+    return steps
+
+
+class Org:
+    def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
+                 procedure=True, default_procedure=mod.DEFAULT_PRICING_PROCEDURE):
+        self.default_procedure = default_procedure
+        self.libs, self.versions, self.maps, self.writes = [], {}, {}, []
+        for lib in libraries:
+            self.add_library(lib)
+        self.settings = {"enableGuidedSelling": "true"}
+        if default:
+            self.settings[FIELD] = default
+        self.steps = [base_step("Applybundlebasedadjustments", 1), *steps]
+        self.active, self.saved, self.transactions = active, saved, transactions
+        self.context, self.procedure = context, procedure
+
+    def add_library(self, name, context=mod.TRANSACTION_CONTEXT, status="Active", complete=True):
+        self.libs.append({"Id": f"id-{name}", "ApiName": name, "Name": name, "ContextDefinitionName": context,
+                          "CreatedDate": MADE})
+        self.versions[f"id-{name}"] = [{"Id": f"v-{name}", "VersionNumber": 1.0, "Status": status}]
+        self.maps[name] = [m for m, _ in mod.TRANSACTION_TAG_MAPPINGS] if complete else ["accountId"]
+
+    def api(self, method, path, **kw):
+        if method != "GET":
+            self.writes.append((method, path, kw.get("json")))
+        if path.endswith("/describe"):
+            return resp({})
+        if path == "/query/":
+            q = kw["params"]["q"]
+            if "FROM RuleLibraryVersion" in q:
+                return resp({"records": self.versions.get(q.split("RuleLibraryId = '")[1].split("'")[0], [])})
+            if "FROM RuleLibrary" in q:
+                return resp({"records": [dict(l) for l in self.libs]})
+            if "FROM ContextDefinition" in q:
+                return resp({"records": [{"DeveloperName": "x"}] if self.context else []})
+            if "FROM ExpressionSetVersion" in q:
+                return resp({"records": [{"LastModifiedDate": self.saved}]})
+        if "context-tag-mappings" in path:
+            name = path.split("rule-library-api-name/")[1].split("/")[0]
+            if method == "GET":
+                return resp({"ruleLibraryTagMappings": [{"mappingName": m} for m in self.maps.get(name, [])]})
+            self.maps[name] += [m["mappingName"] for m in
+                                kw["json"]["contextTagMappings"]["ruleLibraryTagMappingInputList"]]
+            return resp({})
+        if (method, path) == ("POST", "/sobjects/RuleLibrary"):
+            body = kw["json"]
+            self.add_library(body["ApiName"], body["ContextDefinitionName"], "Draft", complete=False)
+            return resp({"id": f"id-{body['ApiName']}", "success": True})
+        if method == "PATCH" and "/RuleLibraryVersion/" in path:
+            self.versions["id-" + path.rsplit("/v-", 1)[1]][0]["Status"] = kw["json"]["Status"]
+            return resp(None, 204)
+        raise AssertionError((method, path))
+
+    def read_settings(self, username, cwd, member="ProductDiscovery", label=""):
+        return dict(self.settings) if member == "ProductDiscovery" else {mod.TRANSACTIONS_SETTING: self.transactions}
+
+    def deploy_field(self, field, value, *_args):
+        self.writes.append(("DEPLOY", field, value))
+        self.settings[field] = value
+
+
+class Setup(unittest.TestCase):
+    def run_task(self, org, cls, tso=False, **options):
+        t = cls.__new__(cls)
+        t.options, t.logger = dict(options), mock.Mock()
+        t.org_config = SimpleNamespace(username="u")
+        t.project_config = SimpleNamespace(project__package__api_version="68.0", repo_root=str(REPO),
+                                           project__custom__tso=tso)
+        t._api = org.api
+
+        def expression_set_id(name):
+            if not org.procedure:
+                raise mod.TaskOptionsError(f"ExpressionSet for '{name}' not found in org.")
+            org.asked = name
+            return "es"
+
+        t._get_expression_set_id = expression_set_id
+        t._resolve_version_by_es_id = lambda _: {"Id": "ver", "ApiName": "V1", "VersionNumber": 1, "IsActive": org.active}
+        t._get_expression_set_via_connect = lambda _: {"versions": [
+            {"apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps), "variables": []}]}
+
+        def overlay_task(task):
+            """The overlay task's own suite covers its cycle; here its real merge runs on the stubbed procedure."""
+            overlay = task._load_overlay()
+            org.writes.append(("OVERLAY", task.options["expression_set_api_name"], overlay))
+            org.steps = task._apply_overlay({"versions": [{"apiName": "V1", "steps": org.steps}]}, overlay)["versions"][0]["steps"]
+            org.active, org.saved = True, AFTER
+
+        def activate(_version, active, _dry_run):
+            org.writes.append(("ACTIVATE",))
+            org.active = active
+
+        t._set_version_active, t._wait_for_version_state = activate, lambda *_: None
+        with mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task", overlay_task), \
+                mock.patch.object(mod, "read_settings", org.read_settings), \
+                mock.patch.object(mod, "deploy_field", org.deploy_field), \
+                mock.patch.object(mod, "read_default_pricing_procedure", lambda *_: org.default_procedure), \
+                mock.patch("tasks.rlm_promotions.read_settings", org.read_settings):
+            t._run_task()
+        return t
+
+    def flow(self, org, **kw):
+        return [self.run_task(org, cls, **kw) for cls in (
+            mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary)]
+
+    def assertWorking(self, org):
+        self.assertEqual(org.settings, {"enableGuidedSelling": "true", FIELD: OURS})
+        self.assertTrue(org.active)
+        step = [s for s in org.steps if s.get("actionType") == mod.STEP_ACTION]
+        self.assertEqual([mod.step_library(s) for s in step], [OURS])
+        self.assertEqual({v["Status"] for v in org.versions[f"id-{OURS}"]}, {"Active"})
+
+    def refused(self, org, cls, pattern, **kw):
+        with self.assertRaisesRegex(Exception, pattern):
+            self.run_task(org, cls, **kw)
+        self.assertEqual(org.writes, [])
+
+    # --- the whole flow -----------------------------------------------------------------------------
+    def test_the_flow_makes_the_working_state_and_a_second_run_writes_nothing(self):
+        org = Org([CART])
+        self.flow(org)
+        self.assertWorking(org)
+        self.assertEqual([w[0] for w in org.writes], ["POST", "POST", "PATCH", "OVERLAY", "DEPLOY"])
+        org.writes.clear()
+        self.flow(org)
+        self.assertEqual(org.writes, [])
+        self.assertWorking(org)
+
+    def test_a_default_that_is_the_cart_library_is_replaced(self):
+        org = Org([CART], default=CART)
+        self.flow(org)
+        self.assertWorking(org)
+
+    def test_an_org_that_inherited_the_step_without_its_library_ends_in_the_working_state(self):
+        for default in ("", OURS, "Gone"):
+            org = Org(default=default, steps=promotion_steps(), saved=BEFORE)
+            self.flow(org)
+            self.assertWorking(org)
+            # Saved once more, because the step was last saved before its library was made.
+            self.assertEqual([w[0] for w in org.writes].count("OVERLAY"), 1, default)
+
+    # --- refusals: another default pricing procedure ------------------------------------------------
+    def test_an_org_that_prices_with_another_procedure_is_refused_at_both_entries(self):
+        for label in ("Mine", mod.DEFAULT_PRICING_PROCEDURE + " Clone"):
+            org = Org([OURS], steps=promotion_steps(), default_procedure=label)
+            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+                self.refused(org, cls, f"procedure is {label}.*not yet on another. This task changed no promotions setup.*by hand", **options)
+
+    def test_each_setup_task_run_by_itself_refuses_another_procedure(self):
+        """Each org is one on which the task writes when the shipped procedure is the default."""
+        for cls, libraries, steps in ((mod.CreatePromotionsTransactionLibrary, [], []),
+                                      (mod.ManagePromotionExecutionStep, [OURS], []),
+                                      (mod.SetDefaultPromotionsLibrary, [OURS], promotion_steps())):
+            org = Org(libraries, steps=steps)
+            self.run_task(org, cls)
+            self.assertTrue(org.writes, cls.__name__)
+            self.refused(Org(libraries, steps=steps, default_procedure="Mine"), cls, "procedure is Mine.*This task changed no promotions setup")
+
+    def test_an_org_with_no_default_procedure_goes_on_with_a_warning(self):
+        """A refused save leaves that, and putting the step back is the repair."""
+        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+            t = self.run_task(Org([OURS], default_procedure=""), cls, **options)
+            self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
+            self.assertIn("does not select one. Once the Promotion Execution step is in the procedure, run configure_revenue_settings, "
+                          "or select %s there; while Promotions for Transactions is on and the step is absent, the page refuses that save.", t.logger.warning.call_args.args[0])
+
+    def test_the_tasks_take_no_other_procedure(self):
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep,
+                    mod.SetDefaultPromotionsLibrary):
+            self.assertNotIn("expression_set_api_name", cls.task_options)
+
+    def test_the_page_is_read_or_the_run_stops(self):
+        """The suite's file is the answer; a failed suite, or one that wrote no file, never passes for a blank page."""
+        for code, text, want in ((0, " Mine \n", "Mine"), (0, "", ""), (1, "Mine", None), (0, None, None)):
+            for_org = SimpleNamespace(username="u", name="scratch-u", scratch=True)
+            with tempfile.TemporaryDirectory() as tmp:
+                def robot(cmd, **_):
+                    self.assertTrue((REPO / mod.DEFAULT_SUITE).is_file())
+                    self.assertIn("ORG_ALIAS:u", cmd)
+                    self.assertIn("SCRATCH_ORG:scratch-u", cmd)
+                    if text is not None:
+                        (Path(cmd[cmd.index("--outputdir") + 1]) / "default-pricing-procedure.txt").write_text(text)
+                    return SimpleNamespace(returncode=code)
+
+                with mock.patch.object(mod.subprocess, "run", robot):
+                    if want is None:
+                        with self.assertRaisesRegex(Exception, "could not be read.*This task changed no promotions setup"):
+                            mod.read_default_pricing_procedure(for_org, tmp)
+                    else:
+                        self.assertEqual(mod.read_default_pricing_procedure(for_org, tmp), want)
+
+    # --- refusals: another setup --------------------------------------------------------------------
+    def test_another_default_library_on_the_org_is_refused_by_every_task(self):
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            self.refused(Org(["Theirs", OURS], default="Theirs", steps=promotion_steps()), cls, "library is Theirs")
+
+    def test_a_step_that_names_another_library_is_refused_by_every_task(self):
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            self.refused(Org([OURS], steps=promotion_steps("Theirs")), cls, "ExecutePromotions names Theirs")
+
+    # --- the library --------------------------------------------------------------------------------
+    def test_nothing_is_set_up_while_promotions_are_switched_off(self):
+        """After a switch-off the library is still complete, so the check must come before its reuse: with the step
+        back, prices would keep a discount while promotions are hidden."""
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            for switch in ("false", ""):
+                for steps in ((), promotion_steps()):
+                    self.refused(Org([CART, OURS], steps=steps, transactions=switch), cls, "is off")
+        self.refused(Org(transactions="false"), mod.CreatePromotionsTransactionLibrary, "is off")
+
+    def test_remove_works_while_promotions_are_switched_off(self):
+        org = Org([OURS], steps=promotion_steps(), transactions="false")
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+
+    def test_a_missing_context_or_procedure_is_refused_before_any_write(self):
+        self.refused(Org(context=False), mod.CreatePromotionsTransactionLibrary, "RLM_SalesTransactionContext is missing")
+        self.refused(Org(procedure=False), mod.CreatePromotionsTransactionLibrary, "not found in org")
+
+    def test_a_draft_library_is_finished_and_an_active_incomplete_one_is_refused(self):
+        org = Org()
+        org.add_library(OURS, status="Draft", complete=False)
+        self.run_task(org, mod.CreatePromotionsTransactionLibrary)
+        self.assertEqual(sorted(org.maps[OURS]), sorted(m for m, _ in mod.TRANSACTION_TAG_MAPPINGS))
+        org = Org()
+        org.add_library(OURS, complete=False)
+        self.refused(org, mod.CreatePromotionsTransactionLibrary, "without every tag mapping")
+        org.versions[f"id-{OURS}"] = []
+        self.refused(org, mod.CreatePromotionsTransactionLibrary, "no version")
+
+    def test_our_name_on_another_context_is_refused(self):
+        org = Org()
+        org.add_library(OURS, context="Other")
+        self.refused(org, mod.CreatePromotionsTransactionLibrary, "is on context Other")
+
+    # --- the step -----------------------------------------------------------------------------------
+    def test_the_step_needs_its_library(self):
+        self.refused(Org(), mod.ManagePromotionExecutionStep, "not on this org")
+        org = Org()
+        org.add_library(OURS, status="Draft")
+        self.refused(org, mod.ManagePromotionExecutionStep, "not complete")
+
+    def test_an_inactive_procedure_is_saved_and_activated(self):
+        for steps in ((), promotion_steps()):
+            org = Org([OURS], steps=steps, active=False)
+            self.run_task(org, mod.ManagePromotionExecutionStep)
+            self.assertTrue(org.active)
+            self.assertEqual([w[0] for w in org.writes], ["OVERLAY"])
+
+    def test_a_step_that_is_there_is_saved_without_its_placement(self):
+        """A person may have put another step in between; the overlay task would fail that after its write."""
+        org = Org([OURS], steps=promotion_steps(), saved=BEFORE)
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.assertFalse([s for s in org.writes[0][2]["addSteps"] if "placement" in s])
+
+    def test_a_part_of_the_step_or_a_changed_one_is_refused(self):
+        self.refused(Org([OURS], steps=promotion_steps()[:2]), mod.ManagePromotionExecutionStep, "ExecutePromotions is missing")
+        steps = promotion_steps()
+        steps[1]["advancedCondition"]["conditionLogic"] = "1 AND 2 AND 3"
+        self.refused(Org([OURS], steps=steps), mod.ManagePromotionExecutionStep, "differs.*remove_promotion_execution_step")
+
+    def test_the_tso_flag_gives_one_warning_and_stops_nothing(self):
+        for steps in ((), promotion_steps()):  # added, and already there
+            for tso in (True, False):
+                t = self.run_task(Org([OURS], steps=steps), mod.ManagePromotionExecutionStep, tso=tso)
+                self.assertEqual([c.args for c in t.logger.warning.call_args_list], [(mod.TSO_WARNING,)] if tso else [])
+        self.assertFalse(any(t.logger.warning.called for t in self.flow(Org(), tso=True) if not isinstance(t, mod.ManagePromotionExecutionStep)))
+
+    def test_a_write_that_did_not_hold_fails(self):
+        org = Org([OURS])
+        with mock.patch.object(mod.ManagePromotionExecutionStep, "_save", lambda *_: None):
+            with self.assertRaisesRegex(Exception, "not active with the promotions step"):
+                self.run_task(org, mod.ManagePromotionExecutionStep)
+            org.steps += promotion_steps()
+            with self.assertRaisesRegex(Exception, "still has"):
+                self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+
+    def test_an_unknown_operation_is_refused(self):
+        self.refused(Org(), mod.ManagePromotionExecutionStep, "add or remove", operation="delete")
+
+    # --- remove -------------------------------------------------------------------------------------
+    def test_remove_takes_out_what_is_there_whichever_library_it_names(self):
+        for steps in (promotion_steps(), promotion_steps("Theirs"), promotion_steps()[:1]):
+            org = Org(["Theirs"], default="Theirs", steps=steps)
+            self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+            self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+            self.assertEqual([w[0] for w in org.writes], ["OVERLAY"])
+
+    def test_remove_with_nothing_there_writes_nothing_or_only_activates(self):
+        org = Org()
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+        self.assertEqual(org.writes, [])
+        org = Org(active=False)
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+        self.assertEqual((org.writes, org.active), ([("ACTIVATE",)], True))
+
+    def test_remove_leaves_and_names_a_step_of_another_name(self):
+        other = dict(promotion_steps()[2], name="Theirs")
+        t = self.run_task(Org(steps=[other]), mod.ManagePromotionExecutionStep, operation="remove")
+        self.assertIn("Theirs", t.logger.warning.call_args.args)
+        self.assertIn("before you switch", t.logger.warning.call_args.args[0])
+        self.assertFalse([c for c in t.logger.info.call_args_list if "switch it off" in c.args[0]])
+
+    # --- the default --------------------------------------------------------------------------------
+    def test_the_default_needs_the_step_in_an_active_procedure(self):
+        self.refused(Org([OURS]), mod.SetDefaultPromotionsLibrary, "Run add_promotion_execution_step first")
+        self.refused(Org([OURS], steps=promotion_steps(), active=False), mod.SetDefaultPromotionsLibrary, "is not active")
+
+    def test_another_field_that_changed_with_the_default_fails(self):
+        org = Org([OURS], steps=promotion_steps())
+        deploy = org.deploy_field
+
+        def loses_a_field(*args):
+            deploy(*args)
+            org.settings.pop("enableGuidedSelling")
+
+        org.deploy_field = loses_a_field
+        with self.assertRaisesRegex(Exception, "enableGuidedSelling is empty, expected true"):
+            self.run_task(org, mod.SetDefaultPromotionsLibrary)
+
+    # --- the shipped overlay ------------------------------------------------------------------------
+    def test_the_overlay_names_the_flows_library_and_the_procedure(self):
+        self.assertEqual([mod.step_library(s) for s in OVERLAY["addSteps"] if s.get("actionType") == mod.STEP_ACTION], [OURS])
+        self.assertEqual(OVERLAY["expressionSetApiName"], mod.DEFAULT_PROCEDURE)
+        self.assertNotIn("versionApiName", OVERLAY)
+        self.assertEqual(STEPS[0], OVERLAY["addSteps"][1]["parentStep"])
+
+
+if __name__ == "__main__":
+    import pytest
+
+    sys.exit(pytest.main(["-q", __file__]))

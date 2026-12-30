@@ -345,7 +345,7 @@ check("a permission set selects the Account/Contact dependency check via the suf
       "permission_set_dependencies" in selected_names(
           ["unpackaged/post_billing_ui/permissionsets/RLM_BillingUI.permissionset-meta.xml"]))
 check("a harness change selects the harness suites",
-      "harness_suites" in selected_names(["scripts/txn_data_harness/cli.py"]))
+      "harness_suites" in selected_names(["skills/txn-data-harness/scripts/txn_data_harness/auth.py"]))
 # scripts/sf_errors.py is imported by the docgen scripts, the harness probe and the tasks, so an
 # edit to it must run every suite that exercises one of its callers.
 check("the shared sf error helper selects every suite whose code imports it",
@@ -6482,7 +6482,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 1020
+EXPECTED = 1026
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

@@ -46,7 +46,7 @@ Measured: an order placed directly (no quote) and then activated by setting its 
 `AppUsageAssignment` on the order, ended Activated with no billing schedule and no asset source, and no error; the
 same product through the quote path (the order gets its assignment) produced one schedule
 [Measured: 2026-11-28, 264, scratch]. The harness contract attributes the no-op to the missing assignment row
-[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md]. By that contract the missing assignment stops the
+[Repo: skills/txn-data-harness/references/contracts-sales-txn-order.md]. By that contract the missing assignment stops the
 whole activation pipeline (assets and billing schedules alike). The flow's Decision is a second, billing-only check on
 the same assignment row
 [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].

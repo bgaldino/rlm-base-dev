@@ -878,12 +878,18 @@ CHECKS = [
         # Offline definition, payload and apply/revert flow of manage_promotions (todo 186).
         # Run through pytest (its `__main__` calls pytest.main); FlowWiringTests reads
         # cumulusci.yml with PyYAML. pyproject.toml shapes pytest collection.
-        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py", "tests/test_promotions_setup.py"],
         # tasks/soql_utils.py: the task reads its options through it (todo 488).
+        # The setup tasks build on the overlay task and the settings helpers. FlowWiringTests also reads
+        # every shipped expression set, settings file and org definition.
         triggers=["tasks/rlm_promotions.py", "skills/promotions/assets/", "tests/test_promotions_task.py",
+                  "tasks/rlm_promotions_setup.py", "tests/test_promotions_setup.py",
+                  "tasks/rlm_expression_set_connect.py", "tasks/rlm_configure_product_discovery_settings.py",
+                  "skills/expression-sets/scripts/", "datasets/expression_set_overlays/",
+                  "force-app/main/default/expressionSetDefinition/", "unpackaged/", "orgs/",
                   "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py"],
-        deps=["pytest", "PyYAML"], gating=True,
+        deps=["pytest", "PyYAML", "requests"], gating=True,
     ),
     dict(
         name="cci_task_option_values",
@@ -1238,7 +1244,7 @@ CHECKS = [
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
                   ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
                   # It also checks the paths that start the browser suite's workflow: these must exist there.
-                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/sf_errors.py",
+                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py",
                   "scripts/ai/check_robot_session_urls.py",
                   # docker-publish's :latest rule runs the workflow's own coordinates script.
                   "tests/test_docker_publish.py",
@@ -1260,6 +1266,22 @@ CHECKS = [
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
+        # The scratch org password is random and checked, and no setup step fills in the form for it. The
+        # checks on the Apex script and on typing report a file, a line and a rule without quoting the line.
+        name="scratch_org_password",
+        cmd=["python", "tests/test_scratch_org_password.py"],
+        triggers=["scripts/apex/setScratchOrgPassword.apex", "scripts/scratch_password.py", "scripts/setup_ui/",
+                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/test_scratch_org_password.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
+        # No anonymous Apex script of the build hides a failure in a catch, and no step ignores one.
+        name="apex_scripts_fail_on_error",
+        cmd=["python", "tests/test_apex_scripts_fail_on_error.py"],
+        triggers=["scripts/apex/", "cumulusci.yml", "tests/_harness.py", "tests/test_apex_scripts_fail_on_error.py"],
+        deps=["PyYAML"], gating=True,
+    ),
+    dict(
         # Robot results must never hold a session URL: runs the real setup/E2E navigation
         # keywords in a Robot process against a fake sf and a stub SeleniumLibrary, then scans
         # output.xml/log.html (incl. log.html's compressed strings). No org or browser needed.
@@ -1268,7 +1290,8 @@ CHECKS = [
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
         triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
-                  "scripts/session_url.py", "scripts/sf_errors.py"],  # SessionUrlGuard.py loads both
+                  # What SessionUrlGuard.py loads.
+                  "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py"],
         # It also loads every setup-suite task module, one of which imports requests.
         deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
@@ -1310,7 +1333,7 @@ CHECKS = [
         # scripts/_output_root.py places the run manifests; a test compares with soql_literal.py.
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
-        triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
+        triggers=["scripts/build_harness/", "skills/txn-data-harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "tests/_harness.py", "tests/conftest.py",
                   "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",

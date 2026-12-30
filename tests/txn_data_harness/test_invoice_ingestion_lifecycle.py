@@ -14,17 +14,17 @@ from datetime import date
 
 import pytest
 
-from scripts.txn_data_harness.discovery import Account, InvoiceLineProduct, PostalAddress
-from scripts.txn_data_harness.lifecycle import (
+from txn_data_harness.discovery import Account, InvoiceLineProduct, PostalAddress
+from txn_data_harness.lifecycle import (
     LifecycleError,
     ingest_invoice,
 )
-from scripts.txn_data_harness.models import (
+from txn_data_harness.models import (
     Manifest,
     ResolvedInvoiceLine,
     ResolvedInvoiceOverrides,
 )
-from scripts.txn_data_harness.steps import (
+from txn_data_harness.steps import (
     StepContext,
     run_ingest_invoice,
     run_promote_to_posted,
@@ -33,7 +33,7 @@ from scripts.txn_data_harness.steps import (
 
 @pytest.fixture
 def no_sleep(monkeypatch):
-    monkeypatch.setattr("scripts.txn_data_harness.lifecycle.time.sleep", lambda _s: None)
+    monkeypatch.setattr("txn_data_harness.lifecycle.time.sleep", lambda _s: None)
 
 
 def _basic_lines() -> list[ResolvedInvoiceLine]:
@@ -324,7 +324,7 @@ def test_ingest_invoice_posted_emits_invoice_line_tax_per_taxable_line(
     """Posted ingestion of a mixed payload stamps the taxable treatment on
     taxable lines, the non-taxable treatment on non-taxable lines, and emits
     exactly one ``InvoiceLineTax`` graph record per taxable line."""
-    from scripts.txn_data_harness.models import ResolvedInvoiceLineTax
+    from txn_data_harness.models import ResolvedInvoiceLineTax
 
     fake_client.post_responses.append({
         "invoices": [{"invoiceId": "1nvMIX", "success": True, "statusURL": "/sURL"}]
@@ -402,7 +402,7 @@ def test_ingest_invoice_rejects_tax_record_on_non_taxable_line(
     fake_client, billable_account
 ) -> None:
     """Dev guide forbids InvoiceLineTax on nontaxable lines -- belt-and-braces."""
-    from scripts.txn_data_harness.models import ResolvedInvoiceLineTax
+    from txn_data_harness.models import ResolvedInvoiceLineTax
 
     bad = ResolvedInvoiceLine(
         name="Exempt-with-tax",
@@ -436,7 +436,7 @@ def test_ingest_invoice_stamps_run_id_defaults_on_unpinned_tax_ids(
     without the lifecycle-side default, the InvoiceLineTax rows came back
     with ``TaxTransactionNumber='--tx0'``.
     """
-    from scripts.txn_data_harness.models import ResolvedInvoiceLineTax
+    from txn_data_harness.models import ResolvedInvoiceLineTax
 
     fake_client.post_responses.append({
         "invoices": [{"invoiceId": "1nvRUN", "success": True, "statusURL": "/sURL"}]
@@ -616,7 +616,7 @@ def _ingest_ctx(
     fake_client, billable_account, target_stage, lines=None, spec=None,
     tax_treatment_id=None,
 ):
-    from scripts.txn_data_harness.discovery import OrgContext
+    from txn_data_harness.discovery import OrgContext
     return StepContext(
         client=fake_client,
         org_context=OrgContext(
@@ -649,7 +649,7 @@ def test_run_ingest_invoice_writes_draft_manifest(
         captured["status"] = status
         return "1nvDRAFT", None, ["iln1"]
 
-    monkeypatch.setattr("scripts.txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest)
+    monkeypatch.setattr("txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest)
     manifest = run_ingest_invoice(
         _ingest_ctx(fake_client, billable_account, target_stage="invoice_draft"),
         Manifest(run_id="DEMO-STEP", kind="invoice_ingestion"),
@@ -672,7 +672,7 @@ def test_run_ingest_invoice_writes_posted_manifest(
         captured["tax_treatment_id"] = tax_treatment_id
         return "1nvPOST", "INV-0042", ["iln1", "iln2"]
 
-    monkeypatch.setattr("scripts.txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest)
+    monkeypatch.setattr("txn_data_harness.steps.lifecycle.ingest_invoice", fake_ingest)
     manifest = run_ingest_invoice(
         _ingest_ctx(
             fake_client, billable_account,
@@ -702,7 +702,7 @@ def test_run_ingest_invoice_checkpoints_partial_invoice_id_on_tracker_failure(
             record_id="1nvPARTIAL",
         )
 
-    monkeypatch.setattr("scripts.txn_data_harness.steps.lifecycle.ingest_invoice", fail_ingest)
+    monkeypatch.setattr("txn_data_harness.steps.lifecycle.ingest_invoice", fail_ingest)
     ctx = _ingest_ctx(fake_client, billable_account, target_stage="invoice_draft")
     ctx.checkpoint = checkpoints.append
     manifest = Manifest(run_id="DEMO-STEP", kind="invoice_ingestion")
@@ -719,7 +719,7 @@ def test_run_promote_to_posted_is_noop_when_already_posted(
 ) -> None:
     def boom(*_a, **_kw):
         raise AssertionError("post_invoice should not be called on already-posted manifest")
-    monkeypatch.setattr("scripts.txn_data_harness.steps.lifecycle.post_invoice", boom)
+    monkeypatch.setattr("txn_data_harness.steps.lifecycle.post_invoice", boom)
 
     manifest = Manifest(
         run_id="DEMO", kind="invoice_ingestion",
@@ -742,7 +742,7 @@ def test_run_promote_to_posted_posts_existing_draft_id(
         captured["invoice_id"] = invoice_id
         return "INV-PROMOTED"
 
-    monkeypatch.setattr("scripts.txn_data_harness.steps.lifecycle.post_invoice", fake_post)
+    monkeypatch.setattr("txn_data_harness.steps.lifecycle.post_invoice", fake_post)
     # Preflight SOQL: every line already has TaxTreatmentId stamped -> no refusal.
     fake_client.query_responses.append([
         {"Id": "iln1", "TaxTreatmentId": "1ttNONTAX"},
@@ -779,7 +779,7 @@ def test_run_promote_to_posted_refuses_unstamped_draft(
     """
     def boom(*_a, **_kw):
         raise AssertionError("post_invoice must not be called on an unstamped Draft")
-    monkeypatch.setattr("scripts.txn_data_harness.steps.lifecycle.post_invoice", boom)
+    monkeypatch.setattr("txn_data_harness.steps.lifecycle.post_invoice", boom)
     fake_client.query_responses.append([
         {"Id": "iln1", "TaxTreatmentId": "1ttNONTAX"},
         {"Id": "iln2", "TaxTreatmentId": None},

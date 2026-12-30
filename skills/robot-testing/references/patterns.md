@@ -44,6 +44,7 @@ robot/rlm-base/
 │       ├── enable_document_builder.robot
 │       ├── enable_constraints_settings.robot
 │       ├── enable_timeline.robot
+│       ├── read_default_pricing_procedure.robot
 │       └── reorder_app_launcher.robot
 ├── resources/
 │   ├── E2ECommon.robot               # main E2E keywords
@@ -78,6 +79,9 @@ robot/rlm-base/
 | `enable_timeline` | `EnableTimeline` | `robot/rlm-base/tests/setup/enable_timeline.robot` |
 | `reorder_app_launcher` | `ReorderAppLauncher` | `robot/rlm-base/tests/setup/reorder_app_launcher.robot` |
 
+On demand, in no build: `check_default_pricing_procedure` (`CheckDefaultPricingProcedure`), the three promotions setup tasks and
+`remove_promotion_execution_step` read the default pricing procedure with `robot/rlm-base/tests/setup/read_default_pricing_procedure.robot`.
+
 ### E2E tasks (run on demand)
 
 | CCI Task | Suite | Mode |
@@ -99,7 +103,7 @@ All Robot task wrappers follow this structure:
 3. Build: `[sys.executable, "-m", "robot", "--variable", "ORG_ALIAS:{username}"]`
 4. Pass task options as `--variable` args, and `robot_results_dir(...)` from `tasks.robot_utils` as `--outputdir`, so each run keeps its own results (E2E: its own `e2e_<timestamp>` folder)
 5. E2E wrappers also pass feature flags from `project__custom`
-6. Run via `subprocess.run(cmd, cwd=str(repo_root))`
+6. Run via `subprocess.run(cmd, cwd=str(repo_root))`. Setup wrappers, not E2E ones, also add `*scratch_org_arguments(self.org_config)` (`tasks.robot_utils`) to the command, for every org: a setup suite needs it when Salesforce asks for a new password, and it passes `SCRATCH_ORG` empty for an org that is not a scratch org
 7. Raise `RuntimeError` on non-zero exit
 
 ---

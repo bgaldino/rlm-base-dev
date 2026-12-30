@@ -1,16 +1,14 @@
 # Transaction Data Harness: workflow, commands and run files
 
 Read this before you run, continue or clean up a harness run, when the harness can't find or write its run files, or when
-you need the file or command for a task. Copy-paste recipes are in `scripts/txn_data_harness/AI_TOOLS.md` and
+you need the file or command for a task. Copy-paste recipes are in `command-recipes.md` and
 `docs/guides/txn-data-harness.md`. The numbered Quick Rules are in [`SKILL.md`](../SKILL.md#quick-rules).
 
 ## Where the run files live (Quick Rule 3)
 
 **Use manifests as truth:** inspect and verify by ids in
 `scripts/txn_data_harness/out/<run_id>.json` in a clone; run from another folder (a plugin install), the same path sits under the current folder, or under `RLM_OUTPUT_ROOT`.
-From a plugin install run the harness from your own folder as
-`PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli ...`
-(the commands below assume a clone's root). The harness finds its run files only from the
+From an installed copy run the harness from your own folder. The harness finds its run files only from the
 folder they were written under, so keep working from one folder or set `RLM_OUTPUT_ROOT`.
 Run manifests hold org record data; they show up as untracked files if that folder is a
 git repository. That folder holds NEW runs only: `step` and `unapply` save every checkpoint
@@ -31,36 +29,36 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
 
 | Need | File | Read when... |
 | ---- | ---- | ------------ |
-| AI command recipes and stop conditions | `scripts/txn_data_harness/AI_TOOLS.md` | Running or recovering harness jobs. |
-| CLI/config reference | `scripts/txn_data_harness/README.md` | Explaining flags, stages, auth, manifests, limitations. |
-| Scenario schema and examples | `scripts/txn_data_harness/scenarios/README.md` | Editing YAML examples or config fields. |
+| AI command recipes and stop conditions | `command-recipes.md` | Running or recovering harness jobs. |
+| CLI/config reference | `command-line.md` | Explaining flags, stages, auth, manifests, limitations. |
+| Scenario schema and examples | `scenario-files.md` | Editing YAML examples or config fields. |
 | Operational guide, verification, cleanup | `docs/guides/txn-data-harness.md` | Giving user-facing runbooks or cleanup steps. |
 | Quote-to-cash procedure, stage by stage | `docs/guides/quote-to-cash-runbook.md` | Walking one transaction from quote to an applied payment, or checking a built org. |
-| Live-verified API contracts | `scripts/txn_data_harness/docs/README.md` | Changing lifecycle payloads, polling, or sequencing. |
-| Open probes and anomalies | `scripts/txn_data_harness/docs/followups.md` | Investigating behavior not yet safe to generalize. |
+| Live-verified API contracts | `contracts.md` | Changing lifecycle payloads, polling, or sequencing. |
+| Open probes and anomalies | `open-probes.md` | Investigating behavior not yet safe to generalize. |
 | Unit tests | `tests/txn_data_harness/` | Changing code, config parsing, manifests, steps, or docs examples. |
 
 ## Command Selection
 
 | Need | Prefer |
 | ---- | ------ |
-| Show what would happen without writes | `python -m scripts.txn_data_harness.cli plan ...` |
-| Create records | `python -m scripts.txn_data_harness.cli run ...` |
-| Follow an older instruction | `python -m scripts.txn_data_harness.generate ...` is now `python -m scripts.txn_data_harness.cli run ...` with the same options, `generate --dry-run` is `cli plan`, `--org` is `--target-org`, and `prune --yes` is `prune --confirm` |
-| Inspect the latest or a specific manifest | `python -m scripts.txn_data_harness.cli inspect ...` |
-| Continue a partial manifest | `python -m scripts.txn_data_harness.cli step ...` |
-| Rebuild a batch summary | `python -m scripts.txn_data_harness.cli report ...` |
-| Prune old local manifests | `python -m scripts.txn_data_harness.cli prune ...` |
-| Start usage rating after `target_stage: usage_upload` | `python -m scripts.txn_data_harness.cli rate ...`. It first reads the org for the Apex class it calls (`RLM_UsageOrchestrationController`, from the optional tools, so absent when `utils` is off) and for the flow; if a read does not find one it names it, prints "Nothing was started." and exits 1, so there is nothing to wait for. A read that fails, a flow with no active version, or a namespaced `--flow-name` the read does not find only warns, and the command carries on |
-| Check invoice, line and payment balances against their applications (read-only) | `python -m scripts.txn_data_harness.cli verify ...` |
-| Prove an org can carry a quote to an applied payment (writes records) | `python -m scripts.txn_data_harness.cli quote-to-cash ...`, or `cci task run verify_quote_to_cash` |
-| Reverse a settled run's payment and credit applications (either level; writes records) | `python -m scripts.txn_data_harness.cli unapply ...` |
-| Apply an account's open payments and credits by the Billing Settings rules, then verify (writes records) | `python -m scripts.txn_data_harness.cli apply-rules ...` |
-| Credit a Posted invoice with a standalone credit memo, then verify (writes records) | `python -m scripts.txn_data_harness.cli credit-memo ...` |
-| Write off a Posted invoice's open balance, then verify (writes records) | `python -m scripts.txn_data_harness.cli write-off ...` |
-| Refund a payment's or a Posted credit memo's open balance without a payment gateway, then verify (writes records) | `python -m scripts.txn_data_harness.cli refund ...` |
-| Run an invoice scheduler now for one account's billing schedules, then verify the invoices (writes records; a scheduler can't be deleted) | `python -m scripts.txn_data_harness.cli invoice-run ...` |
-| Give a Posted invoice a Draft payment schedule and item, or report the one it has, then verify (writes records) | `python -m scripts.txn_data_harness.cli payment-schedule ...` |
+| Show what would happen without writes | `python3 "<skill_dir>/scripts/txn_harness.py" plan ...` |
+| Create records | `python3 "<skill_dir>/scripts/txn_harness.py" run ...` |
+| Follow an older instruction | `python -m scripts.txn_data_harness.cli ...` is now `python3 "<skill_dir>/scripts/txn_harness.py" ...`. `python -m scripts.txn_data_harness.generate ...` is now `python3 "<skill_dir>/scripts/txn_harness.py" run ...` with the same options, `generate --dry-run` is `cli plan`, `--org` is `--target-org`, and `prune --yes` is `prune --confirm` |
+| Inspect the latest or a specific manifest | `python3 "<skill_dir>/scripts/txn_harness.py" inspect ...` |
+| Continue a partial manifest | `python3 "<skill_dir>/scripts/txn_harness.py" step ...` |
+| Rebuild a batch summary | `python3 "<skill_dir>/scripts/txn_harness.py" report ...` |
+| Prune old local manifests | `python3 "<skill_dir>/scripts/txn_harness.py" prune ...` |
+| Start usage rating after `target_stage: usage_upload` | `python3 "<skill_dir>/scripts/txn_harness.py" rate ...`. It first reads the org for the Apex class it calls (`RLM_UsageOrchestrationController`, from the optional tools, so absent when `utils` is off) and for the flow; if a read does not find one it names it, prints "Nothing was started." and exits 1, so there is nothing to wait for. A read that fails, a flow with no active version, or a namespaced `--flow-name` the read does not find only warns, and the command carries on |
+| Check invoice, line and payment balances against their applications (read-only) | `python3 "<skill_dir>/scripts/txn_harness.py" verify ...` |
+| Prove an org can carry a quote to an applied payment (writes records) | `python3 "<skill_dir>/scripts/txn_harness.py" quote-to-cash ...`, or `cci task run verify_quote_to_cash` |
+| Reverse a settled run's payment and credit applications (either level; writes records) | `python3 "<skill_dir>/scripts/txn_harness.py" unapply ...` |
+| Apply an account's open payments and credits by the Billing Settings rules, then verify (writes records) | `python3 "<skill_dir>/scripts/txn_harness.py" apply-rules ...` |
+| Credit a Posted invoice with a standalone credit memo, then verify (writes records) | `python3 "<skill_dir>/scripts/txn_harness.py" credit-memo ...` |
+| Write off a Posted invoice's open balance, then verify (writes records) | `python3 "<skill_dir>/scripts/txn_harness.py" write-off ...` |
+| Refund a payment's or a Posted credit memo's open balance without a payment gateway, then verify (writes records) | `python3 "<skill_dir>/scripts/txn_harness.py" refund ...` |
+| Run an invoice scheduler now for one account's billing schedules, then verify the invoices (writes records; a scheduler can't be deleted) | `python3 "<skill_dir>/scripts/txn_harness.py" invoice-run ...` |
+| Give a Posted invoice a Draft payment schedule and item, or report the one it has, then verify (writes records) | `python3 "<skill_dir>/scripts/txn_harness.py" payment-schedule ...` |
 
 ## Standard Workflow
 
@@ -73,8 +71,8 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
 1. Plan with no writes:
 
    ```bash
-   python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> \
-     --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml
+   python3 "<skill_dir>/scripts/txn_harness.py" plan --target-org <sf-alias> \
+     --config "<skill_dir>/assets/scenarios/sales_txn_quote/01-smoke-test.yaml"
    ```
 
 1. Run one smoke scenario. Pick a config whose scenarios already have a small
@@ -84,15 +82,15 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
    smoking.
 
    ```bash
-   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-     --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml \
+   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+     --config "<skill_dir>/assets/scenarios/sales_txn_quote/01-smoke-test.yaml" \
      --concurrency 1 -v
    ```
 
 1. Inspect the manifest:
 
    ```bash
-   python -m scripts.txn_data_harness.cli inspect --latest --json
+   python3 "<skill_dir>/scripts/txn_harness.py" inspect --latest --json
    ```
 
 1. Verify by manifest ids with SOQL before reporting success. For a posted
@@ -113,8 +111,8 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
    `--invoice-ids`:
 
    ```bash
-   python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --latest --json
-   python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
+   python3 "<skill_dir>/scripts/txn_harness.py" verify --target-org <sf-alias> --latest --json
+   python3 "<skill_dir>/scripts/txn_harness.py" verify --target-org <sf-alias> \
      --manifest <run_id> --manifest <run_id> --json
    ```
 
@@ -128,7 +126,7 @@ explicitly for older manifests or whenever ambiguity would be risky (the manifes
 path below is the clone's; see Quick Rules for where it sits elsewhere):
 
 ```bash
-python -m scripts.txn_data_harness.cli step --target-org <sf-alias> \
+python3 "<skill_dir>/scripts/txn_harness.py" step --target-org <sf-alias> \
   --manifest scripts/txn_data_harness/out/<run_id>.json \
   --account "<billing-ready-account-name>" \
   --to-stage invoice_draft

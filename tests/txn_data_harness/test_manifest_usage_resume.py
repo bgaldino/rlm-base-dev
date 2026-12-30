@@ -9,7 +9,7 @@ target's resource + UoM id) so the step needs no second discovery pass.
 
 from __future__ import annotations
 
-from scripts.txn_data_harness.models import (
+from txn_data_harness.models import (
     LineItem,
     ResolvedUsageSpec,
     ResolvedUsageTarget,

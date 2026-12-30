@@ -2469,7 +2469,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     /** True for a portableVersion of 2 (eleven columns) or 3 (adds each line's length), written as 2, 2.0 or "2". */
-    private static Boolean isStrictPortableVersion(Object version) {
+    public static Boolean isStrictPortableVersion(Object version) {
         if (version == null) return false;
         try {
             Decimal parsed = Decimal.valueOf(String.valueOf(version).trim());
@@ -3262,9 +3262,21 @@ public with sharing class RLM_SetUpQuoteInvocable {
      * Each surviving row counts as one QuoteLineItem (quantity lives on the line, not as extra rows).
      */
     public static Integer countCsvImportLinesForPreview(String hierarchyJson, String csvImportLineItemsJson) {
+        return countCsvImportLinesForPreview(hierarchyJson, csvImportLineItemsJson, null);
+    }
+
+    /**
+     * As above; resolvedOut, when given, receives the identifier-to-entry map the count read (the
+     * comma fallback applied; each entry holds its product's Id only), so a caller that needs the
+     * same products does not query the catalog again.
+     */
+    public static Integer countCsvImportLinesForPreview(
+        String hierarchyJson,
+        String csvImportLineItemsJson,
+        Map<String, PricebookEntry> resolvedOut
+    ) {
         Set<String> validPaths = new Set<String>();
         collectHierarchyPathsIntoSet(hierarchyJson, validPaths);
-        Boolean ungroupedCsvOnly = validPaths.isEmpty();
         if (String.isBlank(csvImportLineItemsJson)) {
             return 0;
         }
@@ -3288,24 +3300,24 @@ public with sharing class RLM_SetUpQuoteInvocable {
             }
         }
         Id pricebook2Id = getStandardPricebookId();
-        Set<String> priced = RLM_ProductCatalogPbeService.identifiersWithEntry(allIdentifiers, pricebook2Id);
+        // Each identifier with an entry, the comma fallback applied, mapped to a stand-in entry that
+        // holds its product's Id only (identifiersWithEntry is this map's key set).
+        Map<String, PricebookEntry> pricedEntries = RLM_ProductCatalogPbeService.productIdsByIdentifierWithEntry(allIdentifiers, pricebook2Id);
+        if (resolvedOut != null) {
+            resolvedOut.putAll(pricedEntries);
+        }
+        Set<String> priced = pricedEntries.keySet();
         Integer linesAdded = 0;
         for (Object itemObj : items) {
             Map<String, Object> item = (Map<String, Object>) itemObj;
-            String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
             String productIdentifier = item != null && item.containsKey('productIdentifier')
                 ? String.valueOf(item.get('productIdentifier'))
                 : null;
             if (String.isBlank(productIdentifier)) {
                 continue;
             }
-            // Mirror addLineItemsFromCsvImport: a non-blank path that does not match any
-            // hierarchy group is dropped; a blank/missing path falls through and is counted
-            // as an ungrouped line (the import adds it ungrouped on the quote).
-            if (!ungroupedCsvOnly && String.isNotBlank(path)) {
-                if (!validPaths.contains(path)) {
-                    continue;
-                }
+            if (!csvRowPathLands(item, validPaths)) {
+                continue;
             }
             if (!priced.contains(productIdentifier.trim())) {
                 continue;
@@ -3313,6 +3325,20 @@ public with sharing class RLM_SetUpQuoteInvocable {
             linesAdded++;
         }
         return linesAdded;
+    }
+
+    /**
+     * Mirrors addLineItemsFromCsvImport for a row's path: with groups in the hierarchy, a
+     * non-blank path that matches none of them is dropped; a blank or missing path lands as an
+     * ungrouped line. With no groups every row lands ungrouped, whatever its path.
+     * validPaths comes from collectHierarchyPathsIntoSet.
+     */
+    public static Boolean csvRowPathLands(Map<String, Object> item, Set<String> validPaths) {
+        if (validPaths == null || validPaths.isEmpty()) {
+            return true;
+        }
+        String path = item != null && item.get('path') != null ? String.valueOf(item.get('path')) : null;
+        return String.isBlank(path) || validPaths.contains(path);
     }
 
     /** Sum of integer values in productCountsJson map (demo line count per path). */

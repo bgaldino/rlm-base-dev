@@ -19,15 +19,15 @@ from __future__ import annotations
 
 from datetime import date
 
-from scripts.txn_data_harness.config import InvoiceLineSpec, InvoiceOverrides
-from scripts.txn_data_harness.discovery import (
+from txn_data_harness.config import InvoiceLineSpec, InvoiceOverrides
+from txn_data_harness.discovery import (
     InvoiceLineProduct,
     _account_currency_map,
     discover_any_accounts,
     resolve_invoice_line_product,
     resolve_non_taxable_tax_treatment,
 )
-from scripts.txn_data_harness.models import (
+from txn_data_harness.models import (
     ResolvedInvoiceLine,
     ResolvedInvoiceOverrides,
 )

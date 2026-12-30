@@ -170,7 +170,7 @@ invoice?" is this skill; "send a reminder for the overdue invoice" is `collectio
 - A payment or credit applied to an invoice changes its balance as measured;
   `cli verify` checks this by id at either level (both measured on 264), and at Header Level
   skips the invoice line balances, write-offs and credit-memo refunds, which are unmeasured there
-  (`scripts/txn_data_harness/verify.py` docstring).
+  (`skills/txn-data-harness/scripts/txn_data_harness/verify.py` docstring).
 - Journals exist, when ledger rules are on:
   `sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"`. It reads at most 20 rows, so it doesn't
   prove a count or that each source record has its journals; for that use **Ledger rules** below.
@@ -184,7 +184,7 @@ final status, is a failure to investigate. Exceptions and unmeasured cases per i
 [org-read-backs.md](references/org-read-backs.md); read the item before you compare.
 
 - **Payment, credit, unapply, rule-based application.** Wait for: none (the measured calls are synchronous). Run
-  `PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
+  the `verify` command of the `txn-data-harness` skill, with `--target-org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
   and read `checked` and `skipped`: a skip is not a pass. It doesn't find rows you did not name, so also compare the junction row count
   (Line Level: `PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`; Header Level: `PaymentLineInvoice`, `CreditMemoInvApplication`) with the
   prior count plus the rows the call should add, and the other level's junction with 0. After an unapply, the original row stays Applied with
