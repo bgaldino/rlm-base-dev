@@ -123,9 +123,10 @@ files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/
   uses that copy instead of the pipx one. If you installed CumulusCI in the venv and not with pipx,
   do activate it: the harness runs the `cci` it finds on `PATH`. The [Docker image](../../docker/README.md)'s `python` has PyYAML.
 - **Log in to a Dev Hub and make it the default** ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
-- **Don't create the org first.** `run` creates its own scratch org with a generated alias, and does not
-  take an org you already have. The report printed at the end shows the CCI alias
-  under **Scenarios**, as ``(org `<alias>`)``. The Salesforce CLI alias is `rlm-base__<alias>`.
+- **By default, don't create the org first.** `run` creates its own scratch org with a generated alias.
+  To use a pre-registered scratch org, follow the [adoption requirements](../../skills/build-harness/references/implementation-notes.md#adoption-pause-and-isolated-job-evidence).
+  The report printed at the end shows the CCI alias under **Scenarios**, as ``(org `<alias>`)``.
+  The Salesforce CLI alias is `rlm-base__<alias>`.
 - **The org lasts one day.** Every shipped scenario except the two PDE profiles (`30`) sets `days` to `1`,
   and `--keep-orgs` only stops the harness deleting the org after a successful build. For longer, copy `scripts/build_harness/scenarios.json`,
   raise `days` on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
