@@ -20,7 +20,8 @@ access token is handled here.
 The companion Apex lives in scripts/apex/:
     consumeUsageProfile.apex  record usage        (run BEFORE orchestrating)
     validateRatedUsage.apex   assert the results  (run AFTER)
-    clearUsageData.apex       drain the graph     (run before an account reset)
+    clearUsageData.apex       clear usage only    (org-wide unless ACCOUNT_NAME is set;
+                                                   not needed before an account reset)
 
 ORDER MATTERS AND IS NOT RECOVERABLE. A UsageSummary that has reached
 RatableSummaryComplete never reopens, and an orchestration pass closes every
