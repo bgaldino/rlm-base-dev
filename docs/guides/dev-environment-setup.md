@@ -608,15 +608,23 @@ The script handles:
    or `gate_python.py` still finds the gate interpreter unusable, the script exits
    nonzero after `validate_setup` (which only warns about it)
 9. Build-harness TUI and browser setup venvs — `./tui-cci` creates
-   `.harness/tui-venv` and `validate_setup -o auto_fix_ui true` creates `.venv-ui`;
-   neither is rebuilt later, so each keeps the patch it was made with. In every checkout of
+   `.harness/tui-venv`; this step, or `validate_setup -o auto_fix_ui true`, creates
+   `.venv-ui`. Neither is rebuilt by what made it, so each keeps the patch it was made with. In every checkout of
    the repository (main and each worktree) the script gives an existing one the gate
    venv's treatment: rebuilt on pyenv's current patch, its packages carried over.
    `./tui-cci` reinstalls its own requirements on its next run if any are missing.
    A venv (TUI, browser setup or gate) that a process is running from, such as a `./tui-cci`
    session open in another worktree or a gate run, isn't changed at all, neither
    rebuilt nor (for the gate venv) given its `pr_gate.py` requirements. It's named,
-   and the run ends nonzero: rerun once that process has exited
+   and the run ends nonzero: rerun once that process has exited.
+   When the checkout the script is in has no `.venv-ui`, the script creates it, with
+   Playwright and its browser. It creates none in other worktrees or clones: run
+   `cci task run validate_setup -o auto_fix_ui true` in a fresh one, or set
+   `RLM_SETUP_UI_PYTHON` to another checkout's `.venv-ui/bin/python`; with that set, the
+   script creates none either ([details](local-installation.md#playwright-for-document-builder-optional)).
+   The browser is in Playwright's per-user cache, shared by all checkouts. Nothing requires
+   `.venv-ui`, so an install that fails (a blocked download, for example) is a warning
+   that names the command to run later, and doesn't make the run end nonzero
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 
@@ -647,7 +655,8 @@ It ignores a `uv` on `PATH`, so every case runs on pip-backed venvs.
 `tests/test_update_toolchain_cci.py` covers the same logic offline with a stub pipx, and runs in the gate.
 Steps 3 and 4 together have the same kind of offline suite, `tests/test_update_toolchain_node.py`
 (a fake nvm and stub `node`, `npm` and `sf`, with a `node` shim ahead of nvm's on PATH), also run
-by the gate.
+by the gate. So does the creation of `.venv-ui` in step 9: `tests/test_update_toolchain_setup_ui.py`
+(the real installer in a throwaway repository, without Playwright or a browser).
 
 **When `DEPS` in `scripts/ai/pr_gate.py` changes** (a check gains a new
 package, or the CumulusCI pin moves), the gate interpreter needs the new
