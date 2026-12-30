@@ -339,6 +339,73 @@ def open_org(directory):
         raise ValueError("Could not open the verified host alias")
 
 
+def result_code(command, result):
+    """Map coordinator rows to the shared (exit code, error type, message) outcome."""
+    statuses = [row.get("status") for row in result if isinstance(row, dict)] if isinstance(result, list) else []
+    if any(status in RECOVERY for status in statuses):
+        return 50, "recovery_needed", "Worker recovery or cleanup is required."
+    if any(status == "resume_blocked" for status in statuses):
+        return 30, "resume_blocked", "Resume is blocked by the current job state."
+    if "paused" in statuses and all(status in {"passed", "paused"} for status in statuses):
+        return 4, "paused", "The build paused at a resumable checkpoint."
+    if command == "cleanup":
+        success = all(row.get("disposed_at") for row in result)
+    elif command in {"check", "run", "recover", "resume"}:
+        success = all(status in {"ready", "passed", "submitted", "running", "queued", "starting"}
+                      for status in statuses) and len(statuses) == len(result)
+    else:
+        success = True
+    if success:
+        return 0, None, None
+    return 10, "failed", "The operation failed."
+
+
+def stop_target(raw):
+    """A step number, or the literal ``current`` for a blank or named target."""
+    raw = (raw or "").strip()
+    return int(raw) if raw.isdecimal() else raw or "current"
+
+
+_IDENTITY = ("attempt", "host_alias", "run_id", "status")
+
+
+def act(directory, operation, *, expected=None, step=""):
+    """Run one job action for the CLI and TUI alike and return ``(code, message)``.
+
+    ``expected`` is a status row the caller showed the user. The action is refused
+    if the job has since changed, so a confirmation never applies to a new attempt.
+    """
+    path = Path(directory).absolute()
+    current = status(path)
+    required = {"clear": ("stop",), "recover": ("recover", "recover_signup")}.get(operation, (operation,))
+    if not any(name in current["actions"] for name in required) or (
+            expected is not None and any(current[key] != expected[key] for key in _IDENTITY)):
+        raise ValueError("Job changed. Refresh its status before acting.")
+    context = current["context"]
+    if operation in ("resume", "recover"):
+        result = submit([path], action=operation, context=context, workers=1)
+        command = operation
+    elif operation == "cleanup":
+        result = live.coordinate([path], action="cleanup", context=context, workers=1)
+        command = operation
+    elif operation == "open":
+        open_org(path)
+        return 0, "Opened the verified org."
+    elif operation == "cancel":
+        cancel(path, context=context)
+        return 0, "Cancelled."
+    elif operation in ("stop", "clear"):
+        from .stop import request_stop
+        request_stop(path, after_step=stop_target(step), clear=operation == "clear", context=context)
+        return 0, "Request sent. Wait for the harness to confirm."
+    else:
+        raise ValueError(f"Unsupported action: {operation}")
+    code, _kind, message = result_code(command, result)
+    if code == 0 and operation == "cleanup" and not result[0].get("disposed_at"):
+        code, message = 10, "Cleanup could not be confirmed. Check worker status."
+    return code, message or "Action submitted."
+
+
 class SubmissionError(RuntimeError):
     """A public reason from the local coordinator handshake."""
 

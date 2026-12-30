@@ -11,7 +11,8 @@ def job():
             "effective_flags": {"quote_est_tax": False, "tax": True,
                 "large_stx": False, "personas": True, "quantumbit": True,
                 "asset_lifecycle_actions": False, "prm": True,
-                "prm_exp_bundle": True, "tso": False}}
+                "prm_exp_bundle": True, "tso": False,
+                "qb": True, "mfg": False, "refresh": False}}
 
 
 def test_stage_expectations_use_full_guards(tmp_path, job):

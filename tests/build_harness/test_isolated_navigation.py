@@ -342,12 +342,11 @@ def test_keyboard_help_describes_navigation_and_uses_exit(monkeypatch) -> None:
         async with manager.run_test(size=(120, 32)) as pilot:
             # The key panel lists active bindings even when hidden from the footer.
             bindings = {key: active.binding for key, active in manager.screen.active_bindings.items()}
-            assert {key: bindings[key].description for key in ("up", "down", "left", "right", "space")} == {
+            assert {key: bindings[key].description for key in ("up", "down", "left", "right")} == {
                 "up": "Previous control",
                 "down": "Next control",
                 "left": "Previous button",
                 "right": "Next button",
-                "space": "Press button or toggle section",
             }
             for key in ("ctrl+x", "escape", "ctrl+q"):
                 assert bindings[key].description == "Exit"
@@ -360,10 +359,10 @@ def test_keyboard_help_describes_navigation_and_uses_exit(monkeypatch) -> None:
             monkeypatch.setattr(manager, "notify", lambda message, *, title: notices.append((title, message)))
             manager.action_help_quit()
             assert notices[0][0] == "Exit" and "Ctrl+X" in notices[0][1]
-            await pilot.press("right", "space")
+            await pilot.press("right", "enter")
             await pilot.pause()
             manager.screen.query_one("#isolated-jobs").focus()
             await pilot.pause()
-            assert manager.screen.active_bindings["enter"].binding.description == "Open selected row"
+            assert manager.screen.active_bindings["enter"].binding.action == "select_cursor"
 
     asyncio.run(scenario())

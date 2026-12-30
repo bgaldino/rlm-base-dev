@@ -344,6 +344,19 @@ def cmd_resume(args: argparse.Namespace) -> int:
         )
         return EXIT_RESUME_BLOCKED
 
+    # Validate the stop target as cmd_run does, before anything is written: a typo in
+    # --stop-after-step must not turn a resumable run into a rewritten, failed summary.
+    try:
+        resolve_stop_target(
+            scenario.get("stop_after_step"), {step.step_number for step in steps},
+            override=getattr(args, "stop_after_step", None),
+            clear=getattr(args, "no_stop_after_step", False),
+            checkpoint=checkpoint, resume_from=resume_from,
+        )
+    except ValueError as exc:
+        print(f"Invalid stop target: {exc}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+
     result = run_single_scenario(
         root=ROOT,
         scenario=scenario,
@@ -501,7 +514,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--keep-orgs", action="store_true", help="Keep orgs after success (default is delete on success).")
     run.add_argument(
         "--adopt-scratch-id", metavar="ORG_ID",
-        help="Use an already provisioned and CCI-registered scratch org with this Organization.Id (00D…); requires one --scenario and --keep-orgs.",
+        help=(
+            "Use an already provisioned and CCI-registered scratch org with this Organization.Id (00D…); "
+            "requires one --scenario and --keep-orgs. The CCI registration must be a plain scratch org "
+            "(created, not expired, sf alias matching) with no config_file; a registration that names "
+            "one is refused."
+        ),
     )
     run.add_argument(
         "--prune-older-than",

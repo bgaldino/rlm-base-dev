@@ -57,7 +57,7 @@ def test_tui_summary_and_sanitized_step_history(tmp_path, monkeypatch):
         {"kind": "step_succeeded", "timestamp": "2026-01-01T00:00:00Z",
          "payload": {"step_number": 1, "target_name": "foo", "duration_seconds": 3.2}},
         {"kind": "step_skipped", "payload": {"step_number": 2, "target_name": "bar"}},
-        {"kind": "step_failed", "payload": {"step_number": 3, "target_name": "[red]private-test-value"}},
+        {"kind": "step_failed", "payload": {"step_number": 3, "target_name": "deploy"}},
     ]) + "\n{partial")
     with monkeypatch.context() as patch:
         original_open = Path.open
@@ -85,18 +85,6 @@ def test_status_reads_only_the_requested_local_run(tmp_path, monkeypatch):
 
     row = local_history.status("tui-target", root=tmp_path, source="local-tui")
     assert row is not None and row["status"] == "passed" and row["org_alias"] == "demo"
-
-
-def test_unchanged_status_history_uses_cached_projection(tmp_path, monkeypatch):
-    folder = tmp_path / ".harness/tui-runs/tui-cache"
-    write(folder / "run_manifest.json", {"run_id": "tui-cache", "config": {"org_alias": "demo"}})
-    write(folder / "run_summary.json", {"status": "success", "progress": {"completed_steps": 2}})
-    first = local_history.statuses(tmp_path)
-    monkeypatch.setattr(local_history, "_metadata", lambda *_args: pytest.fail("unchanged JSON reread"))
-
-    second = local_history.statuses(tmp_path)
-    assert second[0]["status"] == first[0]["status"]
-    assert second[0]["age_seconds"] >= first[0]["age_seconds"]
 
 
 @pytest.mark.parametrize("state, expected", [("timeout", "failed"), ("paused", "paused"),

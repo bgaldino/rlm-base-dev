@@ -151,6 +151,57 @@ def test_adoption_checks_cci_scratch_registration_and_sf_identity_before_build(
         assert marker["adopted_org_id"] == checkpoint["adopted_org_id"] == requested_id
 
 
+@pytest.mark.parametrize("is_resume, probe_error, status, can_resume", [
+    (True, subprocess.TimeoutExpired("sf", 45), "resume_blocked", True),
+    (True, OSError("sf missing"), "resume_blocked", True),
+    (False, subprocess.TimeoutExpired("sf", 45), "failed", False),
+])
+def test_adoption_probe_that_cannot_run_blocks_resume_instead_of_failing(
+    tmp_path, monkeypatch, is_resume, probe_error, status, can_resume,
+) -> None:
+    run_dir = tmp_path / "runs" / "run-adopt"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    project_root = scenario_dir / "cci_project"
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda _d, _o: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_k: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _r: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
+    monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_a: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+
+    def _raise(*_a, **_k):
+        raise probe_error
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _raise)
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+        prepare_steps=[Step(step_number=1, target_type="task", target_name="first", when=None)],
+        default_flags={"demo": True}, base_cci={"project": {"name": "rlm-base"}},
+        skip_validate=True, keep_orgs=True, is_resume=is_resume, resume_from_step=1 if is_resume else None,
+        existing_alias="harness-ent-default-1" if is_resume else None, adopt_scratch_id="00D000000000000AAA",
+    )
+    assert result["status"] == status
+    assert result["can_resume"] is can_resume
+    assert result["failed_target"] == "org_adoption:identity_check"
+
+
+def test_adoption_confirmed_mismatch_stays_failed_on_resume(tmp_path, monkeypatch) -> None:
+    def _run(command, **_kwargs):
+        payload = {"registered_scratch": True, "org_id": "00D000000000000AAA"} if command[0] == sys.executable \
+            else {"result": {"id": "00D000000000000AAB"}}
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _run)
+    error, inconclusive = org_identity.check_adopted_org(tmp_path, "a", "sf-a", "00D000000000000AAA")
+    assert error and not inconclusive
+
+
+def test_cci_identity_check_imports_inside_try() -> None:
+    script = org_identity._CCI_CHECK
+    assert script.index("try:") < script.index("from cumulusci")
+
+
 def test_run_single_scenario_materializes_org_before_prepare(tmp_path, monkeypatch) -> None:
     run_dir = tmp_path / "runs" / "run-1"
     run_dir.mkdir(parents=True)

@@ -203,11 +203,16 @@ With `--format json`, read `result` if `ok` is true. Otherwise inspect
 |---:|---|
 | 0 | Success |
 | 4 | At least one build paused and all others passed or paused |
-| 10 | Failed or mixed job outcomes |
-| 20 | Validation error |
+| 10 | Failed or mixed job outcomes; `status --wait-for` reached its `--timeout` before the requested status |
+| 20 | Validation error; `prune --force --apply` without `--confirm` in JSON mode or without a terminal (`confirmation_required`, see below) |
 | 30 | Resume blocked |
 | 40 | Hub capacity full |
 | 50 | Recovery, detached or cleanup state needs attention |
+| 130 | Interrupted (Ctrl-C or SIGTERM); the command unwinds its workers before exiting |
+
+For `prune --force --apply`, run the forced preview first and pass its confirmation token with
+`--confirm`. Without a terminal, or with `--format json`, the command exits 20 with
+`confirmation_required` instead of prompting, and removes nothing.
 
 For `hub_full`, inspect `error.capacity` for `active_remaining`, `daily_remaining`,
 `requested`, `pending` and `limiting` (active, daily or both). Wait for capacity.

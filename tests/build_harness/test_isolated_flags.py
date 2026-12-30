@@ -37,14 +37,14 @@ def source_reader(monkeypatch):
 
 def _draft(overrides=None):
     return {"source": "/fake/source", "ref": "feature", "include_local": False,
-            "scenario_id": "ent-default", "overrides": overrides or {"billing": True, "custom_label": "keep"}}
+            "scenario_id": "ent-default", "overrides": overrides or {"billing": True, "flag_rules_allow": "keep"}}
 
 
 def test_loader_merges_defaults_profile_and_per_job_values_and_descriptions(source_reader):
     data = flag_editor.load_flag_context(_draft())
     assert data["baseline"] == {"billing": False, "ux": True}
     assert data["values"] == {"billing": True, "ux": True}
-    assert data["non_boolean"] == {"custom_label": "keep"}
+    assert data["non_boolean"] == {"flag_rules_allow": "keep"}
     assert data["groups"] == [("Data", ["billing", "ux"])]
     assert data["descriptions"]["billing"] == "Build billing settings"
 
@@ -60,9 +60,9 @@ def test_loader_rejects_malformed_overrides_and_unknown_profile(source_reader):
         flag_editor.load_flag_context(_draft("bad-json"))
     draft = _draft()
     draft["scenario_id"] = "missing"
-    with pytest.raises(ValueError, match="Expected one selected profile"):
+    with pytest.raises(ValueError, match="Expected one scenario named missing"):
         flag_editor.load_flag_context(draft)
-    with pytest.raises(ValueError, match="must be true or false"):
+    with pytest.raises(ValueError, match="Wrong type for billing"):
         flag_editor.load_flag_context(_draft({"billing": "false"}))
     blank = _draft()
     blank["overrides"] = ""
@@ -86,7 +86,7 @@ def test_editor_apply_returns_minimal_boolean_changes_and_keeps_other_values(sou
             await pilot.click("#flag-state-billing")
             await pilot.click("#flag-apply")
             await pilot.pause()
-            assert results == [{"custom_label": "keep"}]
+            assert results == [{"flag_rules_allow": "keep"}]
 
     asyncio.run(scenario())
 
@@ -101,7 +101,7 @@ def test_editor_reset_uses_profile_baseline_and_cancel_returns_none(source_reade
             await pilot.click("#flag-reset")
             await pilot.click("#flag-apply")
             await pilot.pause()
-            assert results == [{"custom_label": "keep"}]
+            assert results == [{"flag_rules_allow": "keep"}]
             second = []
             manager.push_screen(flag_editor.FlagEditorScreen(_draft()), second.append)
             await pilot.pause()
@@ -133,3 +133,8 @@ def test_search_filters_existing_rows_without_remounting_duplicates(source_reade
             assert len(screen.query("#flag-state-billing")) == 1
 
     asyncio.run(scenario())
+
+
+def test_loader_uses_the_builds_override_rules(source_reader):
+    with pytest.raises(ValueError, match="Unknown project.custom setting: nope"):
+        flag_editor.load_flag_context(_draft({"nope": True}))

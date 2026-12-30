@@ -11,9 +11,11 @@ from pathlib import Path
 from typing import Any
 
 _CCI_CHECK = """import json, sys
-from cumulusci.cli.runtime import CliRuntime
-from cumulusci.core.config import ScratchOrgConfig
+good = False
+org = None
 try:
+    from cumulusci.cli.runtime import CliRuntime
+    from cumulusci.core.config import ScratchOrgConfig
     org = CliRuntime().keychain.get_org(sys.argv[1])
     good = (isinstance(org, ScratchOrgConfig) and org.scratch and org.created and not org.expired
             and org.sfdx_alias == sys.argv[2]
@@ -34,26 +36,37 @@ def matching_org_ids(*values: Any) -> bool:
     return len({value[:15] for value in values}) == 1 and len({value for value in values if len(value) == 18}) <= 1
 
 
-def _probe(root: Path, command: list[str], timeout: int) -> dict:
-    """Never surface credentials from command output or malformed responses."""
+def _probe(root: Path, command: list[str], timeout: int) -> dict | None:
+    """Never surface credentials from command output or malformed responses.
+
+    None means the probe could not run or gave no usable answer (inconclusive); a dict is an answer."""
     try:
         result = subprocess.run(
             command, cwd=str(root), capture_output=True, text=True, timeout=timeout, check=False,
         )
         payload = json.loads(result.stdout) if result.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired, ValueError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def check_adopted_org(root: Path, org_alias: str, sf_alias: str, expected_id: str) -> tuple[str | None, bool]:
+    """Return (safe error or None, inconclusive).
+
+    inconclusive is True when a probe could not run (timeout, missing CLI, bad output), so the
+    org was neither confirmed nor refuted; False with an error is a confirmed mismatch."""
+    cci = _probe(root, [os.environ.get("RLM_CCI_PYTHON", sys.executable), "-c", _CCI_CHECK, org_alias, sf_alias], 30)
+    sf_payload = _probe(root, ["sf", "org", "display", "--target-org", sf_alias, "--json"], 45)
+    sf = (sf_payload or {}).get("result")
+    observed = sf.get("id") if isinstance(sf, dict) else None
+    if cci and cci.get("registered_scratch") is True and matching_org_ids(expected_id, cci.get("org_id"), observed):
+        return None, False
+    return (
+        f"Adoption blocked: CCI scratch registration and sf alias `{sf_alias}` must both identify "
+        f"Organization.Id `{expected_id}`. Observed `{observed if matching_org_ids(observed) else 'unavailable'}`."
+    ), cci is None or sf_payload is None
 
 
 def verify_adopted_org(root: Path, org_alias: str, sf_alias: str, expected_id: str) -> str | None:
     """Return a safe error if either the CCI registration or SF alias fails to match."""
-    cci = _probe(root, [os.environ.get("RLM_CCI_PYTHON", sys.executable), "-c", _CCI_CHECK, org_alias, sf_alias], 30)
-    sf = _probe(root, ["sf", "org", "display", "--target-org", sf_alias, "--json"], 45).get("result")
-    observed = sf.get("id") if isinstance(sf, dict) else None
-    if cci.get("registered_scratch") is True and matching_org_ids(expected_id, cci.get("org_id"), observed):
-        return None
-    return (
-        f"Adoption blocked: CCI scratch registration and sf alias `{sf_alias}` must both identify "
-        f"Organization.Id `{expected_id}`. Observed `{observed if matching_org_ids(observed) else 'unavailable'}`."
-    )
+    return check_adopted_org(root, org_alias, sf_alias, expected_id)[0]

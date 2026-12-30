@@ -4,11 +4,12 @@ import asyncio
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Collapsible, Footer, Header, Input, Label, Static
 
 from ..isolated.live_docker import WORKER_CPUS, WORKER_MIB
+from .form_scroll import FormScroll
 from .pickers import HubField
 
 
@@ -52,7 +53,7 @@ class SetupScreen(Screen[None]):
         yield Header(show_clock=True)
         with Vertical(id="setup-panel"):
             yield Static("Check isolated build setup", classes="section-title")
-            with VerticalScroll(id="setup-fields"):
+            with FormScroll(id="setup-fields"):
                 yield Static("Read-only checks for Docker and Dev Hub capacity.")
                 yield Label("Dev Hub alias")
                 yield HubField(id="setup-hub-row", field_id="setup-hub", picker_id="setup-hubs")
@@ -90,8 +91,9 @@ class SetupScreen(Screen[None]):
                 message = _setup_summary(result, hub)
             except DockerError:
                 message = "Docker check failed. Check the local Docker context, image and available resources."
-            except (ValueError, OSError):
-                message = "Dev Hub check failed. Check the alias, login and scratch org permissions."
+            except (ValueError, OSError) as exc:
+                message = ("Dev Hub check failed. Check the alias, login and scratch org permissions."
+                           f"\n{exc}")
         except ImportError:
             message = "Setup module missing. Restart ./tui-cci from the updated checkout."
         except Exception as exc:

@@ -347,8 +347,13 @@ def test_strict_table_comparison():
     start = datetime(2026, 1, 1, tzinfo=timezone.utc)
     assert check_tables(["Table"], [row], start)
     assert not check_tables(["Table"], [dict(row, RefreshStatus="InProgress")], start)
-    for change in [dict(RefreshStatus="CompletedWithWarnings"), dict(RefreshFailureReason="failed"),
-                   dict(LastIncrementalSyncDate=None), dict(DeveloperName="Wrong")]:
+    # Same rules as wait_for_org_readiness: warnings finish, missing and inactive tables are skipped.
+    assert check_tables(["Table"], [dict(row, RefreshStatus="CompletedWithWarnings")], start)
+    assert check_tables(["Table", "Gone"], [row], start)
+    assert check_tables(["Table", "Off"], [row, dict(row, DeveloperName="Off", Status="Inactive",
+                                                      RefreshStatus="Failed")], start)
+    for change in [dict(RefreshStatus="Failed"), dict(RefreshFailureReason="failed"),
+                   dict(LastIncrementalSyncDate=None), dict(DeveloperName="Wrong"), dict(Status="Inactive")]:
         with pytest.raises(ValueError):
             check_tables(["Table"], [dict(row, **change)], start)
 
@@ -913,3 +918,32 @@ def test_cleanup_failure_is_recoverable_and_preserves_evidence(batch, monkeypatc
     assert (paths[0] / "work/.harness/attempt-1.exit").exists()
     assert run(paths[:1], "recover")[0]["status"] == "passed"
     assert fake.launches == [1]
+
+
+def test_coordinator_lock_waits_out_a_brief_shared_holder(tmp_path):
+    import fcntl, threading, time
+    from contextlib import ExitStack
+    path = tmp_path / "job.json"
+    path.write_text("{}")
+    holder = path.open("rb")
+    fcntl.flock(holder, fcntl.LOCK_SH)
+    threading.Timer(0.3, lambda: fcntl.flock(holder, fcntl.LOCK_UN)).start()
+    with ExitStack() as stack:
+        live._lock(stack, path, "rb", wait=5.0)
+    fcntl.flock(holder, fcntl.LOCK_SH)
+    with ExitStack() as stack, pytest.raises(ValueError, match="Already in use"):
+        live._lock(stack, path, "rb")
+    holder.close()
+
+
+def test_host_sf_forwards_only_session_bus_variables(monkeypatch):
+    monkeypatch.setattr(live.shutil, "which", lambda name: "/usr/bin/sf")
+    monkeypatch.setattr(live.sys, "platform", "linux")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1/bus")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1")
+    monkeypatch.setenv("SF_ACCESS_TOKEN", "x")
+    command = live.host_sf()
+    assert "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1/bus" in command
+    assert not any("SF_ACCESS_TOKEN" in part for part in command)
+    monkeypatch.setattr(live.sys, "platform", "darwin")
+    assert not any("DBUS" in part for part in live.host_sf())

@@ -12,7 +12,7 @@ def _offline_cli(monkeypatch):
     monkeypatch.setattr(hubs, "_sf_rows", lambda *args: [])
 
 
-def test_shared_verification_picker_and_custom_checks(monkeypatch):
+def test_shared_verification_offers_only_named_profiles(monkeypatch):
     import asyncio
     from scripts.build_harness.tui import isolated_dashboard
     from scripts.build_harness.tui.app import BuildManagerApp
@@ -37,8 +37,9 @@ def test_shared_verification_picker_and_custom_checks(monkeypatch):
             screen = manager.screen
             toggle = screen.query_one("#verify")
             picker = screen.query_one("#verify-profile")
-            checks = screen.query_one("#verify-checks")
-            assert not toggle.value and picker.disabled and not checks.display
+            assert not screen.query("#verify-checks")
+            assert not toggle.value and picker.disabled
+            assert "custom" not in [value for _label, value in picker._options]
             assert "always run" in str(screen.query_one("#verify-help").content)
             toggle.focus()
             await pilot.press("space", "tab")
@@ -56,20 +57,9 @@ def test_shared_verification_picker_and_custom_checks(monkeypatch):
             assert reviewed == [(2, profiles["portals"])]
             assert "PRM portal" in str(manager.screen.query_one("#review-details").content)
             await pilot.click("#review-back")
-            picker.value = "custom"
-            await pilot.pause()
-            assert checks.display
-            await pilot.press("ctrl+r")
-            await pilot.pause()
-            assert manager.screen is screen and len(reviewed) == 1
-            assert "one or more" in str(screen.query_one("#isolated-error").content)
-            await pilot.press("space", "ctrl+r")
-            await pilot.pause()
-            assert reviewed[-1] == (2, {"profile": "custom", "checks": ["estimated_tax"]})
-            await pilot.click("#review-back")
             toggle.value = False
             await pilot.pause()
-            assert picker.disabled and not checks.display
+            assert picker.disabled
             await pilot.press("ctrl+r")
             await pilot.pause()
             assert reviewed[-1] == (2, None)

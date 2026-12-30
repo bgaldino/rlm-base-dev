@@ -132,6 +132,10 @@ def test_exec_does_not_include_host_environment_or_leak_errors(monkeypatch):
     assert "private detail" not in str(error.value)
     assert calls[-1][1]["env"] == {}
     assert calls[-1][1]["input"] == "payload"
+    assert calls[-1][1]["timeout"] == 60
+    with pytest.raises(live_docker.DockerError):
+        instance.exec({"run_id": RUN}, OWNER, ["true"], timeout=600)
+    assert calls[-1][1]["timeout"] == 600
 
 
 def test_launch_marks_attempt_and_uses_resume_for_later_attempt(monkeypatch):

@@ -11,7 +11,7 @@ from typing import Any
 from textual.app import ComposeResult
 from textual.content import Content
 from textual.coordinate import Coordinate
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual import on
 from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, Select, Static
@@ -20,12 +20,15 @@ from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.pickers import HubField, PickerField, set_picker_options
 from scripts.build_harness.isolated import verification
 from scripts.build_harness.isolated.live_docker import MAX_WORKERS
-from scripts.build_harness.isolated.spec import check_host_alias
+from scripts.build_harness.isolated.spec import InputError, check_host_alias, check_inputs
 from scripts.build_harness.isolated.source import load_profiles
 from .flag_editor import FlagEditorScreen
+from .form_scroll import FormScroll
 
 
 PROFILE_REFRESH_DELAY = 0.35
+# Core input errors name a setting; the wizard only maps it to its form field.
+_INPUT_FIELDS = {"days": "days", "stop_after_step": "stop", "overrides": "overrides"}
 
 
 class StateToggle(Checkbox):
@@ -71,7 +74,6 @@ class IsolatedWizardScreen(Screen[None]):
         self._profiles_by_source: dict[tuple[str, str | None, bool], list[str]] = {}
         self._profile_generation = 0
         self._profile_timer = None
-        self._programmatic_values: set[tuple[str, str]] = set()
         self._verification_error = ""
         try:
             self._verification_profiles = verification.profiles()
@@ -100,7 +102,7 @@ class IsolatedWizardScreen(Screen[None]):
                         yield Button("Remove", id="remove-button")
                 with Vertical(id="job-editor"):
                     yield Static(id="settings-title", classes="column-title")
-                    with VerticalScroll(id="isolated-fields"):
+                    with FormScroll(id="isolated-fields"):
                         yield Static("Build the latest commit in this folder. Change it only to use another worktree.",
                                      id="source-help")
                         yield self._field("Project folder", "source-input", placeholder=str(REPO_ROOT))
@@ -122,15 +124,10 @@ class IsolatedWizardScreen(Screen[None]):
                         with Horizontal(classes="job-field"):
                             yield Label("Verify profile")
                             choices = [(name, name) for name in self._verification_profiles]
-                            if choices:
-                                choices.append(("Custom", "custom"))
                             yield Select(choices, id="verify-profile", compact=True, disabled=True,
                                          allow_blank=not choices, prompt="Unavailable",
                                          value=verification.DEFAULT if choices else Select.NULL)
                         yield Static(id="verify-help", markup=False)
-                        with Vertical(id="verify-checks"):
-                            for key, check in verification.CHECKS.items():
-                                yield StateToggle(check.label, id=f"verify-{key}", compact=True)
                         with Collapsible(title="Advanced Docker settings", id="docker-options"):
                             yield self._field("Docker context", "context-input", placeholder="Auto · local Docker")
                             yield self._field("Image tag or ID", "image-input", placeholder="Auto · rlm-base:latest")
@@ -155,6 +152,8 @@ class IsolatedWizardScreen(Screen[None]):
             self.query_one(f"#{key}-input", Input).value = str(settings.get(f"isolated_{key}", ""))
         self._refresh_rows()
         self._load_row()
+        # _load_row's own refresh is skipped until the screen reports mounted.
+        self._schedule_profile_refresh()
         self._adapt_layout()
         self.query_one("#hub-input", Input).focus()
 
@@ -166,23 +165,15 @@ class IsolatedWizardScreen(Screen[None]):
         if self.is_mounted:
             self._refresh_rows()
 
-    def action_open_row(self):
+    def on_data_table_row_selected(self, _event: DataTable.RowSelected) -> None:
         self.query_one("#source-input", Input).focus()
 
     def on_input_changed(self, event: Input.Changed) -> None:
-        programmatic = (event.input.id, event.value)
-        was_programmatic = programmatic in self._programmatic_values
-        if was_programmatic:
-            self._programmatic_values.discard(programmatic)
         if event.input.id == "overrides-input" and self.is_mounted:
-            try:
-                count = str(len(parse_overrides(event.value)))
-            except ValueError:
-                count = "invalid JSON"
-            self.query_one("#edit-flags", Button).label = f"Edit flag overrides ({count})"
+            self._show_override_count(event.value)
         if event.input.id in {"source-input", "ref-input"} and self.is_mounted:
             self._schedule_profile_refresh()
-        if (not was_programmatic and event.input.id in {"scenario-input", "hub-input", "shape-input"}
+        if (event.input.id in {"scenario-input", "hub-input", "shape-input"}
                 and event.input.has_focus and self.is_mounted):
             self._error("")
             table = self.query_one(DataTable)
@@ -191,25 +182,27 @@ class IsolatedWizardScreen(Screen[None]):
                 table.update_cell_at(Coordinate(self.selected, 1), self._row_text(self.drafts[self.selected]),
                                      update_width=True)
 
+    def _show_override_count(self, raw: str) -> None:
+        try:
+            count = str(len(parse_overrides(raw)))
+        except ValueError:
+            count = "invalid JSON"
+        self.query_one("#edit-flags", Button).label = f"Edit flag overrides ({count})"
+
     @on(Checkbox.Changed, "#include-local")
     def include_local_changed(self, _event: Checkbox.Changed) -> None:
         if self.is_mounted:
             self._schedule_profile_refresh()
 
     @on(Checkbox.Changed, "#verify")
-    @on(Checkbox.Changed, "#verify-checks Checkbox")
     @on(Select.Changed, "#verify-profile")
     def _update_verification(self) -> None:
         enabled = self.query_one("#verify", Checkbox).value
         picker = self.query_one("#verify-profile", Select)
         picker.disabled = not enabled or bool(self._verification_error)
-        custom = enabled and picker.value == "custom"
-        self.query_one("#verify-checks").display = custom
         help_text = "Host identity and readiness checks always run."
         if enabled and self._verification_error:
             help_text = self._verification_error
-        elif custom:
-            help_text = "Select one or more additional checks."
         elif enabled:
             checks = self._verification_profiles[picker.value]["checks"]
             help_text = "Additional checks · " + ", ".join(verification.CHECKS[key].label for key in checks)
@@ -221,13 +214,7 @@ class IsolatedWizardScreen(Screen[None]):
             return None
         if self._verification_error:
             raise ValueError(self._verification_error)
-        name = self.query_one("#verify-profile", Select).value
-        if name == "custom":
-            selected = [key for key in verification.CHECKS if self.query_one(f"#verify-{key}", Checkbox).value]
-            if not selected:
-                raise ValueError("Select one or more verification checks.")
-            return verification.plan("custom", selected)
-        return self._verification_profiles[name]
+        return self._verification_profiles[self.query_one("#verify-profile", Select).value]
 
     def _schedule_profile_refresh(self) -> None:
         self._profile_generation += 1
@@ -312,10 +299,10 @@ class IsolatedWizardScreen(Screen[None]):
             value = draft[key]
             field = self.query_one(f"#{name}-input", Input)
             loaded = json.dumps(value) if isinstance(value, dict) else str(value or "")
-            if field.value != loaded:
-                self._programmatic_values.add((field.id, loaded))
-            field.value = loaded
+            with field.prevent(Input.Changed):
+                field.value = loaded
             field.cursor_position = 0
+        self._show_override_count(self.query_one("#overrides-input", Input).value)
         self.query_one("#include-local", Checkbox).value = draft["include_local"]
         self.query_one("#isolated-fields").scroll_home(animate=False)
         if self.is_mounted:
@@ -339,6 +326,12 @@ class IsolatedWizardScreen(Screen[None]):
             # Do one scroll after layout, without competing with animated focus.
             widget.focus(scroll_visible=False)
             widget.scroll_visible(animate=False)
+
+    def _focus_job(self, index: int) -> None:
+        if self.selected != index:
+            self.selected = index
+            self.query_one(DataTable).move_cursor(row=index)
+            self._load_row()
 
     def action_review(self):
         self._save_row()
@@ -369,18 +362,21 @@ class IsolatedWizardScreen(Screen[None]):
                 (not draft["scenario_id"], "scenario", "Enter a build profile such as ent-default."),
                 (known_profiles is not None and draft["scenario_id"] not in known_profiles,
                  "scenario", f"Profile {draft['scenario_id']} is missing from the selected source. Choose a listed profile."),
-                (not str(days).isdecimal() or not 1 <= int(days) <= 30, "days", "Choose 1–30 days."),
-                (step is not None and (not str(step).isdecimal() or int(step) < 1), "stop", "Choose a positive step number."),
                 (overrides is None, "overrides", 'Enter JSON flags such as {"large_stx": true}.'),
             ):
                 if invalid:
-                    if self.selected != index:
-                        self.selected = index
-                        self.query_one(DataTable).move_cursor(row=index)
-                        self._load_row()
+                    self._focus_job(index)
                     self._error(f"Job {index + 1} · {message}", field)
                     return
-            prepared.append(dict(draft, days=int(days), stop_after_step=int(step) if step else None, overrides=overrides))
+            try:
+                days = int(days) if str(days).isdecimal() else days
+                step = int(step) if step is not None and str(step).isdecimal() else step
+                check_inputs(days, step)
+            except InputError as exc:
+                self._focus_job(index)
+                self._error(f"Job {index + 1} · {exc}", _INPUT_FIELDS[exc.field])
+                return
+            prepared.append(dict(draft, days=days, stop_after_step=step, overrides=overrides))
         workers = self.query_one("#workers-input", Input).value or str(min(len(prepared), MAX_WORKERS))
         if not workers.isdecimal() or not 1 <= int(workers) <= MAX_WORKERS:
             self._error(f"Choose between 1 and {MAX_WORKERS} workers.", "workers")
@@ -391,7 +387,7 @@ class IsolatedWizardScreen(Screen[None]):
             plan = self._verification_plan()
         except ValueError as exc:
             self._error(str(exc))
-            self.query_one("#verify" if self._verification_error else "#verify-checks Checkbox").focus()
+            self.query_one("#verify").focus()
             return
         self._error("")
         from .isolated_dashboard import ReviewScreen

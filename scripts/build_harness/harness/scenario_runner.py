@@ -17,7 +17,7 @@ from scripts.build_harness.harness.config import (
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
 from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, write_json
-from scripts.build_harness.harness.org_identity import matching_org_ids, verify_adopted_org
+from scripts.build_harness.harness.org_identity import check_adopted_org, matching_org_ids
 from scripts.build_harness.harness.provenance import write_build_provenance
 from scripts.build_harness.harness.step_control import (
     STOP_REQUEST_FILENAME,
@@ -414,19 +414,24 @@ def run_single_scenario(
                     failure_class="deterministic", retry_count=0, can_resume=False,
                 )
             sf_alias = sf_alias_for(project_name, org_alias)
-            signature = verify_adopted_org(project_root, org_alias, sf_alias, adopt_scratch_id)
+            signature, inconclusive = check_adopted_org(project_root, org_alias, sf_alias, adopt_scratch_id)
             if signature:
+                # A probe that could not run proves nothing about the org: on resume keep it resumable.
+                blocked = is_resume and inconclusive
                 cleanup_workspace = False
                 record_event({
                     "phase": "org_adoption", "step_number": 0, "target_type": "org",
                     "target_name": "identity_check", "status": "failed", "duration_seconds": 0,
                     "exit_code": 1, "failure_signature": signature,
-                    "failure_class": "deterministic", "retries_used": 0,
+                    "failure_class": "transient" if blocked else "deterministic", "retries_used": 0,
                 })
                 return build_failure_result(
-                    status="failed", failed_step=0, failed_target="org_adoption:identity_check",
+                    status="resume_blocked" if blocked else "failed",
+                    failed_step=resume_from_step if blocked else 0,
+                    failed_target="org_adoption:identity_check",
                     failure_phase="org_adoption", failure_signature=signature,
-                    failure_class="deterministic", retry_count=0, can_resume=False,
+                    failure_class="transient" if blocked else "deterministic", retry_count=0,
+                    can_resume=blocked,
                 )
             record_event({
                 "phase": "org_adoption", "step_number": 0, "target_type": "org",

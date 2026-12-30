@@ -27,7 +27,7 @@ class Worker:
         self.queries = 0
         self.catalog_checked = False
 
-    def exec(self, job, owner, command, data=None):
+    def exec(self, job, owner, command, data=None, timeout=60):
         assert owner == "owner"
         if data:
             compile(data, "<worker-readiness>", "exec")

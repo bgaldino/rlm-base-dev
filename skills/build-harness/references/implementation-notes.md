@@ -117,7 +117,7 @@ An earlier manual pause preserves the later stop unless explicitly cleared.
 
 The isolated wrapper exports `RLM_BUILD_ATTEMPT` per harness invocation and writes
 start/finish markers. A bounded monitor wait is
-`isolated_build status <job> --wait-for terminal --timeout 300 --format table`.
+`python -m scripts.build_harness.isolated status <job> --wait-for terminal --timeout 300 --format table`.
 Inspect [Hub capacity and command results](../../../docs/guides/isolated-docker-builds.md#hub-capacity-and-command-results)
 for code 40. Do not retry automatically or delete unrelated orgs.
 

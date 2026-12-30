@@ -9,13 +9,14 @@ from pathlib import Path
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.coordinate import Coordinate
 from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Static
 
 from scripts.build_harness.isolated import launcher, live, spec
 from . import local_history
+from .form_scroll import FormScroll
 from scripts.build_harness.isolated.live_docker import Docker
 from scripts.build_harness.isolated.prune_jobs import discard_draft
 from scripts.build_harness.isolated.verification import CHECKS
@@ -91,7 +92,7 @@ class ReviewScreen(Screen):
         yield Header()
         with Vertical(id="wizard-panel"):
             yield Static("Checking isolated builds…", id="review-header")
-            with VerticalScroll(id="review-scroll"):
+            with FormScroll(id="review-scroll"):
                 yield Static("Capturing source and checking Docker, Hub and scratch capacity. No orgs created.",
                              id="review-details", markup=False)
             yield Static("The host creates each scratch org. Only its scratch login goes to the worker.")
@@ -166,28 +167,11 @@ class ReviewScreen(Screen):
 
 
 def _action(row, operation, step=""):
-    path = Path(row["job_dir"])
-    current = launcher.status(path)
-    required = "stop" if operation == "clear" else operation
-    if (required not in current["actions"] or current["attempt"] != row["attempt"]
-            or current["host_alias"] != row["host_alias"] or current["run_id"] != row["run_id"]
-            or current["status"] != row["status"]):
-        raise ValueError("Job changed. Refresh its status before acting.")
-    context = current["context"]
-    if operation in ("resume", "recover"):
-        launcher.submit([path], action=operation, context=context, workers=1)
-    elif operation == "open":
-        launcher.open_org(path)
-    elif operation == "cleanup":
-        result = live.coordinate([path], action="cleanup", context=context, workers=1)
-        if not result[0].get("disposed_at"):
-            raise ValueError("Cleanup could not be confirmed. Check worker status.")
-    elif operation == "cancel":
-        launcher.cancel(path, context=context)
-    elif operation in ("stop", "clear"):
-        from scripts.build_harness.isolated.stop import request_stop
-        target = int(step) if step.isdecimal() else step or "current"
-        request_stop(path, after_step=target, clear=operation == "clear", context=context)
+    """Run through the same launcher entry point as the CLI; refuse a changed job."""
+    code, message = launcher.act(row["job_dir"], operation, expected=row, step=step)
+    if code:
+        raise ValueError(message)
+    return message
 
 
 def _duration(seconds):
@@ -303,7 +287,7 @@ class JobDetailsScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="detail-panel"):
-            with VerticalScroll(id="detail-scroll"):
+            with FormScroll(id="detail-scroll"):
                 yield Static(_timing_details(self.job), id="detail-summary", markup=False)
             yield Static("Reading task history…", id="detail-note", markup=False)
             yield DataTable(id="detail-tasks", cursor_type="row")
@@ -413,7 +397,10 @@ class JobsScreen(Screen):
         self.confirming = None
         self.generation = 0
 
-    def action_open_row(self):
+    def on_data_table_row_selected(self, _event) -> None:
+        self.action_open_row()
+
+    def action_open_row(self) -> None:
         self.query_one("#job-details", Button).press()
 
     def compose(self) -> ComposeResult:
@@ -533,10 +520,12 @@ class JobsScreen(Screen):
 
     def _buttons(self):
         row = self.rows.get(self.selection)
-        actions = row["actions"] if row and row.get("source") not in _LOCAL else []
+        # Local rows carry no actions, so their buttons stay off without a source check.
+        actions = row["actions"] if row else []
         for action in ("stop", "clear", "cancel", "cleanup", "resume", "recover", "open"):
+            wanted = {"clear": ("stop",), "recover": ("recover", "recover_signup")}.get(action, (action,))
             self.query_one(f"#job-{action}", Button).disabled = (
-                self.busy or ("stop" if action == "clear" else action) not in actions)
+                self.busy or not any(name in actions for name in wanted))
         self.query_one("#job-details", Button).disabled = self.busy or not row
         self.query_one("#jobs-back", Button).disabled = self.busy
         self.query_one("#stop-step", Input).disabled = self.busy or "stop" not in actions
@@ -558,16 +547,15 @@ class JobsScreen(Screen):
             self._reset_confirmation()
             self.app.push_screen(JobDetailsScreen(row))
             return
-        if row.get("source") in _LOCAL:
-            return
         step = self.query_one("#stop-step", Input).value.strip() if action == "stop" else ""
         note = self.query_one("#jobs-note", Static)
         key = (row["run_id"], row["attempt"], action, step)
-        if action in ("cleanup", "stop", "clear", "resume", "cancel") and self.confirming != key:
+        if action in ("cleanup", "stop", "clear", "resume", "cancel", "recover") and self.confirming != key:
             self.confirming = key
             message = {"cancel": "Cancel this queued job before scratch creation.",
                        "cleanup": "Release worker and lose resume capability. The org stays available.",
                        "resume": "Resume writes on this same scratch org.",
+                       "recover": "Recover may release this worker if signup was already reconciled.",
                        "clear": "Clear pending stop.",
                        "stop": f"Pause after {('step ' + step) if step else 'the current step'}. Keep the org."}
             note.update(f"{row['host_alias']} · {message[action]} Press again to confirm.")
@@ -578,8 +566,7 @@ class JobsScreen(Screen):
         self._buttons()
         note.update("Working…")
         try:
-            await asyncio.to_thread(_action, row, action, step)
-            note.update("Request sent. Wait for the harness to confirm." if action in ("stop", "clear") else "Action submitted.")
+            note.update(await asyncio.to_thread(_action, row, action, step))
         except Exception as exc:
             note.update(str(exc))
         finally:

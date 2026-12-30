@@ -27,7 +27,7 @@ def test_runner_buttons_table_and_local_flag_controls():
         async with manager.run_test(size=(120, 30)) as pilot:
             await pilot.press("right")
             assert manager.focused.id == "isolated-runner"
-            await pilot.press("left", "space")
+            await pilot.press("left", "enter")
             await pilot.pause()
             assert isinstance(manager.screen, app.OrgSelectionScreen)
             assert manager.focused.id == "shape-table"
@@ -39,7 +39,7 @@ def test_runner_buttons_table_and_local_flag_controls():
             await pilot.pause()
             assert isinstance(manager.screen, app.FlagOverridesScreen)
             manager.screen.query_one("#flag-state-tax", Button).focus()
-            await pilot.press("down", "space")
+            await pilot.press("down", "enter")
             await pilot.pause()
             assert manager.focused.id == "flag-state-billing"
             assert manager.focused.label == "● ON"

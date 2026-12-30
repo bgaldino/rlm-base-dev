@@ -38,6 +38,15 @@ _PRIVATE_PARTS = {
     ".mcp-state",
     ".readback",
     ".access",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    ".git-credentials",
+    ".ssh",
+    ".gnupg",
+    ".kube",
+    ".docker",
+    "credentials.json",
 }
 _PRIVATE_PREFIXES = (
     ".agents/artifacts",
@@ -53,7 +62,12 @@ _PRIVATE_PREFIXES = (
     "extracted",
     "postman/archive",
 )
-_PRIVATE_GLOBS = (".env.*", "*.key", "*.pem", "*.p12", "*.pfx", "*.previous", "*.tmp", "*.bak")
+# An uncommitted file reaches the worker, and changed_files only lists it for review, so
+# this list is the guard. Keep it to names that only ever hold a secret: a broad pattern
+# such as *credentials* would also drop the repo's own externalCredentials metadata.
+_PRIVATE_GLOBS = (".env.*", "*.key", "*.pem", "*.p12", "*.pfx", "*.previous", "*.tmp", "*.bak",
+                  "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.jks", "*.keystore", "*.kdbx",
+                  "*.sfdx-url*", "*sfdxurl*", "*authurl*", "*auth-url*", "*auth_url*")
 
 
 def _git_env() -> dict[str, str]:

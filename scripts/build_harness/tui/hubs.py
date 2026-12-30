@@ -12,7 +12,9 @@ from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 def _sf_rows(*args):
     """Return only safe-shaped CLI result rows; never expose CLI output on errors."""
     try:
-        result = subprocess.run(["sf", *args, "--json"], cwd=REPO_ROOT, stdin=subprocess.DEVNULL,
+        # Same stripped environment signup uses, so a listed hub works there too.
+        from scripts.build_harness.isolated.live import host_sf
+        result = subprocess.run([*host_sf(), *args, "--json"], cwd=REPO_ROOT, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=15, check=True)
         rows = json.loads(result.stdout)["result"]
         return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []

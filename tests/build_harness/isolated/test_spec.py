@@ -204,3 +204,27 @@ def test_scenario_id_limits_match_worker_and_status(checkout):
     assert launcher.status(folder)["status"] == "prepared"
     with pytest.raises(ValueError, match="100 characters"):
         spec.resolve_scenario(checkout, chosen + "x", {}, 7, folder.name)
+
+
+def test_unrelated_repository_above_jobs_dir_does_not_block_prepare(checkout, tmp_path):
+    home = tmp_path / "dotfiles-home"
+    (home / ".git").mkdir(parents=True)
+    folder = spec.prepare_job(checkout, home / "runs", scenario_id="small", dev_hub="hub")
+    assert spec.validate_job(folder)["dev_hub"] == "hub"
+
+
+def test_prepare_makes_every_builds_base_folder_private(checkout, tmp_path, monkeypatch):
+    base = tmp_path / "home" / ".rlm-builds"
+    monkeypatch.setattr(spec, "builds_base", lambda: base)
+    (tmp_path / "home").mkdir(mode=0o755)
+    spec.prepare_job(checkout, base / "runs", scenario_id="small", dev_hub="hub")
+    for folder in (base, base / "runs"):
+        assert folder.stat().st_mode & 0o777 == 0o700
+
+
+def test_jobs_dir_inside_a_worktree_of_the_source_is_refused(checkout, tmp_path):
+    import subprocess
+    other = tmp_path / "other-worktree"
+    subprocess.run(["git", "-C", str(checkout), "worktree", "add", "-q", "--detach", str(other)], check=True)
+    with pytest.raises(ValueError, match="outside"):
+        spec.prepare_job(checkout, other / "jobs", scenario_id="small", dev_hub="hub")

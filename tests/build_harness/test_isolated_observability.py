@@ -113,6 +113,32 @@ def test_reorder_preserves_selection_and_new_attempt_invalidates_confirmation(mo
     asyncio.run(scenario())
 
 
+def test_recover_needs_a_second_press_and_shows_for_unresolved_signup(monkeypatch):
+    row = job(actions=["recover_signup"])
+    monkeypatch.setattr(dashboard.launcher, "statuses", lambda _: [row])
+    calls = []
+    monkeypatch.setattr(dashboard, "_action", lambda *args: calls.append(args) or "Action submitted.")
+
+    async def scenario():
+        app = Demo()
+        async with app.run_test(size=(100, 26)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            assert not screen.query_one("#job-recover").disabled
+            assert await pilot.click("#job-recover")
+            await pilot.pause()
+            assert not calls and "release this worker" in str(screen.query_one("#jobs-note").content)
+            screen.query_one("#job-recover").press()
+            for _ in range(50):
+                await pilot.pause(0.05)
+                if calls:
+                    break
+            assert calls, (screen.confirming, str(screen.query_one("#jobs-note").content), screen.busy)
+            assert calls[0][1] == "recover"
+
+    asyncio.run(scenario())
+
+
 def test_older_job_and_missing_or_changed_history(monkeypatch):
     legacy = job()
     for key in ("phase", "phases", "elapsed_seconds", "heartbeat_age_seconds", "verified", "signup_seconds", "retry_seconds"):

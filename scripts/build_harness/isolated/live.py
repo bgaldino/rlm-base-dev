@@ -43,10 +43,14 @@ def host_sf() -> list[str]:
     if not sf:
         raise ValueError("Install the Salesforce CLI on the host")
     # The auth pipe deliberately strips the parent environment. Do not forward
-    # overrides for credentials, default orgs, proxies or Node options.
+    # overrides for credentials, default orgs, proxies or Node options. A Linux
+    # keyring (libsecret) is reached over the session bus, so forward only the
+    # bus address and runtime dir, which select a socket and carry no secret.
     path = os.pathsep.join([str(Path(sf).absolute().parent), "/opt/homebrew/bin", "/usr/local/bin",
                             "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
-    return ["/usr/bin/env", f"HOME={Path.home()}", f"PATH={path}", "SF_DISABLE_LOG_FILE=true",
+    bus = [f"{k}={os.environ[k]}" for k in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
+           if sys.platform.startswith("linux") and os.environ.get(k)]
+    return ["/usr/bin/env", f"HOME={Path.home()}", f"PATH={path}", *bus, "SF_DISABLE_LOG_FILE=true",
             "SF_DISABLE_TELEMETRY=true", "SF_DISABLE_AUTOUPDATE=true", str(Path(sf).absolute())]
 
 
@@ -54,14 +58,21 @@ def write_state(directory, state):
     atomic_write_json(directory / "live.json", state)
 
 
-def _lock(stack, path, mode):
+def _lock(stack, path, mode, wait=0.0):
+    """Take an exclusive lock. ``wait`` retries briefly: the launcher's ownership
+    check holds a shared lock on job.json for an instant, which is not a second coordinator."""
     if path.is_symlink():
         raise ValueError("Cannot lock a symlink")
     handle = stack.enter_context(path.open(mode))
-    try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        raise ValueError(f"Already in use: {path.name}") from exc
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError as exc:
+            if time.monotonic() >= deadline:
+                raise ValueError(f"Already in use: {path.name}") from exc
+            time.sleep(0.1)
 
 
 def _inside(directory, relative):
@@ -485,7 +496,7 @@ def _load_job(path, lease, *, base, action, context, verification, continue_sign
     directory = path.resolve(strict=True)
     if directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
         raise ValueError("Job directories must be private (0700)")
-    _lock(lease, directory / "job.json", "rb")
+    _lock(lease, directory / "job.json", "rb", wait=5.0)
     state_path = _inside(directory, "live.json")
     state = None
     if state_path.exists():

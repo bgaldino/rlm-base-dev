@@ -322,3 +322,10 @@ def test_excluded_tree_does_not_hide_private_git_blobs(repo, git, tmp_path):
     git(repo, "commit", "-m", "unsafe file in omitted folder")
     with pytest.raises(ValueError, match="Private or generated"):
         capture_source(repo, tmp_path / "slim")
+
+
+@pytest.mark.parametrize("name", [".netrc", "id_rsa", "keys/id_ed25519.pub", "store.jks", "sub/credentials.json",
+                                  "org-authurl.txt", ".ssh/config"])
+def test_extra_secret_names_are_excluded(name):
+    assert source_module._excluded(name)
+    assert not source_module._excluded("unpackaged/post_integrations/externalCredentials/X.externalCredential-meta.xml")

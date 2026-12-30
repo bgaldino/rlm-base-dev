@@ -223,13 +223,14 @@ class Docker:
         _, container = self._owned(job, owner, running=True)
         return [*self._base(), "exec", "-i", "-w", "/work", container, "sf"]
 
-    def exec(self, job: dict[str, Any], owner: str, command: list[str], data: str | None = None) -> str:
+    def exec(self, job: dict[str, Any], owner: str, command: list[str], data: str | None = None,
+             timeout: float = 60) -> str:
         _, container = self._owned(job, owner, running=True)
         if not isinstance(command, list) or not command or any(not isinstance(part, str) for part in command):
             raise DockerError("Worker command must be a non-empty string list")
         try:
             result = subprocess.run([*self._base(), "exec", "-i", "-w", "/work", container, *command],
-                                    input=data, capture_output=True, text=True, timeout=60, check=False,
+                                    input=data, capture_output=True, text=True, timeout=timeout, check=False,
                                     env={})
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise DockerError("Worker command could not complete") from exc

@@ -70,7 +70,7 @@ def test_missing_hub_and_error_are_safe(monkeypatch):
     monkeypatch.setattr(hubs, "default_hub", lambda: "")
     monkeypatch.setattr(hubs, "authorized_hubs", lambda: [])
     def fail(*_):
-        raise ValueError("secret")
+        raise ValueError("Dev Hub alias is not authorized")
     monkeypatch.setattr(launcher, "doctor", fail)
     async def scenario():
         manager = app.BuildManagerApp()
@@ -84,7 +84,7 @@ def test_missing_hub_and_error_are_safe(monkeypatch):
             await pilot.pause()
             await manager.workers.wait_for_complete()
             status = str(manager.screen.query_one("#setup-status").content)
-            assert "Dev Hub check failed" in status and "secret" not in status
+            assert "Dev Hub check failed" in status and "Dev Hub alias is not authorized" in status
             assert not manager.screen.query_one("#setup-check").disabled
     asyncio.run(scenario())
 

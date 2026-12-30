@@ -9,13 +9,14 @@ from typing import Any
 
 import yaml
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Input, Label, Static
 
-from scripts.build_harness.harness.config import load_default_flags
+from scripts.build_harness.harness.config import parse_flag_comments
 from scripts.build_harness.isolated.source import read_source_file
-from .runner import parse_flag_comments
+from scripts.build_harness.isolated.spec import resolve_flags
+from .form_scroll import FormScroll
 
 
 def load_flag_context(draft: dict[str, Any]) -> dict[str, Any]:
@@ -28,21 +29,6 @@ def load_flag_context(draft: dict[str, Any]) -> dict[str, Any]:
         scenarios_doc = json.loads(scenarios_bytes)
     except (yaml.YAMLError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise ValueError(f"Could not parse selected build configuration: {exc}") from exc
-    defaults = load_default_flags(cci)
-    if not all(isinstance(name, str) for name in defaults):
-        raise ValueError("Selected project.custom flags must use text names.")
-    if any(not re.fullmatch(r"[A-Za-z0-9_]+", name) for name in defaults):
-        raise ValueError("Selected project.custom has an unsafe flag name.")
-    bool_flags = {name: value for name, value in defaults.items() if type(value) is bool}
-    scenarios = scenarios_doc.get("scenarios") if isinstance(scenarios_doc, dict) else None
-    matches = [item for item in scenarios or [] if isinstance(item, dict)
-               and item.get("scenario_id") == draft.get("scenario_id")]
-    if len(matches) != 1:
-        raise ValueError(f"Expected one selected profile named {draft.get('scenario_id')!r}; found {len(matches)}.")
-    preset = matches[0].get("flag_overrides", {})
-    if not isinstance(preset, dict):
-        raise ValueError("Selected profile flag_overrides must be a mapping.")
-    baseline = {**defaults, **preset}
     raw = draft.get("overrides", {})
     try:
         overrides = json.loads(raw or "{}") if isinstance(raw, str) else dict(raw or {})
@@ -50,12 +36,13 @@ def load_flag_context(draft: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Existing flag overrides are not valid JSON. Cancel and correct the advanced JSON first.") from exc
     if not isinstance(overrides, dict):
         raise ValueError("Existing flag overrides must be a JSON object.")
-    for name, value in preset.items():
-        if name in bool_flags and type(value) is not bool:
-            raise ValueError(f"Profile override {name} must be true or false.")
-    for name, value in overrides.items():
-        if name in bool_flags and type(value) is not bool:
-            raise ValueError(f"Boolean flag override {name} must be true or false.")
+    # The build resolves flags with this same function, so the editor cannot offer
+    # a combination that preparing the job would refuse.
+    defaults, preset, _ = resolve_flags(cci, scenarios_doc, draft.get("scenario_id"), overrides)
+    if not all(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_]+", name) for name in defaults):
+        raise ValueError("Selected project.custom has an unsafe flag name.")
+    bool_flags = {name: value for name, value in defaults.items() if type(value) is bool}
+    baseline = {**defaults, **preset}
     effective = {**baseline, **overrides}
     descriptions_grouped, descriptions = parse_flag_comments(cci_bytes.decode("utf-8"), bool_flags)
     editable = {name for _, names in descriptions_grouped for name in names}
@@ -125,7 +112,7 @@ class FlagEditorScreen(Screen[dict[str, Any] | None]):
             yield Static(self.heading, classes="section-title")
             yield Static("Loading the selected profile and project defaults…", id="flag-summary")
             yield Input(placeholder="Search flags", id="flag-search")
-            with VerticalScroll(id="flag-list"):
+            with FormScroll(id="flag-list"):
                 yield Vertical(id="flag-content")
             with Horizontal(id="flag-actions"):
                 yield Button(self.cancel_label, id=self.cancel_id)

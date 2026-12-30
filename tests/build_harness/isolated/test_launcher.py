@@ -162,6 +162,19 @@ def test_action_refuses_a_stale_selection(job):
         ui._action(selected, "recover")
 
 
+def test_act_reports_the_cli_outcome_and_refuses_unavailable_actions(job, monkeypatch):
+    state(job, status="recoverable")
+    row = launcher.status(job)
+    assert "recover" in row["actions"]
+    monkeypatch.setattr(launcher, "submit", lambda paths, **options: [{"status": "submitted"}])
+    assert launcher.act(job, "recover", expected=row)[0] == 0
+    monkeypatch.setattr(launcher, "submit", lambda paths, **options: [{"status": "recoverable"}])
+    assert launcher.act(job, "recover", expected=row)[0] == 50
+    with pytest.raises(ValueError, match="Job changed"):
+        launcher.act(job, "resume")
+    assert launcher.stop_target("") == "current" and launcher.stop_target("3") == 3
+
+
 def test_cancel_releases_only_a_queued_reservation(job, monkeypatch):
     monkeypatch.setenv("HOME", str(job.parent))
     base = job.parent / ".rlm-builds"

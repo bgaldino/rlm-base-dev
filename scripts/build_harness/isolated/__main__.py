@@ -17,7 +17,7 @@ from scripts.build_harness.harness.config import ROOT
 from . import verification
 from .source import DEFAULT_EXCLUDES
 from .spec import prepare_job
-from .statuses import RECOVERY, TERMINAL, VISIBLE
+from .statuses import TERMINAL, VISIBLE
 from .fsutil import jobs_root
 from .live_docker import MAX_WORKERS
 
@@ -93,24 +93,8 @@ def _emit(args, result, code=0, error_type=None, message=None, *, job_key=None, 
 
 
 def _result_code(command, result):
-    statuses = [row.get("status") for row in result if isinstance(row, dict)] if isinstance(result, list) else []
-    if any(status in RECOVERY
-           for status in statuses):
-        return 50, "recovery_needed", "Worker recovery or cleanup is required."
-    if any(status == "resume_blocked" for status in statuses):
-        return 30, "resume_blocked", "Resume is blocked by the current job state."
-    if "paused" in statuses and all(status in {"passed", "paused"} for status in statuses):
-        return 4, "paused", "The build paused at a resumable checkpoint."
-    if command == "cleanup":
-        success = all(row.get("disposed_at") for row in result)
-    elif command in {"check", "run", "recover", "resume"}:
-        success = all(status in {"ready", "passed", "submitted", "running", "queued", "starting"}
-                      for status in statuses) and len(statuses) == len(result)
-    else:
-        success = True
-    if success:
-        return 0, None, None
-    return 10, "failed", "The operation failed."
+    from .launcher import result_code
+    return result_code(command, result)
 
 
 def _error_code(command, exc):
@@ -415,12 +399,11 @@ def main(argv=None) -> int:
             from .launcher import cancel
             result = cancel(args.job, context=args.context)
         elif args.command == "stop":
+            from .launcher import stop_target
             from .stop import request_stop
             values = []
             for directory in args.job:
-                raw = args.after_step
-                after_step = int(raw) if raw.isdecimal() else raw
-                values.append(request_stop(directory, after_step=after_step, clear=args.clear,
+                values.append(request_stop(directory, after_step=stop_target(args.after_step), clear=args.clear,
                                            context=args.context))
             result = values
         elif args.command in {"check", "run", "recover", "resume", "cleanup"}:

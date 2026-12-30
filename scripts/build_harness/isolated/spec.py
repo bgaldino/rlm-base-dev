@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -15,7 +16,7 @@ import yaml
 
 from scripts.build_harness.harness import config
 from ..harness.step_control import validate_stop_after_step
-from .fsutil import RUN_ID, regular
+from .fsutil import RUN_ID, builds_base, regular
 from scripts.build_harness.harness.task_events import EVENT_ID, declared_names
 from tasks import flag_rules
 
@@ -36,14 +37,43 @@ def _file(root: Path, name: str) -> Path:
     return path
 
 
+class InputError(ValueError):
+    """A user-supplied setting is invalid. `field` names it for forms that need focus."""
+
+    def __init__(self, field: str, message: str):
+        super().__init__(message)
+        self.field = field
+
+
+def check_inputs(days, stop_after_step=None) -> None:
+    """The one place the lifetime and stop-step rules live."""
+    if type(days) is not int or not 1 <= days <= 30:
+        raise InputError("days", "Lifetime (days) must be between 1 and 30")
+    if stop_after_step is not None and (type(stop_after_step) is not int or stop_after_step < 1):
+        raise InputError("stop_after_step", "stop_after_step must be a positive integer")
+
+
 def _check_overrides(defaults: dict, overrides: dict) -> None:
     if not isinstance(overrides, dict):
-        raise ValueError("Flag overrides must be a mapping")
+        raise InputError("overrides", "Flag overrides must be a mapping")
     for key, value in overrides.items():
         if key not in defaults:
-            raise ValueError(f"Unknown project.custom setting: {key}")
+            raise InputError("overrides", f"Unknown project.custom setting: {key}")
         if type(value) is not type(defaults[key]):
-            raise ValueError(f"Wrong type for {key}, expected {type(defaults[key]).__name__}")
+            raise InputError("overrides", f"Wrong type for {key}, expected {type(defaults[key]).__name__}")
+
+
+def resolve_flags(cci: dict, scenarios_doc: dict, scenario_id: str, overrides: dict):
+    """Return (defaults, profile preset, preset plus overrides) with the build's own checks."""
+    defaults = config.load_default_flags(cci)
+    scenarios = config.load_scenarios(scenarios_doc)
+    selected = [item for item in scenarios if item["scenario_id"] == scenario_id]
+    if len(selected) != 1:
+        raise ValueError(f"Expected one scenario named {scenario_id}, found {len(selected)}")
+    preset = selected[0].get("flag_overrides", {})
+    _check_overrides(defaults, preset)
+    _check_overrides(defaults, overrides)
+    return defaults, preset, {**preset, **overrides}
 
 
 def step_names(root: Path) -> dict[int, str]:
@@ -58,32 +88,23 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
     """Use only data from the captured revision. The host provides the parsers."""
     if not isinstance(scenario_id, str) or not EVENT_ID.fullmatch(scenario_id):
         raise ValueError("Isolated scenario ID must start with a letter or digit and fit in 100 characters")
-    if type(days) is not int or not 1 <= days <= 30:
-        raise ValueError("Lifetime must be between 1 and 30 days")
+    check_inputs(days)
     cci = config.load_cci(_file(root, "cumulusci.yml"))
     steps = config.load_prepare_steps(cci)
     if not steps:
         raise ValueError("Missing prepare_rlm_org steps")
-    defaults = config.load_default_flags(cci)
     path = _file(root, "scripts/build_harness/scenarios.json")
-    scenarios = config.load_scenarios(json.loads(path.read_text(encoding="utf-8")))
-    selected = [item for item in scenarios if item["scenario_id"] == scenario_id]
-    if len(selected) != 1:
-        raise ValueError(f"Expected one scenario named {scenario_id}, found {len(selected)}")
-    profile = selected[0]
+    scenarios_doc = json.loads(path.read_text(encoding="utf-8"))
+    defaults, preset, merged = resolve_flags(cci, scenarios_doc, scenario_id, overrides)
+    profile = next(item for item in scenarios_doc["scenarios"] if item["scenario_id"] == scenario_id)
     if "stop_after_step" in profile and (type(profile["stop_after_step"]) is not int or profile["stop_after_step"] < 1):
         raise ValueError(f"{scenario_id}: stop_after_step must be a positive integer")
-    if stop_after_step is not None and (type(stop_after_step) is not int or stop_after_step < 1):
-        raise ValueError("stop_after_step must be a positive integer")
+    check_inputs(days, stop_after_step)
     if no_stop_after_step and stop_after_step is not None:
         raise ValueError("Choose either stop_after_step or no_stop_after_step")
     shape = _token(profile.get("org_shape") if shape_override is None else shape_override, "org shape")
     if shape not in cci.get("orgs", {}).get("scratch", {}):
         raise ValueError(f"Unknown scratch org shape: {shape}")
-    preset = profile.get("flag_overrides", {})
-    _check_overrides(defaults, preset)
-    _check_overrides(defaults, overrides)
-    merged = {**preset, **overrides}
     flags = config.compose_flags(defaults, merged)
     rules = flag_rules.load_rules(_file(root, "config/flag_rules.yml"))
     result = flag_rules.check(flags, rules=rules)
@@ -212,6 +233,22 @@ def materialize_work(directory: Path, job: dict) -> None:
             shutil.copyfile(item, dest)
 
 
+def _checkout_roots(source: Path) -> list[Path]:
+    """The source repository plus every worktree Git lists for it."""
+    roots = [source]
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(source), "worktree", "list", "--porcelain"],
+            capture_output=True, text=True, timeout=30, check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return roots
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            roots.append(Path(line[9:]).resolve())
+    return roots
+
+
 def prepare_job(
     source: Path, jobs_dir: Path, *, scenario_id: str, dev_hub: str,
     ref: str | None = None, include_local: bool = False, days: int = 7,
@@ -224,11 +261,16 @@ def prepare_job(
     if host_alias is not None:
         check_host_alias(host_alias)
     source, jobs_dir = source.resolve(strict=True), jobs_dir.resolve()
-    if jobs_dir.is_relative_to(source) or any(
-        (p / ".git").exists() for p in (jobs_dir, *jobs_dir.parents)
-    ):
-        raise ValueError("Choose a jobs directory outside all checkouts")
+    if any(jobs_dir.is_relative_to(root) for root in _checkout_roots(source)):
+        raise ValueError("Choose a jobs directory outside the source repository and its worktrees")
     jobs_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # mkdir applies 0700 only to the last folder, but prune requires the whole
+    # private artifact root to be owner-only.
+    base = builds_base()
+    if jobs_dir.is_relative_to(base):
+        for folder in (jobs_dir, *jobs_dir.parents):
+            if folder.is_relative_to(base):
+                folder.chmod(0o700)
     run_id = f"run-{uuid.uuid4().hex}"
     target = jobs_dir / run_id
     stage = Path(tempfile.mkdtemp(dir=jobs_dir, prefix=".preparing-"))

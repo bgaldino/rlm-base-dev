@@ -22,7 +22,7 @@ from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Static
 
@@ -31,6 +31,7 @@ from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, int
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
+from scripts.build_harness.tui.form_scroll import FormScroll
 from scripts.build_harness.tui.pickers import HubField
 from scripts.build_harness.tui.flag_editor import FlagEditorScreen
 from scripts.build_harness.tui.state import BuildConfig, OrgShape, PrepareStepView, RunEvent, RunEventKind
@@ -255,7 +256,7 @@ class OrgSelectionScreen(Screen[None]):
                 yield Button("Exit", id="exit-button", variant="error")
         yield Footer()
 
-    def action_open_row(self):
+    def on_data_table_row_selected(self, _event: DataTable.RowSelected) -> None:
         self.query_one("#next-button", Button).press()
 
     def on_mount(self) -> None:
@@ -357,7 +358,7 @@ class AliasDaysScreen(Screen[None]):
         yield Header(show_clock=True)
         with Vertical(id="wizard-panel"):
             yield Static("Step 2 of 4: Alias and Scratch Duration", classes="section-title")
-            with VerticalScroll(id="alias-days-fields"):
+            with FormScroll(id="alias-days-fields"):
                 yield Label("Org alias")
                 yield Input(id="alias-input", placeholder="e.g. dev-myfeature")
                 yield Label("Scratch org days")
@@ -825,15 +826,14 @@ class BuildManagerApp(App[None]):
         ("escape", "safe_exit", "Exit"),
         Binding("ctrl+q", "quit", "Exit", show=False, priority=True,
                 tooltip="Exit the app and return to the command prompt."),
-        # Handle form navigation before a containing scroller takes the arrows.
-        *(Binding(key, f"navigate('{key}')", description, show=False, priority=True)
+        # Widgets keep their own arrows (text cursor, table rows, menus); only an
+        # unhandled arrow moves focus. Enter and Space use each widget's defaults.
+        *(Binding(key, f"navigate('{key}')", description, show=False)
           for key, description in (
               ("up", "Previous control"),
               ("down", "Next control"),
               ("left", "Previous button"),
               ("right", "Next button"),
-              ("space", "Press button or toggle section"),
-              ("enter", "Open selected row"),
           )),
     ]
     CSS_PATH = "app.tcss"
@@ -900,25 +900,14 @@ class BuildManagerApp(App[None]):
         if not focus or self.screen.is_modal:
             return False
         key, = parameters
-        if key == "enter":
-            return isinstance(focus, DataTable) and focus.row_count > 0 and hasattr(self.screen, "action_open_row")
         if key in ("left", "right"):
             return isinstance(focus, Button) and isinstance(focus.parent, Horizontal)
-        if key == "space":
-            return isinstance(focus, Button) or isinstance(focus.parent, Collapsible)
-        return isinstance(focus, (Button, Input, Checkbox)) or isinstance(focus.parent, Collapsible)
+        return True
 
     def action_navigate(self, key: str) -> None:
-        """Move among controls without overriding text editing, menus or table selection."""
+        """Move focus among controls with the arrows a focused widget did not use."""
         focus = self.focused
-        if key == "enter":
-            self.screen.action_open_row()
-        elif key == "space":
-            if isinstance(focus, Button):
-                focus.press()
-            elif isinstance(focus.parent, Collapsible):
-                focus.parent.collapsed = not focus.parent.collapsed
-        elif key in ("left", "right"):
+        if key in ("left", "right"):
             siblings = [item for item in self.screen.focus_chain
                         if item.parent is focus.parent and isinstance(item, Button)]
             if focus in siblings:

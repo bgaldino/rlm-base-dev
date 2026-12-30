@@ -99,8 +99,8 @@ or interrupted build. An AI agent always builds through the harness
 ([AGENTS.md](../../AGENTS.md), DO NOT 10). A person can instead register the org with
 `cci org scratch ent <alias>` and run `cci flow run prepare_rlm_org --org <alias>`, which
 creates the org and builds it; that run can't resume, so after a failure it starts again
-from the first step. Running the flow on an org you already have is covered under
-[Deploy to an Existing Org](#deploy-to-an-existing-org).
+from the first step. Running tasks or flows on an org you already have is covered under
+[Work with an existing org](#work-with-an-existing-org).
 
 ### Create a Scratch Org
 
@@ -151,8 +151,10 @@ cci org default <cci-alias>
 cci task run <task-name> --org <cci-alias>
 ```
 
-Full builds always run through the harness. It normally creates a scratch org; to use a
-pre-registered scratch org, follow the [adoption requirements](../../skills/build-harness/references/implementation-notes.md#adoption-pause-and-isolated-job-evidence).
+Full builds always run through the harness. It normally creates a scratch org. A full build
+against an org that already exists (rather than one the harness creates) is not a plain
+`cci flow run prepare_rlm_org`: it follows the adoption path, with its
+[adoption requirements](../../skills/build-harness/references/implementation-notes.md#adoption-pause-and-isolated-job-evidence).
 
 ### Replace a scratch org and rebuild
 

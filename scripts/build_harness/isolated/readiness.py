@@ -35,17 +35,25 @@ def _date(value):
 
 
 def check_tables(names, rows, start):
-    """Return False for an in-flight refresh. Missing, stale and warning rows fail."""
+    """Return False for an in-flight refresh.
+
+    Same rules as ``wait_for_org_readiness`` (tasks/rlm_wait_for_org_readiness.py): a
+    table missing from the org or not Active is skipped, as the refresh task skips it
+    (all skipped fails), and ``CompletedWithWarnings`` counts as finished. Failed rows,
+    a failure reason and a sync that predates the build still fail.
+    """
     expected = {name.casefold() for name in names}
-    if len(rows) != len(expected) or {r["DeveloperName"].casefold() for r in rows} != expected:
+    if {r["DeveloperName"].casefold() for r in rows} - expected or len(rows) != len({r["DeveloperName"].casefold() for r in rows}):
         raise ValueError("Decision table set mismatch")
+    active = [r for r in rows if r["Status"] == "Active"]
+    if not active:
+        raise ValueError("No active decision table to confirm")
     pending = False
-    for row in rows:
+    for row in active:
         status = row["RefreshStatus"]
-        if (row["Status"] != "Active" or row["RefreshFailureReason"] or not status
-                or status in {"Failed", "CompletedWithWarnings"}):
+        if row["RefreshFailureReason"] or not status or status == "Failed":
             raise ValueError("Decision table refresh unsuccessful")
-        if status != "Completed":
+        if status not in {"Completed", "CompletedWithWarnings"}:
             pending = True
             continue
         sync = [_date(row[k]) for k in ("LastSyncDate", "LastIncrementalSyncDate") if row[k]]
@@ -89,7 +97,7 @@ def read_back(docker, directory, job, owner, identity):
     start = _date(first.read_text().strip())
     result = docker.exec(job, owner, ["bash", "-c",
                          'exec /opt/pipx/venvs/cumulusci/bin/python - "$1"', "read",
-                         scenario + "/scenario_manifest.json"], data=_TABLES)
+                         scenario + "/scenario_manifest.json"], data=_TABLES, timeout=600)
     info = json.loads(result.strip().splitlines()[-1])
     names = info["tables"]
     if info["username"] != identity["username"] or not all(re.fullmatch(r"\w+", n) for n in names):
@@ -101,7 +109,7 @@ def read_back(docker, directory, job, owner, identity):
         deadline = time.monotonic() + 600
         while True:
             response = json.loads(docker.exec(job, owner, [
-                "sf", "data", "query", "--target-org", job.get("worker_sf_alias", job["sf_alias"]), "-q", soql, "--json"]))
+                "sf", "data", "query", "--target-org", job.get("worker_sf_alias", job["sf_alias"]), "-q", soql, "--json"], timeout=600))
             if check_tables(names, response["result"]["records"], start):
                 break
             if time.monotonic() >= deadline:
@@ -109,5 +117,5 @@ def read_back(docker, directory, job, owner, identity):
             time.sleep(30)
     docker.exec(job, owner, ["bash", "-c",
                 'exec cci task run check_search_index_readiness --org "$1" -o strict true',
-                "check", job["org_alias"]])
+                "check", job["org_alias"]], timeout=600)
     return {"tables": len(names), "index": "ready", "scratch": True}

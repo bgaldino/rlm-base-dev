@@ -58,7 +58,7 @@ def test_invalid_selection_rejected_before_submission(opts, monkeypatch, capsys)
 
 
 def test_only_selected_probes_and_receipt_binding(tmp_path, monkeypatch):
-    job = {"sf_alias": "test", "effective_flags": {"large_stx": True, "tax": False, "quote_est_tax": False}}
+    job = {"sf_alias": "test", "effective_flags": {"large_stx": True, "tax": False, "quote_est_tax": False, "qb": True, "mfg": False, "refresh": False}}
     selection = verification.resolve(checks=["estimated_tax"])
     plan = features.stage_features(tmp_path, job, selection)
     assert not plan["records"]["checks"]
@@ -82,7 +82,7 @@ def test_only_selected_probes_and_receipt_binding(tmp_path, monkeypatch):
 def test_existing_org_verification(tmp_path, monkeypatch, capsys, mismatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     path = tmp_path / "scenario_manifest.json"
-    path.write_text(json.dumps({"effective_flags": {"tax": True, "quote_est_tax": False}}))
+    path.write_text(json.dumps({"effective_flags": {"tax": True, "quote_est_tax": False, "qb": True, "mfg": False, "refresh": False}}))
     monkeypatch.setattr(live, "host_sf", lambda: ["sf"])
     monkeypatch.setattr(live_auth, "_display", lambda *a: dict(id="org", username="test", accessToken="sensitive-token-canary"))
     monkeypatch.setattr(features, "_one_org", lambda *a: "other" if mismatch else "org")
@@ -105,7 +105,8 @@ def test_existing_org_verification(tmp_path, monkeypatch, capsys, mismatch):
 
 
 def test_conditional_grant_skip_is_explicit(tmp_path, monkeypatch):
-    flags = dict(tax=True, quote_est_tax=False, prm=True, prm_exp_bundle=True, tso=False)
+    flags = dict(tax=True, quote_est_tax=False, prm=True, prm_exp_bundle=True, tso=False,
+                 qb=True, mfg=False, refresh=False)
     selection = verification.resolve(checks=["prm_partner_grants"])
     job = {"sf_alias": "test", "effective_flags": flags}
     features.stage_features(tmp_path, job, selection)
@@ -139,7 +140,7 @@ def test_new_check_is_discovered_and_composes_without_dispatch_changes(tmp_path,
     assert "Example marker" in _verification_details(plan)
     assert cli.main(["verification-profiles", "--format", "json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["checks"]["example"]["flags"] == ["example_flag"]
-    job = dict(sf_alias="example", effective_flags=dict(example_flag=True, quote_est_tax=False, tax=True))
+    job = dict(sf_alias="example", effective_flags=dict(example_flag=True, quote_est_tax=False, tax=True, qb=True, mfg=False, refresh=False))
     features.stage_features(tmp_path, job, plan)
     monkeypatch.setattr(features, "_one_org", lambda *a: "org")
     monkeypatch.setattr(features, "_schema", lambda *a: set())
@@ -177,3 +178,19 @@ def test_prune_verification_requires_completed_old_private_receipts(tmp_path, mo
     assert len(list(root.iterdir())) == 4
     assert cli.main([*args, "--force"]) == 20
     assert cli.main([*args, "--older-than-days", "0"]) == 20
+
+
+@pytest.mark.parametrize("extra,enabled", [(dict(qb=True, mfg=False, refresh=False), True),
+                                           (dict(qb=False, mfg=True, refresh=False), True),
+                                           (dict(qb=False, mfg=False, refresh=False), False),
+                                           (dict(qb=True, mfg=False, refresh=True), False)])
+def test_estimated_tax_follows_the_tax_policy_gate(extra, enabled):
+    from scripts.build_harness.isolated.core_checks import CHECKS
+    check = CHECKS["estimated_tax"]
+    flags = dict(quote_est_tax=True, tax=True, **extra)
+    spec = check.expect({name: flags[name] for name in check.flags})
+    assert spec["enabled"] is enabled
+    assert bool(spec["gate_reason"]) is (not enabled)
+    partner = CHECKS["prm_partner_grants"].expect(
+        dict(flags, prm=True, prm_exp_bundle=True, tso=True))
+    assert partner["enabled"] is enabled

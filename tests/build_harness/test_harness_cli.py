@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.build_harness.harness.config import load_prepare_steps
+from scripts.build_harness.harness.config import Step, load_prepare_steps
 from scripts.build_harness.harness.io import load_json, write_json
 
 
@@ -149,6 +149,35 @@ def test_cmd_resume_blocks_when_checkpoint_flags_drift_from_empty_dict(tmp_path,
 
     exit_code = harness.cmd_resume(_resume_args("run-1"))
     assert exit_code == harness.EXIT_RESUME_BLOCKED
+
+
+def test_cmd_resume_rejects_invalid_stop_target_without_touching_the_summary(tmp_path, monkeypatch) -> None:
+    output_root = tmp_path / ".harness" / "runs"
+    run_dir = output_root / "run-stop"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    write_json(scenario_dir / "checkpoint.json", {
+        "failed_step": 2, "last_successful_step": 1, "org_alias": "harness-ent-default-3",
+    })
+    write_json(run_dir / "run_summary.json", {"run_id": "run-stop", "status": "failed", "scenario_results": []})
+    before = (run_dir / "run_summary.json").read_text()
+
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(harness, "load_cci", lambda _path: {})
+    monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {})
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci, _flow: [
+        Step(step_number=n, target_type="task", target_name=f"t{n}", when=None) for n in (1, 2, 3)
+    ])
+    monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "flag_overrides": {}}])
+    monkeypatch.setattr(harness, "select_scenarios", lambda items, _selected: items)
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_k: pytest.fail("must not run"))
+    args = _resume_args("run-stop")
+    args.stop_after_step = 99
+    args.no_stop_after_step = False
+
+    assert harness.cmd_resume(args) == harness.EXIT_CONFIG_ERROR
+    assert (run_dir / "run_summary.json").read_text() == before
+    assert not (run_dir / "report.md").exists()
 
 
 def test_cmd_resume_allows_missing_checkpoint_flags(tmp_path, monkeypatch) -> None:
