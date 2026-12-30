@@ -657,7 +657,8 @@ def test_a_runtime_write_is_sent_first():
     for module, (argv, write) in WRITE_FIRST.items():
         name = module.__name__.rsplit(".", 1)[1]
         code, err, sent = _run_with_sf(module, argv, _org())
-        check(f"{name}: the write is the first call", code == 0 and sent[0].startswith(write), repr((code, sent, err[-200:])))
+        check(f"{name}: the write is the first call and is sent once",
+              code == 0 and sent[0].startswith(write) and sum(c.startswith(write) for c in sent) == 1, repr((code, sent, err[-200:])))
         code, err, sent = _run_with_sf(module, argv, _org(write=NO_SIGN_IN))
         check(f"{name}: a connection lost on the write itself is 1",
               code == 1 and len(sent) == 1 and sent[0].startswith(write), repr((code, sent, err[-200:])))

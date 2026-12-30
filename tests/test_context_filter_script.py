@@ -209,6 +209,22 @@ def test_delete_command():
     code, text = org.run("--delete", "Old", "--confirm")  # is refused in the words for a filter that is gone
     check("a refused delete is an error, whatever the read-back says", code == 1 and "did not delete Old" in text, text)
 
+    org = Org(Old=_stored())
+    real = org.request
+
+    def lost(method, *a, **k):
+        if method == "DELETE":
+            raise mcf.ContextClientError("no reply", body="", returncode=1)
+        return real(method, *a, **k)
+
+    org.request = lost
+    code, text = org.run("--delete", "Old", "--confirm")
+    check("a reply lost on the DELETE is 1, not 2", code == 1 and "no reply" in text, repr((code, text)))
+    org, calls = Org(Old=_stored()), []
+    org.get = org.request = lambda *a, **k: calls.append(a) or {}
+    code, text = org.run("--delete", "Old", "--confirm-delete")
+    check("--confirm-delete is a usage error before any call", code == 2 and not calls, repr((code, calls, text)))
+
 
 def test_read_commands():
     code, text = Org(Old=_stored()).run("--list")

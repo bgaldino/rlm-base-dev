@@ -122,10 +122,10 @@ def test_link_command():
         check(f"{label} is refused", _run_link([], *argv)[0] == 2)
 
 
-def _link_calls(argv, linked=(), retrieve=None, query=None):
+def _link_calls(argv, linked=(), retrieve=None, query=None, readback=None):
     """Run the command with ``sf`` itself stubbed: (exit code, the calls in order, stderr).
 
-    ``retrieve`` is the CompletedProcess of a retrieve that fails, ``query`` that of a SOQL query that fails.
+    ``retrieve`` is the CompletedProcess of a retrieve that fails, ``query`` that of a SOQL query that fails, ``readback`` that of one that fails after the deploy.
     """
     sent, now, err = [], list(linked), io.StringIO()
 
@@ -146,7 +146,7 @@ def _link_calls(argv, linked=(), retrieve=None, query=None):
             return done({})
         if "/query?" in args[4]:
             sent.append("query")
-            return query or done({"records": [{"Id": "11O1"}]})
+            return ("deploy" in sent and readback) or query or done({"records": [{"Id": "11O1"}]})
         sent.append("links")
         return done({"contextDefinitionTransformations": [{"name": d} for d in now]})
 
@@ -170,6 +170,8 @@ def test_link_calls_in_order():
           code == 0 and sent == ["retrieve", "query", "links", "query", "query", "deploy", "query", "links"], repr((code, sent, err)))
     code, sent, err = _link_calls(["--dpe", "DpeB"], ["DpeA"], query=denied)
     check("a new link where queries are denied: no deploy, 1", code == 1 and "deploy" not in sent, repr((code, sent, err)))
+    code, sent, err = _link_calls(["--dpe", "DpeB"], ["DpeA"], readback=no_sign_in)
+    check("a sign-in lost after the deploy is 1, not 2", code == 1 and "deploy" in sent, repr((code, sent, err)))
     broken = failed(json.dumps({"message": "retrieve failed"}))
     for label, query in (("no sign-in", no_sign_in), ("queries that work", None)):
         code, sent, err = _link_calls(["--dpe", "DpeB"], retrieve=broken, query=query)
