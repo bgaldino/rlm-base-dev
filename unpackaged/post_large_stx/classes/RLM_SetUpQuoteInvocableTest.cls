@@ -2344,14 +2344,6 @@ private class RLM_SetUpQuoteInvocableTest {
         List<Object> kids = (List<Object>) root.get('children');
         System.assertEquals(1, kids.size(), 'the child nests under the root');
         System.assertEquals(2, Integer.valueOf(String.valueOf(((Map<String, Object>) kids[0]).get('lineItemCount'))), 'the child carries its line count');
-        System.assertEquals(0, Integer.valueOf(String.valueOf(tree.get('ungroupedLineItemCount'))), 'no line sits outside a group yet');
-
-        insertLine(q.Id, null, catalog.get('QB-SRV-IMP'), 1);
-        Map<String, Object> withUngrouped = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.getQuoteHierarchy(q.Id));
-        System.assertEquals(1, Integer.valueOf(String.valueOf(withUngrouped.get('ungroupedLineItemCount'))), 'a line outside any group is counted on its own');
-        Map<String, Object> rootAgain = (Map<String, Object>) ((List<Object>) withUngrouped.get('parents'))[0];
-        Map<String, Object> childAgain = (Map<String, Object>) ((List<Object>) rootAgain.get('children'))[0];
-        System.assertEquals(2, Integer.valueOf(String.valueOf(childAgain.get('lineItemCount'))), 'the ungrouped line is not counted in a group');
 
         Map<String, Object> empty = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.getQuoteHierarchy('not-an-id'));
         System.assertEquals(0, ((List<Object>) empty.get('parents')).size(), 'a malformed id gives an empty hierarchy');

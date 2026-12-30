@@ -3569,8 +3569,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       // Back retires it.
       const hierarchyRead = (this._hierarchyReadId || 0) + 1;
       this._hierarchyReadId = hierarchyRead;
-      const askedQuoteId = this.quoteId;
-      const askedStep = this.step;
       let tree;
       try {
         const raw = await getQuoteHierarchy({ quoteId: this.quoteId });
@@ -3580,13 +3578,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         console.error("RLM_SetUpQuoteWizard: getQuoteHierarchy failed", e);
         tree = { parents: [] };
       }
-      if (
-        hierarchyRead !== this._hierarchyReadId ||
-        askedQuoteId !== this.quoteId ||
-        askedStep !== this.step
-      ) {
-        return;
-      }
+      if (hierarchyRead !== this._hierarchyReadId) return;
       this.existingHierarchy = tree;
       this.captureOriginalGroupNamesFromHierarchy();
       this.existingTreeDisplayJson = this.buildExistingGroupsTreeJson();
