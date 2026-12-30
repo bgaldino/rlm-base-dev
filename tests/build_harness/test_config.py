@@ -504,7 +504,8 @@ class TestPrepareScenarioProjectRoot:
 
         def commit(cwd):
             git(cwd, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                "-c", "commit.gpgsign=false", "commit", "-qm", "fixture", "--allow-empty")
+                "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+                "commit", "-qm", "fixture", "--allow-empty")
 
         git(fake_repo, "init", "-q")
         git(fake_repo, "add", "cumulusci.yml", "scripts", "force-app", "robot")

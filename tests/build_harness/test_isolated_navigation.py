@@ -14,7 +14,8 @@ from scripts.build_harness.tui.app import BuildManagerApp
 
 
 def _git(cwd: Path, *args: str) -> None:
-    result = subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=cwd,
+    result = subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false",
+                             "-c", "gc.auto=0", *args], cwd=cwd,
                             check=False, capture_output=True, text=True)
     if result.returncode:
         raise AssertionError(result.stderr)

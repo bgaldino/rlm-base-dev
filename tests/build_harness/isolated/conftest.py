@@ -15,7 +15,8 @@ def git():
                    GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
                    GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid")
         return subprocess.check_output(
-            ["git", "-c", "core.hooksPath=" + os.devnull, "-c", "commit.gpgSign=false", *args],
+            ["git", "-c", "core.hooksPath=" + os.devnull, "-c", "commit.gpgSign=false",
+             "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
             cwd=root, text=True, env=env,
         ).strip()
 
