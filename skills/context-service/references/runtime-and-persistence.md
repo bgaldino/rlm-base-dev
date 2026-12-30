@@ -536,9 +536,10 @@ or within a single request.
 > `context_session.py --persist` and `persist_context_instance.py` poll the
 > tracker by `Id` after persist (`_runtime.confirm_persist`), print
 > `persist outcome: OK …` / `persist outcome: FAILED …`, and **exit non-zero on a
-> confirmed failure** or when the tracker cannot be read — so a dirty persist is not reported as success. Control the
+> confirmed failure** or when the query of the tracker fails. No row, or a job still running when the poll ends,
+> exits 0, so read the printed outcome. Control the
 > poll with `--persist-poll-seconds` / `--poll-seconds` (default 30) and opt out
-> with `--no-confirm-persist` / `--no-confirm` (reports only the `referenceId`).
+> with `--no-confirm-persist` / `--no-confirm` (the session then does not fail for a missing `referenceId`).
 > `create_context_instance.py` / the session likewise abort (non-zero, no
 > `contextId` emitted) when create returns `isSuccess:false` or no `contextId`.
 

@@ -30,7 +30,8 @@ Org access: writes.
 Exit codes: 0 applied, nothing to do, logged by ``--dry-run``, or the plan passed ``--validate-only``; 1 the plan
 has an error, the org's definition does not fit it, or a call failed; 2 wrong options, a plan that cannot be read,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1.
+sign-in lost after a write was sent gives 1. With both ``--skip-lint`` and ``--validate-only`` no plan is read and the
+exit code is 0.
 
 Examples
 --------

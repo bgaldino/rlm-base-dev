@@ -43,8 +43,8 @@ Caveats
 
 Org access: reads.
 
-Exit codes: 0 compared, whether or not anything differs; 1 a call failed, or the plan is not valid or
-defines nothing; 2 wrong options, a plan that cannot be read,
+Exit codes: 0 compared, whether or not anything differs; 1 a call failed, or no definition can be built
+from the plan (a ``contexts`` entry that is not an object is skipped); 2 wrong options, a plan that cannot be read,
 no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
