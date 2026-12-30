@@ -124,7 +124,7 @@ def parse_flat_yaml(text: str) -> Dict[str, Any]:
 def _int_or(value: Any, default: int) -> int:
     try:
         return int(float(value)) if value not in (None, "") else default
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -223,7 +223,7 @@ class BuildStamp:
         if version not in (None, ""):
             try:
                 parsed = int(float(version))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 # A hand-edited record must not break every read: show it as far as v1 can.
                 stamp = cls._from_v1(row, name)
                 stamp.notes.append(f"RLM_SchemaVersion__c is not a number ({version!r}): read as a v1 record")

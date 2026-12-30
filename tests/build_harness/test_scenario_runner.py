@@ -781,7 +781,16 @@ def test_build_stamp_env_uses_only_known_run_manifest_values(tmp_path) -> None:
         "RLM_BUILD_SCENARIO": "s",
         "RLM_BUILD_STARTED_AT": "2026-01-01T00:00:00Z",
         "RLM_BUILD_START_COMMIT": "abc",
+        "RLM_BUILD_START_DIRTY": "",
     }
+
+
+def test_build_stamp_env_blanks_start_values_the_manifest_lacks(tmp_path) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    env = scenario_runner.build_stamp_env(run_dir, "s")
+    for key in ("RLM_BUILD_STARTED_AT", "RLM_BUILD_START_COMMIT", "RLM_BUILD_START_DIRTY"):
+        assert env[key] == ""  # blank overrides a value exported in the parent environment
 
 
 def test_build_stamp_env_does_not_infer_missing_start_dirty(tmp_path, monkeypatch) -> None:
@@ -792,7 +801,7 @@ def test_build_stamp_env_does_not_infer_missing_start_dirty(tmp_path, monkeypatc
     monkeypatch.setattr(scenario_runner, "_start_dirty", lambda _root: pytest.fail("must not resample"))
     env = scenario_runner.build_stamp_env(run_dir, "s")
     assert manifest.read_text(encoding="utf-8") == json.dumps({"git_sha": "abc"})
-    assert "RLM_BUILD_START_DIRTY" not in env
+    assert env["RLM_BUILD_START_DIRTY"] == ""
 
 
 def test_stamp_retry_does_not_reuse_old_or_previous_attempt_receipts(tmp_path, monkeypatch) -> None:
@@ -858,7 +867,7 @@ def test_build_stamp_env_keeps_corrupt_manifest_and_does_not_sample_dirty(tmp_pa
     env = scenario_runner.build_stamp_env(run_dir, "s")
 
     assert manifest.read_text(encoding="utf-8") == "{not json"
-    assert "RLM_BUILD_START_DIRTY" not in env
+    assert env["RLM_BUILD_START_DIRTY"] == ""
 
 
 def test_start_dirty_survives_undecodable_git_output(tmp_path, monkeypatch) -> None:

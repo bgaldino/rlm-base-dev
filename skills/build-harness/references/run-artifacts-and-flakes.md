@@ -59,12 +59,14 @@ the sf alias and `HISTORY_ONLY=true` for a history-only write (`prepare_ux` and 
 
 After the task, check the rows in the org. If resuming the same run, also match the history name
 printed by the current task in its `RLM_BUILD_STAMP` line. Set `HISTORY` to that name for a resume
-and leave it empty for a new run. A resume that skips stamping retains the previous receipt.
+and leave it empty only for a new run. A resume whose current name is unknown (refused before the
+verdict line, or one that skipped stamping) is unverified, not a match: do not run the check with an
+empty `HISTORY`. Set `SCENARIO` to the scenario id; a matrix run holds one stamp per scenario.
 
 ```bash
 python -m scripts.build_stamp read --target-org "$TARGET" --record all --json |
-  jq -e --arg r "$RUN_ID" --arg c "$COMMIT" --arg f "$FLOW" --arg h "${HISTORY:-}" --argjson only "$HISTORY_ONLY" '
-    [.[] | select(.run.run_id == $r and .run.flow == $f and (.git.start_commit // .git.commit) == $c)] as $rows |
+  jq -e --arg r "$RUN_ID" --arg sc "$SCENARIO" --arg c "$COMMIT" --arg f "$FLOW" --arg h "${HISTORY:-}" --argjson only "$HISTORY_ONLY" '
+    [.[] | select(.run.run_id == $r and .run.scenario == $sc and .run.flow == $f and (.git.start_commit // .git.commit) == $c)] as $rows |
     [$rows[] | select(.record_name != "Latest" and ($h == "" or .record_name == $h))] as $history |
     ($history | length) == 1 and
       (if $only then ([$rows[] | select(.record_name == "Latest")] | length) == 0

@@ -95,6 +95,9 @@ def query_rows(target_org: str, runner=None, names: Optional[List[str]] = None,
     rows = result.get("records") if isinstance(result, dict) else None
     if not isinstance(rows, list) or result.get("done") is False:
         raise BuildStampError("the query response has no complete records list")
+    total = result.get("totalSize")
+    if isinstance(total, int) and not isinstance(total, bool) and total != len(rows):
+        raise BuildStampError(f"the query response lists {len(rows)} record(s) but totalSize is {total}")
     if any(not isinstance(r, dict) or not isinstance(r.get("DeveloperName"), str)
            or not r["DeveloperName"] for r in rows):
         raise BuildStampError("the query returned a record without a name")
@@ -117,6 +120,9 @@ def read_stamps(target_org: str, record_name: str = record.LATEST, runner=None,
     Raises ``BuildStampError`` if the query fails or the named record does not exist.
     """
     rows = query_rows(target_org, runner)
+    if record_name != "all":
+        # Parse only the wanted row: one malformed neighbour must not break a read of a good record.
+        rows = [r for r in rows if r.get("DeveloperName") == record_name]
     try:
         stamps = [BuildStamp.from_record(r) for r in rows]
     except BuildStampError:

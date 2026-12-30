@@ -630,6 +630,32 @@ class Org(unittest.TestCase):
             self.assertIn("stamp@example.com", cmd)
             self.assertNotIn("--access-token", cmd)
 
+    def test_query_total_size_must_match_the_records_listed(self):
+        class Short(FakeRunner):
+            def __call__(self, command, **kw):
+                done = super().__call__(command, **kw)
+                if command[1:3] == ["data", "query"] and "FROM Organization" not in command[command.index("--query") + 1]:
+                    body = json.loads(done.stdout)
+                    body["result"]["totalSize"] = 1
+                    body["result"]["records"] = []
+                    return completed(command, stdout=json.dumps(body))
+                return done
+        with self.assertRaises(BuildStampError):
+            org.query_rows("u@example.com", Short())
+
+    def test_status_zero_does_not_hide_a_failed_exit(self):
+        result = completed(["sf"], stdout=json.dumps({"status": 0, "result": {}}), returncode=1)
+        with self.assertRaises(BuildStampError):
+            collect.sf_json(["org", "display"], lambda *a, **k: result)
+
+    def test_named_read_ignores_a_malformed_neighbour(self):
+        good = row_from_record_xml("v2_latest.md-meta.xml")
+        bad = dict(good, DeveloperName="Other", RLM_SchemaVersion__c="1e999")
+        stamps = org.read_stamps("u@example.com", "Latest", FakeRunner(org_rows=[good, bad]), check_org=False)
+        self.assertEqual([s.record_name for s in stamps], ["Latest"])
+        stamps = org.read_stamps("u@example.com", "all", FakeRunner(org_rows=[good, bad]), check_org=False)
+        self.assertEqual(len(stamps), 2)  # an overflowing version is read as v1, not a crash
+
     def test_existing_history_name_is_refused_and_nothing_deploys(self):
         stamp = make_stamp()
         name = record.history_name(stamp)

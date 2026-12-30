@@ -58,7 +58,7 @@ def sf_json(args: List[str], runner=None, timeout: int = 120, cwd: Optional[str]
         return {"status": result.returncode, "result": output}
     if not isinstance(output, dict):
         raise BuildStampError(f"sf returned an unexpected JSON value ({type(output).__name__})")
-    if check and output.get("status", result.returncode) != 0:
+    if check and (result.returncode != 0 or output.get("status", 0) != 0):
         raise BuildStampError(str(output.get("message") or "sf command failed"))
     return output
 

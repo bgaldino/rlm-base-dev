@@ -65,12 +65,13 @@ def build_stamp_env(run_dir: Path, scenario_id: str) -> Dict[str, str]:
         "RLM_BUILD_RUN_ID": run_dir.name,
         "RLM_BUILD_SCENARIO": scenario_id,
     }
-    if manifest.get("started_at"):
-        env["RLM_BUILD_STARTED_AT"] = str(manifest["started_at"])
-    if manifest.get("git_sha"):
-        env["RLM_BUILD_START_COMMIT"] = str(manifest["git_sha"])
+    # Empty, not absent: a start value exported in the parent environment is not this run's.
+    env["RLM_BUILD_STARTED_AT"] = str(manifest["started_at"]) if manifest.get("started_at") else ""
+    env["RLM_BUILD_START_COMMIT"] = str(manifest["git_sha"]) if manifest.get("git_sha") else ""
     if "start_dirty" in manifest:
         env["RLM_BUILD_START_DIRTY"] = "true" if manifest["start_dirty"] else "false"
+    else:
+        env["RLM_BUILD_START_DIRTY"] = ""
     return env
 
 
@@ -525,6 +526,7 @@ def run_single_scenario(
             step_completed = False
             latest_result: Dict[str, Any] = {}
             latest_stamp_receipt: Optional[Dict[str, Any]] = None
+            attempt_receipt_paths: List[Path] = []
             total_attempt_duration = 0.0
             while attempt <= retry_budget:
                 latest_stamp_receipt = None
@@ -532,18 +534,23 @@ def run_single_scenario(
                 if step.target_name == "stamp_git_commit":
                     receipt_path = scenario_dir / f"build_stamp_{uuid.uuid4().hex}.json"
                     attempt_env["RLM_BUILD_STAMP_OUT"] = str(receipt_path)
+                    attempt_receipt_paths.append(receipt_path)
+                    # Marks the attempt: the task overwrites it, and a leftover empty one tells
+                    # the report that an attempt began and never produced an event.
+                    with suppress(OSError):
+                        receipt_path.write_text("{}", encoding="utf-8")
                 latest_result = run_command(
                     root, base_cmd, log_path, print_prefix=f"[{scenario_id}] ",
                     cwd=project_root, emit_output=stream_output, env=attempt_env,
                 )
                 if step.target_name == "stamp_git_commit":
                     # A retry that never reaches the task cannot inherit the previous receipt.
+                    # The file stays on disk until its event is appended, so an interruption
+                    # (a failed append, a stop during retry backoff) leaves it for the report.
                     with suppress(OSError, ValueError):
                         receipt = load_json(receipt_path)
-                        if isinstance(receipt, dict):
+                        if isinstance(receipt, dict) and receipt:
                             latest_stamp_receipt = receipt
-                    with suppress(OSError):
-                        receipt_path.unlink(missing_ok=True)
                 total_attempt_duration += float(latest_result.get("duration_seconds") or 0.0)
                 failure_class = latest_result["failure_class"]
                 if latest_result["exit_code"] == 0:
@@ -576,6 +583,9 @@ def run_single_scenario(
                 if latest_stamp_receipt is not None:
                     event_payload["stamp_receipt"] = latest_stamp_receipt
             record_event(event_payload)
+            for stale_receipt in attempt_receipt_paths:
+                with suppress(OSError):
+                    stale_receipt.unlink(missing_ok=True)
 
             if step_completed:
                 last_completed_step = step.step_number

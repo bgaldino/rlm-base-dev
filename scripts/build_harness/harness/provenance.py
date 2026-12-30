@@ -35,8 +35,26 @@ def write_build_provenance(
     # The task reads both records immediately after deploy. A report never needs a live org.
     event = stamp_event or {}
     receipt = event.get("stamp_receipt") or {}
+    # A receipt still on disk has no event: its attempt was interrupted before the event was
+    # appended. It is newer than any recorded event, so it replaces the old verdict.
+    interrupted = False
+    orphans = sorted(
+        scenario_dir.glob("build_stamp_*.json"), key=lambda p: p.stat().st_mtime, reverse=True
+    )
+    for orphan in orphans:
+        try:
+            loaded = load_json(orphan)
+        except (OSError, ValueError):
+            continue
+        if isinstance(loaded, dict):
+            receipt, interrupted = loaded, True
+            break
+    else:
+        if orphans:
+            receipt, interrupted = {}, True
     stamp_summary = {
-        "attempted": stamp_event is not None,
+        "attempted": stamp_event is not None or interrupted,
+        "interrupted_attempt": interrupted,
         "event_status": event.get("status"),
         "duration_seconds": event.get("duration_seconds"),
         "failure_signature": event.get("failure_signature"),
