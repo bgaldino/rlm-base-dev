@@ -36,8 +36,8 @@ The task checks that `Promotion` and `RuleLibrary` are describable (and `QuoteLi
 quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForRLM'` exists. It puts a promotion in:
 
 1. the definition's `ruleLibraryName`, matched against the library Name, when it is given;
-2. otherwise the org's default promotions library. It stops before any write when that name is not on the org or
-   the settings cannot be read;
+2. otherwise, without `quote_id`, the org's default promotions library. It stops before any write when that name is not
+   on the org or the settings cannot be read;
 3. with `quote_id`, or on an org with no default, the only library, or of several a complete one first, then the
    one with ApiName `GlobalPromotionsManagement`. The quote recommendation path was measured with that one.
 
@@ -127,7 +127,7 @@ That check goes through the API. In a browser the product configurator was block
 
 On demand only; no other flow, default flag or build-harness step calls it. **Pricing is offline for a few minutes in
 step 7**, the first time. If the flow stops, run it again. Nine steps, each safe to rerun; with the `tso` flag on
-[the flow ends after step 5](#template-orgs):
+[it sets up less](#template-orgs), with a step 0 in place of step 1:
 
 1. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
    ProductCatalogManagement, UnifiedPromotions). The second one, `enableGlobalPromotionsForRevenueCloud`, is not
@@ -179,9 +179,11 @@ step 7**, the first time. If the flow stops, run it again. Nine steps, each safe
    Product Discovery settings, reads the settings back and fails if another field changed.
 
    Steps 6 to 8 give the org its working default. The flow `prepare_promotions_default` runs the same three tasks by
-   themselves, with the `tso` flag on too. Each one writes nothing when its part is right, so a second run does not take pricing offline. Two things stop
-   all three before any write: another library on the org is the default, or the procedure has a Promotion Execution
-   step that names another library. A default that names a library no longer on the org is replaced, and so is
+   themselves, with the `tso` flag on too. Each one writes nothing when its part is right, so a second run does not
+   take pricing offline. Three things stop each of them before it writes: another library on the org is the default,
+   the procedure has a Promotion Execution step that names another library, or `enableGlobalPromotionsForRevenueCloud`
+   is off. **In the full flow steps 1 to 5 have run by then:** the settings, permission sets, context definition and the
+   library of step 5 stay. A default that names a library no longer on the org is replaced, and so is
    `GlobalPromotionsManagement`. [Repo: tasks/rlm_promotions_setup.py]
 
    If your org's default pricing procedure is not `RLM_DefaultPricingProcedure`, name it for each of the three:
@@ -200,8 +202,9 @@ makes. Discounts stop, the old Promotion adjustment rows stay on the lines, and 
 opens. The next save of the default procedure on the Revenue Settings page is refused, which leaves the org without
 one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)). The task
 `configure_revenue_settings` makes no such save while the page already shows the procedure. Run
-`prepare_promotions_default` again. [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs, by running
-the expression set steps of the build, not a whole rebuild]
+`prepare_promotions_default` again. [Measured: 2026-12-28, by a save of the
+shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
+second run of the flow; 264, one Enterprise scratch org each; not a whole rebuild]
 
 Why Python and REST, not an Apex script like the DRO and Configurator libraries: the platform service that
 creates the promotions library and its mappings in one call is reachable only from Setup home, and its
@@ -228,14 +231,36 @@ calls, the library step took the reuse branch. [Measured: 2026-11-30, 264, scrat
 
 ### Template orgs
 
-**With the `tso` flag on, `prepare_promotions` ends after step 5:** it skips the pricing step, the default library and
-`manage_promotions`, and logs one warning. A template source should not carry them, and without the default library a
-promotion would never reach a price. **Configure is then blocked on that org**, because step 1 turned
-`enableGlobalPromotionsForRevenueCloud` on and there is no default library. Run `prepare_promotions_default`, or, on an org
-that will be a source, switch **Promotions for Transactions** off on the Revenue Settings page. [Repo: cumulusci.yml]
+**With the `tso` flag on, `prepare_promotions` leaves out what a template source must not carry, and the configurator stays
+open:**
 
-**A full template org for testing** is a build with the `tso` flag, followed by the post-spin steps, `prepare_promotions`
-and then `prepare_promotions_default` among them. It goes through what a spun org goes through. It is then not a clean source: a spun org could inherit the
+| It sets up | It leaves out |
+|---|---|
+| The settings, without `enableGlobalPromotionsForRevenueCloud` (step 0). `enableUnifiedPromotions` cannot be switched off again. Where the left-out setting is already on, it stays on | That setting (step 1) |
+| `PromotionDesignerBasic` (step 2) | `RevPromotionsManagement`, a recorded skip in step 2: the org has it only while that setting is on |
+| The context definition and the library for quote recommendations (steps 3 to 5) | The sales transaction library, the pricing step, the default library and a promotion (steps 6 to 9) |
+
+The last step logs this. On an org spun from it, run `prepare_promotions` with the `tso` flag off to set up the rest.
+[Measured: 2026-12-30, 264, one Enterprise scratch org built without the flag: the flow succeeded without a definition, the
+procedure and the default did not change, and Configure opened from a quote line] [Open: not run on a spun org. If the spun org has the library for quote
+recommendations, it was made while the setting was off: whether recommendations work with it was not tried]
+
+**A full template org for testing** is a build with the `tso` flag, followed by the post-spin steps, with promotions set up
+by hand after them. The flag stays on for these; without the first one, the last refuses:
+
+```bash
+cci task run deploy_promotions_settings --org <cci_alias>
+```
+
+```bash
+cci task run assign_org_access --org <cci_alias> -o access_set promotions_permission_sets
+```
+
+```bash
+cci flow run prepare_promotions_default --org <cci_alias>
+```
+
+It is then not a clean source: a spun org could inherit the
 pricing step without the library the step needs. Before others are made from it, [switch promotions off](#switch-promotions-off).
 Its rule libraries, its promotions and `enableUnifiedPromotions` stay: keep a separate org as the clean source.
 With the `tso` flag on, `add_promotion_execution_step` logs one line that says so, and goes on.
@@ -257,7 +282,7 @@ an org where an older version of `prepare_promotions` ran, and any org where onl
 
 | The org | Do |
 |---|---|
-| should have promotions | `cci flow run prepare_promotions_default --org <cci_alias>`; it takes pricing offline for a few minutes |
+| should have promotions | `cci flow run prepare_promotions_default --org <cci_alias>`; it takes pricing offline for a few minutes, and refuses while the setting is off |
 | does not need promotions | [Switch promotions off](#switch-promotions-off) |
 
 With such a default and the pricing step, Configure opened from the line and from the catalog, a configured line was
@@ -270,7 +295,8 @@ This opens Configure and stops the discounts. It does not return the org to what
 see what stays, below the steps.
 
 **Take the pricing step out first.** In the other order prices keep the discount, on new quotes too, while the org
-looks as if promotions were off and nobody can see or manage them. [Measured: 2026-12-28, 264, one Enterprise scratch org]
+looks as if promotions were off and nobody can see or manage them. The removal still works then, and the setup flow
+refuses until the setting is on again. [Measured: 2026-12-28 and 2026-12-30, 264, two Enterprise scratch orgs]
 
 1. Take the step out. Pricing is offline for a few minutes. When the step is not there, this changes nothing:
 
@@ -367,9 +393,9 @@ definition's or the incumbent offers the larger discount (the largest discount w
 | `discountType`, `discountValue` | `AmountOff` or `PercentageOff`, and the amount |
 | `isAutomatic` | `true`: the pricing step applies the promotion by itself, and the task sends no coupon, because the platform refuses one on an automatic promotion. Left out or `false`: a person applies it in the quote line's side panel. [Measured: 2026-12-28 and 2026-12-29, 264, one Enterprise scratch org] |
 | `deactivateOnApply` | Names of incumbent promotions to switch off (equal-discount ties) |
-| `ruleLibraryName` | Only to use another library than the org's default: its `Name`, not its `ApiName` |
+| `ruleLibraryName` | The library's `Name`, not its `ApiName`. Without it the promotion goes into the org's default library, but **with `quote_id` into `GlobalPromotionsManagement`**, for quote recommendations: the pricing step never applies that one. For a promotion that reaches prices, leave `quote_id` out, or name `RLM_SalesTransactionPromotions` here |
 
-3. Preview, then run:
+3. Preview, then run. With a quote, as here, the task checks the quote recommendation:
 
 ```bash
 cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId> -o dry_run true
@@ -409,8 +435,8 @@ the incumbent was switched off. [Measured: 2026-09-08, 264, demo org, not a fres
 row stays; the task never deletes a promotion or a library. [Repo: tasks/rlm_promotions.py]
 
 A revert leaves the settings, the libraries and the pricing step in place. Revert with the task, not with
-`prepare_promotions`, which sets them up again. [Repo: cumulusci.yml, tasks/rlm_promotions.py] To take all of it away:
-[Switch promotions off](#switch-promotions-off).
+`prepare_promotions`, which sets them up again. [Repo: cumulusci.yml, tasks/rlm_promotions.py] To stop the discounts for the whole org:
+[Switch promotions off](#switch-promotions-off), which also says what stays.
 
 ## Delete (by hand)
 
@@ -447,6 +473,7 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 | Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>` |
 | Prices keep a discount although promotions are off | The pricing step is still there | [Switch promotions off](#switch-promotions-off), step 1 |
 | "which this flow did not make" or "already runs promotions from another library" | The org has its own promotions setup | Use `manage_promotions` on its own, or follow the message to replace it |
+| "enableGlobalPromotionsForRevenueCloud is off, so promotions are switched off" | Somebody switched promotions off, or the org was set up with the `tso` flag on | To have promotions: `cci flow run prepare_promotions --org <cci_alias>` with the `tso` flag off |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |
 | "Not available on this org: ..." | Feature objects absent | Prerequisites above |

@@ -45,12 +45,13 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 > transaction context, add a Promotion Execution step to the procedure and set the library as the org's
 > default. Without that default a person cannot open the product configurator while
 > `enableGlobalPromotionsForRevenueCloud` is on: Configure stops with "We couldn't show promotions because
-> there's no active Promotions Rule Library." An org where an older version of the flow ran, or the flow with the
-> `tso` flag on, which skips these steps, is in that state;
+> there's no active Promotions Rule Library." An org where an older version of the flow ran is in that state;
 > [run the new flow there](references/post-spin-runbook.md#open-the-configurator-again). **A rebuild takes the
 > step out with only a warning in its log, and discounts stop:** run `prepare_promotions_default` again. To switch promotions
-> off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off). [Measured: 2026-12-28,
-> 264, one Enterprise scratch org]
+> off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off). [Measured: 2026-12-28 and
+> 2026-12-29, the warning on the second day only, 264, two Enterprise scratch orgs]
+> **With the `tso` flag on the flow sets up less** and leaves the configurator open:
+> [Template orgs](references/post-spin-runbook.md#template-orgs).
 
 ## Quick Rules
 
@@ -67,7 +68,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
    reports which. Facts and open checks: [post-spin-runbook.md](references/post-spin-runbook.md#org-prerequisites).
 6. **Run `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file> [-o
    manage_promotions__quote_id <id>]`, after you have read the warning above.** If it stops, run it again: each
-   step reuses what is right. It refuses an org with another default library or Promotion Execution step. Use
+   step reuses what is right. Steps 6 to 8 refuse an org with another default library or Promotion Execution step. Use
    the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>` for later promotions
    or `-o operation revert`; a revert leaves the libraries, the step and the settings. The cases that stop a
    step: [post-spin-runbook.md](references/post-spin-runbook.md#setup-flow-prepare_promotions).
@@ -85,7 +86,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
   build, and the data is not known to survive a spin. The scratch
   shapes turn on three of the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
   settings**), which only makes the permission sets `PromotionDesignerBasic` and
-  `DataCloudSegmentAccessForPromotionDesigner` available. Step 1 of the flow turns on all four.
+  `DataCloudSegmentAccessForPromotionDesigner` available. Step 1 of the flow turns on all four; with the `tso` flag on, step 0 turns on those three.
 - **DO NOT** add `enableGlobalPromotionsForRevenueCloud` to a scratch shape: it blocks the configurator (above).
 - **DO NOT** add a Promotion Execution step to a shipped pricing procedure: it needs a library that only the
   flow makes.

@@ -173,16 +173,13 @@ an org)
    sets this repo's other Revenue Settings values. If your org has its own values there, select only the pricing
    procedure on the page instead; that save was accepted with no default library set. Check the page after a reload,
    and reprice the quote that failed.
-3. To have promotions on again, run `prepare_promotions`. The run on which these steps were measured only deployed the
-   settings, which blocks the product configurator
-   ([why](post-spin-runbook.md#open-the-configurator-again)). The page did not save the switch without a rule
-   library; with one it was not tried. Then check that, after a reload, the switch is on and the default pricing
-   procedure is still set, that a new retrieve still has no `promoRuleLibraryNameOrgValue`, and that
-   `RevPromotionsManagement` is assigned again. In the run the retrieved settings showed the switch on, the other
-   three held, and Get Eligible Promotions returned 500 again.
+3. To have promotions on again, run `prepare_promotions`. Then check that, after a reload, the switch is on and the
+   default pricing procedure is still set, that a new retrieve has `promoRuleLibraryNameOrgValue` with the value
+   `RLM_SalesTransactionPromotions`, and that `RevPromotionsManagement` is assigned again. Its absence is the
+   check after step 1, not here. The page did not save the switch without a rule library; with one it was not tried.
 
-Afterwards every settings file matched the one from before the default was set, and the rule libraries, the
-promotions and the quote's prices were unchanged.
+In the run on which these steps were measured, step 3 only deployed the settings and set no default. Every settings file
+then matched the one from before the default was set, and the rule libraries, the promotions and the quote's prices were unchanged.
 
 ## Line side panel (Promotions tab)
 

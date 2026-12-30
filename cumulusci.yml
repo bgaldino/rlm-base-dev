@@ -5347,7 +5347,7 @@ flows:
       2:
         # The running user needs both to work with promotions in the app: PromotionDesignerBasic
         # to create and manage them, RevPromotionsManagement to apply them on a quote or order.
-        # The platform offers them only once step 1's settings are on. Both are when_available
+        # The platform offers the first once the settings of step 0 or 1 are on, the second only after step 1. Both are when_available
         # in config/access_catalog.yml: an org that lacks one, or has no free seat of the
         # license PromotionDesignerBasic needs, which can have a single seat, is a recorded skip and the flow goes on.
         task: assign_org_access
