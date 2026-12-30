@@ -864,11 +864,11 @@ done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/
 # gets its own.) Nothing requires it yet, so a blocked download is a warning and not a
 # failed step. The install is validate_setup's own, which removes what it leaves half
 # made; pyenv's Python runs it, since it needs no CumulusCI, and so becomes the venv's base.
-if ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --where 2>/dev/null)"; then
-  ui_home="$REPO_ROOT"  # not a git checkout, so there is no other
-fi
 if [ -n "${RLM_SETUP_UI_PYTHON:-}" ]; then
   log "Browser setup venv: this checkout uses \$RLM_SETUP_UI_PYTHON ($RLM_SETUP_UI_PYTHON), so none is created"
+elif ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --where 2>/dev/null)"; then
+  # Not this checkout instead: in a linked worktree, one here would hide the main checkout's.
+  warn "Browser setup venv: Git didn't say which is the main checkout, so none is created. If it has no .venv-ui, run there: cci task run validate_setup -o auto_fix_ui true"
 elif [ ! -d "$ui_home/.venv-ui" ]; then
   log "Browser setup venv: creating $ui_home/.venv-ui with Playwright and its browser (this can take a few minutes)"
   if ui_said="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$ui_home")"; then

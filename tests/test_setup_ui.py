@@ -541,6 +541,15 @@ class LookupTest(unittest.TestCase):
         for checkout in (self.main, self.linked):
             self.assertEqual(utils.environment_checkout(checkout), self.main)
 
+    def test_when_git_does_not_answer_no_checkout_is_named(self):
+        for how in ({"return_value": subprocess.CompletedProcess([], 1, "", "")},
+                    {"side_effect": subprocess.TimeoutExpired("git", 10)}, {"side_effect": FileNotFoundError("git")}):
+            said = io.StringIO()
+            with mock.patch.object(utils.subprocess, "run", **how), contextlib.redirect_stdout(said), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(utils.main(["--where"]), 1)
+            self.assertEqual(said.getvalue(), "")
+
     def test_a_main_checkout_that_cannot_be_used_from_here_is_passed_over(self):
         own = self.linked / ".venv-ui" / "bin" / "python"
         self.assertEqual(utils.setup_ui_python(self.linked), own)  # it has none

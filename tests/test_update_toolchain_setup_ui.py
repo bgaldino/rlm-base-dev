@@ -134,6 +134,20 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertFalse((self.repo / ".venv-ui").exists())
         self.assertNotIn("WARN", out)
 
+    def test_when_git_does_not_answer_none_is_created_anywhere(self):
+        other = self.tmp / "other"
+        self.git("worktree", "add", "-q", str(other))
+        (self.tmp / "bin").mkdir()
+        (self.tmp / "bin" / "git").write_text("#!/bin/sh\nexit 1\n")
+        (self.tmp / "bin" / "git").chmod(0o755)
+        for checkout in (other, self.repo):
+            out = self.run_step(checkout, PATH=f"{self.tmp / 'bin'}{os.pathsep}{self.env['PATH']}")
+            self.assertFalse((other / ".venv-ui").exists())
+            self.assertFalse((self.repo / ".venv-ui").exists())
+            warnings = [line for line in out.splitlines() if line.startswith("WARN")]
+            self.assertEqual(len(warnings), 1, out)
+            self.assertIn("run there: cci task run validate_setup -o auto_fix_ui true", warnings[0])
+
     def test_a_failed_install_warns_once_and_leaves_nothing_that_looks_ready(self):
         self.requirements("-r not-there.txt\n")
         out = self.run_step()

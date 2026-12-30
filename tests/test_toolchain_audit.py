@@ -579,6 +579,12 @@ class SetupUiVenv(unittest.TestCase):
                         str(self.main), str(self.tmp / "separate")], env=self.env, check=True, capture_output=True, timeout=60)
         self.assertEqual(self.said(self.tmp / "separate"), "missing: ~/separate/.venv-ui\n")
 
+    def test_nothing_is_said_of_a_folder_that_is_no_checkout(self):
+        shutil.copytree(self.main, self.tmp / "copy", ignore=shutil.ignore_patterns(".git"))
+        (self.tmp / "empty").mkdir()
+        self.assertEqual(self.said(self.tmp / "copy"), "")
+        self.assertEqual(self.said(self.tmp / "empty"), "")
+
     def test_nothing_is_said_when_it_is_there_or_another_interpreter_is_named(self):
         self.assertEqual(self.said(self.main, RLM_SETUP_UI_PYTHON="/other/python"), "")
         (self.main / ".venv-ui").mkdir()
