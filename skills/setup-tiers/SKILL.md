@@ -166,8 +166,8 @@ Reading the answers:
   installed); report which parts are present and which are missing, with an empty org list
   as "no unexpired org was returned, so sign-in is unconfirmed", never org details. `partly` is not closed: see
   Reporting.
-- `build`: open when `cci` works and a clone with a `.git` directory is found (check 4; a worktree gives `partly`), and `workstation` is open; never
-  more open than `workstation`. Partly when only part of that holds. When it is open, the
+- `build`: open when `workstation` is open, `cci` works and the clone has a `.git` directory.
+  A linked worktree gives partial build access: the harness works there, direct CCI needs a regular clone. When open, the
   next step is always to run `cci task run validate_setup` from the clone to confirm the
   toolchain's versions, SFDMU included; that task, not this check, is the authority.
 
@@ -237,7 +237,7 @@ Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector wi
 tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
-search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (workstation still open, build `partly`), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
+search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (harness available, direct CCI unavailable), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
 clone (the cache copy and the marketplace clone of Codex and of Claude Code, with and without `cci`), `cci` with and without its version line, and that an argument runs nothing. It also checks that the script imports only the standard library
 and has no install or login argument.
 

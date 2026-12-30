@@ -5,6 +5,8 @@ or run the commands below to build one scratch org or several in parallel.
 You can keep using the [local harness](build-harness.md#before-the-first-build)
 for a single build without Docker.
 
+Jump to [building one org](#build-one-org-from-the-command-line), [monitoring](#monitor-or-reconnect), [recovery](#resolve-failures) or [cleanup](#clean-up-an-isolated-build).
+
 ## What runs where
 
 - The host captures a private snapshot for each job, checks the Dev Hub and
@@ -20,7 +22,7 @@ for a single build without Docker.
 ## Set up once
 
 Use a Git clone or registered linked worktree. Start in its root. On macOS
-or Linux you need Bash, Git, Python 3.13, Salesforce CLI, Docker CLI and a
+or Linux you need Bash, Git, Python with PyYAML (3.13 recommended), Salesforce CLI, Docker CLI and a
 local Docker engine. On Windows run everything inside WSL2, including Git and
 Salesforce authentication. Native Windows shells are unsupported.
 
@@ -55,7 +57,7 @@ and Linux containers. Remote SSH and TCP contexts are rejected.
 | Docker Desktop on macOS or Linux | Start Docker Desktop. Set CPU, memory and disk in [Settings → Resources](https://docs.docker.com/desktop/settings-and-maintenance/settings/). Ensure the job folder is shared. |
 | Native Docker Engine on Linux | Start the local daemon. Use the host's available resources and check bind-mount permissions. No separate VM is needed. |
 | Docker Desktop with WSL2 | Enable [integration for your distribution](https://docs.docker.com/desktop/features/wsl/). Set resource limits in [WSL settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config). Keep the clone and jobs in the Linux home directory. This route has not been live-tested here. |
-| Colima on macOS or Linux | Use an existing Docker profile or [create a dedicated profile](../../docker/README.md#optional-dedicated-colima-profile). Allocate resources when starting the profile. |
+| Colima on macOS or Linux | Use an existing Docker profile or [create a dedicated profile](#colima-and-worker-mounts). Allocate resources when starting the profile. |
 
 Each worker needs 2 CPUs and 4 GiB **as reported by Docker**, up to four
 workers per engine. A paused or retained worker occupies a slot.
@@ -68,7 +70,7 @@ Allow 2 GiB extra per VM and leave enough memory for the host.
 | 3 | 6 CPUs, 14 GiB |
 | 4 | 8 CPUs, 18 GiB |
 
-The harness never starts, stops or resizes a VM. See [mount permissions and other engines](../../docker/README.md#worker-mounts-and-other-engines).
+The harness never starts, stops or resizes a VM. See [mount permissions and other engines](#worker-mounts-and-other-engines).
 
 ### Choose a Hub and shape
 
@@ -117,7 +119,7 @@ published image with the worker entrypoint. Find its tag or ID using
 docker --context "$RLM_DOCKER_CONTEXT" build -f docker/Dockerfile -t rlm-base:latest .
 ```
 
-If you built a local image with a [custom UID](../../docker/README.md#worker-mounts-and-other-engines),
+If you built a local image with a [custom UID](#worker-mounts-and-other-engines),
 substitute its tag below. Resolve the installed image to a fixed ID.
 
 ```bash
@@ -264,7 +266,7 @@ isolated_build status
 isolated_build status "$RLM_JOB_DIR"
 isolated_build status "$RLM_JOB_DIR" --wait-for terminal --timeout 300 --format table
 isolated_build timeline "$RLM_JOB_DIR"
-isolated_build timeline --step 13 --task publish_community "$RLM_JOB_DIR"
+isolated_build timeline --task publish_community "$RLM_JOB_DIR"
 isolated_build watch --steps "$RLM_JOB_DIR"
 isolated_build watch --follow "$RLM_JOB_DIR"
 isolated_build logs --follow "$RLM_JOB_DIR"
@@ -306,7 +308,7 @@ the harness. It cannot interrupt a stuck task or undo writes.
 |---|---|
 | Cancel an admitted job before checkout | `isolated_build cancel --context "$RLM_DOCKER_CONTEXT" "$RLM_JOB_DIR"` |
 | Pause after the current top-level step | `isolated_build stop --context "$RLM_DOCKER_CONTEXT" "$RLM_JOB_DIR"` |
-| Schedule a pause after step 12 | `isolated_build stop --context "$RLM_DOCKER_CONTEXT" --after-step 12 "$RLM_JOB_DIR"` |
+| Schedule a pause after `prepare_tax` (step 12 in this example) | `isolated_build stop --context "$RLM_DOCKER_CONTEXT" --after-step 12 "$RLM_JOB_DIR"` |
 | Clear the pending request | `isolated_build stop --context "$RLM_DOCKER_CONTEXT" --clear "$RLM_JOB_DIR"` |
 | Continue a confirmed pause | `isolated_build resume --context "$RLM_DOCKER_CONTEXT" "$RLM_JOB_DIR"` |
 
@@ -573,3 +575,44 @@ Preview completed receipts at least 30 days old with
 `isolated_build prune --verification`. Add `--apply` to remove them.
 Use `--older-than-days 60` to keep a longer history. This option runs separately
 from job cleanup and cannot be combined with `--job` or `--force`.
+
+## Colima and worker mounts
+
+Skip this section if you already have a local Docker engine. Install Colima and
+the Docker CLI, check `colima list` and create the private job directory from
+[one-time setup](#set-up-once).
+These [Colima start options](https://www.colima.run/docs/commands/) create
+a profile for two workers without changing the selected Docker context.
+Adjust CPU and memory for [your concurrency](#choose-and-size-an-engine).
+
+```bash
+colima start rlm-builds --runtime docker --activate=false \
+  -c 4 --memory 10 --mount "$HOME/.rlm-builds:w"
+docker context ls
+```
+
+For later starts use `colima start rlm-builds --activate=false`. Use
+`colima stop rlm-builds` only after every worker has been released. Stopping
+a VM can lose temporary credentials even for paused jobs. To resize, first
+release the workers, stop the profile, then start it with the new CPU and
+memory settings. Recheck capacity afterwards.
+
+### Worker mounts and other engines
+
+The worker must read its scenario and write the private checkout before
+the host requests a signup. On native Linux compare `id -u` with the image
+default of 1000. The image build fails if another image user already has the requested UID. For a different non-root UID on standard bind mounts,
+use the [guide's shell setup](#shell-setup)
+and build a local tag from the repository root.
+
+```bash
+docker --context "$RLM_DOCKER_CONTEXT" build --build-arg RLM_UID="$(id -u)" -f docker/Dockerfile -t rlm-base:local .
+```
+
+Use `rlm-base:local` when resolving the image. On Docker Desktop or a rootless
+daemon, check ownership mapping and file sharing if worker setup fails.
+Keep the private job directory at mode 0700.
+
+Other backends need Linux containers, a local Unix socket, writable mounts,
+resource limits, temporary filesystems and Docker inspection, process listing
+and execution commands. Try one disposable job before increasing concurrency.

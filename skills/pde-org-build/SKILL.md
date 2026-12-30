@@ -53,7 +53,7 @@ scenarios file with `build-harness` directly.
    stops. `resume` needs at least one finished or failed step: a build interrupted inside
    step 1 (`prepare_core`) starts again as a new build, and may leave a 30-day scratch org
    behind. The script shows how to find and delete it. For scheduled stops,
-   see [pause and resume](../../docs/guides/build-harness.md#exit-codes).
+   see [pause and resume](../../docs/guides/build-harness.md#pause-at-a-step).
 3. The flags are **build only**. The harness writes them into the run's own copy of
    `cumulusci.yml`; the one in the checkout is never edited.
 4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `4`

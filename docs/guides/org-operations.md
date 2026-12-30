@@ -3,7 +3,7 @@
 [Home](../../README.md) · [Documentation](../index.md) · [Local installation](local-installation.md)
 
 How to connect a Revenue Cloud org and operate it: sign in, check it, build it and
-troubleshoot it. What you can run depends on what you have installed.
+troubleshoot it. For parallel scratch builds, see [Isolated Docker builds](isolated-docker-builds.md).
 
 | You have | You can | Start at |
 |----------|---------|----------|

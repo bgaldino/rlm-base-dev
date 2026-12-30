@@ -48,12 +48,12 @@ Do **not** use this skill when:
 4. Add `--format json` to `run`, `resume` or `report` when another agent or script needs structured output.
 5. Run focused harness tests after implementation changes: `.harness/tui-venv/bin/python -m pytest tests/build_harness/`.
 6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`; `30` for the PDE profiles); see **Keep an org for a multi-day build**.
-7. **Before creating the org, ask the user to confirm or override all three defaults** (shape, days, alias).
+7. Confirm the Dev Hub, shape, days and alias before signup. For [isolated builds](../../docs/guides/isolated-docker-builds.md), use `python -m scripts.build_harness.isolated`. Run `check` before `run --allow-create`.
 8. Cleanup semantics differ by entrypoint: harness CLI keeps failed orgs for resume; TUI auto-deletes on failure by default only if the org was created in the current run. Set `delete_org_on_failure: false` in `scripts/build_harness/tui/settings.local.json` to preserve failed TUI orgs.
 
 ## DO NOT
 
-- **DO NOT** delete scratch orgs without clear user intent.
+- **DO NOT** apply a forced prune or run `delete-org --confirm-alias` without approval for the exact target.
 - **DO NOT** run destructive cleanup steps (`scratch_delete`) on ambiguous aliases.
 - **DO NOT** attempt resume when scenario flags changed from checkpoint; re-run instead.
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
@@ -185,11 +185,9 @@ Exit 252 with `ParseError: not well-formed` after the tests passed is not a flak
 
 ## End-User Scratch Org Creation (Harness/TUI Path)
 
-1. **Before opening the TUI, ask the user to confirm or override all three defaults** (Quick Rules 6 and 7), and share
-   a generated alias before creation.
+1. Confirm the settings in Quick Rules 6 and 7 and share the generated alias before creation.
 2. Launch it from the repo root with `./tui-cci`. If it exits unexpectedly, run `./tui-cci --debug-launch`.
-3. In the wizard, choose the shape, set alias and days, review the flag overrides (they affect the build itself, not
-   only the display), then monitor the build.
+3. Choose Local build or Isolated build. Review the Hub, shape, alias, days and flag overrides before starting.
 
 **Read [`tui-org-creation.md`](references/tui-org-creation.md) when** you write the question to the user, name an alias yourself, or
 the wrapper does not start and you need the manual launch.
@@ -204,12 +202,7 @@ the wrapper does not start and you need the manual launch.
 
 ### Stopping a run
 
-An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SFDMU reads the org's access token from `export.json`. The load deletes the copy at its end, also when interrupted. A load that is killed leaves it in the system's temp folder as `sfdmu_load_*`, never in the checkout: delete it.
-
-- Stop it with Ctrl-C, a plain `kill`, or `Stop Build` or `Exit` in the TUI, and wait until it ends. The running command gets 30 seconds to clean up, then it is killed.
-- Never use `kill -9`: the step then runs on alone.
-- After an interrupted run, look at `git status` before committing: other steps change tracked files too. A checkout
-  that ran an older version can still hold a token: [find and remove it](references/run-artifacts-and-flakes.md#remove-a-token-that-an-older-version-left).
+Use Ctrl-C or Stop Build and wait for cleanup. See [stopping a run](references/run-artifacts-and-flakes.md#stopping-a-run).
 
 ## Sub-files
 
@@ -239,6 +232,7 @@ scenario file or flag set, read `.harness/runs/<run_id>/compatibility_summary.js
 A build is a write to the org. The run's exit code, `run_summary.json` and `report.md` are the
 harness's own record, not the org's state, so read the org after a build or resume ends.
 
+- **Isolated build.** After readiness passes, run `verify <job_dir>` through the isolated CLI. Query `SELECT Id FROM Organization` on the captured host alias and compare with the verified job ID. See [verification](../../docs/guides/isolated-docker-builds.md#choose-what-to-verify).
 - **After a run or resume that exits 0.** Wait for: the decision table refreshes and the Product Catalog
   search index build that `prepare_rlm_org` queues. Its last step, `wait_for_org_readiness`, waits for
   both; confirm in `scenario.log` that it ran and passed. Without it (a resume that stopped earlier),

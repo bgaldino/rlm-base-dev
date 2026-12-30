@@ -104,7 +104,7 @@ A skills-only install holds the skill folders alone; read the other files at
    included. Run it through the build harness
    (`python scripts/build_harness/harness.py run`, from a clone or registered linked worktree), which
    records each step under `.harness/runs/<run_id>/` and can `resume` a failed
-   or interrupted build. Ask before it creates a scratch org. Check an org's
+   or interrupted build. For Docker workers, `python -m scripts.build_harness.isolated` runs that harness in the worker. Ask before creating a scratch org, including with `run --allow-create`. Check an org's
    state with `sf org display`, never `cci org info`: for a config with no live
    org, `cci org info` creates one. See `skills/build-harness/SKILL.md`.
 

@@ -268,7 +268,7 @@ Use `--upgrade` to force a dependency refresh:
 TUI behavior:
 
 - Reads scratch org shapes from `orgs.scratch` in `cumulusci.yml`
-- Provides a 4-step local wizard (org shape → alias, days and Dev Hub → flags and start → output)
+- After you choose Local build, provides a 4-step wizard (org shape → alias, days and Dev Hub → flags and start → output)
 - Reads default boolean feature flags from `project.custom`
 - Groups and orders flags by `project.custom` comment headers and key order
 - Shows inline per-flag descriptions from `project.custom` inline comments
@@ -452,9 +452,14 @@ Each run writes:
 - `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check, a broken flag rule or step settings that can't be read or used; the TUI app ignores the return value)
 - `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` or `flag_rules` check failed)
 
-Schedule a pause before the last top-level step. A pause at the target
+### Pause at a step
+
+Use `--stop-after-step N` on `run` or `resume`, or set `stop_after_step` in the scenario.
+Choose a top-level step before the final one. Use `--no-stop-after-step` to clear a scheduled pause. A pause at the target
 consumes that stop. Resume continues at the next unprocessed step. If it
 fails, a later resume retries the failed step without repeating that pause.
+
+An isolated worker uses `--adopt-scratch-id` with one scenario and `--keep-orgs` to build against the scratch org registered by its coordinator. See [isolated builds](isolated-docker-builds.md#what-runs-where).
 
 ## Agent Policy
 

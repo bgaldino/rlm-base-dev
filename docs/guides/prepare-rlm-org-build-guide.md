@@ -19,6 +19,8 @@ This guide walks through that build process from start to finish, explaining not
 
 ---
 
+For the commands to run the flow in a dedicated worker, see [Isolated Docker builds](isolated-docker-builds.md).
+
 ## The Technology Behind the Build
 
 Before diving into the flow itself, it helps to understand the tools that power it.
