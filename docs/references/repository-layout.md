@@ -81,6 +81,7 @@ rlm-base-dev/
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
 │   ├── post_promotions_settings/ # Unified Promotions settings (on-demand prepare_promotions)
+│   ├── post_promotions_settings_tso/ # The same without the setting that blocks the configurator (prepare_promotions, tso flag)
 │   ├── post_qb_guidedselling/  # QuantumBit guided selling questions and scripts (guidedselling and qb flags)
 │   ├── post_qb_images/         # Product images the qb data names (prepare_product_data, qb flag)
 │   ├── post_quantumbit/        # QuantumBit theme, brand images and demo-only metadata (quantumbit flag)

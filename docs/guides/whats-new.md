@@ -169,73 +169,34 @@ Other changes since the tag are in the commit log until the next release section
 | `update_currency_rates_csv` now refreshes the `qb`, `q3` and `mfg` data together: the three rate files, and every price, cost, adjustment and usage rate converted from USD. Before, it wrote qb's rate file only, and the rest was done by hand. It stops, writes nothing and names the currency when the service has no rate for one; before, it kept the old rate with a warning. This change alone alters no rate | Run it with `-o dry_run true` first. A script that relied on it writing one file passes `-o csv_path <file>`; a file that is not USD-based is refused. A built org takes new prices and costs from [a reload and a refresh of the pricing decision tables](../../skills/pricing-wiring/references/multicurrency-build.md#refreshing-exchange-rates-in-the-plans), but [not new usage rates](../../datasets/sfdmu/qb/en-US/qb-rates/README.md#reloading-rates-outside-a-full-build--refresh-the-decision-tables) |
 | Three costs of `QB-SUPP-2000` in the default `qb` data now follow the exchange rates like every other converted cost: AUD 1544.6 is now 1544.5, CAD 1521.7 is now 1521.5, CHF 878.9 is now 879 | Nothing. An existing org uses them once `qb-pricing` is loaded again and `refresh_dt_default_pricing` has finished |
 | A build from nothing with `index_and_search` on now gets past step 27, where the build sets up product discovery. Before, it did not: since the flag's first day the build turned on Index and Search before it had started any index, and the org refuses that. The flag worked only on an org that already had an index. A build with the flag on now starts a first index after the prices load (`start_first_search_index`) and waits for it before the setting (`wait_for_search_index`) | Nothing for a build with the flag off: it has no new step. If a build of yours stopped there, run `rebuild_search_index`, wait until it finishes and resume the build, or start a new one from this version. With the flag on, `prepare_pricing_data` run by itself also starts a full index build |
-| A person can open the product configurator on a new default build again. From 21 December 2026 until this change the scratch shapes turned on the setting `enableGlobalPromotionsForRevenueCloud`, and Configure then stopped with "We couldn't show promotions because there's no active Promotions Rule Library." The shapes no longer turn it on. So the standard permission set `RevPromotionsManagement` is no longer on a new default build, and promotions are not shown on its quotes. The flow `prepare_promotions` still turns the setting on, and after it a person cannot open the configurator | Nothing for a new org. For an org already built, see [the settings deploy below](#open-the-configurator-on-an-org-you-already-built). Before you run `prepare_promotions`, read the warning in the [promotions](../../skills/promotions/SKILL.md) skill |
+| A person can open the product configurator on a new default build again. From 21 December 2026 until this change the scratch shapes turned on the setting `enableGlobalPromotionsForRevenueCloud`, and Configure then stopped with "We couldn't show promotions because there's no active Promotions Rule Library." The shapes no longer turn it on. So the standard permission set `RevPromotionsManagement` is no longer on a new default build, and promotions are not shown on its quotes. The flow `prepare_promotions` turns the setting on, and gives the org what the configurator then needs (next row) | Nothing for a new org. For an org already built, see [the two ways below](#open-the-configurator-on-an-org-you-already-built) |
+| `prepare_promotions` now leaves an org where a person can open the product configurator and promotions reach prices. Before, it turned the promotions settings on and set no default promotions library, so Configure stopped. It now also runs the tasks of the new flow `prepare_promotions_default`, which makes the library `RLM_SalesTransactionPromotions`, adds a Promotion Execution step to the default pricing procedure **on that org**, and sets the library as the org's default. The shipped procedure does not have the step, and no default build runs any of this. With the `tso` flag on, `prepare_promotions` leaves out that library, the step, the default, `manage_promotions` and the setting that would then block the configurator; run it with the flag off on an org spun from that one. Where that setting is on already it stays on, and without a default library Configure stays blocked. `manage_promotions` now puts a promotion into the org's default library. With `quote_id`, or on an org with no default, it uses the library it used before, which prices never read; `ruleLibraryName` in the definition always wins. The task can now create an automatic promotion (`"isAutomatic": true`), which the platform refused before. `remove_promotion_execution_step` takes the step out again, and is the first step to [switch promotions off](../../skills/promotions/references/post-spin-runbook.md#switch-promotions-off). One setting the flow turns on, `enableUnifiedPromotions`, cannot be switched off again; it does not block the configurator | Pricing is offline for a few minutes on the first run. On an org where the old flow ran, run `prepare_promotions_default`, then give the promotion definition a new name and coupon: a promotion made before stays in the old library and never reaches a price. After a rebuild over the org, run `prepare_promotions_default` again, because the rebuild takes the step out; `activate_and_deploy_expression_sets` now prints one warning when that happened, and nothing on an org that never ran the flow. If somebody selected another default pricing procedure by hand, [the rebuild can also stop](../../skills/promotions/references/post-spin-runbook.md#after-a-rebuild). On an org with its own default promotions library or Promotion Execution step, the new tasks refuse and leave both alone; the flow's steps 2 to 7 have run by then. An org whose default pricing procedure is not the shipped one is refused at step 1, before any promotions setup is written: this release cannot set promotions up on another procedure yet, so add the step there by hand. That check opens the Revenue Settings page in a headless browser, so the flow now needs the browser setup of a full build; on a scratch org whose user must set a new password, the sign-in sets one first. Read the warning in the [promotions](../../skills/promotions/SKILL.md) skill first |
 | An activated order still reaches fulfillment when the flow's own asset request fails, for example when none of its products is assetizable. Before, `RLM_Submit_Order_on_Activation` stopped at that error, which also undid the submit, so the order had no fulfillment request and an empty `OrchestrationSbmsStatus`. The failure is no longer a flow error, and the flow does not retry it. It writes a row in the order's Revenue Transaction Error Logs list instead, and fulfillment asks for the assets again when its plan completes. The row belongs to the order's owner; administrators and fulfillment admins and designers see it too, other colleagues normally do not. It usually goes when the assets are made but can stay, so check the order's assets first. If the platform refuses the row, for example because a queue that can't own such rows owns the order, the order is still submitted and there is no row. If fulfillment's own request fails too and `OrchestrationSbmsStatus` stays `AssetizationFailed`, correct the cause and call the `createOrUpdateAssetFromOrder` action. An order whose product was wrongly not assetizable now ends `Completed` without an asset: correct the product and call the same action. Large deals with `large_stx` on work as before: they are not submitted, and an asset request that fails after the platform has queued it is an error record on the order, which the [build guide](prepare-rlm-org-build-guide.md) describes | Nothing for a new build. On an existing org, first correct any product that should become an asset and isn't assetizable, then deploy that one flow from `force-app`; with `large_stx` on, run `deploy_post_large_stx` instead; otherwise large deals are submitted too. An activated order whose flow run failed earlier may then be submitted by itself, and with `billing` on also get its billing schedules, because the platform runs a failed flow run again. Three more runs were seen, the last not quite two hours after the activation; whether more follow is not known. If the `OrchestrationSbmsStatus` of such an order stays empty, submit it by hand as the [troubleshooting entry](../../skills/troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-never-reaches-fulfillment-and-orchestrationsbmsstatus-is-empty) describes; a later automatic run is then refused and leaves a rejected fulfillment request |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
 | Two outdated guides are gone: `docs/guides/cci-sf-cli-token-workaround.md`, about an error that CumulusCI 4.10.1 fixed, and `docs/features/headless-configurator-context-plan.md`, a plan for something this repository does not ship | Remove bookmarks to them. For `INVALID_AUTH_HEADER` on a new scratch org, and to remove an `SF_TEMP_SHOW_SECRETS` setting you added for yourself, read the [setup guide](dev-environment-setup.md#invalid_auth_header--expired-session-on-cci-org-info-or-scratch-creation) |
 
 ### Open the configurator on an org you already built
 
-For an org built from one of this repo's scratch shapes between 21 December 2026 and this change, or any org where you ran
-`prepare_promotions`: if Configure stops with "We couldn't show promotions because there's no active Promotions Rule
-Library.", one settings deploy opens it. If Configure hangs behind a spinner instead, read about the default library
-below first. What was measured, and how to turn the setting on again: the
-[promotions runbook](../../skills/promotions/references/post-spin-runbook.md#open-the-configurator-again).
+If Configure stops with "We couldn't show promotions because there's no active Promotions Rule Library.", or hangs behind a
+spinner, the org has the promotions setting on without the right default library. That is any org built from one of this
+repo's scratch shapes between 21 December 2026 and the fix, and any org where an older version of `prepare_promotions` ran.
 
-**You get the configurator or promotions on quotes, not both.** Skip this deploy on an org that needs its
-promotions, also where `prepare_promotions` set them up. While the setting is off, the org has no permission set
-`RevPromotionsManagement`, so nobody can use it, and promotions are not shown on quotes. If the default pricing
-procedure has a Promotion Execution step, pricing itself may fail.
+| The org | Do |
+|---|---|
+| should have promotions | Run `cci flow run prepare_promotions_default --org <cci_alias>`. It adds a step to the org's default pricing procedure, and pricing is offline for a few minutes |
+| does not need promotions | [Switch promotions off](../../skills/promotions/references/post-spin-runbook.md#switch-promotions-off): first take the pricing step out if the org has one, then turn the setting off |
 
-**Not enough for an org where someone set a default promotions library.** The default stayed stored, and the next save
-of the default pricing procedure was still refused [Measured: 2026-12-27, 264, one scratch org]. On such an org,
-switch **Promotions for Transactions** off on the Revenue Settings page instead. A default build has no default promotions library.
-[How to check for one](../../skills/promotions/references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings).
-
-Make a folder `promotions-off` with these two files. The settings file names only that one setting, and the deploy
-left the other promotions settings as they were, whether true or false. Not measured: an org with
-`enableUnifiedPromotions` false or `enableGlblPrmtConstraintModel` true.
-
-`promotions-off/package.xml`:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<Package xmlns="http://soap.sforce.com/2006/04/metadata"><types><members>IndustriesUnifiedPromotions</members><name>Settings</name></types><version>68.0</version></Package>
-```
-
-`promotions-off/settings/IndustriesUnifiedPromotions.settings`:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<IndustriesUnifiedPromotionsSettings xmlns="http://soap.sforce.com/2006/04/metadata">
-    <enableGlobalPromotionsForRevenueCloud>false</enableGlobalPromotionsForRevenueCloud>
-</IndustriesUnifiedPromotionsSettings>
-```
-
-Retrieve the settings first, so that you can compare:
-
-```bash
-sf project retrieve start -m Settings:IndustriesUnifiedPromotions --target-metadata-dir <folder> --unzip --target-org <sf_alias_or_username>
-```
-
-Deploy the folder:
-
-```bash
-sf project deploy start --metadata-dir promotions-off --target-org <sf_alias_or_username> --wait 15 --json
-```
-
-Retrieve the settings again, into another empty folder: `enableGlobalPromotionsForRevenueCloud` is `false` and the
-others are unchanged. Then reload the quote and choose Configure.
-
-[Measured: 2026-12-27, 264, one default Enterprise scratch build]
+**If you used the settings deploy that this page gave before**, it is still right for a default build that never had a
+default library or a Promotion Execution step. On an org that has either, it is not: a default library stays stored, and
+with the pricing step prices keep the discount although promotions look off.
 
 ### Before you run `prepare_promotions` on a new org
 
-A new org starts with the setting off, and the permission set `RevPromotionsManagement` appears only once step 1 of the
-flow has turned it on. In three complete runs the set was there when step 2 asked for it, and the user got it: on two
+A new org starts with the setting off, and the permission set `RevPromotionsManagement` appears only once step 2 of the
+flow has turned it on. In three complete runs the set was there when the access step, now step 4, asked for it, and the user got it: on two
 default builds created without the setting, one Enterprise and one Developer, and on a built org whose setting had been
 turned off first [Measured: 2026-12-27, 264, three scratch orgs, one run each]. On the two Enterprise orgs the margin was
-about one second: a timing, not a guarantee. If step 2's summary line shows a number above 0 before "not on this org",
+about one second: a timing, not a guarantee. If step 4's summary line shows a number above 0 before "not on this org",
 [run that step again](../../skills/promotions/references/post-spin-runbook.md#setup-flow-prepare_promotions).
 
 ### Mock integrations on an older org
@@ -390,7 +351,7 @@ New and changed flows and flags (all in `cumulusci.yml`):
 | `load_clm_data_prod` | flow | Loads CLM data and clause sets on a non-scratch org |
 | `empty_recycle_bin` | task | Empties the recycle bin during the build |
 | `wait_for_org_readiness` | task | Waits for the org to settle before later steps |
-| `manage_promotions` | task | On-demand promotion create, activate and revert; in no flow |
+| `manage_promotions` | task | On-demand promotion create, activate and revert; in no default flow |
 | `quote_est_tax` | flag | Estimated tax on quotes and orders; now off by default (it was always on) |
 | `index_and_search` | flag | Product search on, SKU and code searchable; off by default |
 | `asset_lifecycle_actions` | flag | Amend Assets, Add Filtered Assets, Amend/Renew/Cancel on the Asset record, Renewal Quantity; off by default |
