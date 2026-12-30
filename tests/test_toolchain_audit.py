@@ -539,6 +539,43 @@ class ZshenvCacheDash(ZshenvCache):
     SHELL = "dash"
 
 
+class SetupUiVenv(unittest.TestCase):
+    """The setup-ui-venv check names a main checkout without `.venv-ui`, whichever checkout runs it."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.env = {k: v for k, v in os.environ.items()
+                    if k != "RLM_SETUP_UI_PYTHON" and not k.startswith("GIT_")}
+        self.env.update(HOME=str(self.tmp), GIT_CONFIG_NOSYSTEM="1")
+        self.main, self.other = self.tmp / "main", self.tmp / "other"
+        for args in (["init", "-q", str(self.main)],
+                     ["-C", str(self.main), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                      "commit", "-q", "--allow-empty", "-m", "x"],
+                     ["-C", str(self.main), "worktree", "add", "-q", str(self.other)]):
+            subprocess.run(["git", *args], env=self.env, check=True, capture_output=True, timeout=60)
+
+    def said(self, repo, **env):
+        check = next(c for c in ta.CHECKS if c.id == "setup-ui-venv")
+        proc = subprocess.run([ta.pick_shell(None), "-c", ta.command(check)], cwd=repo, env={**self.env, **env},
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+        return proc.stdout
+
+    def test_a_main_checkout_without_one_is_named(self):
+        for repo in (self.main, self.other):
+            self.assertEqual(self.said(repo), "missing: ~/main/.venv-ui\n")
+
+    def test_a_worktree_with_its_own_does_not_hide_it(self):
+        (self.other / ".venv-ui").mkdir()
+        self.assertEqual(self.said(self.other), "missing: ~/main/.venv-ui\n")
+
+    def test_nothing_is_said_when_it_is_there_or_another_interpreter_is_named(self):
+        self.assertEqual(self.said(self.main, RLM_SETUP_UI_PYTHON="/other/python"), "")
+        (self.main / ".venv-ui").mkdir()
+        self.assertEqual(self.said(self.main), "")
+        self.assertEqual(self.said(self.other), "")
+
+
 class Run(unittest.TestCase):
     # /bin/sh, not pick_shell(None): these tests are about run()'s timeout and process
     # group handling, and their commands are POSIX. zsh -c still sources ~/.zshenv, which
