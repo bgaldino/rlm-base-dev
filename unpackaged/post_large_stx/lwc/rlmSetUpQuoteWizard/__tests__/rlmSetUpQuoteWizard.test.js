@@ -1417,6 +1417,16 @@ describe("guards on the paths that send or delete", () => {
       },
       ...state
     });
+  const removalThenStatus = (before, after) => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () =>
+      status(removed ? after : before)
+    );
+  };
   const stubRuns = (wiz) => {
     const ok = jest.fn(async () => ({ quoteId: QUOTE_ID, success: true }));
     wiz.runLargeDealAtomic = ok;
@@ -1459,6 +1469,54 @@ describe("guards on the paths that send or delete", () => {
     expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
     expect(startAsyncRun).not.toHaveBeenCalled();
     expect(runs).not.toHaveBeenCalled();
+  });
+
+  test("the removal's own read finds a run on the quote: the removal is not sent", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(100, { activeRun: true }));
+    const wiz = withDelete({ largeDeal: true, importMethod: "manual" });
+    const result = await wiz.removeGroupsInBackground({
+      quoteId: QUOTE_ID,
+      groupsToDeleteJson: JSON.stringify([GROUP_ID])
+    });
+    expect(getSetUpQuoteStatus).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    expect(result.errorMessage).toBe(
+      "Another run on this quote is still in progress. Wait for it to finish, then start again."
+    );
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+  });
+
+  test("the removal's own read comes before the removal", async () => {
+    removalThenStatus(100, 60);
+    const wiz = withDelete({ largeDeal: true, importMethod: "manual" });
+    const result = await wiz.removeGroupsInBackground({
+      quoteId: QUOTE_ID,
+      groupsToDeleteJson: JSON.stringify([GROUP_ID])
+    });
+    expect(result.success).toBe(true);
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    expect(getSetUpQuoteStatus.mock.invocationCallOrder[0]).toBeLessThan(
+      runSetUpQuoteFromLWC.mock.invocationCallOrder[0]
+    );
+  });
+
+  test("a status read that fails after the removal says the groups were removed", async () => {
+    let reads = 0;
+    getSetUpQuoteStatus.mockImplementation(async () => {
+      reads += 1;
+      if (reads > 1) throw new Error("read failed");
+      return status(100);
+    });
+    runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
+    const wiz = withDelete({ largeDeal: true, importMethod: "manual" });
+    const result = await wiz.removeGroupsInBackground({
+      quoteId: QUOTE_ID,
+      groupsToDeleteJson: JSON.stringify([GROUP_ID])
+    });
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    expect(result.errorMessage).toMatch(/^The selected groups were removed/);
+    expect(result.errorMessage).toMatch(/read failed/);
   });
 
   test("the builder closed during the read before a removal: no removal is sent", async () => {
@@ -2322,6 +2380,470 @@ describe("modifying a quote: the typed count for the quote on Product count per 
   });
 });
 
+describe("a 12-column CSV carries each term-defined line's Pricing Term Count", () => {
+  const LENGTH_HEADER = `${PORTABLE_HEADER},Pricing Term Count`;
+  const read = async (content, state = {}) => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv",
+      ...state
+    });
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    return wiz;
+  };
+  const rowsOf = (wiz) => JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
+
+  test("the count is carried as the text the file gives, and the file is marked version 3", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,2,1.5`
+    );
+    expect(wiz.csvFileError).toBeNull();
+    const [row] = rowsOf(wiz);
+    expect(row.portableVersion).toBe(3);
+    expect(row.pricingTermCount).toBe("1.5");
+    expect(row.pricingTerm).toBe(1);
+  });
+
+  test("a blank count is accepted and sends no count", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,OneTime,,,2,\nGroup A,,,,,,PROD-B,TermDefined,1,Annual,1,`
+    );
+    expect(wiz.csvFileError).toBeNull();
+    const rows = rowsOf(wiz);
+    expect(rows.map((r) => r.portableVersion)).toEqual([3, 3]);
+    expect(rows.every((r) => r.pricingTermCount === undefined)).toBe(true);
+  });
+
+  test("a count is kept exactly as written", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Months,1,2.392857142857143`
+    );
+    expect(rowsOf(wiz)[0].pricingTermCount).toBe("2.392857142857143");
+  });
+
+  test.each([
+    ["not a number", "abc"],
+    ["zero", "0"],
+    ["negative", "-2"]
+  ])("a count that is %s is refused before anything is saved", async (_l, count) => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,1,${count}`
+    );
+    expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+    expect(wiz.csvImportData).toBeFalsy();
+  });
+
+  test.each(["OneTime", "Evergreen"])(
+    "a count on a %s row is refused by name",
+    async (type) => {
+      const wiz = await read(
+        `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,${type},,,1,3`
+      );
+      expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+    }
+  );
+
+  test("a group-only row may not carry a count", async () => {
+    const wiz = await read(`${LENGTH_HEADER}\nGroup A,,,,,,,,,,,2`);
+    expect(wiz.csvFileError).toMatch(/group-only row/);
+  });
+
+  test("an 11-column file still reads as version 2, with no count", async () => {
+    const wiz = await read(portableCsv("PROD-A"));
+    expect(wiz.csvFileError).toBeNull();
+    const [row] = rowsOf(wiz);
+    expect(row.portableVersion).toBe(2);
+    expect(row.pricingTermCount).toBeUndefined();
+  });
+
+  test("a row with the wrong number of cells for a 12-column header is refused", async () => {
+    const wiz = await read(`${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,OneTime,,,1`);
+    expect(wiz.csvFileError).toMatch(/exactly 12 columns/);
+  });
+
+  test("the check against the org runs for a version 3 file", async () => {
+    await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,1,1.5`
+    );
+    expect(validatePortableCsvImport).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a count a JavaScript number cannot hold keeps its text", () => {
+  const LENGTH_HEADER = `${PORTABLE_HEADER},Pricing Term Count`;
+  const read = async (content) => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    return wiz;
+  };
+  const row = (count) =>
+    `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Weekly,1,${count}`;
+
+  test.each([
+    "1.4999999999999999",
+    "0.99999999999999999",
+    "10000.0000000000001"
+  ])("%s reaches the check and the run as written", async (count) => {
+    const wiz = await read(row(count));
+    expect(wiz.csvFileError).toBeNull();
+    const sent = JSON.parse(
+      validatePortableCsvImport.mock.calls[0][0].csvImportLineItemsJson
+    );
+    expect(sent[0].pricingTermCount).toBe(count);
+    expect(
+      JSON.parse(wiz.csvImportData.csvImportLineItemsJson)[0].pricingTermCount
+    ).toBe(count);
+  });
+
+  test.each(["0x10", "0b11", "0o10", "1e3", "Infinity", "1_0", "1,5", "-1"])(
+    "%s is not a decimal count and is refused",
+    async (count) => {
+      const wiz = await read(
+        count.includes(",") ? row(`"${count}"`) : row(count)
+      );
+      expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+      expect(wiz.csvImportData).toBeFalsy();
+    }
+  );
+
+  test("a count written .5 is read as 0.5", async () => {
+    const wiz = await read(row(".5"));
+    expect(wiz.csvFileError).toBeNull();
+    expect(
+      JSON.parse(wiz.csvImportData.csvImportLineItemsJson)[0].pricingTermCount
+    ).toBe("0.5");
+  });
+
+  test("a count of zero in any written form is refused", async () => {
+    for (const zero of ["0", "0.0", "0.000"]) {
+      // eslint-disable-next-line no-await-in-loop
+      const wiz = await read(row(zero));
+      expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+    }
+  });
+});
+
+describe("a removal call that fails or does not settle says what it did", () => {
+  const status = (qliCount) => ({
+    success: true,
+    qliCount,
+    groupCount: 1,
+    calculationStatus: "Completed",
+    pendingAsyncCount: 0
+  });
+  const wizard = () =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      largeDeal: true,
+      groupsToDelete: [GROUP_ID],
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 3, children: [] }]
+      }
+    });
+
+  test("a removal call the server rejects says no groups were removed", async () => {
+    runSetUpQuoteFromLWC.mockRejectedValue({
+      body: { message: "Apex CPU time limit exceeded" }
+    });
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/CPU time limit/);
+    expect(wiz.result.errorMessage).toMatch(/No groups were removed/);
+    expect(wiz.result.errorMessage).not.toMatch(/already removed/);
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
+  });
+
+  test("a removal call rejected without a server error says the groups may have been removed", async () => {
+    runSetUpQuoteFromLWC.mockRejectedValue(new Error("Failed to fetch"));
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/Failed to fetch/);
+    expect(wiz.result.errorMessage).toMatch(/may have been removed/);
+    expect(wiz.result.errorMessage).not.toMatch(/No groups were removed/);
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
+  });
+
+  test("a removal whose quote does not settle in time says the groups were not fully removed", async () => {
+    runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
+    // The lines never fall to the count the removal leaves.
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = wizard();
+    wiz.runLargeDealCsvBatches = jest.fn();
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toBe(
+      "The selected groups were not fully removed in time. Check the quote, then run again."
+    );
+    expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
+  });
+});
+
+describe("a leaf group three to five levels deep is placed by its whole path", () => {
+  const LENGTH_HEADER = `${PORTABLE_HEADER},Pricing Term Count`;
+  const read = async (content) => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    return wiz;
+  };
+
+  test.each([
+    ["A,B,C,,,,PROD,OneTime,,,1,", "0-0-0", 3],
+    ["A,B,C,D,,,PROD,OneTime,,,1,", "0-0-0-0", 4],
+    ["A,B,C,D,E,,PROD,OneTime,,,1,", "0-0-0-0-0", 5]
+  ])("%s", async (row, expectedPath, depth) => {
+    const wiz = await read(`${LENGTH_HEADER}\n${row}`);
+    expect(wiz.csvFileError).toBeNull();
+    const rows = JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
+    expect(rows[0].path).toBe(expectedPath);
+    let node = JSON.parse(wiz.csvImportData.hierarchyJson).parents[0];
+    for (let level = 1; level < depth; level += 1) {
+      expect(node.children).toHaveLength(1);
+      [node] = node.children;
+    }
+    expect(node.children).toHaveLength(0);
+  });
+
+  test("a leaf row at a group that a deeper row also passes through is refused as a group with child groups", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nA,B,C,,,,PROD-1,OneTime,,,1,\nA,B,,,,,PROD-2,OneTime,,,1,`
+    );
+    expect(wiz.csvFileError).toMatch(/group that also has child groups/);
+  });
+});
+
+describe("a file is refused before any quote is created or any run starts when it would add nothing it names", () => {
+  const LEGACY_HEADER =
+    "Group 1,Group 2,Group 3,Group 4,Group 5,Bundle Product,Product,Quantity";
+  const LENGTH_HEADER = `${PORTABLE_HEADER},Pricing Term Count`;
+  const read = async (content) => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    return wiz;
+  };
+  const status = (qliCount) => ({
+    success: true,
+    qliCount,
+    groupCount: 1,
+    calculationStatus: "Completed",
+    pendingAsyncCount: 0
+  });
+
+  test.each([
+    ["a deeper group-only row", "A,,,,,,P1,1\nA,B,C,,,,,"],
+    ["a deeper product row", "A,,,,,,GONE,1\nA,B,,,,,OK,1"]
+  ])(
+    "an eight-column product row at a group that %s passes through is refused",
+    async (_label, rows) => {
+      const wiz = await read(`${LEGACY_HEADER}\n${rows}`);
+      expect(wiz.csvFileError).toMatch(/group that also has child groups/);
+      expect(wiz.csvImportData).toBeFalsy();
+    }
+  );
+
+  test("an eight-column blank level is skipped, so a gapped path names the same group as the path without the gap", async () => {
+    const wiz = await read(`${LEGACY_HEADER}\nA,B,,,,,P1,1\nA,,B,,,,P2,1`);
+    expect(wiz.csvFileError).toBeNull();
+    const rows = JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
+    expect(rows.map((row) => row.path)).toEqual(["0-0", "0-0"]);
+    const [root] = JSON.parse(wiz.csvImportData.hierarchyJson).parents;
+    expect(root.children.map((child) => child.name)).toEqual(["B"]);
+  });
+
+  test("an eight-column product row at a group that a gapped deeper path passes through is refused", async () => {
+    const wiz = await read(`${LEGACY_HEADER}\nA,B,,,,,P1,1\nA,,B,C,,,P2,1`);
+    expect(wiz.csvFileError).toMatch(/group that also has child groups/);
+    expect(wiz.csvImportData).toBeFalsy();
+  });
+
+  test("a plan of no rows starts no run on an existing quote", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(3));
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      largeDeal: true,
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 3, children: [] }]
+      },
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: "[]" }
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/No valid CSV rows/);
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+  });
+
+  test("a plan of no rows creates no Large Deal quote", async () => {
+    const wiz = makeWizard({
+      isCreate: true,
+      largeDeal: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: "[]" }
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/No valid CSV rows/);
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+  });
+
+  test("a file over 15,000 lines creates no Large Deal quote", async () => {
+    const rows = JSON.stringify(
+      Array.from({ length: 15001 }, (_v, i) => ({
+        path: null,
+        productIdentifier: `P${i}`,
+        quantity: 1
+      }))
+    );
+    const wiz = makeWizard({
+      isCreate: true,
+      largeDeal: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: rows }
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/would reach 15,001/);
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+  });
+
+  test("two paths whose names hold the separator stay two groups", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nA,"B|C",D,,,,P1,OneTime,,,1,\nA,B,"C|D",,,,P2,OneTime,,,1,`
+    );
+    expect(wiz.csvFileError).toBeNull();
+    const rows = JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
+    expect(rows.map((r) => r.path)).toEqual(["0-0-0", "0-1-0"]);
+    const [root] = JSON.parse(wiz.csvImportData.hierarchyJson).parents;
+    expect(root.children.map((c) => c.name)).toEqual(["B|C", "B"]);
+  });
+
+  test("the group count shown includes the groups a deeper row implies", async () => {
+    const one = await read(`${LENGTH_HEADER}\nA,B,C,,,,P1,OneTime,,,1,`);
+    expect(one.csvSummary.groupCount).toBe(3);
+    const two = await read(
+      `${LENGTH_HEADER}\nA,B,C,,,,P1,OneTime,,,1,\nA,B,D,,,,P2,OneTime,,,1,`
+    );
+    expect(two.csvSummary.groupCount).toBe(4);
+  });
+});
+
+describe("an expanded file is checked again at Submit before the first write", () => {
+  const rows = JSON.stringify([
+    {
+      path: null,
+      productIdentifier: "A",
+      quantity: 1,
+      portableVersion: 3,
+      sellingModelType: "TermDefined",
+      pricingTerm: 1,
+      pricingTermUnit: "Months",
+      pricingTermCount: "0.0165"
+    }
+  ]);
+  const refused = {
+    success: false,
+    errorMessage: "The CSV cannot be imported: shorter than one day."
+  };
+
+  test("a modification: refused before the run starts", async () => {
+    getSetUpQuoteStatus.mockResolvedValue({
+      success: true,
+      qliCount: 0,
+      groupCount: 0,
+      calculationStatus: "Completed",
+      pendingAsyncCount: 0
+    });
+    validatePortableCsvImport.mockResolvedValue(refused);
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      largeDeal: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: rows, formatVersion: 3 }
+    });
+    wiz.runAsyncPlan = jest.fn();
+    await wiz.handleSubmit();
+    expect(validatePortableCsvImport).toHaveBeenCalledWith(
+      expect.objectContaining({ csvImportLineItemsJson: rows, quoteId: QUOTE_ID })
+    );
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/shorter than one day/);
+    expect(wiz.runAsyncPlan).not.toHaveBeenCalled();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+  });
+
+  test("a new Large Deal quote: refused before the empty quote is created", async () => {
+    validatePortableCsvImport.mockResolvedValue(refused);
+    const wiz = makeWizard({
+      isCreate: true,
+      largeDeal: true,
+      objectApiName: "Account",
+      recordId: "001000000000001",
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: rows, formatVersion: 3 }
+    });
+    await wiz.handleSubmit();
+    expect(validatePortableCsvImport).toHaveBeenCalledWith(
+      expect.objectContaining({ quoteId: null, accountId: "001000000000001" })
+    );
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/shorter than one day/);
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+  });
+
+  test("a file the check accepts goes on to the run", async () => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      largeDeal: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: rows, formatVersion: 3 }
+    });
+    wiz.runLargeDealCsvBatches = jest.fn(async () => ({
+      quoteId: QUOTE_ID,
+      success: true
+    }));
+    await wiz.handleSubmit();
+    expect(wiz.runLargeDealCsvBatches).toHaveBeenCalledTimes(1);
+    expect(wiz.result.success).toBe(true);
+  });
+});
+
 describe("create from previous quotes: lines that cannot be priced", () => {
   const line = (productCode, canBePriced) => ({
     productName: productCode,
@@ -2732,11 +3254,10 @@ describe("an old-layout CSV row that cannot be placed is refused, not dropped", 
   test("a row whose group cannot be placed in the tree is refused", () => {
     const wiz = makeWizard({});
     const result = wiz.parseCsvToImportData(
-      `${LEGACY}West,Team,Desk,,,,GONE,1`
+      `${LEGACY}West,,,,,,GONE,1\nWest,Team,Desk,,,,OK,1`
     );
     expect(result.error).toBe(
-      "The CSV cannot be imported: A product row's group cannot be placed: it also has child groups, " +
-        "or a level above it has no row of its own. (1 row)",
+      "The CSV cannot be imported: A product row targets a group that also has child groups. (1 row)",
     );
     expect(result.csvImportLineItemsJson).toBeNull();
   });
@@ -2744,7 +3265,7 @@ describe("an old-layout CSV row that cannot be placed is refused, not dropped", 
   test("a file with one placeable and one unplaceable row is refused as a whole", () => {
     const wiz = makeWizard({});
     const result = wiz.parseCsvToImportData(
-      `${LEGACY}West,Team,Desk,,,,GONE,1\nEast,,,,,,OK,1`
+      `${LEGACY}West,,,,,,GONE,1\nWest,Team,,,,,OK,1\nEast,,,,,,OK,1`
     );
     expect(result.error).toBeTruthy();
     expect(result.csvImportLineItemsJson).toBeNull();

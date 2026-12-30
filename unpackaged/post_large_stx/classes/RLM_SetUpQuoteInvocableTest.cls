@@ -1095,7 +1095,7 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(true, RLM_SetUpQuoteInvocable.hasStrictPortableRows(last), 'a trailing non-object does not hide the marker');
         for (String rows : new List<String>{ first, last }) {
             String message = resolveError(rows);
-            System.assert(message != null && message.contains('Row is not in the expanded format (portableVersion 2) (first at row'), rows + ': ' + message);
+            System.assert(message != null && message.contains('Row is not in the expanded format (portableVersion 2 or 3) (first at row'), rows + ': ' + message);
         }
         System.assert(resolveError(first).contains('first at row 1'), 'the leading element is row 1');
         System.assert(resolveError(last).contains('first at row 2'), 'the trailing element is row 2');
@@ -1201,7 +1201,6 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(null, null), 'no term');
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(6, null), 'no unit');
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(0, 'Months'), 'zero term');
-        System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(1.5, 'Months'), 'fractional term');
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(6, 'Fortnights'), 'unknown unit');
     }
 
@@ -1220,6 +1219,157 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(Date.newInstance(2027, 1, 3), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1, 'Weekly'), 'one weekly term is seven days, as the platform gives by hand');
         System.assertEquals(Date.newInstance(2027, 1, 16), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 3), 2, 'Weekly'), 'two weekly terms are fourteen days');
         System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1, 'Fortnightly'), 'a unit with no mapping runs one year');
+    }
+
+    @IsTest
+    static void testTermEndDate_AFractionalCountRunsTheFractionOfTheNextTerm() {
+        Date start = Date.newInstance(2026, 12, 28);
+        System.assertEquals(Date.newInstance(2028, 6, 27), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Annual'), 'one and a half annual terms, as measured');
+        System.assertEquals(Date.newInstance(2027, 3, 10), RLM_SetUpQuoteInvocable.termEndDate(start, 2.392857142857143, 'Months'), 'a count a month-unit export gives');
+        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(start, 1.0, 'Annual'), 'a whole count is unchanged');
+        System.assertEquals(Date.newInstance(2027, 9, 27), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Semi-Annual'), 'a half year and half of the next 183 days, rounded up');
+        System.assertEquals(Date.newInstance(2027, 5, 12), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Quarterly'), 'one quarter and half the next');
+        System.assertEquals(Date.newInstance(2027, 1, 7), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Weekly'), 'seven days and half of seven, rounded up');
+        System.assertEquals(Date.newInstance(2027, 1, 11), RLM_SetUpQuoteInvocable.termEndDate(start, 15, 'Days'), 'fifteen days');
+        System.assertEquals(Date.newInstance(2027, 1, 12), RLM_SetUpQuoteInvocable.termEndDate(start, 0.5, 'Months'), 'half a month is half of the next 31 days, rounded');
+    }
+
+    @IsTest
+    static void testTermEndDate_AFractionFromAMonthEndStartKeepsTheStartsDay() {
+        // 1.5 Months from 31 January: the whole month ends at the clamped 28 February, and the next
+        // month runs to 31 March (31 days, not 28), so half of it is 16 days and the line ends 15 March.
+        Date start = Date.newInstance(2027, 1, 31);
+        Assert.areEqual(Date.newInstance(2027, 3, 15), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Months'), '1.5 Months from a month end');
+        // The same in a leap year: 29 February, then 31 March, so half is again 16 days.
+        Assert.areEqual(Date.newInstance(2028, 3, 15), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 1, 31), 1.5, 'Months'), '1.5 Months from 31 January 2028');
+        // 3.25 Annual from 29 February 2028: three years end at the clamped 28 February 2031, and the
+        // next year runs to 29 February 2032 (366 days), so a quarter of it is 92 days.
+        Assert.areEqual(Date.newInstance(2031, 5, 30), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 2, 29), 3.25, 'Annual'), '3.25 Annual from a leap day');
+    }
+
+    @IsTest
+    static void testPricingTermCountIssue_NamesWhyACountCannotBeUsed() {
+        Map<String, Object> blank = new Map<String, Object>{ 'productIdentifier' => 'X' };
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.pricingTermCountIssue(blank, 'OneTime', null), 'no count is always fine');
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '' }, 'Evergreen', null), 'a blank cell');
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '1.5' }, 'TermDefined', 'Annual'), 'a usable count');
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '2.392857142857143' }, 'TermDefined', 'Months'), 'a stored count');
+        for (String bad : new List<String>{ 'abc', '0', '-1', '-0.5' }) {
+            System.assertEquals(
+                'Pricing term count must be a number greater than zero',
+                RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => bad }, 'TermDefined', 'Annual'),
+                bad
+            );
+        }
+        Map<String, Object> count = new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '2' };
+        System.assertEquals('A pricing term count needs portableVersion 3', RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 2, 'pricingTermCount' => '2' }, 'TermDefined', 'Annual'), 'a version 2 row has no length');
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '2' }, 'TermDefined', 'annual'), 'a unit in any case');
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => '3.0', 'pricingTermCount' => '2' }, 'TermDefined', 'SEMI-ANNUAL'), 'a version written 3.0');
+        System.assertEquals('A pricing term count applies only to a term-defined row', RLM_SetUpQuoteInvocable.pricingTermCountIssue(count, 'OneTime', null), 'one-time');
+        System.assertEquals('A pricing term count applies only to a term-defined row', RLM_SetUpQuoteInvocable.pricingTermCountIssue(count, 'Evergreen', 'Months'), 'evergreen');
+        System.assertEquals('A pricing term count needs a pricing term unit that sets an end date', RLM_SetUpQuoteInvocable.pricingTermCountIssue(count, 'TermDefined', null), 'no unit');
+        System.assertEquals('A pricing term count needs a pricing term unit that sets an end date', RLM_SetUpQuoteInvocable.pricingTermCountIssue(count, 'TermDefined', 'Fortnights'), 'unknown unit');
+        System.assertEquals('A pricing term count needs a pricing term unit that sets an end date', RLM_SetUpQuoteInvocable.pricingTermCountIssue(count, 'TermDefined', 'Days'), 'a unit no line is dated with');
+        System.assertEquals(
+            'Pricing term count is too long to place an end date',
+            RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '2000' }, 'TermDefined', 'Annual'),
+            'ends after the last day a date holds'
+        );
+        System.assertEquals(
+            'Pricing term count is too long to place an end date',
+            RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '10001' }, 'TermDefined', 'Weekly'),
+            'above the ceiling'
+        );
+        System.assertEquals(
+            'Pricing term count is shorter than one day',
+            RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '0.01' }, 'TermDefined', 'Weekly'),
+            'rounds to no days'
+        );
+    }
+
+    @IsTest
+    static void testCreateWithCsvPlan_ACountTooShortRefusesBeforeTheQuoteExists() {
+        insertPortableProduct('PLAN-1');
+        // Two rows that differ only in their count: the check reads each, so the short one is refused.
+        Map<String, Object> usable = new Map<String, Object>{
+            'portableVersion' => 3, 'path' => '0', 'productIdentifier' => 'PLAN-1', 'sellingModelType' => 'TermDefined',
+            'pricingTerm' => '1', 'pricingTermUnit' => 'Weekly', 'quantity' => '1', 'pricingTermCount' => '2'
+        };
+        Map<String, Object> tooShort = usable.clone();
+        tooShort.put('pricingTermCount', '0.0001');
+        RLM_SetUpQuoteInvocable.Input in0 = makeCreateInput('Plan Count Shell', '{"parents":[]}');
+        in0.planCsvImportLineItemsJson = JSON.serialize(new List<Object>{ usable, tooShort });
+        Integer quotesBefore = countQuotes();
+        RLM_SetUpQuoteInvocable.Output o = runOne(in0);
+        System.assertEquals(false, o.success, 'the short count is refused');
+        System.assert(o.errorMessage.contains('shorter than one day'), o.errorMessage);
+        System.assertEquals(quotesBefore, countQuotes(), 'no quote was created');
+    }
+
+    @IsTest
+    static void testPricingTermCount_TheDigitsOfAFractionDecideTheEndDay() {
+        Date start = Date.newInstance(2026, 12, 28);
+        Map<String, Object> nearHalf = new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '1.4999999999999999' };
+        // 0.4999999999999999 of seven days is 3.4999999999999993: three days, not four.
+        System.assertEquals(Date.newInstance(2027, 1, 6), RLM_SetUpQuoteInvocable.termEndDate(start, RLM_SetUpQuoteInvocable.lineTermCount(nearHalf), 'Weekly'), 'the digits decide the day');
+        System.assertEquals(Date.newInstance(2027, 1, 7), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Weekly'), 'while 1.5 is a day later');
+        System.assertEquals(
+            'Pricing term count is too long to place an end date',
+            RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => '10000.0000000000001' }, 'TermDefined', 'Weekly'),
+            'a count over the ceiling by a fraction'
+        );
+        for (String notDecimal : new List<String>{ '0x10', '0b11', '0o10' }) {
+            System.assertEquals(
+                'Pricing term count must be a number greater than zero',
+                RLM_SetUpQuoteInvocable.pricingTermCountIssue(new Map<String, Object>{ 'portableVersion' => 3, 'pricingTermCount' => notDecimal }, 'TermDefined', 'Weekly'),
+                notDecimal
+            );
+        }
+    }
+
+    @IsTest
+    static void testTermEndDate_FractionalCountsFallOnTheseDates() {
+        // Worked by hand, not by the formula the code uses.
+        System.assertEquals(Date.newInstance(2028, 6, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1.5, 'Annual'), '1.5 annual terms');
+        System.assertEquals(Date.newInstance(2027, 3, 15), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 31), 1.5, 'Months'), '1.5 months from a month end');
+        System.assertEquals(Date.newInstance(2031, 5, 30), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 2, 29), 3.25, 'Annual'), '3.25 annual terms from a leap day');
+        System.assertEquals(Date.newInstance(2027, 1, 7), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1.5, 'Weekly'), '1.5 weeks');
+    }
+
+    @IsTest
+    static void testLineTermCount_AnUnversionedRowKeepsTheEarlierWholeTermOrOneYear() {
+        Date start = Date.newInstance(2026, 12, 28);
+        Map<String, Object> fractional = new Map<String, Object>{ 'productIdentifier' => 'A', 'pricingTerm' => 0.01, 'pricingTermUnit' => 'Weekly' };
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.lineTermCount(fractional), 'a fractional term on an unversioned row is not a length');
+        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(start, RLM_SetUpQuoteInvocable.lineTermCount(fractional), 'Weekly'), 'it runs one year, as before');
+        Map<String, Object> whole = new Map<String, Object>{ 'productIdentifier' => 'A', 'pricingTerm' => 2, 'pricingTermUnit' => 'Weekly' };
+        System.assertEquals(2, RLM_SetUpQuoteInvocable.lineTermCount(whole), 'a whole term is kept');
+        Map<String, Object> v2 = new Map<String, Object>{ 'portableVersion' => 2, 'pricingTerm' => '3', 'pricingTermUnit' => 'Annual' };
+        System.assertEquals(3, RLM_SetUpQuoteInvocable.lineTermCount(v2), 'a version 2 row keeps its term');
+    }
+
+    @IsTest
+    static void testStrictFile_ACountIsRefusedByNameAndABlankOneIsNot() {
+        Product2 prod = new Product2(Name = 'Count fixture', ProductCode = 'COUNT-1', IsActive = true);
+        insert prod;
+        String oneTime = JSON.serialize(new Map<String, Object>{
+            'portableVersion' => 3, 'productIdentifier' => 'COUNT-1', 'sellingModelType' => 'OneTime',
+            'quantity' => '1', 'pricingTermCount' => '2'
+        });
+        String message = resolveError('[' + oneTime + ']');
+        System.assert(message != null && message.contains('A pricing term count applies only to a term-defined row'), 'refused by name: ' + message);
+        String zero = JSON.serialize(new Map<String, Object>{
+            'portableVersion' => 3, 'productIdentifier' => 'COUNT-1', 'sellingModelType' => 'TermDefined',
+            'pricingTerm' => '1', 'pricingTermUnit' => 'Annual', 'quantity' => '1', 'pricingTermCount' => '0'
+        });
+        message = resolveError('[' + zero + ']');
+        System.assert(message != null && message.contains('Pricing term count must be a number greater than zero'), 'zero: ' + message);
+        String blankCount = JSON.serialize(new Map<String, Object>{
+            'portableVersion' => 3, 'productIdentifier' => 'COUNT-1', 'sellingModelType' => 'OneTime',
+            'quantity' => '1', 'pricingTermCount' => ''
+        });
+        message = resolveError('[' + blankCount + ']');
+        System.assert(message == null || !message.toLowerCase().contains('pricing term count'), 'a blank count is not a count issue: ' + message);
     }
 
     @IsTest
@@ -1251,6 +1401,38 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals('Weekly', (String) graph[2].record.fieldValues.get('BillingFrequency'), 'a weekly line bills weekly');
         System.assertEquals(1, graph[2].record.fieldValues.get('SubscriptionTerm'), 'the term count is the one the end date used');
         System.assertEquals(1, graph[0].record.fieldValues.get('SubscriptionTerm'), 'the annual line carries its own count');
+    }
+
+    private static String lengthRow(String code, String unit, String count, Integer version) {
+        return JSON.serialize(new Map<String, Object>{
+            'portableVersion' => version, 'productIdentifier' => code, 'sellingModelType' => 'TermDefined',
+            'pricingTerm' => '1', 'pricingTermUnit' => unit, 'quantity' => '1', 'pricingTermCount' => count
+        });
+    }
+
+    @IsTest
+    static void testImportedTermLinesSpanTheCountTheRowGives() {
+        Product2 prod = new Product2(Name = 'Length fixture', ProductCode = 'LEN-1', IsActive = true);
+        insert prod;
+        ProductSellingModel annual = new ProductSellingModel(Name = 'Length fixture annual', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Annual', Status = 'Active');
+        insert annual;
+        insert new ProductSellingModelOption(Product2Id = prod.Id, ProductSellingModelId = annual.Id, IsDefault = true);
+        insert new PricebookEntry(Pricebook2Id = Test.getStandardPricebookId(), Product2Id = prod.Id, ProductSellingModelId = annual.Id, UnitPrice = 100, IsActive = true);
+        String rows = '[' + lengthRow('LEN-1', 'Annual', '3', 3) + ',' + lengthRow('LEN-1', 'Annual', '1.5', 3) + ',' + lengthRow('LEN-1', 'annual', '2', 3) + ']';
+        RLM_SetUpQuoteInvocable.CsvImportResolution res = RLM_SetUpQuoteInvocable.resolveCsvImportRows(rows, Test.getStandardPricebookId(), null);
+        List<RevSalesTrxn.RecordWithReferenceRequest> graph = new List<RevSalesTrxn.RecordWithReferenceRequest>();
+        System.assertEquals(3, RLM_SetUpQuoteInvocable.addLineItemsFromCsvImport(res, new Map<String, String>(), graph, new List<Integer>{ 0 }, '@{refHeader.id}'), 'three lines');
+        Date today = Date.today();
+        System.assertEquals(isoDay(today.addMonths(36).addDays(-1)), (String) graph[0].record.fieldValues.get('EndDate'), 'three annual terms');
+        System.assertEquals(3, graph[0].record.fieldValues.get('SubscriptionTerm'), 'a whole count is the term count');
+        Date oneYear = today.addMonths(12);
+        Integer halfNextYear = (Decimal.valueOf(oneYear.daysBetween(today.addMonths(24))) / 2).setScale(0, RoundingMode.HALF_UP).intValue();
+        System.assertEquals(isoDay(oneYear.addDays(halfNextYear).addDays(-1)), (String) graph[1].record.fieldValues.get('EndDate'), 'one and a half annual terms: a year, then half of the next year in days');
+        System.assertEquals(false, graph[1].record.fieldValues.containsKey('SubscriptionTerm'), 'a fractional count sets no term count');
+        System.assertEquals(isoDay(today.addMonths(24).addDays(-1)), (String) graph[2].record.fieldValues.get('EndDate'), 'a unit written in lower case');
+        // The same count on a version 2 row is refused by name, before any line is built.
+        String refused = resolveError('[' + lengthRow('LEN-1', 'Annual', '3', 2) + ']');
+        System.assert(refused != null && refused.contains('A pricing term count needs portableVersion 3'), 'version 2: ' + refused);
     }
 
     @IsTest
