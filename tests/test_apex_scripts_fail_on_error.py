@@ -185,6 +185,16 @@ def test_the_build_stops_when_a_script_fails():
     harness.equal("cumulusci.yml", wiring_problems(_cci()), [])
 
 
+def test_a_data_build_fails_on_a_draft_rating_record_and_a_refresh_only_logs_it():
+    flag = "project_config.project__custom__"
+    steps = [(step.get("when"), (step.get("options") or {}).get("param1"))
+             for _, step in sorted(_cci()["flows"]["prepare_rating"]["steps"].items())
+             if step.get("task") == "activate_rating_records"]
+    harness.equal("prepare_rating runs one of the two steps: strict with refresh off, plain with refresh on", steps,
+                  [(f"{flag}rating and {flag}rates and not {flag}refresh", "strict"),
+                   (f"{flag}rating and {flag}rates and {flag}refresh", None)])
+
+
 def test_the_build_check_fails_for_each_way_to_break_it():
     def step(cci, flow, kind, name):
         return next(item for item in cci["flows"][flow]["steps"].values() if item.get(kind) == name)
