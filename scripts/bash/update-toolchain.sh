@@ -36,7 +36,9 @@
 #      probed only. A gate interpreter left unusable fails the script after step 9
 #   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
 #      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
-#      Python patch can be uninstalled
+#      Python patch can be uninstalled. The checkout this script is in gets a
+#      .venv-ui (Playwright) when it has none, unless $RLM_SETUP_UI_PYTHON names
+#      another interpreter; not being able to create it is only a warning
 #   9. cci task run validate_setup
 #
 # A step that fails without stopping the run is listed again at the end, and
@@ -841,8 +843,8 @@ fi
 # then misreports it as "Python < 3.11"). Each checkout of this repository,
 # main or worktree, has its own, so every one gets the gate venv's treatment.
 # tui-cci reinstalls its own requirements on its next run if any are missing.
-# .venv-ui (Playwright for scripts/setup_ui) is the same kind: made once by
-# validate_setup's auto_fix_ui. Its browser is in Playwright's own cache, which a
+# .venv-ui (Playwright for scripts/setup_ui) is the same kind: made once, below or
+# by validate_setup's auto_fix_ui. Its browser is in Playwright's own cache, which a
 # rebuild leaves alone; validate_setup (step 9) names a pin that has moved on.
 TUI_SEEN=0
 UI_SEEN=0
@@ -856,6 +858,21 @@ while IFS= read -r wt <&4; do
     refresh_venv "$wt/.venv-ui" "Browser setup venv" || true
   fi
 done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+# Create the missing one in this checkout only: another worktree may never build an
+# org. Nothing requires it yet, so a blocked download is a warning and not a failed
+# step. The install is validate_setup's own, which removes what it leaves half made;
+# pyenv's Python runs it, since it needs no CumulusCI, and so becomes the venv's base.
+if [ -n "${RLM_SETUP_UI_PYTHON:-}" ]; then
+  log "Browser setup venv: this checkout uses \$RLM_SETUP_UI_PYTHON ($RLM_SETUP_UI_PYTHON), so none is created"
+elif [ ! -d "$REPO_ROOT/.venv-ui" ]; then
+  log "Browser setup venv: creating $REPO_ROOT/.venv-ui with Playwright and its browser (this can take a few minutes)"
+  if ui_said="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils)"; then
+    UI_SEEN=$((UI_SEEN + 1))
+    log "Browser setup venv: $ui_said"
+  else
+    warn "Browser setup venv: $REPO_ROOT/.venv-ui isn't ready (${ui_said:-no reason given}). Nothing requires it yet; to try again: cci task run validate_setup -o auto_fix_ui true"
+  fi
+fi
 log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"
 
 # Other pipx apps are the owner's, so only name the ones on a superseded patch of

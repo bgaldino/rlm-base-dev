@@ -4,6 +4,9 @@ Playwright lives in an environment of its own, ``.venv-ui`` at the repo root, an
 CumulusCI's: pipx would lose it on every Python patch update, and a shared package set could break
 CumulusCI. So a task starts the script as a separate program, as it does for Robot.
 ``RLM_SETUP_UI_PYTHON`` names another interpreter (the Docker image sets it).
+
+``python -m tasks.setup_ui_utils``, from the repo root, creates that environment. It is for
+``scripts/bash/update-toolchain.sh``, so this module and what it imports stay standard library only.
 """
 
 import json
@@ -143,3 +146,19 @@ def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger,
     if classify_signature(message) == "transient":
         message = f"{script.stem} failed. {where}"
     raise RuntimeError(message)
+
+
+def main() -> int:
+    """Create or complete ``.venv-ui``; print one line, what is ready or why it is not. 0 when ready."""
+    repo_root = Path(__file__).resolve().parents[1]
+    try:
+        install_setup_ui(repo_root)
+        state, detail = check_setup_ui(repo_root)
+    except Exception as exc:
+        state, detail = BROKEN, str(exc)
+    print(" ".join(detail.split()))
+    return 0 if state == READY else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
