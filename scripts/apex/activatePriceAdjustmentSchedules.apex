@@ -20,12 +20,9 @@ schedule active itself, so a ja reload is still exposed to that rejection (todo 
         for (PriceAdjustmentSchedule priceadjustments : recordsToUpdate){
             priceadjustments.IsActive = true;
         }
-        try {
-            update recordsToUpdate;
-            System.debug('Records updated successfully.');
-        } catch (Exception e) {
-            System.debug('Error updating records: ' + e.getMessage());
-        }
+        // Not caught on purpose: a failed update must fail the build step.
+        update recordsToUpdate;
+        System.debug('Records updated successfully.');
     } else {
         System.debug('No records to update.');
     }
