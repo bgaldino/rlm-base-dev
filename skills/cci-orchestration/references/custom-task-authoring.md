@@ -484,7 +484,7 @@ tasks:
 | `UX Personalization` | Flexipage/layout/profile assembly |
 | `E2E Testing` | Robot Framework UI tests |
 | `Data Management - Currency` | Currency rate updates |
-| `RLM Administration` | Flow group for the `stamp_git_commit` flow |
+| `RLM Administration` | Flow group for the one-step `stamp_git_commit` and `stamp_snapshot_org` flows |
 
 ---
 
@@ -573,7 +573,8 @@ tasks:
    `CommandException` for runtime failures
 5. **Namespace handling** — some objects require namespace prefixing in scratch
    orgs vs managed packages; check existing task patterns
-6. **Non-fatal pattern** — for tasks like `stamp_git_commit` that should never
+6. **Non-fatal pattern** — for tasks like `stamp_git_commit` (a thin wrapper over
+   `scripts/build_stamp`, a CCI-free module, with `fail_on_error` to opt out) that should never
    break a flow, catch exceptions and log as warnings:
    ```python
    try:

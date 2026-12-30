@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_Payload__c</fullName>
+    <label>Payload</label>
+    <description>JSON payload with git details, feature flags, org details, toolchain and run information for the build.</description>
+    <inlineHelpText>Full build stamp as JSON.</inlineHelpText>
+    <type>LongTextArea</type>
+    <length>32768</length>
+    <visibleLines>10</visibleLines>
+</CustomField>

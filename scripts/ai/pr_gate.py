@@ -1002,6 +1002,8 @@ CHECKS = [
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
                   "config/org_needs.json",
+                  # tests/test_stamp_doc_examples.py checks the payload examples in this page.
+                  "docs/features/git-commit-stamping.md",
                   # tests/test_large_stx_favorites.py loads the shipped Favorite file.
                   "config/large_stx_favorites.json",
                   # tests/test_mfg_component_names.py reads the manufacturing folders in these, and
@@ -1190,7 +1192,6 @@ CHECKS = [
              "tests/test_docker_publish.py",
              "tests/test_deploy_with_fragments.py",
              "tests/test_external_credentials.py",
-             "tests/test_rlm_stamp_commit.py",
              "tests/test_access_catalog.py",
              "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
@@ -1217,9 +1218,6 @@ CHECKS = [
                   "tasks/rlm_enable_dro_fallout_jeopardy.py",
                   "tests/test_skill_manifest_audit.py",
                   "tests/test_prepare_constraints_validation.py",
-                  # tasks/rlm_stamp_commit.py imports PyYAML at module level, so its suite
-                  # lives here rather than in STDLIB_SUITES; the module is covered by tasks/.
-                  "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
                   # test_guided_selling_access.py also reads the four guided selling bundles (unpackaged/).
@@ -1485,6 +1483,10 @@ STDLIB_SUITES = [
     "tests/test_billing_ledger_rules.py",
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
+    "tests/test_build_info_metadata.py",
+    "tests/test_build_stamp.py",
+    "tests/test_rlm_stamp_commit.py",
+    "tests/test_stamp_doc_examples.py",
     "tests/test_build_quote_ramp_args.py",
     "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",

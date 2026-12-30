@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**56 flows** across **6 groups**.
+**57 flows** across **6 groups**.
 
 ---
 
@@ -120,12 +120,24 @@ Run all QB data idempotency tests (load twice, assert no new records). Use --org
 
 ### `stamp_git_commit`
 
-Stamp the git commit hash into the org
+Stamp the build's provenance into the org: a history record and RLM_Build_Info__mdt.Latest (flow_name prepare_rlm_org). A one-step flow so the build harness can run it by name.
 
 **Steps:**
 
 1. **task** `stamp_git_commit`
    - `flow_name`: `prepare_rlm_org`
+
+---
+
+### `stamp_snapshot_org`
+
+Stamp a repaired snapshot org with a history-only build record (flow_name prepare_snapshot_org); Latest keeps naming the build the snapshot came from. A one-step flow so the build harness can run it by name.
+
+**Steps:**
+
+1. **task** `stamp_git_commit`
+   - `flow_name`: `prepare_snapshot_org`
+   - `history_only`: `True`
 
 ---
 
@@ -307,11 +319,13 @@ Add the approval context tags and pricing steps to an org that is already built.
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
 18. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+   - `param1`: `strict`
 20. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
 21. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
 22. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
 23. **flow** `prepare_billing_portal`
+24. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
 
 ---
 
@@ -813,9 +827,11 @@ ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except 
 4. **task** `insert_q3_rating_entitlements_data`  `when: project_config.project__custom__rating and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
 5. **task** `insert_qb_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb`
 6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
-7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
-8. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
-9. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
+7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh`
+   - `param1`: `strict`
+8. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates and project_config.project__custom__refresh`
+9. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
+10. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
 
 ---
 
@@ -897,7 +913,8 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 6. **flow** `refresh_all_decision_tables`
 7. **task** `refresh_dt_qualification`
 8. **task** `rebuild_search_index`
-9. **task** `wait_for_snapshot_org_readiness`
+9. **flow** `stamp_snapshot_org`
+10. **task** `wait_for_snapshot_org_readiness`
 
 ---
 
@@ -974,11 +991,14 @@ Upsert CustomFulfillmentScopeCnfg records from the standard input file. Run manu
 
 ### `prepare_ux`
 
-Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation. Step 3 writes a history-only build stamp.
 
 **Steps:**
 
 1. **task** `assemble_and_deploy_ux`  `when: project_config.project__custom__ux`
 2. **task** `reorder_app_launcher`  `when: project_config.project__custom__ux`
+3. **task** `stamp_git_commit`  `when: project_config.project__custom__ux`
+   - `flow_name`: `prepare_ux`
+   - `history_only`: `True`
 
 ---

@@ -3161,9 +3161,10 @@ tasks:
       their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive
       where lines would post twice or to the wrong account, naming each. After writing it reads the rules back
       and fails if the org does not hold what it intended. A rule that is missing, or has another priority or
-      other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes
-      nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass
-      -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+      other filter rows, is reported and left alone, and the run still succeeds; with -o param1 strict the run fails,
+      names those rules and is undone as a whole. prepare_billing passes strict unless refresh is on. Safe to run
+      again. Changes nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns.
+      Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
     class_path: tasks.rlm_ledger_rules.ActivateLedgerRuleFilters
     options:
       path: scripts/apex/activateLedgerRuleFilters.apex
@@ -3204,7 +3205,13 @@ tasks:
 
   activate_rating_records:
     group: Revenue Lifecycle Management
-    description: Activate Rating Records
+    description: >
+      Set the rating records Active in the order the platform needs: unit-of-measure classes, usage resources, then
+      product usage resources and grants. A token product usage resource that the platform refuses stops the run, with
+      or without strict. The run goes on past any other product usage resource or grant that is refused, and logs the
+      error. When one is still Draft at the end, the run logs how many and succeeds; with -o param1 strict it fails
+      and is undone as a whole. It counts every Draft one in the org. prepare_rating passes strict unless refresh is
+      on. Safe to run again.
     class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
     options:
       path: scripts/apex/activateRatingRecords.apex
@@ -4462,13 +4469,19 @@ tasks:
   stamp_git_commit:
     group: Revenue Lifecycle Management
     description: >
-      Stamps the current git commit hash, branch, timestamp, org definition,
-      dirty-tree flag, and active feature flags into the org as a Custom
-      Metadata Type record (RLM_Build_Info__mdt.Latest). Non-fatal: deploy
-      failures are logged as warnings so this task never breaks a completed flow.
+      Stamps the build's provenance into the org as Custom Metadata Type records
+      (RLM_Build_Info__mdt): commit, branch, dirty-tree flag, flow, org shape and release,
+      toolchain versions, run context and boolean feature flags. Writes a history record and,
+      unless history_only is true, Latest. Compares both stored fields and the complete payload.
+      Logs record names and the verdict. For a full build RLM_BUILD_STAMP_OUT names a new file
+      for the attempt's read-back receipt. Non-fatal by default: failures and read-back
+      mismatches are warnings, so this task never breaks a completed flow; set fail_on_error
+      true to fail instead. Implemented by scripts/build_stamp.
     class_path: tasks.rlm_stamp_commit.StampGitCommit
     options:
       flow_name: manual
+      fail_on_error: false
+      history_only: false
 
 #----------------#
 # MAIN CCI FLOWS #
@@ -4567,6 +4580,8 @@ flows:
       36:
         flow: prepare_mcp
       37:
+        # A one-step flow, not the task with options: the build harness runs each step by name
+        # and refuses a step that sets options.
         flow: stamp_git_commit
       38:
         # Last, so the async index build (step 27.5) and decision table refreshes (step 33) have
@@ -4608,9 +4623,36 @@ flows:
       8:
         task: rebuild_search_index
       9:
-        # No stamp_git_commit before this: RLM_Build_Info__mdt keeps naming the commit the
-        # snapshot's org was built from, which is where its data and most metadata come from.
+        # The stamp is history only: Latest keeps naming the commit the snapshot's org was
+        # built from, which is where its data and most metadata come from.
+        # A flow, not the task with options: the build harness refuses a step that sets options.
+        flow: stamp_snapshot_org
+      10:
         task: wait_for_snapshot_org_readiness
+
+  stamp_git_commit:
+    group: RLM Administration
+    description: >
+      Stamp the build's provenance into the org: a history record and RLM_Build_Info__mdt.Latest
+      (flow_name prepare_rlm_org). A one-step flow so the build harness can run it by name.
+    steps:
+      1:
+        task: stamp_git_commit
+        options:
+          flow_name: prepare_rlm_org
+
+  stamp_snapshot_org:
+    group: RLM Administration
+    description: >
+      Stamp a repaired snapshot org with a history-only build record (flow_name
+      prepare_snapshot_org); Latest keeps naming the build the snapshot came from. A one-step
+      flow so the build harness can run it by name.
+    steps:
+      1:
+        task: stamp_git_commit
+        options:
+          flow_name: prepare_snapshot_org
+          history_only: true
 
   prepare_core:
     group: Revenue Lifecycle Management
@@ -5306,10 +5348,13 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
       19:
         # Steps 2 and 4 load the filtered ledger rules Inactive, because SFDMU can't load their filter rows
-        # without repeating them. The class field they read deploys in step 1. It runs on a refresh too:
-        # the rules are there after the first load.
+        # without repeating them. The class field they read deploys in step 1. Those loads bring all six
+        # rules, so one that is missing, or has another priority or other filter rows, stops the build.
+        # Step 24 is this step on a refresh.
         task: activate_ledger_rule_filters
-        when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
+        options:
+          param1: strict
       # prepare_billing_portal is step 23, after the sample accounts (step 22) its sample portal
       # user needs.
       20:
@@ -5328,6 +5373,11 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
       23:
         flow: prepare_billing_portal
+      24:
+        # Step 19 on a refresh, which loads no billing data: an org built before the six rules shipped has none
+        # of them, so what stops step 19 is only reported here. No step after 19 depends on it, so it is last.
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
 
   prepare_promotions:
     group: Revenue Lifecycle Management
@@ -5607,12 +5657,20 @@ flows:
         task: insert_q3_rates_data
         when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       7:
+        # Steps 1 to 4 load these records, so one that can't be activated stops the build.
         task: activate_rating_records
-        when: project_config.project__custom__rating and project_config.project__custom__rates
+        when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh
+        options:
+          param1: strict
       8:
+        # Step 7 on a refresh, which loads no rating data: a record still Draft is the org's own, so it is only
+        # logged.
+        task: activate_rating_records
+        when: project_config.project__custom__rating and project_config.project__custom__rates and project_config.project__custom__refresh
+      9:
         task: activate_rates
         when: project_config.project__custom__rating and project_config.project__custom__rates
-      9:
+      10:
         # The platform's liable-summary DPE bills an uncommitted asset's overage as 0 (todo 047).
         # Patches the org's own copy; idempotent, so it also runs on a refresh.
         task: patch_liable_summary_dpe
@@ -6153,7 +6211,7 @@ flows:
       applications, profiles) from feature-conditional templates. Runs at step 31 of
       prepare_rlm_org, after all feature provisioning (including personas at step 29 and
       manufacturing at step 30) is complete, ensuring all referenced objects, fields, and
-      components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+      components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation. Step 3 writes a history-only build stamp.
     steps:
       1:
         task: assemble_and_deploy_ux
@@ -6161,6 +6219,14 @@ flows:
       2:
         task: reorder_app_launcher
         when: project_config.project__custom__ux
+      3:
+        # A history record only, so "was prepare_ux re-run after the build?" has an answer.
+        # Latest is left to the end of prepare_rlm_org (step 37), which stamps once the build is done.
+        task: stamp_git_commit
+        when: project_config.project__custom__ux
+        options:
+          flow_name: prepare_ux
+          history_only: true
 
   prepare_personas:
     group: Revenue Lifecycle Management
@@ -6535,12 +6601,3 @@ flows:
         options:
           execute: true
         when: org_config.scratch
-
-  stamp_git_commit:
-    group: RLM Administration
-    description: Stamp the git commit hash into the org
-    steps:
-      1:
-        task: stamp_git_commit
-        options:
-          flow_name: prepare_rlm_org

@@ -156,7 +156,7 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "2.5.0"
+      version: "2.5.1"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
@@ -636,6 +636,8 @@ foundations:
         - skills/cci-orchestration/references/org-cleanup.md
         - skills/cci-orchestration/references/project-configuration.md
         - skills/cci-orchestration/references/recycle-bin.md
+      related_skills:
+        - build-harness
       provenance: hand-authored + auto-generated reference
       auto_generated_subfiles:
         - skills/cci-orchestration/references/tasks-reference.md
