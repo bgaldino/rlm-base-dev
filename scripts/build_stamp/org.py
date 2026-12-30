@@ -141,9 +141,9 @@ def compare_detail(intended: Union[BuildStamp, Dict[str, Any], None],
     """Deterministic read-back verdict and the differences behind it.
 
     Both sides may be a ``BuildStamp`` or a payload dict. Compared: schema version, commit,
-    stamped_at, started_at, flow, branch, org shape, org release, original and dev hub org Ids
-    (the stored payload keeps whole values, so a cut Text field still matches), dirty, and that the stored
-    payload parsed as JSON. ``unverified`` when either side is missing or the intended side has
+    stamped_at, started_at, flow, branch, org shape, org release, original and dev hub org Ids,
+    dirty, and that the stored payload parsed as JSON. This compares two stamps; ``compare_row`` is the
+    read-back of a stored row, checking its scalar fields and its payload separately. ``unverified`` when either side is missing or the intended side has
     no commit/stamped_at to compare; a stored record with an empty commit is a ``mismatch``.
     """
     want, got = _coerce(intended), _coerce(stored)
@@ -290,7 +290,7 @@ def write_stamp(stamp: BuildStamp, target_org: str, api_version: str, *, latest:
         existing = {r.get("DeveloperName") for r in query_rows(target_org, runner)}
     except Exception:  # noqa: BLE001 - no table yet (first stamp) or unreadable; the deploy decides
         existing = set()
-    if history in existing:
+    if history.lower() in {str(n).lower() for n in existing if n}:
         raise BuildStampError(
             f"history record {history!r} already exists in the org; history is append-only, so the "
             "write is refused (a stamp in the same second for the same commit, or a reused --record-name)"

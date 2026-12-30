@@ -23,7 +23,7 @@ _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$")
 
 def check_record_name(name: str) -> None:
     """Refuse a ``--record-name`` that would overwrite ``Latest`` or is not a valid, short API name."""
-    if name == LATEST:
+    if name.lower() == LATEST.lower():
         raise BuildStampError("record name 'Latest' is reserved for the current build; history records are append-only")
     if len(name) > HISTORY_NAME_MAX or not _NAME_RE.match(name):
         raise BuildStampError(

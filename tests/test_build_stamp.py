@@ -659,10 +659,8 @@ class Org(unittest.TestCase):
         self.assertFalse([c for c in runner.sf_calls() if c[1:4] == ["project", "deploy", "start"]])
 
     def test_record_name_override_may_not_be_latest_or_malformed(self):
-        for bad in ("Latest", "x" * 41, "1abc", "a-b", "a__b", ""):
+        for bad in ("Latest", "latest", "LATEST", "x" * 41, "1abc", "a-b", "a__b", ""):
             with self.subTest(bad=bad):
-                if bad == "":
-                    continue
                 with self.assertRaises(BuildStampError):
                     org.plan_write(make_stamp(), record_name=bad)
         self.assertEqual(org.plan_write(make_stamp(), record_name="Manual_1").record_names[0], "Manual_1")

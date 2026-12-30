@@ -92,10 +92,10 @@ def _history_name(intended: Optional[Dict[str, Any]]) -> Optional[str]:
 
 
 def _redact_flags(flags: Dict[str, Any]) -> Dict[str, Any]:
-    """The flags with secret-looking keys redacted, by the same rule the org stamp uses."""
-    from scripts.build_stamp.collect import is_potential_secret_key
+    """The flags as the org stamp records them: secret-looking keys, URLs and paths redacted."""
+    from scripts.build_stamp.collect import flags_from_custom
 
-    return {k: ("[REDACTED]" if is_potential_secret_key(k) else v) for k, v in (flags or {}).items()}
+    return flags_from_custom(flags)
 
 
 def _verdict(intended: Optional[Dict[str, Any]], org: Optional[Dict[str, Any]]) -> str:
@@ -152,7 +152,8 @@ def write_build_provenance(
             isinstance(prior, dict)
             and prior.get("recorded_at") == stamp_event.get("recorded_at")
         ):
-            if prior.get("read_back") in ("match", "mismatch") and prior.get("intended") is not None:
+            if (prior.get("read_back") in ("match", "mismatch") and prior.get("intended") is not None
+                    and "history_checked" in prior):
                 prior_final = prior
             elif prior.get("org") is not None:
                 read_org = lambda _alias, _prior=prior["org"]: _prior  # noqa: E731
@@ -174,6 +175,8 @@ def write_build_provenance(
                     records = read_org_records(org_alias, sf_alias)
                     if records is not None:
                         org_stamp = records.get("Latest")
+                        if org_stamp is None and intended is not None:
+                            org_stamp = {}  # readable org, no Latest: a definite mismatch, not unread
                         name = _history_name(intended)
                         history_checked = name is not None
                         history_stamp = records.get(name) if name else None
