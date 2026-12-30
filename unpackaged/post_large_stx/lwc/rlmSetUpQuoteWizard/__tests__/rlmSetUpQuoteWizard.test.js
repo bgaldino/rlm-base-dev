@@ -3471,32 +3471,28 @@ describe("the choice warning on Confirm belongs to the file being run", () => {
       isCreate: true,
       importMethod: "csv",
       csvImportData: { csvImportLineItemsJson: file },
-      quoteLinePreview: null,
-      _previewRequestId: 0
+      quoteLinePreview: null
     });
   const pickFile = (wiz, file) => {
     wiz._supersedeCsvRead();
     wiz.csvImportData = { csvImportLineItemsJson: file };
   };
 
-  test("a warning for the earlier file is not shown for the next one, and Run waits", async () => {
+  test("a warning for the earlier file is not shown for the next one", async () => {
     const wiz = onConfirm(FILE_A);
     previewQuoteLineCounts.mockResolvedValueOnce(reply("A needs a choice"));
     await wiz.refreshQuoteLinePreview();
     expect(wiz.quoteLinePreviewConfigurationWarning).toBe("A needs a choice");
-    expect(wiz.quoteAdvicePending).toBe(false);
 
     pickFile(wiz, FILE_B);
     expect(wiz.quoteLinePreviewConfigurationWarning).toBeNull();
-    expect(wiz.quoteAdvicePending).toBe(true);
 
     previewQuoteLineCounts.mockResolvedValueOnce(reply(null));
     await wiz.refreshQuoteLinePreview();
     expect(wiz.quoteLinePreviewConfigurationWarning).toBeNull();
-    expect(wiz.quoteAdvicePending).toBe(false);
   });
 
-  test("a late reply for the earlier file does not replace the newer one", async () => {
+  test("a late reply for the earlier file shows no warning for the newer one", async () => {
     const wiz = onConfirm(FILE_A);
     const late = deferred();
     previewQuoteLineCounts.mockReturnValueOnce(late.promise);
@@ -3507,307 +3503,15 @@ describe("the choice warning on Confirm belongs to the file being run", () => {
     await wiz.refreshQuoteLinePreview();
     expect(wiz.quoteLinePreviewConfigurationWarning).toBe("B needs a choice");
 
-    late.resolve(reply(null, 1));
+    late.resolve(reply("A needs a choice", 1));
     await requestA;
-    expect(wiz.quoteLinePreviewConfigurationWarning).toBe("B needs a choice");
-    expect(wiz.quoteLinePreview.projectedTotal).toBe(2);
+    expect(wiz.quoteLinePreviewConfigurationWarning).toBeNull();
   });
 
-  test("a late failure for the earlier file does not replace the newer reply", async () => {
-    const wiz = onConfirm(FILE_A);
-    const late = deferred();
-    previewQuoteLineCounts.mockReturnValueOnce(
-      late.promise.then(() => {
-        throw new Error("late failure");
-      })
-    );
-    const requestA = wiz.refreshQuoteLinePreview();
-
-    pickFile(wiz, FILE_B);
-    previewQuoteLineCounts.mockResolvedValueOnce(reply("B needs a choice"));
-    await wiz.refreshQuoteLinePreview();
-    late.resolve();
-    await requestA;
-    expect(wiz.quoteLinePreview.error).toBeFalsy();
-    expect(wiz.quoteLinePreviewConfigurationWarning).toBe("B needs a choice");
-  });
-
-  test("Run before the first preview reply asks for the preview and does not submit", async () => {
-    const wiz = onConfirm(FILE_A);
-    expect(wiz.quoteAdvicePending).toBe(true);
-    await wiz.handleSubmit();
-    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
-
-    previewQuoteLineCounts.mockResolvedValueOnce(reply("A needs a choice"));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteAdvicePending).toBe(false);
-    await wiz.handleSubmit();
-    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
-  });
-
-  test("a failed preview for the earlier file does not answer for a new file with the same lines", async () => {
+  test("a failed preview with a file in play says the choice check could not run", async () => {
     const wiz = onConfirm(FILE_A);
     previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
     await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteAdvicePending).toBe(false);
-
-    // Another file whose rows serialize the same (its groups differ).
-    pickFile(wiz, FILE_A);
-    expect(wiz.quoteAdvicePending).toBe(true);
-    expect(wiz.runDisabled).toBe(true);
-    expect(wiz.quoteLinePreviewStatusLine).toBe("Calculating quote line estimate…");
-    await wiz.handleSubmit();
-    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
-  });
-
-  test("a preview that failed is an answer: Run is not held for it", async () => {
-    const wiz = onConfirm(FILE_A);
-    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteAdvicePending).toBe(false);
-  });
-
-  test("the Run button is disabled by the getter that waits for the preview", () => {
-    const html = readFileSync(
-      join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
-      "utf8"
-    );
-    expect(html).toMatch(/label="Run"[^>]*disabled=\{runDisabled\}/);
-    expect(onConfirm(FILE_A).runDisabled).toBe(true);
-    expect(makeWizard({ step: CONFIRM }).runDisabled).toBe(false);
-  });
-
-  test("no file in play: Run is never held", () => {
-    const wiz = makeWizard({ step: CONFIRM, importMethod: "manual" });
-    expect(wiz.quoteAdvicePending).toBe(false);
-  });
-
-  test("an unchanged reply keeps the preview object, so an idle Confirm stops re-rendering", async () => {
-    const wiz = onConfirm(FILE_A);
-    previewQuoteLineCounts.mockResolvedValue(reply("A needs a choice"));
-    await wiz.refreshQuoteLinePreview();
-    const first = wiz.quoteLinePreview;
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteLinePreview).toBe(first);
-    previewQuoteLineCounts.mockResolvedValue(reply("A needs a choice", 5));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteLinePreview).not.toBe(first);
-    expect(wiz.quoteLinePreview.projectedTotal).toBe(5);
-  });
-});
-
-describe("a preview slower than the wait between asks still answers Product counts", () => {
-  const PRODUCT_COUNTS = 5;
-  const REPLY_MS = 480;
-
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
-
-  // Models the engine: a new value in a tracked field renders the page, and every render on
-  // Product counts asks for a preview (renderedCallback).
-  const renderOnChange = (wiz, fields) => {
-    fields.forEach((field) => {
-      let value = wiz[field];
-      Object.defineProperty(wiz, field, {
-        configurable: true,
-        get: () => value,
-        set: (next) => {
-          const changed = next !== value;
-          value = next;
-          if (changed) wiz.scheduleQuoteLinePreviewRefresh();
-        }
-      });
-    });
-  };
-
-  const modifyOnProductCounts = () => {
-    const wiz = makeWizard({
-      isCreate: false,
-      quoteId: QUOTE_ID,
-      step: PRODUCT_COUNTS,
-      importMethod: "manual",
-      modifyProductCountsRail: "existing",
-      existingHierarchy: {
-        parents: [{ id: GROUP_ID, name: "Keep", lineCount: 499, children: [] }]
-      },
-      _previewRequestId: 0
-    });
-    const existingEl = { productCountsJson: JSON.stringify({ [GROUP_ID]: 0 }) };
-    Object.defineProperty(wiz, "template", {
-      value: {
-        querySelector: (sel) =>
-          (sel.includes('data-step="product-counts-existing"') ? existingEl : null),
-        querySelectorAll: () => []
-      }
-    });
-    renderOnChange(wiz, ["_existingGroupCounts", "quoteLinePreview"]);
-    return wiz;
-  };
-
-  test("the reply lands, and Next makes Large Deal required at 500 lines", async () => {
-    previewQuoteLineCounts.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(
-            () =>
-              resolve(
-                JSON.stringify({ currentTotal: 499, projectedTotal: 500, newLinesFromHierarchy: 1 })
-              ),
-            REPLY_MS
-          );
-        })
-    );
-    const wiz = modifyOnProductCounts();
-    wiz.scheduleQuoteLinePreviewRefresh();
-    await jest.advanceTimersByTimeAsync(4 * REPLY_MS);
-
-    expect(wiz.quoteLinePreview).not.toBeNull();
-    expect(wiz.quoteLinePreview.projectedTotal).toBe(500);
-    // The reply renders once and asks once more; an equal answer then leaves the page idle.
-    const asked = previewQuoteLineCounts.mock.calls.length;
-    expect(asked).toBeLessThanOrEqual(2);
-    await jest.advanceTimersByTimeAsync(10 * REPLY_MS);
-    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(asked);
-
-    wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-    expect(wiz.largeDeal).toBe(true);
-  });
-
-  test("counts read again from an unchanged tree keep the same object, so they do not render", () => {
-    const wiz = modifyOnProductCounts();
-    wiz.syncWizardCountsForLinePreview();
-    const first = wiz._existingGroupCounts;
-    wiz.syncWizardCountsForLinePreview();
-    expect(wiz._existingGroupCounts).toBe(first);
-  });
-
-  test("an ask for the same inputs while a reply is pending waits for that reply", async () => {
-    const slow = deferred();
-    previewQuoteLineCounts.mockReturnValueOnce(slow.promise);
-    const wiz = modifyOnProductCounts();
-    const requestA = wiz.refreshQuoteLinePreview();
-    const requestB = wiz.refreshQuoteLinePreview();
-    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(1);
-
-    slow.resolve(JSON.stringify({ currentTotal: 499, projectedTotal: 500 }));
-    await Promise.all([requestA, requestB]);
-    expect(wiz.quoteLinePreview.projectedTotal).toBe(500);
-  });
-
-  test("a changed input while a reply is pending asks again, and only the newer reply is kept", async () => {
-    const first = deferred();
-    const second = deferred();
-    previewQuoteLineCounts
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
-    const wiz = modifyOnProductCounts();
-    const requestA = wiz.refreshQuoteLinePreview();
-    wiz.ungroupedProductCount = 3;
-    const requestB = wiz.refreshQuoteLinePreview();
-    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(2);
-
-    second.resolve(JSON.stringify({ currentTotal: 499, projectedTotal: 502 }));
-    await requestB;
-    first.resolve(JSON.stringify({ currentTotal: 499, projectedTotal: 499 }));
-    await requestA;
-    expect(wiz.quoteLinePreview.projectedTotal).toBe(502);
-  });
-});
-
-describe("the preview answers only the inputs it was asked about", () => {
-  const PRODUCT_COUNTS = 5;
-  const CONFIRM = 7;
-  const reply = (projectedTotal) =>
-    JSON.stringify({ currentTotal: 499, projectedTotal, newLinesFromHierarchy: 0 });
-
-  const modifyWithCounts = (step) => {
-    const wiz = makeWizard({
-      isCreate: false,
-      quoteId: QUOTE_ID,
-      step,
-      importMethod: "manual",
-      modifyProductCountsRail: "existing",
-      existingHierarchy: {
-        parents: [{ id: GROUP_ID, name: "Keep", lineCount: 499, children: [] }]
-      },
-      _previewRequestId: 0
-    });
-    const existingEl = { productCountsJson: JSON.stringify({ [GROUP_ID]: 0 }) };
-    Object.defineProperty(wiz, "template", {
-      value: {
-        querySelector: (sel) =>
-          (sel.includes('data-step="product-counts-existing"') ? existingEl : null),
-        querySelectorAll: () => []
-      }
-    });
-    return { wiz, existingEl };
-  };
-
-  test("a count changed before the next reply is not decided by the earlier total", async () => {
-    const { wiz, existingEl } = modifyWithCounts(PRODUCT_COUNTS);
-    previewQuoteLineCounts.mockResolvedValueOnce(reply(499));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteLinePreview.projectedTotal).toBe(499);
-
-    // The seller adds a line and presses Next inside the wait before the next ask.
-    existingEl.productCountsJson = JSON.stringify({ [GROUP_ID]: 1 });
-    wiz.handleQuoteLinePreviewSync();
-    wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-    expect(wiz.estimatedProjectedTotalForLargeDealRequirement).toBeGreaterThanOrEqual(500);
-  });
-
-  test("on a modification Run waits for the reply to the inputs now set", async () => {
-    const { wiz } = modifyWithCounts(CONFIRM);
-    previewQuoteLineCounts.mockResolvedValueOnce(reply(499));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteAdvicePending).toBe(false);
-
-    wiz.groupsToDelete = [GROUP_ID];
-    expect(wiz.quoteAdvicePending).toBe(true);
-    expect(wiz.runDisabled).toBe(true);
-    await wiz.handleSubmit();
-    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
-
-    previewQuoteLineCounts.mockResolvedValueOnce(reply(0));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteAdvicePending).toBe(false);
-  });
-
-  test("a reply for the inputs now set that reaches the threshold makes Large Deal required", async () => {
-    const { wiz } = modifyWithCounts(CONFIRM);
-    wiz.largeDealRequiredByThreshold = false;
-    wiz.largeDeal = false;
-    previewQuoteLineCounts.mockResolvedValueOnce(reply(500));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-    expect(wiz.effectiveLargeDeal).toBe(true);
-  });
-
-  test("a request that could not be built answers the inputs now set, so Run is not held", async () => {
-    const { wiz } = modifyWithCounts(CONFIRM);
-    wiz.syncWizardCountsForLinePreview = () => {
-      throw new Error("page not ready");
-    };
-    await wiz.refreshQuoteLinePreview();
-    expect(previewQuoteLineCounts).not.toHaveBeenCalled();
-    expect(wiz.quoteLinePreview.error).toBe("page not ready");
-    expect(wiz.quoteAdvicePending).toBe(false);
-  });
-
-  test("a failed preview with a file in play says the choice check could not run, and Run is not held", async () => {
-    const wiz = makeWizard({
-      step: CONFIRM,
-      isCreate: true,
-      importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: JSON.stringify([{ productIdentifier: "A" }]) },
-      quoteLinePreview: null,
-      _previewRequestId: 0
-    });
-    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteAdvicePending).toBe(false);
     expect(wiz.quoteLinePreviewConfigurationWarning).toMatch(/could not be checked/);
 
     previewQuoteLineCounts.mockResolvedValueOnce(
@@ -3815,103 +3519,6 @@ describe("the preview answers only the inputs it was asked about", () => {
     );
     await wiz.refreshQuoteLinePreview();
     expect(wiz.quoteLinePreviewConfigurationWarning).toMatch(/could not be checked/);
-  });
-});
-
-describe("a modification whose preview gives no current total counts the quote's lines", () => {
-  const PRODUCT_COUNTS = 5;
-  // 450 lines on the quote; the seller adds 100 to its one group.
-  const modifyNearThreshold = () => {
-    const wiz = makeWizard({
-      isCreate: false,
-      quoteId: QUOTE_ID,
-      step: PRODUCT_COUNTS,
-      importMethod: "manual",
-      modifyProductCountsRail: "existing",
-      existingHierarchy: {
-        parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 450, children: [] }]
-      },
-      quoteLinePreview: null,
-      _previewRequestId: 0
-    });
-    const existingEl = { productCountsJson: JSON.stringify({ [GROUP_ID]: 100 }) };
-    Object.defineProperty(wiz, "template", {
-      value: {
-        querySelector: (sel) =>
-          (sel.includes('data-step="product-counts-existing"') ? existingEl : null),
-        querySelectorAll: () => []
-      }
-    });
-    return wiz;
-  };
-
-  test("a preview call that fails leaves Large Deal required at Next", async () => {
-    const wiz = modifyNearThreshold();
-    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteLinePreview.error).toBe("down");
-    wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-    expect(wiz.largeDeal).toBe(true);
-    expect(wiz.estimatedProjectedTotalForLargeDealRequirement).toBeGreaterThanOrEqual(550);
-  });
-
-  test("a preview that replies with an error leaves Large Deal required at Next", async () => {
-    const wiz = modifyNearThreshold();
-    previewQuoteLineCounts.mockResolvedValueOnce(
-      JSON.stringify({ currentTotal: 0, projectedTotal: 0, error: "Invalid quote Id" })
-    );
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteLinePreview.error).toBe("Invalid quote Id");
-    wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-    expect(wiz.largeDeal).toBe(true);
-  });
-
-  test("an error reply that carries the quote's count is counted, with ungrouped lines", async () => {
-    const wiz = modifyNearThreshold();
-    wiz.existingHierarchy = {
-      parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 300, children: [] }]
-    };
-    previewQuoteLineCounts.mockResolvedValueOnce(
-      JSON.stringify({ currentTotal: 450, projectedTotal: 450, error: "Could not read" })
-    );
-    await wiz.refreshQuoteLinePreview();
-    wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-  });
-
-  test("a failed preview counts the lines outside any group the hierarchy read", async () => {
-    const wiz = modifyNearThreshold();
-    wiz.existingHierarchy = {
-      parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 0, children: [] }],
-      ungroupedLineItemCount: 450
-    };
-    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
-    await wiz.refreshQuoteLinePreview();
-    wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-    expect(wiz.largeDeal).toBe(true);
-  });
-
-  test("Next before the first reply counts the quote's existing lines", () => {
-    const wiz = modifyNearThreshold();
-    previewQuoteLineCounts.mockReturnValueOnce(deferred().promise);
-    wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteLinePreview).toBeNull();
-    wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
-    expect(wiz.largeDeal).toBe(true);
-  });
-
-  test("a failed preview still does not hold Run", async () => {
-    const wiz = modifyNearThreshold();
-    wiz.step = 7;
-    wiz._existingGroupCounts = { [GROUP_ID]: 100 };
-    previewQuoteLineCounts.mockRejectedValueOnce(new Error("down"));
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteAdvicePending).toBe(false);
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
   });
 });
 
@@ -3929,7 +3536,12 @@ describe("a Favorite whose configuration needs a choice shows its warning", () =
   });
 });
 
-describe("a Product Counts reply answers only the quote and inputs it was asked for", () => {
+// The rule these cases hold: a run becomes Large Deal exactly as on main. For the same inputs
+// and Apex replies the outgoing request (direct setup or background start, largeDeal) is the
+// one main sends, in every timing of the replies.
+describe("Large Deal, the route and Run are decided as on main", () => {
+  const QUOTE_INFO = 2;
+  const HIERARCHY = 3;
   const PRODUCT_COUNTS = 5;
   const CONFIRM = 7;
   const DEBOUNCE_MS = 320;
@@ -3942,6 +3554,7 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
     jest.useFakeTimers();
     previewQuoteLineCounts.mockReset();
     getSetUpQuoteStatus.mockReset();
+    getQuoteHierarchy.mockReset();
     startAsyncRun.mockReset();
   });
   afterEach(() => jest.useRealTimers());
@@ -3962,7 +3575,14 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
     return wiz;
   };
 
-  test("a removal with an added product, Next before the first reply and that reply refused: Run is refused before any call", async () => {
+  const sentDirectStandard = (quoteId) => {
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    expect(csvPayloads()[0].quoteId).toBe(quoteId);
+    expect(csvPayloads()[0].largeDeal).toBeFalsy();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+  };
+
+  test("a removal with an added product is refused before any call, whatever the preview says", async () => {
     const SEPARATE =
       "A Run that removes groups does nothing else. Run the removal on its own first, then run the rest.";
     // Groups of 10 and 489 lines; the first is marked for removal and one product is added.
@@ -3980,18 +3600,15 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
             { id: GROUP_ID, name: "Gone", lineItemCount: 10, children: [] },
             { id: KEEP_ID, name: "Keep", lineItemCount: 489, children: [] }
           ]
-        },
-        _previewRequestId: 0
+        }
       }),
       page
     );
-    const first = deferred();
     let rejectFirst;
     previewQuoteLineCounts
       .mockReturnValueOnce(
         new Promise((resolve, reject) => {
           rejectFirst = reject;
-          first.promise.then(resolve);
         })
       )
       .mockResolvedValueOnce(reply(499, 490, { linesRemovedFromDeletes: 10 }));
@@ -3999,19 +3616,14 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
     await jest.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(previewQuoteLineCounts).toHaveBeenCalledTimes(1);
 
-    // Next beats the first reply: the estimate without it forces Large Deal (the background path).
+    // Next beats the first reply, which is then refused; Confirm asks again and gets 490.
     wiz.handleProductCountsNext();
-    expect(wiz.largeDealRequiredByThreshold).toBe(true);
     rejectFirst(new Error("down"));
     await jest.advanceTimersByTimeAsync(0);
     wiz.handleLargeDealNext();
     expect(wiz.step).toBe(CONFIRM);
-    expect(wiz.effectiveLargeDeal).toBe(true);
-
-    // Confirm asks again and gets 490.
     await wiz.refreshQuoteLinePreview();
     expect(wiz.quoteLinePreview.projectedTotal).toBe(490);
-    expect(wiz.quoteAdvicePending).toBe(false);
     expect(wiz.removalRunRefusal).toBe(SEPARATE);
 
     await wiz.handleSubmit();
@@ -4026,7 +3638,7 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
     ["answers", (d) => d.resolve(reply(498, 500))],
     ["fails", (d) => d.reject(new Error("down"))]
   ])("count 1, 2, then 1 again inside the wait: the reply for 2 %s after Next", (_label, land) => {
-    test("it is discarded and Run sends one standard call", async () => {
+    test("Run sends one standard call", async () => {
       const page = { existing: { productCountsJson: JSON.stringify({ [GROUP_ID]: 1 }) } };
       const wiz = withPage(
         makeWizard({
@@ -4037,8 +3649,7 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
           modifyProductCountsRail: "existing",
           existingHierarchy: {
             parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 498, children: [] }]
-          },
-          _previewRequestId: 0
+          }
         }),
         page
       );
@@ -4067,82 +3678,21 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
       wiz.handleLargeDealNext();
       expect(wiz.step).toBe(CONFIRM);
 
+      // A reply landing on Confirm does not decide Large Deal again.
       land(stale);
       await jest.advanceTimersByTimeAsync(0);
-      expect(wiz.quoteLinePreview.projectedTotal).toBe(499);
-      expect(wiz.quoteAdvicePending).toBe(false);
       expect(wiz.largeDealRequiredByThreshold).toBe(false);
 
       await wiz.handleSubmit();
-      expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
-      expect(csvPayloads()[0].quoteId).toBe(QUOTE_ID);
-      expect(csvPayloads()[0].largeDeal).toBeFalsy();
-      expect(startAsyncRun).not.toHaveBeenCalled();
+      sentDirectStandard(QUOTE_ID);
     });
-  });
-
-  test("quote A's late 499 reply after switching to quote B does not count for B", async () => {
-    const page = { existing: { productCountsJson: JSON.stringify({ [GROUP_ID]: 0 }) } };
-    const wiz = withPage(
-      makeWizard({
-        isCreate: false,
-        quoteId: QUOTE_ID,
-        step: PRODUCT_COUNTS,
-        importMethod: "manual",
-        modifyProductCountsRail: "existing",
-        existingHierarchy: {
-          parents: [{ id: GROUP_ID, name: "A", lineItemCount: 499, children: [] }]
-        },
-        _previewRequestId: 0
-      }),
-      page
-    );
-    const lateA = deferred();
-    const hierarchyB = deferred();
-    previewQuoteLineCounts
-      .mockReturnValueOnce(lateA.promise)
-      .mockResolvedValueOnce(reply(0, 1));
-    getQuoteHierarchy.mockReturnValueOnce(hierarchyB.promise);
-    wiz.handleQuoteLinePreviewSync();
-    await jest.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(1);
-
-    // Back twice, choose B; A answers while B's hierarchy loads.
-    wiz.handleBack();
-    wiz.handleBack();
-    expect(wiz.step).toBe(2);
-    wiz.quoteId = QUOTE_B;
-    const loading = wiz.handleQuoteInfoNext();
-    lateA.resolve(reply(499, 499));
-    await jest.advanceTimersByTimeAsync(0);
-    hierarchyB.resolve({ parents: [] });
-    await loading;
-    expect(wiz.step).toBe(3);
-
-    // One line outside any group on B, Next before B's reply.
-    wiz.step = PRODUCT_COUNTS;
-    page.existing.productCountsJson = "{}";
-    page.ungrouped = { value: "1" };
-    wiz.handleProductCountsNext();
-    expect(wiz.estimatedProjectedTotalForLargeDealRequirement).toBe(1);
-    expect(wiz.largeDealRequiredByThreshold).toBe(false);
-    wiz.handleLargeDealNext();
-
-    await wiz.refreshQuoteLinePreview();
-    expect(wiz.quoteLinePreview.projectedTotal).toBe(1);
-    expect(wiz.largeDealRequiredByThreshold).toBe(false);
-    await wiz.handleSubmit();
-    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
-    expect(csvPayloads()[0].quoteId).toBe(QUOTE_B);
-    expect(csvPayloads()[0].largeDeal).toBeFalsy();
-    expect(startAsyncRun).not.toHaveBeenCalled();
   });
 
   test("quote A's tree read landing after quote B's does not count for B", async () => {
     const wiz = makeWizard({
       isCreate: false,
       quoteId: QUOTE_ID,
-      step: 2,
+      step: QUOTE_INFO,
       importMethod: "manual"
     });
     const treeA = deferred();
@@ -4161,5 +3711,132 @@ describe("a Product Counts reply answers only the quote and inputs it was asked 
     await loadingA;
     expect(wiz.existingHierarchy).toEqual({ parents: [] });
     expect(wiz.existingHierarchyLoading).toBe(false);
+  });
+
+  // Codex reread, Important 2: A's tree read is pending when the seller picks B (no second Next).
+  test("quote A's tree landing after B is picked is not applied; B's one-line plan runs direct and standard", async () => {
+    const page = { existing: { productCountsJson: "{}" } };
+    const wiz = withPage(
+      makeWizard({ isCreate: false, quoteId: QUOTE_ID, step: QUOTE_INFO, importMethod: "manual" }),
+      page
+    );
+    const treeA = deferred();
+    getQuoteHierarchy.mockReturnValueOnce(treeA.promise).mockResolvedValueOnce({ parents: [] });
+    const loadingA = wiz.handleQuoteInfoNext();
+    wiz.handleQuoteSelect({ detail: { value: QUOTE_B } });
+    treeA.resolve({
+      parents: [{ id: GROUP_ID, name: "A", lineItemCount: 499, children: [] }]
+    });
+    await loadingA;
+    expect(getQuoteHierarchy).toHaveBeenCalledTimes(1);
+    expect(wiz.step).toBe(QUOTE_INFO);
+    expect(wiz.existingHierarchy).toBeNull();
+
+    await wiz.handleQuoteInfoNext();
+    expect(wiz.step).toBe(HIERARCHY);
+    expect(getQuoteHierarchy).toHaveBeenLastCalledWith({ quoteId: QUOTE_B });
+
+    // One quote-level product, Next before B's preview replies.
+    wiz.step = PRODUCT_COUNTS;
+    page.ungrouped = { value: "1" };
+    previewQuoteLineCounts.mockReturnValueOnce(deferred().promise);
+    wiz.refreshQuoteLinePreview();
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(false);
+    wiz.handleLargeDealNext();
+    await wiz.handleSubmit();
+    sentDirectStandard(QUOTE_B);
+  });
+
+  // Codex reread, Important 2 (Back): Next on A, Back, reopen Modify, then A's tree answers.
+  test("a tree read left behind by Back and Modify does not advance the wizard", async () => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      step: QUOTE_INFO,
+      importMethod: "manual",
+      objectApiName: "Account",
+      recordId: "001000000000001"
+    });
+    const treeA = deferred();
+    getQuoteHierarchy.mockReturnValueOnce(treeA.promise);
+    const loadingA = wiz.handleQuoteInfoNext();
+    wiz.handleBack();
+    await wiz.handleModify();
+    expect(wiz.step).toBe(QUOTE_INFO);
+    expect(wiz.quoteId).toBe("");
+    treeA.resolve({
+      parents: [{ id: GROUP_ID, name: "A", lineItemCount: 499, children: [] }]
+    });
+    await loadingA;
+    expect(wiz.step).toBe(QUOTE_INFO);
+    expect(wiz.existingHierarchy).toBeNull();
+  });
+
+  // Codex reread, Additional hold: the tree read 499, one line went elsewhere, the preview says
+  // 498 + 1. Main sends standard whether the reply lands before or after Next.
+  describe.each([
+    ["after Next", false],
+    ["before Next", true]
+  ])("a 499-line tree, one product added, the 499 reply lands %s", (_label, replyFirst) => {
+    test("Run sends one direct standard call", async () => {
+      const page = { existing: { productCountsJson: JSON.stringify({ [GROUP_ID]: 1 }) } };
+      const wiz = withPage(
+        makeWizard({
+          isCreate: false,
+          quoteId: QUOTE_ID,
+          step: PRODUCT_COUNTS,
+          importMethod: "manual",
+          modifyProductCountsRail: "existing",
+          existingHierarchy: {
+            parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 499, children: [] }]
+          },
+          quoteLinePreview: null
+        }),
+        page
+      );
+      const answer = deferred();
+      previewQuoteLineCounts.mockReturnValue(answer.promise);
+      const asked = wiz.refreshQuoteLinePreview();
+      if (replyFirst) {
+        answer.resolve(reply(498, 499));
+        await asked;
+      }
+      wiz.handleProductCountsNext();
+      wiz.handleLargeDealNext();
+      expect(wiz.step).toBe(CONFIRM);
+      if (!replyFirst) {
+        answer.resolve(reply(498, 499));
+        await asked;
+      }
+      expect(wiz.largeDealRequiredByThreshold).toBe(false);
+      expect(wiz.effectiveLargeDeal).toBeFalsy();
+      getSetUpQuoteStatus.mockResolvedValue({ qliCount: 498, isLargeDeal: false });
+      await wiz.handleSubmit();
+      sentDirectStandard(QUOTE_ID);
+    });
+  });
+
+  // Main sets no Run hold for a pending preview; Run sends what the state holds.
+  test("Run on a modification with no preview reply yet sends the request", async () => {
+    const page = { existing: { productCountsJson: JSON.stringify({ [GROUP_ID]: 1 }) } };
+    const wiz = withPage(
+      makeWizard({
+        isCreate: false,
+        quoteId: QUOTE_ID,
+        step: CONFIRM,
+        importMethod: "manual",
+        modifyProductCountsRail: "existing",
+        existingHierarchy: {
+          parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 3, children: [] }]
+        },
+        quoteLinePreview: null
+      }),
+      page
+    );
+    const html = readFileSync(join(__dirname, "..", "rlmSetUpQuoteWizard.html"), "utf8");
+    expect(html).toMatch(/label="Run"[^>]*disabled=\{loading\}/);
+    await wiz.handleSubmit();
+    sentDirectStandard(QUOTE_ID);
   });
 });
