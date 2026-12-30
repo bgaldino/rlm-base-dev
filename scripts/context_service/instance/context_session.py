@@ -40,11 +40,12 @@ does not mutate the value — node-name paths behave identically).
 
 Org access: writes.
 
-Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a
-step failed; 2 wrong options,
-unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1. A run whose first call would be a write first sends one
-small read (``GET /services/data/vXX.0/``). It stops the run only when it shows no connection or sign-in.
+Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a step
+failed; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in
+to the org. A connection or sign-in lost after a write was sent gives 1. A run whose first call would be a write
+first sends one small read (``GET /services/data/vXX.0/``). The write is not sent only when the client classes a
+failure of that read as exit 2, which is a missing sign-in or a failure with no body; nothing but the read was sent
+then.
 
 Usage:
     # hydrate from a file, query the result, persist to the same mapping.

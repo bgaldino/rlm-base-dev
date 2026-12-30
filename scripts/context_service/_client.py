@@ -638,9 +638,10 @@ class Transport:
     def _before(self, method: str, dry_run: Optional[bool]) -> bool:
         """Whether this call is a dry run; notes a write before it is sent.
 
-        A run whose first call is a write reads first. A missing sign-in then shows on the read, where it is certain
-        that nothing was written. Any other failure of that read does not stop the write. A ``dry_run`` given with
-        the call marks a read, also when it is a POST.
+        A run whose first call is a write reads first. A failure of that read that ``exit_code`` classes as 2 (a
+        missing sign-in, or a failure with no body) stops the run there, where it is certain that nothing was written.
+        Any other failure of that read does not stop the write. A ``dry_run`` given with the call marks a read, also
+        when it is a POST.
         """
         dry = self.dry_run if dry_run is None else dry_run
         if dry_run is None and not dry and method.upper() not in ("GET", "HEAD"):

@@ -57,7 +57,8 @@ the setup path.
 
 **Exit codes** (`--help` of each command has its own list): 0 done, nothing to do, or previewed; 1 the check or the work
 failed, also a plan file that can be read but is not a valid plan; 2 wrong options, an input file that cannot be read,
-no `sf` CLI, or no connection or sign-in to the org. Once a write was sent, a lost connection gives 1. A command that
+no `sf` CLI, or no connection or sign-in to the org. Once a write was sent, a lost connection gives 1. In
+`link_transformation.py`, a failed metadata retrieve exits 1, also when the sign-in is missing. A command that
 calls an org prints `Org: <alias>` on stderr before its first call.
 
 **Shared modules (imported, not run directly):**

@@ -31,7 +31,8 @@ Exit codes: 0 sent and not known to have failed (read the outcome that it prints
 or the persist failed, no ``referenceId`` came back, or the query for the outcome failed, so that it is unknown; 2 wrong options, no such definition or mapping,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
 sign-in lost after a write was sent gives 1. A run whose first call would be a write first sends one
-small read (``GET /services/data/vXX.0/``). It stops the run only when it shows no connection or sign-in.
+small read (``GET /services/data/vXX.0/``). The write is not sent only when the client classes a failure of that
+read as exit 2, which is a missing sign-in or a failure with no body; nothing but the read was sent then.
 
 Usage:
     python scripts/context_service/instance/persist_context_instance.py --target-org rlm-base__beta \
