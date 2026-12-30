@@ -153,6 +153,9 @@ Open `scripts/apex/consumeUsageProfile.apex` and set the three values at the top
 sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ```
 
+On an org where another account's period for `USAGE_DATE` has already closed, name the new
+account in `ONLY_ACCOUNTS`: journals recorded into a closed period never rate and stay `Pending`.
+
 The standard profile is 5,000 CPU minutes + 50 TB storage = 25,500 tokens per month.
 
 > **Record usage against the anchor, never the commitment.** The script does this for
