@@ -172,7 +172,7 @@ the TUI falls back to the first shape in the list.
 - The TUI materializes a run-scoped `cci_project` workspace under `.harness/tui-runs/` and executes `cci` commands from that workspace so runtime flag overrides affect CCI `when:` behavior.
 - Robot output for the run goes to `robot_results/` beside that `cci_project`, not to the repo's `robot/rlm-base/results/`. A successful build removes it with the workspace. A failed or cancelled build that wrote Robot output keeps `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` (regardless of `persistent_logging`); delete those folders by hand when done. A Robot wrapper's error names `.../cci_project/robot/rlm-base/results/<suite>_<timestamp>/log.html`; the TUI deletes `cci_project/`, so open the same folder under the sibling `robot_results/` instead.
 - Scratch org lifecycle is intentionally split for timing analysis:
-  - `cci org scratch <shape> <alias> --days <n>` registers the alias/config
+  - `cci org scratch <shape> <alias> --days <n>` registers the alias/config, adding `--devhub <hub>` when a hub is selected
   - `cci org info <alias>` forces org materialization before `prepare_core`
 - `prepare_rlm_org` execution uses top-level step parsing and `when` evaluation from the harness runner (`scripts/build_harness/harness.py` and `scripts/build_harness/harness/` modules).
 - Before it creates an org, the run checks the selected flags against `config/flag_rules.yml`. Flags that contradict each other end the run with the rule's message; a warning is only printed. The override (`flag_rules_allow`) is not a true/false flag, so set it in `cumulusci.yml` ([how](../../../docs/guides/build-harness.md#contradicting-flags)).
