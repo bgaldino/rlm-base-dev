@@ -167,6 +167,7 @@ RLM_JOB_DIR=$(isolated_build prepare --source . --scenario ent-default --shape e
 printf 'Keep this job path for later: %s\n' "$RLM_JOB_DIR"
 cat "$RLM_JOB_DIR/job.json"
 cat "$RLM_JOB_DIR/effective-flags.yml"
+RLM_ORG_ALIAS=$("$RLM_BUILD_PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["sf_alias"])' "$RLM_JOB_DIR/job.json")
 isolated_build check --context "$RLM_DOCKER_CONTEXT" --image "$RLM_WORKER_IMAGE_ID" \
   --workers 1 --format json "$RLM_JOB_DIR"
 ```
@@ -186,7 +187,6 @@ the org using its explicit Salesforce alias.
 
 ```bash
 isolated_build verify "$RLM_JOB_DIR" --format json
-RLM_ORG_ALIAS=$("$RLM_BUILD_PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["sf_alias"])' "$RLM_JOB_DIR/job.json")
 sf data query --target-org "$RLM_ORG_ALIAS" --query 'SELECT Id, InstanceName FROM Organization'
 sf org open --target-org "$RLM_ORG_ALIAS"
 ```
@@ -213,13 +213,14 @@ Deleting an org may free an active slot after propagation. It never restores
 daily signups. Avoid automatic retries or deleting unrelated orgs.
 
 Salesforce documents a [five-minute delay in limits accuracy](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-limits.html).
-A confirmed signup stays reserved until a later Hub response covers that window,
-with one extra second for the server timestamp's precision. Counter decreases,
-worker disposal and the host clock cannot release it. A short run may finish
-while its reservation remains. After the window, run `doctor` before pruning
-the job. Admission for another job also refreshes reservations. An unresolved signup never ages out;
-inspect and recover its original request. Reservations coordinate this host's
-builds; other clients can still consume allocation between a check and creation.
+The first successful limits observation after confirmation starts a reservation
+window of five minutes plus one second for timestamp precision. A later limits
+observation releases the reservation after that window. Counter decreases, worker
+disposal and the host clock cannot release it. A short run may finish while its
+reservation remains; run `doctor` after the window before pruning the job.
+Admission for another job also refreshes reservations. An unresolved signup never
+ages out; inspect and recover its original request. Reservations coordinate this
+host's builds; other clients can still consume allocation between a check and creation.
 
 ## Add a second build when needed
 
