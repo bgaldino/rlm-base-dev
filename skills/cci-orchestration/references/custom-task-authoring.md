@@ -312,7 +312,7 @@ class RunE2ETests(BaseSalesforceTask):
         base = Path(self.options.get("outputdir", "robot/rlm-base/results"))
         cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
         cmd.append(str(suite))
-        # A wrapper of a setup suite also passes env=browser_environment(self.org_config), from
+        # A wrapper of a setup suite also adds *scratch_org_arguments(self.org_config), from
         # tasks.robot_utils, for when Salesforce asks for a new password. An E2E wrapper does not.
         result = subprocess.run(cmd, cwd=str(Path.cwd()))
         if result.returncode != 0:
