@@ -137,15 +137,15 @@ private class RLM_QuoteExportServiceTest {
         System.assert(
             csv.startsWith(
                 'Group 1,Group 2,Group 3,Group 4,Group 5,Bundle Product,Product,' +
-                'Selling Model Type,Pricing Term,Pricing Term Unit,Quantity\r\n'
+                'Selling Model Type,Pricing Term,Pricing Term Unit,Quantity,Pricing Term Count\r\n'
             )
         );
         System.assert(
             csv.contains(
-                '"Region, ""West""",Floor 1,,,,,"EXPORT,""CSV""",OneTime,,,2'
+                '"Region, ""West""",Floor 1,,,,,"EXPORT,""CSV""",OneTime,,,2,'
             )
         );
-        System.assert(csv.contains('Empty Region,,,,,,,,,,'));
+        System.assert(csv.contains('Empty Region,,,,,,,,,,,'));
         System.assertEquals(
             1,
             [
@@ -191,11 +191,11 @@ private class RLM_QuoteExportServiceTest {
         List<String> rows = fileRow.VersionData.toString().split('\r\n');
         System.assertEquals(3, rows.size());
         System.assertEquals(
-            ',,,,,,EXPORT-DUPLICATE,OneTime,,,3',
+            ',,,,,,EXPORT-DUPLICATE,OneTime,,,3,',
             rows[1]
         );
         System.assertEquals(
-            ',,,,,,EXPORT-DUPLICATE,OneTime,,,1',
+            ',,,,,,EXPORT-DUPLICATE,OneTime,,,1,',
             rows[2]
         );
     }
@@ -362,7 +362,7 @@ private class RLM_QuoteExportServiceTest {
         ];
         System.assert(
             versionRow.VersionData.toString().contains(
-                ',Export Product NAME-FALLBACK,OneTime,,,4'
+                ',Export Product NAME-FALLBACK,OneTime,,,4,'
             )
         );
     }
@@ -413,7 +413,7 @@ private class RLM_QuoteExportServiceTest {
         ];
         System.assert(
             versionRow.VersionData.toString().contains(
-                ',EXPORT-SELLING-MODEL,OneTime,,,1'
+                ',EXPORT-SELLING-MODEL,OneTime,,,1,'
             )
         );
     }
@@ -473,7 +473,33 @@ private class RLM_QuoteExportServiceTest {
         ];
         List<String> rows = versionRow.VersionData.toString().split('\r\n');
         System.assertEquals(2, rows.size());
-        System.assertEquals(',,,,,,EXPORT-TERMED,Evergreen,1,Months,2', rows[1]);
+        System.assertEquals(',,,,,,EXPORT-TERMED,Evergreen,1,Months,2,', rows[1]);
+    }
+
+    @IsTest
+    static void aTermDefinedLineExportsItsLengthExactlyAsStored() {
+        System.assertEquals('1.5', RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 1.5));
+        System.assertEquals('3', RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 3.000));
+        System.assertEquals(
+            '2.392857142857143',
+            RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 2.392857142857143),
+            'not rounded'
+        );
+        System.assertEquals(
+            '1.2486338797814207',
+            RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 1.2486338797814207)
+        );
+    }
+
+    @IsTest
+    static void onlyATermDefinedLineWithALengthCarriesOne() {
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('OneTime', 'Annual', 1), 'one-time');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('Evergreen', 'Annual', 1), 'evergreen');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell(null, 'Annual', 1), 'no selling model');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', null), 'no count');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', 'Days', 3), 'a unit the import does not date by');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', null, 3), 'no unit');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 0), 'zero');
     }
 
     @IsTest
