@@ -83,9 +83,9 @@ class SessionUrlGuard:
     def set_scratch_org_password_once_more(self):
         """Runs the CumulusCI task ``set_scratch_org_password`` for the org of this run; open a new session after it.
 
-        The org is the Robot variable ``SCRATCH_ORG``, which the task that starts the suite sets for a scratch
-        org only. Fails, naming the task, when it is not set, when the task fails, and on a second call in one
-        run. No password passes through here.
+        The org is the Robot variable ``SCRATCH_ORG``, which the task that starts the suite always sets,
+        empty for an org that is not a scratch org. Fails, naming the task, when it is empty or not set, when the
+        task fails, and on a second call in one run. No password passes through here.
 
         The failure ends the whole Robot run: the tests after it would change settings in an org whose
         sign-in is not settled.

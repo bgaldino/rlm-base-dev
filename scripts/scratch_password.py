@@ -6,10 +6,11 @@ session: the Robot suites (``robot/rlm-base/resources/SessionUrlGuard.py``) and 
 (``scripts/setup_ui/setup_page.py``). It runs the CumulusCI task, which makes the password inside the org,
 so no value passes through here.
 
-Only for a scratch org, as the task that started the browser step knows it. That task names the org on the
-command line, and only when it is one (``scratch_org_name`` in ``tasks/robot_utils.py``): Robot gets it as
-the variable ``SCRATCH_ORG``, a Playwright script as ``--scratch-org``. The caller passes it on. It is never
-read from the environment, where it could be left over from another org.
+Only for a scratch org, as the task that started the browser step knows it (``scratch_org_name`` in
+``tasks/robot_utils.py``). That task states it on the command line: Robot always gets the variable
+``SCRATCH_ORG``, empty for any other org, so that ``ROBOT_OPTIONS`` cannot supply one, and a Playwright
+script gets ``--scratch-org`` for a scratch org only. The caller passes it on. This module reads no org name
+from the environment, where one could be left over from another org.
 """
 import shutil
 import subprocess

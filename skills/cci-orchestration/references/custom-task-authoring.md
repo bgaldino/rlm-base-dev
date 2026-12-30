@@ -313,7 +313,8 @@ class RunE2ETests(BaseSalesforceTask):
         cmd.extend(["--outputdir", str(robot_results_dir(base, suite))])  # tasks.robot_utils
         cmd.append(str(suite))
         # A wrapper of a setup suite also adds *scratch_org_arguments(self.org_config), from
-        # tasks.robot_utils, for when Salesforce asks for a new password. An E2E wrapper does not.
+        # tasks.robot_utils, for when Salesforce asks for a new password: the org's name for a scratch
+        # org, an empty value for any other. An E2E wrapper does not.
         result = subprocess.run(cmd, cwd=str(Path.cwd()))
         if result.returncode != 0:
             raise CommandException(f"Robot exited with {result.returncode}")
