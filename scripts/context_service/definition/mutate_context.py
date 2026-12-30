@@ -95,6 +95,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
     exit_code,
     DEFAULT_API_VERSION,
     LEFT_INACTIVE,
@@ -149,7 +150,7 @@ def _describe_plan(change):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     ident = parser.add_mutually_exclusive_group(required=True)

@@ -37,7 +37,6 @@ Usage:
     ... --dry-run      # print the request; send nothing
 """
 
-import argparse
 import html
 import json
 import sys
@@ -47,6 +46,7 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
     exit_code,
     OneOrg,
     connect_get,
@@ -199,7 +199,7 @@ def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, 
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = CommandArgumentParser(description=__doc__)
     p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username, NOT the CCI alias.")
     p.add_argument("--context", required=True, help="ContextDefinition DeveloperName or id.")
     g = p.add_mutually_exclusive_group(required=True)

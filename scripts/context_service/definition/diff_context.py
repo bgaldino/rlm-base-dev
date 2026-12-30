@@ -47,7 +47,6 @@ Exit codes: 0 compared, whether or not anything differs; 1 a call failed; 2 wron
 no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -55,6 +54,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
     exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
@@ -459,7 +459,7 @@ def _render_human(diffs: dict, left_label: str, right_label: str,
 # ---- main ------------------------------------------------------------------
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the examined org — the right side of the "

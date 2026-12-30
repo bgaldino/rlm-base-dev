@@ -19,7 +19,6 @@ query params) is pinned to Release 262 / API v67.0 and should be re-verified
 against a live org — this is a "verify-live" tool for its GET behavior.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -27,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
     exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
@@ -52,7 +52,7 @@ def _row(defn: dict) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org",
         action=OneOrg, required=True,

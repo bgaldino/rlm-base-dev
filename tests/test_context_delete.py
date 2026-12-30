@@ -35,7 +35,8 @@ import scripts.context_service._delete as _delete  # noqa: E402
 import scripts.context_service._client as _client  # noqa: E402
 from scripts.context_service.definition import (  # noqa: E402
     apply_context_plan, delete_context, describe_context, diff_context, export_context, link_transformation,
-    list_context_interfaces, list_contexts, manage_context_filter, mutate_context, patch_context, trace_context)
+    list_context_interfaces, list_contexts, manage_context_filter, mutate_context, patch_context, trace_context,
+    validate_context_plan)
 from scripts.context_service.instance import (  # noqa: E402
     build_hydration_data, context_session, create_context_instance, delete_context_instance,
     persist_context_instance, query_context_instance)
@@ -518,6 +519,27 @@ def test_the_org_is_named_once():
                 except SystemExit as exc:
                     code = exc.code
             check(f"{name}: {label} is refused", code == 2 and words in err.getvalue(), err.getvalue()[-200:])
+
+
+def test_an_option_counts_only_when_spelled_out():
+    for module, argv, short in (
+            (delete_context, ("--developer-name", "Ctx"), "--conf"), (mutate_context, ORG_COMMANDS[mutate_context], "--conf"),
+            (manage_context_filter, ("--context", "Ctx", "--delete", "F"), "--conf"), (validate_context_plan, (), "--stric"),
+            *((m, FULL_ARGV.get(m, a), "--api-vers=68.0") for m, a in ORG_COMMANDS.items()
+              if m not in (delete_context, mutate_context, manage_context_filter, link_transformation)),
+            (link_transformation, ("--context", "Ctx", "--dpe", "D"), "--dry")):
+        org = () if module is validate_context_plan else ("--target-org", "o")
+        err, sent = io.StringIO(), []
+        with mock.patch.object(_client.subprocess, "run", lambda *a, **_k: sent.append(a)), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                code = module.main([*argv, *org, short])
+            except SystemExit as exc:
+                code = exc.code
+            except Exception as exc:  # the option was taken, and the run went on to the stub
+                code = repr(exc)
+        check(f"{module.__name__.rsplit('.', 1)[1]}: {short} is refused before any call",
+              code == 2 and not sent and "unrecognized arguments: " + short in err.getvalue(), repr((code, sent, err.getvalue()[-200:])))
 
 
 def test_two_rows_with_one_name_are_told_apart_by_id():

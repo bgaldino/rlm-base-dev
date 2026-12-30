@@ -80,7 +80,6 @@ Usage:
         --developer-name RLM_SalesTransactionContext
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -89,6 +88,7 @@ from typing import Any, Dict, List, Optional, Set
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
     exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
@@ -527,7 +527,7 @@ def _print_unmapped(index: Dict[str, Any], mapping: Optional[str], verbose: bool
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username (e.g. rlm-base__beta) — NOT the CCI alias.",

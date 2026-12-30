@@ -45,7 +45,6 @@ Examples
         --target-org rlm-base__beta --verify --activate
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -53,7 +52,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
 from scripts.context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for  # noqa: E402
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
 
@@ -157,7 +156,7 @@ def _render_verification(verification: dict) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--plan-file", required=True,

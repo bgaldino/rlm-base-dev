@@ -39,6 +39,7 @@ sys.path[:0] = [str(REPO_ROOT / "scripts"), str(REPO_ROOT)]
 from _output_root import output_root  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
     exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
@@ -152,7 +153,7 @@ def _api_name(text: str) -> str:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = CommandArgumentParser(description=__doc__)
     p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username, NOT the CCI alias.")
     p.add_argument("--context", required=True, type=_api_name, help="ContextDefinition DeveloperName.")
     p.add_argument("--dpe", type=_api_name, help="BatchCalcJobDefinition DeveloperName to link.")

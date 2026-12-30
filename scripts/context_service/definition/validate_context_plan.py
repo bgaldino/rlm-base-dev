@@ -50,7 +50,6 @@ Exit codes: 0 no error; 1 an error, a warning under ``--strict``, or no manifest
 is not there.
 """
 
-import argparse
 import json
 import sys
 from dataclasses import dataclass, field
@@ -63,6 +62,7 @@ from typing import Any, Dict, List, Optional
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.context_service._client import CommandArgumentParser  # noqa: E402
 from scripts.context_service._payload import rules_given_twice, unreadable_node_mappings  # noqa: E402
 CONTEXT_PLANS_DIR = REPO_ROOT / "datasets" / "context_plans"
 
@@ -661,7 +661,7 @@ def discover_manifests(include_archive: bool) -> List[Path]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "manifests",
         nargs="*",

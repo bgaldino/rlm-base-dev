@@ -550,6 +550,14 @@ def eprint(*args, **kwargs):
 # Transport adapter (injectable)
 # --------------------------------------------------------------------------- #
 
+class CommandArgumentParser(argparse.ArgumentParser):
+    """The parser of every command here: ``--help`` prints the whole description, and an option counts only when it is
+    spelled out, so that ``--conf`` is not taken for ``--confirm``."""
+
+    def __init__(self, **options):
+        super().__init__(formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False, **options)
+
+
 class OneOrg(argparse.Action):
     """Refuse an org option given twice, of which argparse would keep the last without a word, and a blank one."""
 

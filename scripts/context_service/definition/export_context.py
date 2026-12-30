@@ -37,13 +37,12 @@ Exit codes: 0 exported; 1 a call failed or no such definition; 2 wrong options, 
 no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
 from scripts.context_service._model import model_to_plan  # noqa: E402
 from scripts.context_service.definition.diff_context import _fetch_model  # noqa: E402
 
@@ -79,7 +78,7 @@ def _custom_include(model: dict) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (NOT the CCI alias).",

@@ -81,13 +81,12 @@ Exit codes: 0 patch written or printed, or nothing to patch; 1 a call failed; 2 
 read, ``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
 from scripts.context_service._model import model_to_plan  # noqa: E402
 from scripts.context_service.definition.diff_context import (  # noqa: E402
     _definition_index,
@@ -367,7 +366,7 @@ def _render_summary(name: str, patch: dict, lines: list):
 # ---- main ------------------------------------------------------------------
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the org the patch would bring into line "
