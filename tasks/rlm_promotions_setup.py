@@ -34,7 +34,7 @@ from tasks.rlm_promotions import (DEFAULT_LIBRARY_FIELD, LIBRARY_NAME, LIBRARY_U
                                   CommandException, CreatePromotionsRuleLibrary, PromotionsOrgApi, TaskOptionsError)
 from tasks.rlm_configure_product_discovery_settings import deploy_field, read_settings
 from tasks.rlm_configure_revenue_settings import DEFAULT_PRICING_PROCEDURE
-from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
 from tasks.rlm_expression_set_connect import (ApplyExpressionSetOverlay, ExpressionSetConnectBase,
                                               existing_step_differences, select_version)
 
@@ -65,14 +65,14 @@ def step_library(step: Dict) -> str:
     return next((html.unescape(p.get("value") or "").strip("'\"") for p in params if p.get("name") == "RuleLibrary"), "")
 
 
-def read_default_pricing_procedure(username: str, repo_root: str) -> str:
+def read_default_pricing_procedure(org_config, repo_root: str) -> str:
     """Label of the org's default pricing procedure, "" when none is selected. Read in a browser from the Revenue
     Settings page, because no metadata names it. Raises when the page could not be read."""
     check_urllib3_for_robot(task_name="read_default_pricing_procedure")
     root = Path(repo_root)
     out = robot_results_dir(root / "robot/rlm-base/results", Path(DEFAULT_SUITE))
-    result = subprocess.run([sys.executable, "-m", "robot", "--variable", f"ORG_ALIAS:{username}", "--outputdir", str(out),
-                             str(root / DEFAULT_SUITE)], cwd=str(root), capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-m", "robot", "--variable", f"ORG_ALIAS:{org_config.username}",
+                             *scratch_org_arguments(org_config), "--outputdir", str(out), str(root / DEFAULT_SUITE)], cwd=str(root), capture_output=True, text=True)
     answer = out / "default-pricing-procedure.txt"
     if result.returncode != 0 or not answer.is_file():
         raise CommandException("The org's default pricing procedure could not be read from the Revenue Settings page (see "
@@ -89,7 +89,7 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
         """Raise when the org's default pricing procedure is another one than the shipped one. None selected is not
         another one: a refused save on the page leaves that, and putting the step back is how to repair it."""
         self.logger.info("Reading the default pricing procedure from the Revenue Settings page (a browser, under a minute)")
-        label = read_default_pricing_procedure(self.org_config.username, str(self.project_config.repo_root))
+        label = read_default_pricing_procedure(self.org_config, str(self.project_config.repo_root))
         if not label:
             self.logger.warning("No default pricing procedure is selected on the Revenue Settings page. Select %s there when "
                                 "this has ended.", DEFAULT_PRICING_PROCEDURE)

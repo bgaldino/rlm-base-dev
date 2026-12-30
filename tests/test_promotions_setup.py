@@ -217,10 +217,12 @@ class Setup(unittest.TestCase):
     def test_the_page_is_read_or_the_run_stops(self):
         """The suite's file is the answer; a failed suite, or one that wrote no file, never passes for a blank page."""
         for code, text, want in ((0, " Mine \n", "Mine"), (0, "", ""), (1, "Mine", None), (0, None, None)):
+            for_org = SimpleNamespace(username="u", name="scratch-u", scratch=True)
             with tempfile.TemporaryDirectory() as tmp:
                 def robot(cmd, **_):
                     self.assertTrue((REPO / mod.DEFAULT_SUITE).is_file())
                     self.assertIn("ORG_ALIAS:u", cmd)
+                    self.assertIn("SCRATCH_ORG:scratch-u", cmd)
                     if text is not None:
                         (Path(cmd[cmd.index("--outputdir") + 1]) / "default-pricing-procedure.txt").write_text(text)
                     return SimpleNamespace(returncode=code)
@@ -228,9 +230,9 @@ class Setup(unittest.TestCase):
                 with mock.patch.object(mod.subprocess, "run", robot):
                     if want is None:
                         with self.assertRaisesRegex(Exception, "could not be read.*Nothing was changed"):
-                            mod.read_default_pricing_procedure("u", tmp)
+                            mod.read_default_pricing_procedure(for_org, tmp)
                     else:
-                        self.assertEqual(mod.read_default_pricing_procedure("u", tmp), want)
+                        self.assertEqual(mod.read_default_pricing_procedure(for_org, tmp), want)
 
     # --- refusals: another setup --------------------------------------------------------------------
     def test_another_default_library_on_the_org_is_refused_by_every_task(self):
