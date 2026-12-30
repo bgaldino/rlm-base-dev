@@ -715,12 +715,16 @@ class LibraryTaskTests(unittest.TestCase):
             maps[b_api] = list(mod.REQUIRED_MAPPINGS)
         return [a, b], {"a": active, "b": active}, maps
 
-    def _resolve_with(self, libs, versions, maps):
+    def _resolve_with(self, libs, versions, maps, quote_id=None):
         t = self.task(libs=libs, versions=versions, mappings=maps, cls=mod.ManagePromotions)
         orig = t._query
         t._query = lambda q: ([{"Id": "p", "Name": "Prod", "ProductCode": "PC"}] if "FROM Product2" in q else
                               [{"Id": "m", "Name": "SM"}] if "FROM ProductSellingModel" in q else orig(q))
-        return t._resolve(DEFN)
+        return t._resolve(DEFN, quote_id)
+
+    def test_with_a_quote_the_sales_transaction_library_is_no_candidate(self):
+        libs, versions, maps = self._two("Custom", mod.TRANSACTION_LIBRARY)
+        self.assertEqual(self._resolve_with(libs, versions, maps, "q1")[0]["id"], "a")
 
     def test_two_complete_libraries_none_named_fail_in_both_tasks_without_writes(self):
         libs, versions, maps = self._two("One", "Two")

@@ -316,7 +316,8 @@ class ManagePromotions(PromotionsOrgApi):
 
     def _resolve(self, defn: Dict, quote_id: Optional[str] = None):
         """The library, product and selling model. The library is the one the definition names, else the org's
-        default. With quote_id (quote recommendations), or with no default, it is the one _pick_library prefers."""
+        default. With quote_id (quote recommendations; never TRANSACTION_LIBRARY), or with no default, it is the one
+        _pick_library prefers."""
         libs = self._query("SELECT Id, ApiName, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'")
         wanted = defn.get("ruleLibraryName")
         default = "" if wanted or quote_id else self._default_library()
@@ -327,6 +328,8 @@ class ManagePromotions(PromotionsOrgApi):
                     f"The org's default promotions library is {default}, and no such library is on this org. Run the "
                     "prepare_promotions_default flow, which makes one and sets it, or name a library with "
                     "ruleLibraryName. Nothing was changed.")
+        if quote_id and not wanted:
+            libs = [l for l in libs if l["ApiName"] != TRANSACTION_LIBRARY]
         libs = [l for l in libs if not wanted or l["Name"] == wanted]
         if not wanted and len(libs) > 1:
             libs = self._pick_library(libs)

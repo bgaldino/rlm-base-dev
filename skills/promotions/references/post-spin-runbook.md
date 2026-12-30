@@ -39,7 +39,8 @@ quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForR
 2. otherwise, without `quote_id`, the org's default promotions library. It stops before any write when that name is not
    on the org or the settings cannot be read;
 3. with `quote_id`, or on an org with no default, the only library, or of several a complete one first, then the
-   one with ApiName `GlobalPromotionsManagement`. The quote recommendation path was measured with that one.
+   one with ApiName `GlobalPromotionsManagement`. With `quote_id`, `RLM_SalesTransactionPromotions` is never counted.
+   The quote recommendation path was measured with `GlobalPromotionsManagement`.
 
 A promotion stays in the library it was made in. When a rerun reuses one from another library, the task warns that
 pricing never applies it: give the definition a new name and a new `promotionCode`. The task creates no licence,
