@@ -363,6 +363,7 @@ def test_what_a_deploy_must_not_pass_over():
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "deploy_xml"), \
             mock.patch.object(deploy_dpe, "live_state", lambda *a: False):
         text = deploy_dpe.restore("D", XML, Path(tmp), "o", listed=True, deactivated=True)
+    check("one that may still finish in the org says so", "can still finish: check again with list_dpe.py" in text, text)
     check("a restore that reads back inactive is not called restored", "RESTORE FAILED" in text and "was restored" not in text)
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "live_state", lambda *a: None), \
             mock.patch.object(deploy_dpe, "deploy_xml", side_effect=DpeError("refused", returncode=1)), \

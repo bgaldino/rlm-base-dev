@@ -187,6 +187,9 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             if (actualStartingCount != plan.startingLineCount) {
                 throw new RunException('The quote\'s lines changed after the plan was made. Rebuild the plan and run it again.');
             }
+            if (plan.mode == MODE_CSV) {
+                refuseUnaddableCsvRows(plan, quoteId);
+            }
             Boolean favorite = plan.mode == MODE_FAVORITE;
             String favoriteName = favorite ? RLM_FavoriteService.normalizeFavoriteName(plan.batches[0].favoriteDeveloperName) : null;
             Boolean needsLargeDeal = !(plan.mode == MODE_CSV && plan.preserveStandardQuote == true)
@@ -241,6 +244,38 @@ public with sharing class RLM_SetUpQuoteAsyncService {
                 Database.rollback(beforeStart);
             }
             return errorEnvelope(e);
+        }
+    }
+
+    /**
+     * Each batch checks its own rows only when it is sent, after earlier batches have saved theirs.
+     * The rows of every batch are checked together here, before the run writes anything, by the
+     * rules the batches apply to the quote as it is at the start. Each batch's rows are read once and
+     * only the distinct ones are kept, so a long file of repeated rows is checked in little memory.
+     */
+    private static void refuseUnaddableCsvRows(RunPlan plan, Id quoteId) {
+        RLM_SetUpQuoteInvocable.CsvRowCheck rows = new RLM_SetUpQuoteInvocable.CsvRowCheck();
+        for (BatchPlan batch : plan.batches) {
+            Object batchRows = ((Map<String, Object>) JSON.deserializeUntyped(batch.inputJson)).get('csvImportLineItemsJson');
+            if (batchRows == null || String.isBlank(String.valueOf(batchRows))) continue;
+            Object parsed;
+            try {
+                parsed = JSON.deserializeUntyped(String.valueOf(batchRows));
+            } catch (Exception e) {
+                throw new RunException(BAD_PLAN_MESSAGE);
+            }
+            if (!(parsed instanceof List<Object>)) {
+                throw new RunException(BAD_PLAN_MESSAGE);
+            }
+            rows.add((List<Object>) parsed);
+        }
+        if (rows.size() == 0) {
+            return;
+        }
+        try {
+            RLM_SetUpQuoteInvocable.checkCsvRowsForQuote(quoteId, rows);
+        } catch (RLM_SetUpQuoteInvocable.RLM_SetUpQuoteException e) {
+            throw new RunException(e.getMessage());
         }
     }
 

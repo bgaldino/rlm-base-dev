@@ -72,6 +72,13 @@ first step has one dependency. No scenario of this plan or of `qb-dro` uses eith
 
 A load never deletes. An org that already holds the two steps keeps them as they are, and the task's log says so.
 
+## The mock callout steps
+
+Eight steps are callouts on the provider definition `DFOApexMockService`, for example `IoT Health Check` and `Shipment`. The mock answers
+inside the org and sends nothing, so such a step completes by itself with no outside system. For a real integration, point the step at a
+provider definition of your own. An org built with an older version of the mock sends each step to an outside host until you
+[deploy the mock again](../../../../../docs/guides/whats-new.md#mock-integrations-on-an-older-org).
+
 ## After a load
 
 **After a load by hand, run `refresh_dt_dro`:** the fallout and jeopardy rules act through two decision tables, which hold the rules

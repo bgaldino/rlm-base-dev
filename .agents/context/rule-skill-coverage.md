@@ -39,7 +39,7 @@
 |---|---|---|---|---|
 | `schema-validation/SKILL.md` | `schema-validation.mdc` | `docs/erds/**`<br>`scripts/erd/**/*.py` | Schema Validation | ERD/schema files are safety-critical and the skill has no file-triggered rule today. |
 | `release-enablement/SKILL.md` | `release-enablement.mdc` | `docs/enablement/**`<br>`docs/salesforce/**` | Release Enablement | Enablement docs have release-specific source/extract conventions that are easy to miss. |
-| `rlm-business-apis/SKILL.md` | `rlm-business-apis.mdc` | `postman/**`<br>`scripts/soql/**` | Business APIs | API collections and SOQL files benefit from endpoint/auth/query guardrails at edit time. |
+| `rlm-business-apis/SKILL.md` | `rlm-business-apis.mdc` | `postman/**` | Business APIs | API collections benefit from endpoint/auth/query guardrails at edit time. |
 | `pmos-integration/SKILL.md` | `pmos-integration.mdc` | `.claude/skill-manifest.yml` | PMOS Integration | The cross-repo skill manifest is a single integration point with no auto-injected rule. |
 | `revenue-cloud-docs/SKILL.md` | `revenue-cloud-docs.mdc` | `docs/salesforce/**`<br>`docs/enablement/**` | Revenue Cloud Docs | Grounding product claims against Salesforce Help is high-risk but not file-triggered. |
 | `repo-integration/references/ux-assembly-retrieve.md` | `post-ux-generated-output.mdc` | `unpackaged/post_ux/**` | UX Assembly | `unpackaged/post_ux/` is generated output and should warn on any direct edit. |

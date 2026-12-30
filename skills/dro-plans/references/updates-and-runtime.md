@@ -681,15 +681,24 @@ not that it answers). The two steps that depended on it then have no predecessor
 that already has it. `mfg-dro` has the same file for its own two tenant steps, which have different names from qb-dro's. No `mfg-dro` scenario uses either step's group, so no manufacturing order runs them [Repo: datasets/sfdmu/mfg/en-US/mfg-dro/ProductFulfillmentScenario.csv].
 
 **Mock provider for callout steps.** `DFOApexMockService` (definition in
-`unpackaged/post_integrations/integrationProviderDefinitions/`) returns success, response code 200, by default.
+`unpackaged/post_integrations/integrationProviderDefinitions/`) answers inside the org: it makes no callout and
+sends nothing [Repo: force-app/main/default/classes/DFOApexMockService.cls]. The platform accepts such an answer: the three
+mock steps of a `BG-KIT-MTR1` order completed, and no debug log showed a callout [Measured: 2026-12-29, 264, scratch, one order].
+It returns success, response code 200, by default.
 Set its provider attribute `Simulate_Failure` to `true` to fail every step that uses that definition, with
-response code 500. A `post_integrations` redeploy resets the attribute to `false`.
+response code 500. A `post_integrations` redeploy resets the attribute to `false`. On an org built before the mock
+answered by itself, its class still posts each step to the address in `BillingSystemNC`, an outside host, until you deploy
+the new class. Deploy it before any `post_integrations` redeploy to that org
+([command](../../../docs/guides/whats-new.md#mock-integrations-on-an-older-org)): the redeploy brings the `.invalid` address
+without the class, and the old class then fails to send, so the step fails [inferred from the older class; not run].
 
 **Credential access for callout steps.** Both named credentials in `unpackaged/post_integrations/namedCredentials/`
 (`BillingSystemNC` and `RLM_MockTax`) use one external credential, `BillingSystemExtCredentials` [Repo:
-unpackaged/post_integrations/namedCredentials/], so any callout through `BillingSystemNC` sends through it. Without
-principal access to it, a callout step on the mock provider (`DFOApexMockService`, which sends to `BillingSystemNC`)
-failed with `SF_DRO_STEP_API_00124` [Measured: 2026-11-25, 264, scratch, one org]. `RLM_MockTax` is used only as the tax
+unpackaged/post_integrations/namedCredentials/], so any callout through `BillingSystemNC` uses it. As shipped, both name a
+host under the reserved `.invalid` domain, which never resolves: put your own system's address in `BillingSystemNC` before a
+step of yours sends through it. Without principal access to the external credential, a step that sent through
+`BillingSystemNC` failed with `SF_DRO_STEP_API_00124` [Measured: 2026-11-25, 264, scratch, one org, with the older mock,
+which still sent]. `RLM_MockTax` is used only as the tax
 engine's merchant credential [Repo: datasets/sfdmu/qb/en-US/qb-tax/TaxEngine.csv], and the mock tax engine does not
 send through it: `RLM_MockTaxAdapter` makes no HTTP callout [Repo: unpackaged/pre/4_tax/RLM_MockTaxAdapter.cls]. The
 `DRO_Integrations` permission set (`unpackaged/post_integrations/`, deployed with the credential) grants that one
@@ -719,14 +728,15 @@ assigned to them.
   Its `AwsAccountId` is a committed placeholder: `deploy_post_integrations` sets it in the deploy zip from the
   sensitive `aws_account_id` option or `RLM_AWS_ACCOUNT_ID`, and leaves the parameter out when neither is
   set [Repo: tasks/rlm_external_credentials.py].
-- Of the shipped plans only `mfg-dro` (`mfg` flag, off by default) has callout steps through these credentials (eight
-  `DFOApexMockService` steps) [Repo: datasets/sfdmu/mfg/en-US/mfg-dro/FulfillmentStepDefinition.csv;
+- No step of a shipped plan sends through these credentials. `mfg-dro` (`mfg` flag, off by default) has eight steps on
+  `DFOApexMockService`, which sends nothing [Repo: datasets/sfdmu/mfg/en-US/mfg-dro/FulfillmentStepDefinition.csv;
   force-app/main/default/classes/DFOApexMockService.cls]. `qb-dro`'s one callout step, the tenant step, uses the
   `RLM` credential [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentStepDefinition.csv;
   force-app/main/default/classes/RLM_DFOTenantProvisioningCallout.cls] and is dropped on a build without it [Repo:
   datasets/sfdmu/qb/en-US/qb-dro/conditional_steps.json], so verifying qb means adding a temporary `Callout` step
-  definition on `DFOApexMockService`. One in group `Platform`, on a `QB-API-MGMT` order, reached `Completed` with the
-  grant assigned by the build flow and no manual assignment [Measured: 2026-11-26, 264, scratch, one org].
+  definition on `DFOApexMockService`. It shows that the plan runs a callout step, not that a credential works. One in group
+  `Platform`, on a `QB-API-MGMT` order, reached `Completed` with the grant assigned by the build flow and no manual
+  assignment [Measured: 2026-11-26, 264, scratch, one org, with the older mock, which still sent].
 
 ## Verify a DRO Step on a Fresh Build
 

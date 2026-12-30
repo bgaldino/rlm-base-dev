@@ -102,25 +102,12 @@ Two more ordering rules for an ad-hoc reload:
 2. **Activate after loading** (`cci task run activate_rates`); new entries load as
    `Draft` and a Draft entry is invisible to rating.
 
-## Apex Activation Script
+## Activation
 
-**File:** `scripts/apex/activateRateCardEntries.apex`
-
-Legacy, kept for reference: this Apex DML on `RateCardEntry.Status` failed with
-UNKNOWN_EXCEPTION on Release 262, so the flow activates with `activate_rates`, a REST task
-(`tasks/rlm_activate_rates.py`; see its docstring). No flow runs this script; don't rely on it.
-
-Simple activation — queries all `RateCardEntry` records with `Status != 'Active'` and sets them to `Active`:
-
-```apex
-List<RateCardEntry> rates = [SELECT Id, Status FROM RateCardEntry WHERE Status != 'Active'];
-for (RateCardEntry rate : rates) {
-    rate.Status = 'Active';
-}
-update rates;
-```
-
-The script is **idempotent** — re-running on already-activated entries is a safe no-op.
+`prepare_rating` activates the entries with `activate_rates`, a REST task
+(`tasks/rlm_activate_rates.py`). It replaced an Apex script, since removed: Apex DML on
+`RateCardEntry.Status` failed with UNKNOWN_EXCEPTION on Release 262. The task queries only
+`Draft` entries, so running it again on activated entries is a safe no-op.
 
 ## Rate Cards
 

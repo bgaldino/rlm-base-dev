@@ -49,6 +49,7 @@ from scripts.ux._patch_ops import (
     describe_patch,
     dropped,
     foreign_neighbor,
+    property_of,
     listed,
     new_in_lists,
     own_values,
@@ -58,6 +59,7 @@ from scripts.ux._patch_ops import (
     placed_patch,
     put_into_patch,
     refresh_patch,
+    rebuilt_elsewhere,
     renamed,
     regions_of,
     reverse_patch,
@@ -302,11 +304,22 @@ def _writeback_page(
         + (f" ({absent_count} already absent)" if absent_count else "")
     )
 
+    # The template's own property: assembly leaves it alone, and the write-back gives the template what
+    # ``root``, the org's page without what the patches add, has for it.
+    for entry in [] if failed else entries:
+        name = entry.patch.get("component_identifier")
+        own, now = (property_of(tree, entry.patch, name) for tree in (template_root, root))
+        if own is not None and now is not None and _content(own) != _content(now):
+            failed.append(f"{entry}: {name} has {entry.patch['property']} in the template, so the entry does nothing, and the "
+                          "org's other value would go into the template. If it belongs there, delete the entry and run the "
+                          "write-back again")
+            logger.error(f"    FAILED: {failed[-1]}")
+
     files: Dict[Path, Optional[str]] = {source: xml_text(root)}
     if not failed:
         # What a later assembly will read, not the tree it was written from.
         base_root = ET.fromstring(files[source])
-        refreshed, failed = _refresh_entries(entries, base_root, org_root, org_with, was, unplaced, logger)
+        refreshed, failed = _refresh_entries(entries, base_root, template_root, org_root, org_with, was, unplaced, logger)
         if not failed:
             failed = _changed_owners(template_root, entries, base_root, refreshed) + _split_regions(
                 template_root, entries, base_root, refreshed)
@@ -343,8 +356,12 @@ def _out_of_place(patch: Dict[str, Any], org_root: ET.Element, root: ET.Element,
     ) if found] + [f"{value} is in {where}" for value, where in lists.items() if where]
 
 
+def _content(elem: ET.Element) -> List[Tuple[str, str]]:
+    return [(e.tag, (e.text or "").strip()) for e in elem.iter()]
+
+
 def _refresh_entries(
-    entries: List[_Entry], base_root: ET.Element, org_root: ET.Element, org_with: List[ET.Element],
+    entries: List[_Entry], base_root: ET.Element, template_root: ET.Element, org_root: ET.Element, org_with: List[ET.Element],
     was: List[ET.Element], unplaced: List[str], logger,
 ) -> Tuple[List[Optional[Dict[str, Any]]], List[str]]:
     """Each patch re-derived from the org (None: dropped), so that ``base_root`` with them gives the
@@ -363,6 +380,16 @@ def _refresh_entries(
             except UxError:  # it also names something to which the org gave another setting
                 stays = False
             if stays:
+                again = rebuilt_elsewhere(entry.patch, was[n], org_with[n], [e.patch for e in entries if e is not entry])
+                if again:
+                    held = [name for name in again if property_of(template_root, entry.patch, name) is not None]
+                    advice = (f", which has {entry.patch['property']} in the template, so the entry cannot take it. Delete the "
+                              "entry" if held else
+                              ". If that is the entry's, give the entry that component_identifier. If not, delete the entry")
+                    return refreshed, [
+                        f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), and "
+                        f"the org has the same list on {', '.join(held or again)}{advice}. Then run the write-back again. "
+                        f"To keep it, then put it back with a component that is there, {_DEPLOY_FIRST}"]
                 if said:
                     logger.warning(f"    assembly could not apply {entry} ({'; '.join(said)}). The org did not remove it, "
                                    "so it stays as it is. "
@@ -410,6 +437,11 @@ def _refresh_entries(
             return refreshed, [f"{entry} cannot be written back: " + "; ".join(problems + said)]
         for message in said:
             logger.warning(f"    the {entry.feature} patch does not fit the page: {message}")
+        if unplaced[n] and new is not None and new != entry.patch:
+            taken = sorted(key for key in {*new, *entry.patch} if new.get(key) != entry.patch.get(key))
+            logger.warning(f"    assembly could not apply {entry} ({unplaced[n]}). The org has what it adds, so the entry now "
+                           f"has the org's {', '.join(taken)}. Check that this is the list or section you want, and that no rule "
+                           "or setting of the entry is lost")
         refreshed.append(new)
         state = with_it
     for unordered in page_differences(org_root, state).lists:
