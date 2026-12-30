@@ -7,6 +7,7 @@ import RlmSetUpQuoteWizard from "c/rlmSetUpQuoteWizard";
 import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC";
 import getRepeatBuyLines from "@salesforce/apex/RLM_SetUpQuoteInvocable.getRepeatBuyLines";
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
+import getQuoteHierarchy from "@salesforce/apex/RLM_SetUpQuoteInvocable.getQuoteHierarchy";
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
 import previewQuoteLineCounts from "@salesforce/apex/RLM_SetUpQuoteLinePreview.previewQuoteLineCounts";
 import getActiveFavorites from "@salesforce/apex/RLM_FavoriteService.getActiveFavorites";
@@ -30,6 +31,11 @@ jest.mock(
 );
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteInvocable.getQuoteHierarchy",
   () => ({ default: jest.fn() }),
   { virtual: true }
 );
@@ -69,7 +75,6 @@ jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
 // Every other Apex import the component declares is unused by these cases.
 [
   "RLM_SetUpQuoteInvocable.getQuotesForModify",
-  "RLM_SetUpQuoteInvocable.getQuoteHierarchy",
   "RLM_SetUpQuoteInvocable.detectQuoteProductSetMode",
   "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
@@ -3921,5 +3926,215 @@ describe("a Favorite whose configuration needs a choice shows its warning", () =
     expect(wiz.selectedRecipeConfigurationWarning).toBe("B names a product that needs a choice");
     wiz.favoriteDeveloperName = "FAV_A";
     expect(wiz.selectedRecipeConfigurationWarning).toBeNull();
+  });
+});
+
+describe("a Product Counts reply answers only the quote and inputs it was asked for", () => {
+  const PRODUCT_COUNTS = 5;
+  const CONFIRM = 7;
+  const DEBOUNCE_MS = 320;
+  const QUOTE_B = "0Q0000000000002";
+  const KEEP_ID = "0QG000000000002";
+  const reply = (currentTotal, projectedTotal, extra = {}) =>
+    JSON.stringify({ currentTotal, projectedTotal, newLinesFromHierarchy: 0, ...extra });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    previewQuoteLineCounts.mockReset();
+    getSetUpQuoteStatus.mockReset();
+    startAsyncRun.mockReset();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  // The page as the handlers read it: the existing groups' counts and the box for lines
+  // outside any group.
+  const withPage = (wiz, page) => {
+    Object.defineProperty(wiz, "template", {
+      value: {
+        querySelector: (sel) => {
+          if (sel.includes('data-step="product-counts-existing"')) return page.existing;
+          if (sel.includes('data-step="ungrouped-product-count"')) return page.ungrouped || null;
+          return null;
+        },
+        querySelectorAll: () => []
+      }
+    });
+    return wiz;
+  };
+
+  test("a removal with an added product, Next before the first reply and that reply refused: Run is refused before any call", async () => {
+    const SEPARATE =
+      "A Run that removes groups does nothing else. Run the removal on its own first, then run the rest.";
+    // Groups of 10 and 489 lines; the first is marked for removal and one product is added.
+    const page = { existing: { productCountsJson: JSON.stringify({ [KEEP_ID]: 1 }) } };
+    const wiz = withPage(
+      makeWizard({
+        isCreate: false,
+        quoteId: QUOTE_ID,
+        step: PRODUCT_COUNTS,
+        importMethod: "manual",
+        modifyProductCountsRail: "existing",
+        groupsToDelete: [GROUP_ID],
+        existingHierarchy: {
+          parents: [
+            { id: GROUP_ID, name: "Gone", lineItemCount: 10, children: [] },
+            { id: KEEP_ID, name: "Keep", lineItemCount: 489, children: [] }
+          ]
+        },
+        _previewRequestId: 0
+      }),
+      page
+    );
+    const first = deferred();
+    let rejectFirst;
+    previewQuoteLineCounts
+      .mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          rejectFirst = reject;
+          first.promise.then(resolve);
+        })
+      )
+      .mockResolvedValueOnce(reply(499, 490, { linesRemovedFromDeletes: 10 }));
+    wiz.handleQuoteLinePreviewSync();
+    await jest.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(1);
+
+    // Next beats the first reply: the estimate without it forces Large Deal (the background path).
+    wiz.handleProductCountsNext();
+    expect(wiz.largeDealRequiredByThreshold).toBe(true);
+    rejectFirst(new Error("down"));
+    await jest.advanceTimersByTimeAsync(0);
+    wiz.handleLargeDealNext();
+    expect(wiz.step).toBe(CONFIRM);
+    expect(wiz.effectiveLargeDeal).toBe(true);
+
+    // Confirm asks again and gets 490.
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(490);
+    expect(wiz.quoteAdvicePending).toBe(false);
+    expect(wiz.removalRunRefusal).toBe(SEPARATE);
+
+    await wiz.handleSubmit();
+    expect(wiz.result).toEqual({ quoteId: QUOTE_ID, success: false, errorMessage: SEPARATE });
+    expect(wiz.step).toBe(8);
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+    expect(getSetUpQuoteStatus).not.toHaveBeenCalled();
+  });
+
+  describe.each([
+    ["answers", (d) => d.resolve(reply(498, 500))],
+    ["fails", (d) => d.reject(new Error("down"))]
+  ])("count 1, 2, then 1 again inside the wait: the reply for 2 %s after Next", (_label, land) => {
+    test("it is discarded and Run sends one standard call", async () => {
+      const page = { existing: { productCountsJson: JSON.stringify({ [GROUP_ID]: 1 }) } };
+      const wiz = withPage(
+        makeWizard({
+          isCreate: false,
+          quoteId: QUOTE_ID,
+          step: PRODUCT_COUNTS,
+          importMethod: "manual",
+          modifyProductCountsRail: "existing",
+          existingHierarchy: {
+            parents: [{ id: GROUP_ID, name: "Keep", lineItemCount: 498, children: [] }]
+          },
+          _previewRequestId: 0
+        }),
+        page
+      );
+      let stale;
+      previewQuoteLineCounts
+        .mockResolvedValueOnce(reply(498, 499))
+        .mockReturnValueOnce(
+          new Promise((resolve, reject) => {
+            stale = { resolve, reject };
+          })
+        );
+      wiz.handleQuoteLinePreviewSync();
+      await jest.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(wiz.quoteLinePreview.projectedTotal).toBe(499);
+
+      page.existing.productCountsJson = JSON.stringify({ [GROUP_ID]: 2 });
+      wiz.handleQuoteLinePreviewSync();
+      await jest.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(previewQuoteLineCounts).toHaveBeenCalledTimes(2);
+
+      // Back to 1 and Next inside the wait: no newer ask has been sent.
+      page.existing.productCountsJson = JSON.stringify({ [GROUP_ID]: 1 });
+      wiz.handleQuoteLinePreviewSync();
+      wiz.handleProductCountsNext();
+      expect(wiz.largeDealRequiredByThreshold).toBe(false);
+      wiz.handleLargeDealNext();
+      expect(wiz.step).toBe(CONFIRM);
+
+      land(stale);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(wiz.quoteLinePreview.projectedTotal).toBe(499);
+      expect(wiz.quoteAdvicePending).toBe(false);
+      expect(wiz.largeDealRequiredByThreshold).toBe(false);
+
+      await wiz.handleSubmit();
+      expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+      expect(csvPayloads()[0].quoteId).toBe(QUOTE_ID);
+      expect(csvPayloads()[0].largeDeal).toBeFalsy();
+      expect(startAsyncRun).not.toHaveBeenCalled();
+    });
+  });
+
+  test("quote A's late 499 reply after switching to quote B does not count for B", async () => {
+    const page = { existing: { productCountsJson: JSON.stringify({ [GROUP_ID]: 0 }) } };
+    const wiz = withPage(
+      makeWizard({
+        isCreate: false,
+        quoteId: QUOTE_ID,
+        step: PRODUCT_COUNTS,
+        importMethod: "manual",
+        modifyProductCountsRail: "existing",
+        existingHierarchy: {
+          parents: [{ id: GROUP_ID, name: "A", lineItemCount: 499, children: [] }]
+        },
+        _previewRequestId: 0
+      }),
+      page
+    );
+    const lateA = deferred();
+    const hierarchyB = deferred();
+    previewQuoteLineCounts
+      .mockReturnValueOnce(lateA.promise)
+      .mockResolvedValueOnce(reply(0, 1));
+    getQuoteHierarchy.mockReturnValueOnce(hierarchyB.promise);
+    wiz.handleQuoteLinePreviewSync();
+    await jest.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(previewQuoteLineCounts).toHaveBeenCalledTimes(1);
+
+    // Back twice, choose B; A answers while B's hierarchy loads.
+    wiz.handleBack();
+    wiz.handleBack();
+    expect(wiz.step).toBe(2);
+    wiz.quoteId = QUOTE_B;
+    const loading = wiz.handleQuoteInfoNext();
+    lateA.resolve(reply(499, 499));
+    await jest.advanceTimersByTimeAsync(0);
+    hierarchyB.resolve({ parents: [] });
+    await loading;
+    expect(wiz.step).toBe(3);
+
+    // One line outside any group on B, Next before B's reply.
+    wiz.step = PRODUCT_COUNTS;
+    page.existing.productCountsJson = "{}";
+    page.ungrouped = { value: "1" };
+    wiz.handleProductCountsNext();
+    expect(wiz.estimatedProjectedTotalForLargeDealRequirement).toBe(1);
+    expect(wiz.largeDealRequiredByThreshold).toBe(false);
+    wiz.handleLargeDealNext();
+
+    await wiz.refreshQuoteLinePreview();
+    expect(wiz.quoteLinePreview.projectedTotal).toBe(1);
+    expect(wiz.largeDealRequiredByThreshold).toBe(false);
+    await wiz.handleSubmit();
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+    expect(csvPayloads()[0].quoteId).toBe(QUOTE_B);
+    expect(csvPayloads()[0].largeDeal).toBeFalsy();
+    expect(startAsyncRun).not.toHaveBeenCalled();
   });
 });

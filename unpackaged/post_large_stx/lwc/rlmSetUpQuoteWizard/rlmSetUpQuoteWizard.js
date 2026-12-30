@@ -267,6 +267,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _csvCurrentLineCount = 0;
   /** Last line count read for the quote being modified (preview reply or status read). */
   _knownQuoteLineCount = 0;
+  /** The quote that count was read for; it counts for no other. */
+  _knownQuoteLineCountQuoteId = null;
   /** Raised when the seller moves on, so a pending status answer is dropped. */
   _statusReadToken = 0;
   /** The token of the status read behind Next that holds the spinner. */
@@ -3572,6 +3574,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       // The count typed for the previous quote is not the count for this one.
       this.ungroupedProductCount = 0;
       this._knownQuoteLineCount = 0;
+      // A preview asked for the previous quote lands neither now nor while this one loads.
+      this._retireQuoteLinePreview();
       try {
         const raw = await getQuoteHierarchy({ quoteId: this.quoteId });
         const parsed =
@@ -3843,9 +3847,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _supersedeCsvRead() {
     this._csvReadToken += 1;
     // A preview still in flight, or the one shown, answered for the file just replaced.
-    this._previewRequestId += 1;
-    this._previewPendingJson = null;
-    this.quoteLinePreview = null;
+    this._retireQuoteLinePreview();
     if (this._csvPreflightToken !== null) {
       this._csvPreflightToken = null;
       this.loading = false;
@@ -4238,8 +4240,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   get existingQuoteLineCountForEstimate() {
     const p = this.quoteLinePreview;
     if (p && !p.error && p.currentTotal != null) return p.currentTotal;
+    const known =
+      this._knownQuoteLineCountQuoteId === this.quoteId
+        ? this._knownQuoteLineCount || 0
+        : 0;
     return Math.max(
-      this._knownQuoteLineCount || 0,
+      known,
       p && p.currentTotal ? p.currentTotal : 0,
       this._existingHierarchyLineCount(),
     );
@@ -4258,10 +4264,36 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return total;
   }
 
-  /** Keeps the last line count read for this quote. */
-  _noteQuoteLineCount(count) {
+  /** Keeps the last line count read for a quote, with the quote it was read for. */
+  _noteQuoteLineCount(count, quoteId = this.quoteId) {
     const n = Number(count);
-    if (Number.isFinite(n) && n >= 0) this._knownQuoteLineCount = n;
+    if (!Number.isFinite(n) || n < 0) return;
+    this._knownQuoteLineCount = n;
+    this._knownQuoteLineCountQuoteId = quoteId;
+  }
+
+  /** Retires the preview shown and any still in flight, so neither answers what comes next. */
+  _retireQuoteLinePreview() {
+    this._previewRequestId += 1;
+    this._previewPendingJson = null;
+    this.quoteLinePreview = null;
+  }
+
+  /**
+   * A reply is kept only when it answers the latest request and that request's inputs (quote,
+   * counts, deletes, groups) are still the ones set; any other is discarded unused.
+   */
+  _previewReplyIsCurrent(requestId, inputsKey) {
+    if (requestId !== this._previewRequestId) return false;
+    if (
+      inputsKey ===
+      this._quoteLinePreviewInputsKey(this._quoteLinePreviewPayloadFromState())
+    ) {
+      return true;
+    }
+    // The inputs moved on before any newer ask: the next ask must be sent, not wait on this one.
+    this._previewPendingJson = null;
+    return false;
   }
 
   get quoteLinePreviewProjectedTotal() {
@@ -4592,12 +4624,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       requestId = this._previewRequestId += 1;
       this._previewPendingJson = previewJson;
       const res = await previewQuoteLineCounts({ previewJson });
-      if (requestId !== this._previewRequestId) return;
+      if (!this._previewReplyIsCurrent(requestId, inputsKey)) return;
       this._previewPendingJson = null;
       const o = typeof res === "string" ? JSON.parse(res) : res;
       // An error reply can still carry the quote's count; one that could not read it says 0.
       if (!this.isCreate && o.currentTotal != null && (!o.error || o.currentTotal > 0)) {
-        this._noteQuoteLineCount(o.currentTotal);
+        this._noteQuoteLineCount(o.currentTotal, payload.quoteId);
       }
       this._keepQuoteLinePreview({
         csvKey,
@@ -4628,7 +4660,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             inputsKey = null;
           }
         }
-      } else if (requestId !== this._previewRequestId) {
+      } else if (!this._previewReplyIsCurrent(requestId, inputsKey)) {
         return;
       }
       this._previewPendingJson = null;
