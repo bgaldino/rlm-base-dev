@@ -3204,11 +3204,11 @@ def test_a_tab_visibility_needs_a_tab_name(tab):
 
 
 @pytest.mark.parametrize("extra, tabs", [
-    ([], ["standard-Asset", "standard-CreditMemo", "standard-LegalEntity", "standard-Payment"]),
+    ([], ["standard-Asset", "standard-CreditMemo", "standard-Invoice", "standard-LegalEntity", "standard-Payment"]),
     # An org without billing may not have the billing tabs, and naming a tab the org lacks fails the deploy.
     (["billing=false", "billing_ui=false"], ["standard-Asset"]),
 ], ids=["billing", "no-billing"])
-def test_the_administrator_gets_the_tabs_a_developer_org_has_off(tmp_path, extra, tabs):
+def test_the_administrator_gets_the_tabs_an_org_has_off(tmp_path, extra, tabs):
     out = _assemble_with(tmp_path, *extra)
     root = ET.parse(out / "profiles" / "Admin.profile-meta.xml").getroot()
     seen = [(t.findtext(f"{{{NS}}}tab"), t.findtext(f"{{{NS}}}visibility")) for t in root.iter(f"{{{NS}}}tabVisibilities")]

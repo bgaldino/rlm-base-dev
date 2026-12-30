@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-28T14:36:56.778045Z",
+  "assembled_at": "2026-12-30T00:39:04.627124Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -874,6 +874,11 @@
           "feature": "billing",
           "patch_type": "add_tab_visibility",
           "description": "tab: standard-CreditMemo"
+        },
+        {
+          "feature": "billing",
+          "patch_type": "add_tab_visibility",
+          "description": "tab: standard-Invoice"
         },
         {
           "feature": "billing",
