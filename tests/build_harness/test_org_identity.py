@@ -154,6 +154,31 @@ def test_cci_python_uses_the_python_beside_a_non_python_launcher(tmp_path, monke
     assert org_identity.cci_python() == str(beside)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="shebang launchers")
+def test_cci_python_prefers_the_shebang_over_a_sibling_python(tmp_path, monkeypatch) -> None:
+    venv_python = _executable(tmp_path / "venvs/cumulusci/python", "#!/bin/sh\n")
+    bin_dir = tmp_path / "bin"
+    _executable(bin_dir / "cci", f"#!{venv_python}\nimport sys\n")
+    _executable(bin_dir / "python3", "#!/bin/sh\n")  # a different sibling that must lose
+    monkeypatch.delenv("RLM_CCI_PYTHON", raising=False)
+    monkeypatch.setenv("PATH", str(bin_dir))
+    assert org_identity.cci_python() == str(venv_python)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks")
+def test_cci_python_looks_beside_the_resolved_launcher_not_the_link(tmp_path, monkeypatch) -> None:
+    real_bin = tmp_path / "venv/bin"
+    _executable(real_bin / "cci", "#!/bin/sh\nexec python3 -m cumulusci \"$@\"\n")
+    venv_python = _executable(real_bin / "python3", "#!/bin/sh\n")
+    link_bin = tmp_path / "links"
+    link_bin.mkdir()
+    (link_bin / "cci").symlink_to(real_bin / "cci")
+    _executable(link_bin / "python3", "#!/bin/sh\n")  # beside the link: the wrong one
+    monkeypatch.delenv("RLM_CCI_PYTHON", raising=False)
+    monkeypatch.setenv("PATH", str(link_bin))
+    assert org_identity.cci_python() == str(venv_python)
+
+
 def test_cci_python_prefers_the_override_then_falls_back_to_this_interpreter(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))  # no `cci` here
     monkeypatch.setenv("RLM_CCI_PYTHON", "/opt/worker/python")

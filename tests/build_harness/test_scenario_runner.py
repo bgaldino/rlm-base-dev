@@ -1262,6 +1262,10 @@ def test_cci_registration_is_checked_again_before_each_retry(tmp_path, monkeypat
     rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
     step_two = [(row["phase"], row["status"]) for row in rows if row.get("step_number") == 2]
     assert step_two == [("prepare_step", "failed"), ("org_binding", "failed")]
+    # The refused retry never ran, so no count or duration is reported for it.
+    assert result["retry_count"] == 0 and result["total_retry_count"] == 0
+    assert [row["retries_used"] for row in rows if row.get("step_number") == 2] == [0, 0]
+    assert [row["duration_seconds"] for row in rows if row.get("phase") == "org_binding"][-1] == 0.0
 
 
 def test_scratch_delete_is_skipped_when_cci_registration_names_another_org(tmp_path, monkeypatch) -> None:

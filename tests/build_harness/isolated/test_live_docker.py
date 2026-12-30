@@ -81,7 +81,7 @@ def test_start_uses_only_expected_mounts_and_resource_limits(monkeypatch, tmp_pa
             inspect_count += 1
             if inspect_count == 1:
                 value = completed("", 1)
-                value.stderr = "Error: No such container"
+                value.stderr = "Error: No such container: " + args[-1]
                 return value
             return completed(json.dumps([{"Id": "c" * 64, "Config": {"Labels": {
                 "org.rlm-base.parallel.owner": OWNER, "org.rlm-base.parallel.run-id": RUN}},
@@ -258,7 +258,7 @@ def test_clean_no_such_container_answer_is_absent(monkeypatch):
     # A renamed worker, or one on an engine the context no longer reaches, is missed too.
     def run(args, **kwargs):
         value = completed("", 1)
-        value.stderr = "Error: No such container: rlm-build-x"
+        value.stderr = "Error response from daemon: No such container: rlm-build-" + RUN[4:]
         return value
 
     worker = docker(monkeypatch, run)
@@ -267,6 +267,22 @@ def test_clean_no_such_container_answer_is_absent(monkeypatch):
     assert worker.idle_worker({"run_id": RUN}, OWNER) is None
     worker.remove({"run_id": RUN}, OWNER)
     assert not removed
+
+
+@pytest.mark.parametrize("stderr", [
+    "Error: No such container: some-other-container",
+    "Error: No such container: rlm-build-" + RUN[4:] + "\nCannot connect to the Docker daemon",
+    "Cannot connect to the Docker daemon: no such container: rlm-build-" + RUN[4:],
+])
+def test_no_such_container_must_name_this_worker_and_stand_alone(monkeypatch, stderr):
+    def run(args, **kwargs):
+        value = completed("", 1)
+        value.stderr = stderr
+        return value
+
+    worker = docker(monkeypatch, run)
+    with pytest.raises(live_docker.DockerError):
+        worker.idle_worker({"run_id": RUN}, OWNER)
 
 
 @pytest.mark.parametrize("failure", ["error", "unreachable", "malformed", "ambiguous"])
@@ -280,7 +296,10 @@ def test_unknown_worker_state_refuses(monkeypatch, failure):
             return value
         if failure == "malformed":
             return completed("not json")
-        return completed(json.dumps([{"Id": "a"}, {"Id": "b"}]))
+        owned = {"Id": "a" * 64,
+                 "Config": {"Labels": {"org.rlm-base.isolated.owner": OWNER, "org.rlm-base.isolated.run-id": RUN}},
+                 "State": {"Status": "exited", "Running": False}}
+        return completed(json.dumps([owned, dict(owned, Id="b" * 64)]))
 
     worker = docker(monkeypatch, run)
     removed = []

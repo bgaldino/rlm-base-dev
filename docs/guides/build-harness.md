@@ -469,7 +469,7 @@ Each run writes:
 - `4` - paused at a completed step boundary. The org stays available for resume even without `--keep-orgs`.
 - `10` - scenario/build failure
 - `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check, a broken flag rule or step settings that can't be read or used; the TUI app ignores the return value)
-- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, an `org_identity_*` or `org_binding_*` check refused the org, the `project_root_flags` or `flag_rules` check failed, the scenario's shape, flags or step list changed since the checkpoint, the adopted identity is inconsistent, or `org_adoption:identity_check` could not confirm an adopted org)
+- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, an `org_identity_*` or `org_binding_*` check refused the org, the `project_root_flags` or `flag_rules` check failed, the scenario's shape, flags or step list changed since the checkpoint, the adopted identity is inconsistent, or `org_adoption:identity_check` could not confirm an adopted org; a confirmed mismatch exits 10)
 
 ### Pause at a step
 

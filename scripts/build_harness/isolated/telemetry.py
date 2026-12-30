@@ -276,6 +276,8 @@ class Monitor:
             step = _step(row)
             if step is None:
                 continue
+            if row.get("phase") == "org_binding" and outcomes.get(step) == "failed" and step in last_durations:
+                continue  # a refused retry: the failed attempt's own row already counts
             last_step = step
             outcomes[step] = row["status"]
             count = row.get("retries_used", 0)

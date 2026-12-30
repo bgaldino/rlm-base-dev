@@ -560,8 +560,8 @@ shows its status and whether a worker or reservation will be released. Active
 jobs stay protected even when monitoring has disconnected. If Docker cannot
 confirm that a worker is idle and belongs to this job, restore access to its
 recorded Docker context and preview again. The worker is looked up by its
-`rlm-build-*` container name. It counts as gone only when the engine answers
-cleanly that no such container exists. An unreachable engine, an error or an
+`rlm-build-*` container name. It counts as gone only when the whole engine answer is that
+this container does not exist. An unreachable engine, an error or an
 ambiguous answer leaves the worker unknown, and the job is skipped as
 `worker_inactivity_unverified`. A name lookup cannot tell which engine started
 the worker; see [known limitations](#known-limitations).
@@ -612,12 +612,20 @@ fourth to local harness builds only.
   stored, not the username the Salesforce CLI uses for the org.
 - **A forced prune or a cleanup finds a worker only by its container name.** If the Docker
   context is repointed at a different engine, the lookup there reports the
-  worker absent, so `prune --force` can remove the job folder of a worker still
-  running on the original engine. The build and its scratch org are untouched;
-  only the local evidence is lost. `cleanup` has the same gap and then drops the
-  checkout. A renamed `rlm-build-*` container is missed
-  the same way, so do not rename them. After such a prune, look for a leftover
-  `rlm-build-*` container on the original engine and remove it yourself.
+  worker absent, so `prune --force` or `cleanup` can remove the job folder of a worker still
+  running on the original engine. That folder holds the worker's writable bind
+  mount and its scenario file, so the worker can lose its inputs and never write its
+  exit marker. No scratch org delete is sent: the org is left for you to delete. `cleanup`
+  then also drops the checkout. A renamed `rlm-build-*` container is missed the same way,
+  so do not rename them. After such a prune, look for a leftover `rlm-build-*` container on
+  the original engine and remove it yourself. The opposite case also holds: a container
+  at the worker's name that carries the job's run and owner labels (one recreated from the
+  worker's configuration, say) is taken for the worker, and `prune --force` and `cleanup`
+  remove it.
+- **A `cci` behind a version-manager shim may need `RLM_CCI_PYTHON`.** The registration check
+  runs with the Python behind the `cci` on `PATH`. When `cci` is a pyenv shim, the `python3`
+  beside it can resolve to a version without CumulusCI, and a run or resume then stops at
+  `org_binding_unconfirmed`. Set `RLM_CCI_PYTHON` to the interpreter that has CumulusCI.
 - **Docker restarts and engine changes are not handled.** A Docker daemon or VM
   restart, or a change of engine behind the context, may fail a build. Recover
   or rebuild it; the harness does not try to follow the worker.

@@ -155,6 +155,16 @@ class Docker:
         prefix = WORKER_LABEL if any(k.startswith(WORKER_LABEL + ".") for k in labels) else LEGACY_WORKER_LABEL
         return labels.get(f"{prefix}.owner") == owner and labels.get(f"{prefix}.run-id") == run_id
 
+    @staticmethod
+    def _absent(stderr: str | None, container: str) -> bool:
+        """True only when the whole answer is that this container does not exist."""
+        lines = [line.strip().lower() for line in (stderr or "").splitlines() if line.strip()]
+        if not lines:
+            return False
+        pattern = re.compile(
+            r"(?:error(?: response from daemon)?:\s*)?no such (?:container|object):\s*" + re.escape(container.lower()))
+        return all(pattern.fullmatch(line) for line in lines)
+
     def _inspect(self, container: str) -> dict[str, Any] | None:
         try:
             result = subprocess.run([*self._base(), "container", "inspect", container],
@@ -162,7 +172,7 @@ class Docker:
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise DockerError("Docker inspection could not complete") from exc
         if result.returncode:
-            if "no such container" in (result.stderr or "").lower():
+            if self._absent(result.stderr, container):
                 return None
             raise DockerError(f"Docker inspection failed (exit {result.returncode})")
         try:

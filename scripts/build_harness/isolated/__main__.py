@@ -184,7 +184,7 @@ def _build_parser():
     )
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="Capture one local revision and its settings")
-    prepare.add_argument("--source", type=Path, default=ROOT, help="Root of a clone or linked worktree")
+    prepare.add_argument("--source", type=Path, default=ROOT, help="Root of a clone (a linked worktree is not yet verified live)")
     prepare.add_argument("--ref", help="Local branch, tag or commit (defaults to HEAD)")
     prepare.add_argument("--include-local", action="store_true", help="Include current worktree edits")
     capture = prepare.add_mutually_exclusive_group()
