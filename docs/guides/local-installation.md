@@ -526,13 +526,13 @@ For the full architecture — shell config responsibilities, the per-project `.e
    cci task run validate_setup -o auto_fix_ui true
    ```
 
-   This creates `.venv-ui` at the repository root and downloads a small headless Chromium into it. Nothing goes to Playwright's own cache in your home folder, and a browser that is only there is not used: when `validate_setup` says that the browser is not installed inside `.venv-ui`, the same command puts it there. To keep the browser in another folder, set `PLAYWRIGHT_BROWSERS_PATH` to it, for this command and for each run. The command changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
+   This creates `.venv-ui` at the repository root and downloads a small headless Chromium into it, about 390 MB together [Measured: 2026-12-30, macOS], in each checkout that has its own. Nothing goes to Playwright's own cache in your home folder, and a browser that is only there is not used: when `validate_setup` says that the browser is not installed inside `.venv-ui`, the same command puts it there. To keep the browser in another folder, set `PLAYWRIGHT_BROWSERS_PATH` to it, for this command and for each run. The command changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
 
    A checkout uses the first of these. Nothing is looked for in your home folder or anywhere else outside a checkout:
 
    1. The interpreter that `RLM_SETUP_UI_PYTHON` names.
    2. Its own `.venv-ui`.
-   3. In a linked git worktree with none of its own: the main checkout's `.venv-ui`, when it can be run from there. `auto_fix_ui` leaves that one alone and names it; run the command in the main checkout to repair it. CumulusCI does not run in a linked worktree, so to give a worktree its own (when its branch pins another version, for example), run `python3 -m tasks.setup_ui_utils` at its root.
+   3. In a linked git worktree with none of its own: the main checkout's `.venv-ui`, when it can be run from there. (Not when the main checkout keeps its Git data in a separate folder.) `auto_fix_ui` leaves that one alone and names it; run the command in the main checkout to repair it. CumulusCI does not run in a linked worktree, so to give a worktree its own (when its branch pins another version, for example), run `python3 -m tasks.setup_ui_utils` at its root, with `RLM_SETUP_UI_PYTHON` unset. A `.venv-ui` that is a link to the main checkout's counts as the main checkout's: remove the link first.
 
    A separate clone has no link to your main checkout, so it needs its own environment, or the variable (in that clone's `.env.local`, for example):
 

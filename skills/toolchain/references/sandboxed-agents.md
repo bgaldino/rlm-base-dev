@@ -103,6 +103,6 @@ without an error, and the session uses its own environment. Create that one with
 `python3 -m tasks.setup_ui_utils` at the checkout's root, since CumulusCI does not run in a
 linked worktree (`cci task run validate_setup -o auto_fix_ui true` in a clone). The install writes both the
 package and the browser inside the checkout's `.venv-ui`, so a sandbox that allows writes only
-inside the workspace can hold them. It never uses a browser from Playwright's per-user cache.
+inside the workspace can hold them, about 390 MB in all. It never uses a browser from Playwright's per-user cache.
 Both are downloads, so the install needs the network. `PLAYWRIGHT_BROWSERS_PATH`, when the
 session sets it, names another folder for the browser, for the install and for each run.

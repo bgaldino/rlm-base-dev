@@ -15,9 +15,10 @@ too, not in Playwright's per-user cache, unless the caller sets ``PLAYWRIGHT_BRO
 
 ``python -m tasks.setup_ui_utils [<checkout>]``, from the repo root, creates the environment in that
 checkout (default: this one). One that it created and that does not work is removed again: the Document
-Builder task then runs its Robot suite, and with a broken one it would fail. ``scripts/bash/update-toolchain.sh`` runs it with pyenv's Python, so
-this module and what it imports stay standard library only. ``--where`` instead of a checkout prints the
-checkout whose ``.venv-ui`` this one is to use, and creates nothing.
+Builder task then runs its Robot suite, and with a broken one it would fail. ``--where`` instead of a
+checkout prints the one whose ``.venv-ui`` this one is to use, and creates nothing.
+``scripts/bash/update-toolchain.sh`` runs both with pyenv's Python, so this module and what it imports
+stay standard library only.
 """
 
 import json

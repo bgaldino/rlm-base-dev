@@ -609,17 +609,18 @@ The script handles:
    nonzero after `validate_setup` (which only warns about it)
 9. Build-harness TUI and browser setup venvs — `./tui-cci` creates
    `.harness/tui-venv`; this step, or `validate_setup -o auto_fix_ui true`, creates
-   `.venv-ui`. Neither is rebuilt by what made it, so each keeps the patch it was made with. In every checkout of
-   the repository (main and each worktree) the script gives an existing one the gate
-   venv's treatment: rebuilt on pyenv's current patch, its packages carried over.
+   `.venv-ui`. `./tui-cci` and `validate_setup` don't move a working one to a new Python patch;
+   this step does. In every checkout of the repository (main and each worktree) the script
+   gives an existing one the gate venv's treatment: rebuilt on pyenv's current patch, its packages carried over.
    `./tui-cci` reinstalls its own requirements on its next run if any are missing.
    A venv (TUI, browser setup or gate) that a process is running from, such as a `./tui-cci`
    session open in another worktree or a gate run, isn't changed at all, neither
    rebuilt nor (for the gate venv) given its `pr_gate.py` requirements. It's named,
    and the run ends nonzero: rerun once that process has exited.
    When the main checkout has no `.venv-ui`, the script creates it there, with Playwright
-   and its browser, whichever checkout you start it from. It creates none in another
-   worktree or clone. A checkout uses the interpreter that `RLM_SETUP_UI_PYTHON` names
+   and its browser, whichever checkout you start it from (about 390 MB, 215 MB of it the
+   browser [Measured: 2026-12-30, macOS]). It creates none in another worktree or clone;
+   a clone that keeps its Git data in a separate folder counts as its own main checkout. A checkout uses the interpreter that `RLM_SETUP_UI_PYTHON` names
    (with that set, the script creates none), then its own `.venv-ui`, then, in a linked
    worktree, the main checkout's. A fresh clone therefore needs
    `cci task run validate_setup -o auto_fix_ui true`, or the variable

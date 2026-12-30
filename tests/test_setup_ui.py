@@ -538,6 +538,14 @@ class LookupTest(unittest.TestCase):
             state, detail = utils.check_setup_ui(self.linked)  # and a wrong one is not passed over
         self.assertEqual((state, detail), (utils.MISSING, f"{utils.PYTHON_VARIABLE} (/not/there) does not exist"))
 
+    def test_a_variable_that_names_a_usable_one_comes_before_the_main_checkouts(self):
+        self.install(self.main, "echo main")
+        named = self.install(self.tmp / "named", "echo named")
+        with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: str(named)}):
+            for checkout in (self.linked, self.main):
+                self.assertEqual(utils.setup_ui_python(checkout), named)
+                self.assertEqual(utils.check_setup_ui(checkout), (utils.READY, "named"))
+
     def test_an_independent_clone_has_only_its_own(self):
         self.install(self.main)
         self.assertEqual(utils.setup_ui_python(self.clone), self.clone / ".venv-ui" / "bin" / "python")
@@ -658,8 +666,12 @@ class ValidateSetupTest(unittest.TestCase):
                 self.assertIn("/main/.venv-ui", result["detail"])
                 self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", result["detail"])
                 self.installer.assert_not_called()
-        # In use and working: passes, and says whose it is.
-        self.assertIn("/main/.venv-ui", self.check([(utils.READY, said)], True)["detail"])
+        # In use and working: passes, says whose it is, and is not installed over either.
+        for auto_fix in (True, False):
+            result = self.check([(utils.READY, said)], auto_fix)
+            self.assertEqual(result["status"], validate.PASS)
+            self.assertIn("/main/.venv-ui", result["detail"])
+            self.installer.assert_not_called()
 
     def test_someone_elses_environment_is_left_alone(self):
         result = self.check([(utils.MISSING, "gone")], True, env={utils.PYTHON_VARIABLE: "/x"})

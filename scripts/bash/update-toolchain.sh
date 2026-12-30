@@ -864,7 +864,8 @@ done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/
 # gets its own.) Nothing requires it yet, so a blocked download is a warning and not a
 # failed step. The install is validate_setup's own, which removes what it leaves half
 # made, and here also one that doesn't work (the Document Builder step fails on that, and
-# runs its Robot suite when there is none); pyenv's Python runs it, since it needs no CumulusCI, and so becomes the venv's base.
+# runs its Robot suite when there is none); pyenv's Python runs it, since it needs no
+# CumulusCI, and so becomes the venv's base.
 if [ -n "${RLM_SETUP_UI_PYTHON:-}" ]; then
   log "Browser setup venv: this checkout uses \$RLM_SETUP_UI_PYTHON ($RLM_SETUP_UI_PYTHON), so none is created"
 elif ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --where 2>/dev/null)"; then
