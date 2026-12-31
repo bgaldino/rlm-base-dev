@@ -127,9 +127,8 @@ class CreatePersonaUser(BaseSalesforceTask):
         existing_user = self._find_existing_user(user_def)
         if existing_user:
             self.logger.info(
-                "User already exists (Id=%s, Username=%s). Skipping create.",
+                "User already exists in the target org (Id=%s). Skipping create.",
                 existing_user["Id"],
-                existing_user["Username"],
             )
             # On non-scratch orgs the user is created and its password set in two
             # separate REST calls. If a prior run created the user but the
@@ -145,9 +144,7 @@ class CreatePersonaUser(BaseSalesforceTask):
                 if supplied_password:
                     self._set_password(existing_user["Id"], supplied_password)
                     self.logger.info(
-                        "Reset the configured password for existing user %s "
-                        "(value not logged).",
-                        existing_user["Username"],
+                        "Reset the configured password for the existing user (value not logged)."
                     )
             return
 

@@ -172,6 +172,40 @@ class PersonaUserTest(LogCase):
                 self.assertNotIn("persona@example.com", logged)
                 self.assertIn("for the target org", logged)
 
+    def test_a_rerun_that_finds_the_user_logs_no_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser,
+                         {"definition_file": "def.json", "alias": "pers", "password": "x"})
+        task.org_config.scratch = False
+        found = subprocess.CompletedProcess(
+            [], 0, '{"result": {"records": [{"Id": "005x", "Username": "persona@example.com"}]}}', "")
+        with mock.patch.object(module.subprocess, "run", return_value=found), \
+                mock.patch.object(task, "_load_user_definition",
+                                  return_value={"Username": "persona@example.com"}), \
+                mock.patch.object(task, "_set_password") as set_password:
+            logged = self.logged(task._run_task)
+        set_password.assert_called_once()
+        self.assert_names_no_org(logged)
+        self.assertNotIn("persona@example.com", logged)
+        self.assertIn("already exists in the target org", logged)
+        self.assertIn("Reset the configured password", logged)
+
+    def test_a_configured_password_line_logs_no_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser, {"password": "x"})
+        task.org_config.scratch = False
+        response = mock.Mock(ok=True, status_code=201)
+        response.json.return_value = {"id": "005x"}
+        with mock.patch.object(module.requests, "post", return_value=response), \
+                mock.patch.object(task, "_resolve_profile_id", return_value="00ex"), \
+                mock.patch.object(task, "_set_password"):
+            logged = self.logged(lambda: task._create_production_user(
+                {"Username": "persona@example.com", "profileName": "P", "LastName": "P",
+                 "Email": "persona@example.com", "Alias": "pers", "generatePassword": True},
+                "pers", False))
+        self.assertNotIn("persona@example.com", logged)
+        self.assertIn("Set the configured password for the new user", logged)
+
     def test_a_missing_profile_is_reported_without_the_username(self):
         module = load("rlm_create_persona_user")
         task = make_task(module.CreatePersonaUser)
