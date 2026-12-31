@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/check_classification_attrs.py.
+"""Offline tests for skills/product-catalog-loading/scripts/check_classification_attrs.py.
 
 - norm: blank equals null; Is* fields compare as true/false and numeric fields numerically; text
   fields compare exactly after strip(); nan/inf stay text.
@@ -29,7 +29,7 @@ import sys
 import tempfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("cca", REPO / "scripts" / "check_classification_attrs.py")
+spec = importlib.util.spec_from_file_location("cca", REPO / "skills/product-catalog-loading/scripts/check_classification_attrs.py")
 M = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(M)
 

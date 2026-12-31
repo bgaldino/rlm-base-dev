@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/sfdmu_product_view.py (todo 330).
+"""Offline tests for skills/sfdmu-data-plans/scripts/sfdmu_product_view.py (todo 330).
 
 - normalize keeps what the configurator shows (category, label, override, default, flags, picklist
   values in sequence order, bundle groups and components, ungrouped bundle components, selling
@@ -34,7 +34,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-spec = importlib.util.spec_from_file_location("sfdmu_product_view", REPO / "scripts" / "sfdmu_product_view.py")
+spec = importlib.util.spec_from_file_location("sfdmu_product_view", REPO / "skills/sfdmu-data-plans/scripts/sfdmu_product_view.py")
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 
