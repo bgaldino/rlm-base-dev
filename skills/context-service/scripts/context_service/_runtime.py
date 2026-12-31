@@ -796,13 +796,14 @@ class RuntimeSession:
                     "skipping attribute/tag/query/persist/delete steps that need one."
                 )
                 return summary
-            # A create can return ``isSuccess:false`` (with or without a
-            # contextId) — do not proceed to query/persist an instance the
-            # platform reported as failed. Surface it and abort.
-            if isinstance(resp, dict) and resp.get("isSuccess") is False:
+            # A refused create can still carry a contextId — do not proceed to
+            # query/persist an instance the platform reported as failed.
+            # Surface it and abort.
+            failure = response_failure(resp)
+            if failure is not None:
                 summary["create_failed"] = True
                 self.log(
-                    "Create returned isSuccess:false; aborting session. "
+                    f"Create returned a failure ({failure}); aborting session. "
                     f"Response: {json.dumps(resp)}"
                 )
                 return summary

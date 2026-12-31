@@ -792,6 +792,18 @@ def test_session_create_isSuccess_false_aborts():
           len(non_get) == 1)
 
 
+def test_a_session_ends_at_a_create_refused_in_any_form():
+    for refusal in ({"isSuccess": False}, {"success": False}, {"errorCode": "X"}):
+        t = FakeTransport(responses={"connect/contexts": {"contextId": "GHOST", **refusal},
+                                     "persist-records": {"referenceId": "16P0"}})
+        with mock.patch.object(context_session, "Transport", return_value=t), \
+                mock.patch.object(context_session, "resolve_mapping_id", return_value=("11O1", "11j1")):
+            code = context_session.main(["--target-org", "x", "--context-definition-id", "11O1", "--mapping-id", "11j1",
+                                         "--target-mapping-id", "11j1", "--data", '{"Order": []}',
+                                         "--query", "--persist", "--no-confirm-persist", "--keep"])
+        check(f"a create refused with {refusal} ends the session after that call, exit 1", (code, len(t.calls)) == (1, 1))
+
+
 def test_session_evicts_created_instance_when_lifecycle_step_raises():
     # A post-create step (query) raises. The instance THIS session created must
     # still be evicted (DELETE issued) and the original error must propagate.
