@@ -2855,8 +2855,9 @@ tasks:
       scripts/setup_ui/enable_revenue_insights.py. That one switch only: the Data Cloud switch beside it is
       never clicked. Passes and changes nothing when it is already on; reads it back after a reload; fails
       when the switch is missing. When Playwright is not set up (no .venv-ui, or one without its package,
-      the pinned version or its default browser) it warns with the command that sets it up
-      (cci task run validate_setup -o auto_fix_ui true) and changes nothing; RLM_SETUP_UI_PYTHON can name
+      the pinned version or its default browser) it warns, naming the command that sets it up and where to
+      run it (usually cci task run validate_setup -o auto_fix_ui true, in this checkout), and changes
+      nothing; RLM_SETUP_UI_PYTHON can name
       an interpreter in place of .venv-ui. One that is set up and does not work (for example a browser that
       CHROME_BINARY names is missing, or the browser crashes on start) fails the step. Step 4 of
       prepare_revenue_settings, skipped with the tso flag on. Once on, the refreshQuoteRecommendations action

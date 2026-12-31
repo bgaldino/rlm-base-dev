@@ -3,7 +3,7 @@
 The Playwright script ``scripts/setup_ui/enable_revenue_insights.py`` clicks the switch on the Setup page.
 There is no Robot suite for it. When the Playwright environment is not set up (no .venv-ui, or one
 without its package, pinned version or default browser), the task warns with the command that sets it
-up and changes nothing: the build goes on without Revenue Insights.
+up and where to run it, and changes nothing: the build goes on without Revenue Insights.
 An environment that is installed and does not work, and a script that fails, fail the step.
 """
 
@@ -54,7 +54,7 @@ class EnableRevenueInsights(BaseSalesforceTask):
         if state == MISSING:
             self.logger.warning(
                 "Playwright is not set up (%s), so Revenue Insights was not switched on; nothing was changed. "
-                "%s, then run: cci task run %s --org <cci_alias>", detail, how_to_set_up(), TASK_NAME,
+                "%s, then run: cci task run %s --org <cci_alias>", detail, how_to_set_up(MISSING, detail), TASK_NAME,
             )
             return
         if state == BROKEN:
@@ -65,9 +65,8 @@ class EnableRevenueInsights(BaseSalesforceTask):
             )
 
         base = repo_root / (self.options.get("outputdir") or DEFAULT_OUTPUT_DIR)
-        # The CCI name only: the username is an email address, and the log is kept.
-        self.logger.info("Switching on Revenue Insights in org %s (Playwright)",
-                         getattr(self.org_config, "name", None) or "(unnamed)")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        self.logger.info("Switching on Revenue Insights in the target org (Playwright)")
         folder = robot_results_dir(base, script)  # a new folder, so a result.json in it is from this run
         run_setup_ui(repo_root, script, org_name, folder, self.logger, scratch_org_name(self.org_config))
         problem = _not_on(folder / "result.json")

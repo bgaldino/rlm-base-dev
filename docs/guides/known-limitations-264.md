@@ -147,7 +147,8 @@ build does not set up:
   true. The build sets it on no quote.
 - **A template source build.** The step is skipped with the `tso` flag on.
 - **A run without Playwright.** When Playwright is not set up, the step warns, names the command that
-  sets it up (`cci task run validate_setup -o auto_fix_ui true`) and changes nothing. Not set up means
+  sets it up and where to run it (usually `cci task run validate_setup -o auto_fix_ui true`, in this
+  checkout) and changes nothing. Not set up means
   no `.venv-ui`, or a `.venv-ui` without its package, the pinned version or its default browser.
   `RLM_SETUP_UI_PYTHON` can name an interpreter instead, and then no `.venv-ui` is needed. An
   environment that is set up and does not work fails the step, for example when a browser that

@@ -76,8 +76,8 @@ Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build h
 
 [Measured: 2026-11-30, 264, partial fresh scratch build, stopped at step 23]
 After step 26 switched Revenue Insights on, a fresh build had the recommendation object and the refresh
-action [Measured: 2026-12-30, 264, scratch, one org]; with `tso`, or when the step warned, it stays off.
-[inferred]
+action [Measured: 2026-12-30, 264, scratch, one org]; with `tso`, or when the step warns, the build leaves the
+switch as it was. [Repo: tasks/rlm_enable_revenue_insights.py]
 [Open: repeat the direct `RuleLibrary` insert, the promotions `GET` and the refresh action on a complete build;
 control: the same probes on this partial build. The describe, count and permission-set probes were
 repeated: see the paragraph on the 2026-12-21 complete build below]
@@ -89,9 +89,8 @@ Revenue Insights being off there is the likely cause. [inferred] It switches on 
 without Data Cloud [Measured: 2026-12-30, 264, scratch, one org]. That does not set promotions up: before
 `prepare_promotions` ran, the refresh answered `Skipped` with "Global Promotions Revenue Cloud Integration is
 not enabled on this org". After it, with a promotion it had created and activated, the refresh still answered
-`Skipped` with "No promotion applicable for this QLI Id.", and the task failed with no Applied row. With `quote_id`
-the promotion went into `GlobalPromotionsManagement`, which the pricing step does not read; see
-[Apply](#apply) [Measured: 2026-12-30, 264, scratch, one org]. On an org that has it on, the object is
+`Skipped` with "No promotion applicable for this QLI Id.", and the task failed with no Applied row
+[Measured: 2026-12-30, 264, scratch, one org]. On an org that has it on, the object is
 describable and the refresh is supported, but each quote has a second gate,
 `Quote.IsRevenueRecommendationEnabled` (updateable boolean): when false, the refresh answers `isSuccess`
 true with `refreshStatus` FAILURE and "Revenue recommendations aren't enabled for this quote".
@@ -408,10 +407,7 @@ Verify fails correctly when the line's selling model differs from the
 definition's or the incumbent offers the larger discount (the largest discount wins).
 [Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py]
 On one fresh build with Revenue Insights on, the chain as shipped ended with no Applied row (see
-[Org prerequisites](#org-prerequisites)). A refresh answered `Applied` there once the promotion was in
-`RLM_SalesTransactionPromotions` and that library's Line Rewards group was set to `FirstEligiblePromotion` by
-hand; in that library with the group left `Stacked`, the refresh answered "Stacked promotion strategy is not
-supported" [Measured: 2026-12-30, 264, scratch, one org].
+[Org prerequisites](#org-prerequisites)) [Measured: 2026-12-30, 264, scratch, one org].
 [Open: the same chain on a fresh build whose Revenue Insights step ran]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the

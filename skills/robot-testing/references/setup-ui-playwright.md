@@ -35,7 +35,7 @@ without a network.
 | State of the environment | What the task does |
 |---|---|
 | Installed, and its browser starts | Runs the Playwright script |
-| Not set up: no `.venv-ui`, or a `.venv-ui` without the package, the pinned version or its default browser | `enable_document_builder_toggle`: warns with the command above and runs `enable_document_builder.robot`. `enable_revenue_insights`: warns with the command above and the command that runs the step again, and changes nothing |
+| Not set up: no `.venv-ui`, or a `.venv-ui` without the package, the pinned version or its default browser | `enable_document_builder_toggle`: warns with the command above and runs `enable_document_builder.robot`. `enable_revenue_insights`: warns with the command that sets it up and where to run it (usually the command above, in this checkout), and the command that runs the step again, and changes nothing |
 | Set up, but it does not work: for example a browser that `CHROME_BINARY` names is missing, the browser crashes on start, or the check does not finish in 2 minutes | Fails the step |
 | The Playwright script fails | Fails the step. It never runs Robot after that, so a real fault can't be hidden |
 

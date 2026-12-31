@@ -573,10 +573,10 @@ class RevenueInsightsTaskTest(unittest.TestCase):
         {"name": "Revenue Insights", "before": "off", "clicked": True, "after_reload": "on"}]})
 
     def run_task(self, check=0, run=0, reason="Revenue Insights did not appear within 60 seconds, nor after a reload",
-                 scratch=True, result=PASSED, username="my-org"):
+                 scratch=True, result=PASSED, username="my-org", name="my-scratch"):
         task = object.__new__(insights_task.EnableRevenueInsights)
         task.options = {}
-        task.org_config = types.SimpleNamespace(username=username, name="my-scratch", scratch=scratch)
+        task.org_config = types.SimpleNamespace(username=username, name=name, scratch=scratch)
         task.project_config = types.SimpleNamespace(repo_root=str(self.root))
         task.logger = logging.getLogger("setup-ui-test")
 
@@ -667,7 +667,21 @@ class RevenueInsightsTaskTest(unittest.TestCase):
         self.assertIsNone(self.run_task(username="someone@example.com"))
         self.assertEqual(self.runs()[-1][self.runs()[-1].index("--org") + 1], "someone@example.com")
         self.assertNotIn("someone@example.com", self.logs)
-        self.assertIn("my-scratch", self.logs)
+        self.assertNotIn("my-scratch", self.logs)
+
+    def test_the_username_is_not_logged_when_the_cci_name_is_the_username(self):
+        self.install()
+        self.assertIsNone(self.run_task(username="someone@example.com", name="someone@example.com"))
+        self.assertEqual(self.runs()[-1][self.runs()[-1].index("--org") + 1], "someone@example.com")
+        self.assertNotIn("someone@example.com", self.logs)
+        self.assertIn("the target org", self.logs)
+
+    def test_a_borrowed_environment_without_its_browser_is_told_where_to_run_the_fix(self):
+        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        with mock.patch.object(insights_task, "check_setup_ui", return_value=(utils.MISSING, said)):
+            self.assertIsNone(self.run_task())
+        self.assertEqual(self.runs(), [])
+        self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", self.logs)
 
     def test_script_failure_fails_the_step_with_its_reason(self):
         self.install()
