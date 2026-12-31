@@ -23,18 +23,23 @@ Exit codes: 0 done; 1 the work failed, also when Selenium or the sf CLI is missi
 identity-first login page. Without ``--confirm``, ``set-password`` looks up the user,
 says whose password it would set and changes nothing; it does not read the password then.
 A set password cannot be put back, and it cannot be read: a ``user-shot`` login is the check. Passwords are read from the named environment variable
-only; they are never accepted on the command line and never printed.
+only, never from the command line, and this script prints none. In two places another program's text
+could hold one: ``set-password`` takes the value, as it is and JSON-escaped, out of a failed REST
+answer before it shows the answer, and ``user-shot`` holds Selenium's Python loggers above DEBUG while
+it types the value. Nothing else is filtered: not the value in another form, not ChromeDriver's own log.
 
-The frontdoor URL is a live session. It is read inside this process, used for one
-``driver.get`` and never printed, logged or put in an exception message; a screenshot
-is a viewport capture and shows no URL bar. Do not write the URL, the sid or the
-password to files. Environment: CHROME_BINARY and CHROMEDRIVER_PATH (Chrome for
+The frontdoor URL is a live session. It is read inside this process and used for one
+``driver.get``; this script does not print it or put it in an exception message. Selenium's DEBUG log
+holds it, so do not turn that on for ``shot``. A screenshot is a viewport capture and shows no URL bar.
+Do not write the URL, the sid or the password to files. Environment: CHROME_BINARY and CHROMEDRIVER_PATH (Chrome for
 Testing; stock Chrome is blocked on managed workstations), HEADED=1 for a visible
 window. Run it with a Python that has selenium (the CumulusCI pipx venv does).
 """
 
 import argparse
+import contextlib
 import json
+import logging
 import os
 import sys
 import time
@@ -203,6 +208,21 @@ def _require_logged_in(driver):
         raise SystemExit("login did not complete (on %s)" % (path or "/"))
 
 
+@contextlib.contextmanager
+def _selenium_debug_off():
+    """Hold Selenium's loggers above DEBUG, where it logs the text it types; put each level back after."""
+    names = ["selenium", *(n for n in list(logging.root.manager.loggerDict) if n.startswith("selenium."))]
+    loggers = [logging.getLogger(name) for name in names]
+    before = [(logger, logger.level, logger.getEffectiveLevel()) for logger in loggers]
+    try:
+        for logger, _, effective in before:
+            logger.setLevel(max(effective, logging.INFO))
+        yield
+    finally:
+        for logger, level, _ in before:
+            logger.setLevel(level)
+
+
 def _login_as(driver, instance, username, password):
     """Identity-first login page. After an admin-set password the org lands on its
     change-password page; the session is already signed in, so navigating on skips it."""
@@ -218,7 +238,8 @@ def _login_as(driver, instance, username, password):
         pw = driver.find_elements(By.ID, "password")
     if not pw:
         raise SystemExit("login did not complete: no password field on the login page")
-    pw[0].send_keys(password)
+    with _selenium_debug_off():
+        pw[0].send_keys(password)
     driver.find_element(By.ID, "Login").click()
     wait_ready(driver, 40)
 

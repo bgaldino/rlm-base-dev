@@ -7,6 +7,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import logging
 import subprocess
 import sys
 import traceback
@@ -196,6 +197,41 @@ class UiCheckTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 ui_check._require_logged_in(driver)
         ui_check._require_logged_in(mock.Mock(current_url="https://x.my.salesforce.com/lightning/page/home"))
+
+    def test_selenium_logs_nothing_while_the_password_is_typed(self):
+        value, lines = "TEST-ONLY-VALUE", []
+        typing = "selenium.webdriver.remote.remote_connection"
+        levels = {"selenium": logging.DEBUG, typing: logging.NOTSET, "selenium.toy.debug": logging.DEBUG,
+                  "selenium.toy.error": logging.ERROR}
+        handler = logging.Handler(logging.DEBUG)
+        handler.emit = lambda record: lines.append(record.getMessage())
+        loggers = {name: logging.getLogger(name) for name in levels}
+        for name, level in levels.items():
+            self.addCleanup(loggers[name].setLevel, loggers[name].level)
+            loggers[name].setLevel(level)
+        loggers["selenium"].addHandler(handler)
+        self.addCleanup(loggers["selenium"].removeHandler, handler)
+
+        for error in (None, RuntimeError("the page went away")):
+            def typed(element, text):
+                for name in (*levels, f"selenium.toy.first_used_{error is None}"):  # the last one is new during the call
+                    logging.getLogger(name).debug("%s: %s", element, text)
+                    logging.getLogger(name).error("%s: error line of %s", element, name)
+                if element == "password" and error:
+                    raise error
+            field = mock.Mock(**{"send_keys.side_effect": lambda text: typed("password", text)})
+            user = mock.Mock(**{"send_keys.side_effect": lambda text: typed("username", text)})
+            driver = mock.Mock(**{"find_element.return_value": user, "find_elements.return_value": [field]})
+            lines.clear()
+            with self.subTest(error=error), mock.patch.object(ui_check, "wait_ready"), \
+                    mock.patch.dict(sys.modules, {"selenium.webdriver.common.by": mock.Mock()}):
+                with self.assertRaises(RuntimeError) if error else contextlib.nullcontext():
+                    ui_check._login_as(driver, HOST, "u@example.com", value)
+                field.send_keys.assert_called_once_with(value)
+                self.assertIn("username: u@example.com", lines)  # the handler hears DEBUG before the call
+                self.assertIn(f"password: error line of {typing}", lines)
+                self.assertNotIn(value, "\n".join(lines))
+                self.assertEqual({name: logger.level for name, logger in loggers.items()}, levels)
 
     def test_password_is_read_from_the_environment(self):
         args = mock.Mock(password_env="UI_CHECK_TEST_PW")
