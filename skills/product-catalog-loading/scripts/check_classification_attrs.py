@@ -8,8 +8,10 @@ plan matched 36 of 36 rows after one pass, so it needs no second load. This read
 SOQL query (`sf data query`, no writes) and reports every row whose value differs from the plan
 CSV, so you can see whether a build needs a second load.
 
-  python scripts/check_classification_attrs.py --target-org <sf alias or username> \
+  python3 "<skill_dir>/scripts/check_classification_attrs.py" --target-org <sf alias or username> \\
       [--plan datasets/sfdmu/qb/en-US/qb-pcm] [--json out.json]
+
+Org access: reads.
 
 Exit 0 when every CSV row exists in the org and `AttributeNameOverride`, `IsRequired`,
 `DefaultValue`, `Description` and `HelpText` (the fields an insert copies from the attribute
@@ -38,8 +40,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from soql_literal import soql_quote  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from soql_literal import soql_quote  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 FIELDS = [
     "AttributeNameOverride", "DefaultValue", "Description", "DisplayType", "HelpText",
@@ -57,7 +65,20 @@ SELECT = (
     "SELECT ProductClassification.Code, AttributeDefinition.Code, AttributeCategory.Code, "
     "UnitOfMeasure.UnitCode, " + ", ".join(FIELDS) + " FROM ProductClassificationAttr"
 )
-DEFAULT_PLAN = Path(__file__).resolve().parents[1] / "datasets/sfdmu/qb/en-US/qb-pcm"
+DEFAULT_PLAN = Path(__file__).resolve().parents[3] / "datasets/sfdmu/qb/en-US/qb-pcm"
+
+
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
 
 
 class Untrusted(Exception):
@@ -177,8 +198,9 @@ def compare(expected: dict, actual: dict) -> tuple[list, list, list]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--target-org", required=True)
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--target-org", action=OneOrg, required=True)
     ap.add_argument("--plan", default=str(DEFAULT_PLAN))
     ap.add_argument("--json", help="write the differences to this file")
     args = ap.parse_args(argv)

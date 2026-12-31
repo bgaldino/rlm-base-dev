@@ -67,7 +67,7 @@ check("insert_workshop_quotes.soql_str", ins.soql_str(NASTY) == LIT, ins.soql_st
 bq = load("build_quote_to_asset", "scripts/build_quote_to_asset.py")
 check("build_quote_to_asset.soql_str", bq.soql_str(NASTY) == LIT, bq.soql_str(NASTY))
 check("build_quote_to_asset.esc (Apex literals)", f"'{bq.esc(NASTY)}'" == LIT, bq.esc(NASTY))
-cca = load("check_classification_attrs", "scripts/check_classification_attrs.py")
+cca = load("check_classification_attrs", "skills/product-catalog-loading/scripts/check_classification_attrs.py")
 check("check_classification_attrs.soql_literal", cca.soql_literal(NASTY) == LIT, cca.soql_literal(NASTY))
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "skills" / skill / "scripts")
                 for skill in ("context-service", "decision-tables", "expression-sets")]

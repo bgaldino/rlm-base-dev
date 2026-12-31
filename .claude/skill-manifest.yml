@@ -537,10 +537,10 @@ foundations:
 
     - id: txn-data-harness
       path: skills/txn-data-harness/SKILL.md
-      version: "1.3.3"
+      version: "1.4.0"
       min_door: "workstation"
       full_doors: "workstation"
-      org_needs: "qb-catalog,usage-tools"
+      org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license"
       purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data with the skill's own command"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
@@ -803,9 +803,10 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.2.0"
+      version: "2.3.0"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + Salesforce documentation + org validation
@@ -820,6 +821,7 @@ foundations:
         - skills/decision-tables/references/build-refresh-tasks.md
         - skills/decision-tables/references/freshness-verdicts.md
         - skills/decision-tables/references/toolkit-scripts.md
+        - skills/decision-tables/references/org-needs.md
       related_skills:
         - pricing-debug
         - pricing-procedures
@@ -891,6 +893,7 @@ foundations:
       path: skills/constraint-models/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "CML constraint models for the Product Configurator: .ffxblob as the shipped plain-text artifact, the four records a bundle member needs, Sequence in the PRC composite key, and why importing into an ACTIVE version does not redeploy"
       consumed_by_pmos: []
       sub_skills:
@@ -1006,6 +1009,7 @@ foundations:
       path: skills/context-service/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Context Definition read/extend/apply/deploy/upgrade lifecycle: version-centric model, Connect-vs-SObject-REST mapping split, three mapping types, plan-file format, guardrail limits, activation/Sync gotchas"
       consumed_by_pmos: []
       provenance: hand-authored from rlm_context_service.py + rlm_extend_stdctx.py + context plans + context-service-utility.md + platform schema, OAS and Help
