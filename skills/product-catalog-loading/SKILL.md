@@ -41,7 +41,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 
 1. **Derive a new plan from the QuantumBit one.** Copy `datasets/sfdmu/qb/en-US/qb-pcm/`, cut it to your
    objects and keep its externalIds unless you have a reason in `sfdmu-data-plans` terms ([From model to plan](references/plan-loading.md#from-model-to-plan)).
-2. **After a PCM load, run `scripts/check_classification_attrs.py` and follow
+2. **After a PCM load, run `check_classification_attrs.py` and follow
    [`plan-loading.md`](references/plan-loading.md#from-model-to-plan) step 5.** On the measured plan, the first insert left
    classification attributes' `AttributeNameOverride` and `IsRequired` at the attribute definition's values rather than the
    plan's [Measured: 2026-11, 264, org kind not recorded]. Run a second pass only when step 5 says so.
@@ -175,22 +175,21 @@ python scripts/ai/check_sfdmu_layering.py                  # Bug 4 lookups, #121
 python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>
 ```
 
-After a load into an org: run `scripts/check_classification_attrs.py` and follow `plan-loading.md` step 5 for any second pass (fact a), then the `refresh_all_decision_tables` flow and
+After a load into an org: run `check_classification_attrs.py` and follow `plan-loading.md` step 5 for any second pass (fact a), then the `refresh_all_decision_tables` flow and
 the `rebuild_search_index` task, run **Validate Product
 Definition** on each changed bundle in PCM [Help: ind.product_catalog_bundled_product_validations.htm], and
 configure one bundle in the configurator with rules on.
 
 ### Org read-back
 
-Record the time `T0` (UTC) before the write.
+Record the time `T0` (UTC) before the write. `<skill_dir>` is this file's folder.
 
 - **A PCM plan load** (`load_sfdmu_data`, `insert_quantumbit_pcm_data`). Wait for: none; SFDMU is
   synchronous. Read the plan's objects back as `sfdmu-data-plans` -> **Org read-back** prescribes:
   query by each object's `externalId` and compare with its CSV (missing rows, duplicates, wrong
-  values). For a catalog, also compare what the configurator sees before and after the load:
-  `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3|mfg> --out <file>.json`,
-  then `compare <baseline>.json <candidate>.json` (exit 1 on any difference).
-- **Classification attribute values.** `python scripts/check_classification_attrs.py --target-org <sf_alias_or_username> --plan <plan_dir>`
+  values). For a catalog, also compare what the configurator sees before and after the load, with
+  the product view capture of `sfdmu-data-plans` -> *Validation Checks* (exit 1 on any difference).
+- **Classification attribute values.** `python3 "<skill_dir>/scripts/check_classification_attrs.py" --target-org <sf_alias_or_username> --plan <plan_dir>`
   (read-only; `--plan` defaults to `datasets/sfdmu/qb/en-US/qb-pcm`, so pass it for any other plan) exits
   0 only when every CSV row exists and its `AttributeNameOverride`, `IsRequired`, `DefaultValue`,
   `Description` and `HelpText` match. It also compares 13 other fields and `UnitOfMeasure.UnitCode`, but a
