@@ -1374,6 +1374,8 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         self.instanceurl = self.options.get("instanceurl") or self.org_config.instance_url
         # No org identifier: a CCI name can be the username, an email address, and the log is kept.
         self.logger.info("Using the target org as source and target")
+        if not getattr(self.org_config, "name", None):
+            self._get_org_for_cli()  # no usable target fails here, before the plan is read or written
         sobjects = _sobjects_from_export_json(plan_dir)
         if not sobjects:
             raise TaskOptionsError("No sobjects found in export.json")

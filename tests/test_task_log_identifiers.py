@@ -555,5 +555,22 @@ class NetworkReasonTest(LogCase):
         self.assertNotIn(HOST, str(raised.exception))
 
 
+class IdempotencyOrderTest(LogCase):
+    """With no usable target, the task stops before it reads or rewrites the plan."""
+
+    def test_no_usable_target_fails_before_the_plan_is_touched(self):
+        sfdmu = load("rlm_sfdmu")
+        for text in ("not json", '{"orgs": [{"name": "x"}], "objects": [{"query": "SELECT Id FROM Account"}]}'):
+            with self.subTest(text[:8]), tempfile.TemporaryDirectory() as plan:
+                export = Path(plan) / "export.json"
+                export.write_text(text)
+                task = make_task(sfdmu.TestSFDMUIdempotency, {"pathtoexportjson": plan})
+                task.org_config.name = task.org_config.username = None
+                with mock.patch.object(task, "_load_keychain"), \
+                        self.assertRaises(sfdmu.TaskOptionsError):
+                    task._run_task()
+                self.assertEqual(export.read_text(), text)
+
+
 if __name__ == "__main__":
     unittest.main()
