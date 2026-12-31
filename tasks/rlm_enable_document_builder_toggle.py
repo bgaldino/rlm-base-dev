@@ -65,7 +65,7 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
             state, detail = check_setup_ui(repo_root)
             if state == MISSING:
                 self.logger.warning(
-                    "Playwright is not set up (%s), so the Robot suite runs instead. %s", detail, how_to_set_up(),
+                    "Playwright is not set up (%s), so the Robot suite runs instead. %s", detail, how_to_set_up(MISSING, detail),
                 )
                 suite, reason = ROBOT_SUITE, detail
             elif state == BROKEN:
@@ -80,7 +80,8 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
 
         base = repo_root / (self.options.get("outputdir") or DEFAULT_OUTPUT_DIR)
         if suite.endswith(".py"):
-            self.logger.info("Turning on the Document Builder controls in org %s (Playwright)", org_name)
+            # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+            self.logger.info("Turning on the Document Builder controls in the target org (Playwright)")
             run_setup_ui(repo_root, suite_path, org_name, robot_results_dir(base, suite_path), self.logger,
                          scratch_org_name(self.org_config))
         else:
@@ -102,11 +103,9 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
             str(out_path),
             str(suite_path),
         ]
-        self.logger.info(
-            "Running enable Document Builder toggle test for org %s: %s",
-            org_name,
-            " ".join(cmd),
-        )
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its variables name the org.
+        self.logger.info("Running enable Document Builder toggle test for the target org: %s", suite_path)
         result = subprocess.run(
             cmd,
             cwd=str(repo_root),
