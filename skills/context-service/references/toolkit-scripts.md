@@ -79,7 +79,7 @@ write is the first call to the org, `create_context_instance.py`, `persist_conte
 fails with no answer body, an empty server error too, gives 2 (before, 1). `delete_context.py` and `mutate_context.py`
 give 1 (before, 2) when a value cannot be read after a write. In
 `link_transformation.py`, a failed metadata retrieve exits 1, also when the sign-in is missing. With both
-`--skip-lint` and `--validate-only`, `apply_context_plan.py` reads no plan and exits 0 for any plan file that exists.
+`--skip-lint` and `--validate-only`, `apply_context_plan.py` exits 2: nothing would be left to do.
 A command that calls an org prints `Org: <alias>` on stderr before its first call.
 
 **Shared modules (in `<skill_dir>/scripts/context_service/`; imported, not run directly):**

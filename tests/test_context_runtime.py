@@ -620,6 +620,15 @@ def test_a_refusal_in_any_form_is_a_failure():
     check("an answer without a refusal is none", _runtime.response_failure({"contextId": "C"}) is None)
 
 
+def test_skip_lint_with_validate_only_is_refused():
+    import apply_context_plan
+    try:
+        code = apply_context_plan.main(["--target-org", "x", "--plan-file", __file__, "--skip-lint", "--validate-only"])
+    except SystemExit as stop:
+        code = stop.code
+    check("--skip-lint with --validate-only exits 2", code == 2)
+
+
 def test_summarize_persist_success():
     row = _tracker("Completed", '{"savedNodes": {"Order": ["x"]}, "skippedNodes": [], "errorNodes": {}}')
     s = _runtime.summarize_persist_tracker(row)

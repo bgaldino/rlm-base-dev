@@ -198,6 +198,8 @@ def main(argv=None) -> int:
     parser.add_argument("--skip-lint", action="store_true",
                         help="Skip the offline validator preflight (not recommended).")
     args = parser.parse_args(argv)
+    if args.skip_lint and args.validate_only:
+        parser.error("--skip-lint and --validate-only together leave nothing to do; drop one")
 
     eprint("apply_context_plan.py — one-off plan apply. The org-build path is "
            "`cci task run manage_context_definition`.")
