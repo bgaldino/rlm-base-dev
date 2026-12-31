@@ -453,6 +453,57 @@ class TaskTest(unittest.TestCase):
             self.assertNotEqual(classify_signature(reason), "transient", reason)
 
 
+class RobotWrapperLogTest(unittest.TestCase):
+    """The other setup wrappers name no org and log no Robot command, whose variables name it."""
+
+    WRAPPERS = {
+        "rlm_analytics": "EnableAnalyticsReplication",
+        "rlm_configure_core_pricing_setup": "ConfigureCorePricingSetup",
+        "rlm_enable_clm_context_service": "EnableClmContextService",
+        "rlm_enable_constraints_settings": "EnableConstraintsSettings",
+        "rlm_enable_timeline": "EnableTimeline",
+        "rlm_reorder_app_launcher": "ReorderAppLauncher",
+        "rlm_robot_e2e": "RunE2ETests",
+    }
+
+    def test_the_org_and_the_command_are_not_logged(self):
+        for module_name, class_name in self.WRAPPERS.items():
+            with self.subTest(module_name), tempfile.TemporaryDirectory() as root:
+                module = _load(f"{module_name}_under_test", f"tasks/{module_name}.py")
+                task = object.__new__(getattr(module, class_name))
+                task.options = {}
+                task.org_config = types.SimpleNamespace(
+                    username="someone@example.com", name="my-scratch", scratch=True)
+                task.project_config = types.SimpleNamespace(repo_root=root, project__package__api_version="68.0")
+                task.logger = logging.getLogger("setup-ui-test")
+                suite = Path(root) / module.DEFAULT_SUITE
+                suite.parent.mkdir(parents=True)
+                suite.write_text("")
+                commands = []
+
+                def fake_run(cmd, **_kwargs):
+                    commands.append(cmd)
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+
+                stubs = [mock.patch.object(module.subprocess, "run", fake_run)]
+                if module_name == "rlm_reorder_app_launcher":
+                    stubs.append(mock.patch.object(task, "_build_ordered_app_ids", return_value="app1"))
+                for stub in stubs:
+                    stub.start()
+                    self.addCleanup(stub.stop)
+                with self.assertLogs("setup-ui-test", "DEBUG") as captured:
+                    task._run_task()
+                logged = "\n".join(record.getMessage() for record in captured.records)
+
+                self.assertEqual(len(commands), 1)
+                self.assertIn("ORG_ALIAS:someone@example.com", commands[0])  # still passed on
+                self.assertNotIn("someone@example.com", logged)
+                self.assertNotIn("my-scratch", logged)
+                self.assertNotIn(" ".join(commands[0]), logged)
+                self.assertNotIn("--variable", logged)
+                self.assertIn(f"for the target org: {suite}", logged)
+
+
 class FakeSetupPage:
     """What ``turn_on_pages`` calls on a ``SetupPage``, for one switch: no browser."""
 
