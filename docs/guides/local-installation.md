@@ -362,7 +362,7 @@ Once Step 11 passes, create and build the target scratch org using the [org-oper
 ### Step 11 — Verify the full setup
 
 The validator checks Python, CumulusCI, Salesforce CLI, SFDMU, Node.js,
-Robot/browser dependencies, and the gate interpreter (the `.venv` from
+Robot/browser dependencies, Playwright, and the gate interpreter (the `.venv` from
 [Step 6](#step-6--create-and-activate-a-virtual-environment-venv)) without
 connecting to an org. A missing or incomplete gate interpreter is a warning,
 not a failure. Install Chrome or
@@ -373,10 +373,12 @@ macOS, or your distribution's Chromium package on Linux.
 environment via `pipx runpip cumulusci install -r robot/requirements.txt`.
 With the default `auto_fix_robot=true`, it runs when Robot Framework,
 SeleniumLibrary or webdriver-manager is missing, or selenium is missing or below
-4.10 (only selenium has a version check):
+4.10 (only selenium has a version check). `auto_fix_ui` also creates the
+[Playwright environment](#playwright-for-the-browser-setup-steps) when this
+checkout has none (about 390 MB); without it the validator fails:
 
 ```bash
-cci task run validate_setup
+cci task run validate_setup -o auto_fix_ui true
 ```
 
 **CCI installed in a project venv:** activate that venv and install the Robot
@@ -386,15 +388,15 @@ so disable them to avoid modifying a separate environment:
 ```bash
 source .venv/bin/activate
 python -m pip install --upgrade -r robot/requirements.txt
-cci task run validate_setup -o auto_fix_robot false -o auto_fix_urllib3 false
+cci task run validate_setup -o auto_fix_ui true -o auto_fix_robot false -o auto_fix_urllib3 false
 ```
 
 A passing result requires the Robot packages in the environment running CCI,
-Chrome/Chromium, and either webdriver-manager or a compatible ChromeDriver on
+Playwright and its browser in `.venv-ui`, Chrome/Chromium, and either webdriver-manager or a compatible ChromeDriver on
 PATH. SFDMU updates are controlled by `auto_fix` (default true). The independent
 `auto_fix_urllib3` option defaults to false and also targets pipx when enabled;
 `robot/requirements.txt` includes the required urllib3 version for either setup.
-The validator does not install Salesforce CLI, Node.js, Python, or a browser.
+The validator does not install Salesforce CLI, Node.js, Python, or Chrome.
 
 ### Using Claude Code with this project
 
@@ -496,7 +498,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Setup for headless robot runs
 
-   Required if you use Robot-backed setup tasks such as `enable_clm_context_service`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `enable_timeline`, or `reorder_app_launcher`, `configure_product_discovery_settings` with a toggle, or the on-demand `prepare_promotions`, `prepare_promotions_default`, their setup tasks and `remove_promotion_execution_step`. `enable_document_builder_toggle` (in `prepare_docgen`) needs it too unless [Playwright](#playwright-for-document-builder-optional) is installed:
+   Required if you use Robot-backed setup tasks such as `enable_clm_context_service`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `enable_timeline`, or `reorder_app_launcher`, `configure_product_discovery_settings` with a toggle, or the on-demand `prepare_promotions`, `prepare_promotions_default`, their setup tasks and `remove_promotion_execution_step`. `enable_document_builder_toggle` (in `prepare_docgen`) needs it too, as its fallback, unless [Playwright](#playwright-for-the-browser-setup-steps) is installed:
 
    1. **Python packages** — Robot Framework, selenium (4.10+), SeleniumLibrary, webdriver-manager, urllib3. Keep them in the **same environment as CumulusCI** so CCI tasks can run the `robot` command. A full dependency set is in **`robot/requirements.txt`**. If you use **pipx** for CumulusCI (recommended):
      ```bash
@@ -518,9 +520,9 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    5. **Verify** — Use the [validation command for your CCI environment](#step-11--verify-the-full-setup) (no org required) to check dependencies, including Chrome/Chromium and ChromeDriver. It reports the overrides above when set, and flags a Chrome/ChromeDriver major-version mismatch: it fails when the browser comes from an override, and warns when the browser path was found by search. It also warns when a browser override is set but no ChromeDriver is (webdriver-manager would size its driver for stock Chrome, not the override), and fails when an override exists but does not run cleanly (e.g. a build for the wrong architecture, or one that exits with an error such as a missing shared library).
 
-   #### Playwright for Document Builder (optional)
+   #### Playwright for the browser setup steps
 
-   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. `scripts/bash/update-toolchain.sh` creates its environment, `.venv-ui`, in the main checkout; if it can't (a blocked download, for example), it warns and goes on. To create it yourself, in a fresh clone for example, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
+   Playwright is a required part of setup: `validate_setup` fails without it, and says what to do (usually the command to run). (`-o require_ui false` makes that a warning.) A build still completes without it, for now: it only warns, `enable_document_builder_toggle` (step 2 of `prepare_docgen`) then uses the Robot setup above, and `enable_revenue_insights` changes nothing. Playwright gives a clearer failure and needs no ChromeDriver. `scripts/bash/update-toolchain.sh` creates its environment, `.venv-ui`, in the main checkout; if it can't (a blocked download, for example), the script ends in failure with the command to run. To create it yourself, in a fresh clone for example, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
 
    ```bash
    cci task run validate_setup -o auto_fix_ui true
@@ -542,7 +544,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
    export RLM_SETUP_UI_PYTHON=<main checkout>/.venv-ui/bin/python
    ```
 
-   A borrowed environment must have the version that this checkout pins; `validate_setup` warns when it doesn't.
+   A borrowed environment must have the version that this checkout pins; `validate_setup` fails when it doesn't.
 
    #### Chrome for Testing (managed workstations)
 

@@ -200,7 +200,8 @@ See the [complete prerequisites](docs/guides/local-installation.md#prerequisites
 In order:
 
 1. **Set up the workstation** with one of the paths above, then confirm it with
-   `cci task run validate_setup` (no org needed).
+   `cci task run validate_setup -o auto_fix_ui true` (no org needed; it also creates the
+   [Playwright environment](docs/guides/local-installation.md#playwright-for-the-browser-setup-steps), a required part of setup).
 2. **Get an org.** Either log in to a Dev Hub, so that step 3 can create a scratch org, or
    connect an org spun from a Trialforce template.
 3. **Build it** (scratch org). From the root of your clone, run the

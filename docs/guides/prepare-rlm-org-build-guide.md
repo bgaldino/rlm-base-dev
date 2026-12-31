@@ -85,7 +85,7 @@ The 37 steps of `prepare_rlm_org` can be understood as eight logical phases. Eac
 
 **Key sub-flow: `prepare_core`** runs first and performs the heaviest lifting. Its step 0, `check_flag_rules`, stops the build if its feature flags contradict each other. On scratch orgs only (`when: org_config.scratch`), its steps 1-2 come first: `fix_scratch_org_identity` repairs the local `isScratch` flag the SF CLI can leave false on Enterprise Edition scratch orgs (so scratch-only commands such as `sf org create user` work later), and `set_scratch_org_password` gives the admin user a new random password so that browser steps aren't redirected to Change Your Password. Nothing logs or keeps that password: sign in with `sf org open`.
 
-1. **Environment validation** (`validate_setup`, `prepare_core` step 3) — Confirms that Python, CCI, sf CLI, SFDMU v5, and Node.js are all installed and at compatible versions. This catches common "it works on my machine" problems before the build even starts.
+1. **Environment validation** (`validate_setup`, `prepare_core` step 3) — Confirms that Python, CCI, sf CLI, SFDMU v5, and Node.js are all installed and at compatible versions. This catches common "it works on my machine" problems before the build even starts. Playwright that is missing only gets a warning here, though setup requires it: the build falls back to Robot for Document Builder.
 
 2. **Permission set license assignment** — Assigns 30+ PSLs covering core RLM, billing, rating, AI, CLM, and other capabilities. These are assigned in waves because some licenses depend on others being present first.
 
@@ -164,7 +164,7 @@ Never commit the value. If the file holds anything other than the placeholder (f
 
 **Why it matters:** This is where the org goes from having a product catalog to being able to actually *do things* with it — generate quotes with documents, calculate taxes, create billing schedules, rate usage, and orchestrate fulfillment.
 
-**Document Generation** (Step 10, `docgen` flag) — Creates the DocGen template library, turns on Document Builder and two related document controls in a browser, with Playwright when it is installed and Robot Framework otherwise (Document Builder has no API), deploys document templates and seller fields, and activates templates. DocGen allows users to generate PDF quotes and contracts directly from Salesforce.
+**Document Generation** (Step 10, `docgen` flag) — Creates the DocGen template library, turns on Document Builder and two related document controls in a browser, with Playwright, or for now Robot Framework when Playwright is not set up (Document Builder has no API), deploys document templates and seller fields, and activates templates. DocGen allows users to generate PDF quotes and contracts directly from Salesforce.
 
 **Dynamic Revenue Orchestration** (Step 11, `dro` flag) — Loads fulfillment plan data that defines how orders are decomposed and routed for fulfillment. DRO data includes dynamic user assignment — the build queries the target org for the running user and injects that user's Name into the data, because fulfillment assignments are user-specific.
 

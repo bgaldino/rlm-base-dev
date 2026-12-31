@@ -89,8 +89,6 @@ above resolve inside it.
 
 ### `cci task run validate_setup` fails
 
-Run this first — it checks everything:
-
 | Check | Fix |
 |-------|-----|
 | Python < 3.11 | Install Python 3.12 or 3.13 via `pyenv` (3.11 is the repo floor: CumulusCI 4.10.1 needs `>=3.11,<3.14`), then [rebuild CCI on it](references/environment-and-auth-errors.md#rebuilding-cumulusci-on-another-python): reinstall, upgrade, then the Robot requirements |
@@ -101,6 +99,7 @@ Run this first — it checks everything:
 | Robot Framework deps missing | Auto-fixed by default. Manual: `pipx runpip cumulusci install -r robot/requirements.txt` |
 | Chrome/ChromeDriver missing | Install Chrome; `pip install webdriver-manager` |
 | Chrome/ChromeDriver versions mismatch, a browser override with no `CHROMEDRIVER_PATH`, an override path that does not run, or a Robot step dies with "Unable to receive message from renderer" or `StaleElementReferenceException` | See [Chrome and ChromeDriver](references/environment-and-auth-errors.md#chrome-and-chromedriver) |
+| Playwright fails | Do what the message says: run the command it names, if it names one |
 | urllib3 < 2.6.3 (CVE) | `pipx runpip cumulusci install "urllib3>=2.6.3"` |
 
 If `cci` stops on `This project requires CumulusCI version 4.10.1 or later` and upgrading
