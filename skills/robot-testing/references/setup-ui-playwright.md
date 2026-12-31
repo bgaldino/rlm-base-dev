@@ -19,7 +19,8 @@ another one, or add another Playwright task, without the owner's decision.
 
 Playwright has an environment of its own, `.venv-ui` at the root of a checkout, never CumulusCI's. A checkout uses the interpreter
 that `RLM_SETUP_UI_PYTHON` names (the Docker image sets it), then its own `.venv-ui`, then, in a linked worktree, the main
-checkout's. `scripts/bash/update-toolchain.sh` creates the main checkout's. One command creates or repairs a checkout's own: run it
+checkout's. `scripts/bash/update-toolchain.sh` creates the main checkout's. It is a required part of setup: `validate_setup` fails without it, and a build
+only warns (it passes `require_ui: false`, until the Robot fallback goes). One command creates or repairs a checkout's own: run it
 in a fresh clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes. It leaves a borrowed one alone.
 The browser is inside `.venv-ui` too, not in Playwright's per-user cache: the installer and the scripts themselves
 set `PLAYWRIGHT_BROWSERS_PATH=0`, unless your shell sets that variable already (the Docker image does). Only a

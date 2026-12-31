@@ -12,8 +12,9 @@ via pipx runpip (auto_fix_urllib3, off by default). Not pipx inject: pipx
 1.21+ refuses an inject that breaks CumulusCI's own requirements, and the
 repo's selenium 4 and SeleniumLibrary 6 do. Warns when the gate
 interpreter (scripts/ai/gate_python.py) is missing or can't run every
-pr_gate.py check, and when Playwright for the browser setup scripts
-(.venv-ui) is missing; auto_fix_ui creates it (off by default), and fails when it cannot.
+pr_gate.py check. Fails when Playwright for the browser setup scripts
+(.venv-ui) is missing or does not work; auto_fix_ui creates it (off by default),
+and require_ui=false turns that failure into a warning.
 
 Run without an org:
     cci task run validate_setup
@@ -23,6 +24,7 @@ Options:
     auto_fix_robot          Auto-install robot deps via pipx runpip if missing (default: true)
     auto_fix_urllib3        Auto-install/upgrade urllib3 if missing or outdated (default: false)
     auto_fix_ui             Create or repair .venv-ui, with Playwright and its browser (default: false)
+    require_ui              Fail, not warn, when Playwright is missing or does not work (default: true)
     required_sfdmu_version  Minimum SFDMU version (default: 5.6.4)
     fail_on_error           Raise on required check failures (default: true)
 """
@@ -136,8 +138,17 @@ class ValidateSetup(BaseTask):
         "auto_fix_ui": {
             "description": (
                 "When true, create or repair .venv-ui, the environment with Playwright "
-                "and its browser that enable_document_builder_toggle uses (about 325 MB). "
-                "Default: false — without it that task runs its Robot suite."
+                "and its browser that the browser setup tasks use. Default: false — "
+                "the check then only says which command to run."
+            ),
+            "required": False,
+        },
+        "require_ui": {
+            "description": (
+                "When true, Playwright for the browser setup scripts (.venv-ui) that is "
+                "missing or does not work is a failure that says what to do. "
+                "When false, it is a warning, and a failure only when auto_fix_ui could "
+                "not set it up. A build passes false. Default: true."
             ),
             "required": False,
         },
@@ -165,6 +176,7 @@ class ValidateSetup(BaseTask):
         auto_fix_robot = self._bool_option("auto_fix_robot", default=True)
         auto_fix_urllib3 = self._bool_option("auto_fix_urllib3", default=False)
         auto_fix_ui = self._bool_option("auto_fix_ui", default=False)
+        require_ui = self._bool_option("require_ui", default=True)
         fail_on_error = self._bool_option("fail_on_error", default=True)
         required_sfdmu = self.options.get("required_sfdmu_version") or MIN_SFDMU_DEFAULT
 
@@ -193,7 +205,7 @@ class ValidateSetup(BaseTask):
         if version_match:
             results.append(version_match)
         results.append(self._check_urllib3(auto_fix_urllib3))
-        results.append(self._check_setup_ui(auto_fix_ui))
+        results.append(self._check_setup_ui(auto_fix_ui, require_ui))
         results.append(self._check_gate_python())
 
         self._log_summary(results)
@@ -241,27 +253,32 @@ class ValidateSetup(BaseTask):
             )
         return self._ok(label, str(python))
 
-    def _check_setup_ui(self, auto_fix: bool = False) -> Dict[str, str]:
-        """Playwright for the browser setup scripts, in its own environment. WARN, not FAIL: when this is
-        missing, enable_document_builder_toggle runs its Robot suite and enable_revenue_insights warns
-        and changes nothing. FAIL only when auto_fix_ui asked for it and it still does not work."""
+    def _check_setup_ui(self, auto_fix: bool = False, required: bool = True) -> Dict[str, str]:
+        """Playwright for the browser setup scripts, in its own environment. With ``required`` (require_ui),
+        one that is missing or does not work is a FAIL that says what to do: the command to run, or, when
+        RLM_SETUP_UI_PYTHON or a Chrome setting is in the way, what to change. Without it, as in a build, a WARN, and FAIL only when auto_fix_ui asked for it and it still does not work. After the
+        WARN, a build goes on without Playwright only when the environment is MISSING:
+        enable_document_builder_toggle runs its Robot suite and enable_revenue_insights changes nothing.
+        A BROKEN one still stops both steps."""
         label = "Playwright (.venv-ui)"
         repo_root = Path(__file__).resolve().parents[1]
         state, detail = check_setup_ui(repo_root)
         if state == READY:
             return self._ok(label, detail)
-        problem = self._fail if auto_fix else self._warn
-        if os.environ.get(PYTHON_VARIABLE) or is_borrowed(detail):
+        problem = self._fail if auto_fix or required else self._warn
+        if not auto_fix or os.environ.get(PYTHON_VARIABLE) or is_borrowed(detail):
             return problem(label, f"{detail}\n  {how_to_set_up(state, detail)}")
-        if not auto_fix:
-            return self._warn(label, f"{detail}\n  {how_to_set_up(state, detail)}")
         self.logger.info("[Playwright] Setting up .venv-ui and its browser — this may take a few minutes...")
         try:
             install_setup_ui(repo_root, start_over=state == BROKEN and not wrong_browser(detail))
         except Exception as exc:
-            return problem(label, f"could not be set up: {exc}")
-        state, detail = check_setup_ui(repo_root)
-        return self._fixed(label, detail) if state == READY else problem(label, f"set up, but {detail}")
+            said = f"could not be set up: {exc}"
+        else:
+            state, detail = check_setup_ui(repo_root)
+            if state == READY:
+                return self._fixed(label, detail)
+            said = f"set up, but {detail}"
+        return problem(label, f"{said}\n  {how_to_set_up(state, detail)}" if required else said)
 
     def _check_cumulusci(self) -> Dict[str, str]:
         label = "CumulusCI"

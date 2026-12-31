@@ -37,9 +37,10 @@
 #   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
 #      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
 #      Python patch can be uninstalled; a rebuilt .venv-ui gets its browser again,
-#      and when that fails it is only a warning. The main checkout gets a .venv-ui
-#      (Playwright) when it has none, unless $RLM_SETUP_UI_PYTHON names another
-#      interpreter; not being able to create it is only a warning
+#      and when that fails it is only a warning: step 9 decides. The main checkout
+#      gets a .venv-ui (Playwright, a required part of setup) when it has none, unless
+#      $RLM_SETUP_UI_PYTHON names another interpreter; when it can't be created, the
+#      script fails after step 9
 #   9. cci task run validate_setup
 #
 # A step that fails without stopping the run is listed again at the end, and
@@ -850,7 +851,9 @@ fi
 # by validate_setup's auto_fix_ui. Its browser is inside it, so a rebuild onto a new
 # Python patch loses it, and the installer puts it back, in every checkout whose
 # .venv-ui was rebuilt. RLM_SETUP_UI_PYTHON is unset for that: it names the interpreter
-# to use, and this is about the one that was rebuilt.
+# to use, and this is about the one that was rebuilt. When that fails it is a warning: the
+# worktree can be an old one that nobody uses, even at a revision without the installer's
+# requirements file. Step 9 fails when the environment that this checkout uses doesn't work.
 TUI_SEEN=0
 UI_SEEN=0
 while IFS= read -r wt <&4; do
@@ -866,21 +869,22 @@ while IFS= read -r wt <&4; do
       if ui_said="$(cd "$REPO_ROOT" && env -u RLM_SETUP_UI_PYTHON "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$wt")"; then
         log "Browser setup venv: $ui_said"
       else
-        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, and this command needs it unset. To try again, in $REPO_ROOT: python3 -m tasks.setup_ui_utils $(printf '%q' "$wt")"
+        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). This is only a warning: validate_setup, the last step, decides whether the run fails, by the environment that this checkout uses. When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, and this command needs it unset. To try again, in $REPO_ROOT: python3 -m tasks.setup_ui_utils $(printf '%q' "$wt")"
       fi
     fi
   fi
 done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 # Create the missing one in the main checkout only: a linked worktree without its own
 # uses that one. (A clone that keeps its Git data elsewhere has no such checkout, so it
-# gets its own.) Nothing requires it yet, so a blocked download is a warning and not a
-# failed step. The install is validate_setup's own. One that is installed and doesn't work
-# stays; what the installer prints says what the Document Builder step does then. pyenv's
+# gets its own.) Setup requires it, so a blocked download is a failed step, listed again
+# at the end with the command to run. The install is validate_setup's own. One that is
+# installed and doesn't work stays; what the installer prints says what the Document Builder step does then. pyenv's
 # Python runs it, since it needs no CumulusCI, and so becomes the venv's base.
 if [ -n "${RLM_SETUP_UI_PYTHON:-}" ]; then
   log "Browser setup venv: this checkout uses \$RLM_SETUP_UI_PYTHON ($RLM_SETUP_UI_PYTHON), so none is created"
 elif ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --where 2>/dev/null)"; then
   # Not this checkout instead: in a linked worktree, one here would hide the main checkout's.
+  # Only a warning, since nothing was tried: validate_setup, next, fails when there is none to use.
   warn "Browser setup venv: Git didn't say which is the main checkout, so none is created. If it has no .venv-ui, run there: cci task run validate_setup -o auto_fix_ui true"
 elif [ ! -d "$ui_home/.venv-ui" ]; then
   log "Browser setup venv: creating $ui_home/.venv-ui with Playwright and its browser (this can take a few minutes)"
@@ -888,7 +892,7 @@ elif [ ! -d "$ui_home/.venv-ui" ]; then
     UI_SEEN=$((UI_SEEN + 1))
     log "Browser setup venv: $ui_said"
   else
-    warn "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, and this command needs it unset. To try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
+    fail_later "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, and this command needs it unset. To try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
   fi
 fi
 log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"

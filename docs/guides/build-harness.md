@@ -137,7 +137,7 @@ files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/
   raise `days` on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
 - **Pass `--keep-orgs` to `resume` as well.** `resume` does not remember it from `run`, and without it a
   successful resume deletes the org.
-- **It asks nothing.** `run` checks the feature flags and the setup (`validate_setup`), then creates the org
+- **It asks nothing.** `run` checks the feature flags and the setup (`validate_setup`, where missing Playwright is only a warning), then creates the org
   and builds it, with no confirmation.
 - **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
   under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no

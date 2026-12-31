@@ -571,7 +571,9 @@ def run_single_scenario(
         if not skip_validate and not is_resume:
             validate_result = run_command(
                 root,
-                ["cci", "task", "run", "validate_setup"],
+                # Playwright is required in setup, but a build still completes without it, on the Robot suite
+                # of enable_document_builder_toggle. This option goes when that fallback goes.
+                ["cci", "task", "run", "validate_setup", "-o", "require_ui", "false"],
                 log_path,
                 print_prefix=f"[{scenario_id}] ",
                 cwd=project_root,
