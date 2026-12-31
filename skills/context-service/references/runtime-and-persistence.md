@@ -530,7 +530,8 @@ or within a single request.
 > NetUnitPrice, Product2Id, PricebookEntryId, …"}`. So the failure test is
 > **`Status ∈ {CompletedWithFailures, Failure}` OR `errorNodes` non-empty** — a
 > populated `errorNodes` on a `Completed` row is still a failure. This is exactly
-> what `_runtime.summarize_persist_tracker` computes (`is_failure`).
+> what `_runtime.summarize_persist_tracker` computes (`is_failure`); it also counts a `Response` with
+> `isSuccess: false`, `success: false` or an `errorCode` as a failure.
 >
 > **The runtime scripts confirm this for you.**
 > `context_session.py --persist` and `persist_context_instance.py` poll the

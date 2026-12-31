@@ -528,8 +528,8 @@ these scripts. What's script-specific:
   **poll `AsyncOperationTracker` for you** (by `Id` == the returned `referenceId`)
   and print `persist outcome: OK`/`FAILED`, **exiting non-zero on a confirmed
   failure** (failure = `Status ∈ {CompletedWithFailures, Failure}` **or**
-  `errorNodes` non-empty — a `Completed` row with populated `errorNodes` is still a
-  failure). Tune with `--persist-poll-seconds`/`--poll-seconds` (default 30); opt
+  `errorNodes` non-empty **or** a `Response` that says `isSuccess: false`, `success: false` or an
+  `errorCode` — a `Completed` row with one of these is still a failure). Tune with `--persist-poll-seconds`/`--poll-seconds` (default 30); opt
   out with `--no-confirm-persist`/`--no-confirm`. Read the tracker by hand:
 
   ```bash

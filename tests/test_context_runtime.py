@@ -608,6 +608,18 @@ def test_a_persist_exits_0_only_when_its_outcome_is_known_good():
         check(f"persist outcome, {label}: exit {code}", _persist_exits(row) == [code, code])
 
 
+def test_a_completed_persist_whose_answer_carries_a_refusal_is_a_failure():
+    for answer in ('{"success": false, "savedNodes": {}, "errorNodes": {}}', '{"isSuccess": false, "message": "the reason"}',
+                   '{"errorCode": "X"}', '[{"errorCode": "X", "message": "the reason"}]'):
+        summary = _runtime.summarize_persist_tracker(_tracker("Completed", answer))
+        check(f"a Completed row that answers {answer} is a failure, both commands exit 1",
+              summary["is_failure"] is True and _persist_exits(_tracker("Completed", answer)) == [1, 1])
+    check("an answer without a marker is none",
+          _runtime.summarize_persist_tracker(_tracker("Completed", '{"isSuccess": true, "errorNodes": {}}'))["is_failure"] is False)
+    check("a missing answer stays unconfirmed",
+          _runtime.summarize_persist_tracker(_tracker("Completed", None))["is_failure"] is None)
+
+
 def test_a_persist_whose_answer_is_cut_off_is_reported_as_not_confirmed():
     import contextlib, io
     err = io.StringIO()

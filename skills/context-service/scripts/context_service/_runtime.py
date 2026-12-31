@@ -302,8 +302,8 @@ def summarize_persist_tracker(
     the decoded ``saved``/``skipped``/``errors`` node maps and the ``raw_response``.
     ``is_failure`` is ``None`` until the job is terminal, and when the answer of a job that
     did not fail cannot be read as an object; a terminal job is a
-    failure when its ``Status`` is a failure status **or** its ``errorNodes`` map
-    is non-empty (a ``Completed`` status with populated ``errorNodes`` is the
+    failure when its ``Status`` is a failure status, its answer is what
+    ``_client.is_refusal`` calls a refusal **or** its ``errorNodes`` map is non-empty (a ``Completed`` status with populated ``errorNodes`` is the
     documented dirty-persist signature and must not read as success).
     """
     if not isinstance(row, dict):
@@ -320,7 +320,7 @@ def summarize_persist_tracker(
     errors = parsed.get("errorNodes") if isinstance(parsed, dict) else None
     is_failure: Optional[bool] = None
     if is_terminal:
-        is_failure = (status in _PERSIST_FAILURE_STATUSES) or bool(errors)
+        is_failure = (status in _PERSIST_FAILURE_STATUSES) or bool(errors) or _client.is_refusal(parsed)
         if not is_failure and not isinstance(parsed, dict):
             is_failure = None  # cut off or absent: its errorNodes are unknown
     return {
