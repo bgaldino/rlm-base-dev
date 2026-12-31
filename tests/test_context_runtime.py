@@ -804,6 +804,41 @@ def test_a_session_ends_at_a_create_refused_in_any_form():
         check(f"a create refused with {refusal} ends the session after that call, exit 1", (code, len(t.calls)) == (1, 1))
 
 
+def _exit_and_output(module, argv, **responses):
+    """(exit code, stdout, stderr) of a runtime command whose calls get ``responses``; ``_`` in a key stands for ``-``."""
+    import contextlib, io
+    t = FakeTransport(responses={path.replace("_", "-"): answer for path, answer in responses.items()})
+    t.logger = lambda text: print(text, file=sys.stderr)
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(module, "Transport", return_value=t), contextlib.redirect_stdout(out), \
+            mock.patch.object(module, "resolve_mapping_id", return_value=("11O1", "11j1"), create=True), \
+            contextlib.redirect_stderr(err):
+        code = module.main(["--target-org", "x", *argv])
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_a_query_answered_with_a_refused_list_or_no_object_exits_1():
+    import json
+    import query_context_instance as query
+    refused = [{"errorCode": "X", "message": "the reason"}]
+    for label, module, argv in (("record query", query, []), ("record query --json", query, ["--json"]),
+                                ("tag query", query, ["--tags", "T"]), ("session query", context_session, ["--query"])):
+        run = lambda answer: _exit_and_output(module, ["--context-id", "C", *argv], query_record=answer, query_tags=answer)
+        code, out, err = run(refused)
+        check(f"{label}: a refused list exits 1 and is shown", code == 1 and "the reason" in err and json.dumps(refused, indent=2) in out)
+        check(f"{label}: null, a list and a text exit 1", [run(answer)[0] for answer in (None, [], "text")] == [1, 1, 1])
+        check(f"{label}: an object exits 0", run({"isSuccess": True, "queryRecords": []})[0] == 0)
+
+
+def test_the_other_runtime_commands_show_the_reason_of_a_refused_list():
+    import create_context_instance as create
+    refused = [{"errorCode": "X", "message": "the reason"}]
+    for module, argv in ((create, ["--context-definition-id", "11O1", "--mapping-id", "11j1", "--data", "{}"]),
+                         (persist_context_instance, ["--context-id", "C", "--target-mapping-id", "11j1"]), (lci, [])):
+        code, _, err = _exit_and_output(module, argv, contexts=refused, context_definition_interfaces=refused)
+        check(f"{module.__name__}: a refused list exits 1 with its reason", code == 1 and "the reason" in err)
+
+
 def test_session_evicts_created_instance_when_lifecycle_step_raises():
     # A post-create step (query) raises. The instance THIS session created must
     # still be evicted (DELETE issued) and the original error must propagate.

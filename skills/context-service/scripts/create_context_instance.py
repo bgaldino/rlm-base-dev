@@ -160,7 +160,6 @@ def main(argv=None) -> int:
         eprint("[dry-run] create only logged — no contextId minted.")
         return 0
 
-    info = info if isinstance(info, dict) else {}
     # A create can return isSuccess:false (or hydrate zero records with a
     # contextId) — surface it and exit non-zero rather than emit a contextId that
     # points at a failed/empty instance. Uses the shared response_failure check so
@@ -170,6 +169,7 @@ def main(argv=None) -> int:
     if create_failed:
         eprint("Error: create returned a failure — the instance was not "
                f"hydrated ({failure}). Response: {json.dumps(info)}")
+    info = info if isinstance(info, dict) else {}
     context_id = info.get("contextId") or info.get("id")
     if not create_failed and not context_id:
         eprint(f"Error: create returned no contextId. Response: {json.dumps(info)}")

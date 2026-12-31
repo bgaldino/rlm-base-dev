@@ -124,8 +124,6 @@ def main(argv=None) -> int:
         eprint("[dry-run] persist only logged — nothing written.")
         return 0
 
-    result = result if isinstance(result, dict) else {}
-
     # A synchronous semantic failure (isSuccess:false) means the persist was
     # rejected outright — there is no async job to confirm. Fail fast (F4).
     sync_failure = response_failure(result)
@@ -135,6 +133,7 @@ def main(argv=None) -> int:
         eprint(f"Error: persist returned a failure — {sync_failure}")
         return 1
 
+    result = result if isinstance(result, dict) else {}
     reference_id = result.get("referenceId") or result.get("id")
 
     # persist-records is async: the referenceId is an AsyncOperationTracker Id,

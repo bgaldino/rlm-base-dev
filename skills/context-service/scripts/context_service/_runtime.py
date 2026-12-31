@@ -89,6 +89,11 @@ def response_failure(response: Any) -> Optional[str]:
     )
 
 
+def query_failure(response: Any) -> Optional[str]:
+    """:func:`response_failure` for a query, whose result is an object: any other answer is a failure too."""
+    return response_failure(response) or (None if isinstance(response, dict) else "the answer is not an object")
+
+
 # --------------------------------------------------------------------------- #
 # Pure body-builders (import-only, unit-tested — no network)
 # --------------------------------------------------------------------------- #
@@ -833,8 +838,7 @@ class RuntimeSession:
         # so the finally-block eviction still runs and every step is attempted.
         semantic_failures: List[Dict[str, Any]] = []
 
-        def _check(step: str, response: Any) -> None:
-            message = response_failure(response)
+        def _check(step: str, message: Optional[str]) -> None:
             if message is not None:
                 semantic_failures.append({"step": step, "message": message})
                 self.log(f"{step} returned isSuccess:false: {message}")
@@ -843,24 +847,24 @@ class RuntimeSession:
             if attribute_updates:
                 resp = self.client.update_attributes(context_id, attribute_updates)
                 summary["attributes_response"] = resp
-                _check("update_attributes", resp)
+                _check("update_attributes", response_failure(resp))
             if tag_writes:
                 resp = self.client.write_through_tags(context_id, tag_writes)
                 summary["write_tags_response"] = resp
-                _check("write_through_tags", resp)
+                _check("write_through_tags", response_failure(resp))
             if do_query:
                 query_spec = query_spec or {}
                 query_resp = self.client.query_record(
                     context_id=context_id, **query_spec
                 )
                 summary["query"] = query_resp
-                _check("query_record", query_resp)
+                _check("query_record", query_failure(query_resp))
             if persist_target_mapping_id:
                 persist_resp = self.client.persist_records(
                     context_id=context_id, target_mapping_id=persist_target_mapping_id
                 )
                 summary["persist"] = persist_resp
-                _check("persist_records", persist_resp)
+                _check("persist_records", response_failure(persist_resp))
                 # persist-records is async — the referenceId is a tracker Id, not
                 # a success signal. Poll AsyncOperationTracker for the real
                 # outcome so a dirty persist (errorNodes / Failure) is not

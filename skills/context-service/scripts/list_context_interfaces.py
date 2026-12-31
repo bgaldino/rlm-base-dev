@@ -118,9 +118,9 @@ def main(argv=None) -> int:
     try:
         if args.interface:
             response = client.get_definition_interface(args.interface)
-            raise_if_refused(response, f"return interface {args.interface}")
         else:
             response = client.list_definition_interfaces()
+        raise_if_refused(response, f"return interface {args.interface}" if args.interface else "list its interfaces")
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
         return exit_code(exc)
