@@ -14,7 +14,7 @@ Run it with a Python that has selenium (the CumulusCI pipx venv). Environment:
 this unsandboxed), `HEADED=1` for a visible window.
 
 ```bash
-python scripts/ui_check/ui_check.py shot --org <sf alias or username> \
+python scripts/ui_check/ui_check.py shot --target-org <sf alias or username> \
     --path /lightning/r/Account/<id>/view --out shot.png --text
 ```
 
@@ -51,8 +51,8 @@ For role-specific checks (a rep, a billing user) the sf user is the wrong identi
 ```bash
 # Each agent Bash call is a fresh shell: export and use the passwords in one call.
 export UI_CHECK_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_urlsafe(12)+"aA1!")')"
-python scripts/ui_check/ui_check.py set-password --org <o> --username <u> --password-env UI_CHECK_PASSWORD
-python scripts/ui_check/ui_check.py user-shot --org <o> --username <u> \
+python scripts/ui_check/ui_check.py set-password --target-org <o> --username <u> --password-env UI_CHECK_PASSWORD
+python scripts/ui_check/ui_check.py user-shot --target-org <o> --username <u> \
     --password-env UI_CHECK_PASSWORD \
     --path /lightning/page/home --out user.png --text
 ```

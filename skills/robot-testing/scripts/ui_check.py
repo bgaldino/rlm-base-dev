@@ -4,11 +4,11 @@
 For agents and humans who need to look at a Lightning page once, without a Robot suite.
 Selenium and Chrome for Testing only; the org login comes from the sf CLI.
 
-    python3 "<skill_dir>/scripts/ui_check.py" shot --org <sf alias or username> \\
+    python3 "<skill_dir>/scripts/ui_check.py" shot --target-org <sf alias or username> \\
         --path /lightning/o/Quote/list --out shot.png [--text]
     UI_CHECK_PASSWORD=<new password> python3 "<skill_dir>/scripts/ui_check.py" set-password \\
-        --org <sf alias> --username <user> --password-env UI_CHECK_PASSWORD
-    python3 "<skill_dir>/scripts/ui_check.py" user-shot --org <sf alias> --username <user> \\
+        --target-org <sf alias> --username <user> --password-env UI_CHECK_PASSWORD
+    python3 "<skill_dir>/scripts/ui_check.py" user-shot --target-org <sf alias> --username <user> \\
         --password-env UI_CHECK_PASSWORD --path /lightning/page/home --out shot.png
 
 Org access: writes.
@@ -70,6 +70,19 @@ return Array.from(new Set(out));
 """
 
 
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 def make_driver():
     from selenium import webdriver
     from selenium.webdriver.chrome.service import Service
@@ -125,7 +138,7 @@ def _save(driver, out, want_text):
 def cmd_shot(args):
     driver = make_driver()
     try:
-        frontdoor_login(driver, args.org, args.path)
+        frontdoor_login(driver, args.target_org, args.path)
         wait_ready(driver)
         _save(driver, args.out, args.text)
     finally:
@@ -157,7 +170,7 @@ def cmd_set_password(args):
     """Set a password through the REST password resource (sf org generate password needs
     the user to be an org-authenticated user, which test users are not)."""
     password = _password(args)
-    instance, token = org_auth(args.org)
+    instance, token = org_auth(args.target_org)
     soql = "SELECT Id FROM User WHERE Username = " + soql_quote(args.username)
     rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql))["records"]
     if not rows:
@@ -194,7 +207,7 @@ def _login_as(driver, instance, username, password):
 
 
 def cmd_user_shot(args):
-    instance, _ = org_auth(args.org)
+    instance, _ = org_auth(args.target_org)
     password = _password(args)
     driver = make_driver()
     try:
@@ -215,18 +228,18 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     shot = sub.add_parser("shot", help="frontdoor login as the sf user, screenshot a path")
-    shot.add_argument("--org", required=True)
+    shot.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     shot.add_argument("--path", default="/lightning/page/home")
     shot.add_argument("--out", required=True)
     shot.add_argument("--text", action="store_true", help="also print visible text through shadow roots")
     shot.set_defaults(func=cmd_shot)
     pw = sub.add_parser("set-password", help="set a user's password over REST")
-    pw.add_argument("--org", required=True)
+    pw.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     pw.add_argument("--username", required=True)
     pw.add_argument("--password-env", required=True, help="env var holding the new password")
     pw.set_defaults(func=cmd_set_password)
     us = sub.add_parser("user-shot", help="log in as another user with a password, screenshot a path")
-    us.add_argument("--org", required=True)
+    us.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     us.add_argument("--username", required=True)
     us.add_argument("--password-env", required=True, help="env var holding the password")
     us.add_argument("--path", default="/lightning/page/home")

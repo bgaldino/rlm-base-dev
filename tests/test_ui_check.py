@@ -64,6 +64,35 @@ class UiCheckTest(unittest.TestCase):
         self.assertIn("HTTP 400", str(ctx.exception))
         self.assertNotIn("SECRET", str(ctx.exception))
 
+    def started(self, command, *orgs):
+        """Start one command with ``orgs``; return (exit code, the org its first org call got or None, stderr)."""
+        rest = {"shot": ["--out", "x.png"], "set-password": ["--username", "u", "--password-env", "V"],
+                "user-shot": ["--username", "u", "--password-env", "V", "--out", "x.png"]}[command]
+        reached, err = [], io.StringIO()
+
+        def first_call(*args):
+            reached.extend(args)
+            raise SystemExit("stopped here")
+
+        with mock.patch.object(ui_check, "make_driver"), mock.patch.object(ui_check, "org_auth", first_call), \
+                mock.patch.object(ui_check, "frontdoor_login", lambda driver, org, path: first_call(org)), \
+                mock.patch.dict(ui_check.os.environ, {"V": "pw"}), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as stop:
+            ui_check.main([command, *rest, *orgs])
+        return stop.exception.code, reached[0] if reached else None, err.getvalue()
+
+    def test_one_org_and_only_one(self):
+        for command in ("shot", "set-password", "user-shot"):
+            for orgs, words in ((["--target-org", "one", "--target-org", "two"], "--target-org is given more than once"),
+                                (["--target-org", " "], "--target-org is blank"),
+                                (["--target-org", ""], "--target-org is blank"),
+                                ([], "required: --target-org"), (["--org", "one"], "--target-org")):
+                with self.subTest(command=command, orgs=orgs):
+                    code, org, err = self.started(command, *orgs)
+                    self.assertEqual((code, org), (2, None))
+                    self.assertIn(words, err)
+            self.assertEqual(self.started(command, "--target-org", "one")[:2], ("stopped here", "one"))
+
     def set_password(self, username, *more, found=True):
         """Run set-password against a fake transport; return (the requests it sent, what it printed)."""
         def answer(request, timeout):
@@ -74,7 +103,7 @@ class UiCheckTest(unittest.TestCase):
         with mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
                 mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=answer), \
                 mock.patch.dict(ui_check.os.environ, {"UI_CHECK_TEST_PW": "NEW"}), contextlib.redirect_stdout(printed):
-            ui_check.main(["set-password", "--org", "alias", "--username", username,
+            ui_check.main(["set-password", "--target-org", "alias", "--username", username,
                            "--password-env", "UI_CHECK_TEST_PW", *more])
         return sent, printed.getvalue()
 
