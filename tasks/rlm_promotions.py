@@ -69,6 +69,7 @@ LIBRARY_TAG_MAPPINGS = (
 REQUIRED_MAPPINGS = ("accountId", "contactId", "productSellingModel")
 DEFAULT_PROCEDURE = "RLM_DefaultPricingProcedure"  # the shipped one; pricing uses it when none is selected
 STEP_ACTION = "PromotionExecution"
+PRICING_TYPE = "PricingProcedure"  # ExpressionSet.InterfaceSourceType of a pricing procedure
 # A revert reprices only after it has switched the promotion off (and reset the state file, when it has one).
 REPRICE_AGAIN = ("The promotion is already reverted. Fix what stops the quote from repricing and rerun the same "
                  "revert with quote_id, or leave the quote as it is: it keeps the discount until it is repriced with Force.")
@@ -326,10 +327,17 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
                                 "refuses that save.", DEFAULT_PRICING_PROCEDURE)
             self._procedure_name = DEFAULT_PROCEDURE
             return DEFAULT_PROCEDURE
-        # The page offers only procedures on a context definition, so a label is matched among those.
+        # The page offers only pricing procedures on a context definition, so a label is matched among those. The
+        # type is on ExpressionSet, not on its definition: InterfaceSourceType PricingProcedure.
         rows = self._query("SELECT ExpressionSetDefinitionId, ExpressionSetDefinition.DeveloperName "
                            "FROM ExpressionSetDefinitionContextDefinition "
                            f"WHERE ExpressionSetDefinition.MasterLabel = {soql_quote(label)}")
+        ids = sorted({r.get("ExpressionSetDefinitionId") for r in rows} - {None, ""})
+        if ids:
+            pricing = {r.get("ExpressionSetDefinitionId") for r in self._query(
+                f"SELECT ExpressionSetDefinitionId FROM ExpressionSet WHERE InterfaceSourceType = {soql_quote(PRICING_TYPE)} "
+                f"AND ExpressionSetDefinitionId IN ({', '.join(soql_quote(i) for i in ids)})")}
+            rows = [r for r in rows if r.get("ExpressionSetDefinitionId") in pricing]
         names = sorted({(r.get("ExpressionSetDefinition") or {}).get("DeveloperName") for r in rows} - {None, ""})
         if len(names) != 1:
             raise CommandException(
@@ -351,6 +359,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
                                row.get("ApiName"), row.get("VersionNumber"))
         if block is None:
             raise CommandException(f"Version {row.get('ApiName')} of {name} could not be read.")
+        self._version_variables = block.get("variables") or []  # what the setup asks before it saves a step
         return row, block.get("steps") or []
 
 

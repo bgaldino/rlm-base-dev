@@ -112,10 +112,12 @@ PROMOTIONS_LIBRARY = "RLM_SalesTransactionPromotions"
 DEFAULT_LIBRARY_FIELD = "promoRuleLibraryNameOrgValue"
 PROMOTIONS_STEP_GONE = (
     f"This org's default promotions library is {PROMOTIONS_LIBRARY}, and {PRICING_PROCEDURE} was just deployed "
-    "without the Promotion Execution step. Promotions no longer reach prices, and the Revenue Settings page refuses "
-    "to save the procedure. Later in the build, configure_revenue_settings selects it as the default pricing procedure "
-    "again, also on an org that priced with a procedure of its own: there, once the build has ended or stopped, select "
-    "that procedure again on the Revenue Settings page. Then run: cci flow run prepare_promotions_default --org <org>")
+    "without the Promotion Execution step. If pricing uses it, promotions no longer reach prices; and while "
+    "Promotions for Transactions is on, the Revenue Settings page refuses to save it as the default. When the build "
+    "has ended, run: cci flow run prepare_promotions_default --org <org>. On an org that selected a pricing procedure "
+    "of its own, configure_revenue_settings saves this one as the default later in the build, the page refuses that, "
+    "and the build stops. Then, with no procedure selected, run that flow, which adds the step to this procedure, "
+    "resume the build, and select your own procedure again on the Revenue Settings page; it still has its step.")
 
 # The read-back's read-only queries are retried on a transient error (HTTP 5xx,
 # a connection reset, a timeout), waiting 2 then 4 seconds; an auth or SOQL error

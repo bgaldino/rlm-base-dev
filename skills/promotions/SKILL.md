@@ -51,10 +51,11 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 > Configure stops while `enableGlobalPromotionsForRevenueCloud` is on: "We couldn't show promotions because
 > there's no active Promotions Rule Library."
 > [The way back](references/post-spin-runbook.md#open-the-configurator-again).
-> **A rebuild takes the step out, and discounts stop:** reselect your own procedure, if any, then run
-> `prepare_promotions_default` again ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)). To
-> switch promotions off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
-> [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs] [Open: own procedure]
+> **A rebuild takes the step out, and discounts stop:** run `prepare_promotions_default` again
+> ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)). To switch promotions off,
+> [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
+> [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs] An org on its own
+> procedure stops the build [Open: not run].
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 
@@ -216,9 +217,9 @@ Run each query after the write and compare; the task's own "Applied" log line is
   The context definition itself is unverified: human must read back. `QuoteLineItemRecommendation`,
   `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema, so confirm each field with
   `sf sobject describe` on the org before relying on the queries; treat an unknown field as unconfirmed.
-- **Pricing step:** wait until the task has ended. The version must be active:
-  `sf data query -q "SELECT ApiName, IsActive, LastModifiedDate FROM ExpressionSetVersion WHERE ApiName LIKE 'RLM_DefaultPricingProcedure%'" --target-org <sf_alias_or_username>`.
-  `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name RLM_DefaultPricingProcedure --params`
+- **Pricing step:** wait until the task has ended. The version of `<procedure>`, the one step 1 logged, must be active:
+  `sf data query -q "SELECT ApiName, IsActive, LastModifiedDate FROM ExpressionSetVersion WHERE ApiName LIKE '<procedure>%'" --target-org <sf_alias_or_username>`.
+  `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <procedure> --params`
   must show one `PromotionExecution` step whose `RuleLibrary` is `RLM_SalesTransactionPromotions`; none after a remove.
 - **Line Rewards (step 8, a library the run made):** synchronous.
   `sf data query -q "SELECT Name, EvaluationMethod FROM PromotionExecutionEvalGrp WHERE RuleLibraryId = '<Id>'" --target-org <sf_alias_or_username>`

@@ -143,8 +143,11 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    step sets promotions up on that procedure, the shipped one (`RLM_DefaultPricingProcedure`) or another. The
    page shows the procedure's label, and the task finds the one procedure with that label. It stops the flow,
    before any promotions setup is written, when no procedure or more than one has the label (give one another
-   label), or when the procedure has no step `Applybundlebasedadjustments`, which the Promotion Execution step
-   goes after. On such a procedure add the step by hand
+   label), when the procedure has no step `Applybundlebasedadjustments`, which the Promotion Execution step
+   goes after, or when it does not resolve a name the step reads or writes (`IsContracted`, `NetUnitPrice` and
+   the others in `datasets/expression_set_overlays/promotion_execution.json`). A name resolves when a variable
+   of the version or a step already in it uses it; a save that fails would leave the procedure inactive.
+   On such a procedure add the step by hand
    ([what it needs](promotion-execution-and-side-panel.md#promotion-execution-step-path)).
    [Open: the flow on an org whose selected procedure is not the shipped one; control: the same flow on the
    shipped one]
@@ -240,16 +243,19 @@ deploy does not fail. `activate_and_deploy_expression_sets` prints one warning, 
 makes. Discounts stop, the old Promotion adjustment rows stay on the lines, and Configure still
 opens. The next save of the default procedure on the Revenue Settings page is refused, which leaves the org without
 one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)). The task
-`configure_revenue_settings` makes no such save while the page already shows the procedure. If somebody selected another
-procedure by hand after the flow ran, that task clears it and saves the shipped one, so the build stops there [inferred from
-the task and the refusal; not run]. Either way run `prepare_promotions_default` again, and resume a stopped build after it. [Measured: 2026-12-28, by a save of the
+`configure_revenue_settings` makes no such save while the page already shows the procedure. Run
+`prepare_promotions_default` again once the build has ended. [Measured: 2026-12-28, by a save of the
 shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
 second run of the flow; 264, one Enterprise scratch org each; not a whole rebuild]
 
-On an org set up on a procedure of its own, the build selects the shipped procedure again, and the warning says
-so. Once the build has ended or stopped, select your procedure again on the Revenue Settings page, then run
-`prepare_promotions_default`. [Open: a rebuild over an org set up on its own procedure; control: a rebuild over
-one set up on the shipped one]
+On an org that prices with a procedure of its own, the rebuild leaves that procedure and its step alone, but
+`configure_revenue_settings` clears the selection and saves the shipped procedure. While Promotions for
+Transactions is on and the shipped procedure lacks the step, the page refuses that save, and the build stops
+there. To go on: with no procedure selected, run `prepare_promotions_default`, which then adds the step to the
+shipped procedure; resume the build; then select your own procedure again on the Revenue Settings page. It still
+has its step. The warning of `activate_and_deploy_expression_sets` says the same. The same holds where somebody
+selected another procedure by hand after the flow ran. [Open: inferred from the task and the refusal; not run.
+Measure: a rebuild over an org set up on its own procedure; control: a rebuild over one on the shipped one]
 
 ### How the libraries are made
 
@@ -608,11 +614,12 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 |---------|-------|-----|
 | Configure stops with "there's no active Promotions Rule Library" | `enableGlobalPromotionsForRevenueCloud` is on and no default library is set | [Open the configurator again](#open-the-configurator-again) |
 | Configure hangs behind a spinner | The default library is on the cart context | The same section |
-| Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>` |
+| Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>`; on an org on its own procedure, where the build stopped, see [after a rebuild](#after-a-rebuild) |
 | Prices keep a discount although promotions are off | The pricing step is still there | [Switch promotions off](#switch-promotions-off), step 1 |
 | "which this flow did not make" or "already runs promotions from another library" | The org has its own promotions setup | Use `manage_promotions` on its own, or follow the message to replace it |
 | "The default pricing procedure on the Revenue Settings page is ..., and N pricing procedures have that label" or "... no pricing procedure on a context definition has that label" | The page's label names several procedures, or none. The task changed no promotions setup; in a flow, earlier steps may have | Give one of them another label, or select the procedure again, and rerun |
 | "... has no step Applybundlebasedadjustments, which the Promotion Execution step goes after" | The selected procedure lacks the step the flow places the Promotion Execution step after. Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
+| "... does not resolve ..., which the Promotion Execution step reads or writes" | No variable of the selected procedure's version and no step in it uses those names. Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand, with names its context definition has: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
 | "enableGlobalPromotionsForRevenueCloud is off, so promotions are switched off" | Somebody switched promotions off, or the org was set up with the `tso` flag on | To have promotions: `cci flow run prepare_promotions --org <cci_alias>` with the `tso` flag off |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |

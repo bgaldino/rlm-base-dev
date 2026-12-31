@@ -4108,7 +4108,8 @@ tasks:
       ON DEMAND, in no default flow: read the org's default pricing procedure from the Revenue Settings page, in a browser because no
       metadata names it, and log the procedure the setup works on: that one, or the shipped one (RLM_DefaultPricingProcedure)
       when none is selected. Stops when the label names no pricing procedure or more than one, or when the procedure has no step
-      Applybundlebasedadjustments for the Promotion Execution step to follow. Selects and saves nothing on the page; on a scratch org whose user must set a new
+      Applybundlebasedadjustments for the Promotion Execution step to follow, or does not resolve a name that step reads or
+      writes (no variable of its version and no step in it uses the name): a failed save would leave it inactive. Selects and saves nothing on the page; on a scratch org whose user must set a new
       password, the sign-in sets one first, as in every browser step here. First step of prepare_promotions (not with the tso flag
       on) and of prepare_promotions_default. The setup tasks and remove_promotion_execution_step ask the same first.
     class_path: tasks.rlm_promotions_setup.CheckDefaultPricingProcedure
@@ -4132,8 +4133,9 @@ tasks:
       while the procedure is saved. Does not save it when the step is there and right, and the procedure is active and was
       saved after the library was made: it then only reads the Revenue Settings page, where it selects and saves nothing, though
       the sign-in may set a new password for a scratch org's user. Refuses while enableGlobalPromotionsForRevenueCloud is off: prices would keep a discount that nobody can see. The
-      shipped procedure never has this step, so a rebuild takes it out and selects that procedure again: run
-      prepare_promotions_default again, on an org that priced with its own procedure after selecting that one again. With the tso flag
+      shipped procedure never has this step, so a rebuild takes it out: run prepare_promotions_default again. On an org that
+      priced with its own procedure, configure_revenue_settings then saves the shipped one, the page refuses it and the build
+      stops: with none selected run prepare_promotions_default, resume the build, then select your own procedure again. With the tso flag
       on it logs one warning, because a template source must not carry the step.
       Works on the default pricing procedure the Revenue Settings page selects, or on RLM_DefaultPricingProcedure when none is
       (read in a browser, see check_default_pricing_procedure). Step 3 of prepare_promotions_default.
@@ -4202,7 +4204,9 @@ tasks:
       Promotion rows and populated rule libraries are post-spin data, so never add this to a
       build flow. The promotion goes into the library that the definition names (ruleLibraryName), else into the org's
       default promotions library (prepare_promotions_default sets it); with quote_id into the one the Promotion
-      Execution step of RLM_DefaultPricingProcedure names, and it stops before any write with no active version
+      Execution step of the default pricing procedure names: the one the Revenue Settings page selects, read in a browser
+      (needs the Robot setup, as the other promotions setup steps), or RLM_DefaultPricingProcedure when none is selected;
+      ruleLibraryName skips that read. It stops before any write with no active version
       in effect, no such step, or a reused promotion made in another library. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
     class_path: tasks.rlm_promotions.ManagePromotions
     options:
@@ -5496,8 +5500,10 @@ flows:
       default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the
       org's default pricing procedure, and that library as the org's default promotions library. PRICING IS OFFLINE for a few
       minutes while the step is added. A second run changes no promotions setup. Run it again after a rebuild
-      (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step, and configure_revenue_settings
-      selects it again: on an org that priced with its own procedure, select that one again on the Revenue Settings page first).
+      (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step). On an org that priced with its
+      own procedure, configure_revenue_settings saves the shipped one, the page refuses that and the build stops: with none
+      selected, run this flow, which adds the step to the shipped procedure, resume the build, then select your own procedure
+      again on the Revenue Settings page.
       Refuses an org that already has another default promotions library or Promotion Execution step, whose default pricing
       procedure cannot be set up (see check_default_pricing_procedure), or where enableGlobalPromotionsForRevenueCloud is off.
     steps:

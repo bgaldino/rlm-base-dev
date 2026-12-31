@@ -1088,8 +1088,15 @@ class ProcedureTests(unittest.TestCase):
         t.logger, t.api, t.asked, t.reads = mock.Mock(), "68.0", [], []
         t.org_config = SimpleNamespace(username="u")
         t.project_config = SimpleNamespace(repo_root=str(REPO))
-        t._query = lambda q: [{"ExpressionSetDefinitionId": f"esd-{n}", "ExpressionSetDefinition": {"DeveloperName": n}}
-                              for n in procedures.get(q.split("MasterLabel = '")[1][:-1], [])]
+        def query(q):
+            if "FROM ExpressionSet WHERE" in q:  # the type of each: names starting Rating_ are rating procedures
+                t.typed = q
+                return [{"ExpressionSetDefinitionId": i} for i in q.split("IN (")[1].rstrip(")").replace("'", "").split(", ")
+                        if not i.startswith("esd-Rating_")]
+            return [{"ExpressionSetDefinitionId": f"esd-{n}", "ExpressionSetDefinition": {"DeveloperName": n}}
+                    for n in procedures.get(q.split("MasterLabel = '")[1][:-1], [])]
+
+        t._query = query
         t._get_expression_set_id = lambda name: t.asked.append(name) or "es"
         t._resolve_version_by_es_id = lambda _: {"ApiName": "V1", "VersionNumber": 1, "IsActive": True}
         t._get_expression_set_via_connect = lambda _: {"versions": [
@@ -1115,6 +1122,15 @@ class ProcedureTests(unittest.TestCase):
         with self.patch:
             self.assertEqual(t._pricing_procedure(), mod.DEFAULT_PROCEDURE)
         self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
+
+    def test_only_a_pricing_procedure_with_the_label_counts(self):
+        t = self.task("Mine", {"Mine": ["My_Procedure", "Rating_Mine"]})
+        with self.patch:
+            self.assertEqual(t._pricing_procedure(), "My_Procedure")
+        self.assertIn("InterfaceSourceType = 'PricingProcedure'", t.typed)
+        t = self.task("Mine", {"Mine": ["Rating_Mine"]})
+        with self.patch, self.assertRaisesRegex(mod.CommandException, "no pricing procedure on a context definition"):
+            t._pricing_procedure()
 
     def test_a_label_that_names_no_procedure_or_two_is_refused(self):
         for procedures, said in (({}, "is Mine, and no pricing procedure"),

@@ -49,6 +49,17 @@ def base_step(name, seq):
     return {"name": name, "stepType": "ListGroup", "sequenceNumber": seq}
 
 
+# The context tags the promotions step reads and writes. Steps of the shipped procedure already use each of them,
+# which is how the setup tells that the procedure resolves them (they are not in the version's variables).
+SHIPPED_TAGS = ("IsContracted", "ItemPricingSource", "ItemNetTotalPrice", "LineItemQuantity", "NetUnitPrice")
+
+
+def anchor_step(tags=SHIPPED_TAGS):
+    """The step the promotions step goes after, with criteria that use ``tags`` as the shipped steps do."""
+    return dict(base_step("Applybundlebasedadjustments", 1), advancedCondition={
+        "criteria": [{"sequenceNumber": i, "operator": "IsNull", "sourceFieldName": t} for i, t in enumerate(tags, 1)]})
+
+
 def promotion_steps(library=OURS):
     """The three steps as the org returns them: HTML-escaped, with no label or placement."""
     steps = [{k: v for k, v in deepcopy(s).items() if k not in ("label", "placement")} for s in OVERLAY["addSteps"]]
@@ -62,8 +73,9 @@ def promotion_steps(library=OURS):
 
 class Org:
     def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
-                 procedure=True, default_procedure=SHIPPED_LABEL, procedures=None):
+                 procedure=True, default_procedure=SHIPPED_LABEL, procedures=None, tags=SHIPPED_TAGS, variables=()):
         self.default_procedure = default_procedure
+        self.variables = [{"name": v, "type": "Constant"} for v in variables]
         # label -> API names of the pricing procedures on a context definition with that label
         self.procedures = {SHIPPED_LABEL: [SHIPPED]} if procedures is None else procedures
         self.libs, self.versions, self.maps, self.writes, self.groups = [], {}, {}, [], {}
@@ -72,7 +84,7 @@ class Org:
         self.settings = {"enableGuidedSelling": "true"}
         if default:
             self.settings[FIELD] = default
-        self.steps = [base_step("Applybundlebasedadjustments", 1), *steps]
+        self.steps = [anchor_step(tags), *steps]
         self.active, self.saved, self.transactions = active, saved, transactions
         self.context, self.procedure = context, procedure
         self.ignore_group_writes = False
@@ -103,6 +115,9 @@ class Org:
                 return resp({"records": [dict(l) for l in self.libs]})
             if "FROM ContextDefinition" in q:
                 return resp({"records": [{"DeveloperName": "x"}] if self.context else []})
+            if "FROM ExpressionSet WHERE InterfaceSourceType = 'PricingProcedure'" in q:
+                return resp({"records": [{"ExpressionSetDefinitionId": i} for i in
+                                         q.split("IN (")[1].rstrip(")").replace("'", "").split(", ")]})
             if "FROM ExpressionSetDefinitionContextDefinition" in q:
                 label = q.split("MasterLabel = '")[1][:-1]
                 return resp({"records": [{"ExpressionSetDefinitionId": f"esd-{n}", "ExpressionSetDefinition":
@@ -156,7 +171,8 @@ class Setup(unittest.TestCase):
         t._get_expression_set_id = expression_set_id
         t._resolve_version_by_es_id = lambda _: {"Id": "ver", "ApiName": "V1", "VersionNumber": 1, "IsActive": org.active}
         t._get_expression_set_via_connect = lambda _: {"versions": [
-            {"apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps), "variables": []}]}
+            {"apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
+             "variables": deepcopy(org.variables)}]}
 
         def overlay_task(task):
             """The overlay task's own suite covers its cycle; here its real merge runs on the stubbed procedure."""
@@ -321,6 +337,21 @@ class Setup(unittest.TestCase):
         org.steps = org.steps[1:]
         self.run_task(org, mod.ManagePromotionExecutionStep)
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+
+    def test_a_procedure_that_does_not_resolve_a_name_the_step_uses_is_refused_before_any_write(self):
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
+            org = Org([] if cls is mod.CreatePromotionsTransactionLibrary else [OURS], default_procedure="Mine",
+                      procedures={"Mine": ["My_Procedure"]}, tags=("IsContracted", "NetUnitPrice"))
+            self.refused(org, cls, "My_Procedure does not resolve ItemNetTotalPrice, ItemPricingSource, LineItemQuantity, "
+                                   "which the Promotion Execution step.*This task changed no promotions setup")
+        # A version variable of that name resolves it as well as a step that uses it.
+        org = Org([OURS], tags=("IsContracted", "NetUnitPrice"),
+                  variables=("ItemNetTotalPrice", "ItemPricingSource", "LineItemQuantity"))
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.assertTrue(org.active)
+
+    def test_the_names_asked_for_are_the_ones_the_overlay_uses(self):
+        self.assertEqual(set().union(*(mod.step_references(s) for s in OVERLAY["addSteps"])), set(SHIPPED_TAGS))
 
     def test_an_org_with_no_default_procedure_goes_on_with_a_warning_on_the_shipped_one(self):
         """A refused save leaves that, and putting the step back is the repair."""

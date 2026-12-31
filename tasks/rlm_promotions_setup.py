@@ -20,8 +20,9 @@ Promotions for Transactions is off; only the removal works there.
 
 All of it works on the procedure pricing uses: the default pricing procedure selected on the Revenue Settings page,
 or the shipped one when none is selected. CheckDefaultPricingProcedure runs first in both flows, and each setup task and
-the removal ask the same first. A label that names no procedure or more than one, or a procedure without the step the
-Promotion Execution step goes after, is refused before any promotions setup is written. The question opens a page in a
+the removal ask the same first. A label that names no procedure or more than one, a procedure without the step the
+Promotion Execution step goes after, or one that does not resolve a name that step reads or writes, is refused before
+any promotions setup is written. The question opens a page in a
 browser. On a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here.
 """
 import json
@@ -76,6 +77,14 @@ def read_default_pricing_procedure(org_config, repo_root: str) -> str:
     return answer.read_text(encoding="utf-8").strip()
 
 
+def step_references(step: Dict) -> set:
+    """Names a step reads or writes: its criteria's source fields and the values of its Parameter parameters."""
+    params = (step.get("customElement") or {}).get("parameters") or []
+    criteria = (step.get("advancedCondition") or {}).get("criteria") or []
+    return ({p.get("value") for p in params if p.get("type") == "Parameter"}
+            | {c.get("sourceFieldName") for c in criteria}) - {None, ""}
+
+
 class PromotionsSetupTask(PromotionsProcedureApi):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
@@ -84,20 +93,35 @@ class PromotionsSetupTask(PromotionsProcedureApi):
     def _selected_procedure_label(self) -> str:
         return read_default_pricing_procedure(self.org_config, str(self.project_config.repo_root))
 
-    def _refuse_missing_anchor(self, steps: List[Dict]):
-        """Raise when the promotions step is not in the procedure yet and the step it goes after is not either: the
-        save would place it nowhere. Every setup task asks this before it writes; the removal does not."""
-        wanted = json.loads(OVERLAY.read_text(encoding="utf-8"))["addSteps"]
+    def _refuse_unplaceable_step(self, steps: List[Dict]):
+        """Raise when the save of the promotions step would fail: its anchor step is absent (the step is not in yet),
+        or it reads a name the procedure does not resolve. A failed save leaves the procedure inactive, so every setup
+        task asks this before it writes; the removal does not."""
+        overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
+        wanted = overlay["addSteps"]
         have = {s.get("name") for s in steps}
-        if any(step["name"] in have for step in wanted):
-            return
-        for anchor in [(step.get("placement") or {}).get("afterStep") for step in wanted]:
-            if anchor and anchor not in have:
-                raise CommandException(
-                    f"{self._pricing_procedure()} has no step {anchor}, which the Promotion Execution step goes after, "
-                    "so this flow cannot place it there. Add the step to that procedure by hand: "
-                    "skills/promotions/references/promotion-execution-and-side-panel.md. "
-                    "This task changed no promotions setup.")
+        if not any(step["name"] in have for step in wanted):
+            for anchor in [(step.get("placement") or {}).get("afterStep") for step in wanted]:
+                if anchor and anchor not in have:
+                    raise CommandException(
+                        f"{self._pricing_procedure()} has no step {anchor}, which the Promotion Execution step goes "
+                        "after, so this flow cannot place it there. Add the step to that procedure by hand: "
+                        "skills/promotions/references/promotion-execution-and-side-panel.md. "
+                        "This task changed no promotions setup.")
+        # A name resolves when it is a variable of the version, or a name a step already in it reads or writes: that
+        # proves the bound context definition supplies it (context tags are not in the version's variables).
+        variables = (getattr(self, "_version_variables", None) or []) + overlay.get("addVariables", [])
+        known = {v.get("name") for v in variables}
+        for step in steps:
+            known |= step_references(step)
+        missing = sorted(set().union(*(step_references(step) for step in wanted)) - known)
+        if missing:
+            raise CommandException(
+                f"{self._pricing_procedure()} does not resolve {', '.join(missing)}, which the Promotion Execution step "
+                "reads or writes: no variable of its version and no step in it uses them. Saving the step there would "
+                "fail and leave the procedure inactive. Add the step to that procedure by hand: "
+                "skills/promotions/references/promotion-execution-and-side-panel.md. "
+                "This task changed no promotions setup.")
 
     def _libraries(self) -> List[Dict]:
         return self._query("SELECT Id, ApiName, Name, ContextDefinitionName, CreatedDate FROM RuleLibrary "
@@ -153,7 +177,7 @@ class CheckDefaultPricingProcedure(PromotionsSetupTask):
 
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
-        self._refuse_missing_anchor(self._procedure()[1])
+        self._refuse_unplaceable_step(self._procedure()[1])
 
 
 class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRuleLibrary):
@@ -166,7 +190,7 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
             raise CommandException("RuleLibrary is not available on this org; see the promotions skill, Org prerequisites.")
         steps = self._procedure()[1]
         self._refuse_unfit_org(steps)
-        self._refuse_missing_anchor(steps)
+        self._refuse_unplaceable_step(steps)
         lib = self._our_library()
         if lib and lib.get("ContextDefinitionName") != TRANSACTION_CONTEXT:
             raise CommandException(f"Library {TRANSACTION_LIBRARY} is on context {lib.get('ContextDefinitionName')}, not on "
@@ -282,7 +306,7 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
         version, steps = self._procedure()
         self._refuse_unfit_org(steps)
         library = self._require_library()
-        self._refuse_missing_anchor(steps)
+        self._refuse_unplaceable_step(steps)
         problems = self._problems(wanted, steps)
         if problems:
             raise CommandException(
