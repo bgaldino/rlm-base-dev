@@ -152,5 +152,64 @@ class SfdmuTest(LogCase):
             self.assert_clean(self.logged(run))
 
 
+class PersonaUserTest(LogCase):
+    def test_creating_a_user_logs_no_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser, {"definition_file": "def.json", "alias": "pers"})
+        persona = {"Username": "persona@example.com", "Email": "persona@example.com",
+                   "LastName": "Persona", "Alias": "pers", "profileName": "P", "generatePassword": True}
+        response = mock.Mock(ok=True, status_code=201)
+        response.json.return_value = {"id": "005x"}
+        with mock.patch.object(module.subprocess, "run", completed), \
+                mock.patch.object(module.requests, "post", return_value=response), \
+                mock.patch.object(task, "_load_user_definition", return_value=persona), \
+                mock.patch.object(task, "_resolve_profile_id", return_value="00ex"), \
+                mock.patch.object(task, "_set_password"):
+            for scratch in (True, False):
+                task.org_config.scratch = scratch
+                logged = self.logged(task._run_task)
+                self.assert_names_no_org(logged)
+                self.assertNotIn("persona@example.com", logged)
+                self.assertIn("for the target org", logged)
+
+    def test_a_missing_profile_is_reported_without_the_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser)
+        with mock.patch.object(module.subprocess, "run", completed), \
+                self.assertRaises(module.TaskOptionsError) as raised:
+            task._resolve_profile_id("P")
+        self.assertNotIn(USERNAME, str(raised.exception))
+
+
+class ScratchIdentityTest(LogCase):
+    def run_on(self, files):
+        module = load("rlm_fix_scratch_identity")
+        task = make_task(module.FixScratchOrgIdentity)
+        task._raise = False
+        with tempfile.TemporaryDirectory() as root:
+            paths = []
+            for index, text in enumerate(files):
+                folder = Path(root) / str(index)
+                folder.mkdir()
+                paths.append(folder / f"{USERNAME}.json")
+                paths[-1].write_text(text)
+            with mock.patch.object(task, "_find_auth_files", return_value=paths):
+                logged = self.logged(task._run_task)
+        self.assert_names_no_org(logged)
+        self.assertNotIn("devhub@example.com", logged)
+        self.assertIn("target org", logged)
+        return logged
+
+    def test_no_line_names_the_org_or_its_dev_hub(self):
+        broken = '{"isScratch": false, "devHubUsername": "devhub@example.com"}'
+        self.assertIn("identity repaired", self.run_on([broken]))
+        self.assertIn("already correct", self.run_on(['{"isScratch": true}']))
+        self.run_on(['{"isScratch": false}'])
+        self.run_on(['{"isScratch": false, "devHubUsername": "d", "isSandbox": true}'])
+        self.assertIn("PARTIALLY", self.run_on([broken, "not json"]))
+        self.assertIn("NOT verified", self.run_on(["not json"]))
+        self.assertIn("No local SF CLI auth file", self.run_on([]))
+
+
 if __name__ == "__main__":
     unittest.main()

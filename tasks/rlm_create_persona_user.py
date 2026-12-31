@@ -170,8 +170,8 @@ class CreatePersonaUser(BaseSalesforceTask):
         if set_unique:
             cmd.append("--set-unique-username")
 
-        self.logger.info(f"Creating user from {definition_file} with alias '{alias}' ...")
-        self.logger.info(f"  Target org: {self.org_config.username}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        self.logger.info(f"Creating user from {definition_file} with alias '{alias}' for the target org ...")
 
         result = self._run_cli(cmd, "sf org create user")
 
@@ -249,9 +249,10 @@ class CreatePersonaUser(BaseSalesforceTask):
         if user_def.get("FirstName"):
             record["FirstName"] = user_def["FirstName"]
 
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
         self.logger.info(
-            "Creating User '%s' (profile '%s', Id %s) on non-scratch org %s ...",
-            username, profile_name, profile_id, self.org_config.username,
+            "Creating the User (profile '%s', Id %s) for the target org, which is not a scratch org ...",
+            profile_name, profile_id,
         )
 
         url = (
@@ -273,7 +274,7 @@ class CreatePersonaUser(BaseSalesforceTask):
         if not user_id:
             raise CommandException(f"User create returned no Id: {resp.text}")
 
-        self.logger.info("User created successfully: Id=%s, Username=%s", user_id, username)
+        self.logger.info("User created successfully: Id=%s", user_id)
 
         if user_def.get("generatePassword", True):
             # Resolve the password without ever logging its value (audit-safe):
@@ -286,16 +287,14 @@ class CreatePersonaUser(BaseSalesforceTask):
             password = supplied_password or self._generate_password()
             self._set_password(user_id, password)
             if supplied_password:
-                self.logger.info(
-                    "Set the configured password for %s (value not logged).", username
-                )
+                self.logger.info("Set the configured password for the new user (value not logged).")
             else:
                 self.logger.info(
-                    "Set a randomly generated password for %s (value not logged). "
+                    "Set a randomly generated password for the new user (value not logged). "
                     "It is not recorded anywhere — supply the 'password' option or "
                     "the %s environment variable to use a known value, or reset the "
                     "password from Setup to log in as this user.",
-                    username, self.PASSWORD_ENV_VAR,
+                    self.PASSWORD_ENV_VAR,
                 )
 
     def _api_version(self):
@@ -332,8 +331,8 @@ class CreatePersonaUser(BaseSalesforceTask):
             ) from exc
         if not records:
             raise TaskOptionsError(
-                f"Profile '{profile_name}' not found in org "
-                f"{self.org_config.username}. Deploy the profile before creating the user."
+                f"Profile '{profile_name}' not found in the target org. "
+                "Deploy the profile before creating the user."
             )
         return records[0]["Id"]
 
