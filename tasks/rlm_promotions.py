@@ -300,6 +300,14 @@ class PromotionsOrgApi(BaseSalesforceTask):
         return read_settings(self.org_config.username, str(self.project_config.repo_root)).get(DEFAULT_LIBRARY_FIELD, "")
 
 
+# The flows pass the procedure their first step named to each later step, from that step's return value.
+PROCEDURE_OPTION = {"pricing_procedure": {
+    "description": "Set by the flows, from check_default_pricing_procedure: the API name of the procedure their "
+                   "first step named. The task reads the selection again and stops, before it writes, when the two "
+                   "differ. Omit when the task runs by itself.",
+    "required": False}}
+
+
 class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
     """Reads the pricing procedure on the org, for the tasks that need its Promotion Execution step."""
 
@@ -325,8 +333,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
                                 "one; quotes do not price until one is. Select %s there once it has the Promotion Execution "
                                 "step, or after Promotions for Transactions is off: while it is on, the page refuses a "
                                 "procedure without the step.", DEFAULT_PRICING_PROCEDURE)
-            self._procedure_name = DEFAULT_PROCEDURE
-            return DEFAULT_PROCEDURE
+            return self._same_as_first_step(label, DEFAULT_PROCEDURE)
         # The page offers only pricing procedures on a context definition, so a label is matched among those. The
         # type is on ExpressionSet, not on its definition: InterfaceSourceType PricingProcedure.
         rows = self._query("SELECT ExpressionSetDefinitionId, ExpressionSetDefinition.DeveloperName "
@@ -345,10 +352,22 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
                 + (f"{len(names)} pricing procedures have that label: {', '.join(names)}. Give one of them another "
                    "label" if names else "no pricing procedure on a context definition has that label. Select it again")
                 + ", then run this task again. This task changed no promotions setup.")
-        self._procedure_name = names[0]
         self.logger.info("The default pricing procedure is %s (%s)%s", label, names[0],
                          ", the shipped one" if names[0] == DEFAULT_PROCEDURE else "")
-        return names[0]
+        return self._same_as_first_step(label, names[0])
+
+    def _same_as_first_step(self, label: str, name: str) -> str:
+        """``name``, kept for the run. Raises when the flow passed the procedure its first step named and it is
+        another: the selection changed while the flow ran."""
+        first = option_text((getattr(self, "options", None) or {}).get("pricing_procedure"), "pricing_procedure",
+                            TaskOptionsError)
+        if first and first != name:
+            raise CommandException(
+                f"The first step of this flow named {first} as the default pricing procedure, but the Revenue Settings "
+                f"page selects {label or 'none'}, so this step would set up {name}. The selection changed while the "
+                f"flow ran. Select {first} again, or run the flow again from the start. This task changed nothing.")
+        self._procedure_name = name
+        return name
 
     def _procedure(self):
         """(version row, steps) of the executing version of the procedure the setup works on."""
@@ -384,6 +403,7 @@ class ManagePromotions(PromotionsProcedureApi):
                            "comma-separated incumbent names to reactivate, or 'none'. Refused when the file exists.",
             "required": False,
         },
+        **PROCEDURE_OPTION,
         "deactivate_promotion": {
             "description": "Revert with -o reactivate only: also switch the promotion off. Never done otherwise "
                            "without the state file's record that apply switched it on.",

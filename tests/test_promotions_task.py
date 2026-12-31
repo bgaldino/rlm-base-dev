@@ -1183,6 +1183,31 @@ class FlowWiringTests(unittest.TestCase):
                          ["check_default_pricing_procedure", "create_promotions_transaction_library", "add_promotion_execution_step",
                           "set_default_promotions_library"])
 
+    def test_the_later_steps_take_the_procedure_the_first_step_named(self):
+        """Each step after the check that reads the procedure gets its return value, and CCI resolves the reference
+        to it, inside prepare_promotions_default too."""
+        from cumulusci.core.flowrunner import FlowCoordinator
+        ref = "^^check_default_pricing_procedure.pricing_procedure"
+        readers = {"create_promotions_transaction_library", "add_promotion_execution_step",
+                   "set_default_promotions_library", "manage_promotions"}
+        for flow in self.FLOWS:
+            steps = self.cfg["flows"][flow]["steps"]
+            first = min(k for k in steps if steps[k].get("task") == "check_default_pricing_procedure")
+            passed = {s["task"] for k, s in steps.items() if (s.get("options") or {}).get("pricing_procedure") == ref}
+            self.assertEqual(passed, readers & {s.get("task") for k, s in steps.items() if k > first}, flow)
+        self.assertEqual(self.cfg["tasks"]["check_default_pricing_procedure"].get("options"), None)
+        import importlib
+        for task in readers:
+            module, name = self.cfg["tasks"][task]["class_path"].rsplit(".", 1)
+            self.assertIn("pricing_procedure", getattr(importlib.import_module(module), name).task_options, task)
+        result = SimpleNamespace(path="prepare_promotions_default.check_default_pricing_procedure",
+                                 return_values={"pricing_procedure": "My_Procedure"})
+        coordinator = SimpleNamespace(results=[result])
+        coordinator._find_result_by_path = lambda path: FlowCoordinator._find_result_by_path(coordinator, path)
+        options = {"pricing_procedure": ref}
+        FlowCoordinator.resolve_return_value_options(coordinator, options)
+        self.assertEqual(options, {"pricing_procedure": "My_Procedure"})
+
     def test_no_other_flow_reaches_the_flows_or_their_tasks(self):
         """With every flag on, tso included, no build sets up promotions."""
         self.assertIn("prepare_tso", self.reached("prepare_rlm_org"))

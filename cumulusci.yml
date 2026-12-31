@@ -5472,22 +5472,32 @@ flows:
         task: apply_context_promotions
       7:
         task: create_promotions_rule_library
+      # Steps 8 to 11 take the procedure step 1 named from its return value and stop, before they write, when
+      # their own read of the selection differs.
       # Steps 8 to 10 are the setup tasks of prepare_promotions_default, named here one by one: CCI ignores a when: on a flow: step,
       # and that flow must still run by hand with the tso flag on. Without them the settings of step 2 leave the product
       # configurator blocked, so the two guards belong together.
       8:
         task: create_promotions_transaction_library
         when: not project_config.project__custom__tso
+        options:
+          pricing_procedure: ^^check_default_pricing_procedure.pricing_procedure
       9:
         task: add_promotion_execution_step
         when: not project_config.project__custom__tso
+        options:
+          pricing_procedure: ^^check_default_pricing_procedure.pricing_procedure
       10:
         task: set_default_promotions_library
         when: not project_config.project__custom__tso
+        options:
+          pricing_procedure: ^^check_default_pricing_procedure.pricing_procedure
       11:
         # Skipped too: without a default library a promotion goes into step 7's library and never reaches a price.
         task: manage_promotions
         when: not project_config.project__custom__tso
+        options:
+          pricing_procedure: ^^check_default_pricing_procedure.pricing_procedure
       12:
         task: log_promotions_left_for_spin
         when: project_config.project__custom__tso
@@ -5511,10 +5521,16 @@ flows:
         task: check_default_pricing_procedure
       2:
         task: create_promotions_transaction_library
+        options:
+          pricing_procedure: ^^check_default_pricing_procedure.pricing_procedure
       3:
         task: add_promotion_execution_step
+        options:
+          pricing_procedure: ^^check_default_pricing_procedure.pricing_procedure
       4:
         task: set_default_promotions_library
+        options:
+          pricing_procedure: ^^check_default_pricing_procedure.pricing_procedure
 
   prepare_prm:
     group: Revenue Lifecycle Management

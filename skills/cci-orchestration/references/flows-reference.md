@@ -774,9 +774,13 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 6. **task** `apply_context_promotions`
 7. **task** `create_promotions_rule_library`
 8. **task** `create_promotions_transaction_library`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 9. **task** `add_promotion_execution_step`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 10. **task** `set_default_promotions_library`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 11. **task** `manage_promotions`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 12. **task** `log_promotions_left_for_spin`  `when: project_config.project__custom__tso`
 
 ---
@@ -789,8 +793,11 @@ ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except 
 
 1. **task** `check_default_pricing_procedure`
 2. **task** `create_promotions_transaction_library`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 3. **task** `add_promotion_execution_step`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 4. **task** `set_default_promotions_library`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 
 ---
 

@@ -34,7 +34,7 @@ from typing import Dict, List, Optional, Tuple
 
 # Import before CumulusCI: cumulusci replaces the tasks package path.
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
-from tasks.rlm_promotions import (DEFAULT_LIBRARY_FIELD, LIBRARY_NAME, LIBRARY_USAGE_TYPE, STEP_ACTION,
+from tasks.rlm_promotions import (DEFAULT_LIBRARY_FIELD, LIBRARY_NAME, LIBRARY_USAGE_TYPE, PROCEDURE_OPTION, STEP_ACTION,
                                   TRANSACTION_LIBRARY, CommandException, CreatePromotionsRuleLibrary,
                                   PromotionsProcedureApi, TaskOptionsError, step_libraries, step_library)
 from tasks.rlm_configure_product_discovery_settings import deploy_field, read_settings
@@ -100,7 +100,7 @@ def foreign_steps(wanted: List[Dict], steps: List[Dict]) -> List[str]:
 class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
-    task_options = {}
+    task_options = dict(PROCEDURE_OPTION)
 
     def _refuse_foreign_steps(self, steps: List[Dict]):
         """Raise when a step has the name of one this flow writes but is another element. Asked before any write by
@@ -241,11 +241,15 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
 
 
 class CheckDefaultPricingProcedure(PromotionsSetupTask):
-    """Name the procedure the setup works on, and refuse one this flow cannot set up, before a flow writes (on demand)."""
+    """Name the procedure the setup works on, and refuse one this flow cannot set up, before a flow writes (on demand).
+    Returns its API name as pricing_procedure, which the flows pass to each later step."""
+
+    task_options = {}
 
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
         self._refuse_unsavable(*self._procedure())
+        self.return_values = {"pricing_procedure": self._pricing_procedure()}
 
 
 class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRuleLibrary):
@@ -326,6 +330,7 @@ class ManagePromotionExecutionStep(PromotionsSetupTask):
 
     task_options = {
         "operation": {"description": "add (default) or remove.", "required": False},
+        **PROCEDURE_OPTION,
         "max_wait_seconds": ApplyExpressionSetOverlay.task_options["max_wait_seconds"],
         "poll_interval_seconds": ApplyExpressionSetOverlay.task_options["poll_interval_seconds"],
     }

@@ -229,7 +229,9 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
 
     Steps 8 to 10 give the org its working default. The flow `prepare_promotions_default` runs step 1 and these
     three by themselves, with the `tso` flag on too. Each of the three reads the procedure of step 1 again, so
-    that run by itself it also refuses a label that names no procedure or several. Each one writes no promotions
+    that run by itself it also refuses a label that names no procedure or several. In either flow each of them,
+    and step 11, gets the procedure step 1 named and stops before it writes when its own read names another:
+    the selection changed while the flow ran. Each one writes no promotions
     setup when its part is right, so a second run does not take pricing offline. Three more things stop each of
     them before it writes: another library on the org is the default, the procedure has a Promotion Execution
     step that names another library, or `enableGlobalPromotionsForRevenueCloud` is off. **In the full flow steps

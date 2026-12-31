@@ -324,6 +324,27 @@ class Setup(unittest.TestCase):
         self.run_task(org, mod.ManagePromotionExecutionStep)
         self.assertEqual(len(reads), 1)
 
+    def test_the_first_step_returns_the_procedure_it_named(self):
+        mine = Org([OURS], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]})
+        self.assertEqual(self.run_task(mine, mod.CheckDefaultPricingProcedure).return_values,
+                         {"pricing_procedure": "My_Procedure"})
+        none = Org([OURS], default_procedure="", procedures={})
+        self.assertEqual(self.run_task(none, mod.CheckDefaultPricingProcedure).return_values,
+                         {"pricing_procedure": SHIPPED})
+
+    def test_a_selection_that_changed_after_the_first_step_stops_every_later_step_before_it_writes(self):
+        mine = {"default_procedure": "Mine", "procedures": {"Mine": ["My_Procedure"]}}
+        for cls, options in ((mod.CreatePromotionsTransactionLibrary, {}), (mod.ManagePromotionExecutionStep, {}),
+                             (mod.ManagePromotionExecutionStep, {"operation": "remove"}),
+                             (mod.SetDefaultPromotionsLibrary, {})):
+            for org in (Org([CART], **mine), Org([CART], default_procedure="", procedures={})):
+                self.refused(org, cls, "The first step of this flow named Other_Procedure as the default pricing "
+                             "procedure.*This task changed nothing", pricing_procedure="Other_Procedure", **options)
+        org = Org([CART], **mine)
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            self.run_task(org, cls, pricing_procedure="My_Procedure")  # the same procedure: the step goes on
+        self.assertWorking(org)
+
     def test_a_label_that_names_no_procedure_or_two_is_refused_by_every_task(self):
         for procedures, said in (({}, "is Mine, and no pricing procedure on a context definition has that label"),
                                  ({"Mine": ["A_Mine", "B_Mine"]}, "is Mine, and 2 pricing procedures have that label: "
