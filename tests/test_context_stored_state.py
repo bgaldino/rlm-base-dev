@@ -23,21 +23,20 @@ from unittest import mock
 from urllib.parse import unquote
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skills", "context-service", "scripts"))
 
 from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
-from scripts.context_service import _client, _payload, _resolve, _stored  # noqa: E402
-from scripts.context_service._apply import ContextApplier  # noqa: E402
-from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
-from scripts.context_service.definition import (  # noqa: E402
-    apply_context_plan,
-    describe_context,
-    diff_context,
-    list_contexts,
-    trace_context,
-)
+from context_service import _client, _payload, _resolve, _stored  # noqa: E402
+from context_service._apply import ContextApplier  # noqa: E402
+from context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
+import apply_context_plan  # noqa: E402
+import describe_context  # noqa: E402
+import diff_context  # noqa: E402
+import list_contexts  # noqa: E402
+import trace_context  # noqa: E402
 
 from _harness import guard_org_access  # noqa: E402  (tests/ is on sys.path when run directly)
 
@@ -320,6 +319,8 @@ def run_task(platform, plan, dry_run=False, verify=False, create=False):
                     task._run_create_flow(CONTEXT_ID, DEFINITION, plan, dry_run=False, activate=False, verify=False)
                 else:
                     task._run_task()
+    except _client.ContextClientError as error:  # the scripts' own; FAILURES would take it for the task's failure
+        raise AssertionError("the task let the scripts' error out") from error
     finally:
         task.logger.removeHandler(handler)
     return out.getvalue()

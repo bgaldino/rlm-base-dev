@@ -28,16 +28,17 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-import scripts.context_service._apply as _apply  # noqa: E402
-import scripts.context_service._client as _client  # noqa: E402
-import scripts.context_service._delete as _delete  # noqa: E402
-import scripts.context_service._model as _model  # noqa: E402
-import scripts.context_service._mutate as _mutate  # noqa: E402
-import scripts.context_service._payload as _payload  # noqa: E402
-import scripts.context_service.definition.diff_context as diff_context  # noqa: E402
-import scripts.context_service.definition.patch_context as patch_context  # noqa: E402
+import context_service._apply as _apply  # noqa: E402
+import context_service._client as _client  # noqa: E402
+import context_service._delete as _delete  # noqa: E402
+import context_service._model as _model  # noqa: E402
+import context_service._mutate as _mutate  # noqa: E402
+import context_service._payload as _payload  # noqa: E402
+import diff_context  # noqa: E402
+import patch_context  # noqa: E402
 
 
 READS_STORED_BINDINGS = _apply.with_stored_bindings

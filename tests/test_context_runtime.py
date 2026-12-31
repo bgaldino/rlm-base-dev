@@ -20,11 +20,12 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-import scripts.context_service._runtime as _runtime  # noqa: E402
-import scripts.context_service._resolve as _resolve  # noqa: E402
-import scripts.context_service.definition.list_context_interfaces as lci  # noqa: E402
+import context_service._runtime as _runtime  # noqa: E402
+import context_service._resolve as _resolve  # noqa: E402
+import list_context_interfaces as lci  # noqa: E402
 
 
 
@@ -1107,7 +1108,7 @@ def test_lci_count_interface_tags_recurses():
 
 
 def test_session_default_scope():
-    from scripts.context_service.instance import context_session as cs
+    import context_session as cs
     A = argparse.Namespace
     base = dict(context_scope=None, query=False, persist=False, update_attr=None, write_tag=None, keep=False)
     check("no later step keeps scope unset", cs.effective_scope(A(**base)) is None)
