@@ -150,5 +150,8 @@ build does not set up:
   main checkout's `.venv-ui` into its project copy only if it exists when the run makes that copy, at the
   start and on each resume, so a run started before the environment was set up takes this path. Run
   `cci task run enable_revenue_insights --org <cci_alias>` afterwards.
+- **An org whose Revenue Settings page has no Revenue Insights switch.** Step 26 of `prepare_rlm_org`
+  fails: "Revenue Insights did not appear within 60 seconds, nor after a reload". Which editions and
+  releases lack the switch was not measured; only a 264 Enterprise scratch org was.
 - **The other insights.** Insights on amendments and on lines that did not change were not checked
   without Data Cloud; don't promise them on a default build.
