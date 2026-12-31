@@ -123,6 +123,24 @@ def test_link_command():
         check(f"{label} is refused", _run_link([], *argv)[0] == 2)
 
 
+def test_link_from_an_installed_skill_folder_is_refused_before_the_deploy():
+    deploy, out, err = mock.Mock(), io.StringIO(), io.StringIO()
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ):
+        os.environ.pop("RLM_OUTPUT_ROOT", None)
+        skill = Path(tmp).resolve() / "context-service"  # installed alone: a SKILL.md and no clone above it
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "SKILL.md").write_text("", encoding="utf-8")
+        with mock.patch.object(link, "HERE", skill / "scripts"), mock.patch.object(Path, "cwd", return_value=skill), \
+                mock.patch.object(link, "retrieve", lambda *a: BASE.format("")), mock.patch.object(link, "deploy", deploy), \
+                mock.patch.object(link, "read_links", lambda *a: []), mock.patch.object(link, "is_active", lambda *a: True), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = link.main(["--target-org", "o", "--context", "Ctx", "--dpe", "DpeA"])
+        written = list(skill.rglob("*.contextDefinition"))
+    check("run inside an installed skill with no RLM_OUTPUT_ROOT: refused, non-zero, nothing written",
+          code != 0 and "RLM_OUTPUT_ROOT" in err.getvalue() and not written, repr((code, err.getvalue(), written)))
+    check("...and the deploy is never called", not deploy.called, repr(deploy.call_args_list))
+
+
 def _link_calls(argv, linked=(), retrieve=None, query=None, readback=None):
     """Run the command with ``sf`` itself stubbed: (exit code, the calls in order, stderr).
 
