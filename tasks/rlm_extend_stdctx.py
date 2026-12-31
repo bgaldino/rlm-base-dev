@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import time
+from urllib.parse import urlsplit
 import requests
 from requests.exceptions import ConnectionError, Timeout, ChunkedEncodingError
 
@@ -661,8 +662,9 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     )
                     time.sleep(wait)
                     continue
+                # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.error(
-                    f"Failed {method.upper()} request to {url}: {response.text}"
+                    f"Failed {method.upper()} request to {urlsplit(url).path}: {response.text}"
                 )
                 self._last_response_status = response.status_code
                 self._last_response_body = response.text
@@ -672,13 +674,15 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                 if attempt < max_attempts:
                     wait = _RETRY_BACKOFF * (2 ** (attempt - 1))
                     self.logger.warning(
-                        f"      Network error on attempt {attempt}/{max_attempts}: {exc}. "
+                        f"      Network error on attempt {attempt}/{max_attempts}: {type(exc).__name__}. "
                         f"Retrying in {wait}s..."
                     )
                     time.sleep(wait)
                 else:
+                    # No org identifier: the host is the org's instance address, and the log is kept.
                     self.logger.error(
-                        f"Failed {method.upper()} request to {url} after {max_attempts} attempt(s): {last_exc}"
+                        f"Failed {method.upper()} request to {urlsplit(url).path} "
+                        f"after {max_attempts} attempt(s): {type(last_exc).__name__}"
                     )
                     self._last_response_status = None
                     self._last_response_body = None

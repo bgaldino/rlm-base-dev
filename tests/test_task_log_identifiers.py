@@ -211,5 +211,65 @@ class ScratchIdentityTest(LogCase):
         self.assertIn("No local SF CLI auth file", self.run_on([]))
 
 
+class RestCallTest(LogCase):
+    """A REST address holds the instance's host; so does a dropped connection's message."""
+
+    URL = f"{INSTANCE}/services/data/v68.0/things"
+    REFUSED = mock.Mock(ok=False, status_code=400, text="refused")
+    TASKS = (
+        ("rlm_refresh_decision_table", "RefreshDecisionTable", "_make_request"),
+        ("rlm_sync_pricing_data", "SyncPricingData", "_make_request"),
+        ("rlm_extend_stdctx", "ExtendStandardContext", "_make_request"),
+        ("rlm_enable_dro_fallout_jeopardy", "EnableDroFalloutJeopardy", "_request"),
+    )
+
+    def dropped(self):
+        import requests
+
+        return requests.exceptions.ConnectionError(f"HTTPSConnectionPool(host='{HOST}', port=443): refused")
+
+    def method_of(self, module_name, class_name, method):
+        module = load(module_name)
+        return module, getattr(make_task(getattr(module, class_name)), method)
+
+    def assert_path_only(self, logged):
+        self.assert_names_no_org(logged)
+        self.assertIn("/services/data/v68.0/things", logged)
+
+    def test_a_refused_request_logs_the_path(self):
+        for module_name, class_name, method in self.TASKS[:3]:
+            with self.subTest(module_name):
+                module, send = self.method_of(module_name, class_name, method)
+                with mock.patch.object(module.requests, "request", return_value=self.REFUSED):
+                    self.assert_path_only(self.logged(lambda: send("get", self.URL)))
+
+    def test_a_dropped_connection_logs_the_path_and_the_error_type(self):
+        import time
+
+        for module_name, class_name, method in (self.TASKS[0], *self.TASKS[2:]):
+            with self.subTest(module_name):
+                module, send = self.method_of(module_name, class_name, method)
+                answered = mock.Mock(ok=True, status_code=204, text="")
+                answered.json.return_value = {}
+                with mock.patch.object(time, "sleep"), \
+                        mock.patch.object(module.requests, "request", side_effect=[self.dropped(), answered]):
+                    logged = self.logged(lambda: send("get", self.URL))
+                self.assert_names_no_org(logged)
+                self.assertIn("ConnectionError", logged)
+
+    def test_the_last_network_error_is_logged_without_the_host(self):
+        import time
+
+        module, send = self.method_of(*self.TASKS[2])
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(module.requests, "request", side_effect=self.dropped()):
+            self.assert_path_only(self.logged(lambda: send("get", self.URL)))
+
+    def test_a_context_service_dry_run_logs_the_path(self):
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        self.assert_path_only(self.logged(lambda: task._make_request("post", self.URL, dry_run=True)))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 import time
 from abc import abstractmethod
+from urllib.parse import urlsplit
 from typing import List
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
@@ -254,14 +255,16 @@ class RefreshDecisionTable(SFDXBaseTask):
             except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
                 if attempt == CONNECTION_ATTEMPTS:
                     raise
+                # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
-                    f"{method.upper()} {url} failed ({exc}); retrying ({attempt}/{CONNECTION_ATTEMPTS - 1})"
+                    f"{method.upper()} {urlsplit(url).path} failed ({type(exc).__name__}); retrying ({attempt}/{CONNECTION_ATTEMPTS - 1})"
                 )
                 time.sleep(2 * attempt)
         if response.ok:
             return response.json()
         else:
-            self.logger.error(f"Failed {method.upper()} request to {url}: {response.text}")
+            # No org identifier: the host is the org's instance address, and the log is kept.
+            self.logger.error(f"Failed {method.upper()} request to {urlsplit(url).path}: {response.text}")
             return None
 
     # Abstract method to get the keychain class, needs to be implemented by subclasses

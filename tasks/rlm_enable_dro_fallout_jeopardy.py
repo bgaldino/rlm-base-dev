@@ -17,6 +17,7 @@ Active, so this task waits until each table it created is Active. Run the DRO de
 refresh after the rules are loaded (prepare_dro does).
 """
 import time
+from urllib.parse import urlsplit
 from typing import Dict, List
 
 # Import before CumulusCI: see tasks/soql_utils.py usage elsewhere (cumulusci replaces the tasks package path).
@@ -78,8 +79,9 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
             except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
                 if attempt == attempts:
                     raise
+                # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
-                    f"{method.upper()} {url} failed ({exc}); retrying ({attempt}/{attempts - 1})"
+                    f"{method.upper()} {urlsplit(url).path} failed ({type(exc).__name__}); retrying ({attempt}/{attempts - 1})"
                 )
                 time.sleep(2 * attempt)
 
