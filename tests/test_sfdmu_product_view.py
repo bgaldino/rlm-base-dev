@@ -466,4 +466,17 @@ for label, orgs, words in (("a second org", ("--target-org", "one", "--target-or
     harness.check(f"{label} exits 2 before any call", code == 2 and not reached and words in err, f"{code} {reached} {err}")
 harness.check("one org reaches the call", len(_org_run("--target-org", "one")[1]) == 1)
 
+# Outside a clone there is no shape catalog to read.
+with tempfile.TemporaryDirectory() as empty:
+    err = io.StringIO()
+    with mock.patch.dict(V.SHAPE_PLANS, {"q3": os.path.join(empty, "q3-pcm")}), \
+            mock.patch.object(V, "Transport", side_effect=AssertionError("the org was called")), contextlib.redirect_stderr(err):
+        try:
+            code = V.main(["capture", "--target-org", "one", "--shape", "q3", "--out", os.path.join(empty, "v.json")])
+        except OSError as exc:
+            code = f"traceback: {type(exc).__name__}"
+lines = err.getvalue().splitlines()
+harness.check("no catalog and no --sku exits 2 with one line naming --sku",
+              code == 2 and len(lines) == 1 and "--sku" in lines[0], f"{code} {lines}")
+
 sys.exit(harness.finish())

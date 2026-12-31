@@ -20,13 +20,14 @@ tool: recapture the baseline after changing it.
 
 Org access: reads.
 
-Exit codes: 0 done, or no difference; 1 `compare` found a difference; 2 a platform error or wrong options; 3 a field
+Exit codes: 0 done, or no difference; 1 `compare` found a difference; 2 a platform error, wrong options, or no
+`--sku` and no catalog to read; 3 a field
 the tool neither compares nor skips.
 
 `capture` is read-only. It exits 3 when PCM returns a filled field the tool neither compares nor
 deliberately skips (`READ`/`SKIPPED`), so a field the platform adds can't pass unseen, and 2 on a
 platform error. Without --sku it takes every StockKeepingUnit in the shape's
-`<shape>-pcm/Product2.csv`: the catalog. Other plans' Product2.csv files are Readonly lookups
+`<shape>-pcm/Product2.csv`: the catalog, which only a clone of the repository has. Other plans' Product2.csv files are Readonly lookups
 (qb's still list two products qb-pcm removed).
 
 `compare` exits 1 when any product differs, and lists each difference by SKU and path. A SKU
@@ -450,7 +451,12 @@ def main(argv=None) -> int:
     d.add_argument("candidate")
     args = ap.parse_args(argv)
     if args.cmd == "capture":
-        skus = sorted(set(args.sku)) if args.sku else shape_skus(args.shape)
+        try:
+            skus = sorted(set(args.sku)) if args.sku else shape_skus(args.shape)
+        except OSError as exc:
+            print(f"cannot read the {args.shape} catalog, which only a clone of the repository has: name the products "
+                  f"with --sku ({exc})", file=sys.stderr)
+            return 2
         try:
             view = {"shape": args.shape, **capture(Transport(args.target_org, terse=True, log_file=True), skus)}
         except SfRestError as exc:
