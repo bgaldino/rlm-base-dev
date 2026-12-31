@@ -780,6 +780,8 @@ class RuntimeSession:
         Dry-run: create only logs, so there is no real id — the dependent steps
         are skipped with a log line (no fabricated id). An ``existing_context_id``
         is still usable for the read steps under dry-run.
+
+        After a refused update, tag write or query no persist is sent.
         """
         summary: Dict[str, Any] = {
             "dry_run": self.dry_run,
@@ -834,7 +836,7 @@ class RuntimeSession:
         # Collect semantic (isSuccess:false) failures across every runtime op so a
         # rejected update/tag/query/persist is surfaced and turns the session's
         # exit non-zero — not just create (the F4 finding). Recorded, not raised,
-        # so the finally-block eviction still runs and every step is attempted.
+        # so the finally-block eviction still runs and every step but the persist is attempted.
         semantic_failures: List[Dict[str, Any]] = []
 
         def _check(step: str, message: Optional[str]) -> None:
@@ -858,7 +860,9 @@ class RuntimeSession:
                 )
                 summary["query"] = query_resp
                 _check("query_record", query_failure(query_resp))
-            if persist_target_mapping_id:
+            if persist_target_mapping_id and semantic_failures:
+                self.log("persist not sent: an earlier step failed.")
+            elif persist_target_mapping_id:
                 persist_resp = self.client.persist_records(
                     context_id=context_id, target_mapping_id=persist_target_mapping_id
                 )

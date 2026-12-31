@@ -38,6 +38,8 @@ of **record IDs** from root to target (e.g. ``0Q0...quoteId`` for a root record,
 node when no specific record targeting is needed (silently returns success but
 does not mutate the value — node-name paths behave identically).
 
+After a refused update, tag write or query the session sends no persist, says so and exits 1.
+
 Org access: writes.
 
 Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a step

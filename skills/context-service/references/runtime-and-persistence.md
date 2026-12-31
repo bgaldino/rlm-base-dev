@@ -541,7 +541,8 @@ or within a single request.
 > poll with `--persist-poll-seconds` / `--poll-seconds` (default 30) and opt out
 > with `--no-confirm-persist` / `--no-confirm` (an answer without a `referenceId` still exits non-zero).
 > `create_context_instance.py` / the session likewise abort (non-zero, no
-> `contextId` emitted) when create reports a failure or gives no `contextId`.
+> `contextId` emitted) when create reports a failure or gives no `contextId`. After a refused update, tag write
+> or query the session sends no persist and exits non-zero.
 
 > **⚠ Persist SKIPS a clean record and REJECTS a dirty record whose node carries
 > non-updateable fields.** Two distinct outcomes, both visible in the tracker

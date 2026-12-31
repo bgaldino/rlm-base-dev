@@ -820,6 +820,25 @@ def test_a_session_ends_at_a_create_refused_in_any_form():
         check(f"a create refused with {refusal} ends the session after that call, exit 1", (code, len(t.calls)) == (1, 1))
 
 
+def test_a_session_sends_no_persist_after_a_refused_step():
+    import contextlib, io
+    refused = {"success": False, "message": "the reason"}
+    steps = {"attributes": ["--update-attr", "-", "A", "1"], "write-through-tags": ["--write-tag", "-", "T", "1"],
+             "query-record": ["--query"]}
+    for path, argv in steps.items():
+        for answer, code_wanted, persists in ((refused, 1, 0), ({"isSuccess": True}, 0, 1)):
+            t = FakeTransport(responses={path: answer, "persist-records": {"referenceId": "16P0"}})
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), mock.patch.object(context_session, "Transport", return_value=t), \
+                    mock.patch.object(context_session, "resolve_mapping_id", return_value=("11O1", "11j1")):
+                code = context_session.main(["--target-org", "x", "--context-id", "C", "--target-mapping-id", "11j1",
+                                             *argv, "--persist", "--no-confirm-persist"])
+            sent = sum("persist-records" in str(call) for call in t.calls)
+            said = err.getvalue().count("persist not sent")
+            check(f"{path} answered {answer}: exit {code_wanted}, {persists} persist sent, said in {1 - persists} line",
+                  (code, sent, said) == (code_wanted, persists, 1 - persists))
+
+
 def _exit_and_output(module, argv, **responses):
     """(exit code, stdout, stderr) of a runtime command whose calls get ``responses``; ``_`` in a key stands for ``-``."""
     import contextlib, io
