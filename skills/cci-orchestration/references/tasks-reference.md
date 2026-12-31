@@ -3775,7 +3775,7 @@
 
 ### `remove_promotion_execution_step`
 
-**Description:** ON DEMAND, in no flow: take the Promotion Execution step that add_promotion_execution_step adds out of the org's default pricing procedure (RLM_DefaultPricingProcedure when none is selected; read in a browser, see check_default_pricing_procedure), whichever library it names. PRICING IS OFFLINE for a few minutes while the procedure is saved. This is the first step to switch promotions off: run it, then switch Promotions for Transactions off on the Revenue Settings page. In the other order prices keep the discount, and nobody can see or manage the promotions behind it. Also run it before an org is used as a template source.
+**Description:** ON DEMAND, in no flow: take the Promotion Execution step that add_promotion_execution_step adds out of the org's default pricing procedure (RLM_DefaultPricingProcedure when none is selected; read in a browser, see check_default_pricing_procedure), whichever library it names. PRICING IS OFFLINE for a few minutes while the procedure is saved. This is the first step to switch promotions off: take the step out of every procedure that carries it (the task works on the one the page selects, so select each such procedure in turn and run it again), then switch Promotions for Transactions off on the Revenue Settings page. In the other order prices keep the discount, and nobody can see or manage the promotions behind it. Also run it before an org is used as a template source.
 
 **Class:** `tasks.rlm_promotions_setup.ManagePromotionExecutionStep`
 
