@@ -15,12 +15,15 @@ metadata:
   destructive: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "build-support"
 ---
 
 # Decision Tables — Manage, Refresh and Verify
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Decision tables are materialised lookups. A refresh reads their source objects and
@@ -84,8 +87,6 @@ cache with no invalidation, and every symptom below is the same bug:
 - **DO NOT** identify a table by `MasterLabel`. On `DecisionTable` that field is the
   constant string `"Decision Tables"` for every row. Use `DeveloperName` (API name) or
   `SetupName` (display label).
-- **DO NOT** hook a refresh to a record's creation when the table's source criteria
-  filter on a state that record reaches later.
 - **DO NOT** treat a `LastSyncDate` as proof the table holds current rows if the sync
   predates the org. A Trialforce spin inherits the template's timestamps.
 - **DO NOT** add a name to a `dt_*_decision_tables` list without confirming the table

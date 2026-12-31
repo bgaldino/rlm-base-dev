@@ -806,6 +806,7 @@ foundations:
       version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + Salesforce documentation + org validation
@@ -820,6 +821,7 @@ foundations:
         - skills/decision-tables/references/build-refresh-tasks.md
         - skills/decision-tables/references/freshness-verdicts.md
         - skills/decision-tables/references/toolkit-scripts.md
+        - skills/decision-tables/references/org-needs.md
       related_skills:
         - pricing-debug
         - pricing-procedures
