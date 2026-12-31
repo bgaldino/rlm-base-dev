@@ -138,9 +138,9 @@ class UiCheckTest(unittest.TestCase):
         auth = mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN"))
         for command, patches, words in (
                 ("shot", [no_selenium], "selenium"), ("user-shot", [no_selenium, auth], "selenium"),
-                ("shot", [driver, *no_sf], "'sf'"), ("user-shot", no_sf, "'sf'"), ("set-password", no_sf, "'sf'"),
+                ("shot", [driver, *no_sf], "'sf'"), ("user-shot", [driver, *no_sf], "'sf'"), ("set-password", no_sf, "'sf'"),
                 ("shot", [driver, *no_sign_in], "No authorization found"),
-                ("user-shot", no_sign_in, "No authorization found"),
+                ("user-shot", [driver, *no_sign_in], "No authorization found"),
                 ("set-password", no_sign_in, "No authorization found")):
             with self.subTest(command=command, words=words):
                 code, lines = self.stopped(command, *patches)
@@ -336,6 +336,29 @@ class UiCheckTest(unittest.TestCase):
                 self.assertEqual(err.getvalue(), "org: alias\n")
                 for secret in ("SECRET", "TOKEN", "TESTVALUE", HOST):
                     self.assertNotIn(secret, out.getvalue())
+
+    def test_a_command_that_fails_after_the_sign_in_has_named_the_org(self):
+        def refuse(request, timeout):
+            if request.get_method() == refused:
+                raise ui_check.urllib.error.HTTPError(HOST, 400, "no", {}, io.BytesIO(b"[" * 200000))
+            return contextlib.nullcontext(io.BytesIO(json.dumps({"records": rows}).encode()))
+        opened = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        driver = mock.Mock(**{"get.side_effect": RuntimeError("no page")})
+        user = ["--username", "u", "--password-env", "V"]
+        for label, argv, refused, rows in (
+                ("no such user", ["set-password", *user], "", []), ("a refused GET", ["set-password", *user], "GET", []),
+                ("a refused POST", ["set-password", *user, "--confirm"], "POST", [{"Id": "USER_ID"}]),
+                ("no page, shot", ["shot", "--out", "x.png"], "", []), ("no page, user-shot", ["user-shot", *user, "--out", "x.png"], "", [])):
+            err = io.StringIO()
+            with self.subTest(label), mock.patch.object(ui_check, "make_driver", return_value=driver), \
+                    mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
+                    mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=refuse), \
+                    mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=opened), \
+                    mock.patch.dict(ui_check.os.environ, {"V": "TESTVALUE"}), \
+                    mock.patch.dict(sys.modules, {n: mock.Mock() for n in ("selenium", "selenium.webdriver", "selenium.webdriver.common", "selenium.webdriver.common.by")}), \
+                    contextlib.redirect_stderr(err), self.assertRaises((SystemExit, RuntimeError)):
+                ui_check.main([*argv, "--target-org", "alias"])
+            self.assertEqual(err.getvalue(), "org: alias\n")
 
     def test_unwritten_screenshot_fails(self):
         with self.assertRaises(SystemExit):

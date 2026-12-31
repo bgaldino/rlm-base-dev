@@ -18,7 +18,8 @@ Org access: deletes.
 Exit codes: 0 done; 1 the work failed, or the password's environment variable is empty; 2 wrong options,
 Selenium or the sf CLI is missing, or the sf CLI gives no sign-in to the org.
 
-Each command names the org as you gave it: ``shot`` and ``user-shot`` on stderr, ``set-password`` in its message.
+Each command names the org as you gave it, on stderr, once the sf CLI has given the sign-in and before it opens a
+page or sends a request.
 
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
@@ -120,13 +121,15 @@ def make_driver():
 
 
 def _sign_in(org):
-    """The org's address and token from the sf CLI."""
+    """The org's address and token from the sf CLI. Names the org on stderr."""
     try:
-        return org_auth(org)
+        signed_in = org_auth(org)
     except FileNotFoundError:
         raise NotReady("the Salesforce CLI ('sf') was not found on PATH; install it or fix PATH") from None
     except SfTokenError as exc:
         raise NotReady(redact_session_urls(exc)) from None
+    print("org:", org, file=sys.stderr)
+    return signed_in
 
 
 @contextlib.contextmanager
@@ -150,6 +153,7 @@ def frontdoor_login(driver, org, path="/lightning/page/home"):
         url = fetch_session_url(org, path)
     except RuntimeError as exc:  # already redacted
         raise NotReady(str(exc)) from None
+    print("org:", org, file=sys.stderr)
     try:
         with _selenium_debug_off():
             driver.get(url)
@@ -184,7 +188,6 @@ def cmd_shot(args):
     driver = make_driver()
     try:
         frontdoor_login(driver, args.target_org, args.path)
-        print("org:", args.target_org, file=sys.stderr)
         wait_ready(driver)
         _save(driver, args.out, args.text)
     finally:
@@ -271,12 +274,11 @@ def _login_as(driver, instance, username, password):
 
 
 def cmd_user_shot(args):
-    instance, _ = _sign_in(args.target_org)
     password = _password(args)
     driver = make_driver()
     try:
+        instance, _ = _sign_in(args.target_org)
         _login_as(driver, instance, args.username, password)
-        print("org:", args.target_org, file=sys.stderr)
         if args.app_path:  # open the app first: record pages render under the last-used app
             driver.get(instance + args.app_path)
             wait_ready(driver)
