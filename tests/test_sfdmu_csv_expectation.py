@@ -2201,9 +2201,10 @@ def baseline_sites():
     # the single `raw.lower()` below expects a string; whichever branch fires leaves the other
     # group `None`.
     # "higher" and "highest" are no severity: "not the highest-numbered one" is about versions.
+    # Nor is "a high one" (a large value), which a command inside a skill says of a row limit.
     pattern = re.compile(
-        rf"(?:\b(?P<count_before>\d+|{counts})\b[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}(?:high(?!er|est)|zero-byte)"
-        rf"|(?:high(?!er|est)|zero-byte)[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}\b(?P<count_after>\d+|{counts})\b)",
+        rf"(?:\b(?P<count_before>\d+|{counts})\b[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}(?:high(?!er|est|\s+one\b)|zero-byte)"
+        rf"|(?:high(?!er|est|\s+one\b)|zero-byte)[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}\b(?P<count_after>\d+|{counts})\b)",
         re.IGNORECASE)
     # `"tests"` (no slash) named a directory here, and `tests/test_pr_gate.py`'s trigger-coverage
     # sweep (`named_paths()`) keeps a slash-free constant only when it names a *file* — a directory
