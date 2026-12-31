@@ -572,5 +572,13 @@ class IdempotencyOrderTest(LogCase):
                 self.assertEqual(export.read_text(), text)
 
 
+class MalformedAddressTest(LogCase):
+    def test_a_dry_run_with_a_malformed_address_does_not_raise_from_the_log_line(self):
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        logged = self.logged(lambda: task._make_request("post", "https://[bad/things", dry_run=True))
+        self.assertIn("POST <malformed address>", logged)
+
+
 if __name__ == "__main__":
     unittest.main()

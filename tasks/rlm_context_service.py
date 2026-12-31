@@ -658,7 +658,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         """
         if dry_run:
             # No org identifier: the host is the org's instance address, and the log is kept.
-            self.logger.info(f"[dry-run] {method.upper()} {urlsplit(url).path} {kwargs.get('json')}")
+            try:
+                path = urlsplit(url).path
+            except ValueError:  # an unmatched bracket in the address
+                path = "<malformed address>"
+            self.logger.info(f"[dry-run] {method.upper()} {path} {kwargs.get('json')}")
             return {}
         # Creating an extension takes longer than the limit for a read (about 40 s on a 264 scratch org).
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT if method == "get" else _MUTATION_TIMEOUT)
