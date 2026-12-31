@@ -220,11 +220,9 @@ class ReorderAppLauncher(BaseSalesforceTask):
             str(out_path),
             str(suite_path),
         ]
-        self.logger.info(
-            "Reordering App Launcher for org %s: %s",
-            org_name,
-            " ".join(cmd),
-        )
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its variables name the org.
+        self.logger.info("Reordering App Launcher for the target org: %s", suite_path)
         result = subprocess.run(
             cmd,
             cwd=str(repo_root),

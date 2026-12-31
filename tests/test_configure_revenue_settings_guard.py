@@ -8,14 +8,20 @@ is stubbed.
 Run:  <cci-venv-python> tests/test_configure_revenue_settings_guard.py
 """
 
+import logging
 import os
 import pathlib
 import re
+import subprocess
 import sys
+import tempfile
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import tasks.robot_utils, tasks.soql_utils  # noqa: E402,F401  (load before cumulusci shadows the tasks namespace)
+import tasks.rlm_configure_revenue_settings as revenue  # noqa: E402
 from tasks.rlm_configure_revenue_settings import (  # noqa: E402
     BASE_CONTEXT,
     DEFAULT_PRICING_PROCEDURE,
@@ -63,7 +69,41 @@ def _passes(q, label="P"):
     return True
 
 
+def _task_log():
+    """What the task logs on a successful run, and the Robot command it started."""
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    task = object.__new__(revenue.ConfigureRevenueSettings)
+    task.org_config = SimpleNamespace(username="someone@example.com", name="my-scratch", scratch=True)
+    task.project_config = SimpleNamespace(repo_root=str(repo), project__package__api_version="68.0")
+    task.logger = logging.getLogger("revenue-settings-log")
+    task.logger.propagate = False
+    task.logger.setLevel(logging.DEBUG)
+    records, commands = [], []
+    handler = logging.Handler()
+    handler.emit = lambda record: records.append(record.getMessage())
+    task.logger.addHandler(handler)
+
+    def fake_robot(cmd, **_kwargs):
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    with tempfile.TemporaryDirectory() as out, mock.patch.object(revenue.subprocess, "run", fake_robot), \
+            mock.patch.object(revenue, "check_pricing_procedure_context"), \
+            mock.patch.object(revenue, "check_urllib3_for_robot"):
+        task.options = {"outputdir": out}
+        task._run_task()
+    task.logger.removeHandler(handler)
+    return "\n".join(records), commands[0]
+
+
 def main():
+    logged, cmd = _task_log()
+    check("the suite still gets the org", "ORG_ALIAS:someone@example.com" in cmd)
+    named = [bad for bad in ("someone@example.com", "my-scratch", "ORG_ALIAS", "--variable", " ".join(cmd))
+             if bad in logged]
+    check("the task logs no org value and no Robot command", not named, str(named))
+    check("the task still logs its step and suite",
+          f"for the target org: {pathlib.Path(__file__).resolve().parent.parent / revenue.DEFAULT_SUITE}" in logged, logged)
     check("extension of the base context passes",
           _passes(_runner(["RLM_SalesTransactionContext"],
                           {"RLM_SalesTransactionContext": BASE_CONTEXT})))
