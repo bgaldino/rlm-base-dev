@@ -483,5 +483,23 @@ class AuthErrorTextTest(LogCase):
         self.assertIn("JSONDecodeError: auth file is not valid JSON", logged)
 
 
+class SimulationLabelTest(LogCase):
+    """The label comes from the task's option: an org alias can end in ``--simulation``."""
+
+    def announced(self, simulation):
+        sfdmu = load("rlm_sfdmu")
+        task = make_task(sfdmu.LoadSFDMUData, {"simulation": simulation})
+        task.pathtoexportjson = "plan"
+        flag = " --simulation" if simulation else ""
+        with mock.patch.object(task, "_prep_runtime"), \
+                mock.patch.object(task, "_get_command", return_value=f"sf --targetusername x--simulation{flag}"), \
+                mock.patch.object(sfdmu.subprocess, "run", completed):
+            return self.logged(task._run_task)
+
+    def test_a_writing_load_is_not_announced_as_a_simulation(self):
+        self.assertIn("Running the SFDMU load for the target org", self.announced(False))
+        self.assertIn("Running the SFDMU load (simulation) for the target org", self.announced(True))
+
+
 if __name__ == "__main__":
     unittest.main()

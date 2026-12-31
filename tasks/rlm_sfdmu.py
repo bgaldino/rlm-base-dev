@@ -621,7 +621,7 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             cmd = self._get_command()
             # No org identifier: a CCI name can be the username, an email address, and the log is kept.
             # The command is not logged, because its arguments name the org.
-            simulation = " (simulation)" if "--simulation" in cmd else ""
+            simulation = " (simulation)" if _as_bool(self.options.get("simulation"), "simulation") else ""
             self.logger.info(f"Running the SFDMU load{simulation} for the target org: {self.pathtoexportjson}")
             result = subprocess.run(cmd, shell=True, capture_output=True, text=True, cwd=self.options.get("dir"))
             
