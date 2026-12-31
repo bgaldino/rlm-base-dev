@@ -18,6 +18,8 @@ Org access: deletes.
 Exit codes: 0 done; 1 the work failed, or the password's environment variable is empty; 2 wrong options,
 Selenium or the sf CLI is missing, or the sf CLI gives no sign-in to the org.
 
+Each command names the org as you gave it: ``shot`` and ``user-shot`` on stderr, ``set-password`` in its message.
+
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
 identity-first login page. Without ``--confirm``, ``set-password`` looks up the user,
@@ -182,6 +184,7 @@ def cmd_shot(args):
     driver = make_driver()
     try:
         frontdoor_login(driver, args.target_org, args.path)
+        print("org:", args.target_org, file=sys.stderr)
         wait_ready(driver)
         _save(driver, args.out, args.text)
     finally:
@@ -236,7 +239,7 @@ def cmd_set_password(args):
         return
     _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password},
           show_answer=False)
-    print("password set for", args.username)
+    print("password set for", args.username, "in", args.target_org)
 
 
 def _require_logged_in(driver):
@@ -273,6 +276,7 @@ def cmd_user_shot(args):
     driver = make_driver()
     try:
         _login_as(driver, instance, args.username, password)
+        print("org:", args.target_org, file=sys.stderr)
         if args.app_path:  # open the app first: record pages render under the last-used app
             driver.get(instance + args.app_path)
             wait_ready(driver)

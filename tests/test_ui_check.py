@@ -185,7 +185,7 @@ class UiCheckTest(unittest.TestCase):
         self.assertEqual(post.data, b'{"NewPassword": "NEW"}')
         self.assertEqual(dict(post.header_items()),
                          {"Authorization": "Bearer TOKEN", "Content-type": "application/json"})
-        self.assertEqual(printed, "password set for u@example.com\n")
+        self.assertEqual(printed, "password set for u@example.com in alias\n")
 
     def failed_set_password(self, failing, answer, value):
         """Run set-password --confirm where the ``failing`` request gets ``answer``; return all that it raised or wrote."""
@@ -320,6 +320,22 @@ class UiCheckTest(unittest.TestCase):
             ui_check.os.environ.pop("UI_CHECK_TEST_PW", None)
             with self.assertRaises(SystemExit):
                 ui_check._password(args)
+
+    def test_the_org_is_named_and_the_sign_in_is_not(self):
+        driver = mock.Mock(current_url=HOST + "/lightning/page/home", title="Home")
+        opened = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        for command, more in (("shot", []), ("user-shot", ["--username", "u@example.com", "--password-env", "V"])):
+            out, err = io.StringIO(), io.StringIO()
+            with self.subTest(command=command), mock.patch.object(ui_check, "make_driver", return_value=driver), \
+                    mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
+                    mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=opened), \
+                    mock.patch.object(ui_check, "wait_ready"), mock.patch.object(ui_check, "_login_as"), \
+                    mock.patch.dict(ui_check.os.environ, {"V": "TESTVALUE"}), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                ui_check.main([command, "--target-org", "alias", "--out", "x.png", *more])
+                self.assertEqual(err.getvalue(), "org: alias\n")
+                for secret in ("SECRET", "TOKEN", "TESTVALUE", HOST):
+                    self.assertNotIn(secret, out.getvalue())
 
     def test_unwritten_screenshot_fails(self):
         with self.assertRaises(SystemExit):

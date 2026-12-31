@@ -190,7 +190,6 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
 - The commands of the Transaction Data Harness (`python skills/txn-data-harness/scripts/txn_harness.py`) that start a run (`plan`, `run`,
   `quote-to-cash`) also end with 3 when the org lacks an account, a product or a setting that the run needs or does not
   answer the reads for them, and with 4 when the config cannot be used or no folder can take the run files.
-- `shot`, `user-shot` and `set-password --confirm` of `ui_check.py` (`robot-testing`) do not print the org.
 - `detect_doors.py` exits 0 when `sf` is missing or nobody is signed in, where the table says 2. To report that
   is its purpose, so this stays.
 - `detect_doors.py` says `Org access: none`. It names no org, but it runs `sf org list`, which may ask a dev hub
