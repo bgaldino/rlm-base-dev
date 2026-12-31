@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
+from scripts.build_harness.harness import org_identity, scenario_runner
 from scripts.build_harness.harness.config import Step, load_prepare_steps
 from scripts.build_harness.harness.io import load_json, write_json
 
@@ -627,3 +630,78 @@ def test_profiles_show_refuses_a_matrix_scenario(capsys, monkeypatch) -> None:
     monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
     assert harness.main(["profiles", "--show", "ent-default"]) == harness.EXIT_CONFIG_ERROR
     assert "ent-no-brand" in capsys.readouterr().err
+
+
+_SIGNED_UP_ID = "00D000000000001AAA"
+_REUSED_ID = "00D000000000002AAA"
+
+# Stands in for `cci`, for `sf` and for the Python that reads CumulusCI's registration. The file `org` holds
+# the id of the org the alias names now; `commands` lists the calls that would act on it.
+_STAND_IN = """#!{python}
+import json, os, sys
+from pathlib import Path
+state, name, args = Path({state!r}), os.path.basename(sys.argv[0]), sys.argv[1:]
+org_id = (state / "org").read_text()
+if name == "sf":
+    print(json.dumps({{"status": 0, "result": {{"id": org_id, "records": [{{"Id": org_id}}]}}}}))
+elif name == "registration":
+    print(json.dumps({{"live": True, "org_id": org_id}}))
+elif args[:2] == ["org", "info"]:
+    print("org_id  " + org_id)
+else:
+    with (state / "commands").open("a") as log:
+        log.write(" ".join(args[:3 if args[0] == "task" else 2]) + "\\n")
+    if args[:3] == ["task", "run", "second"] and not (state / "failed").exists():
+        (state / "failed").touch()
+        sys.exit(1)
+"""
+
+
+@pytest.mark.parametrize("org_now, exit_code, target, commands", [
+    (_SIGNED_UP_ID, harness.EXIT_SUCCESS, None, ["task run second", "org scratch_delete"]),
+    (_REUSED_ID, harness.EXIT_RESUME_BLOCKED, "org_identity_mismatch", []),
+])
+def test_a_failed_build_resumes_only_on_the_org_it_signed_up(
+    tmp_path, monkeypatch, org_now, exit_code, target, commands,
+) -> None:
+    """The org expired after the build failed, and a fresh scratch org took its alias in both registries.
+
+    From the command line down, with stand-in programs: `resume` must run no step on that org and must not delete it."""
+    state, programs = tmp_path / "state", tmp_path / "bin"
+    state.mkdir()
+    programs.mkdir()
+    for name in ("cci", "sf", "registration"):
+        program = programs / name
+        program.write_text(_STAND_IN.format(python=sys.executable, state=str(state)), encoding="utf-8")
+        program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{programs}{os.pathsep}/usr/bin{os.pathsep}/bin")
+    monkeypatch.setenv("RLM_CCI_PYTHON", str(programs / "registration"))
+    # conftest.py stubs both reads for the other tests.
+    monkeypatch.setattr(scenario_runner, "display_org_id", org_identity.display_org_id)
+    monkeypatch.setattr(scenario_runner, "check_cci_binding", org_identity.check_cci_binding)
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_: project)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: None)
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", tmp_path / "runs")
+    monkeypatch.setattr(harness, "load_cci", lambda _path: {"project": {"name": "demo"}})
+    monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {})
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda *_a: [
+        Step(1, "task", "first", None), Step(2, "task", "second", None),
+    ])
+    monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "org_shape": "ent"}])
+
+    (state / "org").write_text(_SIGNED_UP_ID)
+    run_args = _run_args("run-reused")
+    run_args.scenario = ["ent-default"]
+    assert harness.cmd_run(run_args) == harness.EXIT_BUILD_FAILED
+    checkpoint = tmp_path / "runs" / "run-reused" / "scenarios" / "ent-default" / "checkpoint.json"
+    assert load_json(checkpoint)["org_id"] == _SIGNED_UP_ID
+    assert (state / "commands").read_text().splitlines() == ["org scratch", "task run first", "task run second"]
+
+    (state / "commands").write_text("")
+    (state / "org").write_text(org_now)
+    assert harness.cmd_resume(_resume_args("run-reused")) == exit_code
+    assert (state / "commands").read_text().splitlines() == commands
+    result = load_json(tmp_path / "runs" / "run-reused" / "run_summary.json")["scenario_results"][0]
+    assert result["failed_target"] == target
