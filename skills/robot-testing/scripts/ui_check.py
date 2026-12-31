@@ -27,9 +27,10 @@ only, never from the command line. When the request that sets a password fails, 
 HTTP status and the error codes of the answer, and none of its other text.
 
 The frontdoor URL is a live session. It is read inside this process and used for one
-``driver.get``; this script does not print it or put it in an exception message. A screenshot is a viewport capture and shows no URL bar.
+``driver.get``; this script does not print it or put it in an exception message.
 While ``shot`` opens that URL, and while ``user-shot`` types the password, Selenium's Python loggers are
 held above DEBUG. ChromeDriver's own log, and anything outside those two calls, is not covered.
+A screenshot is a viewport capture and shows no URL bar.
 Do not write the URL, the sid or the password to files. Environment: CHROME_BINARY and CHROMEDRIVER_PATH (Chrome for
 Testing; stock Chrome is blocked on managed workstations), HEADED=1 for a visible
 window. Run it with a Python that has selenium (the CumulusCI pipx venv does).
