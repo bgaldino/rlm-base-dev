@@ -894,6 +894,56 @@ def test_the_other_runtime_commands_show_the_reason_of_a_refused_list():
             check(f"{module.__name__}: a handle with {marker} exits 1 with its reason", code == 1 and "the reason" in err)
 
 
+def _exit_on_sf_answer(module, argv, answer, *, http_error=False):
+    """(exit code, stdout, stderr) of a runtime command on the real Transport, ``sf`` printing ``answer``."""
+    import contextlib, io, json, subprocess
+    done = subprocess.CompletedProcess(["sf"], int(http_error), stdout=json.dumps(answer), stderr="")
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(_runtime._client, "_run_sf", return_value=done), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = module.main(["--target-org", "x", *argv])
+    return code, out.getvalue(), err.getvalue()
+
+
+# The three answer shapes below are as an org sent them; the values are invented.
+
+def test_a_measured_unknown_interface_answer_exits_1():
+    import json
+    answer = {"contextDefinitionInterfaceNodeTagList": [], "isSuccess": False}
+    for argv in (["--interface", "Nothing"], ["--interface", "Nothing", "--json"]):
+        code, _, err = _exit_on_sf_answer(lci, argv, answer)
+        check(f"interface refusal with no message and no errorCode {argv}: exit 1, the answer shown",
+              code == 1 and json.dumps(answer) in err)
+
+
+def test_a_measured_unknown_tag_answer_exits_1():
+    import query_context_instance as query
+    reason = ("ContextCoreRuntimeServiceAPIException: "
+              "ContextModificationException: "
+              "Invalid tag attribute name key: [Nope__c]")
+    for label, flags, text in (("tags", [], reason),
+                               ("leaner tags", ["--leaner"], "java.lang.RuntimeException: " + reason)):
+        code, _, err = _exit_on_sf_answer(query, ["--context-id", "C", "--tags", "Nope__c", *flags],
+                                          [{"errorCode": "UNKNOWN_EXCEPTION", "message": text}], http_error=True)
+        check(f"{label}, an HTTP error list: exit 1, the answer shown",
+              code == 1 and "UNKNOWN_EXCEPTION" in err and text in err)
+
+
+def test_a_measured_record_query_answer_exits_0():
+    import json
+    import query_context_instance as query
+    record = {"attributesAndValues": {"Name__c": "a value"}, "businessObjectType": "Account",
+              "childBusinessObjectTypes": [], "contextDataRecordId": "record-1", "currentState": "UPDATED",
+              "lastUpdatedTimeStamp": "2000-01-01T00:00:00.000Z"}
+    answer = {"contextId": "C", "isDone": True, "isSuccess": True,
+              "queryRecords": [{"childQueryRecords": [{"childQueryRecords": [], "record": record}]}]}
+    for argv in ([], ["--json"]):
+        code, out, err = _exit_on_sf_answer(query, ["--context-id", "C", *argv], answer)
+        check(f"record one level down {argv}: exit 0, no error", code == 0 and "Error" not in err)
+        if argv:
+            check("record one level down --json: the answer is shown as it came", json.loads(out) == answer)
+
+
 def test_session_evicts_created_instance_when_lifecycle_step_raises():
     # A post-create step (query) raises. The instance THIS session created must
     # still be evicted (DELETE issued) and the original error must propagate.
