@@ -30,6 +30,8 @@ sys.path.insert(0, str(REPO))
 
 # Everything the two task modules import by name comes first: importing cumulusci empties the
 # ``tasks`` package path, so they are then loaded by path.
+import yaml  # noqa: E402
+
 import tasks.robot_utils  # noqa: E402,F401
 import tasks.setup_ui_utils as utils  # noqa: E402
 import tasks.soql_utils  # noqa: E402,F401
@@ -986,7 +988,7 @@ class LookupTest(unittest.TestCase):
 
 
 class ValidateSetupTest(unittest.TestCase):
-    def check(self, states, auto_fix=False, env=None, install=None):
+    def check(self, states, auto_fix=False, env=None, install=None, required=True):
         task = object.__new__(validate.ValidateSetup)
         task.logger = logging.getLogger("setup-ui-test")
         logging.disable(logging.CRITICAL)
@@ -996,16 +998,38 @@ class ValidateSetupTest(unittest.TestCase):
                 mock.patch.dict(os.environ, env or {}):
             for name in {utils.PYTHON_VARIABLE, "CHROME_BINARY"} - set(env or {}):
                 os.environ.pop(name, None)
-            return task._check_setup_ui(auto_fix)
+            return task._check_setup_ui(auto_fix, required)
 
-    def test_missing_is_a_warning_that_names_the_command(self):
-        result = self.check([(utils.MISSING, "gone")])
-        self.assertEqual(result["status"], validate.WARN)
-        self.assertIn(utils.SETUP_COMMAND, result["detail"])
-        self.installer.assert_not_called()
+    def test_missing_or_broken_fails_when_required_and_warns_when_not(self):
+        for state in (utils.MISSING, utils.BROKEN):
+            for required, status in ((True, validate.FAIL), (False, validate.WARN)):
+                with self.subTest(state=state, required=required):
+                    result = self.check([(state, "gone")], required=required)
+                    self.assertEqual(result["status"], status)
+                    self.assertEqual(result["detail"], f"gone\n  {utils.how_to_set_up(state, 'gone')}")
+                    self.assertIn(utils.SETUP_COMMAND, result["detail"])
+                    self.installer.assert_not_called()
 
     def test_ready_passes(self):
-        self.assertEqual(self.check([(utils.READY, "ok")])["status"], validate.PASS)
+        for required in (True, False):
+            self.assertEqual(self.check([(utils.READY, "ok")], required=required)["status"], validate.PASS)
+
+    def test_the_task_requires_it_unless_told_not_to(self):
+        for options, required in (({}, True), ({"require_ui": "true"}, True), ({"require_ui": "false"}, False),
+                                  ({"require_ui": False}, False)):
+            with self.subTest(options), mock.patch.object(utils.subprocess, "run", side_effect=OSError("not in a test")):
+                task = object.__new__(validate.ValidateSetup)
+                task.logger, task.options = logging.getLogger("setup-ui-test"), options
+                seen = []
+                passed = {"label": "x", "status": validate.PASS, "detail": ""}
+                checks = {name: mock.Mock(return_value=passed) for name in dir(validate.ValidateSetup) if name.startswith("_check_")}
+                checks["_check_setup_ui"] = lambda *args: seen.append(args) or passed
+                with mock.patch.multiple(task, **checks, _log_summary=mock.Mock()):
+                    task._run_task()
+                self.assertEqual(seen, [(False, required)])
+        self.assertIn("require_ui", validate.ValidateSetup.task_options)
+        project = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
+        self.assertIs(project["tasks"]["validate_setup"]["options"]["require_ui"], True)
 
     def test_auto_fix_installs_and_checks_again(self):
         self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.READY, "ok")], True)["status"], validate.FIXED)
@@ -1013,11 +1037,14 @@ class ValidateSetupTest(unittest.TestCase):
         # What is there but does not work is not kept.
         self.assertEqual(self.check([(utils.BROKEN, "no"), (utils.READY, "ok")], True)["status"], validate.FIXED)
         self.installer.assert_called_once_with(REPO, start_over=True)
-        # Asked for and not delivered is a failure; not asked for is a warning (above).
-        self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.BROKEN, "no")], True)["status"], validate.FAIL)
-        failed = self.check([(utils.MISSING, "gone")], True, install=RuntimeError("no network"))
-        self.assertEqual(failed["status"], validate.FAIL)
-        self.assertIn("no network", failed["detail"])
+        # Asked for and not delivered is a failure, required or not. Required, it names the command.
+        for required in (True, False):
+            for state, said, install in ((utils.BROKEN, "set up, but no", None),
+                                         (utils.MISSING, "could not be set up: no network", RuntimeError("no network"))):
+                with self.subTest(required=required, said=said):
+                    failed = self.check([(utils.MISSING, "gone"), (utils.BROKEN, "no")], True, install=install, required=required)
+                    self.assertEqual(failed["status"], validate.FAIL)
+                    self.assertEqual(failed["detail"], said + (f"\n  {utils.how_to_set_up(state)}" if required else ""))
 
     def test_a_wrong_chrome_binary_does_not_cost_a_working_environment(self):
         self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")] * 2, True,
@@ -1033,8 +1060,9 @@ class ValidateSetupTest(unittest.TestCase):
     def test_the_main_checkouts_environment_is_left_alone_and_named(self):
         said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
         for state in (utils.MISSING, utils.BROKEN):
-            for auto_fix, status in ((True, validate.FAIL), (False, validate.WARN)):
-                result = self.check([(state, said)], auto_fix)
+            for auto_fix, required, status in ((True, True, validate.FAIL), (False, True, validate.FAIL),
+                                               (True, False, validate.FAIL), (False, False, validate.WARN)):
+                result = self.check([(state, said)], auto_fix, required=required)
                 self.assertEqual(result["status"], status)
                 self.assertIn("/main/.venv-ui", result["detail"])
                 self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", result["detail"])
@@ -1050,8 +1078,9 @@ class ValidateSetupTest(unittest.TestCase):
         result = self.check([(utils.MISSING, "gone")], True, env={utils.PYTHON_VARIABLE: "/x"})
         self.assertEqual(result["status"], validate.FAIL)
         self.installer.assert_not_called()
-        self.assertEqual(self.check([(utils.MISSING, "gone")], env={utils.PYTHON_VARIABLE: "/x"})["status"],
-                         validate.WARN)
+        for required, status in ((True, validate.FAIL), (False, validate.WARN)):
+            self.assertEqual(self.check([(utils.MISSING, "gone")], env={utils.PYTHON_VARIABLE: "/x"},
+                                        required=required)["status"], status)
 
     def test_a_variable_with_a_short_value_that_is_not_there_is_missing(self):
         # No folder two levels up: that must not matter, because no environment is looked for there.
@@ -1060,10 +1089,19 @@ class ValidateSetupTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: value}):
                 self.assertEqual(utils.check_setup_ui(REPO), (utils.MISSING, said))
             for auto_fix, status in ((False, validate.WARN), (True, validate.FAIL)):
-                result = self.check(utils.check_setup_ui, auto_fix, env={utils.PYTHON_VARIABLE: value})
+                result = self.check(utils.check_setup_ui, auto_fix, env={utils.PYTHON_VARIABLE: value}, required=False)
                 self.assertEqual(result["status"], status)
                 self.assertIn(said, result["detail"])
                 self.installer.assert_not_called()
+
+    def test_a_build_does_not_require_it_while_the_robot_fallback_is_there(self):
+        # When the Document Builder task loses its Robot suite, both calls lose the option and this test goes.
+        self.assertTrue((REPO / wrapper.ROBOT_SUITE).is_file(), "no Robot fallback: a build can require Playwright now")
+        flow = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["flows"]["prepare_core"]
+        steps = [step for step in flow["steps"].values() if step.get("task") == "validate_setup"]
+        self.assertEqual([step.get("options", {}).get("require_ui") for step in steps], [False])
+        preflight = (REPO / "scripts/build_harness/harness/scenario_runner.py").read_text(encoding="utf-8")
+        self.assertEqual(preflight.count('"validate_setup", "-o", "require_ui", "false"]'), 1)
 
     def test_a_crash_of_the_check_names_the_error(self):
         crash = subprocess.CompletedProcess([], 1, "", "Traceback (most recent call last):\n  File x\nOSError: disk\n")

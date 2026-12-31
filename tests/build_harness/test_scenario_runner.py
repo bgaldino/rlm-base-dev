@@ -882,7 +882,8 @@ def test_an_allowed_rule_and_a_warning_are_logged_and_the_build_goes_on(tmp_path
     flags = {"tso": True, "clm_data": True, "flag_rules_allow": "tso-needs-billing"}
     result, commands, scenario_dir = _flag_rules_run(tmp_path, monkeypatch, flags)
     assert result["status"] == "success"
-    assert commands[0] == ["cci", "task", "run", "validate_setup"]
+    # Without Playwright the build goes on, on the Robot fallback, so the preflight does not require it.
+    assert commands[0] == ["cci", "task", "run", "validate_setup", "-o", "require_ui", "false"]
     log = (scenario_dir / "scenario.log").read_text(encoding="utf-8")
     assert "ALLOWED tso-needs-billing" in log and "WARNING clm-data-needs-clm" in log
 
