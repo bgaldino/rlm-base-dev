@@ -71,8 +71,8 @@ the setup path.
 | `list_context_interfaces.py` | Read-only | List (or GET one) context **definition interface** — not tied to a specific definition. |
 
 **Exit codes** (`--help` of each command has its own list): 0 done, nothing to do, or previewed; 1 the check or the work
-failed, also a plan file that can be read but is not a valid plan (`diff_context.py` and `patch_context.py` skip a
-`contexts` entry that is not an object); 2 wrong options, an input file that cannot be read,
+failed, also a plan file that can be read but is not a valid plan (for
+`diff_context.py` and `patch_context.py` also a `contexts` entry that is not an object); 2 wrong options, an input file that cannot be read,
 no `sf` CLI, or no connection or sign-in to the org. Once a write was sent, a lost connection gives 1. Where the
 write is the first call to the org, `create_context_instance.py`, `persist_context_instance.py`,
 `delete_context_instance.py` and `context_session.py` also give 1 for no `sf` CLI, connection or sign-in. A read that

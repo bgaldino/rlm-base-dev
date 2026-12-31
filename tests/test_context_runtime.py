@@ -629,6 +629,20 @@ def test_skip_lint_with_validate_only_is_refused():
     check("--skip-lint with --validate-only exits 2", code == 2)
 
 
+def test_a_contexts_entry_that_is_no_object_is_refused():
+    import json, pathlib, tempfile
+    import diff_context
+    with tempfile.TemporaryDirectory() as tmp:
+        plan = pathlib.Path(tmp, "plan.json")
+        plan.write_text(json.dumps({"contexts": [{"developerName": "A"}, "B"]}))
+        try:
+            diff_context._load_plan_models(plan)
+            refused = False
+        except ValueError:
+            refused = True
+    check("diff and patch refuse a contexts entry that is not an object", refused)
+
+
 def test_summarize_persist_success():
     row = _tracker("Completed", '{"savedNodes": {"Order": ["x"]}, "skippedNodes": [], "errorNodes": {}}')
     s = _runtime.summarize_persist_tracker(row)

@@ -78,7 +78,7 @@ Auth is delegated to the sf CLI (see _client.py) — no tokens handled here.
 Org access: reads.
 
 Exit codes: 0 patch written or printed, or nothing to patch; 1 a call failed, or no definition can be built
-from the plan (a ``contexts`` entry that is not an object is skipped); 2 wrong options, a plan that cannot be read, ``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
+from the plan (also one with a ``contexts`` entry that is not an object); 2 wrong options, a plan that cannot be read, ``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
 import json
