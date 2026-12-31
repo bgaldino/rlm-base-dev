@@ -2,9 +2,10 @@
 """The Playwright setup scripts (scripts/setup_ui/) and the CCI side that runs them: no browser, no org.
 
 Covers what must hold without a live page: session material never reaches the output or a result
-file, a missing environment runs the Robot suite with a warning, a Playwright failure never does,
-and a failure is worded so that the build harness does not repeat the step. The same code in a real
-browser: tests/test_setup_ui_browser.py.
+file, a missing environment runs the Document Builder Robot suite with a warning (Revenue Insights
+warns and changes nothing), a Playwright failure never runs a suite, and a failure is worded so
+that the build harness does not repeat the step. The same code in a real browser:
+tests/test_setup_ui_browser.py.
 
 Run:  python tests/test_setup_ui.py
 """
