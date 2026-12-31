@@ -38,9 +38,12 @@ quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForR
 1. the definition's `ruleLibraryName`, matched against the library Name, when it is given;
 2. otherwise, without `quote_id`, the org's default promotions library. It stops before any write when that name is not
    on the org or the settings cannot be read;
-3. with `quote_id`, or on an org with no default, the only library, or of several a complete one first, then the
-   one with ApiName `GlobalPromotionsManagement`. With `quote_id`, `RLM_SalesTransactionPromotions` is never counted.
-   The quote recommendation path was measured with `GlobalPromotionsManagement`.
+3. with `quote_id`, the library the Promotion Execution step of `RLM_DefaultPricingProcedure` names (after the
+   setup flow, `RLM_SalesTransactionPromotions`). It stops before any write when the procedure has no such step,
+   when its steps name more than one library, when the named library is not on the org, or when that library's
+   Line Rewards group is `Stacked` (step 8);
+4. without `quote_id`, on an org with no default, the only library, or of several a complete one first, then the one with ApiName
+   `GlobalPromotionsManagement`.
 
 A promotion stays in the library it was made in. When a rerun reuses one from another library, the task warns that
 pricing never applies it: give the definition a new name and a new `promotionCode`. The task creates no licence,
@@ -174,7 +177,9 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
 6. `apply_context_promotions` applies the context plan `Promotions`, which adds the attribute
    `CartLineProductSellingModel__c` tagged `productSellingModel__c` (the `__c` suffix is mandatory in an
    extended context).
-7. `create_promotions_rule_library` makes the library that only quote recommendations use. It reuses a library of
+7. `create_promotions_rule_library` makes a library on the promotions context. `manage_promotions` uses it
+   when a definition names it with `ruleLibraryName`, with `quote_id` when the Promotion Execution step names
+   it, or without `quote_id` on an org with no default library. It reuses a library of
    usage type `GlobalPromotionsForRLM` that is complete
    (latest version Active, with `accountId`, `contactId` and `productSellingModel` mapped), and otherwise
    creates `GlobalPromotionsManagement` beside any incomplete one. It finishes a Draft it left behind, and
@@ -185,7 +190,13 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    step 8.
 8. `create_promotions_transaction_library` creates `RLM_SalesTransactionPromotions` on
    `RLM_SalesTransactionContext`, with eleven tag mappings, and activates it. It refuses while
-   `enableGlobalPromotionsForRevenueCloud` is off.
+   `enableGlobalPromotionsForRevenueCloud` is off. When this run creates the library, it sets the library's
+   Line Rewards evaluation group (`PromotionExecutionEvalGrp`) to `FirstEligiblePromotion` and reads it back; a
+   library already on the org is never changed. Cross Line Rewards and Cart Rewards stay `Stacked`. Under
+   `Stacked` Line Rewards, two coupon promotions on one line both applied (550 to 400) and the quote
+   recommendation refresh applied neither ("Stacked promotion strategy is not supported by this insight step");
+   under `FirstEligiblePromotion` one applied (450) and the refresh named the other "less favorable".
+   `HighestDiscount` is refused for this library's usage type. [Measured: 2026-12-30, 264, scratch, one org]
 9. `add_promotion_execution_step` adds a list group, a filter and the Promotion Execution step to the default
    pricing procedure on the org, after the bundle-based adjustments. The filter leaves out contracted lines and
    lines priced at the last transaction price. The shipped procedure never has the step, because the step needs
@@ -260,14 +271,14 @@ configurator included:**
 |---|---|
 | The settings, without `enableGlobalPromotionsForRevenueCloud` (step 3). `enableUnifiedPromotions` cannot be switched off again. Where the left-out setting is already on, it stays on, and without a default library Configure stays blocked | That setting (step 2), and the check of step 1 |
 | `PromotionDesignerBasic` (step 4) | `RevPromotionsManagement`, a recorded skip in step 4 while that setting is off; where it is on already, the step assigns this one too, unless the user has it |
-| The context definition and the library for quote recommendations (steps 5 to 7) | The sales transaction library, the pricing step, the default library and a promotion (steps 8 to 11) |
+| The context definition and the library of step 7 (steps 5 to 7) | The sales transaction library, the pricing step, the default library and a promotion (steps 8 to 11) |
 
 The last step logs what was left out. On an org spun from it, run `prepare_promotions` with the `tso` flag off to set up the rest.
 [Measured: 2026-12-30, 264, one Enterprise scratch org built without the flag: the flow succeeded without a definition, the
 procedure and the default did not change, and Configure opened from a quote line; the setting was off at the start]
 That Configure stays blocked where the setting was on already is [inferred]: that the setting then stays on, and that it blocks
-Configure without a default, were measured apart on that org. [Open: not run on a spun org. If the spun org has the library for quote
-recommendations, it was made while the setting was off: whether recommendations work with it was not tried]
+Configure without a default, were measured apart on that org. [Open: not run on a spun org. If the spun org has the library of step 7,
+it was made while the setting was off: whether recommendations work with it was not tried]
 
 **A full template org for testing** is a build with the `tso` flag, followed by the post-spin steps, with promotions set up
 by hand after them. The flag stays on for these; without the first one, the last refuses:
@@ -398,12 +409,14 @@ promotion: false before apply, true after apply, false after revert, unchanged a
 [Measured: 2026-11-30, 264, scratch org, no quote] On a scratch org without Revenue Insights the `quote_id`
 path could not run (`QuoteLineItemRecommendation` not describable, refresh answered "Unsupported action
 type"). On an org with Revenue Insights on and the quote's `IsRevenueRecommendationEnabled` true, apply with
-`quote_id`, rerun and revert were run live: apply ended "Applied: line ... resulting in a $1500.0 discount",
+`quote_id`, rerun and revert were run live, when the task still used the library of step 7 and revert repriced nothing
+(the current path: [Known limitations](#known-limitations)): apply ended "Applied: line ... resulting in a $1500.0 discount",
 the rerun reused the promotion and verified again, and revert deactivated it, refreshed, and the incumbent
 was Applied again. Before the per-quote check existed, an apply on a quote with the flag false created and
 activated the promotion and then failed at the refresh; the task now refuses that quote before any write.
 Verify fails correctly when the line's selling model differs from the
-definition's or the incumbent offers the larger discount (the largest discount wins).
+definition's or the incumbent offers the larger discount (the largest discount wins, measured with a library on the cart context; under
+`FirstEligiblePromotion` see [Known limitations](#known-limitations)).
 [Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py]
 [Open: the same chain on a freshly built org with Data Cloud after Revenue Insights is turned on]
 
@@ -418,7 +431,7 @@ definition's or the incumbent offers the larger discount (the largest discount w
 | `discountType`, `discountValue` | `AmountOff` or `PercentageOff`, and the amount |
 | `isAutomatic` | `true`: the pricing step applies the promotion by itself, and the task sends no coupon, because the platform refuses one on an automatic promotion. Left out or `false`: a person applies it in the quote line's side panel. [Measured: 2026-12-28 and 2026-12-29, 264, one Enterprise scratch org] |
 | `deactivateOnApply` | Names of incumbent promotions to switch off (equal-discount ties) |
-| `ruleLibraryName` | The library's `Name`, not its `ApiName`. Without it the promotion goes into the org's default library, but **with `quote_id` into `GlobalPromotionsManagement`**, for quote recommendations: the pricing step never applies that one. For a promotion that reaches prices, leave `quote_id` out, or name `RLM_SalesTransactionPromotions` here |
+| `ruleLibraryName` | The library's `Name`, not its `ApiName`. Without it the promotion goes into the org's default library, and **with `quote_id` into the library the pricing procedure's Promotion Execution step names**; with no such step the task stops |
 
 3. Preview, then run. With a quote, as here, the task checks the quote recommendation:
 
@@ -446,8 +459,21 @@ Apply writes `<definition>.<org id>.state.json` (gitignored), one file per org, 
 whether apply itself activated the promotion, and the incumbents it deactivated. A definition reused on
 another org never reads this org's file. Revert deactivates the promotion only when apply activated it,
 reactivates only the recorded incumbents (also when the promotion was deleted by hand), then resets the file
-to nothing recorded and refreshes the quote so the engine falls back to the incumbent. A second revert
-reports "Already reverted" and, with `-o quote_id`, still refreshes the quote. A corrupt state file, or one
+to nothing recorded and refreshes the quote so the engine falls back to the incumbent.
+
+**With `-o quote_id`, revert then reprices the whole quote with Force** (Place Sales Transaction,
+`pricingPref: Force`, `taxPref: Skip`, one Quote PATCH record), waits up to about two and a half minutes for
+`Quote.CalculationStatus = CompletedWithPricing`, and fails if a `QuoteLinePriceAdjustment` row with source
+Promotion and the reverted promotion as its cause is left on the quote. Deactivating and refreshing do not
+remove the adjustment apply wrote: the line keeps the discount until a Force reprice, which removed it and
+restored the list price. [Measured: 2026-12-30, 264, scratch, one org] Every line of the quote is repriced, not
+only the promoted one. Without `quote_id` nothing is repriced, and a quote that carries the promotion's adjustment
+keeps the discount until it is repriced with Force. Nor is anything repriced when the promotion is still active
+after the revert (it was active before apply, or `-o reactivate` kept it on): a reprice keeps an active
+promotion's adjustment, and the quote keeps the discount [inferred].
+
+A second revert reports "Already reverted" and, with `-o quote_id`, still refreshes and reprices the quote,
+unless the promotion is still active or was deleted. A corrupt state file, or one
 recorded for another promotion name, stops both operations (fix or delete it). Without a state file revert
 refuses when the promotion exists; pass `-o reactivate "<names>"` (or `-o reactivate none`), which
 reactivates only the named incumbents and leaves the promotion on unless `-o deactivate_promotion true` is
@@ -489,6 +515,25 @@ So a library that has held a promotion stays; leave it in place and point `ruleL
 
 Keep, per org: the definition file, the promotion id, the quote id and the verify row. Do not commit them.
 
+## Known limitations
+
+What the Line Rewards and revert measurements covered: one org, one quote line, quantity 1, amount-off line
+promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
+
+- **Revert with `quote_id` reprices the whole quote with Force.** Every line is repriced, not only the one the
+  promotion was on. Leave `quote_id` out to reprice nothing; the quote then keeps the discount.
+- **Priority or amount:** under `FirstEligiblePromotion` the promotion kept was both the higher priority and the
+  larger discount, so which of the two decides is not established.
+- **The configurator page itself:** the configurator's prices were read through the configure API, not on the
+  page.
+- **Cross-line, cart and percent promotions:** not tried, nor promotions without a coupon code. Whether a
+  cross-line or cart promotion is skipped while its group stays `Stacked` is not shown.
+- **A new library version:** whether the Line Rewards setting survives a new version of the library is not
+  established.
+- **A library made before this setting, or by a setup run that stopped after making it:** a run reuses the
+  library and leaves its Line Rewards group as it is. Read the group's `EvaluationMethod` and, if it is `Stacked`,
+  set it by hand. Whether one promotion alone fails to apply on a quote under `Stacked` is not shown.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -503,7 +548,10 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |
 | "Not available on this org: ..." | Feature objects absent | Prerequisites above |
-| "Expected exactly one promotions rule library" | None or several. With `quote_id` it says "found 0" when `RLM_SalesTransactionPromotions` is the only one on the org, because that is not a library for quote recommendations | Create or name it; set `ruleLibraryName` |
+| "Expected exactly one promotions rule library" | None or several | Create or name it; set `ruleLibraryName` |
+| "has no Promotion Execution step", "names rule library ..., and no such promotions library" or "not one library" (with `quote_id`) | The pricing procedure does not run promotions, names a library that is gone, or names several | `cci flow run prepare_promotions_default --org <cci_alias>` when the step is missing or is the flow's own; otherwise set `ruleLibraryName` |
+| "The Line Rewards group of rule library ... is Stacked" (with `quote_id`) | The library was made before the setup set the group, or by hand | Set the group's `EvaluationMethod` to `FirstEligiblePromotion` ([Known limitations](#known-limitations)), or set `ruleLibraryName` |
+| Revert: "Force reprice of quote ... failed", "Force reprice of quote ... reported success=false", "still has ... adjustment(s) of promotion" or "did not reach CompletedWithPricing" | The Force reprice did not remove the adjustment, or pricing did not finish in time; the promotion is already reverted | Read the quote's `CalculationStatus` and adjustment rows, fix what stops the reprice and rerun the same revert with `quote_id`, or leave the quote as it is: it keeps the discount until it is repriced with Force |
 | Active, but no Applied row names it | Line not capable, or an equal or larger discount wins | Matching file |
 | Refresh answers success, nothing applied | Refresh success is not a match | Read the verify query |
 | Create answers an error naming the library | Library missing or wrong usage type | Prerequisites |

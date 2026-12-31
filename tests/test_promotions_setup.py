@@ -36,6 +36,7 @@ STEPS = [s["name"] for s in OVERLAY["addSteps"]]
 BEFORE, AFTER = "2026-01-01T00:00:00.000+0000", "2026-01-03T00:00:00.000+0000"
 MADE = "2026-01-02T00:00:00.000+0000"
 FIELD = mod.DEFAULT_LIBRARY_FIELD
+GROUPS = ("Parent", "Line Rewards", "Cross Line Rewards", "Cart Rewards")
 
 
 def resp(body=None, status=200):
@@ -61,7 +62,7 @@ class Org:
     def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
                  procedure=True, default_procedure=mod.DEFAULT_PRICING_PROCEDURE):
         self.default_procedure = default_procedure
-        self.libs, self.versions, self.maps, self.writes = [], {}, {}, []
+        self.libs, self.versions, self.maps, self.writes, self.groups = [], {}, {}, [], {}
         for lib in libraries:
             self.add_library(lib)
         self.settings = {"enableGuidedSelling": "true"}
@@ -70,10 +71,14 @@ class Org:
         self.steps = [base_step("Applybundlebasedadjustments", 1), *steps]
         self.active, self.saved, self.transactions = active, saved, transactions
         self.context, self.procedure = context, procedure
+        self.ignore_group_writes = False
 
     def add_library(self, name, context=mod.TRANSACTION_CONTEXT, status="Active", complete=True):
         self.libs.append({"Id": f"id-{name}", "ApiName": name, "Name": name, "ContextDefinitionName": context,
                           "CreatedDate": MADE})
+        # The platform makes the evaluation groups with the library: Parent Sequenced, the rest Stacked.
+        self.groups[f"id-{name}"] = {g: {"Id": f"g-{name}-{g}", "EvaluationMethod": "Sequenced" if g == "Parent"
+                                         else "Stacked"} for g in GROUPS}
         self.versions[f"id-{name}"] = [{"Id": f"v-{name}", "VersionNumber": 1.0, "Status": status}]
         self.maps[name] = [m for m, _ in mod.TRANSACTION_TAG_MAPPINGS] if complete else ["accountId"]
 
@@ -84,6 +89,10 @@ class Org:
             return resp({})
         if path == "/query/":
             q = kw["params"]["q"]
+            if "FROM PromotionExecutionEvalGrp" in q:
+                lib, name = q.split("RuleLibraryId = '")[1].split("'")[0], q.split("Name = '")[1].split("'")[0]
+                row = self.groups.get(lib, {}).get(name)
+                return resp({"records": [dict(row)] if row else []})
             if "FROM RuleLibraryVersion" in q:
                 return resp({"records": self.versions.get(q.split("RuleLibraryId = '")[1].split("'")[0], [])})
             if "FROM RuleLibrary" in q:
@@ -105,6 +114,11 @@ class Org:
             return resp({"id": f"id-{body['ApiName']}", "success": True})
         if method == "PATCH" and "/RuleLibraryVersion/" in path:
             self.versions["id-" + path.rsplit("/v-", 1)[1]][0]["Status"] = kw["json"]["Status"]
+            return resp(None, 204)
+        if method == "PATCH" and "/PromotionExecutionEvalGrp/" in path:
+            group = next(g for gs in self.groups.values() for g in gs.values() if path.endswith("/" + g["Id"]))
+            if not self.ignore_group_writes:
+                group.update(kw["json"])
             return resp(None, 204)
         raise AssertionError((method, path))
 
@@ -177,11 +191,36 @@ class Setup(unittest.TestCase):
         org = Org([CART])
         self.flow(org)
         self.assertWorking(org)
-        self.assertEqual([w[0] for w in org.writes], ["POST", "POST", "PATCH", "OVERLAY", "DEPLOY"])
+        self.assertEqual([w[0] for w in org.writes], ["POST", "POST", "PATCH", "PATCH", "OVERLAY", "DEPLOY"])
         org.writes.clear()
         self.flow(org)
         self.assertEqual(org.writes, [])
         self.assertWorking(org)
+
+    def test_a_library_this_run_makes_evaluates_line_rewards_first_eligible(self):
+        org = Org()
+        self.run_task(org, mod.CreatePromotionsTransactionLibrary)
+        methods = {name: g["EvaluationMethod"] for name, g in org.groups[f"id-{OURS}"].items()}
+        self.assertEqual(methods, {"Parent": "Sequenced", "Line Rewards": "FirstEligiblePromotion",
+                                   "Cross Line Rewards": "Stacked", "Cart Rewards": "Stacked"})
+        self.assertEqual([w for w in org.writes if "EvalGrp" in w[1]],
+                         [("PATCH", f"/sobjects/PromotionExecutionEvalGrp/g-{OURS}-Line Rewards",
+                           {"EvaluationMethod": "FirstEligiblePromotion"})])
+
+    def test_a_library_already_on_the_org_keeps_its_evaluation_groups(self):
+        """Reused complete, or finished from a Draft an earlier run left: neither is changed."""
+        for org in (Org([OURS]), Org()):
+            if not org.libs:
+                org.add_library(OURS, status="Draft", complete=False)
+            self.run_task(org, mod.CreatePromotionsTransactionLibrary)
+            self.assertEqual(org.groups[f"id-{OURS}"]["Line Rewards"]["EvaluationMethod"], "Stacked")
+            self.assertFalse([w for w in org.writes if "EvalGrp" in w[1]])
+
+    def test_a_line_rewards_setting_that_does_not_read_back_stops_the_run(self):
+        org = Org()
+        org.ignore_group_writes = True
+        with self.assertRaisesRegex(Exception, "Line Rewards group of .* evaluates Stacked, not FirstEligiblePromotion"):
+            self.run_task(org, mod.CreatePromotionsTransactionLibrary)
 
     def test_a_default_that_is_the_cart_library_is_replaced(self):
         org = Org([CART], default=CART)

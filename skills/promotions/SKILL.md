@@ -65,14 +65,16 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
    skipped with "No Promotion element found". Find capable lines first:
    [matching-and-tie-rules.md](references/matching-and-tie-rules.md).
 4. **To win a line against an incumbent, offer more, or deactivate the incumbent when equal.** An equal
-   discount is a non-deterministic tie. [Measured: 2026-09-08, 264, demo org, not a fresh build]
+   discount is a non-deterministic tie. [Measured: 2026-09-08, 264, demo org, not a fresh build, with a library
+   on the cart context; under `FirstEligiblePromotion` see the runbook's Known limitations]
 5. **Pass the org prerequisites before creating anything.** The feature objects can be absent; the task
    reports which. Facts and open checks: [post-spin-runbook.md](references/post-spin-runbook.md#org-prerequisites).
 6. **Run `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file> [-o
    manage_promotions__quote_id <id>]`, after you have read the warning above.** If it stops, run it again: each
    step reuses what is right. Steps 8 to 10 refuse an org with another default library or Promotion Execution step. Use
    the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>` for later promotions
-   or `-o operation revert`; a revert leaves the libraries, the step and the settings. The cases that stop a
+   or `-o operation revert` (with `quote_id` it reprices the whole quote with Force, unless the promotion
+   stays active or was deleted); a revert leaves the libraries, the step and the settings. The cases that stop a
    step: [post-spin-runbook.md](references/post-spin-runbook.md#setup-flow-prepare_promotions).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
@@ -136,7 +138,8 @@ definition `skills/promotions/assets/promotion.example.json`.
 The create API stores a `Promotion` row and compiles its rule into a `RuleLibrary` whose usage type is
 `GlobalPromotionsForRLM`. Activation is a field update on the row. The `refreshQuoteRecommendations`
 action runs each quote line through its pricing procedure; where the procedure has a promotion element,
-the engine evaluates the active promotions, applies the most favorable discount and writes a
+the engine evaluates the active promotions, applies the most favorable discount (measured with a library on the
+cart context) and writes a
 `QuoteLineItemRecommendation` with `Category = 'Promotion'` and `Status = 'Applied'`.
 [Measured: 2026-09-08, 264, demo org, not a fresh build]
 The action's access check is org-level: Revenue Insights enabled and its rollout gate enabled, plus Core
@@ -164,7 +167,8 @@ Example 1 — apply a promotion to one quote line and prove it.
    include, `QuoteLineItemRecommendation` is not describable and the refresh answers "Unsupported action type".
    The per-quote gate: with `Quote.IsRevenueRecommendationEnabled` false, apply and revert refuse the quote before
    any write (revert can run without `quote_id`). The task never sets the field.
-   Matching: the line's selling model must equal the definition's, and the largest discount wins.
+   Matching: the line's selling model must equal the definition's, and the largest discount wins (measured with the
+   cart library; under `FirstEligiblePromotion` see the runbook's Known limitations).
    What was measured: [the runbook](references/post-spin-runbook.md#apply).
    Deleting by hand (revert, deactivate, then delete; a library that has held a promotion cannot be
    deleted) is in the runbook's Delete section.
@@ -172,8 +176,8 @@ Example 1 — apply a promotion to one quote line and prove it.
 Example 2 — a second promotion with the same discount does not take over.
 
 1. Create promotion B with the same amount as active promotion A on the same product and selling model.
-2. Refresh; the winner may be either. Put A's name in `deactivateOnApply`, rerun, and B is the sole
-   candidate. Revert reactivates A.
+2. Refresh; the winner may be either (measured with a library on the cart context). Put A's name in
+   `deactivateOnApply`, rerun, and B is the sole candidate. Revert reactivates A.
 
 Example 3 — a line stays skipped.
 
@@ -208,8 +212,8 @@ Run each query after the write and compare; the task's own "Applied" log line is
 - **Rule libraries (`prepare_promotions`; with the `tso` flag on it makes no `RLM_SalesTransactionPromotions`, step or
   default, so expect none of the three that was not there before):** synchronous.
   `sf data query -q "SELECT Id, ApiName, ContextDefinitionName FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'" --target-org <sf_alias_or_username>`
-  must return `RLM_SalesTransactionPromotions` on `RLM_SalesTransactionContext`, and a complete library beside it for
-  quote recommendations (`GlobalPromotionsManagement`, unless the org had its own). For each,
+  must return `RLM_SalesTransactionPromotions` on `RLM_SalesTransactionContext`, and a complete library beside it,
+  `GlobalPromotionsManagement` unless the org had its own. For each,
   `sf data query -q "SELECT VersionNumber, Status FROM RuleLibraryVersion WHERE RuleLibraryId = '<Id>' ORDER BY VersionNumber DESC" --target-org <sf_alias_or_username>`
   must show the latest version `Active`. Tag mappings are read through the Connect GET
   `/connect/context-rules/context-tag-mappings/rule-library-api-name/<ApiName>/version-number/<n>`
@@ -222,6 +226,12 @@ Run each query after the write and compare; the task's own "Applied" log line is
   `sf data query -q "SELECT ApiName, IsActive, LastModifiedDate FROM ExpressionSetVersion WHERE ApiName LIKE 'RLM_DefaultPricingProcedure%'" --target-org <sf_alias_or_username>`.
   `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name RLM_DefaultPricingProcedure --params`
   must show one `PromotionExecution` step whose `RuleLibrary` is `RLM_SalesTransactionPromotions`; none after a remove.
+- **Line Rewards (step 8, a library the run made):** synchronous.
+  `sf data query -q "SELECT Name, EvaluationMethod FROM PromotionExecutionEvalGrp WHERE RuleLibraryId = '<Id>'" --target-org <sf_alias_or_username>`
+  must show `Line Rewards` as `FirstEligiblePromotion`; Cross Line Rewards and Cart Rewards stay `Stacked`.
+- **Revert with `quote_id`:** wait until the quote's `CalculationStatus` reads `CompletedWithPricing`, then
+  `sf data query -q "SELECT Id FROM QuoteLinePriceAdjustment WHERE QuoteLineItem.QuoteId = '<QuoteId>' AND AdjustmentSource = 'Promotion' AND PriceAdjustmentCauseId = '<PromotionId>'" --target-org <sf_alias_or_username>`
+  must return no row once the promotion is inactive ([runbook](references/post-spin-runbook.md#revert)).
 - **Org default promotions library:** once the settings deploy has finished there is nothing to wait for. Retrieve
   into a temporary folder:
   `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`.

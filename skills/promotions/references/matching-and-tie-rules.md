@@ -45,7 +45,8 @@ promotion that matches no line of that quote].
 ## Which promotion wins
 
 Competing promotions on a line share `ExclusivityType` and `DiscountOrder` values. In the measured
-org they were `Class` and `MostExpensive`; the engine applied the most favorable discount, and the
+org they were `Class` and `MostExpensive`; the engine applied the most favorable discount (this was a library on
+the cart context; under `FirstEligiblePromotion`, see the runbook's Known limitations), and the
 `Reasoning` of the winner names the losers: "Alternative promotions, including [<Name> (coupon <C>)] were
 not applied because they offer a less favorable discount."
 [Measured: 2026-09-08, 264, demo org, not a fresh build]

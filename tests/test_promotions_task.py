@@ -17,7 +17,22 @@ from xml.etree import ElementTree as ET
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
+import tasks  # noqa: E402
+
+# The first CumulusCI import empties the path of the `tasks` package, and this module needs two others that import
+# CumulusCI. cci puts the path back when it loads the project; do the same here.
+try:
+    import cumulusci.core.config.project_config  # noqa: E402,F401
+except ImportError:
+    pass
+tasks.__path__ = [str(REPO / "tasks")]
 from tasks import rlm_promotions as mod  # noqa: E402
+
+
+def promotion_step(library):
+    """A Promotion Execution step as the org returns it."""
+    return {"name": "ExecutePromotions", "actionType": mod.STEP_ACTION,
+            "customElement": {"parameters": [{"name": "RuleLibrary", "value": library}]}}
 
 DEFN = {"name": "P", "promotionCode": "C", "productCode": "PC", "sellingModel": "SM",
         "discountType": "AmountOff", "discountValue": 5, "deactivateOnApply": ["Old"]}
@@ -98,19 +113,24 @@ class FlowTests(unittest.TestCase):
         self.path = str(Path(self.tmp.name) / "d.json")
         Path(self.path).write_text(json.dumps(DEFN))
         self.state = Path(self.path + ".00Dorg.state.json")
+        sleep = mock.patch.object(mod.time, "sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def task(self, promos, applied=None, libs=None, absent=(), refresh=None, org_id="00Dorg", quote_flag="no field",
-             default="", held=None, **options):
+             default="", held=None, steps=("Lib",), place=None, calc="CompletedWithPricing", left=(),
+             line_rewards="FirstEligiblePromotion", **options):
         t = mod.ManagePromotions.__new__(mod.ManagePromotions)
         t.options = dict(definition=self.path, **options)
         t.logger = mock.Mock()
-        t.calls = []
+        t.calls, t.queries = [], []
         t.org_config = SimpleNamespace(username="u", org_id=org_id)
         t.project_config = SimpleNamespace(project__package__api_version="68.0")
         t._default_library = mock.Mock(side_effect=default if isinstance(default, Exception) else [default])
+        t._procedure = mock.Mock(return_value=({}, [promotion_step(s) for s in steps]))
         libs = [{"Id": "l1", "ApiName": "Lib", "Name": "Lib"}] if libs is None else libs
 
         def api(method, path, **kw):
@@ -122,6 +142,11 @@ class FlowTests(unittest.TestCase):
                 return resp({}, 404 if any(path.split("/")[-2] == a for a in absent) else 200)
             if path == "/query/":
                 q = kw["params"]["q"]
+                t.queries.append(q)
+                if "SELECT CalculationStatus FROM Quote" in q:
+                    return resp({"records": [{"CalculationStatus": calc}]})
+                if "FROM QuoteLinePriceAdjustment" in q:
+                    return resp({"records": list(left)})
                 if "FROM Quote WHERE" in q:
                     return resp({"records": [] if quote_flag == "missing" else
                                  [{"Id": "q1", "IsRevenueRecommendationEnabled": quote_flag is True}]})
@@ -135,6 +160,11 @@ class FlowTests(unittest.TestCase):
                     return resp({"records": [{"Id": "m1", "Name": "SM"}]})
                 if "SELECT RuleLibraryId" in q:
                     return resp({"records": [{"RuleLibraryId": held, "RuleLibrary": {"Name": "Old library"}}]})
+                if "FROM PromotionExecutionEvalGrp" in q:
+                    return resp({"records": [{"EvaluationMethod": line_rewards}]})
+                if "FROM Promotion WHERE Id = '" in q:
+                    pid = q.split("Id = '")[1].split("'")[0]
+                    return resp({"records": [dict(r) for r in promos if r["Id"] == pid]})
                 if "FROM Promotion " in q:
                     name = q.split("Name = '")[1].split("'")[0]
                     return resp({"records": [dict(r) for r in promos if r["Name"] == name]})
@@ -155,10 +185,63 @@ class FlowTests(unittest.TestCase):
                 return resp(None, 204)
             if path.endswith("refreshQuoteRecommendations"):
                 return resp(refresh or [{"isSuccess": True, "outputValues": {"refreshStatus": "SUCCESS"}}])
+            if (method, path) == ("POST", "/connect/rev/sales-transaction/actions/place"):
+                return resp(place or {"isSuccess": True})
             raise AssertionError((method, path))
 
         t._api = api
         return t
+
+    REFRESH, PLACE = "/actions/standard/refreshQuoteRecommendations", "/connect/rev/sales-transaction/actions/place"
+
+    def applied_then_reverted(self, **revert):
+        """Apply on q1 (deactivating Old), then revert on q1; returns (promotions, the revert task)."""
+        promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
+        applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        self.task(promos, applied, operation="apply", quote_id="q1")._run_task()
+        t = self.task(promos, operation="revert", quote_id="q1", **revert)
+        t._run_task()
+        return promos, t
+
+    def test_apply_with_a_quote_refuses_a_stacked_line_rewards_group_before_any_write(self):
+        t = self.task([], operation="apply", quote_id="q1", line_rewards="Stacked")
+        with self.assertRaisesRegex(mod.CommandException, "Line Rewards group of rule library Lib is Stacked"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_apply_without_a_quote_does_not_read_the_line_rewards_group(self):
+        t = self.task([], operation="apply", line_rewards="Stacked")
+        t._run_task()
+        self.assertFalse([q for q in t.queries if "PromotionExecutionEvalGrp" in q])
+
+    def test_apply_with_a_quote_and_no_pricing_procedure_says_nothing_was_changed(self):
+        t = self.task([], operation="apply", quote_id="q1")
+        t._procedure = mock.Mock(side_effect=mod.TaskOptionsError(
+            "ExpressionSet for 'RLM_DefaultPricingProcedure' not found in org."))
+        with self.assertRaisesRegex(mod.CommandException, "not found in org. .*Nothing was changed"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_apply_with_a_quote_and_a_named_library_does_not_read_the_line_rewards_group(self):
+        Path(self.path).write_text(json.dumps(dict(DEFN, ruleLibraryName="Lib")))
+        applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        t = self.task([], applied, operation="apply", quote_id="q1", line_rewards="Stacked")
+        t._run_task()
+        self.assertFalse([q for q in t.queries if "PromotionExecutionEvalGrp" in q])
+
+    def test_revert_refresh_of_a_deleted_promotion_does_not_reprice(self):
+        t = self.task([])
+        t._refresh_and_reprice("q1", None)
+        self.assertTrue([c for c in t.calls if c[1] == self.REFRESH])
+        self.assertFalse([c for c in t.calls if c[1] == self.PLACE])
+
+    def test_apply_with_a_quote_keeps_a_failed_procedure_read_as_it_is(self):
+        t = self.task([], operation="apply", quote_id="q1")
+        t._procedure = mock.Mock(side_effect=mod.TaskOptionsError("SOQL query failed (401): expired"))
+        with self.assertRaises(mod.TaskOptionsError) as caught:
+            t._run_task()
+        self.assertEqual(str(caught.exception), "SOQL query failed (401): expired")
+        self.assertEqual(self.writes(t), [])
 
     @staticmethod
     def posts(t):
@@ -213,6 +296,16 @@ class FlowTests(unittest.TestCase):
         self.task(promos, operation="revert")._run_task()
         self.assertEqual(self.active(promos), {"P": True})
 
+    def test_revert_with_a_quote_does_not_reprice_while_the_promotion_stays_active(self):
+        promos = [{"Id": "new1", "Name": "P", "IsActive": True}]
+        applied = [{"QuoteLineItemId": "l", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        self.task(promos, applied, operation="apply", quote_id="q1")._run_task()
+        t = self.task(promos, operation="revert", quote_id="q1", left=[{"Id": "a1", "QuoteLineItemId": "l"}])
+        t._run_task()
+        self.assertEqual(self.active(promos), {"P": True})
+        self.assertNotIn(self.PLACE, [c[1] for c in t.calls])
+        self.assertIn("stays active; no reprice", " ".join(str(c) for c in t.logger.info.call_args_list))
+
     def test_second_revert_is_a_no_op(self):
         promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
         applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
@@ -231,7 +324,7 @@ class FlowTests(unittest.TestCase):
         self.task(promos, operation="revert")._run_task()
         t = self.task(promos, operation="revert", quote_id="q1")
         t._run_task()
-        self.assertEqual([c[1] for c in self.writes(t)], ["/actions/standard/refreshQuoteRecommendations"])
+        self.assertEqual([c[1] for c in self.writes(t)], [self.REFRESH, self.PLACE])
         dry = self.task(promos, operation="revert", quote_id="q1", dry_run="true")
         dry._run_task()
         self.assertFalse(self.writes(dry))
@@ -246,7 +339,42 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(self.active(promos), {"Old": True, "P": False})
         t = self.task(promos, operation="revert", quote_id="q1")
         t._run_task()
-        self.assertEqual([c[1] for c in self.writes(t)], ["/actions/standard/refreshQuoteRecommendations"])
+        self.assertEqual([c[1] for c in self.writes(t)], [self.REFRESH, self.PLACE])
+
+    def test_revert_with_a_quote_reprices_it_with_force_and_reads_the_adjustments_back(self):
+        promos, t = self.applied_then_reverted()
+        self.assertEqual(self.active(promos), {"Old": True, "P": False})
+        self.assertEqual([c[1] for c in self.writes(t)][-2:], [self.REFRESH, self.PLACE])
+        self.assertEqual(self.writes(t)[-1][2], {"pricingPref": "Force", "taxPref": "Skip", "graph": {
+            "graphId": "revertPromotion", "records": [{"referenceId": "q1", "record": {
+                "attributes": {"type": "Quote", "method": "PATCH", "id": "q1"}}}]}})
+        left = [q for q in t.queries if "QuoteLinePriceAdjustment" in q]
+        self.assertEqual(left, ["SELECT Id, QuoteLineItemId FROM QuoteLinePriceAdjustment WHERE "
+                                "QuoteLineItem.QuoteId = 'q1' AND AdjustmentSource = 'Promotion' "
+                                "AND PriceAdjustmentCauseId = 'new1'"])
+        status = [i for i, q in enumerate(t.queries) if "CalculationStatus" in q]
+        self.assertTrue(status and status[-1] < t.queries.index(left[0]))
+
+    def test_an_adjustment_left_after_the_reprice_fails_the_revert(self):
+        with self.assertRaisesRegex(Exception, "still has 1 adjustment.*promotion new1, on line.*li1"):
+            self.applied_then_reverted(left=[{"Id": "a1", "QuoteLineItemId": "li1"}])
+
+    def test_a_quote_that_never_finishes_pricing_fails_the_revert_after_the_bound(self):
+        with self.assertRaisesRegex(Exception, "did not reach CompletedWithPricing.*last status PriceCalculationFailed"):
+            self.applied_then_reverted(calc="PriceCalculationFailed")
+
+    def test_a_refused_reprice_fails_the_revert(self):
+        with self.assertRaisesRegex(Exception, "Force reprice of quote q1 failed"):
+            self.applied_then_reverted(place={"isSuccess": False, "errorResponse": [{"message": "no"}]})
+
+    def test_revert_without_a_quote_says_a_quote_keeps_the_discount_until_a_force_reprice(self):
+        promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
+        self.task(promos, operation="apply")._run_task()
+        t = self.task(promos, operation="revert")
+        t._run_task()
+        self.assertNotIn(self.PLACE, [c[1] for c in t.calls])
+        self.assertIn("keeps the discount until it is repriced with Force",
+                      " ".join(str(c) for c in t.logger.info.call_args_list))
 
     def test_stale_activated_flag_is_dropped_when_the_promotion_was_switched_off_by_hand(self):
         promos = []
@@ -529,11 +657,23 @@ class FlowTests(unittest.TestCase):
         self.assertIn('"c"', self.created_in(t))
         t._default_library.assert_not_called()
 
-    def test_with_a_quote_the_cart_library_is_used_and_the_settings_are_not_read(self):
+    def test_with_a_quote_the_library_of_the_pricing_step_is_used_and_the_settings_are_not_read(self):
         applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
-        t = self.task([], applied, libs=[self.OURS, self.CART], default=mod.TRANSACTION_LIBRARY, quote_id="q1")
-        self.assertIn('"c"', self.created_in(t))
-        t._default_library.assert_not_called()
+        for step, made_in in ((mod.TRANSACTION_LIBRARY, '"t"'), (mod.LIBRARY_NAME, '"c"')):
+            t = self.task([], applied, libs=[self.OURS, self.CART], default=mod.TRANSACTION_LIBRARY, quote_id="q1",
+                          steps=(step,))
+            self.assertIn(made_in, self.created_in(t))
+            t._default_library.assert_not_called()
+
+    def test_with_a_quote_and_no_usable_pricing_step_nothing_is_written(self):
+        for steps, said in (((), "has no Promotion Execution step"),
+                            (("Gone",), "names rule library Gone, and no such promotions library"),
+                            ((mod.TRANSACTION_LIBRARY, mod.LIBRARY_NAME), "name .*, not one library"),
+                            (("",), "name no library, not one library")):
+            t = self.task([], libs=[self.OURS, self.CART], quote_id="q1", operation="apply", steps=steps)
+            with self.assertRaisesRegex(Exception, said):
+                t._run_task()
+            self.assertEqual(self.writes(t), [], steps)
 
     def test_a_default_that_is_not_on_the_org_stops_before_any_write(self):
         t = self.task([], libs=[self.CART], default="Gone")
@@ -600,6 +740,8 @@ class LibraryTaskTests(unittest.TestCase):
                     return resp({"records": [dict(l) for l in t.libs]})
                 if "FROM ContextDefinition" in q:
                     return resp({"records": [{"DeveloperName": mod.LIBRARY_CONTEXT}] if context else []})
+                if "FROM PromotionExecutionEvalGrp" in q:
+                    return resp({"records": [{"EvaluationMethod": "FirstEligiblePromotion"}]})
             if method == "GET" and "context-tag-mappings" in path:
                 name = path.split("rule-library-api-name/")[1].split("/")[0]
                 return resp({"ruleLibraryTagMappings": [{"mappingName": m} for m in t.maps.get(name, [])]})
@@ -722,9 +864,11 @@ class LibraryTaskTests(unittest.TestCase):
                               [{"Id": "m", "Name": "SM"}] if "FROM ProductSellingModel" in q else orig(q))
         return t._resolve(DEFN, quote_id)
 
-    def test_with_a_quote_the_sales_transaction_library_is_no_candidate(self):
+    def test_with_a_quote_the_library_the_pricing_step_names_is_the_only_candidate(self):
         libs, versions, maps = self._two("Custom", mod.TRANSACTION_LIBRARY)
-        self.assertEqual(self._resolve_with(libs, versions, maps, "q1")[0]["id"], "a")
+        with mock.patch.object(mod.ManagePromotions, "_procedure",
+                               return_value=({}, [promotion_step(mod.TRANSACTION_LIBRARY)])):
+            self.assertEqual(self._resolve_with(libs, versions, maps, "q1")[0]["id"], "b")
 
     def test_two_complete_libraries_none_named_fail_in_both_tasks_without_writes(self):
         libs, versions, maps = self._two("One", "Two")
