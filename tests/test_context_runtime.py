@@ -638,6 +638,8 @@ def test_skip_lint_with_validate_only_is_refused():
     except SystemExit as stop:
         code = stop.code
     check("--skip-lint with --validate-only exits 2", code == 2)
+    check("the help says so", "2 wrong options (also ``--skip-lint`` with\n``--validate-only``)" in apply_context_plan.__doc__
+          and "exit code is 0" not in apply_context_plan.__doc__)
 
 
 def test_a_contexts_entry_that_is_no_object_is_refused():

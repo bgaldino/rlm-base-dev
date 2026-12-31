@@ -539,9 +539,9 @@ or within a single request.
 > confirmed failure** or when the query of the tracker fails. No row, a job still running when the poll ends,
 > or a tracker response that is cut off exits non-zero too: the outcome is not confirmed. Control the
 > poll with `--persist-poll-seconds` / `--poll-seconds` (default 30) and opt out
-> with `--no-confirm-persist` / `--no-confirm` (the session then does not fail for a missing `referenceId`).
+> with `--no-confirm-persist` / `--no-confirm` (an answer without a `referenceId` still exits non-zero).
 > `create_context_instance.py` / the session likewise abort (non-zero, no
-> `contextId` emitted) when create returns `isSuccess:false` or no `contextId`.
+> `contextId` emitted) when create reports a failure or gives no `contextId`.
 
 > **⚠ Persist SKIPS a clean record and REJECTS a dirty record whose node carries
 > non-updateable fields.** Two distinct outcomes, both visible in the tracker
