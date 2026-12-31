@@ -4092,7 +4092,7 @@ tasks:
       RLM_SalesTransactionContext, with its eleven tag mappings and an Active version, or reuse it. The product
       configurator and the pricing step need a library on this context. A library this run creates gets its Line
       Rewards evaluation group set to FirstEligiblePromotion, read back (one line promotion per line, not all stacked);
-      a reused library is not changed. Refuses, before it writes any promotions setup, an org whose default pricing procedure is not the shipped one (read in a browser, see
+      a reused library's strategy is not changed. Refuses, before it writes any promotions setup, an org whose default pricing procedure is not the shipped one (read in a browser, see
       check_default_pricing_procedure), whose default promotions library or Promotion Execution step is another one, and an org where enableGlobalPromotionsForRevenueCloud is off. Step 2 of prepare_promotions_default.
     class_path: tasks.rlm_promotions_setup.CreatePromotionsTransactionLibrary
 
@@ -4161,8 +4161,10 @@ tasks:
       revert deactivates the promotion only if apply activated it and reactivates only the recorded
       incumbents, and a second revert reports already reverted. Revert with quote_id refreshes the quote, then
       REPRICES THE WHOLE QUOTE WITH FORCE (Place Sales Transaction), waits for CompletedWithPricing and fails if an
-      adjustment of the promotion is left on the quote; it does both on a second revert too. It skips the reprice while the
-      promotion stays active or once it is deleted. Without quote_id a quote
+      adjustment of the promotion is left on the quote; it does both on a second revert too. Each switch revert
+      makes is read back, and one that does not hold fails with the state file kept (none with -o reactivate). It skips the reprice
+      while the promotion stays active (it was active before apply, or -o reactivate without
+      -o deactivate_promotion kept it on), or once it is deleted. Without quote_id a quote
       keeps the promotion's discount until it is repriced with Force. Without that file, -o reactivate "<names>" (or none) reactivates the
       named incumbents only and is refused when the file exists; -o deactivate_promotion true also
       switches the promotion off. A state file for another promotion name is refused. dry_run
@@ -4171,7 +4173,8 @@ tasks:
       Promotion rows and populated rule libraries are post-spin data, so never add this to a
       build flow. The promotion goes into the library that the definition names (ruleLibraryName), else into the org's
       default promotions library (prepare_promotions_default sets it); with quote_id into the one the Promotion
-      Execution step of RLM_DefaultPricingProcedure names, and with no such step it stops. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
+      Execution step of RLM_DefaultPricingProcedure names, and it stops before any write with no active version
+      in effect, no such step, or a reused promotion made in another library. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
     class_path: tasks.rlm_promotions.ManagePromotions
     options:
       operation: apply

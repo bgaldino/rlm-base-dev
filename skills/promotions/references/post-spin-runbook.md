@@ -40,15 +40,17 @@ quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForR
 2. otherwise, without `quote_id`, the org's default promotions library. It stops before any write when that name is not
    on the org or the settings cannot be read;
 3. with `quote_id`, the library the Promotion Execution step of `RLM_DefaultPricingProcedure` names (after the
-   setup flow, `RLM_SalesTransactionPromotions`). It stops before any write when the procedure has no such step,
-   when its steps name more than one library, when the named library is not on the org, or when that library's
-   Line Rewards group is `Stacked` (step 8);
+   setup flow, `RLM_SalesTransactionPromotions`). It stops before any write when the procedure has no active
+   version in effect or no such step, when its steps (or one step) name more than one library, when the named
+   library is not on the org, or when that library's Line Rewards group is `Stacked` (step 8);
 4. without `quote_id`, on an org with no default, the only library, or of several a complete one first, then the one with ApiName
    `GlobalPromotionsManagement`.
 
 A promotion stays in the library it was made in. When a rerun reuses one from another library, the task warns that
-pricing never applies it: give the definition a new name and a new `promotionCode`. The task creates no licence,
-setting or library; the `prepare_promotions` flow does that first (next section). [Repo: tasks/rlm_promotions.py]
+pricing never applies it; with `quote_id` and no `ruleLibraryName` it stops instead, before it changes the
+promotion or an incumbent. Either way, give the definition a new name and a new `promotionCode`. The task
+creates no licence, setting or library; the `prepare_promotions` flow does that first (next section).
+[Repo: tasks/rlm_promotions.py]
 
 **Licence the settings need.** The four settings the flow deploys can be turned on only where the org has
 the Global Promotions Management Basic licence (the scratch feature `GlobalPromotionsMgmtBasic`).
@@ -502,7 +504,9 @@ line took that discount, not the list price.
 only the promoted one. Without `quote_id` nothing is repriced, and a quote that carries the promotion's adjustment
 keeps the discount until it is repriced with Force. Nor is anything repriced when the promotion is still active
 after the revert (it was active before apply, or `-o reactivate` kept it on): a reprice keeps an active
-promotion's adjustment, and the quote keeps the discount [inferred].
+promotion's adjustment, and the quote keeps the discount [inferred]. Revert reads back each promotion it
+switches off or on; one that does not read as intended stops the revert with the state file still listing it
+(none with `-o reactivate`), so a rerun tries it again. [Repo: tasks/rlm_promotions.py]
 
 A second revert reports "Already reverted" and, with `-o quote_id`, still refreshes and reprices the quote,
 unless the promotion is still active or was deleted. A corrupt state file, or one
@@ -566,6 +570,12 @@ promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
   library and leaves its Line Rewards group as it is. Read the group's `EvaluationMethod` and, if it is `Stacked`,
   set it by hand. Under `Stacked` one promotion alone on a quote line was `Skipped` by the refresh too.
   [Measured: 2026-12-30, 264, scratch, one org]
+- **The procedure is read by name:** with `quote_id`, `manage_promotions` reads the step of
+  `RLM_DefaultPricingProcedure`, not of the procedure the Revenue Settings page selects. For an org that prices
+  with another procedure, name the library with `ruleLibraryName`. [Repo: tasks/rlm_promotions.py]
+- **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
+  Force reprice, the read-back cannot tell this reprice from an earlier one; the task does not poll
+  for a new one. [Repo: tasks/rlm_promotions.py]
 
 ## Troubleshooting
 
@@ -586,7 +596,10 @@ promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
 | Refresh row `Skipped`: "No promotion applicable for this QLI Id." | No active promotion in the library the pricing step reads matches the line; seen with the promotion in another library [Measured: 2026-12-30, 264, scratch, one org] | Create it in the step's library, then refresh: with `quote_id` and no `ruleLibraryName` the task picks it; a promotion already in another library needs a new name and `promotionCode`. Matching file |
 | "has no Promotion Execution step", "names rule library ..., and no such promotions library" or "not one library" (with `quote_id`) | The pricing procedure does not run promotions, names a library that is gone, or names several | `cci flow run prepare_promotions_default --org <cci_alias>` when the step is missing or is the flow's own; otherwise set `ruleLibraryName` |
 | "The Line Rewards group of rule library ... is Stacked" (with `quote_id`) | The library was made before the setup set the group, or by hand | Set the group's `EvaluationMethod` to `FirstEligiblePromotion` ([Known limitations](#known-limitations)) |
-| Revert: "Force reprice of quote ... failed", "Force reprice of quote ... reported success=false", "still has ... adjustment(s) of promotion" or "did not reach CompletedWithPricing" | The Force reprice did not remove the adjustment, or pricing did not finish in time; the promotion is already reverted | Read the quote's `CalculationStatus` and adjustment rows, fix what stops the reprice and rerun the same revert with `quote_id`, or leave the quote as it is: it keeps the discount until it is repriced with Force |
+| "has no active version in effect now" (with `quote_id`) | No version of `RLM_DefaultPricingProcedure` is active for today's date, so its step prices nothing | Activate a version, or set `ruleLibraryName` |
+| "was made in rule library ..., not in ..." (with `quote_id`) | A rerun reuses a promotion made in another library than the step's | Give the definition a new name and a new `promotionCode` |
+| Revert: "still reads IsActive=... after it was set to ..." | A switch did not hold; the state file still lists it (with `-o reactivate` there is none) | Rerun the same revert, with the same options; if it fails again, find what resets `IsActive` on that Promotion (an automation, or the platform refusing the write) |
+| Revert: "Force reprice of quote ... failed", "still has ... adjustment(s) of promotion" or "did not reach CompletedWithPricing" | The Force reprice did not remove the adjustment, or pricing did not finish in time; the promotion is already reverted | Read the quote's `CalculationStatus` and adjustment rows, fix what stops the reprice and rerun the same revert with `quote_id`, or leave the quote as it is: it keeps the discount until it is repriced with Force |
 | Active, but no Applied row names it | Line not capable, or an equal or larger discount wins | Matching file |
 | Refresh answers success, nothing applied | Refresh success is not a match | Read the verify query |
 | Create answers an error naming the library | Library missing or wrong usage type | Prerequisites |

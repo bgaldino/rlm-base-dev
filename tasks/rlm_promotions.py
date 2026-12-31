@@ -14,8 +14,10 @@ file per org, so a definition reused on another org never reads this org's recor
 -o reactivate "<names>" (or none) reactivates the named incumbents only; -o deactivate_promotion true
 also switches the promotion off. A revert with quote_id refreshes the quote and reprices the whole quote with
 Force, then fails if an adjustment of the promotion is left on it; it does both even when an earlier revert already
-undid everything (not in a dry run). It skips the reprice while the promotion stays active or once it is deleted. With quote_id the library is the one the Promotion Execution step of the
-pricing procedure names.
+undid everything (not in a dry run). Each switch it makes is read back, and one that does not hold raises with
+the record kept (none with -o reactivate). It skips the reprice while the promotion stays active (it was active before apply, or -o reactivate
+without -o deactivate_promotion kept it on), or once it is deleted. With quote_id the library is the one the Promotion Execution step of the pricing procedure
+names, and the procedure must have an active version in effect.
 """
 import html
 import json
@@ -28,7 +30,7 @@ from typing import Dict, List, Optional
 # Import before CumulusCI: cumulusci replaces the tasks package path.
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
 from tasks.rlm_configure_product_discovery_settings import read_settings
-from tasks.rlm_expression_set_connect import ExpressionSetConnectBase, select_version
+from tasks.rlm_expression_set_connect import ExpressionSetConnectBase, executing_version, select_version
 
 try:
     import requests
@@ -198,10 +200,27 @@ def build_payload(defn: Dict, product: Dict, model: Dict, library: Dict) -> Dict
     return {"promotionDetails": details, "rules": [rule]}
 
 
-def step_library(step: Dict) -> str:
-    """The library a Promotion Execution step names, "" when it names none."""
+def step_libraries(step: Dict) -> List[str]:
+    """Every library value a Promotion Execution step names, in order; [] when it names none."""
     params = (step.get("customElement") or {}).get("parameters") or []
-    return next((html.unescape(p.get("value") or "").strip("'\"") for p in params if p.get("name") == "RuleLibrary"), "")
+    return [html.unescape(p.get("value") or "").strip("'\"") for p in params if p.get("name") == "RuleLibrary"]
+
+
+def step_library(step: Dict) -> str:
+    """The first library a Promotion Execution step names, "" when it names none."""
+    return next(iter(step_libraries(step)), "")
+
+
+def place_error(body) -> str:
+    """The error code and message of a Place answer, never the rest of it (it can carry record values)."""
+    if isinstance(body, dict):
+        errors = body.get("errorResponse") or ([body] if body.get("errorCode") or body.get("message") else [])
+    else:
+        errors = body
+    errors = errors if isinstance(errors, list) else [errors] if isinstance(errors, dict) else []
+    said = [f"{e.get('errorCode') or 'no code'}: {e.get('message') or 'no message'}"
+            for e in errors if isinstance(e, dict)]
+    return "; ".join(said) or "no error code or message in the answer"
 
 
 class PromotionsOrgApi(BaseSalesforceTask):
@@ -405,13 +424,19 @@ class ManagePromotions(PromotionsProcedureApi):
     def _step_library(self) -> str:
         """ApiName of the library the Promotion Execution step of the pricing procedure names; raises unless one."""
         try:
-            steps = self._procedure()[1]
+            row, steps = self._procedure()
         except TaskOptionsError as exc:
             if "not found in org" not in str(exc) and "No ExpressionSetVersion found" not in str(exc):
                 raise
             raise CommandException(f"{exc} No library prices this quote's promotions, so name one with "
                                    "ruleLibraryName. Nothing was changed.") from exc
-        names = sorted({step_library(s) for s in steps if s.get("actionType") == STEP_ACTION})
+        if executing_version([row]) is None:  # the resolver falls back to a version that does not run
+            raise CommandException(
+                f"{DEFAULT_PROCEDURE} has no active version in effect now, so its Promotion Execution step prices "
+                "nothing. Activate a version, or name a library with ruleLibraryName. Nothing was changed.")
+        # A step that names two libraries counts as two, as two steps would.
+        names = sorted({n for s in steps if s.get("actionType") == STEP_ACTION
+                        for n in (step_libraries(s) or [""])})
         if not names:
             raise CommandException(
                 f"{DEFAULT_PROCEDURE} has no Promotion Execution step, so no library prices this quote's promotions. "
@@ -424,10 +449,16 @@ class ManagePromotions(PromotionsProcedureApi):
                 "ruleLibraryName. Nothing was changed.")
         return names[0]
 
-    def _warn_other_library(self, promo_id: str, name: str, library: Dict):
-        """A reused promotion stays in the library it was made in, so say when that is not the one resolved now."""
+    def _other_library(self, promo_id: str, name: str, library: Dict, refuse: bool):
+        """A reused promotion stays in the library it was made in, so say when that is not the one resolved now.
+        With ``refuse`` (a quote, and the library the pricing step names) stop before any record is changed."""
         rows = self._query(f"SELECT RuleLibraryId, RuleLibrary.Name FROM Promotion WHERE Id = {soql_quote(promo_id)}")
         held = rows[0].get("RuleLibraryId") if rows else None
+        if held and held != library["id"] and refuse:
+            raise CommandException(
+                f"Promotion {name!r} was made in rule library {(rows[0].get('RuleLibrary') or {}).get('Name', held)}, "
+                f"not in {library['name']}, which the Promotion Execution step names, so pricing this quote never "
+                "applies it. Give the definition a new name and a new promotionCode. Nothing was changed.")
         if held and held != library["id"]:
             self.logger.warning(
                 "Promotion %r was made in rule library %s and stays there, not in %s, so pricing that runs %s never "
@@ -443,6 +474,17 @@ class ManagePromotions(PromotionsProcedureApi):
     def _set_active(self, promo_id: str, active: bool):
         resp = self._api("PATCH", f"/sobjects/Promotion/{promo_id}", json={"IsActive": active})
         self._check(resp, f"Set IsActive={active} on {promo_id}")
+
+    def _set_and_read_back(self, promo_id: str, active: bool, name: str, recorded: bool):
+        """_set_active, then read IsActive back; raise unless it reads ``active`` (a deleted record is left alone).
+        ``recorded`` says whether a state file keeps the revert's place (not with -o reactivate)."""
+        self._set_active(promo_id, active)
+        rows = self._query(f"SELECT IsActive FROM Promotion WHERE Id = {soql_quote(promo_id)}")
+        if rows and bool(rows[0].get("IsActive")) != active:
+            raise CommandException(
+                f"Promotion {name!r} ({promo_id}) still reads IsActive={not active} after it was set to {active}. "
+                + ("The revert record still lists it; rerun the same revert." if recorded else
+                   "No revert record is kept with -o reactivate; rerun with the same options."))
 
     # --- Refresh and verify -----------------------------------------------------------------------
     def _refresh(self, quote_id: str):
@@ -465,14 +507,16 @@ class ManagePromotions(PromotionsProcedureApi):
         is still on it. Measured: revert leaves the adjustment, and the price discounted, until a Force reprice."""
         payload = {"pricingPref": "Force", "taxPref": "Skip", "graph": {"graphId": "revertPromotion", "records": [
             {"referenceId": quote_id, "record": {"attributes": {"type": "Quote", "method": "PATCH", "id": quote_id}}}]}}
+        resp = self._api("POST", "/connect/rev/sales-transaction/actions/place", json=payload)
         try:
-            body = self._check(self._api("POST", "/connect/rev/sales-transaction/actions/place", json=payload),
-                               f"Force reprice of quote {quote_id}")
-        except CommandException as exc:
-            raise CommandException(f"{exc} {REPRICE_AGAIN}") from exc
-        if isinstance(body, list) or (isinstance(body, dict) and (body.get("errorResponse")
-                                                                  or body.get("isSuccess") is False)):
-            raise CommandException(f"Force reprice of quote {quote_id} failed: {json.dumps(body)[:400]} {REPRICE_AGAIN}")
+            body = resp.json() if resp.text else None
+        except ValueError:
+            body = None
+        # Only an answer that says isSuccess true counts; an empty or unreadable one is a failure.
+        if (resp.status_code >= 400 or not isinstance(body, dict) or body.get("isSuccess") is not True
+                or body.get("errorResponse")):
+            raise CommandException(f"Force reprice of quote {quote_id} failed (HTTP {resp.status_code}): "
+                                   f"{place_error(body)}. {REPRICE_AGAIN}")
         # The status can read CompletedWithPricing before the reprice starts, so the wait ends only when the
         # status is done and the adjustment is gone.
         status, left = None, []
@@ -565,6 +609,8 @@ class ManagePromotions(PromotionsProcedureApi):
         state = state_for(spath, defn["name"], CommandException) or {"deactivated": [], "activated": False}
         library, product, model = self._resolve(defn, quote_id)
         self.logger.info("Resolved library %s, product %s, selling model %s", library["name"], product["code"], model["name"])
+        if promo:  # before the dry run too, so a dry run refuses what the real run refuses
+            self._other_library(promo["Id"], defn["name"], library, bool(quote_id and not defn.get("ruleLibraryName")))
         if dry_run:
             self.logger.info("Dry run: would %s promotion %r", "reuse" if promo else "create", defn["name"])
             for name in incumbents:
@@ -576,7 +622,6 @@ class ManagePromotions(PromotionsProcedureApi):
         if promo:
             self.logger.info("Reusing existing promotion %s (IsActive=%s); its configuration is not changed", promo["Id"], promo["IsActive"])
             promo_id, active = promo["Id"], promo["IsActive"]
-            self._warn_other_library(promo_id, defn["name"], library)
         else:
             resp = self._api("POST", "/global-promotions-management/promotions", json=build_payload(defn, product, model, library))
             body = self._check(resp, "Create promotion") or {}
@@ -649,16 +694,16 @@ class ManagePromotions(PromotionsProcedureApi):
             self.logger.info("Dry run: would %sreactivate %s", "deactivate the promotion and " if turn_off else "", state["deactivated"])
             return
         if turn_off:
-            self._set_active(promo["Id"], False)
-            self.logger.info("Deactivated promotion %s", promo["Id"])
+            self._set_and_read_back(promo["Id"], False, defn["name"], bool(spath))  # raises with the record kept
+            self.logger.info("Deactivated promotion %s; read back inactive", promo["Id"])
             state["activated"] = False
             if spath:
                 write_state(spath, defn["name"], state)  # so a later failure reruns without switching anything off again
         for name in list(state["deactivated"]):
             other = self._promotion(name)
             if other and not other["IsActive"]:
-                self._set_active(other["Id"], True)
-                self.logger.info("Reactivated incumbent %r", name)
+                self._set_and_read_back(other["Id"], True, name, bool(spath))  # raises with the name kept in the record
+                self.logger.info("Reactivated incumbent %r; read back active", name)
             state["deactivated"].remove(name)
             if spath:
                 write_state(spath, defn["name"], state)

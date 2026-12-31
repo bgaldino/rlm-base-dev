@@ -74,8 +74,8 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
    step reuses what is right. Steps 8 to 10 refuse an org with another default library or Promotion Execution step. Use
    the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>` for later promotions
    or `-o operation revert` (with `quote_id` it reprices the whole quote with Force, unless the promotion
-   stays active or was deleted); a revert leaves the libraries, the step and the settings. The cases that stop a
-   step: [post-spin-runbook.md](references/post-spin-runbook.md#setup-flow-prepare_promotions).
+   stays active or was deleted); a revert leaves the libraries, the step and the settings. The cases that
+   stop a step: [post-spin-runbook.md](references/post-spin-runbook.md#setup-flow-prepare_promotions).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
    rows show the result.

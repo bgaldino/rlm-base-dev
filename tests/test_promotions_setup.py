@@ -216,6 +216,24 @@ class Setup(unittest.TestCase):
             self.assertEqual(org.groups[f"id-{OURS}"]["Line Rewards"]["EvaluationMethod"], "Stacked")
             self.assertFalse([w for w in org.writes if "EvalGrp" in w[1]])
 
+    def test_the_strategy_write_goes_to_the_library_the_create_returned(self):
+        org = Org()
+        real = org.api
+
+        def api(method, path, **kw):
+            answer = real(method, path, **kw)
+            if method == "PATCH" and "/RuleLibraryVersion/" in path:  # the ApiName moves to an older library
+                org.libs[0]["Id"] = "id-older"
+                org.versions["id-older"] = [{"Id": "v-older", "VersionNumber": 1.0, "Status": "Active"}]
+                org.groups["id-older"] = {"Line Rewards": {"Id": "g-older", "EvaluationMethod": "Stacked"}}
+            return answer
+
+        org.api = api
+        self.run_task(org, mod.CreatePromotionsTransactionLibrary)
+        self.assertEqual([w[1] for w in org.writes if "EvalGrp" in w[1]],
+                         [f"/sobjects/PromotionExecutionEvalGrp/g-{OURS}-Line Rewards"])
+        self.assertEqual(org.groups["id-older"]["Line Rewards"]["EvaluationMethod"], "Stacked")
+
     def test_a_line_rewards_setting_that_does_not_read_back_stops_the_run(self):
         org = Org()
         org.ignore_group_writes = True
@@ -293,6 +311,28 @@ class Setup(unittest.TestCase):
     def test_a_step_that_names_another_library_is_refused_by_every_task(self):
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
             self.refused(Org([OURS], steps=promotion_steps("Theirs")), cls, "ExecutePromotions names Theirs")
+
+    def test_a_step_that_names_ours_twice_is_not_refused(self):
+        steps = promotion_steps()
+        params = steps[2]["customElement"]["parameters"]
+        params.append(dict(params[0]))
+        self.run_task(Org([CART], steps=steps), mod.CreatePromotionsTransactionLibrary)
+
+    def test_a_create_that_returns_no_id_stops_before_the_strategy_write(self):
+        t = mod.CreatePromotionsTransactionLibrary.__new__(mod.CreatePromotionsTransactionLibrary)
+        t.logger = mock.Mock()
+        t._query = mock.Mock(return_value=[{"DeveloperName": "ctx"}])
+        t._api = mock.Mock()
+        t._check = mock.Mock(return_value={})
+        with self.assertRaisesRegex(Exception, "returned no id"):
+            t._create()
+
+    def test_a_step_that_names_ours_and_another_library_is_refused_by_every_task(self):
+        steps = promotion_steps()
+        params = steps[2]["customElement"]["parameters"]
+        params.append({**params[0], "value": "Theirs"})
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            self.refused(Org([OURS], steps=deepcopy(steps)), cls, f"ExecutePromotions names {OURS}, Theirs")
 
     # --- the library --------------------------------------------------------------------------------
     def test_nothing_is_set_up_while_promotions_are_switched_off(self):

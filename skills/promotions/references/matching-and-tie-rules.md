@@ -69,8 +69,9 @@ Table row 1 and 3 follow from the most-favorable rule [inferred]; row 2 is
 [Measured: 2026-09-08, 264, demo org, not a fresh build].
 
 Deactivate by `PATCH /sobjects/Promotion/<IncumbentId>` with `{"IsActive": false}`; revert reactivates
-it. The `manage_promotions` task does both from the definition's `deactivateOnApply` list.
-[Repo: tasks/rlm_promotions.py]
+it. The `manage_promotions` task does both from the definition's `deactivateOnApply` list. A revert with
+`quote_id` also reprices the quote with Force, and a Force reprice reprices the whole quote: every line, not
+only the promoted one. [Measured: 2026-12-30, 264, scratch, one org]
 
 ## Size the discount for the story
 
