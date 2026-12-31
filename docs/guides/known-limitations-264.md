@@ -140,7 +140,8 @@ object and the `refreshQuoteRecommendations` action exist (measured on one 264 s
 build does not set up:
 
 - **Promotions.** Before promotions are set up, a refresh recommends no promotion: the promotion rows
-  answer `Skipped`. On the one fresh build measured, none applied after `prepare_promotions` either, with `quote_id` ([runbook](../../skills/promotions/references/post-spin-runbook.md#apply)).
+  answer `Skipped`. What applied after `prepare_promotions`, with `quote_id`:
+  [runbook](../../skills/promotions/references/post-spin-runbook.md#apply).
   `prepare_promotions` sets them up; no build runs it
   (`skills/promotions/references/post-spin-runbook.md`).
 - **The per-quote gate.** A quote gets recommendations only with `Quote.IsRevenueRecommendationEnabled`
