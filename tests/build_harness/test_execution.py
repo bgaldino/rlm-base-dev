@@ -100,10 +100,11 @@ def _interrupt_once_ready(line: str) -> None:
         signal.raise_signal(signal.SIGINT)
 
 
-# A step that notes every interrupt it hears and, stopped, takes a moment to put its file back.
+# A step that notes every interrupt it hears and, stopped, takes a moment to put its file back: the seconds in its
+# third argument, or less, until the file named by a fourth exists.
 _LOAD = """
-import signal, sys, time
-plan, heard, cleanup = sys.argv[1], sys.argv[2], float(sys.argv[3])
+import os, signal, sys, time
+plan, heard, cleanup, until = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4:]
 def interrupted(*_):
     open(heard, "a").write("x")
     raise KeyboardInterrupt
@@ -112,8 +113,16 @@ open(plan, "w").write("token")
 try:
     print("ready", flush=True); time.sleep(60)
 finally:
-    time.sleep(cleanup); open(plan, "w").write("clean")
+    deadline = time.monotonic() + cleanup
+    while time.monotonic() < deadline and not (until and os.path.exists(until[0])): time.sleep(0.02)
+    open(plan, "w").write("clean")
 """
+
+
+def _cleaning_until(command: list[str], happened: Path) -> list[str]:
+    """The step, cleaning up until the file exists, or for 10 seconds: what a test waits for then comes first,
+    however slow the machine, and one that never comes, or only with the end of the stop, is still seen."""
+    return [*command[:-1], "10", str(happened)]
 
 
 @pytest.fixture
@@ -647,28 +656,14 @@ def test_the_grace_period_is_the_documented_one() -> None:
     assert INTERRUPT_GRACE_SECONDS == 30
 
 
-# A step whose cleanup ends only once the file named by its second argument exists, or after 10 seconds.
-_CLEANS_UP_ONCE_SEEN = """
-import os, signal, sys, time
-plan, seen = sys.argv[1:]
-signal.signal(signal.SIGINT, signal.default_int_handler)
-open(plan, "w").write("token")
-try:
-    print("ready", flush=True); time.sleep(60)
-finally:
-    deadline = time.monotonic() + 10
-    while not os.path.exists(seen) and time.monotonic() < deadline: time.sleep(0.02)
-    open(plan, "w").write("clean")
-"""
-
-
-def test_a_stop_says_at_once_that_it_waits(tmp_path) -> None:
+def test_a_stop_says_at_once_that_it_waits(tmp_path, load) -> None:
     """A person who sees nothing for 30 seconds reaches for `kill -9`.
 
     The harness interrupts the step from one thread and prints the line from another, in no fixed order. So the
     step here cleans up only once the line was read: a line that comes with the end of the stop, or never, finds
     the step cleaned up, and a slow machine does not."""
-    plan, line_seen = tmp_path / "export.json", tmp_path / "line-seen"
+    command, plan, _heard = load
+    line_seen = tmp_path / "line-seen"
     stopping = "[harness] Stopping: waiting up to 30 seconds for the step to clean up."
     seen = []
     stop_event = Event()
@@ -679,27 +674,28 @@ def test_a_stop_says_at_once_that_it_waits(tmp_path) -> None:
         if line == stopping:
             line_seen.touch()
 
-    command = [sys.executable, "-c", _CLEANS_UP_ONCE_SEEN, str(plan), str(line_seen)]
-    run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    run_command_stream(_cleaning_until(command, line_seen), cwd=tmp_path, stop_event=stop_event, on_line=on_line)
     assert (stopping, "token") in seen
     assert plan.read_text(encoding="utf-8") == "clean"
 
 
 def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp_path, load) -> None:
+    """The step cleans up only once both files hold the line, for the reason given in the test above."""
     command, plan, _heard = load
+    line_seen = tmp_path / "line-seen"
     harness = (
         "from pathlib import Path\nfrom scripts.build_harness.harness import execution\n"
         "execution.raise_on_stop_signals()\n"
-        f"execution.run_command(Path('.'), {[*command[:-1], '3']!r}, Path({str(tmp_path / 'scenario.log')!r}))\n"
+        f"execution.run_command(Path('.'), {_cleaning_until(command, line_seen)!r}, Path({str(tmp_path / 'scenario.log')!r}))\n"
     )
     log, output = tmp_path / "scenario.log", tmp_path / "output"
     with output.open("w") as stdout:
         process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
                                    stdout=stdout, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + 30
-    while not (plan.exists() and plan.read_text(encoding="utf-8")) and time.monotonic() < deadline:
+    # "ready" comes from inside the block that cleans up.
+    while not (log.exists() and "ready" in log.read_text(encoding="utf-8").splitlines()) and time.monotonic() < deadline:
         time.sleep(0.05)
-    time.sleep(0.5)  # into the block that cleans up
     process.send_signal(signal.SIGTERM)
     while time.monotonic() < deadline:
         # The plan is read last: "token" then says that the step was still cleaning up.
@@ -708,6 +704,7 @@ def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp
         if all(seen) or not still_cleaning:
             break
         time.sleep(0.05)
+    line_seen.touch()
     process.wait(timeout=30)
     assert seen == [True, True]
     assert still_cleaning
