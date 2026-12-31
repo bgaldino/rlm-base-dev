@@ -90,7 +90,7 @@ user's choice, never an agent's retry.
   refuse the unsandboxed call: then delegated browser checks need a standing
   permission rule, or stay in the main session.
 
-The helper that does this, `scripts/ui_check/ui_check.py`, is documented in
+The helper that does this, `ui_check.py` of the `robot-testing` skill, is documented in
 `robot-testing/references/live-ui-checks.md`.
 
 ## 4. The Playwright environment (`.venv-ui`)

@@ -297,7 +297,7 @@ def check_more_sites():
         mcp_org = load(REPO / "skills/mcp-integration/scripts/mcp_org.py", "t_mcp_org")
         raised("mcp_org _retrieve_consumer_key", lambda: mcp_org._retrieve_consumer_key("al"))
 
-        ui = load(REPO / "scripts/ui_check/ui_check.py", "t_ui_check")
+        ui = load(REPO / "skills/robot-testing/scripts/ui_check.py", "t_ui_check")
         with mock.patch("shutil.which", return_value="sf"):  # it looks for sf before it runs it
             raised("ui_check frontdoor_login", lambda: ui.frontdoor_login(mock.Mock(), "o"))
 

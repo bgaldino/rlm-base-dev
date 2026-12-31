@@ -9,6 +9,7 @@ metadata:
   title: "Robot Testing"
   router: "Write Robot Framework tests"
   writes_org: "true"
+  destructive: "true"
   min_door: "knowledge"
   full_doors: "build"
   org_needs: "none"
@@ -39,6 +40,7 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 - **DO NOT** use standard `input_text` for LWC inputs — use native setter pattern
 - **DO NOT** put an authenticated (`sf org open --url-only`) URL in a Robot variable, keyword argument, return value or `Go To` — it carries a live session that lands in `output.xml`/`log.html`. Navigate with `Go To Authenticated Page` (`SessionUrlGuard.py`); see **Session URLs** below
 - **DO NOT** commit a behavioral robot change (keywords, locators, `Execute JavaScript`/DOM logic, click targets, wait/assert flow) **or** its Python task wrapper as verified — or merge it — on `robot --dryrun` alone. Run the affected suite against a live scratch org first. Dryrun never launches a browser. Exempt: comment/`[Documentation]`-only edits, and resource files with no behavioral change.
+- **DO NOT** run `ui_check.py set-password --confirm` for a user who is not a test user: it overwrites the password, and the old one cannot be put back
 
 ## Session URLs — never in Robot results
 
@@ -159,9 +161,8 @@ with no driver set (WARN) and an override that does not run cleanly (FAIL).
 ## Live UI checks outside a suite
 
 To look at a page once, check it as a test user, or test a FlexiPage in a shared org, read
-`skills/robot-testing/references/live-ui-checks.md` (the `scripts/ui_check/ui_check.py` helper:
-frontdoor login, screenshot, shadow-DOM text, REST test-user password, test-app page
-assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents.md`.
+`references/live-ui-checks.md` (the helper `<skill_dir>/scripts/ui_check.py`, run with a Python that has
+Selenium; `<skill_dir>` is the absolute path of the folder that holds this file). A sandboxed agent also needs `toolchain/references/sandboxed-agents.md`.
 
 ---
 
@@ -224,14 +225,9 @@ independently of the browser session.
 - **Live UI checks** (`references/live-ui-checks.md`): test user, password, test app deploy, assignment.
   Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
   `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,
-  and with `--use-tooling-api` the deployed `CustomApplication` and `FlexiPage` by `DeveloperName`.
-  Also query the `PermissionSet` by `Name`. The write that makes the test app visible is separate:
-  `SELECT ParentId, SetupEntityId FROM SetupEntityAccess WHERE ParentId = '<psId>' AND SetupEntityId = '<appId>'`
-  must return one row (for the profile variant, retrieve the profile and read its
-  `applicationVisibilities` for the app). Each must exist exactly once and match the values you set.
-  A password cannot be read back: a successful `user-shot` login is the check. After cleanup the app,
-  page, permission set, assignment and `SetupEntityAccess` queries return no rows; the `User` cannot be
-  deleted, only deactivated, so expect `IsActive = false`.
+  and the test app's metadata as "Read back the test app" there says. Each must exist exactly once and match the values you set.
+  A password cannot be read back: a successful `user-shot` login is the check. After cleanup these
+  queries return no rows; the `User` cannot be deleted, only deactivated, so expect `IsActive = false`.
 
 ## Related Skills
 

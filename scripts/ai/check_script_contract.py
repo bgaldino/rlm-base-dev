@@ -27,7 +27,11 @@ Every file in a skill:
                  in the same call is allowed
   token-option   has no option whose last word is token, session, session id or sid
   option-names   calls `add_argument` directly, with the option's names and its `dest` as plain text, so that
-                 the two rules above can read them. A `dest` is refused as an option's name is
+                 the two rules above can read them. A `dest` is refused as an option's name is. The switches of a
+                 browser are no options of the script: `add_argument` of a name that holds nothing but Selenium's
+                 browser options (`options = webdriver.ChromeOptions()`), anywhere in the file, is not read.
+                 The name that makes the options (`webdriver` there) has to come from an import from Selenium
+                 and from nothing else in the file; if anything else binds it too, the call is read
 
 A file directly in `scripts/`:
   path-lines     has the two path lines before it imports a helper, and also when a script imports a module of
@@ -128,8 +132,40 @@ def text(node):
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
+def bound_names(tree):
+    """(name, whether an import from Selenium binds it) for each place in the file, in any scope, that binds a name."""
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            for alias in n.names:
+                module = alias.name if isinstance(n, ast.Import) else "" if n.level else n.module
+                yield alias.asname or alias.name.split(".")[0], module.split(".")[0] == "selenium"
+        elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            yield n.id, False
+        elif isinstance(n, ast.arg):
+            yield n.arg, False
+        elif not isinstance(n, ast.alias):  # a function, a class, an exception, a pattern
+            yield from ((name, False) for name in (getattr(n, "name", None), getattr(n, "rest", None)) if isinstance(name, str))
+
+
+def browser_options(tree):
+    """The names that hold Selenium's browser options and, anywhere in the file, nothing else. The name that makes the
+    options has to come from Selenium everywhere too; with `from toy import *` beside it, nobody can tell."""
+    bound = list(bound_names(tree))
+    others = {name for name, selenium in bound if not selenium}
+    makers = set() if "*" in others else {name for name, selenium in bound if selenium} - others
+    made = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and called(n.value).endswith("Options"):
+            maker = n.value.func.value if isinstance(n.value.func, ast.Attribute) else n.value.func
+            if getattr(maker, "id", None) in makers:
+                made += [target.id for target in n.targets if isinstance(target, ast.Name)]
+    return {name for name in made if made.count(name) == sum(name == other for other, _ in bound)}
+
+
 def add_argument_calls(tree):
-    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and called(n) == "add_argument"]
+    browser = browser_options(tree)
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and called(n) == "add_argument"
+            and getattr(getattr(n.func, "value", None), "id", None) not in browser]
 
 
 def option_names(tree):

@@ -4,30 +4,44 @@
 For agents and humans who need to look at a Lightning page once, without a Robot suite.
 Selenium and Chrome for Testing only; the org login comes from the sf CLI.
 
-    python scripts/ui_check/ui_check.py shot --org <sf alias or username> \
+    python3 "<skill_dir>/scripts/ui_check.py" shot --target-org <sf alias or username> \\
         --path /lightning/o/Quote/list --out shot.png [--text]
-    UI_CHECK_PASSWORD=<new password> python scripts/ui_check/ui_check.py set-password \
-        --org <sf alias> --username <user> --password-env UI_CHECK_PASSWORD
-    python scripts/ui_check/ui_check.py user-shot --org <sf alias> --username <user> \
+    UI_CHECK_PASSWORD=<new password> python3 "<skill_dir>/scripts/ui_check.py" set-password \\
+        --target-org <sf alias> --username <user> --password-env UI_CHECK_PASSWORD --confirm
+    python3 "<skill_dir>/scripts/ui_check.py" user-shot --target-org <sf alias> --username <user> \\
         --password-env UI_CHECK_PASSWORD --path /lightning/page/home --out shot.png
+
+Org access: deletes.
+``set-password --confirm`` overwrites a password, which cannot be restored; it removes no record. Without
+``--confirm`` it reads, as ``shot`` and ``user-shot`` do.
+
+Exit codes: 0 done; 1 the work failed, also when Selenium or the sf CLI is missing or nobody is signed in;
+2 wrong options.
 
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
-identity-first login page. Passwords are read from the named environment variable
-only; they are never accepted on the command line and never printed.
+identity-first login page. Without ``--confirm``, ``set-password`` looks up the user,
+says whose password it would set and changes nothing; it does not read the password then.
+A set password cannot be put back, and it cannot be read: a ``user-shot`` login is the check. Passwords are read from the named environment variable
+only, never from the command line. When the request that sets a password fails, the message has the
+HTTP status and the error codes of the answer, and none of its other text.
 
-The frontdoor URL is a live session. It is read inside this process, used for one
-``driver.get`` and never printed, logged or put in an exception message; a screenshot
-is a viewport capture and shows no URL bar. Do not write the URL, the sid or the
-password to files. Environment: CHROME_BINARY and CHROMEDRIVER_PATH (Chrome for
+The frontdoor URL is a live session. It is read inside this process and used for one
+``driver.get``; this script does not print it or put it in an exception message.
+While ``shot`` opens that URL, and while ``user-shot`` types the password, Selenium's Python loggers are
+held above DEBUG. ChromeDriver's own log, and anything outside those two calls, is not covered.
+A screenshot is a viewport capture and shows no URL bar.
+Do not write the URL, the sid or the password to files. Environment: CHROME_BINARY and CHROMEDRIVER_PATH (Chrome for
 Testing; stock Chrome is blocked on managed workstations), HEADED=1 for a visible
 window. Run it with a Python that has selenium (the CumulusCI pipx venv does).
 """
 
 import argparse
-import importlib.util
+import contextlib
 import json
+import logging
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -36,16 +50,16 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from session_url import fetch_session_url, redact_session_urls  # noqa: E402
-from sf_token import org_auth  # noqa: E402
-
-# tasks/soql_utils.py is stdlib-only; load it by path because tasks/__init__ pulls in CumulusCI.
-_spec = importlib.util.spec_from_file_location(
-    "soql_utils", Path(__file__).resolve().parents[2] / "tasks" / "soql_utils.py")
-_soql_utils = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_soql_utils)
-soql_quote = _soql_utils.soql_quote
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from session_url import fetch_session_url, redact_session_urls
+    from sf_token import org_auth
+    from soql_literal import soql_quote
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
 # Collects visible text through open shadow roots; LWC synthetic shadow needs no
 # special handling because its elements are ordinary light-DOM nodes.
@@ -65,6 +79,19 @@ return Array.from(new Set(out));
 """
 
 
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 def make_driver():
     from selenium import webdriver
     from selenium.webdriver.chrome.service import Service
@@ -82,6 +109,21 @@ def make_driver():
     return webdriver.Chrome(service=service, options=options)
 
 
+@contextlib.contextmanager
+def _selenium_debug_off():
+    """Hold Selenium's loggers above DEBUG, where it logs what it types and opens; put each level back after."""
+    names = ["selenium", *(n for n in list(logging.root.manager.loggerDict) if n.startswith("selenium."))]
+    loggers = [logging.getLogger(name) for name in names]
+    before = [(logger, logger.level, logger.getEffectiveLevel()) for logger in loggers]
+    try:
+        for logger, _, effective in before:
+            logger.setLevel(max(effective, logging.INFO))
+        yield
+    finally:
+        for logger, level, _ in before:
+            logger.setLevel(level)
+
+
 def frontdoor_login(driver, org, path="/lightning/page/home"):
     """Log the sf user in and land on ``path``. The URL never leaves this function."""
     try:
@@ -89,7 +131,8 @@ def frontdoor_login(driver, org, path="/lightning/page/home"):
     except RuntimeError as exc:  # already redacted
         raise SystemExit(str(exc)) from None
     try:
-        driver.get(url)
+        with _selenium_debug_off():
+            driver.get(url)
     except Exception as exc:  # selenium messages can echo the URL
         raise SystemExit("frontdoor navigation failed: " + redact_session_urls(exc, url)) from None
 
@@ -120,14 +163,25 @@ def _save(driver, out, want_text):
 def cmd_shot(args):
     driver = make_driver()
     try:
-        frontdoor_login(driver, args.org, args.path)
+        frontdoor_login(driver, args.target_org, args.path)
         wait_ready(driver)
         _save(driver, args.out, args.text)
     finally:
         driver.quit()
 
 
-def _rest(instance, token, method, path, body=None):
+def _error_codes(answer):
+    """The error codes in a failed REST answer, each after a space, and nothing else of it."""
+    try:
+        rows = json.loads(answer)
+    except ValueError:
+        return ""
+    codes = [row.get("errorCode") for row in (rows if isinstance(rows, list) else [rows]) if isinstance(row, dict)]
+    return "".join(" " + code for code in codes if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", code))
+
+
+def _rest(instance, token, method, path, body=None, show_answer=True):
+    """One REST call. ``show_answer=False``: a failure shows the status and the error codes, not the answer."""
     req = urllib.request.Request(
         instance + "/services/data/v68.0" + path, method=method,
         data=json.dumps(body).encode() if body is not None else None,
@@ -137,8 +191,9 @@ def _rest(instance, token, method, path, body=None):
             raw = resp.read()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
-        raise SystemExit("REST %s %s failed: HTTP %s %s"
-                         % (method, path, exc.code, redact_session_urls(exc.read()[:300].decode("utf-8", "replace"))))
+        answer = exc.read()
+        shown = " " + redact_session_urls(answer[:300].decode("utf-8", "replace")) if show_answer else _error_codes(answer)
+        raise SystemExit("REST %s %s failed: HTTP %s%s" % (method, path, exc.code, shown))
 
 
 def _password(args):
@@ -151,13 +206,18 @@ def _password(args):
 def cmd_set_password(args):
     """Set a password through the REST password resource (sf org generate password needs
     the user to be an org-authenticated user, which test users are not)."""
-    password = _password(args)
-    instance, token = org_auth(args.org)
+    password = _password(args) if args.confirm else None
+    instance, token = org_auth(args.target_org)
     soql = "SELECT Id FROM User WHERE Username = " + soql_quote(args.username)
     rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql))["records"]
     if not rows:
         raise SystemExit("no such user")
-    _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password})
+    if not args.confirm:
+        print("would set the password for %s in %s; nothing was changed. A set password cannot be put back; "
+              "pass --confirm to set it" % (args.username, args.target_org))
+        return
+    _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password},
+          show_answer=False)
     print("password set for", args.username)
 
 
@@ -183,13 +243,14 @@ def _login_as(driver, instance, username, password):
         pw = driver.find_elements(By.ID, "password")
     if not pw:
         raise SystemExit("login did not complete: no password field on the login page")
-    pw[0].send_keys(password)
+    with _selenium_debug_off():
+        pw[0].send_keys(password)
     driver.find_element(By.ID, "Login").click()
     wait_ready(driver, 40)
 
 
 def cmd_user_shot(args):
-    instance, _ = org_auth(args.org)
+    instance, _ = org_auth(args.target_org)
     password = _password(args)
     driver = make_driver()
     try:
@@ -206,21 +267,24 @@ def cmd_user_shot(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    shot = sub.add_parser("shot", help="frontdoor login as the sf user, screenshot a path")
-    shot.add_argument("--org", required=True)
+    shot = sub.add_parser("shot", allow_abbrev=False, help="frontdoor login as the sf user, screenshot a path")
+    shot.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     shot.add_argument("--path", default="/lightning/page/home")
     shot.add_argument("--out", required=True)
     shot.add_argument("--text", action="store_true", help="also print visible text through shadow roots")
     shot.set_defaults(func=cmd_shot)
-    pw = sub.add_parser("set-password", help="set a user's password over REST")
-    pw.add_argument("--org", required=True)
+    pw = sub.add_parser("set-password", allow_abbrev=False, help="set a user's password over REST")
+    pw.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     pw.add_argument("--username", required=True)
     pw.add_argument("--password-env", required=True, help="env var holding the new password")
+    pw.add_argument("--confirm", action="store_true",
+                    help="set it; without this the command only says whose password it would set")
     pw.set_defaults(func=cmd_set_password)
-    us = sub.add_parser("user-shot", help="log in as another user with a password, screenshot a path")
-    us.add_argument("--org", required=True)
+    us = sub.add_parser("user-shot", allow_abbrev=False, help="log in as another user with a password, screenshot a path")
+    us.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     us.add_argument("--username", required=True)
     us.add_argument("--password-env", required=True, help="env var holding the password")
     us.add_argument("--path", default="/lightning/page/home")
