@@ -220,7 +220,7 @@ def main(argv=None) -> int:
     parser.add_argument("--no-confirm-persist", action="store_true",
                         help="Skip the AsyncOperationTracker poll after --persist "
                              "(do not wait for the async outcome; a missing "
-                             "referenceId then does not fail the run).")
+                             "referenceId still fails the run).")
     parser.add_argument("--persist-poll-seconds", type=float, default=30.0,
                         help="Max seconds to poll AsyncOperationTracker for the "
                              "persist outcome (default 30).")
@@ -360,6 +360,11 @@ def main(argv=None) -> int:
             print_persist_outcome(outcome)
         return 1
     if summary.get("create_failed"):
+        return 1
+    persist = summary.get("persist")
+    if args.no_confirm_persist and isinstance(persist, dict) and not summary.get("dry_run") \
+            and not (persist.get("referenceId") or persist.get("id")):
+        eprint("Error: persist returned no referenceId; its outcome cannot be looked up.")
         return 1
     # Any semantic (isSuccess:false) failure on update/tag/query/persist, or a
     # polled persist that returned no referenceId, is a non-zero exit (F4).
