@@ -44,7 +44,7 @@ Caveats
 Org access: reads.
 
 Exit codes: 0 compared, whether or not anything differs; 1 a call failed, or no definition can be built
-from the plan (a ``contexts`` entry that is not an object is skipped); 2 wrong options, a plan that cannot be read,
+from the plan (also one with a ``contexts`` entry that is not an object); 2 wrong options, a plan that cannot be read,
 no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
@@ -361,7 +361,7 @@ def _load_plan_models(manifest_path: Path) -> dict:
 
     for entry in contexts:
         if not isinstance(entry, dict):
-            continue
+            raise ValueError("an entry of its contexts list is not an object")
         plan_file = entry.get("planFile")
         if not plan_file:
             _add(entry)

@@ -28,8 +28,8 @@ mapping.
 
 Org access: writes.
 
-Exit codes: 0 the answer to the create has a ``contextId`` (or ``id``) and no ``isSuccess: false`` (nothing else in it
-is checked), or ``--dry-run`` logged the call; 1 a call failed, or the answer says ``isSuccess: false`` or has no such
+Exit codes: 0 the answer to the create has a ``contextId`` (or ``id``) and reports no failure
+(``isSuccess: false``, ``success: false`` or an ``errorCode``), or ``--dry-run`` logged the call; 1 a call failed, or the answer reports a failure or has no such
 handle; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to
 the org. A connection or sign-in lost after a write was sent gives 1. Where the write is the
 command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
@@ -160,7 +160,6 @@ def main(argv=None) -> int:
         eprint("[dry-run] create only logged — no contextId minted.")
         return 0
 
-    info = info if isinstance(info, dict) else {}
     # A create can return isSuccess:false (or hydrate zero records with a
     # contextId) — surface it and exit non-zero rather than emit a contextId that
     # points at a failed/empty instance. Uses the shared response_failure check so
@@ -168,8 +167,9 @@ def main(argv=None) -> int:
     failure = response_failure(info)
     create_failed = failure is not None
     if create_failed:
-        eprint("Error: create returned isSuccess:false — the instance was not "
+        eprint("Error: create returned a failure — the instance was not "
                f"hydrated ({failure}). Response: {json.dumps(info)}")
+    info = info if isinstance(info, dict) else {}
     context_id = info.get("contextId") or info.get("id")
     if not create_failed and not context_id:
         eprint(f"Error: create returned no contextId. Response: {json.dumps(info)}")

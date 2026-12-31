@@ -243,6 +243,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         dry_run = self._flag("dry_run")
         validate_only = self._flag("validate_only")
         activate = self._flag_or_plan("activate", plan.get("activate"))
+        if not activate and str(plan.get("activate") or "").lower() in {"1", "true", "yes"}:
+            self.logger.warning("Activation skipped: the plan says activate: true, but the task option activate: false wins")
         verify = self._flag("verify")
         deactivate_before = self._flag_or_plan("deactivate_before", plan.get("deactivateBefore", "false"))
         self._deactivate_first = deactivate_before

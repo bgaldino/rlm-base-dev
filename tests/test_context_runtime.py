@@ -26,6 +26,9 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 import context_service._runtime as _runtime  # noqa: E402
 import context_service._resolve as _resolve  # noqa: E402
 import list_context_interfaces as lci  # noqa: E402
+import context_session  # noqa: E402
+import persist_context_instance  # noqa: E402
+from unittest import mock  # noqa: E402
 
 
 
@@ -583,6 +586,98 @@ def test_decode_persist_response_json_vs_error_string():
     check("None Response passes through", _runtime.decode_persist_response(None) is None)
 
 
+def _persist_exits(row, answer=None, *more):
+    """The exit codes of the two persist commands when the tracker query returns ``row``."""
+    answer = {"referenceId": "0XX1"} if answer is None else answer
+    codes = []
+    for module, argv in ((persist_context_instance, ["--poll-seconds", "0"]),
+                         (context_session, ["--persist", "--keep", "--persist-poll-seconds", "0", *more])):
+        t = FakeTransport(dry_run=False, responses={"persist-records": answer})
+        t.soql = lambda *_a, **_k: [row] if row else []
+        with mock.patch.object(module, "Transport", return_value=t), \
+                mock.patch.object(module, "resolve_mapping_id", return_value=("11O1", "11j2")):
+            codes.append(module.main(["--target-org", "x", "--context-id", "C", "--target-mapping-id", "11j2", *argv]))
+    return codes
+
+
+def test_a_persist_exits_0_only_when_its_outcome_is_known_good():
+    good = '{"savedNodes": {"Order": ["x"]}, "skippedNodes": [], "errorNodes": {}}'
+    for label, row, code in (("confirmed", _tracker("Completed", good), 0), ("no row", None, 1),
+                             ("still running", _tracker("InProgress", None), 1),
+                             ("answer cut off", _tracker("Completed", good[:40]), 1)):
+        check(f"persist outcome, {label}: exit {code}", _persist_exits(row) == [code, code])
+
+
+def test_a_completed_persist_whose_answer_carries_a_refusal_is_a_failure():
+    for answer in ('{"success": false, "savedNodes": {}, "errorNodes": {}}', '{"isSuccess": false, "message": "the reason"}',
+                   '{"errorCode": "X"}', '[{"errorCode": "X", "message": "the reason"}]'):
+        summary = _runtime.summarize_persist_tracker(_tracker("Completed", answer))
+        check(f"a Completed row that answers {answer} is a failure, both commands exit 1",
+              summary["is_failure"] is True and _persist_exits(_tracker("Completed", answer)) == [1, 1])
+    check("an answer without a marker is none",
+          _runtime.summarize_persist_tracker(_tracker("Completed", '{"isSuccess": true, "errorNodes": {}}'))["is_failure"] is False)
+    check("a missing answer stays unconfirmed",
+          _runtime.summarize_persist_tracker(_tracker("Completed", None))["is_failure"] is None)
+
+
+def test_a_persist_whose_answer_is_cut_off_is_reported_as_not_confirmed():
+    import contextlib, io
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        _persist_exits(_tracker("Completed", '{"savedNodes": {"Order"'))
+    check("both persist commands say not confirmed, and neither says OK",
+          (err.getvalue().count("persist outcome: not confirmed (status=Completed"), "persist outcome: OK" in err.getvalue())
+          == (2, False))
+
+
+def test_an_unpolled_persist_without_a_reference_id_exits_1():
+    check("no referenceId exits 1, polled or not", _persist_exits(None, {"isSuccess": True}, "--no-confirm-persist") == [1, 1])
+    for answer in (None, [], "text"):
+        for module, argv in ((persist_context_instance, ["--no-confirm"]), (context_session, ["--persist", "--no-confirm-persist"])):
+            code = _exit_and_output(module, ["--context-id", "C", "--target-mapping-id", "11j1", *argv], persist_records=answer)[0]
+            check(f"{module.__name__}: an unpolled persist answered with {answer!r} exits 1", code == 1)
+    import contextlib, io
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        _persist_exits(None, {"isSuccess": False, "message": "the reason"}, "--no-confirm-persist")
+    check("a refused persist shows the org's reason", "Semantic failure in persist_records: the reason" in err.getvalue())
+    check("with one, an unpolled persist exits 0", _persist_exits(None, None, "--no-confirm-persist")[1] == 0)
+
+
+def test_a_refusal_in_any_form_is_a_failure():
+    for answer in ({"contextId": "C", "isSuccess": False}, {"contextId": "C", "success": False},
+                   {"contextId": "C", "errorCode": "X"}, [{"errorCode": "X", "message": "m"}]):
+        check(f"response_failure reports {answer}", bool(_runtime.response_failure(answer)))
+    check("an answer without a refusal is none", _runtime.response_failure({"contextId": "C"}) is None)
+    mixed = [[{"errorCode": "NESTED"}], "text", {"errorCode": "X", "message": "the reason"}]
+    check("a list of mixed entries gives the reason of the refused object", _runtime.response_failure(mixed) == "the reason")
+
+
+def test_skip_lint_with_validate_only_is_refused():
+    import apply_context_plan
+    try:
+        code = apply_context_plan.main(["--target-org", "x", "--plan-file", __file__, "--skip-lint", "--validate-only"])
+    except SystemExit as stop:
+        code = stop.code
+    check("--skip-lint with --validate-only exits 2", code == 2)
+    check("the help says so", "2 wrong options (also ``--skip-lint`` with\n``--validate-only``)" in apply_context_plan.__doc__
+          and "exit code is 0" not in apply_context_plan.__doc__)
+
+
+def test_a_contexts_entry_that_is_no_object_is_refused():
+    import json, pathlib, tempfile
+    import diff_context
+    with tempfile.TemporaryDirectory() as tmp:
+        plan = pathlib.Path(tmp, "plan.json")
+        plan.write_text(json.dumps({"contexts": [{"developerName": "A"}, "B"]}))
+        try:
+            diff_context._load_plan_models(plan)
+            refused = False
+        except ValueError:
+            refused = True
+    check("diff and patch refuse a contexts entry that is not an object", refused)
+
+
 def test_summarize_persist_success():
     row = _tracker("Completed", '{"savedNodes": {"Order": ["x"]}, "skippedNodes": [], "errorNodes": {}}')
     s = _runtime.summarize_persist_tracker(row)
@@ -723,6 +818,130 @@ def test_session_create_isSuccess_false_aborts():
     non_get = [c for c in t.calls if c[0] not in ("GET", "HEAD")]
     check("create isSuccess:false issues only the create POST (no persist/delete)",
           len(non_get) == 1)
+
+
+def test_a_session_ends_at_a_create_refused_in_any_form():
+    for refusal in ({"isSuccess": False}, {"success": False}, {"errorCode": "X"}):
+        t = FakeTransport(responses={"connect/contexts": {"contextId": "GHOST", **refusal},
+                                     "persist-records": {"referenceId": "16P0"}})
+        with mock.patch.object(context_session, "Transport", return_value=t), \
+                mock.patch.object(context_session, "resolve_mapping_id", return_value=("11O1", "11j1")):
+            code = context_session.main(["--target-org", "x", "--context-definition-id", "11O1", "--mapping-id", "11j1",
+                                         "--target-mapping-id", "11j1", "--data", '{"Order": []}',
+                                         "--query", "--persist", "--no-confirm-persist", "--keep"])
+        check(f"a create refused with {refusal} ends the session after that call, exit 1", (code, len(t.calls)) == (1, 1))
+
+
+def test_a_session_sends_no_persist_after_a_refused_step():
+    import contextlib, io
+    refused = {"success": False, "message": "the reason"}
+    steps = {"attributes": ["--update-attr", "-", "A", "1"], "write-through-tags": ["--write-tag", "-", "T", "1"],
+             "query-record": ["--query"]}
+    for path, argv in steps.items():
+        for answer, code_wanted, persists in ((refused, 1, 0), ({"isSuccess": True}, 0, 1)):
+            t = FakeTransport(responses={path: answer, "persist-records": {"referenceId": "16P0"}})
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), mock.patch.object(context_session, "Transport", return_value=t), \
+                    mock.patch.object(context_session, "resolve_mapping_id", return_value=("11O1", "11j1")):
+                code = context_session.main(["--target-org", "x", "--context-id", "C", "--target-mapping-id", "11j1",
+                                             *argv, "--persist", "--no-confirm-persist"])
+            sent = sum("persist-records" in str(call) for call in t.calls)
+            said = err.getvalue().count("persist not sent")
+            check(f"{path} answered {answer}: exit {code_wanted}, {persists} persist sent, said in {1 - persists} line",
+                  (code, sent, said) == (code_wanted, persists, 1 - persists))
+
+
+def _exit_and_output(module, argv, **responses):
+    """(exit code, stdout, stderr) of a runtime command whose calls get ``responses``; ``_`` in a key stands for ``-``."""
+    import contextlib, io
+    t = FakeTransport(responses={path.replace("_", "-"): answer for path, answer in responses.items()})
+    t.logger = lambda text: print(text, file=sys.stderr)
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(module, "Transport", return_value=t), contextlib.redirect_stdout(out), \
+            mock.patch.object(module, "resolve_mapping_id", return_value=("11O1", "11j1"), create=True), \
+            contextlib.redirect_stderr(err):
+        code = module.main(["--target-org", "x", *argv])
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_a_query_answered_with_a_refused_list_or_no_object_exits_1():
+    import json
+    import query_context_instance as query
+    refused = [{"errorCode": "X", "message": "the reason"}]
+    for label, module, argv in (("record query", query, []), ("record query --json", query, ["--json"]),
+                                ("tag query", query, ["--tags", "T"]), ("session query", context_session, ["--query"])):
+        run = lambda answer: _exit_and_output(module, ["--context-id", "C", *argv], query_record=answer, query_tags=answer)
+        code, out, err = run(refused)
+        check(f"{label}: a refused list exits 1 and is shown", code == 1 and "the reason" in err and json.dumps(refused, indent=2) in out)
+        check(f"{label}: the message names no flag that the answer lacks", "isSuccess" not in err)
+        check(f"{label}: null, a list and a text exit 1", [run(answer)[0] for answer in (None, [], "text")] == [1, 1, 1])
+        check(f"{label}: an object exits 0", run({"isSuccess": True, "queryRecords": []})[0] == 0)
+
+
+def test_the_other_runtime_commands_show_the_reason_of_a_refused_list():
+    import create_context_instance as create
+    refused = [{"errorCode": "X", "message": "the reason"}]
+    for module, argv in ((create, ["--context-definition-id", "11O1", "--mapping-id", "11j1", "--data", "{}"]),
+                         (persist_context_instance, ["--context-id", "C", "--target-mapping-id", "11j1"]), (lci, [])):
+        code, _, err = _exit_and_output(module, argv, contexts=refused, context_definition_interfaces=refused)
+        check(f"{module.__name__}: a refused list exits 1 with its reason", code == 1 and "the reason" in err)
+        if module is lci:
+            continue
+        for marker in ({"success": False}, {"errorCode": "X"}):
+            answer = {"contextId": "C", "referenceId": "0XX1", "message": "the reason", **marker}
+            code, _, err = _exit_and_output(module, argv + ["--no-confirm"] * (module is persist_context_instance),
+                                            contexts=answer)
+            check(f"{module.__name__}: a handle with {marker} exits 1 with its reason", code == 1 and "the reason" in err)
+
+
+def _exit_on_sf_answer(module, argv, answer, *, http_error=False):
+    """(exit code, stdout, stderr) of a runtime command on the real Transport, ``sf`` printing ``answer``."""
+    import contextlib, io, json, subprocess
+    done = subprocess.CompletedProcess(["sf"], int(http_error), stdout=json.dumps(answer), stderr="")
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(_runtime._client, "_run_sf", return_value=done), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = module.main(["--target-org", "x", *argv])
+    return code, out.getvalue(), err.getvalue()
+
+
+# The three answer shapes below are as an org sent them; the values are invented.
+
+def test_a_measured_unknown_interface_answer_exits_1():
+    import json
+    answer = {"contextDefinitionInterfaceNodeTagList": [], "isSuccess": False}
+    for argv in (["--interface", "Nothing"], ["--interface", "Nothing", "--json"]):
+        code, _, err = _exit_on_sf_answer(lci, argv, answer)
+        check(f"interface refusal with no message and no errorCode {argv}: exit 1, the answer shown",
+              code == 1 and json.dumps(answer) in err)
+
+
+def test_a_measured_unknown_tag_answer_exits_1():
+    import query_context_instance as query
+    reason = ("ContextCoreRuntimeServiceAPIException: "
+              "ContextModificationException: "
+              "Invalid tag attribute name key: [Nope__c]")
+    for label, flags, text in (("tags", [], reason),
+                               ("leaner tags", ["--leaner"], "java.lang.RuntimeException: " + reason)):
+        code, _, err = _exit_on_sf_answer(query, ["--context-id", "C", "--tags", "Nope__c", *flags],
+                                          [{"errorCode": "UNKNOWN_EXCEPTION", "message": text}], http_error=True)
+        check(f"{label}, an HTTP error list: exit 1, the answer shown",
+              code == 1 and "UNKNOWN_EXCEPTION" in err and text in err)
+
+
+def test_a_measured_record_query_answer_exits_0():
+    import json
+    import query_context_instance as query
+    record = {"attributesAndValues": {"Name__c": "a value"}, "businessObjectType": "Account",
+              "childBusinessObjectTypes": [], "contextDataRecordId": "record-1", "currentState": "UPDATED",
+              "lastUpdatedTimeStamp": "2000-01-01T00:00:00.000Z"}
+    answer = {"contextId": "C", "isDone": True, "isSuccess": True,
+              "queryRecords": [{"childQueryRecords": [{"childQueryRecords": [], "record": record}]}]}
+    for argv in ([], ["--json"]):
+        code, out, err = _exit_on_sf_answer(query, ["--context-id", "C", *argv], answer)
+        check(f"record one level down {argv}: exit 0, no error", code == 0 and "Error" not in err)
+        if argv:
+            check("record one level down --json: the answer is shown as it came", json.loads(out) == answer)
 
 
 def test_session_evicts_created_instance_when_lifecycle_step_raises():
