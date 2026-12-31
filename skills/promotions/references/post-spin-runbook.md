@@ -150,8 +150,9 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    formula is not found); a save that fails would leave the procedure inactive.
    On such a procedure add the step by hand
    ([what it needs](promotion-execution-and-side-panel.md#promotion-execution-step-path)).
-   [Open: the flow on an org whose selected procedure is not the shipped one; control: the same flow on the
-   shipped one]
+   [Measured: 2026-12-31, 264, one Enterprise scratch org (fresh harness build), a copy of the shipped
+   procedure selected: the step went into the copy, and a second run changed nothing; on the shipped one, the
+   2026-12-28 runs]
    An org has three separate selections of a pricing procedure: Product Discovery Settings (list prices),
    Salesforce Pricing Setup (headless calls) and Revenue Settings (quotes and orders); the check reads the
    Revenue Settings one. [Help: "Select a Pricing Procedure"]
@@ -378,8 +379,8 @@ refuses until the setting is on again. [Measured: 2026-12-28 and 2026-12-30, 264
    also clears the default library, which no deploy can do. Do this right after step 1: until then the page refuses to
    save the default pricing procedure and leaves the org without one. The removal of step 1 works on the
    procedure the page selects, the shipped one when none is, and refuses a label that names no procedure or
-   several. [Open: the removal on an org whose selected procedure is not the shipped one; control: the removal
-   on the shipped one]
+   several. [Measured: 2026-12-31, 264, one Enterprise scratch org (fresh harness build), a copy of the shipped
+   procedure selected: the copy lost its step and the shipped one kept it]
    [Measured: 2026-12-24 to 2026-12-28, 264, two Enterprise scratch orgs]
 3. Reprice a quote that had a discount. Old Promotion adjustment rows can stay on its lines; the price is right.
 
@@ -611,8 +612,9 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 - **The procedure is found by its label:** the Revenue Settings page shows a label, and the tasks set promotions
   up on the one procedure with that label. Two procedures with one label are refused; give one another label.
   With `quote_id`, `manage_promotions` reads the step of that procedure too, and a `ruleLibraryName` in the
-  definition skips the step. [Repo: tasks/rlm_promotions.py] [Open: `manage_promotions` with `quote_id` on an
-  org whose selected procedure is not the shipped one; control: the same quote on the shipped one]
+  definition skips the step. [Repo: tasks/rlm_promotions.py] [Measured: 2026-12-31, 264, one Enterprise scratch
+  org (fresh harness build): with a copy of the shipped procedure selected, refused while the copy had no step and
+  applied once it had; the same quote applied and reverted with the shipped one selected]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
   Force reprice, the read-back cannot tell this reprice from an earlier one; the task does not poll
   for a new one. [Repo: tasks/rlm_promotions.py]
