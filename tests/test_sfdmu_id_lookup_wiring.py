@@ -431,7 +431,7 @@ check("persistent org: the token is never logged (command or export.json)",
 check("persistent org: the load is still announced",
       any(m.startswith("Running the SFDMU load for the target org: ") for m in logs), True)
 check("persistent org: no command line, instance address or orgs[] block is logged",
-      [m for m in logs if "--targetusername" in m or "example.my.salesforce.com" in m or '"orgs"' in m], [])
+      [m for m in logs if "--targetusername" in m or m.count("example.my.salesforce.com") or '"orgs"' in m], [])
 echo = "connected to 00Dyy!PERSISTENT_TOKEN as 00Dzz!OPTION_TOKEN"
 for code in (0, 1):
     before, after, error, temp, logs = run_task({"accesstoken": "00Dzz!OPTION_TOKEN"}, org_with_every_pur,
@@ -526,7 +526,7 @@ check("extract: the raised error is still logged, redacted",
 check("extract: the extract is still announced",
       any(m.startswith("Running the SFDMU extract for the target org: ") for m in extract_logs), True)
 check("extract: no command line or instance address is logged",
-      [m for m in extract_logs if "--sourceusername" in m or "example.my.salesforce.com" in m], [])
+      [m for m in extract_logs if "--sourceusername" in m or m.count("example.my.salesforce.com")], [])
 shutil.rmtree(ext.options["extractions_base_dir"], ignore_errors=True)
 
 
