@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a hydration-payload skeleton for a Context Definition (read-only).
+r"""Build a hydration-payload skeleton for a Context Definition (read-only).
 
 Constructs the nested ``data`` JSON payload that ``POST /connect/contexts``
 (create) — and therefore ``create_context_instance.py`` / ``context_session.py``
@@ -41,6 +41,11 @@ delegated to the ``sf`` CLI (see ``_client``) — no access token is handled.
 
 Pinned to Release 262 / v67.0 — the node-tree walk mirrors ``describe_context.py``.
 
+Org access: reads.
+
+Exit codes: 0 payload built; 1 a call failed, no such definition, or nothing to build; 2 wrong options or mapping,
+``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
+
 Usage:
     # skeleton for the whole definition -> stdout
     python scripts/context_service/instance/build_hydration_data.py \
@@ -57,7 +62,6 @@ Usage:
         --from-record 0Q0O9000005sX7NKAU --out /tmp/records.json
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -65,6 +69,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     eprint,
@@ -105,9 +111,7 @@ def _select_mapping(detail, mapping_name):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Build a hydration-payload skeleton for a Context Definition."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org",
         action=OneOrg, required=True,
@@ -153,6 +157,7 @@ def main(argv=None) -> int:
         help="Suppress the stderr commentary (stdout is JSON either way).",
     )
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     try:
         context_definition_id = args.context_definition_id
@@ -175,7 +180,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if not detail:
         eprint("Error: empty or unexpected response for the context definition.")
@@ -220,7 +225,11 @@ def main(argv=None) -> int:
     text = json.dumps(skeleton, indent=2)
     if args.out:
         out_path = Path(args.out)
-        out_path.write_text(text + "\n", encoding="utf-8")
+        try:
+            out_path.write_text(text + "\n", encoding="utf-8")
+        except OSError as exc:
+            eprint(f"Error: --out cannot be written: {exc}")
+            return 2
         eprint(f"Wrote hydration payload: {out_path}")
     else:
         print(text)

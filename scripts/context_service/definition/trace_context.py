@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trace how SObject fields link to Context tags/attributes — and back (read-only).
+r"""Trace how SObject fields link to Context tags/attributes — and back (read-only).
 
 Answers the two questions ``describe_context.py`` cannot:
 
@@ -52,6 +52,11 @@ access to. This tool reads the stored rows as well, so such a binding is listed,
 bound. If the stored rows cannot be read, or the definition is a standard one, which has
 none, it says so on stderr and goes by the GET.
 
+Org access: reads.
+
+Exit codes: 0 shown, also when nothing matches; 1 a call failed or no such definition; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org.
+
 Usage:
     # everything that touches a field (hydration + persistence, every lens)
     python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
@@ -75,7 +80,6 @@ Usage:
         --developer-name RLM_SalesTransactionContext
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -84,11 +88,14 @@ from typing import Any, Dict, List, Optional, Set
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     active_version,
     attr_tag_list,
     connect_get,
+    is_refusal,
     definition_developer_name,
     eprint,
     iter_nodes,
@@ -521,10 +528,7 @@ def _print_unmapped(index: Dict[str, Any], mapping: Optional[str], verbose: bool
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Trace how SObject fields link to Context tags/attributes "
-                    "(hydration) and back (persistence). Read-only."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username (e.g. rlm-base__beta) — NOT the CCI alias.",
@@ -558,6 +562,7 @@ def main(argv=None) -> int:
     parser.add_argument("--verbose", action="store_true", help="List every attribute in --unmapped.")
     parser.add_argument("--json", action="store_true", help="Emit the query result as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     try:
         context_id = args.context_id
@@ -572,12 +577,15 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if isinstance(defn, list):
         defn = defn[0] if defn and isinstance(defn[0], dict) else {}
     if not isinstance(defn, dict) or not defn:
         eprint("Error: empty or unexpected response for the context definition.")
+        return 1
+    if is_refusal(defn):  # an unknown id is answered with HTTP 200
+        eprint(f"Error: the org returned no context definition '{context_id}': {json.dumps(defn)[:500]}")
         return 1
 
     index = build_index(show_stored_bindings(defn, args.target_org, args.api_version))

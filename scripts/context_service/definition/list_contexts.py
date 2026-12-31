@@ -6,6 +6,10 @@ developerName, active version number, isActive, isUpgradeAvailable.
 
 Auth is delegated to the sf CLI (see _client.py) — no tokens are handled here.
 
+Org access: reads.
+
+Exit codes: 0 listed; 1 a call failed; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
+
 Usage:
     python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta
     python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta --json
@@ -15,7 +19,6 @@ query params) is pinned to Release 262 / API v67.0 and should be re-verified
 against a live org — this is a "verify-live" tool for its GET behavior.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -23,6 +26,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     active_version,
@@ -47,7 +52,7 @@ def _row(defn: dict) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="List Context Definitions in an org.")
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org",
         action=OneOrg, required=True,
@@ -61,6 +66,7 @@ def main(argv=None) -> int:
         "--json", action="store_true", help="Emit machine-readable JSON."
     )
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     # includeInactive/includeUpgrade surface inactive defs + upgrade availability.
     path = "connect/context-definitions?includeInactive=true&includeUpgrade=true"
@@ -68,7 +74,7 @@ def main(argv=None) -> int:
         definitions = listed_definitions(connect_get(path, args.target_org, args.api_version))
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     rows = [_row(d) for d in definitions]
 

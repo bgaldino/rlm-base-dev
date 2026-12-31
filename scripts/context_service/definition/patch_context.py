@@ -74,20 +74,24 @@ never silently discarded. Plan-vs-org (``--apply-to org``) diffs in
 ``plan_mode`` so a sparse plan does not flag an org-only default as drift.
 
 Auth is delegated to the sf CLI (see _client.py) — no tokens handled here.
+
+Org access: reads.
+
+Exit codes: 0 patch written or printed, or nothing to patch; 1 a call failed, or no definition can be built
+from the plan (a ``contexts`` entry that is not an object is skipped); 2 wrong options, a plan that cannot be read, ``--out`` cannot be written, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
 from scripts.context_service._model import model_to_plan  # noqa: E402
 from scripts.context_service.definition.diff_context import (  # noqa: E402
     _definition_index,
     _fetch_model,
-    _load_plan_models,
+    read_plan,
     diff_models,
 )
 
@@ -362,10 +366,7 @@ def _render_summary(name: str, patch: dict, lines: list):
 # ---- main ------------------------------------------------------------------
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Extract a Context Definition diff into an applicable plan-JSON patch "
-        "(read-only; never mutates an org).",
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the org the patch would bring into line "
@@ -410,6 +411,15 @@ def main(argv=None) -> int:
     if args.source_org and args.apply_to == "plan":
         parser.error("--apply-to plan is only valid in plan-vs-org mode.")
 
+    plan_models = {}
+    if args.plan_file:
+        try:
+            plan_models = read_plan(args.plan_file)
+        except (ValueError, ContextClientError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return exit_code(exc)
+    print(f"Org: {args.target_org}" + (f" (source: {args.source_org})" if args.source_org else ""), file=sys.stderr)
+
     try:
         # Build {developerName: (source_model, target_model, custom_only,
         # source_is_full)} so each definition serializes from its source (the
@@ -418,15 +428,6 @@ def main(argv=None) -> int:
         # is an additive repo plan (target-only artifacts are inherited base).
         entries = {}
         if args.plan_file:
-            plan_path = Path(args.plan_file).resolve()
-            if not plan_path.is_file():
-                print(f"Error: plan file not found: {args.plan_file}", file=sys.stderr)
-                return 1
-            plan_models = _load_plan_models(plan_path)
-            if not plan_models:
-                print("Error: plan declared no definitions (no developerName).",
-                      file=sys.stderr)
-                return 1
             target_index = _definition_index(args.target_org, args.api_version)
             for name, plan_model in plan_models.items():
                 org_model = _fetch_model(name, args.target_org, args.api_version,
@@ -454,7 +455,7 @@ def main(argv=None) -> int:
                 entries[name] = (source or {}, target or {}, False, True)
     except ContextClientError as exc:
         print(f"Error: {exc}", file=sys.stderr)
-        return 1
+        return exit_code(exc)
 
     # plan-vs-org mode diffs in ``plan_mode`` so a sparse, additive plan does not
     # flag an org-only default mapping as drift (see diff_context._shell_default_differs);
@@ -475,7 +476,11 @@ def main(argv=None) -> int:
         return 0
 
     if args.out:
-        _write_patches(patches, Path(args.out))
+        try:
+            _write_patches(patches, Path(args.out))
+        except OSError as exc:
+            print(f"Error: --out cannot be written: {exc}", file=sys.stderr)
+            return 2
     else:
         # stdout: emit just the apply-ready plan(s); metadata to stderr.
         plans = [p["plan"] for p in patches.values()]

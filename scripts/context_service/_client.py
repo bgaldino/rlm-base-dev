@@ -85,6 +85,12 @@ def is_refusal(answer: Any) -> bool:
     )
 
 
+def raise_if_refused(answer: Any, what: str) -> None:
+    """ContextClientError when the answer to a write, HTTP 2xx or not, says that it did not succeed."""
+    if is_refusal(answer):
+        raise ContextClientError(f"the org did not {what}: {json.dumps(answer)[:500]}")
+
+
 def _parsed(answer: Any) -> Any:
     """The body of an answer, from its text if that is what is given; None for text that is not JSON."""
     try:
@@ -120,6 +126,28 @@ LEFT_INACTIVE = "Context definition {} is INACTIVE: this run deactivated it and 
 def active_query(context_id: str) -> str:
     """The query that shows whether a definition is active, for a run that could not confirm it."""
     return f"SELECT IsActive FROM ContextDefinitionVersion WHERE ContextDefinitionId = '{context_id}'"
+
+
+# What reading a JSON file raises when it cannot be read, a caller's exit 2; content that will not do is another matter.
+UNREADABLE = (OSError, UnicodeDecodeError, json.JSONDecodeError)
+
+_AUTH_CODES = {"INVALID_SESSION_ID", "INVALID_AUTH_HEADER"}
+
+
+def exit_code(exc: Exception, transport: Any = None) -> int:
+    """The exit code for a failure: 2 for bad input, no ``sf``, or no connection or sign-in to the org, else 1.
+
+    ``sf`` prints whatever the org answers, so a failure without an answer means that it never got through: it does
+    not know the org, could not sign in or could not reach it. Its many messages for that are not read. Always 1 once
+    ``transport`` was asked for a write: 2 tells the caller that nothing was done.
+    """
+    if getattr(transport, "wrote", False):
+        return 1
+    if not isinstance(exc, ContextClientError):
+        return 2 if isinstance(exc, ValueError) else 1
+    if isinstance(exc.__cause__, FileNotFoundError) or _AUTH_CODES.intersection(exc.error_codes):
+        return 2
+    return 2 if exc.returncode and not exc.body else 1
 
 
 def written_text(written: List[str]) -> str:
@@ -531,6 +559,14 @@ def eprint(*args, **kwargs):
 # Transport adapter (injectable)
 # --------------------------------------------------------------------------- #
 
+class CommandArgumentParser(argparse.ArgumentParser):
+    """The parser of every command here: ``--help`` prints the whole description, and an option counts only when it is
+    spelled out, so that ``--conf`` is not taken for ``--confirm``."""
+
+    def __init__(self, **options):
+        super().__init__(formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False, **options)
+
+
 class OneOrg(argparse.Action):
     """Refuse an org option given twice, of which argparse would keep the last without a word, and a blank one."""
 
@@ -593,6 +629,7 @@ class Transport:
         self.api_version = api_version
         self.dry_run = dry_run
         self.logger = logger or eprint
+        self.wrote = False  # a write was asked for, whatever came of it; a ``dry_run`` given with a call marks a read
 
     def request(self, method: str, path: str, body: Any = None,
                 *, dry_run: Optional[bool] = None) -> Any:
@@ -600,6 +637,7 @@ class Transport:
         # runtime path uses it to force read-shaped POSTs (query-record,
         # query-tags) to execute even under a dry-run session (see _runtime.py /
         # the dry-run contract). ``None`` (the design-time default) inherits.
+        self.wrote = self.wrote or (dry_run is None and not self.dry_run and method.upper() not in ("GET", "HEAD"))
         return connect_request(
             method, path, body,
             target_org=self.target_org, api_version=self.api_version,
@@ -609,6 +647,7 @@ class Transport:
 
     def sobject(self, method: str, sobject: str, record_id: Optional[str] = None,
                 body: Any = None, *, dry_run: Optional[bool] = None) -> Any:
+        self.wrote = self.wrote or (dry_run is None and not self.dry_run and method.upper() not in ("GET", "HEAD"))
         return sobjects_request(
             method, sobject, record_id, body,
             target_org=self.target_org, api_version=self.api_version,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Persist a runtime Context Service instance back to SObjects (EXPERIMENTAL).
+r"""Persist a runtime Context Service instance back to SObjects (EXPERIMENTAL).
 
 ``POST /connect/contexts/persist-records`` — write the (possibly updated)
 attribute values of a hydrated context **instance** back to the SObjects of a
@@ -25,6 +25,14 @@ Target mapping: ``--target-mapping-id`` directly, else ``--developer-name`` /
 ``--context-definition-id`` [+ ``--target-mapping-name``] resolves it (default
 mapping when the name is omitted).
 
+Org access: writes.
+
+Exit codes: 0 sent and not known to have failed (read the outcome that it prints), or logged by ``--dry-run``; 1 a call
+or the persist failed, no ``referenceId`` came back, or the query for the outcome failed, so that it is unknown; 2 wrong options, no such definition or mapping,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1. Where the write is the
+command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
+
 Usage:
     python scripts/context_service/instance/persist_context_instance.py --target-org rlm-base__beta \
         --context-id <uuid> --target-mapping-id 11j...
@@ -33,14 +41,13 @@ Usage:
         --target-mapping-name QuoteEntitiesMapping
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, response_failure  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
     CONTEXT_ID_SCOPE_NOTE,
@@ -58,9 +65,7 @@ FK_CAVEAT = (
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Persist a runtime Context Service instance to SObjects (EXPERIMENTAL)."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--context-id", required=True,
@@ -79,6 +84,7 @@ def main(argv=None) -> int:
                         help="Max seconds to poll AsyncOperationTracker for the "
                              "persist outcome (default 30).")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(EXPERIMENTAL_BANNER)
     eprint(CONTEXT_ID_SCOPE_NOTE)
@@ -93,7 +99,7 @@ def main(argv=None) -> int:
         return 2
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     transport = Transport(target_org=args.target_org, api_version=args.api_version,
                           dry_run=args.dry_run, logger=eprint)
@@ -105,7 +111,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if args.dry_run:
         eprint("[dry-run] persist only logged — nothing written.")
@@ -126,14 +132,15 @@ def main(argv=None) -> int:
 
     # persist-records is async: the referenceId is an AsyncOperationTracker Id,
     # not a success signal. Poll it for the real outcome unless --no-confirm.
-    outcome = None
+    outcome, unknown = None, False
     if reference_id and not args.no_confirm:
         try:
             outcome = client.confirm_persist(
                 reference_id, poll_seconds=args.poll_seconds
             )
         except ContextClientError as exc:
-            eprint(f"Warning: could not confirm persist outcome: {exc}")
+            eprint(f"Error: {exc}")
+            unknown = True
 
     if args.json:
         payload = {"persist": result}
@@ -149,7 +156,7 @@ def main(argv=None) -> int:
             eprint("persist outcome: not confirmed (--no-confirm); check "
                    f"AsyncOperationTracker Id={reference_id}.")
 
-    if isinstance(outcome, dict) and outcome.get("is_failure"):
+    if unknown or (isinstance(outcome, dict) and outcome.get("is_failure")):
         return 1
     # A live persist that did not fail synchronously yet returned no referenceId
     # cannot be confirmed — do not report a success we cannot substantiate (F4).
