@@ -136,8 +136,8 @@ def bound_names(tree):
     """(name, whether an import from Selenium binds it) for each place in the file, in any scope, that binds a name."""
     for n in ast.walk(tree):
         if isinstance(n, (ast.Import, ast.ImportFrom)):
-            module = (n.module or "") if isinstance(n, ast.ImportFrom) and not n.level else ""
             for alias in n.names:
+                module = alias.name if isinstance(n, ast.Import) else "" if n.level else n.module
                 yield alias.asname or alias.name.split(".")[0], module.split(".")[0] == "selenium"
         elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
             yield n.id, False

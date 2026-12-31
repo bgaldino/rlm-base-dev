@@ -140,6 +140,13 @@ def browser():
 
 {}
 """
+# The same class reached through its module; {} takes the line that binds `o`.
+CHROME_MODULE = """
+def browser():
+    {}
+    options = o.Options()
+    options.add_argument("--org")
+"""
 MORE_OPTIONS = "    options = Options()\n    options.add_argument('--org')\n"
 
 
@@ -164,6 +171,7 @@ def test_what_passes():
             "webdriver.ChromeOptions", "BrowserOptions")}),
         ("the same class imported from Selenium in two functions", {TOOL: SCRIPT + CHROME_CLASS.format(
             "def second():\n    from selenium.webdriver.edge.options import Options\n" + MORE_OPTIONS)}),
+        ("the module of that class imported under a name", {TOOL: SCRIPT + CHROME_MODULE.format("import selenium.webdriver.chrome.options as o")}),
         ("a module with another if at the top", {KIT: "def run():\n    pass\n\n\nif x:\n    y = 1\n"}),
         ("a script that imports only the standard library and an installed package, without the path lines", {
             TOOL: READS.replace(LINES, "").replace("from kit.core import run\nfrom toy_errors import ToyError\n", "import requests\n")}),
@@ -248,6 +256,9 @@ def test_what_is_found():
             ("the first part of a module's name", "def second():\n    import Options.toy\n" + MORE_OPTIONS),
             ("the rest of a pattern", "def second(x):\n    match x:\n        case {**Options}:\n            pass\n" + MORE_OPTIONS),
             ("maybe in a star import", "from toy import *\n\n\ndef second():\n" + MORE_OPTIONS))),
+        ("another module imported under that name", "org-option", {TOOL: SCRIPT + CHROME_MODULE.format("import argparse as o")}),
+        ("that name bound by Selenium's module and by another", "org-option", {TOOL: SCRIPT + CHROME_MODULE.format(
+            "import selenium.webdriver.chrome.options as o") + "\n\ndef second():\n    import argparse as o\n"}),
         # Each of these may hold a parser, so its options are read as a parser's are: --org, and a name in a variable.
         *((label, "option-names", {TOOL: SCRIPT + BROWSER.replace('"--org"', '"--toy"').replace(old, new)}) for label, old, new in (
             ("a parser with the name `options`", "webdriver.ChromeOptions()", "argparse.ArgumentParser(description=__doc__)"),
@@ -1321,6 +1332,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=623)
+    harness = Harness("script contract", expected=626)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
