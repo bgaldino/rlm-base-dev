@@ -140,7 +140,9 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
 [it sets up less](#template-orgs):
 
 1. `check_default_pricing_procedure` reads the org's default pricing procedure and logs its name; every later
-   step sets promotions up on that procedure, the shipped one (`RLM_DefaultPricingProcedure`) or another. The
+   step sets promotions up on that procedure, the shipped one (`RLM_DefaultPricingProcedure`) or another.
+   [Measured: 2026-12-31, 264, one Enterprise scratch org (fresh harness build), a copy of the shipped procedure
+   selected: the step went into the copy, and a second run left it with one step] The
    page shows the procedure's label, and the task finds the one procedure with that label. It stops the flow,
    before any promotions setup is written, when no procedure or more than one has the label (give one another
    label), when the step is not in the procedure yet and it has no step `Applybundlebasedadjustments`, which the
@@ -150,9 +152,6 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    formula is not found); a save that fails would leave the procedure inactive.
    On such a procedure add the step by hand
    ([what it needs](promotion-execution-and-side-panel.md#promotion-execution-step-path)).
-   [Measured: 2026-12-31, 264, one Enterprise scratch org (fresh harness build), a copy of the shipped
-   procedure selected: the step went into the copy, and a second run changed nothing; on the shipped one, the
-   2026-12-28 runs]
    An org has three separate selections of a pricing procedure: Product Discovery Settings (list prices),
    Salesforce Pricing Setup (headless calls) and Revenue Settings (quotes and orders); the check reads the
    Revenue Settings one. [Help: "Select a Pricing Procedure"]
@@ -613,8 +612,8 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   up on the one procedure with that label. Two procedures with one label are refused; give one another label.
   With `quote_id`, `manage_promotions` reads the step of that procedure too, and a `ruleLibraryName` in the
   definition skips the step. [Repo: tasks/rlm_promotions.py] [Measured: 2026-12-31, 264, one Enterprise scratch
-  org (fresh harness build): with a copy of the shipped procedure selected, refused while the copy had no step and
-  applied once it had; the same quote applied and reverted with the shipped one selected]
+  org (fresh harness build): with a copy of the shipped procedure selected, it was refused while the copy had no
+  step and applied once it had; the same quote applied and reverted with the shipped one selected]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
   Force reprice, the read-back cannot tell this reprice from an earlier one; the task does not poll
   for a new one. [Repo: tasks/rlm_promotions.py]
