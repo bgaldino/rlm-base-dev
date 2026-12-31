@@ -57,7 +57,8 @@ class SessionUrlGuard:
         """
         if not str(org_alias).strip():
             raise AssertionError("ORG_ALIAS must be set (e.g. robot -v ORG_ALIAS:my-scratch ...)")
-        logger.info(f"Opening {setup_path} in org {org_alias} through an authenticated session (URL not logged).")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        logger.info(f"Opening {setup_path} in the target org through an authenticated session (URL not logged).")
         builtin = BuiltIn()
         previous = builtin.set_log_level("NONE")
         failure = None
