@@ -728,6 +728,7 @@ try:
     try:
         task = object.__new__(RefreshDecisionTable)
         task.logger = _CapturingLogger()
+        task.org_config = type("_O", (), {"username": "user@example.invalid"})()
         _refresh.requests = _FakeRequests(failures=_refresh.CONNECTION_ATTEMPTS - 1)
         got = RefreshDecisionTable._make_request(task, "post", "https://example.invalid/x")
         check("a dropped connection is retried until it succeeds",

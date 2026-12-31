@@ -542,6 +542,33 @@ class NetworkReasonTest(LogCase):
         self.assertIn(self.REASON, str(raised.exception))
         self.assertNotIn(HOST, str(raised.exception))
 
+    def test_a_reason_that_holds_the_username_shows_neither(self):
+        import requests
+
+        dropped = requests.exceptions.ConnectionError(f"refused for {USERNAME.upper()} at {HOST}")
+        reason = "ConnectionError: refused for <username> at <instance>"
+        answered = mock.Mock(ok=True, status_code=204, text="")
+        answered.json.return_value = {}
+        for case in (RestCallTest.TASKS[0], *RestCallTest.TASKS[2:]):
+            with self.subTest(case[0]):
+                _, logged = self.send(*case, [dropped, answered])
+                self.assertIn(f"failed on attempt 1/3 ({reason})", logged)
+                self.assertNotIn(USERNAME.upper(), logged)
+        task, logged = self.send(*RestCallTest.TASKS[2], [dropped] * 3)
+        self.assertIn(f"after 3 attempt(s): {reason}", logged)
+        self.assertNotIn(USERNAME.upper(), logged)
+        task.context_id = "0ct"
+        module = load("rlm_extend_stdctx")
+        with mock.patch.object(task, "_make_request", return_value=None), \
+                self.assertRaises(module.CumulusCIException) as raised:
+            task._write("patch", self.URL, {}, {}, "update it")
+        self.assertIn(reason, str(raised.exception))
+        self.assertNotIn(USERNAME.upper(), str(raised.exception))
+
+    def test_a_username_that_ends_in_the_host_is_removed_whole(self):
+        reason = load("soql_utils").network_reason(OSError(f"login admin@{HOST}"), self.URL, f"admin@{HOST}")
+        self.assertEqual("OSError: login <username>", reason)
+
     def test_a_dropped_creation_post_keeps_the_reason_in_the_raised_error(self):
         module = load("rlm_extend_stdctx")
         task = make_task(module.ExtendStandardContext, {"developerName": "Ctx"})

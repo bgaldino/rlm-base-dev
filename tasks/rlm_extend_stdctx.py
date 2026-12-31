@@ -683,13 +683,13 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     wait = _RETRY_BACKOFF * (2 ** (attempt - 1))
                     self.logger.warning(
                         f"      {method.upper()} {urlsplit(url).path} failed on attempt {attempt}/{max_attempts} "
-                        f"({network_reason(exc, url)}). "
+                        f"({network_reason(exc, url, self.org_config.username)}). "
                         f"Retrying in {wait}s..."
                     )
                     time.sleep(wait)
                 else:
                     # No org identifier: the host is the org's instance address, and the log is kept.
-                    self._last_network_error = network_reason(last_exc, url)
+                    self._last_network_error = network_reason(last_exc, url, self.org_config.username)
                     self.logger.error(
                         f"Failed {method.upper()} request to {urlsplit(url).path} "
                         f"after {max_attempts} attempt(s): {self._last_network_error}"

@@ -82,7 +82,7 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
                     f"{method.upper()} {urlsplit(url).path} failed on attempt {attempt}/{attempts} "
-                    f"({network_reason(exc, url)}); retrying"
+                    f"({network_reason(exc, url, self.org_config.username)}); retrying"
                 )
                 time.sleep(2 * attempt)
 

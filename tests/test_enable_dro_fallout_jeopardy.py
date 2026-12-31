@@ -27,7 +27,7 @@ def make_task(wait=5):
     task = mod.EnableDroFalloutJeopardy.__new__(mod.EnableDroFalloutJeopardy)
     task.options = {"wait_seconds": wait}
     task.logger = mock.Mock()
-    task.org_config = SimpleNamespace(access_token="t", instance_url="https://x")
+    task.org_config = SimpleNamespace(access_token="t", instance_url="https://x", username="user@example.invalid")
     task.project_config = SimpleNamespace(config={"project": {"package": {"api_version": "68.0"}}})
     return task
 
