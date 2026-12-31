@@ -19,7 +19,7 @@ Exit codes: 0 done; 1 the work failed, or the password's environment variable is
 Selenium or the sf CLI is missing, or the sf CLI gives no sign-in to the org.
 
 Each command names the org as you gave it, on stderr, once the sf CLI has given the sign-in and before it opens a
-page or sends a request.
+page or sends a request. A sign-in address given as the org is redacted.
 
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
@@ -317,6 +317,7 @@ def main(argv=None):
     us.add_argument("--text", action="store_true")
     us.set_defaults(func=cmd_user_shot)
     args = parser.parse_args(argv)
+    args.target_org = redact_session_urls(args.target_org)  # it is printed; an alias or a username stays as it is
     try:
         args.func(args)
     except NotReady as exc:

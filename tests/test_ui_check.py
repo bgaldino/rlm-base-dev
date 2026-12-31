@@ -337,6 +337,24 @@ class UiCheckTest(unittest.TestCase):
                 for secret in ("SECRET", "TOKEN", "TESTVALUE", HOST):
                     self.assertNotIn(secret, out.getvalue())
 
+    def test_a_sign_in_address_given_as_the_org_is_not_printed(self):
+        driver = mock.Mock(current_url=HOST + "/lightning/page/home", title="Home")
+        opened = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        user = ["--username", "u", "--password-env", "V"]
+        for argv in (["shot", "--out", "x.png"], ["user-shot", *user, "--out", "x.png"], ["set-password", *user],
+                     ["set-password", *user, "--confirm"]):
+            shown = io.StringIO()
+            with self.subTest(argv), mock.patch.object(ui_check, "make_driver", return_value=driver), \
+                    mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
+                    mock.patch.object(ui_check, "_rest", return_value={"records": [{"Id": "USER_ID"}]}), \
+                    mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=opened), \
+                    mock.patch.object(ui_check, "wait_ready"), mock.patch.object(ui_check, "_login_as"), \
+                    mock.patch.dict(ui_check.os.environ, {"V": "TESTVALUE"}), \
+                    contextlib.redirect_stdout(shown), contextlib.redirect_stderr(shown):
+                ui_check.main([*argv, "--target-org", URL])
+                self.assertIn("org: <session-url-redacted>", shown.getvalue())
+                self.assertNotIn("SECRET", shown.getvalue())
+
     def test_a_command_that_fails_after_the_sign_in_has_named_the_org(self):
         def refuse(request, timeout):
             if request.get_method() == refused:
