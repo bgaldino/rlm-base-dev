@@ -1208,11 +1208,11 @@ class FlowWiringTests(unittest.TestCase):
         FlowCoordinator.resolve_return_value_options(coordinator, options)
         self.assertEqual(options, {"pricing_procedure": "My_Procedure"})
 
-    def test_the_stop_of_a_rebuild_on_its_own_procedure_is_given_as_unmeasured(self):
+    def test_a_rebuild_on_its_own_procedure_is_said_to_leave_no_procedure_selected(self):
         for description in (self.cfg["tasks"]["add_promotion_execution_step"]["description"],
                             self.cfg["flows"]["prepare_promotions_default"]["description"]):
-            self.assertIn("unmeasured until a live rebuild runs", description)
-            self.assertNotRegex(description, r"refuses (it|that) and the build\s+stops")
+            self.assertRegex(description, r"leaves\s+no procedure selected")
+            self.assertIn("With none selected", description)
 
     def test_no_other_flow_reaches_the_flows_or_their_tasks(self):
         """With every flag on, tso included, no build sets up promotions."""

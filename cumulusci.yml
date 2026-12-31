@@ -4134,8 +4134,8 @@ tasks:
       saved after the library was made: it then only reads the Revenue Settings page, where it selects and saves nothing, though
       the sign-in may set a new password for a scratch org's user. Refuses while enableGlobalPromotionsForRevenueCloud is off: prices would keep a discount that nobody can see. The
       shipped procedure never has this step, so a rebuild takes it out: run prepare_promotions_default again. On an org that
-      priced with its own procedure, configure_revenue_settings then saves the shipped one, which the page is expected to refuse,
-      stopping the build (unmeasured until a live rebuild runs): with none selected run prepare_promotions_default, resume
+      priced with its own procedure, configure_revenue_settings then saves the shipped one, which the page refuses: that task
+      fails and leaves no procedure selected, so quotes do not price. With none selected run prepare_promotions_default, resume
       the build, then select your own procedure again. With the tso flag
       on it logs one warning, because a template source must not carry the step.
       Works on the default pricing procedure the Revenue Settings page selects, or on RLM_DefaultPricingProcedure when none is
@@ -5514,8 +5514,8 @@ flows:
       org's default pricing procedure, and that library as the org's default promotions library. PRICING IS OFFLINE for a few
       minutes while the step is added. A second run changes no promotions setup. Run it again after a rebuild
       (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step). On an org that priced with its
-      own procedure, configure_revenue_settings saves the shipped one, which the page is expected to refuse, stopping the
-      build (unmeasured until a live rebuild runs): with none selected, run this flow, which adds the step to the shipped procedure, resume the build, then select your own procedure
+      own procedure, configure_revenue_settings saves the shipped one, which the page refuses: that task fails and leaves
+      no procedure selected, so quotes do not price. With none selected, run this flow, which adds the step to the shipped procedure, resume the build, then select your own procedure
       again on the Revenue Settings page.
       Refuses an org that already has another default promotions library or Promotion Execution step, whose default pricing
       procedure cannot be set up (see check_default_pricing_procedure), or where enableGlobalPromotionsForRevenueCloud is off.

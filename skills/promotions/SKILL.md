@@ -54,8 +54,8 @@ libraries, the pricing step, the default library, then `manage_promotions`).
 > **A rebuild deploys the shipped procedure without the step; discounts stop:** run
 > `prepare_promotions_default` again ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)).
 > To switch promotions off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
-> [Measured: 2026-12-28, 2026-12-29, 264, two Enterprise scratch orgs] On its own procedure the build
-> may stop [Open: unmeasured until a live rebuild runs].
+> [Measured: 2026-12-28, 2026-12-29, 264, two scratch orgs] On its own procedure a rebuild leaves none
+> selected [Measured: 2026-12-31, 264, scratch, tasks alone].
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 

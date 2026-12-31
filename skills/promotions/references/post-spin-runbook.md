@@ -247,9 +247,12 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
 
 ### After a rebuild
 
-**A rebuild over the org takes the pricing step out.** `prepare_rlm_org` deploys the shipped procedure, and that
-deploy does not fail. `activate_and_deploy_expression_sets` prints one warning, when the org's default library is the one this flow
-makes. Discounts stop, the old Promotion adjustment rows stay on the lines, and Configure still
+**A rebuild over the org takes the pricing step out.** `prepare_rlm_org` deploys the shipped procedure. Its step 3
+deactivates the shipped procedures' versions before that deploy [Repo: cumulusci.yml]. Run alone on a built org,
+`activate_and_deploy_expression_sets` is refused while the shipped version is active ("You can't update the
+expression set version ... because it's active") and changes nothing; with that version deactivated first it deployed
+[Measured: 2026-12-31, 264, Enterprise scratch org, the task alone]. `activate_and_deploy_expression_sets` prints one
+warning, when the org's default library is the one this flow makes. Discounts stop, the old Promotion adjustment rows stay on the lines, and Configure still
 opens. The next save of the default procedure on the Revenue Settings page is refused, which leaves the org without
 one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)). The task
 `configure_revenue_settings` makes no such save while the page already shows the procedure. Run
@@ -257,15 +260,17 @@ one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricin
 shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
 second run of the flow; 264, one Enterprise scratch org each; not a whole rebuild]
 
-On an org that prices with a procedure of its own, the rebuild leaves that procedure and its step alone, but
-`configure_revenue_settings` clears the selection and saves the shipped procedure. While Promotions for
-Transactions is on and the shipped procedure lacks the step, the page refuses that save, and the build stops
-there. To go on: with no procedure selected, run `prepare_promotions_default`, which then adds the step to the
-shipped procedure; resume the build; then select your own procedure again on the Revenue Settings page. It still
-has its step. The warning of `activate_and_deploy_expression_sets` says the same. The same holds where somebody
-selected another procedure by hand after the flow ran. Both procedures then have the step: to switch promotions
-off later, take it out of each ([switch promotions off](#switch-promotions-off), step 1). [Open: inferred from the task and the refusal; not run.
-Measure: a rebuild over an org set up on its own procedure; control: a rebuild over one on the shipped one]
+On an org that prices with a procedure of its own, the deploy leaves that procedure and its step alone, but
+`configure_revenue_settings` clears the selection and then saves the shipped procedure. While Promotions for
+Transactions is on and the shipped procedure lacks the step, the page refuses that save: the task ends with exit 1
+and **no pricing procedure is selected**, so quotes do not price. To go on, in this order: with no procedure
+selected, run `prepare_promotions_default`, which then adds the step to the shipped procedure; resume the build;
+then select your own procedure again on the Revenue Settings page. It still has its step. The warning of
+`activate_and_deploy_expression_sets` says the same. [Measured: 2026-12-31, 264, Enterprise scratch org, the
+deploy task after a hand deactivation, then `configure_revenue_settings`; the read-back showed the selection empty
+and your own procedure unchanged. Open: a whole rebuild; control: a rebuild over an org on the shipped one] The same
+holds where somebody selected another procedure by hand after the flow ran. Both procedures then have the step: to
+switch promotions off later, take it out of each ([switch promotions off](#switch-promotions-off), step 1).
 
 ### How the libraries are made
 
