@@ -202,15 +202,29 @@ def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path, l
 
 
 def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, load, sigint) -> None:
-    """The print fails first; the wrapper script's interrupt to the harness comes just after."""
+    """The print fails first; the wrapper script's interrupt to the harness comes just after.
+
+    The step cleans up until that interrupt was sent, and a little longer: one passed on to it would still reach it."""
     command, plan, heard = load
+    sent, over = tmp_path / "sent", Event()
+
+    def interrupt() -> None:
+        if over.wait(0.2):  # the stop ended too early: an interrupt now would end pytest itself
+            return
+        signal.raise_signal(signal.SIGINT)
+        over.wait(0.4)
+        sent.touch()
 
     def closed(line: str) -> None:
-        Timer(0.2, signal.raise_signal, [signal.SIGINT]).start()
+        if line == "ready":
+            Thread(target=interrupt).start()
         raise OSError(5, "Input/output error")
 
     with pytest.raises(KeyboardInterrupt):  # a stopped run, not a failed one
-        run_command_stream(command, cwd=tmp_path, on_line=closed)
+        try:
+            run_command_stream(_cleaning_until(command, sent), cwd=tmp_path, on_line=closed)
+        finally:
+            over.set()
     assert plan.read_text(encoding="utf-8") == "clean"
     assert heard() == 1
 
