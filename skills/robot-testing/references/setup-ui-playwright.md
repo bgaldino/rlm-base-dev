@@ -42,11 +42,9 @@ without a network.
 `-o suite robot/rlm-base/tests/setup/enable_document_builder.robot` runs the Robot suite on purpose. `CHROME_BINARY` names another
 browser for either one.
 
-A build harness run links the main checkout's `.venv-ui` into its own project copy only if the environment exists when the run
-makes that copy, at the start and on each resume [Repo: scripts/build_harness/harness/config.py]. A run started before the
-command above has none, so both tasks take the warning path there. A linked `.venv-ui` that lacks its package,
-pin or default browser warns the same way. After a warning, run `enable_revenue_insights` again once the
-environment is set up.
+A build harness run uses the `.venv-ui` of the checkout it was started from, which its project copy links in, or, without one
+there, the main checkout's, since the copy shares the main checkout's Git data [Repo: scripts/build_harness/harness/config.py]. When that environment lacks its package, pin or default
+browser, both tasks take the warning path. After a warning, run `enable_revenue_insights` again once the environment is set up.
 
 `enable_revenue_insights` switches on Setup > Revenue Settings > Revenue Insights, and only that switch. The Data Cloud
 switch beside it (`revInsightsDataCloudEnabled`) is never clicked or changed; on a failure, the diagnostics may

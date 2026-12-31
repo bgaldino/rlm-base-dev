@@ -1159,7 +1159,7 @@ class ValidateSetupTest(unittest.TestCase):
         return said.getvalue()
 
     def test_one_that_does_not_work_stays_and_the_message_says_what_to_do(self):
-        steps = {utils.BROKEN: "stops and says how to repair it", utils.MISSING: "runs its Robot suite, with a warning"}
+        steps = {utils.BROKEN: "the Document Builder and Revenue Insights steps stop and say how to repair it", utils.MISSING: "the Document Builder step runs its Robot suite and the Revenue Insights step changes nothing, each with a warning"}
         for there in (False, True):
             for state, step in steps.items():
                 with self.subTest(state, there=there), tempfile.TemporaryDirectory() as folder:
@@ -1172,7 +1172,7 @@ class ValidateSetupTest(unittest.TestCase):
                         for name, text in files.items():
                             (venv / name).write_text(text)
                     self.assertEqual(self.direct(root, state), (
-                        f"no. {venv} stays there, and with it the Document Builder step {step}. "
+                        f"no. {venv} stays there; with it, {step}. "
                         f"To repair it, in {REPO}: python3 -m tasks.setup_ui_utils '{root}'. To remove it: rm -rf '{venv}'\n"))
                     self.assertEqual({str(path.relative_to(venv)): path.read_text() for path in venv.rglob("*") if path.is_file()},
                                      files)

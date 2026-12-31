@@ -152,9 +152,8 @@ build does not set up:
   `RLM_SETUP_UI_PYTHON` can name an interpreter instead, and then no `.venv-ui` is needed. An
   environment that is set up and does not work fails the step, for example when a browser that
   `CHROME_BINARY` names is missing, the browser crashes on start or the check does not finish in 2 minutes.
-  A build harness run links the main checkout's `.venv-ui` into its project copy only if it exists when
-  the run makes that copy, at the start and on each resume, so a run started before the environment was
-  set up warns. After a warning, run `cci task run enable_revenue_insights --org <cci_alias>`.
+  A build harness run uses the `.venv-ui` of the checkout it was started from or, without one there,
+  the main checkout's. After a warning, run `cci task run enable_revenue_insights --org <cci_alias>`.
 - **An org whose Revenue Settings page has no Revenue Insights switch.** Step 26 of `prepare_rlm_org`
   fails: "Revenue Insights did not appear within 60 seconds, nor after a reload". Which editions and
   releases lack the switch was not measured; only a 264 Enterprise scratch org was.
