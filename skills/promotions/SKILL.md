@@ -28,15 +28,16 @@ Use this skill to make a promotion real on an org: a `Promotion` whose rule is c
 rule library, active, and applied to a quote line by the quote recommendation engine, with a query that
 proves it. It is written for workshops and tests, for any consumer of the repo.
 
-**Promotion setup is a manual post-spin step and never part of a standard build.** Repo policy
-[Repo: cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have
-nothing to run against; the refresh action was absent too on a build that had no Revenue Insights step
-[Measured: 2026-11-30, 264, partial fresh scratch build]. With Revenue Insights on, the action and
-`QuoteLineItemRecommendation` exist [Measured: 2026-12-30, 264, scratch, one org]. The build's Revenue Insights step
-(`enable_revenue_insights`) is skipped with `tso`; otherwise it runs with whichever Playwright environment it resolves, and warns, leaving the switch as
-it was, when it resolves none [Repo: tasks/rlm_enable_revenue_insights.py]. A second, weaker reason for template-based orgs: populated rule libraries and `Promotion`
-rows are not known to survive a spin or clone, so run the setup once per org afterwards [Measured: 2026-11-10,
-264, demo org record dates, not a clone test].
+**Promotion setup is a manual post-spin step and never part of a standard build.** Repo policy [Repo:
+cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have nothing to
+run against; the refresh action was absent too on a build that had no Revenue Insights step [Measured:
+2026-11-30, 264, partial fresh scratch build]. With Revenue Insights on, the action and
+`QuoteLineItemRecommendation` exist [Measured: 2026-12-30, 264, scratch, one org]. The build's Revenue Insights
+step (`enable_revenue_insights`) is skipped with `tso`; otherwise it runs with whichever Playwright environment
+it resolves, and warns, leaving the switch as it was, when it resolves none [Repo:
+tasks/rlm_enable_revenue_insights.py]. A second, weaker reason for template-based orgs: populated rule libraries
+and `Promotion` rows are not known to survive a spin or clone, so run the setup once per org afterwards
+[Measured: 2026-11-10, 264, demo org record dates, not a clone test].
 [Open: spin an org from a template of an org with a populated promotions library and count RuleLibrary and
 Promotion rows; control: the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule

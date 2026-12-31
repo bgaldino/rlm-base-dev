@@ -127,8 +127,8 @@ to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are d
 `GET` and the refresh action. The build completed and the quote-to-cash check
 (`verify_quote_to_cash`) passed on it, so the settings did not break that check.
 [Measured: 2026-12-21, 264, enterprise scratch shape, fresh default build through the build harness]
-On a fresh harness build from before that step existed, the object was not describable until the switch was
-turned on by hand. [Measured: 2026-12-30, 264, scratch, one org]
+On a fresh harness build from before that step existed, `QuoteLineItemRecommendation` was not describable
+until the switch was turned on by hand. [Measured: 2026-12-30, 264, scratch, one org]
 That check goes through the API. In a browser the product configurator was blocked on such a build:
 [Open the configurator again](#open-the-configurator-again).
 
