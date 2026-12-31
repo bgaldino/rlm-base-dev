@@ -32,7 +32,7 @@ From the repository root, for the second transformation (for another one, change
 SAMPLE=skills/data-processing-engine/assets/sample-quote
 sf project deploy start --metadata-dir $SAMPLE --wait 10 --target-org <sf_alias_or_username>
 python3 skills/data-processing-engine/scripts/deploy_dpe.py --target-org <sf_alias_or_username> --file $SAMPLE/Sample_Context_Aggregate.batchCalcJobDefinition
-python scripts/context_service/definition/link_transformation.py --target-org <sf_alias_or_username> --context Sample_Context --dpe Sample_Context_Aggregate
+python skills/context-service/scripts/link_transformation.py --target-org <sf_alias_or_username> --context Sample_Context --dpe Sample_Context_Aggregate
 sf apex run --file $SAMPLE/seed_sample_quote.apex --target-org <sf_alias_or_username>
 python scripts/docgen/docgen_template_build.py create $SAMPLE/sample_quote_aggregate.layout.json -o /tmp/aggregate.docx
 python scripts/docgen/docgen_template_manage.py create Sample_Quote_Aggregate /tmp/aggregate.docx --org <sf_alias_or_username> \
@@ -61,6 +61,6 @@ The `Group` layout prints no list total. Rows and groups can come in any order
 [Measured: 2026-12-27, 264, Enterprise scratch org].
 
 To remove the sample, deactivate and delete the templates, then the context definition
-(`python scripts/context_service/definition/delete_context.py --target-org <sf_alias_or_username> --developer-name
+(`python skills/context-service/scripts/delete_context.py --target-org <sf_alias_or_username> --developer-name
 Sample_Context --delete-definition --deactivate-first --confirm`), which deletes its linked definitions too,
 then the quotes and products.

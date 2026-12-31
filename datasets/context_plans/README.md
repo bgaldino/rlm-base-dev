@@ -72,12 +72,12 @@ of truth:
 
 ```bash
 # Lint (offline — no org). Must be 0 errors before applying.
-python scripts/context_service/definition/validate_context_plan.py \
+python skills/context-service/scripts/validate_context_plan.py \
   datasets/context_plans/Approvals/manifest.json
 
 # Inspect / compare a live definition (read-only)
-python scripts/context_service/definition/describe_context.py --target-org <sf_alias> --developer-name <name>
-python scripts/context_service/definition/diff_context.py --target-org <sf_alias> \
+python skills/context-service/scripts/describe_context.py --target-org <sf_alias> --developer-name <name>
+python skills/context-service/scripts/diff_context.py --target-org <sf_alias> \
   --plan-file datasets/context_plans/Approvals/manifest.json
 
 # Apply (mutates the org) — via the CCI task, not a script
@@ -86,6 +86,6 @@ cci task run manage_context_definition -o plan_file datasets/context_plans/Appro
 
 `diff_context.py` and `patch_context.py` (both read-only) can compare a plan
 against an org and extract the drift back into a plan-JSON patch — see
-`scripts/context_service/README.md`. **Editing a plan?** Re-run the validator, and if you
+`skills/context-service/references/toolkit-scripts.md`. **Editing a plan?** Re-run the validator, and if you
 add/rename recognized keys, update the schema table in `data-model-and-api.md`
 in the same change (per `skills/doc-consistency/SKILL.md`).

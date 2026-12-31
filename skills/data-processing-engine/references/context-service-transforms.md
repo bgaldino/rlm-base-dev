@@ -30,7 +30,7 @@ context node, also one that the output does not use, and adds that a partial tra
 3. Add the nodes, one JSON writeback for each level, and a composite writeback that nests them.
 4. Deploy it active: `python3 "<skill_dir>/scripts/deploy_dpe.py" --target-org <sf_alias_or_username> --file <Name>.batchCalcJobDefinition`.
 5. **Link it to the context definition**, which must be active, from the repository root:
-   `python scripts/context_service/definition/link_transformation.py --target-org <sf_alias_or_username> --context <Context> --dpe <Name>`.
+   `python skills/context-service/scripts/link_transformation.py --target-org <sf_alias_or_username> --context <Context> --dpe <Name>`.
 6. Name it on the template, generate a document, and read the document.
 
 Configuring needs the DocGen Designer license and an admin [Help: ind.sf_docgen_ctxtransform_limitations].

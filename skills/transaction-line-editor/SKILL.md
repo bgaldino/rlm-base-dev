@@ -198,7 +198,7 @@ For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
   `isAutoAdvanceToNextWorkItem`, which show as a changed region. A column or button that is in the XML but does not render is not covered: open a quote and
   an order.
 - **Context mapping for a group column** (insert-only, `references/page-configuration.md` section 8). Wait for:
-  none. Run `python scripts/context_service/definition/describe_context.py --target-org <sf_alias_or_username> --developer-name <definition>`
+  none. Run `python skills/context-service/scripts/describe_context.py --target-org <sf_alias_or_username> --developer-name <definition>`
   and expect the new mapping present and every existing mapping unchanged.
 - **Place PATCH or record edits** made while debugging (`references/runtime-behavior.md`). Wait for: pricing and
   save settle after the response, so poll `Quote.CalculationStatus` as `rlm-business-apis` -> **Org

@@ -3,7 +3,7 @@
 
 Auth is delegated entirely to the ``sf`` CLI — this module never handles access
 tokens, matching the standalone-script pattern already used in this repo
-(``scripts/context_service/_client.py``, ``scripts/erd/*``). Every request goes
+(``skills/context-service/scripts/context_service/_client.py``, ``scripts/erd/*``). Every request goes
 through ``sf api request rest '<path>' -X <METHOD> [-b -] --target-org <alias>``,
 which authenticates with the CLI's stored credentials.
 

@@ -144,7 +144,7 @@ Pass the SF CLI alias (`<sf_alias_or_username>`) as `--org`/`--target-org`; a sc
   the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file in its
   bundle's `omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
 - **`prepare_docgen`** (deploy, ODT seed, template activation, binary fix, context apply). Wait for:
-  none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
+  none. Also run `python skills/context-service/scripts/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user (and the sales rep persona user once `prepare_personas` has run). Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above: it
   uploads a repo binary only where the latest checksum differs, reads the checksum back after each upload, and fails when a `.dt` matches no template or an upload does not read back (why it

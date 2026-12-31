@@ -8,7 +8,7 @@
 > re-verified on 264. Each rule is grounded in an observed platform error and
 > its resolution — re-verify edge behavior on the target release at merge time.
 >
-> **Audience:** authors of `scripts/context_service/*`, the production
+> **Audience:** authors of `skills/context-service/scripts/*`, the production
 > `manage_context_definition` task, and anyone hand-crafting Context Service
 > API payloads. This file complements [context-service-utility.md](./context-service-utility.md)
 > (which documents the plan-file surface) and
@@ -78,7 +78,7 @@ The first query pages at the size of a full definition, so follow `nextRecordsUr
 
 **Implication for callers doing a read-modify-write:** you must **project**
 the GET row down to the PATCH accept-shape before re-emitting it. See
-[`_project_attribute_mapping_for_patch`](../../scripts/context_service/_apply.py)
+[`_project_attribute_mapping_for_patch`](../../skills/context-service/scripts/context_service/_apply.py)
 for the reference implementation.
 
 ---
@@ -470,7 +470,7 @@ node mappings and attribute mappings are not (deletes and edits measured on cust
 rows).
 
 **To add one attribute→field binding, prefer the granular op, not the PATCH.**
-`scripts/context_service/definition/mutate_context.py --add-mapping
+`skills/context-service/scripts/mutate_context.py --add-mapping
 NODE.ATTR MAPPING SOBJECT_FIELD` posts a `ContextAttributeMapping` +
 `ContextAttrHydrationDetail` pair via SObject REST — both on the
 active-version INSERT allow-list, and it never touches sibling rows. This
@@ -519,7 +519,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 ## Where the fixes live in code
 
 - **Read-shape → write-shape projection:** `_project_attribute_mapping_for_patch`
-  in `scripts/context_service/_apply.py` — the read side of the P2 fix.
+  in `skills/context-service/scripts/context_service/_apply.py` — the read side of the P2 fix.
   Emits the accept-shape (allow-listed keys + nested hydration).
 - **Field allow-lists:** `_ATTR_MAPPING_PATCH_FIELDS`,
   `_SOBJECT_HYDRATION_ENTRY_FIELDS`, `_CONTEXT_HYDRATION_ENTRY_FIELDS` in
@@ -532,7 +532,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
   and a `detail` snapshot, folds every existing bound, non-inherited sibling back
   into the PATCH.
 - **What the GET leaves out:** `with_stored_bindings` and `mapped_definitions` in
-  `scripts/context_service/_stored.py`, used by the scripts and by the CCI task.
+  `skills/context-service/scripts/context_service/_stored.py`, used by the scripts and by the CCI task.
 - **Primary builder (write-shape source of truth):**
   `_payload.translate_mapping_rules` — the plan→PATCH translator, whose
   emitted shape is what this doc describes. Any change to accept-shape rules
