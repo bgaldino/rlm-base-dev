@@ -7,19 +7,21 @@ Selenium and Chrome for Testing only; the org login comes from the sf CLI.
     python3 "<skill_dir>/scripts/ui_check.py" shot --target-org <sf alias or username> \\
         --path /lightning/o/Quote/list --out shot.png [--text]
     UI_CHECK_PASSWORD=<new password> python3 "<skill_dir>/scripts/ui_check.py" set-password \\
-        --target-org <sf alias> --username <user> --password-env UI_CHECK_PASSWORD
+        --target-org <sf alias> --username <user> --password-env UI_CHECK_PASSWORD --confirm
     python3 "<skill_dir>/scripts/ui_check.py" user-shot --target-org <sf alias> --username <user> \\
         --password-env UI_CHECK_PASSWORD --path /lightning/page/home --out shot.png
 
 Org access: writes.
-Only ``set-password`` writes; ``shot`` and ``user-shot`` read.
+Only ``set-password --confirm`` writes; ``shot`` and ``user-shot`` read.
 
 Exit codes: 0 done; 1 the work failed, also when Selenium or the sf CLI is missing or nobody is signed in;
 2 wrong options.
 
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
-identity-first login page. Passwords are read from the named environment variable
+identity-first login page. Without ``--confirm``, ``set-password`` looks up the user,
+says whose password it would set and changes nothing; it does not read the password then.
+A set password cannot be put back, and it cannot be read: a ``user-shot`` login is the check. Passwords are read from the named environment variable
 only; they are never accepted on the command line and never printed.
 
 The frontdoor URL is a live session. It is read inside this process, used for one
@@ -169,12 +171,16 @@ def _password(args):
 def cmd_set_password(args):
     """Set a password through the REST password resource (sf org generate password needs
     the user to be an org-authenticated user, which test users are not)."""
-    password = _password(args)
+    password = _password(args) if args.confirm else None
     instance, token = org_auth(args.target_org)
     soql = "SELECT Id FROM User WHERE Username = " + soql_quote(args.username)
     rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql))["records"]
     if not rows:
         raise SystemExit("no such user")
+    if not args.confirm:
+        print("would set the password for %s in %s; nothing was changed. A set password cannot be put back; "
+              "pass --confirm to set it" % (args.username, args.target_org))
+        return
     _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password})
     print("password set for", args.username)
 
@@ -237,6 +243,8 @@ def main(argv=None):
     pw.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     pw.add_argument("--username", required=True)
     pw.add_argument("--password-env", required=True, help="env var holding the new password")
+    pw.add_argument("--confirm", action="store_true",
+                    help="set it; without this the command only says whose password it would set")
     pw.set_defaults(func=cmd_set_password)
     us = sub.add_parser("user-shot", help="log in as another user with a password, screenshot a path")
     us.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")

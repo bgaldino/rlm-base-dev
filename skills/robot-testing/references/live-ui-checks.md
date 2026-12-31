@@ -46,12 +46,14 @@ For role-specific checks (a rep, a billing user) the sf user is the wrong identi
    does: `POST /services/data/v68.0/sobjects/User/<id>/password` with
    `{"NewPassword": ...}`. The password comes from an environment variable you set
    (`--password-env`); it is never taken from the command line and never printed.
+   Without `--confirm` the command only looks up the user and says whose password it would
+   set. **A set password cannot be put back**: the user's old one is gone, so name a test user.
 3. Log in and screenshot:
 
 ```bash
 # Each agent Bash call is a fresh shell: export and use the passwords in one call.
 export UI_CHECK_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_urlsafe(12)+"aA1!")')"
-python scripts/ui_check/ui_check.py set-password --target-org <o> --username <u> --password-env UI_CHECK_PASSWORD
+python scripts/ui_check/ui_check.py set-password --target-org <o> --username <u> --password-env UI_CHECK_PASSWORD --confirm
 python scripts/ui_check/ui_check.py user-shot --target-org <o> --username <u> \
     --password-env UI_CHECK_PASSWORD \
     --path /lightning/page/home --out user.png --text

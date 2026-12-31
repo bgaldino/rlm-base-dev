@@ -114,6 +114,28 @@ class UiCheckTest(unittest.TestCase):
         self.assertEqual(query, ["SELECT Id FROM User WHERE Username = 'o\\'neil\\\\x@example.com'"])
         self.assertEqual(query, ["SELECT Id FROM User WHERE Username = " + soql_utils.soql_quote(name)])
 
+    def test_without_confirm_nothing_is_posted(self):
+        with mock.patch.object(ui_check, "_password", side_effect=AssertionError("the password was read")):
+            sent, printed = self.set_password("u@example.com")
+        self.assertEqual([request.get_method() for request in sent], ["GET"])
+        self.assertIn("would set the password for u@example.com in alias; nothing was changed", printed)
+
+    def test_confirm_posts_the_password_once(self):
+        sent, printed = self.set_password("u@example.com", "--confirm")
+        self.assertEqual([request.get_method() for request in sent], ["GET", "POST"])
+        post = sent[1]
+        self.assertEqual(post.full_url, HOST + "/services/data/v68.0/sobjects/User/USER_ID/password")
+        self.assertEqual(post.data, b'{"NewPassword": "NEW"}')
+        self.assertEqual(dict(post.header_items()),
+                         {"Authorization": "Bearer TOKEN", "Content-type": "application/json"})
+        self.assertEqual(printed, "password set for u@example.com\n")
+
+    def test_unknown_user_ends_before_any_post(self):
+        for more in ([], ["--confirm"]):
+            with self.assertRaises(SystemExit) as stop:
+                self.set_password("nobody@example.com", *more, found=False)
+            self.assertEqual(stop.exception.code, "no such user")
+
     def test_page_text_is_redacted(self):
         with mock.patch.object(ui_check, "page_text", return_value=["see " + URL]), \
                 mock.patch("builtins.print") as printed:
