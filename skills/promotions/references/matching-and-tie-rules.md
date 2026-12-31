@@ -22,8 +22,16 @@ WHERE QuoteLineItem.QuoteId = '<QuoteId>' AND Category = 'Promotion'
 ```
 
 `Applied` rows are capable and matched. A `Skipped` row with "No Promotion element" is not capable. Other
-`Skipped` reasons: [Open: collect the reason texts on a live quote with an active promotion; control: a
-promotion that matches no line of that quote].
+`Skipped` reasons seen [Measured: 2026-12-30, 264, scratch, one org]:
+
+- "Global Promotions Revenue Cloud Integration is not enabled on this org": promotions are not set up yet.
+- "No promotion applicable for this QLI Id.": no active promotion in the library the pricing procedure's
+  Promotion Execution step reads matched the line (seen with the promotion in another library, and after
+  a revert).
+- "Stacked promotion strategy is not supported by this insight step": that library's Line Rewards group
+  is `Stacked`.
+
+[Open: other reason texts; control: the three texts above on the same quote]
 
 ## What a match depends on
 
@@ -45,7 +53,8 @@ promotion that matches no line of that quote].
 ## Which promotion wins
 
 Competing promotions on a line share `ExclusivityType` and `DiscountOrder` values. In the measured
-org they were `Class` and `MostExpensive`; the engine applied the most favorable discount, and the
+org they were `Class` and `MostExpensive`; the engine applied the most favorable discount (this was a library on
+the cart context; under `FirstEligiblePromotion`, see the runbook's Known limitations), and the
 `Reasoning` of the winner names the losers: "Alternative promotions, including [<Name> (coupon <C>)] were
 not applied because they offer a less favorable discount."
 [Measured: 2026-09-08, 264, demo org, not a fresh build]
@@ -60,8 +69,10 @@ Table row 1 and 3 follow from the most-favorable rule [inferred]; row 2 is
 [Measured: 2026-09-08, 264, demo org, not a fresh build].
 
 Deactivate by `PATCH /sobjects/Promotion/<IncumbentId>` with `{"IsActive": false}`; revert reactivates
-it. The `manage_promotions` task does both from the definition's `deactivateOnApply` list.
-[Repo: tasks/rlm_promotions.py]
+it. The `manage_promotions` task does both from the definition's `deactivateOnApply` list. A revert with
+`quote_id` also reprices the quote with Force, unless the promotion is missing or left active, and the request
+covers the whole quote, not only the promoted line [Repo: tasks/rlm_promotions.py]. What was measured is a
+one-line quote. [Measured: 2026-12-30, 264, scratch, one org]
 
 ## Size the discount for the story
 

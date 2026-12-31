@@ -115,8 +115,8 @@ Paths below start after `/services/data/v68.0`.
    [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
 5. Create a promotion in this library and activate it ([create-apply-verify.md](create-apply-verify.md)). With
    the API, name this library in `ruleLibrary`. `manage_promotions` takes the org's default library by itself; with
-   `quote_id` it does not, so set `ruleLibraryName` in the definition to this library's `Name` (not the `ApiName`)
-   [Repo: tasks/rlm_promotions.py]. Until a promotion was active, the call returned an empty list
+   `quote_id` it takes the library the Promotion Execution step names. To use another, set `ruleLibraryName` in the
+   definition to the library's `Name` (not the `ApiName`) [Repo: tasks/rlm_promotions.py]. Until a promotion was active, the call returned an empty list
    [Measured: 2026-12-24, 264, one fresh Enterprise scratch build].
    With both libraries on the org, the call returned the promotion made in the default library and not the one
    made in `GlobalPromotionsManagement`. The two promotions were for different

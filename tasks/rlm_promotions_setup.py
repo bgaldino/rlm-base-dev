@@ -23,7 +23,6 @@ each setup task and the removal ask the same first: an org that prices with anot
 promotions setup is written. The question opens a page in a browser. On a scratch org whose user must set a new
 password, the sign-in sets one first, as in every browser step here.
 """
-import html
 import json
 import subprocess
 import sys
@@ -32,13 +31,13 @@ from typing import Dict, List, Optional
 
 # Import before CumulusCI: cumulusci replaces the tasks package path.
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
-from tasks.rlm_promotions import (DEFAULT_LIBRARY_FIELD, LIBRARY_NAME, LIBRARY_USAGE_TYPE, TRANSACTION_LIBRARY,
-                                  CommandException, CreatePromotionsRuleLibrary, PromotionsOrgApi, TaskOptionsError)
+from tasks.rlm_promotions import (DEFAULT_LIBRARY_FIELD, DEFAULT_PROCEDURE, LIBRARY_NAME, LIBRARY_USAGE_TYPE,
+                                  STEP_ACTION, TRANSACTION_LIBRARY, CommandException, CreatePromotionsRuleLibrary,
+                                  PromotionsProcedureApi, TaskOptionsError, step_libraries, step_library)
 from tasks.rlm_configure_product_discovery_settings import deploy_field, read_settings
 from tasks.rlm_configure_revenue_settings import DEFAULT_PRICING_PROCEDURE
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
-from tasks.rlm_expression_set_connect import (ApplyExpressionSetOverlay, ExpressionSetConnectBase,
-                                              existing_step_differences, select_version)
+from tasks.rlm_expression_set_connect import ApplyExpressionSetOverlay, existing_step_differences
 
 TRANSACTION_CONTEXT = "RLM_SalesTransactionContext"
 # (mapping name, tag name) on the sales transaction context. All of them are needed: a library that lacks one is
@@ -50,21 +49,15 @@ TRANSACTION_TAG_MAPPINGS = (
     ("shouldEvaluatePromotions", "ShouldEvaluatePromotions__std"),
     ("cartLineCouponCode", "SalesTransactionItemCouponCode__std"), ("productBundleRootId", "RootItemProduct"),
 )
-DEFAULT_PROCEDURE = "RLM_DefaultPricingProcedure"
+LINE_REWARDS = "Line Rewards"  # the evaluation group the platform makes with the library, for line promotions
+LINE_REWARDS_METHOD = "FirstEligiblePromotion"
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/read_default_pricing_procedure.robot"
 OVERLAY = Path(__file__).resolve().parents[1] / "datasets" / "expression_set_overlays" / "promotion_execution.json"
-STEP_ACTION = "PromotionExecution"
 TRANSACTIONS_SETTING = "enableGlobalPromotionsForRevenueCloud"
 REMOVE_COMMAND = "cci task run remove_promotion_execution_step --org <org>"
 FLOW_COMMAND = "cci flow run prepare_promotions_default --org <org>"
 TSO_WARNING = ("The tso flag is on. Before this org is used as a template source, take the step out again: "
                + REMOVE_COMMAND)
-
-
-def step_library(step: Dict) -> str:
-    """The library a Promotion Execution step names, "" when it names none."""
-    params = (step.get("customElement") or {}).get("parameters") or []
-    return next((html.unescape(p.get("value") or "").strip("'\"") for p in params if p.get("name") == "RuleLibrary"), "")
 
 
 def read_default_pricing_procedure(org_config, repo_root: str) -> str:
@@ -83,7 +76,7 @@ def read_default_pricing_procedure(org_config, repo_root: str) -> str:
     return answer.read_text(encoding="utf-8").strip()
 
 
-class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
+class PromotionsSetupTask(PromotionsProcedureApi):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
     task_options = {}
@@ -124,16 +117,6 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
                                    "Run create_promotions_transaction_library first. This task changed no promotions setup.")
         return lib
 
-    def _procedure(self):
-        """(version row, steps) of the pricing procedure's executing version."""
-        es_id = self._get_expression_set_id(DEFAULT_PROCEDURE)
-        row = self._resolve_version_by_es_id(es_id)
-        block = select_version(self._get_expression_set_via_connect(es_id).get("versions"),
-                               row.get("ApiName"), row.get("VersionNumber"))
-        if block is None:
-            raise CommandException(f"Version {row.get('ApiName')} of {DEFAULT_PROCEDURE} could not be read.")
-        return row, block.get("steps") or []
-
     def _refuse_unfit_org(self, steps: List[Dict]) -> str:
         """The org's default library ("" when none). Raises when the org has a promotions setup this flow did not
         make, or has promotions switched off. Every setup task asks this first; the removal does not. A name that is this flow's own is never one, also while its library is not on the org."""
@@ -147,8 +130,8 @@ class PromotionsSetupTask(PromotionsOrgApi, ExpressionSetConnectBase):
                     f"Revenue Settings page, which clears the default, and run prepare_promotions again. This task changed no promotions setup.")
             self.logger.info("The default promotions library is set to %s, which is not on this org; it will be replaced.",
                              default)
-        others = [(s["name"], step_library(s)) for s in steps
-                  if s.get("actionType") == STEP_ACTION and step_library(s) != TRANSACTION_LIBRARY]
+        others = [(s["name"], ", ".join(step_libraries(s))) for s in steps
+                  if s.get("actionType") == STEP_ACTION and set(step_libraries(s)) != {TRANSACTION_LIBRARY}]
         if others:
             raise CommandException(
                 f"{DEFAULT_PROCEDURE} already runs promotions from another library: "
@@ -190,8 +173,8 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
             self.logger.info("Reusing rule library %s (Active version with every tag mapping); nothing changed",
                              TRANSACTION_LIBRARY)
             return
-        if not lib:
-            lib = self._create()
+        created = None if lib else self._create()  # the Id the create returned, kept for the strategy write
+        lib = lib or created
         versions = self._versions(lib["Id"])
         if not versions or versions[0]["Status"] != "Draft":
             raise CommandException(
@@ -203,6 +186,32 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
             raise CommandException(f"After this step {TRANSACTION_LIBRARY} has no Active version with every tag mapping.")
         self.logger.info("Verified by query: rule library %s is Active with its %d tag mappings", TRANSACTION_LIBRARY,
                          len(TRANSACTION_TAG_MAPPINGS))
+        if created:  # only a library this run made; a reused one keeps its evaluation groups
+            self._first_eligible_line_rewards(created["Id"])
+
+    def _first_eligible_line_rewards(self, library_id: str):
+        """Set the library's Line Rewards group to FirstEligiblePromotion and read it back. The platform makes it
+        Stacked, which gave a line both of two coupon promotions; FirstEligiblePromotion gave one."""
+        soql = ("SELECT Id, EvaluationMethod FROM PromotionExecutionEvalGrp "
+                f"WHERE RuleLibraryId = {soql_quote(library_id)} AND Name = {soql_quote(LINE_REWARDS)}")
+        rows = self._query(soql)
+        if len(rows) != 1:
+            raise CommandException(f"Expected one evaluation group {LINE_REWARDS} on {TRANSACTION_LIBRARY}, "
+                                   f"found {len(rows)}. A rerun reuses the library and does not set it; set "
+                                   f"{LINE_REWARDS} to {LINE_REWARDS_METHOD} by hand.")
+        try:
+            self._check(self._api("PATCH", f"/sobjects/PromotionExecutionEvalGrp/{rows[0]['Id']}",
+                                  json={"EvaluationMethod": LINE_REWARDS_METHOD}), f"Set {LINE_REWARDS} evaluation")
+        except CommandException as exc:
+            raise CommandException(f"{exc} A rerun reuses the library and does not set it; set it by hand.") from exc
+        after = self._query(soql)
+        if not after or after[0].get("EvaluationMethod") != LINE_REWARDS_METHOD:
+            raise CommandException(f"After this step the {LINE_REWARDS} group of {TRANSACTION_LIBRARY} evaluates "
+                                   f"{after[0].get('EvaluationMethod') if after else 'nothing'}, "
+                                   f"not {LINE_REWARDS_METHOD}. A rerun reuses the library and does not set it; "
+                                   "set it by hand.")
+        self.logger.info("Read back: the %s group of %s evaluates %s", LINE_REWARDS, TRANSACTION_LIBRARY,
+                         LINE_REWARDS_METHOD)
 
     def _create(self) -> Dict:
         if not self._query(f"SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName = '{TRANSACTION_CONTEXT}'"):
@@ -211,8 +220,11 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
         body = self._check(self._api("POST", "/sobjects/RuleLibrary", json={
             "Name": TRANSACTION_LIBRARY, "ApiName": TRANSACTION_LIBRARY, "UsageType": LIBRARY_USAGE_TYPE,
             "ContextDefinitionName": TRANSACTION_CONTEXT}), "Create rule library") or {}
+        if not body.get("id"):
+            raise CommandException(f"Create rule library {TRANSACTION_LIBRARY} returned no id. If it is on the org, "
+                                   "delete it and rerun, so that its Line Rewards group is set to FirstEligiblePromotion.")
         self.logger.info("Created rule library %s on %s", TRANSACTION_LIBRARY, TRANSACTION_CONTEXT)
-        return {"Id": body.get("id"), "ApiName": TRANSACTION_LIBRARY}
+        return {"Id": body["id"], "ApiName": TRANSACTION_LIBRARY}
 
 
 class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverlay):
