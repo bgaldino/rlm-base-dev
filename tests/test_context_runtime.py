@@ -610,6 +610,11 @@ def test_a_persist_exits_0_only_when_its_outcome_is_known_good():
 
 def test_an_unpolled_persist_without_a_reference_id_exits_1():
     check("no referenceId exits 1, polled or not", _persist_exits(None, {"isSuccess": True}, "--no-confirm-persist") == [1, 1])
+    import contextlib, io
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        _persist_exits(None, {"isSuccess": False, "message": "the reason"}, "--no-confirm-persist")
+    check("a refused persist shows the org's reason", "Semantic failure in persist_records: the reason" in err.getvalue())
     check("with one, an unpolled persist exits 0", _persist_exits(None, None, "--no-confirm-persist")[1] == 0)
 
 
