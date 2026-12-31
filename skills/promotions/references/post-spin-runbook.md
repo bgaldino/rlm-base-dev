@@ -142,7 +142,7 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
 1. `check_default_pricing_procedure` reads the org's default pricing procedure and logs its name; every later
    step sets promotions up on that procedure, the shipped one (`RLM_DefaultPricingProcedure`) or another.
    [Measured: 2026-12-31, 264, one Enterprise scratch org (fresh harness build), a copy of the shipped procedure
-   selected: the step went into the copy, and a second run left it with one step] The
+   selected: step 9 put the step into the copy, and a second run left it with one] The
    page shows the procedure's label, and the task finds the one procedure with that label. It stops the flow,
    before any promotions setup is written, when no procedure or more than one has the label (give one another
    label), when the step is not in the procedure yet and it has no step `Applybundlebasedadjustments`, which the
@@ -613,7 +613,7 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   With `quote_id`, `manage_promotions` reads the step of that procedure too, and a `ruleLibraryName` in the
   definition skips the step. [Repo: tasks/rlm_promotions.py] [Measured: 2026-12-31, 264, one Enterprise scratch
   org (fresh harness build): with a copy of the shipped procedure selected, it was refused while the copy had no
-  step and applied once it had; the same quote applied and reverted with the shipped one selected]
+  step and applied once the copy had it; the same quote applied and reverted with the shipped one selected]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
   Force reprice, the read-back cannot tell this reprice from an earlier one; the task does not poll
   for a new one. [Repo: tasks/rlm_promotions.py]
