@@ -87,12 +87,16 @@ class FlowWiringTest(unittest.TestCase):
     def test_setup_requires_playwright_and_a_build_does_not_while_the_robot_fallback_is_there(self):
         # The harness preflight is in tests/test_setup_ui.py. When the Document Builder task loses its Robot
         # suite, both calls lose the option and both tests go.
-        self.assertIs(self.cfg["tasks"]["validate_setup"]["options"]["require_ui"], True)
+        # Neither downloads anything unasked: auto_fix_ui is off in the task, and the flow step does not turn it on.
+        options = self.cfg["tasks"]["validate_setup"]["options"]
+        self.assertIs(options["require_ui"], True)
+        self.assertIs(options["auto_fix_ui"], False)
         wrapper = (REPO / "tasks/rlm_enable_document_builder_toggle.py").read_text(encoding="utf-8")
         suite = re.search(r'^ROBOT_SUITE = "(.+)"$', wrapper, re.M)
         self.assertTrue(suite and (REPO / suite[1]).is_file(), "no Robot fallback: a build can require Playwright now")
-        steps = [step for step in self.cfg["flows"]["prepare_core"]["steps"].values() if step.get("task") == "validate_setup"]
-        self.assertEqual([step.get("options", {}).get("require_ui") for step in steps], [False])
+        steps = {number: step.get("options") for number, step in self.cfg["flows"]["prepare_core"]["steps"].items()
+                 if step.get("task") == "validate_setup"}
+        self.assertEqual(steps, {3: {"require_ui": False}})
 
 
 if __name__ == "__main__":

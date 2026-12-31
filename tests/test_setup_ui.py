@@ -1027,6 +1027,24 @@ class ValidateSetupTest(unittest.TestCase):
                 self.assertEqual(seen, [(False, required)])
         self.assertIn("require_ui", validate.ValidateSetup.task_options)
 
+    def test_a_missing_environment_fails_the_task_only_when_required(self):
+        """The whole task, where every other check passes."""
+        passed = {"label": "x", "status": validate.PASS, "detail": ""}
+        others = {name: mock.Mock(return_value=passed) for name in dir(validate.ValidateSetup)
+                  if name.startswith("_check_") and name != "_check_setup_ui"}
+        for required in (True, False):
+            task = object.__new__(validate.ValidateSetup)
+            task.logger, task.options = mock.Mock(), {"require_ui": required}
+            with self.subTest(required=required), mock.patch.multiple(task, **others), \
+                    mock.patch.object(validate, "check_setup_ui", return_value=(utils.MISSING, "gone")), \
+                    mock.patch.object(validate, "install_setup_ui") as installer:
+                if required:
+                    with self.assertRaisesRegex(validate.TaskOptionsError, r"Playwright \(\.venv-ui\)"):
+                        task._run_task()
+                else:
+                    task._run_task()
+                installer.assert_not_called()
+
     def test_auto_fix_installs_and_checks_again(self):
         self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.READY, "ok")], True)["status"], validate.FIXED)
         self.installer.assert_called_once_with(REPO, start_over=False)

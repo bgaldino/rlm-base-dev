@@ -197,9 +197,9 @@ class UpdateToolchainSetupUi(unittest.TestCase):
 
     def run_to_the_end(self, refresh=STAND_IN, step9_exit=0, **env):
         """Run steps 8 and 9 with the script's own warn, fail_later and finish_run. ``cci`` is a stand-in that
-        exits with ``step9_exit``."""
+        exits with ``step9_exit``, and writes its arguments to the file ``cci-calls``, one call to a line."""
         (self.tmp / "bin").mkdir(exist_ok=True)
-        (self.tmp / "bin" / "cci").write_text(f"#!/bin/sh\nexit {step9_exit}\n")
+        (self.tmp / "bin" / "cci").write_text(f'#!/bin/sh\necho "$*" >> "{self.tmp / "cci-calls"}"\nexit {step9_exit}\n')
         (self.tmp / "bin" / "cci").chmod(0o755)
         text = (f'set -euo pipefail\nREPO_ROOT="{self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\nGATE_FAILED=""\n'
                 + reporting_functions() + refresh + step8() + step9())
@@ -218,6 +218,13 @@ class UpdateToolchainSetupUi(unittest.TestCase):
                     last = [line for line in proc.stderr.splitlines() if line][-2:]
                     self.assertIn(f"To try again, in {self.repo}: cci task run validate_setup -o auto_fix_ui true", last[0])
                     self.assertIn("1 step(s) failed", last[1])
+
+    def test_step_9_requires_playwright_and_installs_nothing(self):
+        """It is the task as cumulusci.yml defines it: neither option is given, so a missing one fails."""
+        self.run_to_the_end()
+        calls = (self.tmp / "cci-calls").read_text().splitlines()
+        self.assertEqual([call.split()[:3] for call in calls], [["task", "run", "validate_setup"]])
+        self.assertNotRegex(calls[0], "require_ui|auto_fix_ui")
 
     def test_the_old_one_of_a_stopped_repair_is_left_and_named(self):
         old = self.repo / ".venv-ui.old"
