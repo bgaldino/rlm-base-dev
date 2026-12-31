@@ -607,6 +607,7 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                 if module_name == "rlm_promotions_setup":  # after the page, it reads the procedure's steps
                     stubs.append(mock.patch.object(task, "_get_expression_set_id", return_value="es1"))
                     stubs.append(mock.patch.object(task, "_resolve_version_by_es_id", return_value={}))
+                    stubs.append(mock.patch.object(task, "_preflight_save"))  # the save's own checks read versions
                     used = set().union(*(module.step_references(s) for s in
                                          json.loads(module.OVERLAY.read_text(encoding="utf-8"))["addSteps"]))
                     stubs.append(mock.patch.object(task, "_get_expression_set_via_connect", return_value={
