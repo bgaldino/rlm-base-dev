@@ -6,6 +6,7 @@
 No org: a stubbed org keeps its libraries, procedure and settings between tasks, so what a read finds is what the
 last write left. Behaviour against a real org is verified live.
 """
+import contextlib
 import html
 import json
 import sys
@@ -90,6 +91,7 @@ class Org:
         self.ignore_group_writes = False
         self.rank, self.other_versions = 1, []  # the version's Rank, and the set's other ExpressionSetVersion rows
         self.page_reads, self.queries = 0, []  # reads of the Revenue Settings page, and the SOQL the tasks sent
+        self.connect_reads, self.on_read = 0, {}  # Connect GETs of the procedure; read number -> change to its steps
 
     def add_library(self, name, context=mod.TRANSACTION_CONTEXT, status="Active", complete=True):
         self.libs.append({"Id": f"id-{name}", "ApiName": name, "Name": name, "ContextDefinitionName": context,
@@ -161,7 +163,9 @@ class Org:
 
 
 class Setup(unittest.TestCase):
-    def run_task(self, org, cls, tso=False, **options):
+    def run_task(self, org, cls, tso=False, real_save=False, **options):
+        """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
+        then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests."""
         t = cls.__new__(cls)
         t.options, t.logger = dict(options), mock.Mock()
         t.org_config = SimpleNamespace(username="u")
@@ -181,23 +185,46 @@ class Setup(unittest.TestCase):
 
         t._resolve_version_by_es_id = version
         t._list_versions = lambda _: [version(), *org.other_versions]
-        t._get_expression_set_via_connect = lambda _: {"versions": [
-            {"apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
-             "variables": deepcopy(org.variables)}]}
+        def connect_get(_es_id):
+            org.connect_reads += 1
+            org.on_read.get(org.connect_reads, lambda steps: None)(org.steps)
+            return {"versions": [{"id": "ver", "apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
+                                  "variables": deepcopy(org.variables)}]}
+
+        t._get_expression_set_via_connect = connect_get
 
         def overlay_task(task):
             """The overlay task's own suite covers its cycle; here its real merge runs on the stubbed procedure."""
             overlay = task._load_overlay()
+            steps = task._apply_overlay({"versions": [{"apiName": "V1", "steps": org.steps}]}, overlay)["versions"][0]["steps"]
             org.writes.append(("OVERLAY", task.options["expression_set_api_name"], overlay))
-            org.steps = task._apply_overlay({"versions": [{"apiName": "V1", "steps": org.steps}]}, overlay)["versions"][0]["steps"]
-            org.active, org.saved = True, AFTER
+            org.steps, org.active, org.saved = steps, True, AFTER
+
+        if real_save:
+            def cycle(**kw):
+                org.writes.append(("DEACTIVATE",))
+                org.active = False
+                kw["mutate"]()
+                org.active = True
+
+            def patch(_es_id, payload):
+                org.writes.append(("PATCH",))
+                org.steps, org.saved = deepcopy(payload["versions"][0]["steps"]), AFTER
+
+            t._get_expression_set_definition_id = lambda _: "esd"
+            t._ensure_resource_initialization_type = lambda *_: None
+            t._capture_step_labels = lambda *_: {}
+            t._run_activation_cycle, t._patch_expression_set_via_connect = cycle, patch
+            t._verify_overlay = lambda *_: None
 
         def activate(_version, active, _dry_run):
             org.writes.append(("ACTIVATE",))
             org.active = active
 
         t._set_version_active, t._wait_for_version_state = activate, lambda *_: None
-        with mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task", overlay_task), \
+        stand_in = contextlib.nullcontext() if real_save else mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task",
+                                                                                 overlay_task)
+        with stand_in, \
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
                 mock.patch.object(mod, "read_default_pricing_procedure", org.read_page), \
@@ -626,6 +653,41 @@ class Setup(unittest.TestCase):
                 self.refused(org, cls, f"step named {foreign['name']} that is not the one this flow writes.*"
                                        "This task changed no promotions setup", **options)
                 self.assertIn(foreign["name"], [s["name"] for s in org.steps])
+
+    def test_a_step_that_turns_into_another_element_on_a_later_read_is_not_removed(self):
+        """The removal's first read finds this flow's step. On the save's preflight read (GET 2), or on its fresh read
+        after the switch-off (GET 3), ExecutePromotions is a price revision of the same name, step type and parent.
+        The merge the save builds its definition with refuses it on that read: no PATCH."""
+        def to_revision(steps):
+            next(s for s in steps if s["name"] == "ExecutePromotions")["actionType"] = "PriceRevision"
+
+        for read, writes, said in ((2, [], "This task changed no promotions setup"),
+                                   (3, [("DEACTIVATE",)], "is left inactive")):
+            org = Org([OURS], steps=promotion_steps())
+            org.on_read = {read: to_revision}
+            with self.assertRaisesRegex(Exception, "step named ExecutePromotions that is not the one this flow writes.*"
+                                                   + said):
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, operation="remove")
+            self.assertEqual(org.writes, writes, read)
+            self.assertIn("ExecutePromotions", [s["name"] for s in org.steps])
+        org = Org([OURS], steps=promotion_steps())  # the same cycle with no change takes the step out
+        self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, operation="remove")
+        self.assertEqual(org.writes, [("DEACTIVATE",), ("PATCH",)])
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+
+    def test_the_default_is_not_set_while_a_name_of_ours_is_another_element(self):
+        """Step 10 on its own: the procedure runs promotions from this flow's library under other names, and a price
+        revision carries one of this flow's names. It is refused before the settings deploy."""
+        renamed = {name: "My" + name for name in STEPS}
+        ours = [dict(s, name=renamed[s["name"]], **({"parentStep": renamed[s["parentStep"]]} if s.get("parentStep") else {}))
+                for s in promotion_steps()]
+        for name in STEPS:
+            revision = {"name": name, "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
+                        "sequenceNumber": 9}
+            org = Org([OURS], steps=deepcopy(ours) + [revision])
+            self.refused(org, mod.SetDefaultPromotionsLibrary,
+                         f"step named {name} that is not the one this flow writes.*This task changed no promotions setup")
+        self.run_task(Org([OURS], steps=deepcopy(ours)), mod.SetDefaultPromotionsLibrary)  # without it, it is set
 
     def test_a_removal_that_takes_out_another_step_fails_its_read_back(self):
         org = Org([OURS], steps=promotion_steps())

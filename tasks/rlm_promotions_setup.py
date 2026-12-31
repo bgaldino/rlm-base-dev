@@ -101,10 +101,12 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
     task_options = dict(PROCEDURE_OPTION)
+    _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
 
     def _refuse_foreign_steps(self, steps: List[Dict]):
-        """Raise when a step has the name of one this flow writes but is another element. Asked before any write by
-        every setup task and the removal: neither replaces nor removes it."""
+        """Raise when a step has the name of one this flow writes but is another element: no task adds its own then,
+        removes that one or sets the default. Asked by the merge every save builds its definition with, on each read
+        it builds from, and before any write by every setup task on the procedure it reads."""
         wanted = json.loads(OVERLAY.read_text(encoding="utf-8"))["addSteps"]
         foreign = foreign_steps(wanted, steps)
         if foreign:
@@ -112,7 +114,25 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 f"{self._pricing_procedure()} has a step named {', '.join(foreign)} that is not the one this flow "
                 "writes (another step type, action or parent), so this flow neither adds its own nor removes that one. "
                 "Rename that step in the pricing procedure builder and run the task again. "
-                "This task changed no promotions setup.")
+                + ("Nothing was saved, and the procedure is left inactive; the run after the rename activates it."
+                   if self._saving else "This task changed no promotions setup."))
+
+    def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
+        """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
+        flow's name that is another element. Both reads a save builds from go through it: the preflight's and the
+        fresh one after the switch-off."""
+        versions = definition.get("versions") or []
+        if versions:
+            version = self._find_version(versions, self._overlay_version_api_name(overlay))
+            self._refuse_foreign_steps(version.get("steps") or [])
+        return super()._apply_overlay(definition, overlay)
+
+    def _run_connect_mutation(self, **kwargs):
+        self._saving = True
+        try:
+            super()._run_connect_mutation(**kwargs)
+        finally:
+            self._saving = False
 
     def _refuse_unsavable(self, version: Dict, steps: List[Dict]) -> Tuple[Optional[Dict], str]:
         """The overlay the add saves and why, (None, "") when the step is in and right and nothing is saved. Raises
@@ -388,7 +408,6 @@ class ManagePromotionExecutionStep(PromotionsSetupTask):
     def _remove(self, names: List[str]):
         procedure = self._pricing_procedure()
         version, steps = self._procedure()
-        self._refuse_foreign_steps(steps)
         kept = {s.get("name") for s in steps} - set(names)
         present = [s["name"] for s in steps if s.get("name") in names]
         if present:
@@ -428,6 +447,7 @@ class SetDefaultPromotionsLibrary(PromotionsSetupTask):
         self.api = project_api_version(self.project_config, TaskOptionsError)
         procedure = self._pricing_procedure()
         version, steps = self._procedure()
+        self._refuse_foreign_steps(steps)
         default = self._refuse_unfit_org(steps)
         self._require_library()
         if not version.get("IsActive") or not any(s.get("actionType") == STEP_ACTION for s in steps):

@@ -151,7 +151,10 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    when a variable of the version, or a step parameter or condition already in it, uses it (a name used only in a
    formula is not found); a save that fails would leave the procedure inactive. It stops too when a step has the
    name of a step this flow writes but is another element (another step type, action or parent); the removal
-   refuses that step as well, so it never takes out a step the flow did not write. It runs the checks the save
+   and step 10 refuse that step as well, so the flow never takes out a step it did not write. The save of step 9
+   and of the removal asks again on each read it builds from, its fresh read after switching the procedure off
+   included: a step that has become another element by then is refused before the PATCH, and the procedure is
+   left inactive until the task runs again after the rename. [Repo: tasks/rlm_promotions_setup.py] It runs the checks the save
    of step 9 runs before its first write, through the same code: a part of the step or a changed one, an anchor
    step that is not at the top level, a version with no Rank, or a second active version stops the flow here. A
    procedure that has the whole step unchanged and needs no save is asked none of these.
