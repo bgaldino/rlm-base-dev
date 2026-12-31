@@ -1028,17 +1028,18 @@ class ValidateSetupTest(unittest.TestCase):
         self.assertIn("require_ui", validate.ValidateSetup.task_options)
 
     def test_a_missing_environment_fails_the_task_only_when_required(self):
-        """The whole task, where every other check passes."""
+        """The whole task, where every other check passes. That it raises is the default of fail_on_error."""
         passed = {"label": "x", "status": validate.PASS, "detail": ""}
         others = {name: mock.Mock(return_value=passed) for name in dir(validate.ValidateSetup)
                   if name.startswith("_check_") and name != "_check_setup_ui"}
-        for required in (True, False):
+        for options, raises in (({"require_ui": True}, True), ({"require_ui": False}, False),
+                                ({"require_ui": True, "fail_on_error": False}, False)):
             task = object.__new__(validate.ValidateSetup)
-            task.logger, task.options = mock.Mock(), {"require_ui": required}
-            with self.subTest(required=required), mock.patch.multiple(task, **others), \
+            task.logger, task.options = mock.Mock(), options
+            with self.subTest(options), mock.patch.multiple(task, **others), \
                     mock.patch.object(validate, "check_setup_ui", return_value=(utils.MISSING, "gone")), \
                     mock.patch.object(validate, "install_setup_ui") as installer:
-                if required:
+                if raises:
                     with self.assertRaisesRegex(validate.TaskOptionsError, r"Playwright \(\.venv-ui\)"):
                         task._run_task()
                 else:

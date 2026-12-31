@@ -91,6 +91,7 @@ class FlowWiringTest(unittest.TestCase):
         options = self.cfg["tasks"]["validate_setup"]["options"]
         self.assertIs(options["require_ui"], True)
         self.assertIs(options["auto_fix_ui"], False)
+        self.assertIs(options["fail_on_error"], True)  # without it, a failed check does not fail the task
         wrapper = (REPO / "tasks/rlm_enable_document_builder_toggle.py").read_text(encoding="utf-8")
         suite = re.search(r'^ROBOT_SUITE = "(.+)"$', wrapper, re.M)
         self.assertTrue(suite and (REPO / suite[1]).is_file(), "no Robot fallback: a build can require Playwright now")
