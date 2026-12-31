@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts.context_service._delete.
+"""Unit tests for context_service._delete of the context-service skill.
 
 Self-contained — no pytest (matches this repo's lightweight test convention; see
 tests/test_context_apply.py). Run from the repo root with base Python:
@@ -29,17 +29,30 @@ from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-import scripts.context_service._delete as _delete  # noqa: E402
-import scripts.context_service._client as _client  # noqa: E402
-from scripts.context_service.definition import (  # noqa: E402
-    apply_context_plan, delete_context, describe_context, diff_context, export_context, link_transformation,
-    list_context_interfaces, list_contexts, manage_context_filter, mutate_context, patch_context, trace_context,
-    validate_context_plan)
-from scripts.context_service.instance import (  # noqa: E402
-    build_hydration_data, context_session, create_context_instance, delete_context_instance,
-    persist_context_instance, query_context_instance)
+import context_service._delete as _delete  # noqa: E402
+import context_service._client as _client  # noqa: E402
+import apply_context_plan  # noqa: E402
+import build_hydration_data  # noqa: E402
+import context_session  # noqa: E402
+import create_context_instance  # noqa: E402
+import delete_context  # noqa: E402
+import delete_context_instance  # noqa: E402
+import describe_context  # noqa: E402
+import diff_context  # noqa: E402
+import export_context  # noqa: E402
+import link_transformation  # noqa: E402
+import list_context_interfaces  # noqa: E402
+import list_contexts  # noqa: E402
+import manage_context_filter  # noqa: E402
+import mutate_context  # noqa: E402
+import patch_context  # noqa: E402
+import persist_context_instance  # noqa: E402
+import query_context_instance  # noqa: E402
+import trace_context  # noqa: E402
+import validate_context_plan  # noqa: E402
 
 
 harness = Harness("delete")
@@ -378,7 +391,7 @@ def test_a_failed_run_says_what_it_left_inactive():
             org = LinkedOrg()
             with mock.patch.object(cls, step, side_effect=error("stop")):
                 code = org.run(module, *argv)
-            check(f"{module.__name__.rsplit('.', 1)[-1]}: {error.__name__} after the deactivation is 1 and names it",
+            check(f"{module.__name__}: {error.__name__} after the deactivation is 1 and names it",
                   code == 1 and len(left(org)) == 1, repr((code, org.events)))
     said = []
     applier = apply_context_plan.ContextApplier(LinkedOrg(), logger=said.append)
@@ -407,7 +420,7 @@ def test_a_failed_run_says_what_it_left_inactive():
             code = org.run(module, *argv)
         except KeyboardInterrupt:
             code = "stopped"
-        check(f"{module.__name__.rsplit('.', 1)[-1]}: Ctrl-C names it", code == "stopped" and len(left(org)) == 1, repr(org.events))
+        check(f"{module.__name__}: Ctrl-C names it", code == "stopped" and len(left(org)) == 1, repr(org.events))
     org = LinkedOrg()
     with mock.patch.object(apply_context_plan.ContextApplier, "_apply_tags", side_effect=KeyboardInterrupt):
         try:
@@ -449,7 +462,7 @@ def test_a_failed_run_says_what_it_left_inactive():
                          (delete_context, ("--custom-teardown", "--deactivate-first", "--confirm"))):
         org = LinkedOrg(fail=[("11O1false", lost)])
         code = org.run(module, *argv)
-        check(f"one whose answer was lost may have, and the exit is 1: {module.__name__.rsplit('.', 1)[-1]} {argv[0]}",
+        check(f"one whose answer was lost may have, and the exit is 1: {module.__name__} {argv[0]}",
               code == 1 and len(org.writes) == 1 and (len(left(org)) == 1 or argv == ("--confirm",)), repr((code, org.events)))
 
 
@@ -519,7 +532,7 @@ def test_a_deactivation_without_confirm_changes_nothing():
 
 def test_the_org_is_named_once():
     for module, argv in ORG_COMMANDS.items():
-        name = module.__name__.rsplit(".", 1)[1]
+        name = module.__name__
         for label, org, words in (("no org", (), "required"), ("a blank org", ("--target-org", " "), "is blank"),
                                   ("two orgs", ("--target-org", "a", "--target-org", "b"), "more than once")):
             err = io.StringIO()
@@ -548,7 +561,7 @@ def test_an_option_counts_only_when_spelled_out():
                 code = exc.code
             except Exception as exc:  # the option was taken, and the run went on to the stub
                 code = repr(exc)
-        check(f"{module.__name__.rsplit('.', 1)[1]}: {short} is refused before any call",
+        check(f"{module.__name__}: {short} is refused before any call",
               code == 2 and not sent and "unrecognized arguments: " + short in err.getvalue(), repr((code, sent, err.getvalue()[-200:])))
 
 
@@ -614,7 +627,7 @@ def test_no_sf_and_no_sign_in_exit_2():
     expired = json.dumps([{"errorCode": "INVALID_SESSION_ID", "message": "expired"}])
     bad_header = json.dumps([{"errorCode": "INVALID_AUTH_HEADER", "message": "bad"}])
     for module, argv in ORG_COMMANDS.items():
-        name = module.__name__.rsplit(".", 1)[1]
+        name = module.__name__
         argv = [*argv, "--skip-lint"] if module is apply_context_plan else FULL_ARGV.get(module, argv)
         for label, answer, want in (("no sf", FileNotFoundError("sf"), 2),
                                     ("an org that sf does not know", ("", "No authorization information found"), 2),
@@ -655,7 +668,7 @@ def _org(**on):
 def test_a_runtime_write_is_sent_first():
     """Through the real transport: no read is added before a first write."""
     for module, (argv, write) in WRITE_FIRST.items():
-        name = module.__name__.rsplit(".", 1)[1]
+        name = module.__name__
         code, err, sent = _run_with_sf(module, argv, _org())
         check(f"{name}: the write is the first call and is sent once",
               code == 0 and sent[0].startswith(write) and sum(c.startswith(write) for c in sent) == 1, repr((code, sent, err[-200:])))
@@ -680,7 +693,7 @@ def test_what_reaches_sf_from_a_preview_and_from_a_deactivation():
                          (delete_context, ("--custom-teardown", "--deactivate-first")), (mutate_context, TRANSIENT),
                          (apply_context_plan, ("--plan-file", "none.json", "--skip-lint", "--deactivate-before", "--dry-run"))):
         code, err, sent = _run_with_sf(module, (*argv, *by_id), _linked)
-        check(f"{module.__name__.rsplit('.', 1)[1]} {' '.join(argv)}: sf gets reads only",
+        check(f"{module.__name__} {' '.join(argv)}: sf gets reads only",
               code == 0 and sent and all(c.startswith("GET") for c in sent), repr((code, sent, err[-200:])))
     code, err, sent = _run_with_sf(delete_context, ("--confirm", *by_id), _linked)
     writes = [c for c in sent if not c.startswith("GET")]
@@ -713,7 +726,7 @@ def test_an_answer_that_reports_no_success_is_1():
     for module in (describe_context, trace_context):
         for more in ((), ("--json",), *((("--unmapped",),) if module is trace_context else ())):
             code, err, sent = _run_with_sf(module, ("--id", "11O9", *more), lambda _c: {"contextDefinitionId": "11O9", "isSuccess": False})
-            check(f"{module.__name__.rsplit('.', 1)[1]} {' '.join(more)}: an id that is not there is 1",
+            check(f"{module.__name__} {' '.join(more)}: an id that is not there is 1",
                   code == 1 and "no context definition '11O9'" in err and len(sent) == 1, repr((code, sent, err[-200:])))
     for more in ((), ("--json",)):
         code, err, _ = _run_with_sf(list_context_interfaces, ("--interface", "No", *more), lambda _c: refusal)
@@ -725,7 +738,7 @@ def test_a_persist_whose_outcome_cannot_be_read_is_1():
     session = ("--context-id", "x", "--persist", "--target-mapping-id", "11j1", "--persist-poll-seconds", "0")
     persist = FULL_ARGV[persist_context_instance]
     for module, argv, skip in ((persist_context_instance, persist, "--no-confirm"), (context_session, session, "--no-confirm-persist")):
-        name = module.__name__.rsplit(".", 1)[1]
+        name = module.__name__
         for label, soql in (("a lost connection", NO_SIGN_IN), ("a refusal", (json.dumps([{"errorCode": "INVALID_TYPE"}]), "")),
                             ("a timeout", subprocess.TimeoutExpired("sf", 1))):
             code, err, sent = _run_with_sf(module, argv, _org(soql=soql))
@@ -760,7 +773,7 @@ def test_an_unreadable_plan_is_2_and_an_invalid_one_is_1():
                     fh.write(content)
         for module, more in ((apply_context_plan, ()), (apply_context_plan, ("--validate-only",)), (apply_context_plan, ("--skip-lint",)),
                              (diff_context, ()), (patch_context, ()), (validate_context_plan, None)):
-            label = f"{module.__name__.rsplit('.', 1)[1]} {' '.join(more or ())}"
+            label = f"{module.__name__} {' '.join(more or ())}"
             for name, (_, want) in files.items():
                 if "nested file that" in name and module not in (diff_context, patch_context) and more != ("--skip-lint",):
                     continue  # the linter stops with a traceback there, which is 1 too
@@ -776,15 +789,14 @@ def test_an_unreadable_plan_is_2_and_an_invalid_one_is_1():
 
 
 def test_no_script_reads_the_org_another_way():
-    folder = os.path.dirname(os.path.dirname(os.path.abspath(delete_context.__file__)))
-    names = {f"{sub}/{name}" for sub in ("definition", "instance") for name in os.listdir(os.path.join(folder, sub))
-             if name.endswith(".py")}
+    folder = os.path.dirname(os.path.abspath(delete_context.__file__))
+    names = {name for name in os.listdir(folder) if name.endswith(".py")}
     takes_org = set()
     for name in names:
         with open(os.path.join(folder, name), encoding="utf-8") as fh:
             if re.search(r'add_argument\(\s*"--target-org"', fh.read()):
                 takes_org.add(name)
-    tested = {"/".join(m.__name__.split(".")[-2:]) + ".py" for m in ORG_COMMANDS}
+    tested = {m.__name__ + ".py" for m in ORG_COMMANDS}
     check("every script that takes an org is in the list above", takes_org == tested, repr(takes_org ^ tested))
     for module in (diff_context, patch_context):
         err = io.StringIO()
@@ -793,7 +805,7 @@ def test_no_script_reads_the_org_another_way():
                 module.main(["--target-org", "a", "--source-org", "b", "--source-org", "c"])
             except SystemExit:
                 pass
-        check(f"{module.__name__.rsplit('.', 1)[1]}: a second --source-org is refused by its own name",
+        check(f"{module.__name__}: a second --source-org is refused by its own name",
               "--source-org is given more than once" in err.getvalue(), err.getvalue()[-200:])
 
 

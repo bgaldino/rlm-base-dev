@@ -786,7 +786,7 @@ CHECKS = [
         # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
         triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
                   "skills/expression-sets/scripts/expression_sets/_client.py",
-                  "scripts/context_service/examples/contextServiceLifecycle.apex",
+                  "skills/context-service/assets/contextServiceLifecycle.apex",
                   "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransactionTest.cls"],
@@ -954,11 +954,11 @@ CHECKS = [
         cmd=["python", "tests/test_context_service_node_mapping_merge.py"],
         # tasks/rlm_context_service.py imports cumulusci and requests unconditionally (as
         # extend_stdctx_recovery's module does), and borrows the sibling-merge helpers from
-        # scripts/context_service/_apply.py and the mapping-rule check from the offline
+        # skills/context-service/scripts/context_service/_apply.py and the mapping-rule check from the offline
         # validator, so a change to any of them runs this suite.
-        triggers=["tasks/rlm_context_service.py", "scripts/context_service/_apply.py",
-                  "scripts/context_service/_stored.py", "scripts/context_service/_payload.py",
-                  "scripts/context_service/definition/validate_context_plan.py",
+        triggers=["tasks/rlm_context_service.py", "skills/context-service/scripts/context_service/_apply.py",
+                  "skills/context-service/scripts/context_service/_stored.py", "skills/context-service/scripts/context_service/_payload.py",
+                  "skills/context-service/scripts/validate_context_plan.py",
                   "tests/_harness.py", "tests/test_context_service_node_mapping_merge.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
@@ -966,7 +966,9 @@ CHECKS = [
         name="context_stored_state",
         cmd=["python", "tests/test_context_stored_state.py"],
         # Runs both apply paths, the CCI task and the scripts, against one fake platform.
-        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+        triggers=["tasks/rlm_context_service.py", "skills/context-service/scripts/",
+                  "skills/context-service/references/toolkit-scripts.md",
+                  "skills/context-service/assets/contextServiceLifecycle.apex",
                   "tests/_harness.py", "tests/test_context_stored_state.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
@@ -974,7 +976,9 @@ CHECKS = [
         name="context_apply_failures",
         cmd=["python", "tests/test_context_apply_failures.py"],
         # Both apply paths against a fake org that refuses each request in turn.
-        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+        triggers=["tasks/rlm_context_service.py", "skills/context-service/scripts/",
+                  "skills/context-service/references/toolkit-scripts.md",
+                  "skills/context-service/assets/contextServiceLifecycle.apex",
                   "tests/_harness.py", "tests/test_context_apply_failures.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
@@ -1062,7 +1066,9 @@ CHECKS = [
         # does. A class can stop loading by an edit to any module it imports, so those folders are inputs. The
         # suite fails when a skill whose scripts a task uses is missing here.
         triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/decision-tables/scripts/",
-                  "skills/expression-sets/scripts/",
+                  "skills/expression-sets/scripts/", "skills/context-service/scripts/",
+                  "skills/context-service/references/toolkit-scripts.md",
+                  "skills/context-service/assets/contextServiceLifecycle.apex",
                   "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
@@ -1082,8 +1088,7 @@ CHECKS = [
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
                   # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
-                  "scripts/context_service/_client.py",
-                  "scripts/context_service/definition/link_transformation.py",
+                  "skills/context-service/scripts/",
                   "tests/test_docgen_context_tooling.py",
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tasks/rlm_create_persona_user.py",

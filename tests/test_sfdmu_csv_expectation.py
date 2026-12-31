@@ -2162,6 +2162,29 @@ _EXPECTED_BASELINE_SITES = {
 }
 
 
+def site_pattern():
+    """What counts as a stated High count; `baseline_sites()` sweeps with it."""
+    counts = "|".join(_WORD_COUNTS)
+    # Up to two intervening words between the count and the anchor noun, because "eight remaining
+    # High findings" is an ordinary sentence and the tighter `[\s\-*`]*` form missed it — dropping the
+    # site from the sweep rather than failing. Bounded rather than open-ended so the count and the noun
+    # still have to be in the same clause; an unbounded gap matches across unrelated sentences.
+    #
+    # Two alternatives, not one: `scripts/validate_sfdmu_v5_datasets.py:1154` writes "leaves High
+    # at 7" — the anchor before the count, which the count-before-anchor form above cannot match
+    # and would drop from the sweep silently, the same failure mode this whole function exists to
+    # avoid. Named groups because `findall` on a two-group pattern returns a tuple per match, and
+    # the single `raw.lower()` below expects a string; whichever branch fires leaves the other
+    # group `None`.
+    # "higher" and "highest" are no severity: "not the highest-numbered one" is about versions.
+    # Nor is "a high one" (a large value), which a command inside a skill says of a row limit. Only that
+    # phrase, article included: "High one, Critical zero" and "8 High one-line CSVs" are counts.
+    return re.compile(
+        rf"(?:\b(?P<count_before>\d+|{counts})\b[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}(?:high(?!er|est)(?!(?<=\ba\shigh)\s+one\b)|zero-byte)"
+        rf"|(?:high(?!er|est)(?!(?<=\ba\shigh)\s+one\b)|zero-byte)[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}\b(?P<count_after>\d+|{counts})\b)",
+        re.IGNORECASE)
+
+
 def baseline_sites():
     """Every tracked file that states the High-findings baseline, with the value each one claims.
 
@@ -2188,23 +2211,7 @@ def baseline_sites():
 
     Returns `{path: [(line_number, claimed_count), ...]}`.
     """
-    counts = "|".join(_WORD_COUNTS)
-    # Up to two intervening words between the count and the anchor noun, because "eight remaining
-    # High findings" is an ordinary sentence and the tighter `[\s\-*`]*` form missed it — dropping the
-    # site from the sweep rather than failing. Bounded rather than open-ended so the count and the noun
-    # still have to be in the same clause; an unbounded gap matches across unrelated sentences.
-    #
-    # Two alternatives, not one: `scripts/validate_sfdmu_v5_datasets.py:1154` writes "leaves High
-    # at 7" — the anchor before the count, which the count-before-anchor form above cannot match
-    # and would drop from the sweep silently, the same failure mode this whole function exists to
-    # avoid. Named groups because `findall` on a two-group pattern returns a tuple per match, and
-    # the single `raw.lower()` below expects a string; whichever branch fires leaves the other
-    # group `None`.
-    # "higher" and "highest" are no severity: "not the highest-numbered one" is about versions.
-    pattern = re.compile(
-        rf"(?:\b(?P<count_before>\d+|{counts})\b[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}(?:high(?!er|est)|zero-byte)"
-        rf"|(?:high(?!er|est)|zero-byte)[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}\b(?P<count_after>\d+|{counts})\b)",
-        re.IGNORECASE)
+    pattern = site_pattern()
     # `"tests"` (no slash) named a directory here, and `tests/test_pr_gate.py`'s trigger-coverage
     # sweep (`named_paths()`) keeps a slash-free constant only when it names a *file* — a directory
     # is admitted then dropped by its own return filter. So this suite's dependency on `tests/` was
@@ -2333,6 +2340,18 @@ BASELINE = [
 ]
 
 
+SITE_PATTERN = [
+    ("a High count of one followed by a comma is a stated count",
+     True, site_pattern().findall("SFDMU baseline: High one, Critical zero.")),
+    ("a count before High still counts when a hyphenated one- word follows",
+     True, site_pattern().findall("The validator reports 8 High one-line CSVs.")),
+    ("...and when the count itself is the word one",
+     True, site_pattern().findall("We have one High one-byte CSV.")),
+    ("'a high one' is a large value, not a count: the row-limit message of manage_context_filter.py",
+     False, site_pattern().findall("a sort needs a limit (use a high one to keep all rows)")),
+]
+
+
 def load_approved_deletes():
     """The (export.json path, object) pairs with the owner's approval: empty, and kept in check_do_not_rules.py."""
     spec = importlib.util.spec_from_file_location("check_do_not_rules", REPO / "scripts/ai/check_do_not_rules.py")
@@ -2457,7 +2476,8 @@ def main() -> int:
                  ("local extract/reconcile output is skipped; shipped plans are not",
                   SKIPPED_LOCAL_OUTPUT),
                  ("no shipped plan deletes before it loads", NO_PLAN_DELETES),
-                 ("the documented live baseline still holds", BASELINE)]
+                 ("the documented live baseline still holds", BASELINE),
+                 ("the baseline sweep reads counts, not a large value", SITE_PATTERN)]
     # +1 for the self-count check appended below, which needs the total it asserts against.
     total = sum(len(c) for _, c in all_cases) + 1
     all_cases.append(("this suite's own size, as quoted in prose", [

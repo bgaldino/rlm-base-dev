@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/context_service/definition/manage_context_filter.py with a fake org.
+"""Offline tests for skills/context-service/scripts/manage_context_filter.py with a fake org.
 
     python tests/test_context_filter_script.py
 """
@@ -13,10 +13,11 @@ from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "tests"))
 from _harness import Harness  # noqa: E402
 
-import scripts.context_service.definition.manage_context_filter as mcf  # noqa: E402
+import manage_context_filter as mcf  # noqa: E402
 
 harness = Harness("context-filter-script")
 check = harness.check

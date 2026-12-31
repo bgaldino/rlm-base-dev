@@ -11,8 +11,8 @@ Org access: reads.
 Exit codes: 0 listed; 1 a call failed; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
-    python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta
-    python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta --json
+    python3 "<skill_dir>/scripts/list_contexts.py" --target-org rlm-base__beta
+    python3 "<skill_dir>/scripts/list_contexts.py" --target-org rlm-base__beta --json
 
 Note: the exact GET response shape (field names, includeInactive/includeUpgrade
 query params) is pinned to Release 262 / API v67.0 and should be re-verified
@@ -23,19 +23,25 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    DEFAULT_API_VERSION,
-    OneOrg,
-    active_version,
-    connect_get,
-    definition_developer_name,
-    eprint,
-    listed_definitions,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        DEFAULT_API_VERSION,
+        OneOrg,
+        active_version,
+        connect_get,
+        definition_developer_name,
+        eprint,
+        listed_definitions,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _row(defn: dict) -> dict:

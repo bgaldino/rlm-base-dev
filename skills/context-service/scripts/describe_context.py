@@ -13,9 +13,9 @@ Exit codes: 0 shown; 1 a call failed or no such definition; 2 wrong options, no 
 connection or sign-in to the org.
 
 Usage:
-    python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/describe_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext
-    python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/describe_context.py" --target-org rlm-base__beta \
         --id 0tc... --json
 
 Note: the exact GET response shape is pinned to Release 262 / API v67.0 and
@@ -28,24 +28,30 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service import _model  # noqa: E402
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    DEFAULT_API_VERSION,
-    OneOrg,
-    active_version,
-    connect_get,
-    is_refusal,
-    definition_developer_name,
-    eprint,
-    iter_nodes,
-    node_attributes,
-)
-from scripts.context_service._resolve import resolve_definition_id  # noqa: E402
-from scripts.context_service._stored import NOT_SHOWN, show_stored_bindings  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service import _model  # noqa: E402
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        DEFAULT_API_VERSION,
+        OneOrg,
+        active_version,
+        connect_get,
+        is_refusal,
+        definition_developer_name,
+        eprint,
+        iter_nodes,
+        node_attributes,
+    )
+    from context_service._resolve import resolve_definition_id  # noqa: E402
+    from context_service._stored import NOT_SHOWN, show_stored_bindings  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _resolve_id(developer_name: str, target_org: str, api_version: str):

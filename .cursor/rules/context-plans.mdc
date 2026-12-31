@@ -16,7 +16,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
 ## Always
 
 - **Lint before applying** (offline, no org):
-  `python scripts/context_service/definition/validate_context_plan.py <manifest.json>` — must be 0 errors.
+  `python skills/context-service/scripts/validate_context_plan.py <manifest.json>` — must be 0 errors.
 - If you add/rename a recognized key, update the schema table in
   `skills/context-service/references/data-model-and-api.md` in the same change
   (per `skills/doc-consistency/SKILL.md`).
@@ -27,7 +27,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
   **no per-artifact delete directive** — do not expect one. Deactivation is
   whole-version (`deactivate_before`), off by default. Teardown (deactivate or
   hard-delete a definition / custom artifacts) is a **separate, out-of-band**
-  step — `scripts/context_service/definition/delete_context.py`, not the plan
+  step — `skills/context-service/scripts/delete_context.py`, not the plan
   format. Deactivate before definition teardown; granular leaf-delete behavior is
   endpoint-specific, so check the active-version matrix in
   `skills/context-service/references/authoring-and-lifecycle.md` first.
@@ -44,7 +44,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-
   active (`RECORD_UPDATE_FAILED` "Cannot modify/delete an active context
   definition", live-verified). Set `deactivate_before: true` for a plan that
   edits existing artifacts, or use
-  `scripts/context_service/definition/mutate_context.py --deactivate-first --reactivate`
+  `skills/context-service/scripts/mutate_context.py --deactivate-first --reactivate`
   for a one-off. See the skill before assuming any endpoint's active-version
   behavior. Deactivating does not protect a hand-written Connect PATCH: on any
   version, an attribute mapping sent to `context-node-mappings` without

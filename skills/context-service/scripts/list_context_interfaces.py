@@ -17,8 +17,8 @@ Org access: reads.
 Exit codes: 0 listed; 1 a call failed or no such interface; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
-    python scripts/context_service/definition/list_context_interfaces.py --target-org rlm-base__beta
-    python scripts/context_service/definition/list_context_interfaces.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/list_context_interfaces.py" --target-org rlm-base__beta
+    python3 "<skill_dir>/scripts/list_context_interfaces.py" --target-org rlm-base__beta \
         --interface <name> --json
 """
 
@@ -26,10 +26,16 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
-from scripts.context_service._runtime import RuntimeContextClient  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import Transport  # noqa: E402
+    from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
+    from context_service._runtime import RuntimeContextClient  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _rows(response):

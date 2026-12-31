@@ -51,12 +51,12 @@ Usage:
     # each step is a separate `sf api request`, and a REQUEST-scoped contextId
     # does not survive across CLI calls (see the note above), so
     # the downstream query/persist would fail under it.
-    python scripts/context_service/instance/context_session.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/context_session.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext --data-file /tmp/records.json \
         --query --persist --target-mapping-name QuoteEntitiesMapping
 
     # operate on an existing (reuse-enabled) instance: set an attr, then query
-    python scripts/context_service/instance/context_session.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/context_session.py" --target-org rlm-base__beta \
         --context-id <uuid> --update-attr SalesTransactionItem RampMode__c RAMP --query
 """
 
@@ -64,20 +64,26 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
-from scripts.context_service._resolve import fetch_detail, resolve_definition_id  # noqa: E402
-from scripts.context_service._runtime import RuntimeContextClient, RuntimeSession  # noqa: E402
-from scripts.context_service._runtime_cli import (  # noqa: E402
-    CONTEXT_ID_SCOPE_NOTE,
-    EXPERIMENTAL_BANNER,
-    add_data_args,
-    add_mapping_source_args,
-    load_records,
-    print_persist_outcome,
-    resolve_mapping_id,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import Transport  # noqa: E402
+    from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+    from context_service._resolve import fetch_detail, resolve_definition_id  # noqa: E402
+    from context_service._runtime import RuntimeContextClient, RuntimeSession  # noqa: E402
+    from context_service._runtime_cli import (  # noqa: E402
+        CONTEXT_ID_SCOPE_NOTE,
+        EXPERIMENTAL_BANNER,
+        add_data_args,
+        add_mapping_source_args,
+        load_records,
+        print_persist_outcome,
+        resolve_mapping_id,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _parse_data_path(nodepath: str):
