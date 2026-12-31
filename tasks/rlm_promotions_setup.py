@@ -22,14 +22,15 @@ All of it works on one procedure: the default pricing procedure selected on the 
 or the shipped one when none is selected. CheckDefaultPricingProcedure runs first in both flows, and each setup task and
 the removal ask the same first. A label that names no procedure or more than one, a procedure without the step the
 Promotion Execution step goes after, or one that does not resolve a name that step reads or writes, is refused before
-any promotions setup is written. The question opens a page in a
+any promotions setup is written; so is a save the overlay task would refuse (its own read-only checks run first). The
+question opens a page in a
 browser. On a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here.
 """
 import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 # Import before CumulusCI: cumulusci replaces the tasks package path.
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
@@ -96,7 +97,7 @@ def foreign_steps(wanted: List[Dict], steps: List[Dict]) -> List[str]:
     return [s["name"] for s in steps if s.get("name") in kinds and _kind(s) != kinds[s["name"]]]
 
 
-class PromotionsSetupTask(PromotionsProcedureApi):
+class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
     task_options = {}
@@ -113,29 +114,31 @@ class PromotionsSetupTask(PromotionsProcedureApi):
                 "Rename that step in the pricing procedure builder and run the task again. "
                 "This task changed no promotions setup.")
 
-    def _refuse_unplaceable_step(self, steps: List[Dict]):
-        """Raise when the save of the promotions step would fail: its anchor step is absent (the step is not in yet),
-        or it reads a name the procedure does not resolve. A failed save leaves the procedure inactive, so every setup
-        task asks this before it writes; the removal does not."""
+    def _refuse_unsavable(self, version: Dict, steps: List[Dict]) -> Tuple[Optional[Dict], str]:
+        """The overlay the add saves and why, (None, "") when the step is in and right and nothing is saved. Raises
+        when that save would fail, before any write: so every setup task asks this first; the removal does not. A
+        failed save leaves the procedure inactive. The checks: a step of another element with one of this flow's
+        names, a part of the step or a changed one, a missing anchor step, a name the procedure does not resolve, and
+        then the read-only checks the save itself runs (placement and versions): one function for both."""
         self._refuse_foreign_steps(steps)
-        overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
-        wanted = overlay["addSteps"]
+        overlay, why = self._planned_save(version, steps)
+        if overlay is None:
+            return None, ""
         have = {s.get("name") for s in steps}
-        if not any(step["name"] in have for step in wanted):
-            for anchor in [(step.get("placement") or {}).get("afterStep") for step in wanted]:
-                if anchor and anchor not in have:
-                    raise CommandException(
-                        f"{self._pricing_procedure()} has no step {anchor}, which the Promotion Execution step goes "
-                        "after, so this flow cannot place it there. Add the step to that procedure by hand: "
-                        "skills/promotions/references/promotion-execution-and-side-panel.md. "
-                        "This task changed no promotions setup.")
+        for anchor in [(step.get("placement") or {}).get("afterStep") for step in overlay["addSteps"]]:
+            if anchor and anchor not in have:
+                raise CommandException(
+                    f"{self._pricing_procedure()} has no step {anchor}, which the Promotion Execution step goes "
+                    "after, so this flow cannot place it there. Add the step to that procedure by hand: "
+                    "skills/promotions/references/promotion-execution-and-side-panel.md. "
+                    "This task changed no promotions setup.")
         # A name resolves when it is a variable of the version, or a name a step already in it reads or writes: that
         # proves the bound context definition supplies it (context tags are not in the version's variables).
         variables = (getattr(self, "_version_variables", None) or []) + overlay.get("addVariables", [])
         known = {v.get("name") for v in variables}
         for step in steps:
             known |= step_references(step)
-        missing = sorted(set().union(*(step_references(step) for step in wanted)) - known)
+        missing = sorted(set().union(*(step_references(step) for step in overlay["addSteps"])) - known)
         if missing:
             raise CommandException(
                 f"{self._pricing_procedure()} does not resolve {', '.join(missing)}, which the Promotion Execution step "
@@ -143,6 +146,50 @@ class PromotionsSetupTask(PromotionsProcedureApi):
                 "them. A save could fail and leave the procedure inactive, so add the step to that procedure by hand: "
                 "skills/promotions/references/promotion-execution-and-side-panel.md. "
                 "This task changed no promotions setup.")
+        procedure = self._pricing_procedure()
+        try:  # no org in the messages: the save's own run names it
+            self._preflight_save(dict(overlay, expressionSetApiName=procedure), procedure, True, None)
+        except TaskOptionsError as exc:
+            raise CommandException(f"The save of the Promotion Execution step into {procedure} would be refused: "
+                                   f"{exc} This task changed no promotions setup.") from exc
+        return overlay, why
+
+    def _planned_save(self, version: Dict, steps: List[Dict]) -> Tuple[Optional[Dict], str]:
+        wanted = json.loads(OVERLAY.read_text(encoding="utf-8"))
+        problems = self._problems(wanted, steps)
+        if problems:
+            raise CommandException(
+                f"{self._pricing_procedure()} has a part of the promotions step, or a changed one: {'; '.join(problems)}. "
+                f"Take it out ({REMOVE_COMMAND}), then run the flow again ({FLOW_COMMAND}). This task changed no promotions setup.")
+        if problems is None:
+            return wanted, ""
+        library = self._our_library()
+        why = self._why_save_again(version, library) if library else "its library is not made yet"
+        if not why:
+            return None, ""
+        # Without the placement: the step is there, and a person may have put another one before it.
+        return dict(wanted, addSteps=[{k: v for k, v in s.items() if k != "placement"} for s in wanted["addSteps"]]), why
+
+    @staticmethod
+    def _problems(wanted: Dict, steps: List[Dict]) -> Optional[List[str]]:
+        """None when no wanted step is there, [] when all are and are right, else what is missing or different."""
+        have = {s.get("name"): s for s in steps}
+        if not any(step["name"] in have for step in wanted["addSteps"]):
+            return None
+        problems = []
+        for step in wanted["addSteps"]:
+            if step["name"] not in have:
+                problems.append(f"{step['name']} is missing")
+            elif existing_step_differences(step, have[step["name"]]):
+                problems.append(f"{step['name']} differs")
+        return problems
+
+    def _why_save_again(self, version: Dict, library: Dict) -> str:
+        if not version.get("IsActive"):
+            return "it is not active"
+        row = self._query(f"SELECT LastModifiedDate FROM ExpressionSetVersion WHERE Id = {soql_quote(version['Id'])}")[0]
+        # Both are REST date-times in UTC with one format, so they compare as text.
+        return "it was last saved before the library was made" if row["LastModifiedDate"] < library["CreatedDate"] else ""
 
     def _libraries(self) -> List[Dict]:
         return self._query("SELECT Id, ApiName, Name, ContextDefinitionName, CreatedDate FROM RuleLibrary "
@@ -198,7 +245,7 @@ class CheckDefaultPricingProcedure(PromotionsSetupTask):
 
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
-        self._refuse_unplaceable_step(self._procedure()[1])
+        self._refuse_unsavable(*self._procedure())
 
 
 class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRuleLibrary):
@@ -209,9 +256,9 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
         self._pricing_procedure()
         if not self._sobject_exists("RuleLibrary"):
             raise CommandException("RuleLibrary is not available on this org; see the promotions skill, Org prerequisites.")
-        steps = self._procedure()[1]
+        version, steps = self._procedure()
         self._refuse_unfit_org(steps)
-        self._refuse_unplaceable_step(steps)
+        self._refuse_unsavable(version, steps)
         lib = self._our_library()
         if lib and lib.get("ContextDefinitionName") != TRANSACTION_CONTEXT:
             raise CommandException(f"Library {TRANSACTION_LIBRARY} is on context {lib.get('ContextDefinitionName')}, not on "
@@ -274,7 +321,7 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
         return {"Id": body["id"], "ApiName": TRANSACTION_LIBRARY}
 
 
-class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverlay):
+class ManagePromotionExecutionStep(PromotionsSetupTask):
     """Add the Promotion Execution step to the org's pricing procedure, or remove it (on demand)."""
 
     task_options = {
@@ -308,56 +355,25 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
             self._add(wanted)
 
     # --- add --------------------------------------------------------------------------------------
-    @staticmethod
-    def _problems(wanted: Dict, steps: List[Dict]) -> Optional[List[str]]:
-        """None when no wanted step is there, [] when all are and are right, else what is missing or different."""
-        have = {s.get("name"): s for s in steps}
-        if not any(step["name"] in have for step in wanted["addSteps"]):
-            return None
-        problems = []
-        for step in wanted["addSteps"]:
-            if step["name"] not in have:
-                problems.append(f"{step['name']} is missing")
-            elif existing_step_differences(step, have[step["name"]]):
-                problems.append(f"{step['name']} differs")
-        return problems
-
     def _add(self, wanted: Dict):
         procedure = self._pricing_procedure()
         version, steps = self._procedure()
         self._refuse_unfit_org(steps)
-        library = self._require_library()
-        self._refuse_unplaceable_step(steps)
-        problems = self._problems(wanted, steps)
-        if problems:
-            raise CommandException(
-                f"{procedure} has a part of the promotions step, or a changed one: {'; '.join(problems)}. "
-                f"Take it out ({REMOVE_COMMAND}), then run the flow again ({FLOW_COMMAND}). This task changed no promotions setup.")
-        if problems is None:
-            self._save(wanted)
-        else:
-            why = self._why_save_again(version, library)
-            if not why:
-                self.logger.info("%s already runs promotions from %s and is active; nothing changed",
-                                 procedure, TRANSACTION_LIBRARY)
-                self._warn_template_source()
-                return
+        self._require_library()
+        overlay, why = self._refuse_unsavable(version, steps)
+        if overlay is None:
+            self.logger.info("%s already runs promotions from %s and is active; nothing changed",
+                             procedure, TRANSACTION_LIBRARY)
+            self._warn_template_source()
+            return
+        if why:
             self.logger.info("%s already has the step, but %s; saving it once more.", procedure, why)
-            # Without the placement: the step is there, and a person may have put another one before it.
-            self._save(dict(wanted, addSteps=[{k: v for k, v in s.items() if k != "placement"}
-                                              for s in wanted["addSteps"]]))
+        self._save(overlay)
         version, steps = self._procedure()
         if self._problems(wanted, steps) != [] or not version.get("IsActive"):
             raise CommandException(f"After this step {procedure} is not active with the promotions step in it.")
         self.logger.info("Read back: %s is active and runs promotions from %s", version.get("ApiName"), TRANSACTION_LIBRARY)
         self._warn_template_source()
-
-    def _why_save_again(self, version: Dict, library: Dict) -> str:
-        if not version.get("IsActive"):
-            return "it is not active"
-        row = self._query(f"SELECT LastModifiedDate FROM ExpressionSetVersion WHERE Id = {soql_quote(version['Id'])}")[0]
-        # Both are REST date-times in UTC with one format, so they compare as text.
-        return "it was last saved before the library was made" if row["LastModifiedDate"] < library["CreatedDate"] else ""
 
     def _warn_template_source(self):
         if option_flag(getattr(self.project_config, "project__custom__tso", None), "tso", TaskOptionsError):

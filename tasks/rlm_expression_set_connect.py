@@ -1246,8 +1246,78 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
             self.options.get("cascade_deactivate_procedure_plan"), True, "cascade_deactivate_procedure_plan"
         )
 
-        es_id = self._get_expression_set_id(es_api_name)
+        es_id, esv, version_api_name, all_versions, preflight_definition, label_esv = (
+            self._preflight_save(overlay, es_api_name, activate_after, self._org_username()))
         es_def_id = self._get_expression_set_definition_id(es_api_name)
+        # Align ResourceInitializationType to the value the PATCH body will
+        # carry (GET fabricates "Off" over a stored null), before touching
+        # activation state.
+        self._ensure_resource_initialization_type(
+            es_id, dry_run, preflight_definition.get("resourceInitializationType")
+        )
+
+        def mutate():
+            definition = self._get_expression_set_via_connect(es_id)
+            modified = self._apply_overlay(definition, overlay)
+            change_summary = self._overlay_change_summary(
+                self._find_version(definition["versions"], version_api_name),
+                self._find_version(modified["versions"], version_api_name),
+            )
+
+            # Pre-flight: validate the merged definition before PATCH so a
+            # malformed step graph fails locally with a clear message rather
+            # than as an opaque server gack.
+            self._preflight_validate_definition(modified)
+
+            # Send the WHOLE definition (sanitized), not a reconstructed thin
+            # object, so identity/structural fields (interfaceSourceType,
+            # resourceInitializationType, contextDefinitions) and the
+            # version-level `id` PATCH requires are preserved. The Connect PATCH
+            # is a full-graph replace. Normalize HTML entities LAST (after
+            # validation, which must see the escaped form to warn) so the bytes
+            # on the wire are valid JSON inside the param/criteria value strings.
+            patch_payload = self._strip_readonly_fields(modified)
+            patch_payload = self._normalize_html_entities(patch_payload)
+            patch_payload = self._keep_patched_version_inactive(patch_payload, esv["Id"])
+
+            if dry_run:
+                self.logger.info("[dry-run] Would PATCH expression set %s.", es_id)
+            else:
+                self._patch_expression_set_via_connect(es_id, patch_payload)
+                self.logger.info("PATCHed expression set %s.", es_id)
+
+            if verify and not dry_run:
+                self._verify_overlay(es_id, overlay, patch_payload)
+            self.logger.info("Overlay changes: %s", change_summary)
+
+        self._run_connect_mutation(
+            es_def_id=es_def_id,
+            esv=esv,
+            mutate=mutate,
+            dry_run=dry_run,
+            activate_after=activate_after,
+            cascade=cascade,
+            verb="Overlay apply",
+            extra_labels=self._overlay_labels(overlay) if label_esv else None,
+            label_esv=label_esv,
+            label_versions=all_versions,
+        )
+
+        self.logger.info(
+            "Successfully applied overlay %s to %s.",
+            self.options["overlay_file"], es_api_name,
+        )
+
+    def _preflight_save(self, overlay: dict, es_api_name: str, activate_after: bool,
+                        target_org: Optional[str]):
+        """Every read-only check the save of ``overlay`` runs before its first write:
+        the overlay against the live definition, its merge (placement included) and
+        the version refusals. Raises TaskOptionsError on the first refusal. Run by
+        _run_task, and by a caller that must know before its own writes whether the
+        save would be refused (pass ``target_org`` None for messages without a
+        command that names an org). Returns (es_id, esv, version_api_name,
+        all_versions, preflight_definition, label_esv)."""
+        es_id = self._get_expression_set_id(es_api_name)
         esv = self._resolve_version_by_es_id(es_id)
 
         # With no version named, edit the version the lifecycle cycles: the
@@ -1307,71 +1377,14 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         # versions' names are not unique is rejected.
         refusal = (null_rank_reactivation_refusal(esv, activate_after,
                                                   NO_ACTIVATION_CCI_APPLY,
-                                                  target_org=self._org_username(),
+                                                  target_org=target_org,
                                                   es_api_name=es_api_name)
                    or other_active_versions_refusal(es_api_name, all_versions, esv,
-                                                    target_org=self._org_username())
+                                                    target_org=target_org)
                    or version_name_collision_refusal(es_api_name, all_versions, simulated))
         if refusal:
             raise TaskOptionsError(refusal)
-        # Align ResourceInitializationType to the value the PATCH body will
-        # carry (GET fabricates "Off" over a stored null), before touching
-        # activation state.
-        self._ensure_resource_initialization_type(
-            es_id, dry_run, preflight_definition.get("resourceInitializationType")
-        )
-
-        def mutate():
-            definition = self._get_expression_set_via_connect(es_id)
-            modified = self._apply_overlay(definition, overlay)
-            change_summary = self._overlay_change_summary(
-                self._find_version(definition["versions"], version_api_name),
-                self._find_version(modified["versions"], version_api_name),
-            )
-
-            # Pre-flight: validate the merged definition before PATCH so a
-            # malformed step graph fails locally with a clear message rather
-            # than as an opaque server gack.
-            self._preflight_validate_definition(modified)
-
-            # Send the WHOLE definition (sanitized), not a reconstructed thin
-            # object, so identity/structural fields (interfaceSourceType,
-            # resourceInitializationType, contextDefinitions) and the
-            # version-level `id` PATCH requires are preserved. The Connect PATCH
-            # is a full-graph replace. Normalize HTML entities LAST (after
-            # validation, which must see the escaped form to warn) so the bytes
-            # on the wire are valid JSON inside the param/criteria value strings.
-            patch_payload = self._strip_readonly_fields(modified)
-            patch_payload = self._normalize_html_entities(patch_payload)
-            patch_payload = self._keep_patched_version_inactive(patch_payload, esv["Id"])
-
-            if dry_run:
-                self.logger.info("[dry-run] Would PATCH expression set %s.", es_id)
-            else:
-                self._patch_expression_set_via_connect(es_id, patch_payload)
-                self.logger.info("PATCHed expression set %s.", es_id)
-
-            if verify and not dry_run:
-                self._verify_overlay(es_id, overlay, patch_payload)
-            self.logger.info("Overlay changes: %s", change_summary)
-
-        self._run_connect_mutation(
-            es_def_id=es_def_id,
-            esv=esv,
-            mutate=mutate,
-            dry_run=dry_run,
-            activate_after=activate_after,
-            cascade=cascade,
-            verb="Overlay apply",
-            extra_labels=self._overlay_labels(overlay) if label_esv else None,
-            label_esv=label_esv,
-            label_versions=all_versions,
-        )
-
-        self.logger.info(
-            "Successfully applied overlay %s to %s.",
-            self.options["overlay_file"], es_api_name,
-        )
+        return es_id, esv, version_api_name, all_versions, preflight_definition, label_esv
 
     # -- Overlay loading -----------------------------------------------
 

@@ -88,6 +88,7 @@ class Org:
         self.active, self.saved, self.transactions = active, saved, transactions
         self.context, self.procedure = context, procedure
         self.ignore_group_writes = False
+        self.rank, self.other_versions = 1, []  # the version's Rank, and the set's other ExpressionSetVersion rows
 
     def add_library(self, name, context=mod.TRANSACTION_CONTEXT, status="Active", complete=True):
         self.libs.append({"Id": f"id-{name}", "ApiName": name, "Name": name, "ContextDefinitionName": context,
@@ -169,7 +170,11 @@ class Setup(unittest.TestCase):
             return "es"
 
         t._get_expression_set_id = expression_set_id
-        t._resolve_version_by_es_id = lambda _: {"Id": "ver", "ApiName": "V1", "VersionNumber": 1, "IsActive": org.active}
+        def version(_es_id=None):
+            return {"Id": "ver", "ApiName": "V1", "VersionNumber": 1, "IsActive": org.active, "Rank": org.rank}
+
+        t._resolve_version_by_es_id = version
+        t._list_versions = lambda _: [version(), *org.other_versions]
         t._get_expression_set_via_connect = lambda _: {"versions": [
             {"apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
              "variables": deepcopy(org.variables)}]}
@@ -190,6 +195,9 @@ class Setup(unittest.TestCase):
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
                 mock.patch.object(mod, "read_default_pricing_procedure", lambda *_: org.default_procedure), \
+                mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None), \
+                mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_overlay_against_definition",
+                                  lambda *_: None), \
                 mock.patch("tasks.rlm_promotions.read_settings", org.read_settings):
             t._run_task()
         return t
@@ -338,6 +346,37 @@ class Setup(unittest.TestCase):
         self.run_task(org, mod.ManagePromotionExecutionStep)
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
 
+    def test_a_save_the_overlay_task_would_refuse_is_refused_by_the_first_step(self):
+        """The check of step 1 is the overlay task's own: a nested anchor, a part of the step, a version with no
+        Rank, a second active version. Each is refused there, before the settings and the library are written."""
+        anchor = OVERLAY["addSteps"][0]["placement"]["afterStep"]
+        nested = Org([OURS])
+        nested.steps = [base_step("Group", 1), dict(anchor_step(), parentStep="Group", sequenceNumber=1)]
+        part = Org([OURS], steps=promotion_steps()[:1])
+        part.steps = part.steps[1:]  # the group only, and no anchor
+        no_rank = Org([OURS])
+        no_rank.rank = None
+        two_active = Org([OURS])
+        two_active.other_versions = [{"Id": "v2", "ApiName": "V2", "VersionNumber": 2, "IsActive": True, "Rank": 2}]
+        for org, said in ((nested, f"would be refused: Placement target step '{anchor}' not found"),
+                          (part, "ExecutePromotions is missing"), (no_rank, "would be refused: .*no Rank"),
+                          (two_active, "would be refused: .*V2")):
+            for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
+                        mod.ManagePromotionExecutionStep):
+                with self.assertRaisesRegex(Exception, f"{said}.*This task changed no promotions setup") as caught:
+                    self.run_task(deepcopy(org), cls)
+                self.assertNotIn("--target-org", str(caught.exception))
+            self.assertEqual(org.writes, [])
+
+    def test_a_complete_step_that_needs_no_save_needs_no_anchor_and_no_version_check(self):
+        org = Org([OURS], steps=promotion_steps())
+        org.steps, org.rank = org.steps[1:], None
+        org.other_versions = [{"Id": "v2", "ApiName": "V2", "VersionNumber": 2, "IsActive": True, "Rank": 2}]
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
+                    mod.ManagePromotionExecutionStep):
+            self.run_task(org, cls)
+        self.assertEqual(org.writes, [])
+
     def test_a_procedure_that_does_not_resolve_a_name_the_step_uses_is_refused_before_any_write(self):
         for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
             org = Org([] if cls is mod.CreatePromotionsTransactionLibrary else [OURS], default_procedure="Mine",
@@ -401,11 +440,11 @@ class Setup(unittest.TestCase):
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
             self.refused(Org([OURS], steps=promotion_steps("Theirs")), cls, "ExecutePromotions names Theirs")
 
-    def test_a_step_that_names_ours_twice_is_not_refused(self):
+    def test_a_step_that_names_ours_twice_is_not_refused_as_another_library(self):
         steps = promotion_steps()
         params = steps[2]["customElement"]["parameters"]
         params.append(dict(params[0]))
-        self.run_task(Org([CART], steps=steps), mod.CreatePromotionsTransactionLibrary)
+        self.run_task(Org([OURS], steps=steps), mod.SetDefaultPromotionsLibrary)
 
     def test_a_create_that_returns_no_id_stops_before_the_strategy_write(self):
         t = mod.CreatePromotionsTransactionLibrary.__new__(mod.CreatePromotionsTransactionLibrary)
