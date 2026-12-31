@@ -526,7 +526,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
    cci task run validate_setup -o auto_fix_ui true
    ```
 
-   `enable_revenue_insights` (step 4 of `prepare_revenue_settings`, which switches on Revenue Insights) runs only with Playwright. Without it, that step warns, names this command and changes nothing.
+   `enable_revenue_insights` (step 4 of `prepare_revenue_settings`, which switches on Revenue Insights) runs only with Playwright. Without it, that step warns, names this command and changes nothing; a set-up but broken environment (a browser that crashes on start, or a check that does not finish in 2 minutes) fails the step.
 
    This creates `.venv-ui` at the repository root and downloads a small headless Chromium to Playwright's own cache in your home folder. It changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
 

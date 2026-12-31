@@ -750,7 +750,6 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - rlm-business-apis
-        - robot-testing
         - transaction-line-editor
       caveats:
         - "Pinned to 264; the mechanism was first measured on a long-lived demo org, not a fresh build; claims carry [Measured: date, release, org kind] tags and open checks are [Open:] items"

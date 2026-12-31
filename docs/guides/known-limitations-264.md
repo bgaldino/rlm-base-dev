@@ -136,20 +136,25 @@ orchestration plans that were designed for time-agnostic data.
 The build switches on Setup > Revenue Settings > Revenue Insights with `enable_revenue_insights` (step 4
 of `prepare_revenue_settings`). It switches only that switch, and leaves the Data Cloud switch beside it
 alone. Revenue Insights turns on without Data Cloud. Once it is on, the `QuoteLineItemRecommendation`
-object and the `refreshQuoteRecommendations` action exist (measured on one 264 scratch build). What the
+object and the `refreshQuoteRecommendations` action exist (measured on one 264 scratch org). What the
 build does not set up:
 
-- **Promotions.** A refresh recommends no promotion until promotions are set up, and the lines answer
-  `Skipped`. `prepare_promotions` sets them up; no build runs it
+- **Promotions.** Before promotions are set up, a refresh recommends no promotion: the promotion rows
+  answer `Skipped`. On the one fresh build measured, none applied after `prepare_promotions` either, with `quote_id` ([runbook](../../skills/promotions/references/post-spin-runbook.md#apply)).
+  `prepare_promotions` sets them up; no build runs it
   (`skills/promotions/references/post-spin-runbook.md`).
 - **The per-quote gate.** A quote gets recommendations only with `Quote.IsRevenueRecommendationEnabled`
   true. The build sets it on no quote.
 - **A template source build.** The step is skipped with the `tso` flag on.
-- **A run without Playwright.** Without `.venv-ui` the step warns, names the command that sets it up
-  (`cci task run validate_setup -o auto_fix_ui true`) and changes nothing. A build harness run links the
-  main checkout's `.venv-ui` into its project copy only if it exists when the run makes that copy, at the
-  start and on each resume, so a run started before the environment was set up takes this path. Run
-  `cci task run enable_revenue_insights --org <cci_alias>` afterwards.
+- **A run without Playwright.** When Playwright is not set up, the step warns, names the command that
+  sets it up (`cci task run validate_setup -o auto_fix_ui true`) and changes nothing. Not set up means
+  no `.venv-ui`, or a `.venv-ui` without its package, the pinned version or its default browser.
+  `RLM_SETUP_UI_PYTHON` can name an interpreter instead, and then no `.venv-ui` is needed. An
+  environment that is set up and does not work fails the step, for example when a browser that
+  `CHROME_BINARY` names is missing, the browser crashes on start or the check does not finish in 2 minutes.
+  A build harness run links the main checkout's `.venv-ui` into its project copy only if it exists when
+  the run makes that copy, at the start and on each resume, so a run started before the environment was
+  set up warns. After a warning, run `cci task run enable_revenue_insights --org <cci_alias>`.
 - **An org whose Revenue Settings page has no Revenue Insights switch.** Step 26 of `prepare_rlm_org`
   fails: "Revenue Insights did not appear within 60 seconds, nor after a reload". Which editions and
   releases lack the switch was not measured; only a 264 Enterprise scratch org was.

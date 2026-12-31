@@ -87,7 +87,7 @@ cci task run validate_setup -o auto_fix_ui true
 
 Without it, the task warns and runs the Robot suite, which sets the same three controls. If the Playwright script itself fails, the task fails and does not try Robot. The reason and what was on the page are in `result.json` in the run's results folder, next to a screenshot. [How it works, and how to read a failure](../../../../skills/robot-testing/references/setup-ui-playwright.md).
 
-`enable_revenue_insights` (step 4 of `prepare_revenue_settings`, skipped with `tso`) runs only a Playwright script and has no suite here. Without `.venv-ui` it warns and changes nothing.
+`enable_revenue_insights` (step 4 of `prepare_revenue_settings`, skipped with `tso`) runs only a Playwright script and has no suite here. When Playwright is not set up (no `.venv-ui`, or one without its package, pinned version or default browser) it warns and changes nothing; an environment that is set up and does not work fails the step. See [setup-ui-playwright.md](../../../../skills/robot-testing/references/setup-ui-playwright.md).
 
 ## Session URLs are never logged
 

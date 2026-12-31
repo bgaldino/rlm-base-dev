@@ -476,7 +476,7 @@ class RevenueInsightsStepTest(unittest.TestCase):
         self.assertEqual(control.state, 'input[name="revenueInsightsEnabled"]')
         self.assertEqual(control.target, 'lightning-primitive-input-toggle label:has(input[name="revenueInsightsEnabled"])')
         self.assertEqual(control.component, "runtime_revenue_admin_console-rev-lifecycle-mgmt-settings")
-        # The Data Cloud switch beside it is never read or clicked.
+        # The Data Cloud switch beside it is never clicked or changed.
         source = (REPO / "scripts" / "setup_ui" / "enable_revenue_insights.py").read_text(encoding="utf-8")
         code = source.split('"""', 2)[2]  # less the docstring, which names it to say so
         self.assertNotIn("DataCloud", code)
@@ -554,11 +554,14 @@ class RevenueInsightsTaskTest(unittest.TestCase):
         os.environ.pop("CHROME_BINARY", None)
         self.commands = []
 
+    PASSED = json.dumps({"outcome": "passed", "controls": [
+        {"name": "Revenue Insights", "before": "off", "clicked": True, "after_reload": "on"}]})
+
     def run_task(self, check=0, run=0, reason="Revenue Insights did not appear within 60 seconds, nor after a reload",
-                 scratch=True):
+                 scratch=True, result=PASSED, username="my-org"):
         task = object.__new__(insights_task.EnableRevenueInsights)
         task.options = {}
-        task.org_config = types.SimpleNamespace(username="my-org", name="my-scratch", scratch=scratch)
+        task.org_config = types.SimpleNamespace(username=username, name="my-scratch", scratch=scratch)
         task.project_config = types.SimpleNamespace(repo_root=str(self.root))
         task.logger = logging.getLogger("setup-ui-test")
 
@@ -566,9 +569,11 @@ class RevenueInsightsTaskTest(unittest.TestCase):
             self.commands.append(cmd)
             if "--check" in cmd:
                 return subprocess.CompletedProcess(cmd, check, "check says so\nmore", "")
+            folder = Path(cmd[cmd.index("--outputdir") + 1])
             if run:
-                folder = Path(cmd[cmd.index("--outputdir") + 1])
                 (folder / "result.json").write_text(json.dumps({"failure": {"reason": reason}}))
+            elif result is not None:
+                (folder / "result.json").write_text(result)
             return subprocess.CompletedProcess(cmd, run, "Revenue Insights: clicked.", "")
 
         error = None
@@ -625,6 +630,29 @@ class RevenueInsightsTaskTest(unittest.TestCase):
         self.assertIn("Revenue Insights is on", self.logs)
         self.assertIsNone(self.run_task(scratch=False))
         self.assertNotIn("--scratch-org", self.runs()[-1])
+
+    def test_exit_0_without_a_result_that_shows_it_on_fails_the_step(self):
+        self.install()
+        off = json.dumps({"outcome": "passed", "controls": [{"name": "Revenue Insights", "after_reload": "off"}]})
+        failed = json.dumps({"outcome": "failed", "controls": [{"name": "Revenue Insights", "after_reload": "on"}]})
+        for result, words in ((None, "no result.json"), ("{not json", "could not be read"), ("[]", "passed outcome"),
+                              (failed, "passed outcome"), (off, "on after a reload"),
+                              (json.dumps({"outcome": "passed", "controls": 3}), "on after a reload"),
+                              (json.dumps({"outcome": "passed", "controls": [{"name": "Other", "after_reload": "on"}]}),
+                               "on after a reload")):
+            error = self.run_task(result=result)
+            self.assertIsInstance(error, RuntimeError, result)
+            self.assertIn(words, str(error))
+            self.assertNotIn("Revenue Insights is on", self.logs)
+            seen = self.logs.splitlines() + [f"Error: {error}"]
+            self.assertNotEqual(classify_signature(infer_failure_signature(seen)), "transient", result)
+
+    def test_the_username_is_not_logged(self):
+        self.install()
+        self.assertIsNone(self.run_task(username="someone@example.com"))
+        self.assertEqual(self.runs()[-1][self.runs()[-1].index("--org") + 1], "someone@example.com")
+        self.assertNotIn("someone@example.com", self.logs)
+        self.assertIn("my-scratch", self.logs)
 
     def test_script_failure_fails_the_step_with_its_reason(self):
         self.install()

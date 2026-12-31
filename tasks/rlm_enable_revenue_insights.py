@@ -1,11 +1,13 @@
 """Switch on Revenue Insights (Setup > Revenue Settings) in a browser.
 
 The Playwright script ``scripts/setup_ui/enable_revenue_insights.py`` clicks the switch on the Setup page.
-There is no Robot suite for it. When the Playwright environment (.venv-ui) is not installed, the
-task warns with the command that sets it up and changes nothing: the build goes on without Revenue Insights.
+There is no Robot suite for it. When the Playwright environment is not set up (no .venv-ui, or one
+without its package, pinned version or default browser), the task warns with the command that sets it
+up and changes nothing: the build goes on without Revenue Insights.
 An environment that is installed and does not work, and a script that fails, fail the step.
 """
 
+import json
 from pathlib import Path
 
 # Before cumulusci: its project_config empties tasks.__path__, so a later `tasks.*` import can fail.
@@ -63,7 +65,33 @@ class EnableRevenueInsights(BaseSalesforceTask):
             )
 
         base = repo_root / (self.options.get("outputdir") or DEFAULT_OUTPUT_DIR)
-        self.logger.info("Switching on Revenue Insights in org %s (Playwright)", org_name)
-        run_setup_ui(repo_root, script, org_name, robot_results_dir(base, script), self.logger,
-                     scratch_org_name(self.org_config))
+        # The CCI name only: the username is an email address, and the log is kept.
+        self.logger.info("Switching on Revenue Insights in org %s (Playwright)",
+                         getattr(self.org_config, "name", None) or "(unnamed)")
+        folder = robot_results_dir(base, script)  # a new folder, so a result.json in it is from this run
+        run_setup_ui(repo_root, script, org_name, folder, self.logger, scratch_org_name(self.org_config))
+        problem = _not_on(folder / "result.json")
+        if problem:
+            # The folder on a line of its own, as run_setup_ui does: its timestamp can read like an HTTP code,
+            # and the build harness repeats a step whose error reads like a network problem.
+            self.logger.error("Results folder: %s", folder)
+            raise RuntimeError(f"Revenue Insights was not confirmed on: {problem}.")
         self.logger.info("Revenue Insights is on.")
+
+
+def _not_on(path):
+    """Why ``result.json`` does not show Revenue Insights on after a reload, or None when it does."""
+    try:
+        result = json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        return "the script wrote no result.json"
+    except ValueError:
+        return "its result.json could not be read"
+    if not isinstance(result, dict) or result.get("outcome") != "passed":
+        return "its result.json does not record a passed outcome"
+    controls = result.get("controls")
+    rows = [row for row in (controls if isinstance(controls, list) else [])
+            if isinstance(row, dict) and row.get("name") == "Revenue Insights"]
+    if not rows or rows[-1].get("after_reload") != "on":
+        return "its result.json does not record the switch on after a reload"
+    return None

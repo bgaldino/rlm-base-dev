@@ -30,23 +30,26 @@ without a network.
 | State of the environment | What the task does |
 |---|---|
 | Installed, and its browser starts | Runs the Playwright script |
-| Absent, the package or browser is not installed, or the package is not the pinned version | `enable_document_builder_toggle`: warns with the command above and runs `enable_document_builder.robot`. `enable_revenue_insights`: warns with the command above and the command that runs the step again, and changes nothing |
-| Installed, but its browser does not start | Fails the step |
+| Not set up: no `.venv-ui`, or a `.venv-ui` without the package, the pinned version or its default browser | `enable_document_builder_toggle`: warns with the command above and runs `enable_document_builder.robot`. `enable_revenue_insights`: warns with the command above and the command that runs the step again, and changes nothing |
+| Set up, but it does not work: for example a browser that `CHROME_BINARY` names is missing, the browser crashes on start, or the check does not finish in 2 minutes | Fails the step |
 | The Playwright script fails | Fails the step. It never runs Robot after that, so a real fault can't be hidden |
 
 `-o suite robot/rlm-base/tests/setup/enable_document_builder.robot` runs the Robot suite on purpose. `CHROME_BINARY` names another
-browser for either engine. `RLM_SETUP_UI_PYTHON` names another interpreter; the Docker image sets it.
+browser for either engine. `RLM_SETUP_UI_PYTHON` names another interpreter, which needs no `.venv-ui`;
+the Docker image sets it.
 
 A build harness run links the main checkout's `.venv-ui` into its own project copy only if the environment exists when the run
 makes that copy, at the start and on each resume [Repo: scripts/build_harness/harness/config.py]. A run started before the
-command above has none, so both tasks take the warning path there: run `enable_revenue_insights` again once the environment
-is set up.
+command above has none, so both tasks take the warning path there. A linked `.venv-ui` that lacks its package,
+pin or default browser warns the same way. After a warning, run `enable_revenue_insights` again once the
+environment is set up.
 
 `enable_revenue_insights` switches on Setup > Revenue Settings > Revenue Insights, and only that switch. The Data Cloud
-switch beside it (`revInsightsDataCloudEnabled`) is never read or clicked. Revenue Insights switches on without Data Cloud, there is
-no dialog, and it can be switched off again [Measured: 2026-12-30, 264, scratch, one org]. The step is step 4 of
-`prepare_revenue_settings` and is skipped with the `tso` flag on. What it turns on for promotions:
-[`promotions/references/post-spin-runbook.md`](../../promotions/references/post-spin-runbook.md).
+switch beside it (`revInsightsDataCloudEnabled`) is never clicked or changed; on a failure, the diagnostics may
+record the state of the inputs on the page, that switch included. Revenue Insights switches on without Data
+Cloud, there is no dialog, and it can be switched off again [Measured: 2026-12-30, 264, scratch, one org]. The step is
+step 4 of `prepare_revenue_settings` and is skipped with the `tso` flag on. What it turns on for promotions:
+[`post-spin-runbook.md`](../../promotions/references/post-spin-runbook.md#org-prerequisites).
 
 ## Rules for a script
 

@@ -10,8 +10,9 @@ Rules: [matching-and-tie-rules.md](matching-and-tie-rules.md).
 ## Why setup stays out of builds
 
 Policy: promotion setup stays out of every build. [Repo: cumulusci.yml] The first reason is measured: on a
-fresh build the promotions rule library and the refresh action are absent (see Org prerequisites), so a
-build step would have nothing to run against. [Measured: 2026-11-30, 264, partial fresh scratch build]
+fresh build the promotions rule library is absent (see Org prerequisites), so a build step would have
+nothing to run against; the refresh action was absent too on a build that had no Revenue Insights step (it
+stopped at step 23). [Measured: 2026-11-30, 264, partial fresh scratch build]
 
 A second, weaker reason concerns template-based orgs. Populated rule libraries and `Promotion` rows are not
 known to survive a spin or clone, so treat them as post-spin data:
@@ -74,30 +75,27 @@ Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build h
 | Licences | `GlobalPromotionsMgmtBasicPsl` and `RevPromotionsManagementPsl` active; only `PromotionViewer` permission set |
 
 [Measured: 2026-11-30, 264, partial fresh scratch build, stopped at step 23]
-That build ran no step that switches on Revenue Insights. The recommendation rows of the table come from that switch:
-on the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
-`refreshQuoteRecommendations` answered "Unsupported action type" [Measured: 2026-11-30, 264, scratch org]. With
-Setup > Revenue Settings > Revenue Insights switched on, `QuoteLineItemRecommendation` describes and the standard
-actions list `refreshQuoteRecommendations`. The switch turns on without Data Cloud: on a 264 Enterprise scratch build
-with no Data Cloud the whole apply chain ran, create, activate, then a refresh that answered `Applied`
-[Measured: 2026-12-30, 264, scratch, one org]. Not shown without Data Cloud: the other insights, on amendments and
-on lines that did not change.
-
-The build switches it on: `enable_revenue_insights`, step 4 of `prepare_revenue_settings` (`prepare_rlm_org`
-step 26), skipped with the `tso` flag on. It switches that one switch and never the Data Cloud switch beside it.
-Without the Playwright environment it warns and changes nothing (`robot-testing` →
-[`setup-ui-playwright.md`](../../robot-testing/references/setup-ui-playwright.md)). [Repo: cumulusci.yml]
-Switching it on doesn't set promotions up. Until `prepare_promotions` has run, a refresh recommends no promotion and
-the lines answer `Skipped`. [Measured: 2026-12-30, 264, scratch, one org] [Open: a complete build with the step in it:
-the describe and the actions list after the build; control: a `tso` build, where the step is skipped. Also repeat
-the direct `RuleLibrary` insert and the promotions `GET` on a complete build]
-Given these probes, the task stops on a fresh build at the missing promotions rule library and reports it; on an org
-without Revenue Insights (a `tso` build, or one where the step took the warning path) a quote also stops it at
-the missing recommendation objects. [inferred]
-
-Each quote has a second gate, `Quote.IsRevenueRecommendationEnabled` (updateable boolean). It must be true: when
-false, the refresh answers `isSuccess` true with `refreshStatus` FAILURE and "Revenue recommendations aren't enabled
-for this quote". [Measured: 2026-11-30, 264, an org with Revenue Insights on]
+After step 26 switched Revenue Insights on, a fresh build had the recommendation object and the refresh
+action [Measured: 2026-12-30, 264, scratch, one org]; with `tso`, or when the step warned, it stays off.
+[inferred]
+[Open: repeat the direct `RuleLibrary` insert, the promotions `GET` and the refresh action on a complete build;
+control: the same probes on this partial build. The describe, count and permission-set probes were
+repeated: see the paragraph on the 2026-12-21 complete build below]
+Given these probes, the task would stop on such a partial build, first at the missing promotions rule library
+and, with a quote, at the missing recommendation objects, and report which. [inferred]
+On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
+`refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264, scratch org]
+Revenue Insights being off there is the likely cause. [inferred] It switches on in Setup > Revenue Settings
+without Data Cloud [Measured: 2026-12-30, 264, scratch, one org]. That does not set promotions up: before
+`prepare_promotions` ran, the refresh answered `Skipped` with "Global Promotions Revenue Cloud Integration is
+not enabled on this org". After it, with a promotion it had created and activated, the refresh still answered
+`Skipped` with "No promotion applicable for this QLI Id.", and the task failed with no Applied row. With `quote_id`
+the promotion went into `GlobalPromotionsManagement`, which the pricing step does not read; see
+[Apply](#apply) [Measured: 2026-12-30, 264, scratch, one org]. On an org that has it on, the object is
+describable and the refresh is supported, but each quote has a second gate,
+`Quote.IsRevenueRecommendationEnabled` (updateable boolean): when false, the refresh answers `isSuccess`
+true with `refreshStatus` FAILURE and "Revenue recommendations aren't enabled for this quote".
+[Measured: 2026-11-30, 264, an org with Revenue Insights on]
 Apply and revert with `quote_id` check the field before any write and refuse when it is false (revert can
 run without `quote_id` instead, with no refresh); status only reads. The check is skipped on an org
 without the field, and the task never sets it. [Repo: tasks/rlm_promotions.py]
@@ -398,9 +396,10 @@ Run live without a quote on an org that has a promotions library: create (rule c
 activate, rerun ("Reusing existing promotion", configuration unchanged), status, revert (promotion off,
 existing promotions untouched) and a second revert ("Already reverted"). Control, `IsActive` of the new
 promotion: false before apply, true after apply, false after revert, unchanged after the second revert.
-[Measured: 2026-11-30, 264, scratch org, no quote] On a scratch org without Revenue Insights the `quote_id`
-path could not run (`QuoteLineItemRecommendation` not describable, refresh answered "Unsupported action
-type"). On an org with Revenue Insights on and the quote's `IsRevenueRecommendationEnabled` true, apply with
+[Measured: 2026-11-30, 264, scratch org, no quote] On the scratch org used to test the flow (Revenue Insights
+likely off [inferred]) the `quote_id` path could not run (`QuoteLineItemRecommendation` not describable,
+refresh answered "Unsupported action type"). On an org with Revenue Insights on and the quote's
+`IsRevenueRecommendationEnabled` true, apply with
 `quote_id`, rerun and revert were run live: apply ended "Applied: line ... resulting in a $1500.0 discount",
 the rerun reused the promotion and verified again, and revert deactivated it, refreshed, and the incumbent
 was Applied again. Before the per-quote check existed, an apply on a quote with the flag false created and
@@ -408,9 +407,12 @@ activated the promotion and then failed at the refresh; the task now refuses tha
 Verify fails correctly when the line's selling model differs from the
 definition's or the incumbent offers the larger discount (the largest discount wins).
 [Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py]
-On a 264 Enterprise scratch build with no Data Cloud, with Revenue Insights switched on, create, activate and a
-refresh that answered `Applied` ran too. [Measured: 2026-12-30, 264, scratch, one org] [Open: the rerun and revert
-with `quote_id` on such a build; control: the same quote before Revenue Insights is switched on]
+On one fresh build with Revenue Insights on, the chain as shipped ended with no Applied row (see
+[Org prerequisites](#org-prerequisites)). A refresh answered `Applied` there once the promotion was in
+`RLM_SalesTransactionPromotions` and that library's Line Rewards group was set to `FirstEligiblePromotion` by
+hand; in that library with the group left `Stacked`, the refresh answered "Stacked promotion strategy is not
+supported" [Measured: 2026-12-30, 264, scratch, one org].
+[Open: the same chain on a fresh build whose Revenue Insights step ran]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.

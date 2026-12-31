@@ -29,13 +29,15 @@ rule library, active, and applied to a quote line by the quote recommendation en
 proves it. It is written for workshops and tests, for any consumer of the repo.
 
 **Promotion setup is a manual post-spin step and never part of a standard build.** Repo policy
-[Repo: cumulusci.yml]. On a fresh build the promotions rule library and the refresh action are absent, so a
-build step would have nothing to run against [Measured: 2026-11-30, 264, partial fresh scratch build; see
-the runbook's org prerequisites]. A second, weaker reason for template-based orgs: populated rule
-libraries and `Promotion` rows are not known to survive a spin or clone, so run the setup once per org
-afterwards [Measured: 2026-11-10, 264, demo org record dates, not a clone test]. [Open: spin an org from a
-template of an org with a populated promotions library and count RuleLibrary and Promotion rows; control:
-the source org's counts]
+[Repo: cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have
+nothing to run against; the refresh action was absent too on a build that had no Revenue Insights step
+[Measured: 2026-11-30, 264, partial fresh scratch build]. With Revenue Insights on, the action and its objects
+exist; with `tso`, or without `.venv-ui`, the step leaves the org as it was [Measured: 2026-12-30, 264,
+scratch, one org]. A second, weaker reason for template-based orgs: populated rule libraries and `Promotion`
+rows are not known to survive a spin or clone, so run the setup once per org afterwards [Measured: 2026-11-10,
+264, demo org record dates, not a clone test].
+[Open: spin an org from a template of an org with a populated promotions library and count RuleLibrary and
+Promotion rows; control: the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule
 libraries, the pricing step, the default library, then `manage_promotions`). No other flow calls it.
 [Repo: cumulusci.yml]
@@ -84,7 +86,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 
 - **DO NOT** add promotion setup to `prepare_rlm_org`, any other flow, a default-on feature flag, a dataset,
   an SFDMU plan or a build-harness step. `prepare_promotions` stays on demand. The
-  promotions context, the promotions rule library and the recommendation objects are absent on a fresh
+  promotions context and the promotions rule library are absent on a fresh
   build, and the data is not known to survive a spin. The scratch
   shapes turn on three of the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
   settings**), which only makes the permission sets `PromotionDesignerBasic` and
@@ -159,16 +161,15 @@ Example 1 — apply a promotion to one quote line and prove it.
 1. Copy `skills/promotions/assets/promotion.example.json` to a working file outside the repo; fill the product
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
-3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
-   There are two gates. The org gate: without Revenue Insights, `QuoteLineItemRecommendation` is not describable
-   and the refresh answers "Unsupported action type". It needs no Data Cloud [Measured: 2026-12-30, 264, scratch,
-   one org], and the build switches it on except with `tso` [Repo: cumulusci.yml].
+3. Pass: the log ends with "Applied: line <id>"; else it fails with a plain message. On one fresh build
+   this path ended with no Applied row: [the runbook](references/post-spin-runbook.md#apply).
+   There are two gates. The org gate: without Revenue Insights (Setup > Revenue Settings; task
+   `enable_revenue_insights`), `QuoteLineItemRecommendation` is not describable and the refresh answers
+   "Unsupported action type".
    The per-quote gate: with `Quote.IsRevenueRecommendationEnabled` false, apply and revert refuse the quote before
    any write (revert can run without `quote_id`). The task never sets the field.
    Matching: the line's selling model must equal the definition's, and the largest discount wins.
-   What was measured: [the runbook](references/post-spin-runbook.md#apply).
-   Deleting by hand (revert, deactivate, then delete; a library that has held a promotion cannot be
-   deleted) is in the runbook's Delete section.
+   Deleting by hand (revert, deactivate, delete): the runbook's Delete section.
 
 Example 2 — a second promotion with the same discount does not take over.
 
