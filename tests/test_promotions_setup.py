@@ -89,6 +89,7 @@ class Org:
         self.context, self.procedure = context, procedure
         self.ignore_group_writes = False
         self.rank, self.other_versions = 1, []  # the version's Rank, and the set's other ExpressionSetVersion rows
+        self.page_reads, self.queries = 0, []  # reads of the Revenue Settings page, and the SOQL the tasks sent
 
     def add_library(self, name, context=mod.TRANSACTION_CONTEXT, status="Active", complete=True):
         self.libs.append({"Id": f"id-{name}", "ApiName": name, "Name": name, "ContextDefinitionName": context,
@@ -106,6 +107,7 @@ class Org:
             return resp({})
         if path == "/query/":
             q = kw["params"]["q"]
+            self.queries.append(q)
             if "FROM PromotionExecutionEvalGrp" in q:
                 lib, name = q.split("RuleLibraryId = '")[1].split("'")[0], q.split("Name = '")[1].split("'")[0]
                 row = self.groups.get(lib, {}).get(name)
@@ -145,6 +147,10 @@ class Org:
                 group.update(kw["json"])
             return resp(None, 204)
         raise AssertionError((method, path))
+
+    def read_page(self, *_args):
+        self.page_reads += 1
+        return self.default_procedure
 
     def read_settings(self, username, cwd, member="ProductDiscovery", label=""):
         return dict(self.settings) if member == "ProductDiscovery" else {mod.TRANSACTIONS_SETTING: self.transactions}
@@ -194,7 +200,7 @@ class Setup(unittest.TestCase):
         with mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task", overlay_task), \
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
-                mock.patch.object(mod, "read_default_pricing_procedure", lambda *_: org.default_procedure), \
+                mock.patch.object(mod, "read_default_pricing_procedure", org.read_page), \
                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None), \
                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_overlay_against_definition",
                                   lambda *_: None), \
@@ -345,6 +351,20 @@ class Setup(unittest.TestCase):
             self.run_task(org, cls, pricing_procedure="My_Procedure")  # the same procedure: the step goes on
         self.assertWorking(org)
 
+    def test_a_label_that_names_no_procedure_asks_nothing_more(self):
+        """With no definition of that label there is no type to ask about: no query with an empty IN list."""
+        org = Org([OURS], default_procedure="Mine", procedures={})
+        self.refused(org, mod.CheckDefaultPricingProcedure, "no pricing procedure on a context definition has that label")
+        self.assertFalse([q for q in org.queries if "InterfaceSourceType" in q])
+        self.assertTrue([q for q in org.queries if "ExpressionSetDefinitionContextDefinition" in q])
+
+    def test_an_empty_selection_is_read_once_per_run(self):
+        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {}),
+                             (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+            org = Org([OURS], default_procedure="", procedures={})
+            self.run_task(org, cls, **options)
+            self.assertEqual(org.page_reads, 1, (cls, options))
+
     def test_a_label_that_names_no_procedure_or_two_is_refused_by_every_task(self):
         for procedures, said in (({}, "is Mine, and no pricing procedure on a context definition has that label"),
                                  ({"Mine": ["A_Mine", "B_Mine"]}, "is Mine, and 2 pricing procedures have that label: "
@@ -388,6 +408,17 @@ class Setup(unittest.TestCase):
                     self.run_task(deepcopy(org), cls)
                 self.assertNotIn("--target-org", str(caught.exception))
             self.assertEqual(org.writes, [])
+
+    def test_any_one_of_the_names_on_a_procedure_without_the_anchor_is_refused(self):
+        """No name of this flow on the procedure, one alone included, stands in for the anchor step."""
+        for step in promotion_steps():
+            org = Org([OURS])
+            org.steps = [base_step("Other", 1), dict(step, sequenceNumber=2)]
+            for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
+                        mod.ManagePromotionExecutionStep):
+                with self.assertRaisesRegex(Exception, "This task changed no promotions setup"):
+                    self.run_task(org, cls)
+            self.assertEqual(org.writes, [], step["name"])
 
     def test_a_complete_step_that_needs_no_save_needs_no_anchor_and_no_version_check(self):
         org = Org([OURS], steps=promotion_steps())
