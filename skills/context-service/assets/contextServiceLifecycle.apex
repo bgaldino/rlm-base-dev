@@ -3,7 +3,7 @@ Context Service — full runtime lifecycle in one Apex transaction.
 
 STANDALONE EXAMPLE — not run by any CCI task/flow, not build-critical. Copy,
 fill in the placeholders, and run by hand via `sf apex run`. Co-located with
-the scripts/context_service/ toolkit (rather than scripts/apex/, which holds
+the context-service skill's toolkit (rather than scripts/apex/, which holds
 build-time activation/deletion scripts wired into cumulusci.yml) because it
 demonstrates that toolkit's runtime surface, not a build step.
 
@@ -12,7 +12,7 @@ updateContextAttributes → persistContext, all in one request where the
 contextId never expires.
 
 BEFORE RUNNING: fill in the 3 placeholders below. Get them from:
-  python scripts/context_service/definition/describe_context.py \
+  python3 "<skill_dir>/scripts/describe_context.py" \
     --target-org <your-sf-alias> --developer-name RLM_SalesTransactionContext
 
 Surface differences (Apex vs REST vs Flow):
@@ -32,7 +32,7 @@ dataPath semantics (verified on 262 / v67.0, both pilot and non-pilot):
   Record IDs are REQUIRED for mutations to take effect.
 
 Usage:
-  sf apex run --file scripts/context_service/examples/contextServiceLifecycle.apex \
+  sf apex run --file "<skill_dir>/assets/contextServiceLifecycle.apex" \
     --target-org rlm-base__beta
 */
 

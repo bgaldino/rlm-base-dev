@@ -43,26 +43,26 @@ sign-in lost after a write was sent gives 1.
 Examples
 --------
     # just deactivate (without --confirm: a preview)
-    python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
         --developer-name RLM_QuoteDocGenContext --confirm
 
     # preview what a custom teardown would remove (no mutation)
-    python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext --custom-teardown
 
     # actually strip custom artifacts (deactivating first if needed)
-    python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext --custom-teardown \
         --deactivate-first --confirm
 
     # delete one custom attribute + its tag/attr-mapping
-    python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --delete-artifact attribute SalesTransactionItem.RampMode__c \
         --cascade --deactivate-first --confirm
 
     # nuke a create-new definition entirely
-    python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
         --developer-name RLM_QuoteDocGenContext --delete-definition --confirm
 """
 
@@ -70,23 +70,29 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    DEFAULT_API_VERSION,
-    OneOrg,
-    eprint,
-    warn_linked_transformations,
-)
-from scripts.context_service._delete import (  # noqa: E402
-    ContextDeleter,
-    DeletePreflightError,
-    build_artifact_catalog,
-    partition_by_inheritance,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import Transport  # noqa: E402
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        DEFAULT_API_VERSION,
+        OneOrg,
+        eprint,
+        warn_linked_transformations,
+    )
+    from context_service._delete import (  # noqa: E402
+        ContextDeleter,
+        DeletePreflightError,
+        build_artifact_catalog,
+        partition_by_inheritance,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _print_plan(ordered, header):

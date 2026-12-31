@@ -36,12 +36,12 @@ exit code is 0.
 Examples
 --------
     # dry-run the Approvals plan (no org mutation; prints ordered call sequence)
-    python scripts/context_service/definition/apply_context_plan.py \
+    python3 "<skill_dir>/scripts/apply_context_plan.py" \
         --plan-file datasets/context_plans/Approvals/manifest.json \
         --target-org rlm-base__beta --dry-run
 
     # apply + verify + activate
-    python scripts/context_service/definition/apply_context_plan.py \
+    python3 "<skill_dir>/scripts/apply_context_plan.py" \
         --plan-file datasets/context_plans/Approvals/manifest.json \
         --target-org rlm-base__beta --verify --activate
 """
@@ -50,12 +50,18 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
-from scripts.context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
-from scripts.context_service._client import (  # noqa: E402
-    UNREADABLE, CommandArgumentParser, ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for)
-from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import ContextApplier, Transport  # noqa: E402
+    from context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
+    from context_service._client import (  # noqa: E402
+        UNREADABLE, CommandArgumentParser, ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for)
+    from validate_context_plan import validate_manifest  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _load_manifest_plans(manifest_path: Path):

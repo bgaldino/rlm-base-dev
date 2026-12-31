@@ -86,14 +86,14 @@ Static check of the plan JSON consumed by `manage_context_definition` /
 
 ```bash
 # canonical: validate the 9 active (non-archive) plans
-python scripts/context_service/definition/validate_context_plan.py
+python3 "<skill_dir>/scripts/validate_context_plan.py"
 
 # explicit paths
-python scripts/context_service/definition/validate_context_plan.py \
+python3 "<skill_dir>/scripts/validate_context_plan.py" \
   datasets/context_plans/DocGen/manifest.json
 
 # include the archive/ plans; treat warnings as failures
-python scripts/context_service/definition/validate_context_plan.py --include-archive --strict
+python3 "<skill_dir>/scripts/validate_context_plan.py" --include-archive --strict
 ```
 
 Discovery skips `datasets/context_plans/archive/` unless `--include-archive` is
@@ -123,12 +123,12 @@ legitimately `RLM_*Context`, not `__c`.
 ## `list_contexts.py` / `describe_context.py` — read-only inspectors
 
 ```bash
-python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta
-python scripts/context_service/definition/list_contexts.py --target-org rlm-base__beta --json
+python3 "<skill_dir>/scripts/list_contexts.py" --target-org rlm-base__beta
+python3 "<skill_dir>/scripts/list_contexts.py" --target-org rlm-base__beta --json
 
-python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/describe_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext
-python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/describe_context.py" --target-org rlm-base__beta \
   --id 11Og... --json
 ```
 
@@ -149,26 +149,26 @@ field per mapping (the reuse-lens: `Quote.AccountId` in `QuoteEntitiesMapping`,
 
 ```bash
 # everything that touches a field, across all lenses (hydration + persistence)
-python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --field RLM_ConstraintEngineNodeStatus__c
 
 # every field a tag reads/writes; scope to one lens with --mapping
-python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --tag ConstraintEngineNodeStatus__c \
   --mapping QuoteEntitiesMapping
 
 # one attribute (node.attr or bare name)
-python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --attribute SalesTransactionItem.ConstraintEngineNodeStatus__c
 
 # gaps: tagged-but-unbound (never populated), bound-but-untagged (unreachable by
 # an ES), inert (neither). Drop --mapping for the never-anywhere signal.
-python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --unmapped
 
 # no selector → per-mapping (lens) binding summary; --json on any mode
-python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext
 ```
 
@@ -228,21 +228,21 @@ source org or the plan on the left.
 
 ```bash
 # org-vs-org (same developerName on both orgs)
-python scripts/context_service/definition/diff_context.py \
+python3 "<skill_dir>/scripts/diff_context.py" \
   --source-org rlm-base__A --target-org rlm-base__B \
   --developer-name RLM_SalesTransactionContext
 
 # org-vs-org with differently-named defs across the two orgs
-python scripts/context_service/definition/diff_context.py \
+python3 "<skill_dir>/scripts/diff_context.py" \
   --source-org rlm-base__A --source-dev-name RLM_FooContext \
   --target-org rlm-base__B --target-dev-name RLM_BarContext
 
 # plan-vs-org drift (directional — see caveat)
-python scripts/context_service/definition/diff_context.py \
+python3 "<skill_dir>/scripts/diff_context.py" \
   --target-org rlm-base__beta \
   --plan-file datasets/context_plans/Approvals/manifest.json
 
-python scripts/context_service/definition/diff_context.py ... --json   # structured output
+python3 "<skill_dir>/scripts/diff_context.py" ... --json   # structured output
 ```
 
 **plan-vs-org is directional.** Repo plans are *additive* (they declare only
@@ -287,17 +287,17 @@ round-trips: `patch_context.py` → `validate_context_plan.py` →
 
 ```bash
 # plan is truth → patch brings the org up to the plan (default --apply-to org)
-python scripts/context_service/definition/patch_context.py \
+python3 "<skill_dir>/scripts/patch_context.py" \
   --plan-file datasets/context_plans/Approvals/manifest.json \
   --target-org rlm-base__beta --out /tmp/approvals_patch.json
 
 # source org is truth → patch makes the target org match it
-python scripts/context_service/definition/patch_context.py \
+python3 "<skill_dir>/scripts/patch_context.py" \
   --source-org rlm-base__A --target-org rlm-base__B \
   --developer-name RLM_SalesTransactionContext --out /tmp/patch.json
 
 # org is truth → fold the org's *custom* (__c) state back into the repo plan
-python scripts/context_service/definition/patch_context.py \
+python3 "<skill_dir>/scripts/patch_context.py" \
   --plan-file datasets/context_plans/Approvals/manifest.json \
   --target-org rlm-base__beta --apply-to plan > /tmp/plan.json
 #   add --include-inherited to also emit inherited (non-__c) artifacts
@@ -322,12 +322,12 @@ serializer, so **lint the output** and verify flagged reversals.
 
 ```bash
 # Whole definition (a snapshot — includes inherited standard artifacts)
-python scripts/context_service/definition/export_context.py \
+python3 "<skill_dir>/scripts/export_context.py" \
   --target-org rlm-base__beta --developer-name RLM_SalesTransactionContext \
   --out /tmp/export.json
 
 # Just the custom (__c) layer — the repo-authoring plan for an extended base
-python scripts/context_service/definition/export_context.py \
+python3 "<skill_dir>/scripts/export_context.py" \
   --target-org rlm-base__beta --developer-name RLM_SalesTransactionContext \
   --custom-only --out /tmp/plan.json
 ```
@@ -351,27 +351,27 @@ validator), not fabricated.
 
 ```bash
 # deactivate only (reversible, except for linked DPE definitions); without --confirm, a preview
-python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
   --developer-name RLM_QuoteDocGenContext --confirm
 
 # preview a custom teardown (no mutation — without --confirm a delete mode
 # only prints the ordered plan)
-python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown
 
 # strip every custom (__c) artifact, deactivating first (the script refuses it while active)
-python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --custom-teardown \
   --deactivate-first --confirm
 
 # one custom attribute + its dependent tag/attr-mapping
-python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --delete-artifact attribute SalesTransactionItem.<CustomAttr>__c \
   --cascade --deactivate-first --confirm
 
 # whole definition (platform cascade)
-python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/delete_context.py" --target-org rlm-base__beta \
   --developer-name RLM_QuoteDocGenContext --delete-definition --confirm
 ```
 
@@ -419,31 +419,31 @@ Five mutually-exclusive ops; previews unless `--confirm`:
 
 ```bash
 # flip a custom attribute's IsTransient (a modify → deactivate first, reactivate after)
-python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --set-transient SalesTransactionItem.<CustomAttr>__c true \
   --deactivate-first --reactivate --confirm
 
 # re-designate the default context mapping (a modify → deactivate first)
-python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
   --developer-name RLM_QuoteDocGenContext \
   --set-default-mapping QuoteEntitiesMapping --deactivate-first --reactivate --confirm
 
 # add a custom tag alias to an attribute (an insert → runs on the active version)
-python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --add-tag SalesTransactionItem.ConstraintEngineNodeStatus__c NodeStatusAlias__c --confirm
 
 # bind an attribute to an SObject field on an existing node mapping
 # (a granular, sibling-safe insert → runs on the active version). This is the
 # sanctioned way to add a single mapping, on a root or a child node.
-python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --add-mapping SalesTransaction.TotalCost__c QuoteEntitiesMapping RLM_TotalCost__c \
   --confirm
 
 # remove a custom tag (a delete → deactivate first)
-python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --remove-tag NodeStatusAlias__c --deactivate-first --reactivate --confirm
 ```
@@ -486,7 +486,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 > on a live org. Full narrative in
 > `skills/context-service/references/runtime-and-persistence.md`.
 >
-> `examples/contextServiceLifecycle.apex` is a standalone, fill-in-the-placeholders
+> `assets/contextServiceLifecycle.apex` is a standalone, fill-in-the-placeholders
 > Apex script exercising the same lifecycle via `Context.IndustriesContext` — the
 > portable runtime path where SESSION is gated (measured on 262). Run by hand with
 > `sf apex run --file`; not wired into any CCI task/flow.
@@ -551,12 +551,12 @@ node→SObject lookup, walks its active-version node tree. Two modes:
 
 ```bash
 # skeleton to hand-fill (values optional — id-only hydrates from the org)
-python scripts/context_service/instance/build_hydration_data.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/build_hydration_data.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --node SalesTransactionItem \
   --out /tmp/records.json
 
 # id-only payload for a real record — ready to hydrate (parent + children)
-python scripts/context_service/instance/build_hydration_data.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/build_hydration_data.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --from-record <quoteId> --node SalesTransaction --out /tmp/records.json
 # then feed either to create/session via --data-file
@@ -571,7 +571,7 @@ VALUE` (repeatable) → `--write-tag NODEPATH TAG VALUE` (repeatable) → `--que
 (`-` or `""` = the root node).
 
 ```bash
-python scripts/context_service/instance/context_session.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/context_session.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --data-file /tmp/records.json \
   --query --persist --target-mapping-name QuoteEntitiesMapping
 ```
@@ -587,16 +587,16 @@ Mapping resolution is `--mapping-id`/`--target-mapping-id` directly, else
 
 ```bash
 # reuse-enabled org: create → capture id → query → persist → evict
-CID=$(python scripts/context_service/instance/create_context_instance.py --target-org rlm-base__beta \
+CID=$(python3 "<skill_dir>/scripts/create_context_instance.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --data-file /tmp/records.json --id-only)
-python scripts/context_service/instance/query_context_instance.py --target-org rlm-base__beta --context-id "$CID"
-python scripts/context_service/instance/persist_context_instance.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/query_context_instance.py" --target-org rlm-base__beta --context-id "$CID"
+python3 "<skill_dir>/scripts/persist_context_instance.py" --target-org rlm-base__beta \
   --context-id "$CID" --target-mapping-id 11j...
-python scripts/context_service/instance/delete_context_instance.py --target-org rlm-base__beta --context-id "$CID"
+python3 "<skill_dir>/scripts/delete_context_instance.py" --target-org rlm-base__beta --context-id "$CID"
 
 # clear a definition's cached runtime schema (not the definition); without --mapping-names,
 # its default mapping only
-python scripts/context_service/instance/delete_context_instance.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/delete_context_instance.py" --target-org rlm-base__beta \
   --clear-schema-cache --developer-name RLM_SalesTransactionContext
 ```
 
@@ -614,7 +614,7 @@ hard-deletes a Context Definition.
 
 ### `list_context_interfaces.py` — definition interfaces (read-only)
 
-A **design-time** read (it lives in `definition/`, and unlike the runtime scripts
+A **design-time** read (unlike the runtime scripts
 above it is a plain Connect GET — **not** gated). It is documented here only
 because it is interface-level rather than definition-level:
 `GET /connect/context-definition-interfaces` (or `--interface NAME` for one).
@@ -622,7 +622,7 @@ Interfaces are not tied to a specific definition, so no `--developer-name` is
 required — which is why this is a separate script from `describe_context.py`.
 
 ```bash
-python scripts/context_service/definition/list_context_interfaces.py --target-org rlm-base__beta
+python3 "<skill_dir>/scripts/list_context_interfaces.py" --target-org rlm-base__beta
 ```
 
 ### Auth — delegated to the `sf` CLI

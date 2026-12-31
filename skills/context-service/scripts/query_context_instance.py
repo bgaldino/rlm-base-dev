@@ -28,9 +28,9 @@ Exit codes: 0 shown; 1 a call failed or the org answered ``isSuccess: false``; 2
 no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
-    python scripts/context_service/instance/query_context_instance.py \
+    python3 "<skill_dir>/scripts/query_context_instance.py" \
         --target-org rlm-base__beta --context-id <uuid>
-    python scripts/context_service/instance/query_context_instance.py \
+    python3 "<skill_dir>/scripts/query_context_instance.py" \
         --target-org rlm-base__beta --context-id <uuid> --tags Price__c Discount__c --leaner
 """
 
@@ -38,11 +38,17 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
-from scripts.context_service._runtime import RuntimeContextClient, decode_compound_fields, flatten_query_records, response_failure  # noqa: E402
-from scripts.context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import Transport  # noqa: E402
+    from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+    from context_service._runtime import RuntimeContextClient, decode_compound_fields, flatten_query_records, response_failure  # noqa: E402
+    from context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _print_records_human(result: dict) -> None:

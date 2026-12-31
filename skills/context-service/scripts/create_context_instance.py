@@ -36,7 +36,7 @@ command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, n
 
 Usage:
     # resolve the default mapping by name, hydrate from a file, capture the id
-    CID=$(python scripts/context_service/instance/create_context_instance.py \
+    CID=$(python3 "<skill_dir>/scripts/create_context_instance.py" \
         --target-org rlm-base__beta --developer-name RLM_SalesTransactionContext \
         --data-file /tmp/records.json --id-only)
 """
@@ -45,18 +45,24 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
-from scripts.context_service._runtime import RuntimeContextClient, response_failure  # noqa: E402
-from scripts.context_service._runtime_cli import (  # noqa: E402
-    CONTEXT_ID_SCOPE_NOTE,
-    EXPERIMENTAL_BANNER,
-    add_data_args,
-    add_mapping_source_args,
-    load_records,
-    resolve_mapping_id,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import Transport  # noqa: E402
+    from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+    from context_service._runtime import RuntimeContextClient, response_failure  # noqa: E402
+    from context_service._runtime_cli import (  # noqa: E402
+        CONTEXT_ID_SCOPE_NOTE,
+        EXPERIMENTAL_BANNER,
+        add_data_args,
+        add_mapping_source_args,
+        load_records,
+        resolve_mapping_id,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _print_human(info: dict) -> None:

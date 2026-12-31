@@ -59,24 +59,24 @@ no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
     # everything that touches a field (hydration + persistence, every lens)
-    python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext --field RLM_RampMode__c
 
     # every field a tag reads/writes, across all mappings
-    python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext --tag RampMode__c
 
     # one attribute (node.attr or bare name); scope to one lens with --mapping
-    python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --attribute SalesTransactionItem.RampMode__c --mapping QuoteEntitiesMapping
 
     # find gaps: tagged-but-unbound, bound-but-untagged, inert attributes
-    python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext --unmapped
 
     # default: per-mapping binding summary (no selector)
-    python scripts/context_service/definition/trace_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/trace_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext
 """
 
@@ -85,24 +85,30 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    DEFAULT_API_VERSION,
-    OneOrg,
-    active_version,
-    attr_tag_list,
-    connect_get,
-    is_refusal,
-    definition_developer_name,
-    eprint,
-    iter_nodes,
-    node_attributes,
-)
-from scripts.context_service._resolve import resolve_definition_id  # noqa: E402
-from scripts.context_service._stored import NOT_SHOWN, show_stored_bindings  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        DEFAULT_API_VERSION,
+        OneOrg,
+        active_version,
+        attr_tag_list,
+        connect_get,
+        is_refusal,
+        definition_developer_name,
+        eprint,
+        iter_nodes,
+        node_attributes,
+    )
+    from context_service._resolve import resolve_definition_id  # noqa: E402
+    from context_service._stored import NOT_SHOWN, show_stored_bindings  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 # fieldType read/write eligibility (platform enum). INPUT is hydration-only,
 # OUTPUT is persist-only, INPUTOUTPUT is both, AGGREGATE is computed (rollup) —

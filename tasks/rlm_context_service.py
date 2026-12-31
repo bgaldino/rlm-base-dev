@@ -21,10 +21,10 @@ from cumulusci.tasks.salesforce import BaseSalesforceTask
 from cumulusci.tasks.sfdx import SFDXBaseTask
 from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
 
-# Bootstrap the repo's scripts/ dir onto sys.path so the toolkit's sibling-merge
+# Bootstrap the context-service skill's scripts/ dir onto sys.path so the toolkit's sibling-merge
 # helpers resolve when this task module is imported by CCI. Sharing them keeps
 # the two context-node-mappings PATCH paths from drifting.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skills", "context-service", "scripts"))
 from context_service._apply import (  # noqa: E402  (after the path bootstrap above)
     _connect_rules,
     _existing_node_mapping_children,
@@ -54,7 +54,7 @@ from context_service._client import (  # noqa: E402
     says_no_such_definition, written_text)
 from context_service._payload import node_mapping_for, refuse_unreadable_entries  # noqa: E402
 from context_service._stored import with_stored_bindings  # noqa: E402
-from context_service.definition.validate_context_plan import (  # noqa: E402
+from validate_context_plan import (  # noqa: E402
     PlanResult,
     _validate_mapping_rules,
 )
@@ -849,7 +849,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         On API v67.0 that endpoint's PATCH was recorded as replacing a node
         mapping's whole ``contextAttributeMappings`` list, so a sibling row the
         payload omitted was silently deleted; on 264 (API v68.0) omitted rows were
-        kept (see ``scripts/context_service/_apply.py``). Several plans share a node
+        kept (see ``skills/context-service/scripts/context_service/_apply.py``). Several plans share a node
         mapping (e.g. PrmPricing, ConstraintEngineNodeStatus and Approvals on
         SalesTransactionItem), so with ``detail`` supplied, existing bound custom
         siblings not re-emitted are merged back into the PATCH, which is right
