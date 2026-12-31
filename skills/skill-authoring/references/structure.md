@@ -200,7 +200,11 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
 - `ui_check.py shot` and `user-shot` close the browser in a `finally`: an error there hides a pending exit 2 and its line.
 - `diff_context.py` and `manage_context_filter.py` do not check whether a definition or filter read was refused; a refused
   one can read as empty.
-- `context_session.py` takes a null answer to an attribute update or a tag write as no failure.
+- The mapping lookup shared by `context_session.py`, `create_context_instance.py`, `persist_context_instance.py` and
+  `build_hydration_data.py` does not check it either: a refused definition that still has a usable mapping is used.
+- `context_session.py` takes a null or a text as the answer to an attribute update or a tag write as no failure.
+- `context_session.py` still polls a refused persist that came with a `referenceId` or an `id`, so it can print an OK
+  outcome before it exits 1.
 - A `Completed` tracker row with an empty `Response` object counts as a confirmed persist, and one without a `Response` as not
   confirmed. Whether the platform sends either is not measured.
 - The lint accepts a positional argument named `token`.

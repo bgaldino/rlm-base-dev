@@ -16,7 +16,8 @@ Org access: deletes.
 ``--confirm`` it reads, as ``shot`` and ``user-shot`` do.
 
 Exit codes: 0 done; 1 the work failed, or the password's environment variable is empty; 2 wrong options,
-Selenium or the sf CLI is missing, or the sf CLI gives no sign-in to the org.
+Selenium or the sf CLI is missing, or the sf CLI gives no sign-in to the org. The password's variable is
+checked first, by ``user-shot`` and ``set-password --confirm``.
 
 Each command names the org as you gave it, on stderr, once the sf CLI has given the sign-in and before it opens a
 page or sends a request. The org is used as given; where it is printed, a sign-in address, or a name with

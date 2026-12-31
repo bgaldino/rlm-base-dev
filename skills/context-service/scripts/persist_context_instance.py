@@ -28,7 +28,7 @@ mapping when the name is omitted).
 Org access: writes.
 
 Exit codes: 0 the tracker confirmed it, or with ``--no-confirm`` it was sent, or logged by ``--dry-run``; 1 a call
-or the persist failed, no ``referenceId`` came back, or the query for the outcome failed, or it had no row,
+or the persist failed, no ``referenceId`` or ``id`` came back, or the query for the outcome failed, or it had no row,
 a job still running or a response that cannot be read, so that it is unknown; 2 wrong options, no such definition or mapping,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
 sign-in lost after a write was sent gives 1. Where the write is the
