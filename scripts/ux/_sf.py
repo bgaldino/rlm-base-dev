@@ -27,7 +27,8 @@ def run_sf_json(
     logger = logger or logging.getLogger("rlm_ux")
     cmd = ["sf", *args, "--json"]
     label = "sf " + " ".join(args[:3])
-    logger.debug(f"Running: {' '.join(cmd)}")
+    # The command is not logged: its arguments name the org.
+    logger.debug(f"Running: {label}")
     try:
         proc = subprocess.run(
             cmd,
