@@ -22,8 +22,16 @@ WHERE QuoteLineItem.QuoteId = '<QuoteId>' AND Category = 'Promotion'
 ```
 
 `Applied` rows are capable and matched. A `Skipped` row with "No Promotion element" is not capable. Other
-`Skipped` reasons: [Open: collect the reason texts on a live quote with an active promotion; control: a
-promotion that matches no line of that quote].
+`Skipped` reasons seen [Measured: 2026-12-30, 264, scratch, one org]:
+
+- "Global Promotions Revenue Cloud Integration is not enabled on this org": promotions are not set up yet.
+- "No promotion applicable for this QLI Id.": no active promotion in the library the pricing procedure's
+  Promotion Execution step reads matched the line (seen with the promotion in another library, and after
+  a revert).
+- "Stacked promotion strategy is not supported by this insight step": that library's Line Rewards group
+  is `Stacked`.
+
+[Open: other reason texts; control: the three texts above on the same quote]
 
 ## What a match depends on
 

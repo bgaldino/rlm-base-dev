@@ -29,29 +29,29 @@ rule library, active, and applied to a quote line by the quote recommendation en
 proves it. It is written for workshops and tests, for any consumer of the repo.
 
 **Promotion setup is a manual post-spin step and never part of a standard build.** Repo policy
-[Repo: cumulusci.yml]. On a fresh build the promotions rule library and the refresh action are absent, so a
-build step would have nothing to run against [Measured: 2026-11-30, 264, partial fresh scratch build; see
-the runbook's org prerequisites]. A second, weaker reason for template-based orgs: populated rule
-libraries and `Promotion` rows are not known to survive a spin or clone, so run the setup once per org
-afterwards [Measured: 2026-11-10, 264, demo org record dates, not a clone test]. [Open: spin an org from a
-template of an org with a populated promotions library and count RuleLibrary and Promotion rows; control:
-the source org's counts]
+[Repo: cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have
+nothing to run against [Measured: 2026-11-30, 264, partial fresh scratch build; see the runbook's org
+prerequisites], and the refresh action is absent until Revenue Insights is switched on (Setup > Revenue
+Settings) [Measured: 2026-12-30, 264, scratch, one org]. A second, weaker reason for template-based
+orgs: populated rule libraries and `Promotion` rows are not known to survive a spin or clone, so run the setup
+once per org afterwards [Measured: 2026-11-10, 264, demo org record dates, not a clone test]. [Open: spin an
+org from a template of an org with a populated promotions library and count RuleLibrary and Promotion rows;
+control: the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule
 libraries, the pricing step, the default library, then `manage_promotions`). No other flow calls it.
 [Repo: cumulusci.yml]
 
 > **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
-> while it does.** It works on the shipped procedure; an org that uses another is refused, because this release cannot
-> set that up yet. Its steps 8 to 10, also in the flow `prepare_promotions_default`, make a rule library on the sales
-> transaction context, add a Promotion Execution step to the procedure and set the library as the org's
-> default. Without that default a person cannot open the product configurator while
-> `enableGlobalPromotionsForRevenueCloud` is on: Configure stops with "We couldn't show promotions because
-> there's no active Promotions Rule Library." An org where an older version of the flow ran is in that state;
-> [run the new flow there](references/post-spin-runbook.md#open-the-configurator-again). **A rebuild takes the
-> step out, and discounts stop:** run `prepare_promotions_default` again. If somebody selected another default procedure by
-> hand, the build can also stop: [after a rebuild](references/post-spin-runbook.md#after-a-rebuild). To switch promotions
-> off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off). [Measured: 2026-12-28 and
-> 2026-12-29, 264, two Enterprise scratch orgs]
+> while it does.** It works on the shipped procedure only; another is refused. Its steps 8 to 10, also the
+> flow `prepare_promotions_default`, give the org a default promotions library and the step that reads it
+> ([setup flow](references/post-spin-runbook.md#setup-flow-prepare_promotions)). Without that default,
+> Configure stops while `enableGlobalPromotionsForRevenueCloud` is on: "We couldn't show promotions because
+> there's no active Promotions Rule Library."
+> [The way back](references/post-spin-runbook.md#open-the-configurator-again).
+> **A rebuild takes the step out, and discounts stop:** run `prepare_promotions_default` again
+> ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)). To switch promotions off,
+> [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
+> [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs]
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 
@@ -86,8 +86,8 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 
 - **DO NOT** add promotion setup to `prepare_rlm_org`, any other flow, a default-on feature flag, a dataset,
   an SFDMU plan or a build-harness step. `prepare_promotions` stays on demand. The
-  promotions context, the promotions rule library and the recommendation objects are absent on a fresh
-  build, and the data is not known to survive a spin. The scratch
+  promotions context and the promotions rule library are absent on a fresh build, the recommendation objects
+  until Revenue Insights is switched on, and the data is not known to survive a spin. The scratch
   shapes turn on three of the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
   settings**), which only makes the permission sets `PromotionDesignerBasic` and
   `DataCloudSegmentAccessForPromotionDesigner` available. Step 2 of the flow turns on all four; with the `tso` flag on, step 3 turns on those three.
@@ -146,32 +146,20 @@ The action's access check is org-level: Revenue Insights enabled and its rollout
 CPQ access for the calling user. [Platform behaviour, traced]
 
 A promotion can also discount an entire product category, automatically or when a rep applies it.
-[Help: `release-notes.rn_revenue_increase_sales_with_promotions`] Request shape and measured result:
+[Help: `release-notes.rn_revenue_increase_sales_with_promotions`] Request shape, measured result, and a
+quote-line-group workaround for a percentage a rep enters per category:
 [create-apply-verify.md](references/create-apply-verify.md#target-a-category-instead-of-a-product).
-The promotion's value is set by an admin. For a percentage a rep enters per category on one quote, a workaround is to put the
-category's lines in a quote line group and enter the discount on the group row in the line editor, which wrote it to every
-line in the group, bundle children included (measured with Instant Pricing on and no discount already on a line). The group Discount field must first be added to the page's Display Columns and
-adjustment types (this repo's quote page has neither), and a Place Sales Transaction update of the group reaches no existing line:
-[ui-checks](../transaction-line-editor/references/ui-checks.md), item 6. Bundle children stay in their root's group whatever their own
-category, and a line belongs to one group, so this competes with any other use of groups. [inferred]
 
 ## Examples
 
-Example 1 — apply a promotion to one quote line and prove it.
+Example 1 — after `prepare_promotions`, apply a promotion to one quote line and prove it.
 
 1. Copy `skills/promotions/assets/promotion.example.json` to a working file outside the repo; fill the product
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
-3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
-   There are two gates. The org gate: without Revenue Insights, which needs Data Cloud and which no build can
-   include, `QuoteLineItemRecommendation` is not describable and the refresh answers "Unsupported action type".
-   The per-quote gate: with `Quote.IsRevenueRecommendationEnabled` false, apply and revert refuse the quote before
-   any write (revert can run without `quote_id`). The task never sets the field.
-   Matching: the line's selling model must equal the definition's, and the largest discount wins (measured with the
-   cart library; under `FirstEligiblePromotion` see the runbook's Known limitations).
-   What was measured: [the runbook](references/post-spin-runbook.md#apply).
-   Deleting by hand (revert, deactivate, then delete; a library that has held a promotion cannot be
-   deleted) is in the runbook's Delete section.
+3. Pass: the log ends with "Applied: line <id>". Revenue Insights (Setup > Revenue Settings) must be on; it
+   turns on without Data Cloud [Measured: 2026-12-30, 264, scratch, one org]. Gates, matching, what was measured
+   and deleting by hand: [the runbook](references/post-spin-runbook.md#apply).
 
 Example 2 — a second promotion with the same discount does not take over.
 
@@ -208,7 +196,8 @@ Run each query after the write and compare; the task's own "Applied" log line is
 - **Refresh and apply to a quote:** the refresh is synchronous; a success status is not a match, so read
   `sf data query -q "SELECT QuoteLineItemId, RecommendedPromotionId, Status, Reasoning FROM QuoteLineItemRecommendation WHERE QuoteLineItem.QuoteId = '<QuoteId>' AND Category = 'Promotion'" --target-org <sf_alias_or_username>`.
   `RecommendedPromotionId` of the target line's Applied row must equal the new promotion's `Id`; every other
-  line must keep the Applied or Skipped row it had before. After revert the Applied row names the incumbent.
+  line must keep the Applied or Skipped row it had before. After revert, with an incumbent, its Applied row;
+  with none, the row is Skipped and may still carry the reverted promotion's id.
 - **Rule libraries (`prepare_promotions`; with the `tso` flag on it makes no `RLM_SalesTransactionPromotions`, step or
   default, so expect none of the three that was not there before):** synchronous.
   `sf data query -q "SELECT Id, ApiName, ContextDefinitionName FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'" --target-org <sf_alias_or_username>`

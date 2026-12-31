@@ -10,8 +10,9 @@ Rules: [matching-and-tie-rules.md](matching-and-tie-rules.md).
 ## Why setup stays out of builds
 
 Policy: promotion setup stays out of every build. [Repo: cumulusci.yml] The first reason is measured: on a
-fresh build the promotions rule library and the refresh action are absent (see Org prerequisites), so a
-build step would have nothing to run against. [Measured: 2026-11-30, 264, partial fresh scratch build]
+fresh build the promotions rule library is absent, and the refresh action too until Revenue Insights is
+switched on [Measured: 2026-12-30, 264, scratch, one org] (see Org prerequisites), so a build step would
+have nothing to run against. [Measured: 2026-11-30, 264, partial fresh scratch build]
 
 A second, weaker reason concerns template-based orgs. Populated rule libraries and `Promotion` rows are not
 known to survive a spin or clone, so treat them as post-spin data:
@@ -86,21 +87,24 @@ through browser automation, which that search cannot fully rule out. [Open: repe
 probes on this partial build. The describe, count and permission-set probes were repeated: see the
 paragraph on the 2026-12-21 complete build below]
 Given these probes, the task would stop on a fresh build, first at the missing promotions rule library and,
-with a quote, at the missing recommendation objects, and report which. [inferred]
+with a quote, at the missing recommendation objects unless Revenue Insights has been switched on, and report
+which. [inferred]
 On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
 `refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264, scratch org]
-The Revenue Insights org preference (UI-only) is the likely cause. [inferred] Revenue Insights can be
-turned on only in an org with Data Cloud, which a build cannot provision, so no build can include it and
-the `quote_id` path is always a post-build step on such an org [Owner, 2026-11-30]. On an org that has it
-on, the object is describable and the refresh is supported, but each quote has a second gate,
-`Quote.IsRevenueRecommendationEnabled` (updateable boolean): when false, the refresh answers `isSuccess`
-true with `refreshStatus` FAILURE and "Revenue recommendations aren't enabled for this quote".
-[Measured: 2026-11-30, 264, an org with Revenue Insights on]
+The recommendation objects and the refresh come from the Revenue Insights switch in Setup > Revenue Settings.
+On a 264 Enterprise scratch build with no Data Cloud, `QuoteLineItemRecommendation` was not describable before
+the switch and described after it, and the standard actions then listed `refreshQuoteRecommendations`; switched
+off, both went away again, and switched on they came back. The switch turns on without Data Cloud. [Measured:
+2026-12-30, 264, scratch, one org] Switching it on doesn't set promotions up: before `prepare_promotions` ran,
+the refresh answered `Skipped` with "Global Promotions Revenue Cloud Integration is not enabled on this org".
+[Measured: 2026-12-30, 264, scratch, one org] What the apply chain showed on that org: [Apply](#apply).
+
+Each quote has a second gate, `Quote.IsRevenueRecommendationEnabled` (updateable boolean). It must be true:
+when false, the refresh answers `isSuccess` true with `refreshStatus` FAILURE and "Revenue recommendations
+aren't enabled for this quote". [Measured: 2026-11-30, 264, an org with Revenue Insights on]
 Apply and revert with `quote_id` check the field before any write and refuse when it is false (revert can
 run without `quote_id` instead, with no refresh); status only reads. The check is skipped on an org
 without the field, and the task never sets it. [Repo: tasks/rlm_promotions.py]
-[Open: on a freshly built org with Data Cloud, confirm turning Revenue Insights on afterwards makes the
-object describable; control: the same probes before and after enabling it]
 
 The scratch shapes turn on three of the four Unified Promotions settings, all but
 `enableGlobalPromotionsForRevenueCloud` (`orgs/README.md` → **The Unified Promotions settings**). A COMPLETE default
@@ -116,14 +120,16 @@ session; nothing was saved as that user]
 
 From 2026-12-21 until that one was taken out they turned on all four. A COMPLETE default build from such a shape
 differs in two things from the partial build in the table above: `PromotionProduct` is describable, and the standard
-permission sets `PromotionDesignerBasic`, `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`
-exist beside `PromotionViewer` (the build assigns none of them; `prepare_promotions` assigns the first and the third
-to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are describable,
-`Promotion` has 0 rows, only a `Dfo` rule library exists, and `QuoteLineItemRecommendation` and
-`QuoteRecommendationSummary` are absent. Not repeated: the direct `RuleLibrary` insert, the promotions
-`GET` and the refresh action. The build completed and the quote-to-cash check
-(`verify_quote_to_cash`) passed on it, so the settings did not break that check.
+permission sets `PromotionDesignerBasic`, `DataCloudSegmentAccessForPromotionDesigner` and
+`RevPromotionsManagement` exist beside `PromotionViewer` (the build assigns none of them; `prepare_promotions`
+assigns the first and the third to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are
+describable, `Promotion` has 0 rows, only a `Dfo` rule library exists, and `QuoteLineItemRecommendation` and
+`QuoteRecommendationSummary` are absent. Not repeated:
+the direct `RuleLibrary` insert, the promotions `GET` and the refresh action. The build completed and the
+quote-to-cash check (`verify_quote_to_cash`) passed on it, so the settings did not break that check.
 [Measured: 2026-12-21, 264, enterprise scratch shape, fresh default build through the build harness]
+On a fresh harness build the object was not describable until the switch was turned on (that build had no
+step that switches on Revenue Insights). [Measured: 2026-12-30, 264, scratch, one org]
 That check goes through the API. In a browser the product configurator was blocked on such a build:
 [Open the configurator again](#open-the-configurator-again).
 
@@ -193,9 +199,10 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    `enableGlobalPromotionsForRevenueCloud` is off. When this run creates the library, it sets the library's
    Line Rewards evaluation group (`PromotionExecutionEvalGrp`) to `FirstEligiblePromotion` and reads it back; a
    library already on the org is never changed. Cross Line Rewards and Cart Rewards stay `Stacked`. Under
-   `Stacked` Line Rewards, two coupon promotions on one line both applied (550 to 400) and the quote
-   recommendation refresh applied neither ("Stacked promotion strategy is not supported by this insight step");
-   under `FirstEligiblePromotion` one applied (450) and the refresh named the other "less favorable".
+   `Stacked` Line Rewards, two coupon promotions on one line both applied (550 to 400), and with one or two
+   promotions the quote recommendation refresh applied none ("Stacked promotion strategy is not supported by
+   this insight step"); under `FirstEligiblePromotion` one applied (450) and the refresh named the other
+   "less favorable".
    `HighestDiscount` is refused for this library's usage type. [Measured: 2026-12-30, 264, scratch, one org]
 9. `add_promotion_execution_step` adds a list group, a filter and the Promotion Execution step to the default
    pricing procedure on the org, after the bundle-based adjustments. The filter leaves out contracted lines and
@@ -418,7 +425,28 @@ Verify fails correctly when the line's selling model differs from the
 definition's or the incumbent offers the larger discount (the largest discount wins, measured with a library on the cart context; under
 `FirstEligiblePromotion` see [Known limitations](#known-limitations)).
 [Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py]
-[Open: the same chain on a freshly built org with Data Cloud after Revenue Insights is turned on]
+
+On a 264 Enterprise scratch build with no Data Cloud and Revenue Insights switched on, the chain with a quote
+ran too: create, activate, then a refresh. Parts were done by hand: `ruleLibraryName` was passed explicitly, the
+Line Rewards group was set by an sObject update, and the `Applied` row came from a separate refresh. All of
+these runs used the task code from before it picked the step's library and repriced on revert. The refresh
+answered `Applied` only with the promotion in `RLM_SalesTransactionPromotions`, the library the pricing
+procedure's Promotion Execution step names, and that library's Line Rewards group at `FirstEligiblePromotion`.
+While the group was `Stacked` the line's row was `Skipped` with "Stacked promotion strategy is not supported by
+this insight step". A promotion in `GlobalPromotionsManagement`, which that step does not read, stayed `Skipped`
+("No promotion applicable for this QLI Id."). The rerun reused the promotion and the line stayed `Applied`; the
+revert deactivated it, the recommendation became `Skipped`, and the discount stayed on the line until a Force
+reprice, which is why a revert with `quote_id` reprices ([Revert](#revert)). [Measured: 2026-12-30, 264,
+scratch, one org] What those runs covered: [Known limitations](#known-limitations). [Open: the end-to-end run on
+the current code: `prepare_promotions` step 8 setting the group, the task picking the step's library, a revert
+that reprices; control: the by-hand run above, `Applied` then `Skipped` with the discount removed]
+
+With `quote_id` a passing run's log ends "Applied: line <id>"; otherwise the task fails with a plain message.
+Two gates come first: Revenue Insights for the org ([Org prerequisites](#org-prerequisites)), and the quote's
+`IsRevenueRecommendationEnabled`, which apply and revert check before any write. Matching: the line's selling
+model must equal the definition's, and the largest discount wins (measured with the cart library; under
+`FirstEligiblePromotion` see [Known limitations](#known-limitations)). To delete a promotion by hand, revert,
+deactivate, then delete; a library that has held a promotion cannot be deleted: [Delete](#delete-by-hand).
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.
@@ -532,7 +560,8 @@ promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
   established.
 - **A library made before this setting, or by a setup run that stopped after making it:** a run reuses the
   library and leaves its Line Rewards group as it is. Read the group's `EvaluationMethod` and, if it is `Stacked`,
-  set it by hand. Whether one promotion alone fails to apply on a quote under `Stacked` is not shown.
+  set it by hand. Under `Stacked` one promotion alone on a quote line was `Skipped` by the refresh too.
+  [Measured: 2026-12-30, 264, scratch, one org]
 
 ## Troubleshooting
 
@@ -549,8 +578,10 @@ promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |
 | "Not available on this org: ..." | Feature objects absent | Prerequisites above |
 | "Expected exactly one promotions rule library" | None or several | Create or name it; set `ruleLibraryName` |
+| Refresh row `Skipped`: "Global Promotions Revenue Cloud Integration is not enabled on this org" | Revenue Insights is on but promotions are not set up, or were switched off [Measured: 2026-12-30, 264, scratch, one org] | `cci flow run prepare_promotions --org <cci_alias>` with the `tso` flag off |
+| Refresh row `Skipped`: "No promotion applicable for this QLI Id." | No active promotion in the library the pricing step reads matches the line; seen with the promotion in another library [Measured: 2026-12-30, 264, scratch, one org] | Create it in the step's library, then refresh: with `quote_id` and no `ruleLibraryName` the task picks it; a promotion already in another library needs a new name and `promotionCode`. Matching file |
 | "has no Promotion Execution step", "names rule library ..., and no such promotions library" or "not one library" (with `quote_id`) | The pricing procedure does not run promotions, names a library that is gone, or names several | `cci flow run prepare_promotions_default --org <cci_alias>` when the step is missing or is the flow's own; otherwise set `ruleLibraryName` |
-| "The Line Rewards group of rule library ... is Stacked" (with `quote_id`) | The library was made before the setup set the group, or by hand | Set the group's `EvaluationMethod` to `FirstEligiblePromotion` ([Known limitations](#known-limitations)), or set `ruleLibraryName` |
+| "The Line Rewards group of rule library ... is Stacked" (with `quote_id`) | The library was made before the setup set the group, or by hand | Set the group's `EvaluationMethod` to `FirstEligiblePromotion` ([Known limitations](#known-limitations)) |
 | Revert: "Force reprice of quote ... failed", "Force reprice of quote ... reported success=false", "still has ... adjustment(s) of promotion" or "did not reach CompletedWithPricing" | The Force reprice did not remove the adjustment, or pricing did not finish in time; the promotion is already reverted | Read the quote's `CalculationStatus` and adjustment rows, fix what stops the reprice and rerun the same revert with `quote_id`, or leave the quote as it is: it keeps the discount until it is repriced with Force |
 | Active, but no Applied row names it | Line not capable, or an equal or larger discount wins | Matching file |
 | Refresh answers success, nothing applied | Refresh success is not a match | Read the verify query |

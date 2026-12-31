@@ -381,13 +381,13 @@ class ManagePromotions(PromotionsProcedureApi):
             groups = self._query("SELECT EvaluationMethod FROM PromotionExecutionEvalGrp "
                                  f"WHERE RuleLibraryId = {soql_quote(libs[0]['Id'])} AND Name = 'Line Rewards'")
             if any(g.get("EvaluationMethod") == "Stacked" for g in groups):
-                # Measured with two coupon promotions on one line: the refresh skipped the line with
-                # "Stacked promotion strategy is not supported by this insight step".
+                # Measured with one and with two coupon promotions on one line: the refresh skipped the
+                # line with "Stacked promotion strategy is not supported by this insight step".
                 raise CommandException(
-                    f"The Line Rewards group of rule library {libs[0]['Name']} is Stacked. With two promotions on "
-                    "one line the quote recommendation refresh skipped the line under it (\"Stacked promotion "
-                    "strategy is not supported by this insight step\"). Set the group's EvaluationMethod to "
-                    "FirstEligiblePromotion (runbook, Known limitations), or name a library with ruleLibraryName. "
+                    f"The Line Rewards group of rule library {libs[0]['Name']} is Stacked. With one or two "
+                    "promotions on one line the quote recommendation refresh skipped the line under it "
+                    "(\"Stacked promotion strategy is not supported by this insight step\"). Set the group's EvaluationMethod to "
+                    "FirstEligiblePromotion (runbook, Known limitations). "
                     "Nothing was changed.")
         prods = self._query(f"SELECT Id, Name, ProductCode FROM Product2 WHERE ProductCode = {soql_quote(defn['productCode'])}")
         if len(prods) != 1:

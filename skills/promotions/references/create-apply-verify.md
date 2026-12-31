@@ -105,6 +105,16 @@ Facts about the body:
 [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] [Open: the same promotion through the quote
 recommendation refresh, which needs Revenue Insights]
 
+The promotion's value is set by an admin. For a percentage a rep enters per category on one quote, a
+workaround is to put the category's lines in a quote line group and enter the discount on the group row in the
+line editor, which wrote it to every line in the group, bundle children included (measured with Instant
+Pricing on and no discount already on a line). The group Discount field must first be added to the page's
+Display Columns and adjustment types (this repo's quote page has neither), and a Place Sales Transaction
+update of the group reaches no existing line:
+[ui-checks](../../transaction-line-editor/references/ui-checks.md), item 6. Bundle children stay in their
+root's group whatever their own category, and a line belongs to one group, so this competes with any other use
+of groups. [inferred]
+
 ## Step 2 — activate
 
 The create call leaves `IsActive` false. A plain `PATCH` of `IsActive` activates it and the compiled
