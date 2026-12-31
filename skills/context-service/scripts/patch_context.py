@@ -91,6 +91,7 @@ _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
     from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+    from context_service._lint_hint import lint_script_path  # noqa: E402
     from context_service._model import model_to_plan  # noqa: E402
     from diff_context import (  # noqa: E402
         _definition_index,
@@ -499,7 +500,7 @@ def main(argv=None) -> int:
     for name in sorted(patches):
         _render_summary(name, patches[name], lines)
     lines.append(
-        "\nNext: lint with `python3 \"<skill_dir>/scripts/validate_context_plan.py\" <file>`, "
+        f"\nNext: lint with `python3 {lint_script_path()} <file>`, "
         "then apply with `cci task run manage_context_definition` (see the "
         "context-service skill). Candidate deletions require a manual unlink."
     )
