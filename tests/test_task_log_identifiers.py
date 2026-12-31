@@ -457,5 +457,31 @@ class MissedSinkTest(LogCase):
         self.assert_hint(logged)
 
 
+class AuthErrorTextTest(LogCase):
+    """An OS error quotes and escapes its filename, so the path is not replaced inside it: it is left out."""
+
+    def test_an_unreadable_auth_file_is_reported_without_the_error_filename(self):
+        module = load("rlm_fix_scratch_identity")
+        task = make_task(module.FixScratchOrgIdentity)
+        task._raise = False
+        path = Path("home") / f"{USERNAME}.json"
+        denied = PermissionError(13, "Permission denied", f"C:\\sfdx\\{USERNAME}.json")
+        with mock.patch.object(task, "_find_auth_files", return_value=[path]), \
+                mock.patch.object(Path, "read_text", side_effect=denied):
+            logged = self.logged(task._run_task)
+        self.assertNotIn(USERNAME, logged)
+        self.assertIn("PermissionError: Permission denied", logged)
+
+    def test_a_file_that_is_not_json_keeps_its_reason(self):
+        module = load("rlm_fix_scratch_identity")
+        task = make_task(module.FixScratchOrgIdentity)
+        task._raise = False
+        with mock.patch.object(task, "_find_auth_files", return_value=[Path(f"{USERNAME}.json")]), \
+                mock.patch.object(Path, "read_text", return_value="not json"):
+            logged = self.logged(task._run_task)
+        self.assertNotIn(USERNAME, logged)
+        self.assertIn("JSONDecodeError: auth file is not valid JSON", logged)
+
+
 if __name__ == "__main__":
     unittest.main()

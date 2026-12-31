@@ -127,8 +127,11 @@ class FixScratchOrgIdentity(BaseTask):
                 # warns so an unreadable auth file is never swallowed silently.
                 # Pass cause=exc so the raised error chains the original
                 # traceback (JSONDecodeError, etc.) for easier debugging.
-                # No org identifier: the file is named after the username, and the log is kept.
-                detail = str(exc).replace(str(path), self._shown(path))
+                # No org identifier: the file is named after the username, and the log is kept. An OS
+                # error quotes its filename, so only its class and strerror are logged.
+                reason = exc.__cause__ or exc
+                said = reason.strerror if isinstance(reason, OSError) else exc
+                detail = f"{type(reason).__name__}: {said}"
                 self._fail_or_warn(
                     f"Could not process auth file {self._shown(path)}: {detail}", cause=exc
                 )
