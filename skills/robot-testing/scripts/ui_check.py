@@ -19,7 +19,8 @@ Exit codes: 0 done; 1 the work failed, or the password's environment variable is
 Selenium or the sf CLI is missing, or the sf CLI gives no sign-in to the org.
 
 Each command names the org as you gave it, on stderr, once the sf CLI has given the sign-in and before it opens a
-page or sends a request. A sign-in address given as the org is redacted.
+page or sends a request. The org is used as given; where it is printed, a sign-in address, or a name with
+``sid=``, ``otp=`` or ``cshc=`` in it, is redacted.
 
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
@@ -128,7 +129,7 @@ def _sign_in(org):
         raise NotReady("the Salesforce CLI ('sf') was not found on PATH; install it or fix PATH") from None
     except SfTokenError as exc:
         raise NotReady(redact_session_urls(exc)) from None
-    print("org:", org, file=sys.stderr)
+    print("org:", redact_session_urls(org), file=sys.stderr)
     return signed_in
 
 
@@ -153,7 +154,7 @@ def frontdoor_login(driver, org, path="/lightning/page/home"):
         url = fetch_session_url(org, path)
     except RuntimeError as exc:  # already redacted
         raise NotReady(str(exc)) from None
-    print("org:", org, file=sys.stderr)
+    print("org:", redact_session_urls(org), file=sys.stderr)
     try:
         with _selenium_debug_off():
             driver.get(url)
@@ -238,11 +239,11 @@ def cmd_set_password(args):
         raise SystemExit("no such user")
     if not args.confirm:
         print("would set the password for %s in %s; nothing was changed. A set password cannot be put back; "
-              "pass --confirm to set it" % (args.username, args.target_org))
+              "pass --confirm to set it" % (args.username, redact_session_urls(args.target_org)))
         return
     _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password},
           show_answer=False)
-    print("password set for", args.username, "in", args.target_org)
+    print("password set for", args.username, "in", redact_session_urls(args.target_org))
 
 
 def _require_logged_in(driver):
@@ -317,7 +318,6 @@ def main(argv=None):
     us.add_argument("--text", action="store_true")
     us.set_defaults(func=cmd_user_shot)
     args = parser.parse_args(argv)
-    args.target_org = redact_session_urls(args.target_org)  # it is printed; an alias or a username stays as it is
     try:
         args.func(args)
     except NotReady as exc:
