@@ -271,5 +271,62 @@ class RestCallTest(LogCase):
         self.assert_path_only(self.logged(lambda: task._make_request("post", self.URL, dry_run=True)))
 
 
+class AgentTaskTest(LogCase):
+    """Each agent task announces its run before the first ``sf`` call."""
+
+    def test_the_agent_tasks_do_not_name_the_org(self):
+        cases = (
+            ("rlm_activate_agents", "ActivateAgents", "_activate"),
+            ("rlm_deactivate_agents", "DeactivateAgents", "_deactivate"),
+            ("rlm_publish_agents", "PublishAgents", "_publish_bundle"),
+        )
+        load("rlm_agents_common")  # before CumulusCI empties the package path
+        for module_name, class_name, per_agent in cases:
+            with self.subTest(module_name):
+                module = load(module_name)
+                task = make_task(getattr(module, class_name))
+                with mock.patch.object(module, "discover_agent_bundles", return_value=["Helper"]), \
+                        mock.patch.object(module, "excluded_bundles_on_disk", return_value=[]), \
+                        mock.patch.object(task, per_agent) as each:
+                    logged = self.logged(task._run_task)
+                self.assertIn(USERNAME, each.call_args[0])  # still passed on
+                self.assert_names_no_org(logged)
+                self.assertIn("for the target org: Helper", logged)
+
+    def test_the_agent_test_run_does_not_name_the_org(self):
+        load("rlm_agents_common")
+        module = load("rlm_test_agents")
+        task = make_task(module.TestAgents)
+        suite = {"name": "quoting", "label": "Quoting", "api_name_prefix": "X"}
+        with mock.patch.object(task, "_resolve_suites", return_value=[suite]), \
+                mock.patch.object(task, "_collect_specs", return_value=[]):
+
+            def run():
+                try:
+                    task._run_task()
+                except module.TaskOptionsError:
+                    pass
+
+            logged = self.logged(run)
+        self.assert_names_no_org(logged)
+        self.assertIn("for the target org: quoting", logged)
+
+
+class AccessReportTest(LogCase):
+    """The report's default folder is named after the org."""
+
+    def test_the_report_folder_is_shown_without_the_org_name(self):
+        module = load("rlm_access_report")
+        task = make_task(module.ReportOrgAccess)
+        report = {"counts": {}, "catalog_names_no_step_assigns": [],
+                  "unnamed_available": {kind: [] for kind in module.KINDS}}
+        with mock.patch.object(module, "attention", return_value=[]):
+            logged = self.logged(lambda: task._log(report, None, None, Path("work/.access") / ORG_NAME))
+            chosen = self.logged(lambda: task._log(report, None, None, Path("work/chosen")))
+        self.assert_names_no_org(logged)
+        self.assertIn(str(Path("work/.access/<org>")), logged)
+        self.assertIn(str(Path("work/chosen")), chosen)
+
+
 if __name__ == "__main__":
     unittest.main()

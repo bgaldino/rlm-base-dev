@@ -116,8 +116,9 @@ class TestAgents(BaseSalesforceTask):
         requested_specs = self._parse_requested_specs(self.options.get("test_files"))
         matched_requests = set()
 
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
         self.logger.info(
-            f"Running Agentforce test suite(s) on {target}: "
+            f"Running Agentforce test suite(s) for the target org: "
             + ", ".join(suite["name"] for suite in suites)
         )
 
