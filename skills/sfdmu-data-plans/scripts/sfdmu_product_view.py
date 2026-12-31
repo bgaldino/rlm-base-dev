@@ -14,7 +14,7 @@ unmissable difference). Compare a layered or reloaded org's capture against
 a single-shape baseline. A capture is only comparable with one made by the same version of this
 tool: recapture the baseline after changing it.
 
-  python3 "<skill_dir>/scripts/sfdmu_product_view.py" capture --target-org <sf alias or username> \
+  python3 "<skill_dir>/scripts/sfdmu_product_view.py" capture --target-org <sf alias or username> \\
       --shape q3 [--sku LP001 --sku OF001] --out q3-view.json
   python3 "<skill_dir>/scripts/sfdmu_product_view.py" compare baseline.json candidate.json
 
