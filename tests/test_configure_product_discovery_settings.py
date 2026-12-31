@@ -92,7 +92,7 @@ class Org:
 def run(org, **options):
     """What the task raised, or None."""
     task = object.__new__(pd.ConfigureProductDiscoverySettings)
-    task.org_config = SimpleNamespace(username="user@example.com")
+    task.org_config = SimpleNamespace(username="user@example.com", name="my-scratch")
     task.project_config = SimpleNamespace(repo_root=str(REPO), project__package__api_version="68.0")
     task.logger = logging.getLogger("quiet")
     with tempfile.TemporaryDirectory() as out, mock.patch.object(pd.subprocess, "run", org), \
@@ -207,6 +207,17 @@ check("nor one whose settings could not be read afterwards", (org.calls[-2:], st
       (["robot", "read"], pd.SETTINGS_NOT_KEPT))
 error = run(org := Org(), pcm_cache="maybe")
 check("a bad toggle value stops before anything", (type(error), org.calls), (pd.TaskOptionsError, []))
+print("the log names no org and holds no Robot command, whose variables name it")
+records.clear()
+quiet.addHandler(handler)
+org = Org(SOFTWARE)
+check("a toggle run passes", run(org, pcm_cache=True), None)
+quiet.removeHandler(handler)
+logged = "\n".join(records)
+check("the suite still gets the org", "ORG_ALIAS:user@example.com" in org.robot, True)
+check("no org value and no command in the log",
+      [bad for bad in ("user@example.com", "my-scratch", "ORG_ALIAS", "--variable", " ".join(org.robot)) if bad in logged], [])
+check("the toggle step and its suite are still logged", f"for the target org: {REPO / pd.DEFAULT_SUITE}" in logged, True)
 suite = (REPO / pd.DEFAULT_SUITE).read_text(encoding="utf-8")
 check("the suite has a variable for each toggle", [v for v in pd.OPTIONAL_TOGGLES.values() if f"${{{v}}} " not in suite], [])
 

@@ -232,7 +232,9 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
 
         before = read_settings(org_name, str(repo_root))
         self.logger.info("Product Discovery settings before the toggles: %s", before)
-        self.logger.info("Turning on Product Discovery toggles for org %s: %s", org_name, " ".join(cmd))
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its variables name the org.
+        self.logger.info("Turning on Product Discovery toggles for the target org: %s", suite_path)
         result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
         if result.returncode != 0:
             self.logger.error("Robot stdout: %s", result.stdout)
