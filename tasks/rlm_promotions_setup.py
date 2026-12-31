@@ -90,9 +90,6 @@ class PromotionsSetupTask(PromotionsProcedureApi):
 
     task_options = {}
 
-    def _selected_procedure_label(self) -> str:
-        return read_default_pricing_procedure(self.org_config, str(self.project_config.repo_root))
-
     def _refuse_unplaceable_step(self, steps: List[Dict]):
         """Raise when the save of the promotions step would fail: its anchor step is absent (the step is not in yet),
         or it reads a name the procedure does not resolve. A failed save leaves the procedure inactive, so every setup
@@ -118,8 +115,8 @@ class PromotionsSetupTask(PromotionsProcedureApi):
         if missing:
             raise CommandException(
                 f"{self._pricing_procedure()} does not resolve {', '.join(missing)}, which the Promotion Execution step "
-                "reads or writes: no variable of its version and no step in it uses them. Saving the step there would "
-                "fail and leave the procedure inactive. Add the step to that procedure by hand: "
+                "reads or writes: no variable of its version and no step parameter or condition in it was found to use "
+                "them. A save could fail and leave the procedure inactive, so add the step to that procedure by hand: "
                 "skills/promotions/references/promotion-execution-and-side-panel.md. "
                 "This task changed no promotions setup.")
 
