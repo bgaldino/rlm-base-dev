@@ -50,7 +50,7 @@ flow can activate.
 Usage
 -----
     # dry-run first -- prints the plan, touches nothing
-    python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+    python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <alias> \
         --accounts "Infinitech" --skus QB-DB --per-bucket 1 \
         --term-months 12 --selling-model "Term Annual" --billing-frequency Annual --dry-run
 
@@ -58,12 +58,15 @@ Usage
     # bucket the >90 window's OUTER edge back-solves a start of end - term + 1 day, so a far
     # edge beyond the term (365 default vs a ~360-day 12-month term) would start the
     # asset in the future. Keep far-bucket-days <= the term, or raise --term-months.
-    python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+    python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <alias> \
         --accounts "Infinitech,Kingsbridge Digital" --skus QB-DB \
         --per-bucket 2 --term-months 12 --far-bucket-days 180 \
         --selling-model "Term Annual" --billing-frequency Annual
 
-Exits 0 when every scheduled asset build succeeded, 1 otherwise.
+Org access: writes.
+
+Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed, also
+when the sf CLI is missing or nobody is signed in; 2 bad input, and then no build was started.
 """
 import argparse
 import csv
@@ -78,6 +81,19 @@ BUILDER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 # (label, first day offset, last day offset) from today.
 WINDOWS = [("<=30", 1, 30), ("30-60", 31, 60), ("60-90", 61, 90), (">90", 91, None)]
+
+
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
 
 
 def minus_months(d, months):
@@ -139,7 +155,7 @@ def future_start_rows(plan, today):
 def run_one(args, row):
     cmd = [
         sys.executable, BUILDER,
-        "--org", args.org,
+        "--org", args.target_org,  # the builder's own option name
         "--accounts", row["account"],
         "--sku", row["sku"],
         "--start", row["start"],
@@ -171,7 +187,7 @@ def run_one(args, row):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--org", required=True, help="sf CLI alias or username")
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", required=True,
                     help="comma-separated names of PRE-EXISTING accounts to spread assets across")
     ap.add_argument("--skus", default="QB-DB",
@@ -209,7 +225,11 @@ def main():
                     help="print the plan and exit without building anything")
     args = ap.parse_args()
 
-    today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
+    try:
+        today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
+    except ValueError as exc:
+        print(f"FATAL: --today must be a date, YYYY-MM-DD: {exc}", file=sys.stderr)
+        return 2
     # --today only reshapes the plan for inspection. Building against a date other than
     # the real current day anchors the windows to a stale date, so assets land OUTSIDE
     # the current renewal windows (or already expired/future) while the run reports
@@ -219,19 +239,19 @@ def main():
               "date). A real build against a stale date places assets outside the current "
               "renewal windows while still reporting success. Drop --today for a real build, "
               "or keep --dry-run.", file=sys.stderr)
-        return 1
+        return 2
     skus = [s.strip() for s in args.skus.split(",") if s.strip()]
     accounts = [a.strip() for a in args.accounts.split(",") if a.strip()]
     if not skus or not accounts:
         print("FATAL: --skus and --accounts must each name at least one value.", file=sys.stderr)
-        return 1
+        return 2
     if not args.selling_model.strip():
         print("FATAL: --selling-model is required and must resolve to a TermDefined model "
               "(e.g. 'Term Annual'). Expiry windows need a LifecycleEndDate, so an empty or "
               "Evergreen/OneTime model would produce an asset with no end date to bucket by. "
               "The builder verifies the resulting end date matches this row's window.",
               file=sys.stderr)
-        return 1
+        return 2
     # Reject the two lifecycle-less TYPE keywords up front — the only values known to be
     # non-TermDefined without an org lookup. A NAME could still resolve to Evergreen/OneTime,
     # but that is caught by the child's --require-term-end check (passed in run_one), which
@@ -240,22 +260,27 @@ def main():
         print(f"FATAL: --selling-model {args.selling_model!r} is a lifecycle-less model type; "
               "expiry windows need a TermDefined model with a LifecycleEndDate (e.g. "
               "'Term Annual'). Pass a TermDefined model NAME or type.", file=sys.stderr)
-        return 1
+        return 2
     if args.per_bucket < 1:
         print("FATAL: --per-bucket must be >= 1 (0 builds nothing).", file=sys.stderr)
-        return 1
+        return 2
     if args.term_months < 1:
         print("FATAL: --term-months must be >= 1.", file=sys.stderr)
-        return 1
+        return 2
     if args.far_bucket_days < 91:
         print("FATAL: --far-bucket-days must be >= 91 — the >90 window starts at day 91; "
               "a smaller value would place '>90' assets inside an earlier window.",
               file=sys.stderr)
-        return 1
+        return 2
 
-    plan = build_plan(today, args.per_bucket, args.far_bucket_days,
-                      args.term_months, skus, accounts)
-    print(f"org={args.org}  today={today}  per-bucket={args.per_bucket}  "
+    try:
+        plan = build_plan(today, args.per_bucket, args.far_bucket_days,
+                          args.term_months, skus, accounts)
+    except (ValueError, OverflowError) as exc:  # a term or an outer edge beyond the calendar
+        print(f"FATAL: no dates for --term-months {args.term_months} and --far-bucket-days "
+              f"{args.far_bucket_days}: {exc}", file=sys.stderr)
+        return 2
+    print(f"org={args.target_org}  today={today}  per-bucket={args.per_bucket}  "
           f"total={len(plan)}  skus={skus}  accounts={len(accounts)}")
     print(f"{'#':>3}  {'bucket':6}  {'start':10}  {'end':10}  {'sku':14}  account")
     for i, r in enumerate(plan, 1):
@@ -277,7 +302,7 @@ def main():
               f"(--term-months {args.term_months} ≈ {args.term_months * 30} days). Raise "
               f"--term-months or lower --far-bucket-days so every computed start ≤ today.",
               file=sys.stderr)
-        return 1
+        return 2
 
     if args.dry_run:
         print("\n(dry-run — nothing built)")
