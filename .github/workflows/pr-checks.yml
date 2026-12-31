@@ -41,7 +41,10 @@ jobs:
   gate:
     name: Mechanical checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A change that selects most of the gate's checks ran 27 to 30 minutes here, and a run was
+    # cancelled at a 30-minute limit with nothing wrong in the change. A timeout can only turn a
+    # pass into a failure, so the limit leaves room above the slowest runs seen.
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
