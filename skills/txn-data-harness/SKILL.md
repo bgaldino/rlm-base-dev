@@ -9,11 +9,11 @@ metadata:
   area: transactions
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
-  version: "1.3.3"
+  version: "1.4.0"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "workstation"
-  org_needs: "qb-catalog,usage-tools"
+  org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows

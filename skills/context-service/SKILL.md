@@ -12,6 +12,7 @@ metadata:
   destructive: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Context Service — Context Definitions, Mappings & Lifecycle
@@ -52,7 +53,8 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
    the plan offline first (`validate_context_plan.py`), then `manage_context_definition -o validate_only true` (or
    `-o dry_run true`), then run with `verify` on.
 7. **Plans live in `datasets/context_plans/<Name>/manifest.json`** → `contexts/<plan>.json`. The 9 active plans ([listed
-   here](references/scripts-and-tasks.md#active-plans)) are known-good; `archive/` is legacy — do not apply it.
+   here](references/scripts-and-tasks.md#active-plans)) are known-good; `archive/` is legacy — do not apply it. 7 of the 9 map `RLM_`
+   fields that this repository deploys: the org needs those fields first.
 8. **Hierarchical DocGen needs an explicit child FK mapping.** Map the `ParentReference` a child node creates to the
    child SObject's lookup to its parent (e.g. `QuoteLineItem.QuoteId`). For a Context Service DGP, pass the root entity
    ID as plain `DocGenAdditionalInput` — never the runtime Context API's `inputData` JSON.
