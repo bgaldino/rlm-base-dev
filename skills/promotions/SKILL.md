@@ -32,8 +32,8 @@ proves it. It is written for workshops and tests, for any consumer of the repo.
 [Repo: cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have
 nothing to run against; the refresh action was absent too on a build that had no Revenue Insights step
 [Measured: 2026-11-30, 264, partial fresh scratch build]. With Revenue Insights on, the action and
-`QuoteLineItemRecommendation` exist [Measured: 2026-12-30, 264, scratch, one org]. The step is skipped with
-`tso`; otherwise it runs with whichever Playwright environment it resolves, and warns, leaving the switch as
+`QuoteLineItemRecommendation` exist [Measured: 2026-12-30, 264, scratch, one org]. The build's Revenue Insights step
+(`enable_revenue_insights`) is skipped with `tso`; otherwise it runs with whichever Playwright environment it resolves, and warns, leaving the switch as
 it was, when it resolves none [Repo: tasks/rlm_enable_revenue_insights.py]. A second, weaker reason for template-based orgs: populated rule libraries and `Promotion`
 rows are not known to survive a spin or clone, so run the setup once per org afterwards [Measured: 2026-11-10,
 264, demo org record dates, not a clone test].
@@ -160,8 +160,9 @@ Example 1 — after `prepare_promotions`, apply a promotion to one quote line an
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>". Revenue Insights (Setup > Revenue Settings; task
-   `enable_revenue_insights`) must be on; it turns on without Data Cloud [Measured: 2026-12-30, 264, scratch, one
-   org]. Gates, matching, what was measured and deleting by hand: [the runbook](references/post-spin-runbook.md#apply).
+   `enable_revenue_insights`) must be on; it turns on without Data Cloud [Measured: 2026-12-30, 264, scratch,
+   one org]. Gates, matching, what was measured and deleting by hand:
+   [the runbook](references/post-spin-runbook.md#apply).
 
 Example 2 — a second promotion with the same discount does not take over.
 
