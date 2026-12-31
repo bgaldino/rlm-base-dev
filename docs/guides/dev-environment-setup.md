@@ -628,8 +628,9 @@ The script handles:
    The browser is inside `.venv-ui`, not in Playwright's per-user cache, so a rebuild onto a
    new Python patch loses it. The script then installs it again, with the package that the
    checkout pins, in each `.venv-ui` that it rebuilt (not when `CHROME_BINARY` is set: that
-   browser is used). When that fails, the run ends nonzero and names that environment and the
-   command that repairs it. Step 10 checks only the environment that this checkout uses.
+   browser is used). When that fails, the script warns, and names that environment and the
+   command that repairs it. Step 10 then decides: the run ends nonzero when the environment that this
+   checkout uses doesn't work, and not for another worktree's.
    When the main checkout has no `.venv-ui` but a `.venv-ui.old`, left by a repair that was
    stopped, the script creates nothing and names both: rename it back, or remove it. Setup requires
    `.venv-ui`, so an install that fails (a blocked download, for example), or a new
