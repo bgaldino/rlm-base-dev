@@ -23,14 +23,13 @@ Exit codes: 0 done; 1 the work failed, also when Selenium or the sf CLI is missi
 identity-first login page. Without ``--confirm``, ``set-password`` looks up the user,
 says whose password it would set and changes nothing; it does not read the password then.
 A set password cannot be put back, and it cannot be read: a ``user-shot`` login is the check. Passwords are read from the named environment variable
-only, never from the command line, and this script prints none. In two places another program's text
-could hold one: ``set-password`` takes the value, as it is and JSON-escaped, out of a failed REST
-answer before it shows the answer, and ``user-shot`` holds Selenium's Python loggers above DEBUG while
-it types the value. Nothing else is filtered: not the value in another form, not ChromeDriver's own log.
+only, never from the command line. When the request that sets a password fails, the message has the
+HTTP status and the error codes of the answer, and none of its other text.
 
 The frontdoor URL is a live session. It is read inside this process and used for one
-``driver.get``; this script does not print it or put it in an exception message. Selenium's DEBUG log
-holds it, so do not turn that on for ``shot``. A screenshot is a viewport capture and shows no URL bar.
+``driver.get``; this script does not print it or put it in an exception message. A screenshot is a viewport capture and shows no URL bar.
+While ``shot`` opens that URL, and while ``user-shot`` types the password, Selenium's Python loggers are
+held above DEBUG. ChromeDriver's own log, and anything outside those two calls, is not covered.
 Do not write the URL, the sid or the password to files. Environment: CHROME_BINARY and CHROMEDRIVER_PATH (Chrome for
 Testing; stock Chrome is blocked on managed workstations), HEADED=1 for a visible
 window. Run it with a Python that has selenium (the CumulusCI pipx venv does).

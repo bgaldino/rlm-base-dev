@@ -29,7 +29,8 @@ python3 "<skill_dir>/scripts/ui_check.py" shot --target-org <sf alias or usernam
 - The frontdoor URL is a live session. The helper reads it from
   `sf org open --url-only --json` (in `<skill_dir>/scripts/_shared/session_url.py`, which every install has;
   in a clone that is a generated copy, so edit `scripts/session_url.py` there), uses it for one `driver.get`, and does not
-  print it or put it in an error. Selenium's DEBUG log holds it, so do not turn that on (`SE_DEBUG`) for `shot`.
+  print it or put it in an error. While `shot` opens it, Selenium's Python loggers are held above DEBUG;
+  ChromeDriver's own log, and anything outside that call, is not covered.
   Screenshots show no URL bar. Keep it that way in any
   change: no session URL, `sid` or password in a file, a log or a PR.
 - Text dumps match `h1`-`h3`, buttons, links, labels, table cells, spans, paragraphs and
@@ -52,10 +53,10 @@ For role-specific checks (a rep, a billing user) the sf user is the wrong identi
 2. Set a password through the REST password resource, which is what `set-password`
    does: `POST /services/data/v68.0/sobjects/User/<id>/password` with
    `{"NewPassword": ...}`. The password comes from an environment variable you set
-   (`--password-env`); it is never taken from the command line, and the helper prints it nowhere.
-   If the org refuses the call and its answer repeats the password, as it is or JSON-escaped, the error
-   shows a marker in its place. While `user-shot` types the password, Selenium's Python loggers are held
-   above DEBUG. Nothing else is filtered: not the password in another form, not ChromeDriver's own log.
+   (`--password-env`); it is never taken from the command line.
+   If the request fails, the helper shows the HTTP status and the error codes of the answer, and none of its
+   other text. While `user-shot` types the password, Selenium's Python loggers are held above DEBUG;
+   ChromeDriver's own log, and anything outside that call, is not covered.
    Without `--confirm` the command only looks up the user and says whose password it would
    set. **A set password cannot be put back**: the user's old one is gone, so name a test user.
 3. Log in and screenshot:
