@@ -599,6 +599,9 @@ def run_partition(names, statuses, queued, incremental=False, raises=()):
     logger = _CapturingLogger()
     task.logger = logger
     task._prep_runtime = lambda: None
+    # What the real _prep_runtime and BaseTask leave on the task.
+    task.instance_url = "https://example.invalid"
+    task.org_config = type("_O", (), {"username": "user@example.invalid"})()
     task._query_decision_table_statuses = lambda requested: {
         name.lower(): {"DeveloperName": name, "Status": status}
         for name, status in statuses.items()}

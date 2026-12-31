@@ -128,8 +128,10 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             # Never resent: the handler may have taken the request. The poll below decides.
             dropped = exc
+            # No org identifier: the log is kept.
+            reason = network_reason(exc, self.org_config.instance_url, self.org_config.username)
             self.logger.warning(
-                f"PUT {CONFIG_PATH} got no answer ({exc}); not resending, checking whether the tables appear"
+                f"PUT {CONFIG_PATH} got no answer ({reason}); not resending, checking whether the tables appear"
             )
         else:
             if not resp.ok:

@@ -542,6 +542,37 @@ class NetworkReasonTest(LogCase):
         self.assertIn(self.REASON, str(raised.exception))
         self.assertNotIn(HOST, str(raised.exception))
 
+    def test_a_table_that_fails_after_the_retries_is_logged_without_either(self):
+        import time
+
+        module = load("rlm_refresh_decision_table")
+        task = make_task(module.RefreshDecisionTable, {"developerNames": "A_Table"})
+        found = {"a_table": {"DeveloperName": "A_Table", "Status": "Active"}}
+        dropped = module.requests.exceptions.ConnectionError(f"refused for {USERNAME} at {HOST}")
+        task.instance_url, task.access_token = INSTANCE, "tok"
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(task, "_prep_runtime"), \
+                mock.patch.object(task, "_query_decision_table_statuses", return_value=found), \
+                mock.patch.object(module.requests, "request", side_effect=dropped), \
+                self.assertLogs(LOGGER, "DEBUG") as captured, \
+                self.assertRaises(module.CommandException):
+            task._run_task()
+        logged = "\n".join(record.getMessage() for record in captured.records)
+        self.assert_names_no_org(logged)
+        self.assertIn("Exception refreshing Decision Table 'A_Table': "
+                      "ConnectionError: refused for <username> at <instance>", logged)
+
+    def test_a_dropped_put_is_logged_without_either(self):
+        module = load("rlm_enable_dro_fallout_jeopardy")
+        task = make_task(module.EnableDroFalloutJeopardy)
+        active = {name: "Active" for name, _ in module.TABLES}
+        dropped = module.requests.exceptions.ConnectionError(f"refused for {USERNAME} at {HOST}")
+        with mock.patch.object(task, "_tables", side_effect=[{}, active]), \
+                mock.patch.object(module.requests, "request", side_effect=dropped):
+            logged = self.logged(task._run_task)
+        self.assert_names_no_org(logged)
+        self.assertIn("got no answer (ConnectionError: refused for <username> at <instance>)", logged)
+
     def test_a_reason_that_holds_the_username_shows_neither(self):
         import requests
 

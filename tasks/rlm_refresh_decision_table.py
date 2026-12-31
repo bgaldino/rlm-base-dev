@@ -144,7 +144,9 @@ class RefreshDecisionTable(SFDXBaseTask):
             try:
                 queued = self._refresh_decision_table(name, is_incremental)
             except Exception as exc:
-                self.logger.error(f"Exception refreshing Decision Table '{name}': {exc}")
+                # No org identifier: an exception's text can hold the instance address or the username.
+                reason = network_reason(exc, self.instance_url, self.org_config.username)
+                self.logger.error(f"Exception refreshing Decision Table '{name}': {reason}")
                 queued = False
             if not queued:
                 failed.append(name)
