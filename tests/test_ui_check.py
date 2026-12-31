@@ -3,6 +3,7 @@
 
 Run:  python tests/test_ui_check.py
 """
+import contextlib
 import importlib.util
 import io
 import json
@@ -17,6 +18,12 @@ spec = importlib.util.spec_from_file_location("ui_check", ROOT / "skills/robot-t
 ui_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ui_check)
 
+# The rule the script used before it had a helper of its own; tasks/__init__ pulls in CumulusCI, so by path.
+spec = importlib.util.spec_from_file_location("soql_utils", ROOT / "tasks/soql_utils.py")
+soql_utils = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(soql_utils)
+
+HOST = "https://example.my.salesforce.com"
 URL = "https://example.my.salesforce.com/secur/frontdoor.jsp?otp=SECRETOTP&cshc=abc&sid=SECRETSID"
 
 
@@ -56,6 +63,27 @@ class UiCheckTest(unittest.TestCase):
             ui_check._rest("https://h", "t", "GET", "/x")
         self.assertIn("HTTP 400", str(ctx.exception))
         self.assertNotIn("SECRET", str(ctx.exception))
+
+    def set_password(self, username, *more, found=True):
+        """Run set-password against a fake transport; return (the requests it sent, what it printed)."""
+        def answer(request, timeout):
+            sent.append(request)
+            rows = {"records": [{"Id": "USER_ID"}] if found else []}
+            return contextlib.nullcontext(io.BytesIO(json.dumps(rows).encode() if request.get_method() == "GET" else b""))
+        sent, printed = [], io.StringIO()
+        with mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
+                mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=answer), \
+                mock.patch.dict(ui_check.os.environ, {"UI_CHECK_TEST_PW": "NEW"}), contextlib.redirect_stdout(printed):
+            ui_check.main(["set-password", "--org", "alias", "--username", username,
+                           "--password-env", "UI_CHECK_TEST_PW", *more])
+        return sent, printed.getvalue()
+
+    def test_user_query_escapes_a_quote_and_a_backslash_as_before(self):
+        name = "o'neil\\x@example.com"
+        sent, _ = self.set_password(name)
+        query = ui_check.urllib.parse.parse_qs(ui_check.urlparse(sent[0].full_url).query)["q"]
+        self.assertEqual(query, ["SELECT Id FROM User WHERE Username = 'o\\'neil\\\\x@example.com'"])
+        self.assertEqual(query, ["SELECT Id FROM User WHERE Username = " + soql_utils.soql_quote(name)])
 
     def test_page_text_is_redacted(self):
         with mock.patch.object(ui_check, "page_text", return_value=["see " + URL]), \

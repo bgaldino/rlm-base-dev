@@ -31,7 +31,6 @@ window. Run it with a Python that has selenium (the CumulusCI pipx venv does).
 """
 
 import argparse
-import importlib.util
 import json
 import os
 import sys
@@ -49,15 +48,9 @@ sys.dont_write_bytecode = True
 try:
     from session_url import fetch_session_url, redact_session_urls
     from sf_token import org_auth
+    from soql_literal import soql_quote
 finally:  # a process that imports this file keeps its own setting
     sys.dont_write_bytecode = _no_bytecode
-
-# tasks/soql_utils.py is stdlib-only; load it by path because tasks/__init__ pulls in CumulusCI.
-_spec = importlib.util.spec_from_file_location(
-    "soql_utils", Path(__file__).resolve().parents[3] / "tasks" / "soql_utils.py")
-_soql_utils = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_soql_utils)
-soql_quote = _soql_utils.soql_quote
 
 # Collects visible text through open shadow roots; LWC synthetic shadow needs no
 # special handling because its elements are ordinary light-DOM nodes.
