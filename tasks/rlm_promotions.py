@@ -646,7 +646,7 @@ class ManagePromotions(PromotionsProcedureApi):
                 if name not in state["deactivated"]:
                     state["deactivated"].append(name)
                 write_state(spath, defn["name"], state)  # after each one, so a later failure is recoverable
-        self.logger.info("Recorded in %s: %s", spath, state)
+        self.logger.info("Recorded in %s: %s", str(spath).replace(f".{getattr(self.org_config, 'org_id', None)}.", ".<org_id>."), state)
         if not quote_id:
             self.logger.info("No quote_id: refresh and verify skipped. Promotion %s is active.", promo_id)
             return

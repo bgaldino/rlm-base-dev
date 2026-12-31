@@ -373,5 +373,89 @@ class DpeHintTest(LogCase):
         self.assertIn("cci task run deploy_x --org <cci_alias> -o replace_when_different true", hint)
 
 
+class MissedSinkTest(LogCase):
+    """Org ids and recovery commands. A hint that needs the org prints a placeholder."""
+
+    ORG_ID = "00Dxx0000000001"
+    PLACEHOLDER = "--target-org <sf_alias_or_username>"
+
+    def assert_hint(self, logged):
+        self.assertNotIn(USERNAME, logged)
+        self.assertIn(self.PLACEHOLDER, logged)
+
+    def test_the_approval_email_folder_id_is_not_logged(self):
+        module = load("rlm_create_approval_email_templates")
+        task = make_task(module.CreateApprovalEmailTemplates)
+        task.project_config.repo_root = str(REPO)
+        with mock.patch.object(task, "_read_csv", return_value=[]), \
+                mock.patch.object(task, "_get_org_id", return_value=self.ORG_ID):
+            logged = self.logged(task._run_task)
+        self.assertNotIn(self.ORG_ID, logged)
+        self.assertIn("FolderId", logged)
+
+    def test_the_promotion_state_file_is_shown_without_the_org_id(self):
+        module = load("rlm_promotions")
+        classes = [c for c in vars(module).values()
+                   if isinstance(c, type) and c.__module__ == module.__name__ and hasattr(c, "_apply")]
+        task = make_task(classes[0], org_id=self.ORG_ID)
+        promo = {"Id": "0c9x", "IsActive": True}
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(task, "_resolve", return_value=(
+                    {"name": "L"}, {"code": "P"}, {"name": "M"})), \
+                mock.patch.object(task, "_other_library"):
+            spath = module.state_path(str(Path(root) / "promo.json"), self.ORG_ID)
+            logged = self.logged(lambda: task._apply({"name": "Sale"}, promo, [], None, False, spath))
+            self.assertTrue(spath.exists())
+        self.assertNotIn(self.ORG_ID, logged)
+        self.assertIn(str(Path(root) / "promo.json.<org_id>.state.json"), logged)
+
+    def test_the_pricing_restore_hint_names_no_org(self):
+        module = load("rlm_repair_pricing_schedules")
+        classes = [c for c in vars(module).values()
+                   if isinstance(c, type) and c.__module__ == module.__name__ and hasattr(c, "_restore_hint")]
+        task = make_task(classes[0])
+        with mock.patch.object(task, "_pricing_state", side_effect=KeyboardInterrupt):
+
+            def probe():
+                with self.assertRaises(KeyboardInterrupt):
+                    task._probe_pricing("settings", "waiting")
+
+            self.assert_hint(self.logged(probe))
+
+    def test_the_expression_set_inspect_command_names_no_org(self):
+        module = load("rlm_deploy_expression_sets")
+        task = make_task(module.DeployExpressionSets)
+        task.version_check = "warn"
+        task._deployed_package = b"package"
+        expected = [{"definition": "Proc", "apiName": "Proc_V1", "versionNumber": 1, "status": "Active"}]
+        rows = {"Proc": [{"ApiName": "Proc_V1", "VersionNumber": 1, "IsActive": True, "Rank": 1},
+                         {"ApiName": "Proc_V4", "VersionNumber": 4, "IsActive": True, "Rank": 9}]}
+        with mock.patch.object(module, "deployed_versions", return_value=expected), \
+                mock.patch.object(task, "_org_versions", return_value=rows), \
+                mock.patch.object(task, "_overlay_findings", return_value=[]):
+            self.assert_hint(self.logged(task._check_versions))
+
+    def connect_task(self):
+        module = load("rlm_expression_set_connect")
+        return module, make_task(module.ApplyExpressionSetOverlay)
+
+    def test_the_relabel_command_names_no_org(self):
+        _, task = self.connect_task()
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(tempfile, "tempdir", root), \
+                mock.patch.object(task, "_definition_name", return_value="Proc"):
+            hint = task._relabel_hint("9QAx", {"Id": "9QMv", "ApiName": "Proc_V1", "IsActive": True},
+                                      {"step": "A label"}, None)
+        self.assert_hint(hint)
+
+    def test_the_health_report_restore_command_names_no_org(self):
+        module, task = self.connect_task()
+        with mock.patch.object(module._TaskLifecycle, "_version_state", return_value=False), \
+                mock.patch.object(module._TaskLifecycle, "find_referencing_procedure_plans", return_value=[]):
+            logged = self.logged(lambda: task._report_procedure_health(
+                "9QAx", "9QMv", taken_down=[], version_taken_down=True))
+        self.assert_hint(logged)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -149,7 +149,7 @@ class _TaskLifecycle(LifecycleCore):
         getattr(self.task.logger, level)(message)
 
     def restore_target_org(self):
-        return self.task.org_config.username
+        return "<sf_alias_or_username>"  # printed to the task log: names no org
 
     def command_target_org(self):
         return self.task._org_username()
@@ -812,7 +812,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
                 path = fh.name
         except OSError as exc:
             return f"could not save the labels to a file ({exc})."
-        command = relabel_command(path, target_org=self._org_username(),
+        command = relabel_command(path, target_org="<sf_alias_or_username>",
                                   es_api_name=self._definition_name(es_def_id),
                                   version_api_name=esv.get("ApiName"),
                                   no_activate=not final_active)
@@ -904,7 +904,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         ``version_may_be_half_written`` marks a failed definition PATCH: if the
         version still reads active, restoring a plan would route pricing to it,
         so the report says to inspect and deactivate the version first. Restore
-        commands name this org's username.
+        commands leave the org to the reader.
         """
         return self._lifecycle(False).report_procedure_health_impl(
             es_def_id, esv_id, taken_down=taken_down,

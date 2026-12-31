@@ -813,9 +813,9 @@ def test_failed_connect_mutation_keeps_procedure_plans_online():
 
     reactivate_fails = _MutationTask({"PPV_A": True}, fail_plan_reactivate=True)
     error2 = reactivate_fails.run(succeed=True)
-    check("the plan restore command targets the org's username",
-          any("--record-id PPV_A" in m and "user@example.org" in m
-              for m in reactivate_fails.logs))
+    check("the plan restore command leaves the org to the reader",
+          any("--record-id PPV_A" in m and "--target-org <sf_alias_or_username> " in m
+              and "user@example.org" not in m for m in reactivate_fails.logs))
     check("a failed plan reactivation after a successful mutation still raises",
           error2 is not None and "plan reactivate boom" in str(error2))
     check("a failed plan reactivation still prints the plan's restore command",
@@ -2262,13 +2262,14 @@ def test_label_restore_failure_prints_a_runnable_relabel_command():
                                "IsActive": True},
         labels={"A": "A Label", "Gone": "Gone Label"})
     hint = warnings[0] if warnings else ""
-    found = _re.search(r"relabel_expression_set\.py --target-org user@org\.test "
+    found = _re.search(r"relabel_expression_set\.py --target-org <sf_alias_or_username> "
                        r"--expression-set ESX --version ESX_V1 --labels-file (\S+) "
                        r"--no-cascade --confirm", hint)
     saved = _json.loads(Path(found.group(1)).read_text()) if found else None
     check("CCI label-restore failure prints a complete relabel command with the "
           "surviving labels, and never the token",
-          ok is False and saved == {"A": "A Label"} and "NOT-THIS" not in hint)
+          ok is False and saved == {"A": "A Label"} and "NOT-THIS" not in hint
+          and "user@org.test" not in hint)
     if found:
         Path(found.group(1)).unlink()
     task._restore_step_labels(
