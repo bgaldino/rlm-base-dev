@@ -778,6 +778,8 @@ check("an org that ran the flow: exactly one warning, which names the cure",
 check("…after one read of the settings", len(reads) == 1, reads)
 check("a build on a procedure of its own is said to leave no procedure selected, with the recovery",
       "leaves no procedure selected" in logs[0][1] and "unmeasured" not in logs[0][1]
+      and all(part in logs[0][1] for part in ("with no procedure selected, run", "resume the build",
+                                              "select your own procedure again"))
       and logs[0][1].index("with no procedure selected, run") < logs[0][1].index("resume the build")
       < logs[0][1].index("select your own procedure again"), logs)
 check("an org that never ran the flow: one read and nothing printed",

@@ -1213,6 +1213,7 @@ class FlowWiringTests(unittest.TestCase):
                             self.cfg["flows"]["prepare_promotions_default"]["description"]):
             self.assertRegex(description, r"leaves\s+no procedure selected")
             self.assertNotIn("unmeasured", description)
+            self.assertIn("With none selected", description)
             recovery = description[description.index("With none selected"):]
             self.assertLess(recovery.index("resume"), recovery.index("select your own procedure again"))
 

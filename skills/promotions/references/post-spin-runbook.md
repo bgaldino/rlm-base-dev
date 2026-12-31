@@ -258,7 +258,7 @@ one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricin
 `configure_revenue_settings` makes no such save while the page already shows the procedure. Run
 `prepare_promotions_default` again once the build has ended. [Measured: 2026-12-28, by a save of the
 shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
-second run of the flow; 264, one Enterprise scratch org each; not a whole rebuild]
+second run of the flow; 264, one Enterprise scratch org each] [Open: a whole rebuild]
 
 On an org that prices with a procedure of its own, the deploy leaves that procedure and its step alone, but
 `configure_revenue_settings` clears the selection and then saves the shipped procedure. While Promotions for
