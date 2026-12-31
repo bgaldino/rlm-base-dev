@@ -1,6 +1,7 @@
 """Small helpers shared by the management tasks that build SOQL strings."""
 import re
 from typing import List, Optional
+from urllib.parse import urlsplit
 
 
 def soql_quote(value) -> str:
@@ -8,6 +9,16 @@ def soql_quote(value) -> str:
     text = str(value).replace("\\", "\\\\").replace("'", "\\'")
     text = text.replace("\n", "\\n").replace("\r", "\\r")
     return f"'{text}'"
+
+
+def network_reason(error, url) -> str:
+    """A failed connection for the log: the error's class and text, with the instance's host replaced
+    (the host names the org, and the log is kept)."""
+    text = str(error)
+    host = urlsplit(url).hostname
+    if host:
+        text = re.sub(re.escape(host), "<instance>", text, flags=re.IGNORECASE)
+    return f"{type(error).__name__}: {text}"
 
 
 def option_text(value, option: str = "option", exc=ValueError) -> Optional[str]:

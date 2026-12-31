@@ -501,5 +501,59 @@ class SimulationLabelTest(LogCase):
         self.assertIn("Running the SFDMU load (simulation) for the target org", self.announced(True))
 
 
+class NetworkReasonTest(LogCase):
+    """A dropped connection's line keeps method, path, attempt and reason, without the host."""
+
+    URL = f"{INSTANCE}/services/data/v68.0/things"
+    REASON = "ConnectionError: HTTPSConnectionPool(host='<instance>', port=443): refused"
+
+    def dropped(self):
+        import requests
+
+        return requests.exceptions.ConnectionError(f"HTTPSConnectionPool(host='{HOST}', port=443): refused")
+
+    def send(self, module_name, class_name, method, outcomes, verb="get"):
+        import time
+
+        module = load(module_name)
+        task = make_task(getattr(module, class_name))
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(module.requests, "request", side_effect=outcomes):
+            logged = self.logged(lambda: getattr(task, method)(verb, self.URL))
+        self.assert_names_no_org(logged)
+        return task, logged
+
+    def test_every_retry_line_has_method_path_attempt_and_reason(self):
+        answered = mock.Mock(ok=True, status_code=204, text="")
+        answered.json.return_value = {}
+        for case in (RestCallTest.TASKS[0], *RestCallTest.TASKS[2:]):
+            with self.subTest(case[0]):
+                _, logged = self.send(*case, [self.dropped(), answered])
+                self.assertIn(f"GET /services/data/v68.0/things failed on attempt 1/3 ({self.REASON})", logged)
+
+    def test_the_last_attempt_and_the_raised_error_keep_the_reason(self):
+        task, logged = self.send(*RestCallTest.TASKS[2], [self.dropped()] * 3)
+        self.assertIn(f"Failed GET request to /services/data/v68.0/things after 3 attempt(s): {self.REASON}", logged)
+        task.context_id = "0ct"
+        module = load("rlm_extend_stdctx")
+        with mock.patch.object(task, "_make_request", return_value=None), \
+                self.assertRaises(module.CumulusCIException) as raised:
+            task._write("patch", self.URL, {}, {}, "update it")
+        self.assertIn(self.REASON, str(raised.exception))
+        self.assertNotIn(HOST, str(raised.exception))
+
+    def test_a_dropped_creation_post_keeps_the_reason_in_the_raised_error(self):
+        module = load("rlm_extend_stdctx")
+        task = make_task(module.ExtendStandardContext, {"developerName": "Ctx"})
+        task.instance_url, task.access_token = INSTANCE, "tok"
+        with mock.patch.object(module.requests, "request", side_effect=self.dropped()), \
+                mock.patch.object(task, "_recover_context_id", return_value=None), \
+                self.assertRaises(RuntimeError) as raised:
+            self.logged(task._extend_context_definition)
+        self.assertIn("connection drop", str(raised.exception))
+        self.assertIn(self.REASON, str(raised.exception))
+        self.assertNotIn(HOST, str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

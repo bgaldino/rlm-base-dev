@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from typing import Dict, List
 
 # Import before CumulusCI: see tasks/soql_utils.py usage elsewhere (cumulusci replaces the tasks package path).
-from tasks.soql_utils import option_text, positive_int, project_api_version, soql_quote
+from tasks.soql_utils import network_reason, option_text, positive_int, project_api_version, soql_quote
 
 try:
     import requests
@@ -81,7 +81,8 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
                     raise
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
-                    f"{method.upper()} {urlsplit(url).path} failed ({type(exc).__name__}); retrying ({attempt}/{attempts - 1})"
+                    f"{method.upper()} {urlsplit(url).path} failed on attempt {attempt}/{attempts} "
+                    f"({network_reason(exc, url)}); retrying"
                 )
                 time.sleep(2 * attempt)
 

@@ -5,7 +5,7 @@ from typing import List
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_flag, option_text, project_api_version, requested_names, soql_quote
+from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote
 
 # Why: skills/cci-orchestration/references/custom-task-authoring.md → Import Pattern (tasks.* first) and Task Options (no offline process_bool_arg fallback).
 try:
@@ -257,7 +257,8 @@ class RefreshDecisionTable(SFDXBaseTask):
                     raise
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
-                    f"{method.upper()} {urlsplit(url).path} failed ({type(exc).__name__}); retrying ({attempt}/{CONNECTION_ATTEMPTS - 1})"
+                    f"{method.upper()} {urlsplit(url).path} failed on attempt {attempt}/{CONNECTION_ATTEMPTS} "
+                    f"({network_reason(exc, url)}); retrying"
                 )
                 time.sleep(2 * attempt)
         if response.ok:
