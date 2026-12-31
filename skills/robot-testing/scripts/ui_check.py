@@ -41,6 +41,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -153,16 +154,18 @@ def cmd_shot(args):
         driver.quit()
 
 
-def _hide(text, secret):
-    """``text`` with a marker for ``secret``, as it is and as JSON writes it with and without \\u escapes."""
-    forms = {secret, json.dumps(secret)[1:-1], json.dumps(secret, ensure_ascii=False)[1:-1]} if secret else ()
-    for form in sorted(forms, key=len, reverse=True):
-        text = text.replace(form, "<password removed>")
-    return text
+def _error_codes(answer):
+    """The error codes in a failed REST answer, each after a space, and nothing else of it."""
+    try:
+        rows = json.loads(answer)
+    except ValueError:
+        return ""
+    codes = [row.get("errorCode") for row in (rows if isinstance(rows, list) else [rows]) if isinstance(row, dict)]
+    return "".join(" " + code for code in codes if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", code))
 
 
-def _rest(instance, token, method, path, body=None, secret=None):
-    """One REST call. ``secret`` is taken out of a failed answer's text before that is cut and shown."""
+def _rest(instance, token, method, path, body=None, show_answer=True):
+    """One REST call. ``show_answer=False``: a failure shows the status and the error codes, not the answer."""
     req = urllib.request.Request(
         instance + "/services/data/v68.0" + path, method=method,
         data=json.dumps(body).encode() if body is not None else None,
@@ -172,8 +175,9 @@ def _rest(instance, token, method, path, body=None, secret=None):
             raw = resp.read()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
-        answer = _hide(exc.read().decode("utf-8", "replace"), secret)[:300]
-        raise SystemExit("REST %s %s failed: HTTP %s %s" % (method, path, exc.code, redact_session_urls(answer)))
+        answer = exc.read()
+        shown = " " + redact_session_urls(answer[:300].decode("utf-8", "replace")) if show_answer else _error_codes(answer)
+        raise SystemExit("REST %s %s failed: HTTP %s%s" % (method, path, exc.code, shown))
 
 
 def _password(args):
@@ -189,7 +193,7 @@ def cmd_set_password(args):
     password = _password(args) if args.confirm else None
     instance, token = org_auth(args.target_org)
     soql = "SELECT Id FROM User WHERE Username = " + soql_quote(args.username)
-    rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql), secret=password)["records"]
+    rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql))["records"]
     if not rows:
         raise SystemExit("no such user")
     if not args.confirm:
@@ -197,7 +201,7 @@ def cmd_set_password(args):
               "pass --confirm to set it" % (args.username, args.target_org))
         return
     _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password},
-          secret=password)
+          show_answer=False)
     print("password set for", args.username)
 
 
