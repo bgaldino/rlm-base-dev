@@ -866,7 +866,7 @@ while IFS= read -r wt <&4; do
       if ui_said="$(cd "$REPO_ROOT" && env -u RLM_SETUP_UI_PYTHON "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$wt")"; then
         log "Browser setup venv: $ui_said"
       else
-        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). To try again, in $REPO_ROOT: python3 -m tasks.setup_ui_utils $(printf '%q' "$wt")"
+        warn "Browser setup venv: $wt/.venv-ui was rebuilt, but it isn't ready (${ui_said:-no reason given}). When RLM_SETUP_UI_PYTHON is set, the Document Builder step uses that interpreter instead, and this command needs it unset. To try again, in $REPO_ROOT: python3 -m tasks.setup_ui_utils $(printf '%q' "$wt")"
       fi
     fi
   fi
@@ -888,7 +888,7 @@ elif [ ! -d "$ui_home/.venv-ui" ]; then
     UI_SEEN=$((UI_SEEN + 1))
     log "Browser setup venv: $ui_said"
   else
-    warn "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). To try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
+    warn "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). When RLM_SETUP_UI_PYTHON is set, the Document Builder step uses that interpreter instead, and this command needs it unset. To try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
   fi
 fi
 log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"

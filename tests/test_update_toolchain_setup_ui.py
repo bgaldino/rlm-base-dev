@@ -52,6 +52,8 @@ def rebuild_functions():
     return m.group(0)
 
 
+OVERRIDE = ("When RLM_SETUP_UI_PYTHON is set, the Document Builder step uses that interpreter instead, "
+            "and this command needs it unset.")
 STAND_IN = 'refresh_venv() { VENV_REBUILT=0; printf "REFRESH %s: %s\\n" "$2" "$1"; }\n'
 
 
@@ -168,7 +170,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         warnings = [line for line in out.splitlines() if line.startswith("WARN")]
         self.assertEqual(len(warnings), 1, out)
         self.assertIn("not-there.txt", warnings[0])  # the reason, from pip
-        self.assertIn(f"in {self.repo}: cci task run validate_setup -o auto_fix_ui true", warnings[0])
+        self.assertIn(f"{OVERRIDE} To try again, in {self.repo}: cci task run validate_setup -o auto_fix_ui true", warnings[0])
         self.assertIn("browser setup venv: 0 found", out)
         self.assertEqual(self.state(), utils.MISSING)
         self.assertFalse((self.repo / ".venv-ui").exists())
@@ -307,6 +309,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertEqual(len(warnings), 1, out)
         self.assertIn(f"{self.repo}/.venv-ui was rebuilt, but it isn't ready", warnings[0])
         self.assertIn("no network", warnings[0])
+        self.assertIn(f"{OVERRIDE} To try again, in {self.repo}: ", warnings[0])
         self.assertEqual(shlex.split(self.repair_command(warnings[0])), ["python3", "-m", "tasks.setup_ui_utils", str(self.repo)])
         self.assertTrue((self.repo / ".venv-ui" / "bin" / "python").exists())  # kept: it was there before
         self.assertEqual(self.browser(self.repo), [])
