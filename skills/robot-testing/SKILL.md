@@ -159,9 +159,8 @@ with no driver set (WARN) and an override that does not run cleanly (FAIL).
 ## Live UI checks outside a suite
 
 To look at a page once, check it as a test user, or test a FlexiPage in a shared org, read
-`skills/robot-testing/references/live-ui-checks.md` (the `scripts/ui_check/ui_check.py` helper:
-frontdoor login, screenshot, shadow-DOM text, REST test-user password, test-app page
-assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents.md`.
+`references/live-ui-checks.md` (the helper `<skill_dir>/scripts/ui_check.py`, run with a Python that has
+Selenium; `<skill_dir>` is the absolute path of the folder that holds this file). A sandboxed agent also needs `toolchain/references/sandboxed-agents.md`.
 
 ---
 

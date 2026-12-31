@@ -5,7 +5,11 @@ test a FlexiPage in a shared org without touching what other people see. For
 behavioral Robot changes, the verification rule in `SKILL.md` still applies; this
 file is the lightweight path for investigation and for one-off evidence.
 
-## The helper: `scripts/ui_check/ui_check.py`
+## The helper: `<skill_dir>/scripts/ui_check.py`
+
+It does the frontdoor login, the screenshot, the shadow-DOM text and the REST test-user password; the
+test-app page assignment is by hand, below. `<skill_dir>` is the absolute path of the folder that holds
+this skill's `SKILL.md`.
 
 Selenium + Chrome for Testing, nothing else. Tests: `python tests/test_ui_check.py`.
 Run it with a Python that has selenium (the CumulusCI pipx venv). Environment:
@@ -14,7 +18,7 @@ Run it with a Python that has selenium (the CumulusCI pipx venv). Environment:
 this unsandboxed), `HEADED=1` for a visible window.
 
 ```bash
-python scripts/ui_check/ui_check.py shot --target-org <sf alias or username> \
+python3 "<skill_dir>/scripts/ui_check.py" shot --target-org <sf alias or username> \
     --path /lightning/r/Account/<id>/view --out shot.png --text
 ```
 
@@ -53,8 +57,8 @@ For role-specific checks (a rep, a billing user) the sf user is the wrong identi
 ```bash
 # Each agent Bash call is a fresh shell: export and use the passwords in one call.
 export UI_CHECK_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_urlsafe(12)+"aA1!")')"
-python scripts/ui_check/ui_check.py set-password --target-org <o> --username <u> --password-env UI_CHECK_PASSWORD --confirm
-python scripts/ui_check/ui_check.py user-shot --target-org <o> --username <u> \
+python3 "<skill_dir>/scripts/ui_check.py" set-password --target-org <o> --username <u> --password-env UI_CHECK_PASSWORD --confirm
+python3 "<skill_dir>/scripts/ui_check.py" user-shot --target-org <o> --username <u> \
     --password-env UI_CHECK_PASSWORD \
     --path /lightning/page/home --out user.png --text
 ```
