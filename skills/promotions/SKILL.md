@@ -26,7 +26,7 @@ metadata:
 
 Use this skill to make a promotion real on an org: a `Promotion` whose rule is compiled into the promotions
 rule library, active, and applied to a quote line by the quote recommendation engine, with a query that
-proves it. It is written for workshops and tests, for any consumer of the repo.
+proves it. It is written for workshops and tests.
 
 **Promotion setup is a manual post-spin step and never part of a standard build.** Repo policy [Repo:
 cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have nothing to
@@ -41,7 +41,7 @@ and `Promotion` rows are not known to survive a spin or clone, so run the setup 
 [Open: spin an org from a template of an org with a populated promotions library and count RuleLibrary and
 Promotion rows; control: the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule
-libraries, the pricing step, the default library, then `manage_promotions`). No other flow calls it.
+libraries, the pricing step, the default library, then `manage_promotions`).
 [Repo: cumulusci.yml]
 
 > **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
@@ -51,11 +51,11 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 > Configure stops while `enableGlobalPromotionsForRevenueCloud` is on: "We couldn't show promotions because
 > there's no active Promotions Rule Library."
 > [The way back](references/post-spin-runbook.md#open-the-configurator-again).
-> **A rebuild takes the step out, and discounts stop:** run `prepare_promotions_default` again
-> ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)). To switch promotions off,
-> [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
-> [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs] An org on its own
-> procedure stops the build [Open: not run].
+> **A rebuild deploys the shipped procedure without the step; discounts stop:** run
+> `prepare_promotions_default` again ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)).
+> To switch promotions off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
+> [Measured: 2026-12-28, 2026-12-29, 264, two Enterprise scratch orgs] On its own procedure the build
+> may stop [Open: unmeasured until a live rebuild runs].
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 

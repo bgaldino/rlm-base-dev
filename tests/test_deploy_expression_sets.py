@@ -776,6 +776,8 @@ check("an org that ran the flow: exactly one warning, which names the cure",
       [level for level, _ in logs] == ["WARNING"]
       and "cci flow run prepare_promotions_default" in logs[0][1], logs)
 check("…after one read of the settings", len(reads) == 1, reads)
+check("the stop of a build on a procedure of its own is given as unmeasured, not as certain",
+      "unmeasured until a live rebuild runs" in logs[0][1] and "and the build stops" not in logs[0][1], logs)
 check("an org that never ran the flow: one read and nothing printed",
       promotions_logs({"defaultCatalog": "x"}) == ([], ["u@x.test"]))
 check("another default library, which the flow did not make: nothing printed",
