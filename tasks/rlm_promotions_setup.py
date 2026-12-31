@@ -285,6 +285,7 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
         if not self._sobject_exists("RuleLibrary"):
             raise CommandException("RuleLibrary is not available on this org; see the promotions skill, Org prerequisites.")
         version, steps = self._procedure()
+        self._refuse_foreign_steps(steps)  # first: the other refusals' advice assumes the steps are this flow's
         self._refuse_unfit_org(steps)
         self._refuse_unsavable(version, steps)
         lib = self._our_library()
@@ -387,6 +388,7 @@ class ManagePromotionExecutionStep(PromotionsSetupTask):
     def _add(self, wanted: Dict):
         procedure = self._pricing_procedure()
         version, steps = self._procedure()
+        self._refuse_foreign_steps(steps)  # first: the other refusals' advice assumes the steps are this flow's
         self._refuse_unfit_org(steps)
         self._require_library()
         overlay, why = self._refuse_unsavable(version, steps)

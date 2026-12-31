@@ -681,6 +681,16 @@ class Setup(unittest.TestCase):
                           cross_check=mock.Mock(side_effect=AssertionError("the overlay task's cross-check ran first")))
         self.assertEqual((org.writes, org.steps), ([], before))
 
+    def test_a_renamed_group_of_another_library_is_named_before_the_library(self):
+        """The group renamed and its ExecutePromotions on another library: setup names the steps first, since the
+        other-library advice (take the step out with the removal) would only meet the removal's refusal."""
+        steps = [dict(s, **({"name": "MyPromoGroup"} if s["name"] == "ApplyPromotions" else {}),
+                      **({"parentStep": "MyPromoGroup"} if s.get("parentStep") == "ApplyPromotions" else {}))
+                 for s in promotion_steps("Theirs")]
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
+            self.refused(Org(["Theirs", OURS], steps=deepcopy(steps)), cls,
+                         "step named .*ExecutePromotions.* that is not the one this flow writes")
+
     def test_a_step_that_turns_into_another_element_on_a_later_read_is_not_removed(self):
         """The removal's first read finds this flow's step. On the save's preflight read (GET 2), or on its fresh read
         after the switch-off (GET 3), ExecutePromotions is a price revision of the same name, step type and parent.
