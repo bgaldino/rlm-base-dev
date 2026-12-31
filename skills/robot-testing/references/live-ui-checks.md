@@ -13,6 +13,7 @@ this skill's `SKILL.md`.
 
 All three commands need the `sf` CLI, signed in to the org you name. `shot` and `user-shot` also need
 Selenium and Chrome for Testing: run them with a Python that has selenium (the CumulusCI pipx venv).
+Without `sf`, a sign-in or Selenium the command says so on one line and exits 2.
 The tests are in a clone of the repository only: `python tests/test_ui_check.py`, from its root. Environment:
 `CHROME_BINARY` and `CHROMEDRIVER_PATH` (Chrome for Testing; see
 `toolchain/references/sandboxed-agents.md` for the paths and for why a sandboxed agent must run

@@ -15,8 +15,8 @@ Org access: deletes.
 ``set-password --confirm`` overwrites a password, which cannot be restored; it removes no record. Without
 ``--confirm`` it reads, as ``shot`` and ``user-shot`` do.
 
-Exit codes: 0 done; 1 the work failed, also when Selenium or the sf CLI is missing or nobody is signed in;
-2 wrong options.
+Exit codes: 0 done; 1 the work failed, or the password's environment variable is empty; 2 wrong options,
+Selenium or the sf CLI is missing, or the sf CLI gives no sign-in to the org.
 
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
@@ -56,7 +56,7 @@ _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True
 try:
     from session_url import fetch_session_url, redact_session_urls
-    from sf_token import org_auth
+    from sf_token import SfTokenError, org_auth
     from soql_literal import soql_quote
 finally:  # a process that imports this file keeps its own setting
     sys.dont_write_bytecode = _no_bytecode
@@ -79,6 +79,10 @@ return Array.from(new Set(out));
 """
 
 
+class NotReady(Exception):
+    """Selenium, the sf CLI or a sign-in is missing: ``main`` prints the message on one line and exits 2."""
+
+
 class OneOrg(argparse.Action):
     # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
 
@@ -93,8 +97,12 @@ class OneOrg(argparse.Action):
 
 
 def make_driver():
-    from selenium import webdriver
-    from selenium.webdriver.chrome.service import Service
+    try:
+        from selenium import webdriver
+        from selenium.webdriver.chrome.service import Service
+    except ImportError as exc:
+        raise NotReady(f"this Python cannot import selenium ({exc}); use one that has it, "
+                       "such as the one of the CumulusCI pipx venv") from None
 
     options = webdriver.ChromeOptions()
     binary = os.environ.get("CHROME_BINARY")
@@ -107,6 +115,16 @@ def make_driver():
     driver_path = os.environ.get("CHROMEDRIVER_PATH")
     service = Service(driver_path) if driver_path else Service()
     return webdriver.Chrome(service=service, options=options)
+
+
+def _sign_in(org):
+    """The org's address and token from the sf CLI."""
+    try:
+        return org_auth(org)
+    except FileNotFoundError:
+        raise NotReady("the Salesforce CLI ('sf') was not found on PATH; install it or fix PATH") from None
+    except SfTokenError as exc:
+        raise NotReady(redact_session_urls(exc)) from None
 
 
 @contextlib.contextmanager
@@ -129,7 +147,7 @@ def frontdoor_login(driver, org, path="/lightning/page/home"):
     try:
         url = fetch_session_url(org, path)
     except RuntimeError as exc:  # already redacted
-        raise SystemExit(str(exc)) from None
+        raise NotReady(str(exc)) from None
     try:
         with _selenium_debug_off():
             driver.get(url)
@@ -207,7 +225,7 @@ def cmd_set_password(args):
     """Set a password through the REST password resource (sf org generate password needs
     the user to be an org-authenticated user, which test users are not)."""
     password = _password(args) if args.confirm else None
-    instance, token = org_auth(args.target_org)
+    instance, token = _sign_in(args.target_org)
     soql = "SELECT Id FROM User WHERE Username = " + soql_quote(args.username)
     rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql))["records"]
     if not rows:
@@ -250,7 +268,7 @@ def _login_as(driver, instance, username, password):
 
 
 def cmd_user_shot(args):
-    instance, _ = org_auth(args.target_org)
+    instance, _ = _sign_in(args.target_org)
     password = _password(args)
     driver = make_driver()
     try:
@@ -293,7 +311,11 @@ def main(argv=None):
     us.add_argument("--text", action="store_true")
     us.set_defaults(func=cmd_user_shot)
     args = parser.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except NotReady as exc:
+        print(" ".join(str(exc).split()), file=sys.stderr)
+        raise SystemExit(2) from None
 
 
 if __name__ == "__main__":

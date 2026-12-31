@@ -55,7 +55,7 @@ class UiCheckTest(unittest.TestCase):
 
     def test_missing_url_exits_without_echoing_output(self):
         for code in (0, 1):
-            with self.assertRaises(SystemExit) as ctx:
+            with self.assertRaises(ui_check.NotReady) as ctx:
                 self.login(subprocess.CompletedProcess([], code, "not json " + URL, ""))
             self.assertNotIn("SECRET", str(ctx.exception))
 
@@ -114,6 +114,40 @@ class UiCheckTest(unittest.TestCase):
             self.assertIn("unrecognized arguments: " + short, err.getvalue())
             auth.assert_not_called()
             urlopen.assert_not_called()
+
+    def stopped(self, command, *patches):
+        """Start ``command`` under ``patches``; return (exit code, the lines on stderr)."""
+        more = {"shot": ["--out", "x.png"], "set-password": ["--username", "u", "--password-env", "V"],
+                "user-shot": ["--username", "u", "--password-env", "V", "--out", "x.png"]}[command]
+        err = io.StringIO()
+        with mock.patch.dict(ui_check.os.environ, {"V": "pw"}), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as stop:
+            for patch in patches:
+                patch.start()
+                self.addCleanup(patch.stop)
+            ui_check.main([command, "--target-org", "alias", *more])
+        return stop.exception.code, err.getvalue().splitlines()
+
+    def test_a_missing_tool_or_sign_in_exits_2_with_one_line(self):
+        refused = subprocess.CompletedProcess([], 1, json.dumps(
+            {"status": 1, "name": "NamedOrgNotFoundError", "message": "No authorization\nfound for alias. " + URL}), "")
+        no_selenium = mock.patch.dict(sys.modules, {"selenium": None})
+        no_sf = (mock.patch("shutil.which", return_value=None), mock.patch("subprocess.run", side_effect=FileNotFoundError("sf")))
+        no_sign_in = (mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=refused))
+        driver = mock.patch.object(ui_check, "make_driver")
+        auth = mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN"))
+        for command, patches, words in (
+                ("shot", [no_selenium], "selenium"), ("user-shot", [no_selenium, auth], "selenium"),
+                ("shot", [driver, *no_sf], "'sf'"), ("user-shot", no_sf, "'sf'"), ("set-password", no_sf, "'sf'"),
+                ("shot", [driver, *no_sign_in], "No authorization found"),
+                ("user-shot", no_sign_in, "No authorization found"),
+                ("set-password", no_sign_in, "No authorization found")):
+            with self.subTest(command=command, words=words):
+                code, lines = self.stopped(command, *patches)
+                self.doCleanups()
+                self.assertEqual((code, len(lines)), (2, 1), lines)
+                self.assertIn(words, lines[0])
+                self.assertNotIn("SECRET", lines[0])
 
     def set_password(self, username, *more, found=True):
         """Run set-password against a fake transport; return (the requests it sent, what it printed).
