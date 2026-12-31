@@ -427,6 +427,10 @@ class Setup(unittest.TestCase):
             self.refused(org, cls, f"My_Procedure is on the context definition My_Context, not on {mod.TRANSACTION_CONTEXT}"
                          ".*This task changed no promotions setup")
             self.assertEqual((org.writes, org.steps), ([], before))
+        org = Org([OURS], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="")
+        self.refused(org, mod.ManagePromotionExecutionStep, "My_Procedure is on a context definition whose name could "
+                     f"not be read, not on {mod.TRANSACTION_CONTEXT}.*with a promotions library on its context")
+        self.assertEqual(org.writes, [])
         org = Org([OURS], steps=promotion_steps(), default_procedure="Mine", procedures={"Mine": ["My_Procedure"]},
                   procedure_context="My_Context")
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")  # a removal needs no library

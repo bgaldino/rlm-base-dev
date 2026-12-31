@@ -18,12 +18,12 @@ None of them replaces a promotions setup it did not make: another default librar
 Promotion Execution step that names another library, stops each task before it writes. So does an org where
 Promotions for Transactions is off; only the removal works there.
 
-All of it works on one procedure: the default pricing procedure selected on the Revenue Settings page,
-or the shipped one when none is selected. CheckDefaultPricingProcedure runs first in both flows, and each setup task and
-the removal ask the same first. A label that names no procedure or more than one, a procedure without the step the
-Promotion Execution step goes after, or one that does not resolve a name that step reads or writes, is refused before
-any promotions setup is written; so is a save the overlay task would refuse (its own read-only checks run first). The
-question opens a page in a
+All of it works on one procedure: the default pricing procedure selected on the Revenue Settings page, or the shipped
+one when none is selected. CheckDefaultPricingProcedure runs first in both flows, and each setup task and the removal
+ask the same first. A label that names no procedure or more than one, a procedure without the step the Promotion
+Execution step goes after, one that does not resolve a name that step reads or writes, or a selected one on another
+context definition than the library's, is refused before any promotions setup is written; so is a save the overlay
+task would refuse (its own read-only checks run first). The question opens a page in a
 browser. On a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here.
 """
 import json
@@ -140,7 +140,8 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         """The overlay the add saves and why, (None, "") when the step is in and right and nothing is saved. Raises
         when that save would fail, before any write: so every setup task asks this first; the removal does not. A
         failed save leaves the procedure inactive. The checks: a step of another element with one of this flow's
-        names, a part of the step or a changed one, a missing anchor step, a name the procedure does not resolve, and
+        names, a part of the step or a changed one, a selected procedure on another context definition than the library's,
+        a missing anchor step, a name the procedure does not resolve, and
         then the read-only checks the save itself runs (placement and versions): one function for both."""
         self._refuse_foreign_steps(steps)
         overlay, why = self._planned_save(version, steps)
@@ -148,11 +149,13 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             return None, ""
         other = sorted(self._procedure_contexts - {TRANSACTION_CONTEXT})
         if other:
+            where = (f"the context definition {', '.join(other)}" if all(other)
+                     else "a context definition whose name could not be read")
             raise CommandException(
-                f"{self._pricing_procedure()} is on the context definition {', '.join(other)}, not on {TRANSACTION_CONTEXT}, "
+                f"{self._pricing_procedure()} is on {where}, not on {TRANSACTION_CONTEXT}, "
                 f"which the promotions library of this flow is on. The platform saves a Promotion Execution step only "
                 "with a library on the procedure's context, so a save would fail and leave the procedure inactive. Add "
-                "the step to that procedure by hand: skills/promotions/references/promotion-execution-and-side-panel.md. "
+                "the step to that procedure by hand, with a promotions library on its context: skills/promotions/references/promotion-execution-and-side-panel.md. "
                 "This task changed no promotions setup.")
         have = {s.get("name") for s in steps}
         for anchor in [(step.get("placement") or {}).get("afterStep") for step in overlay["addSteps"]]:
