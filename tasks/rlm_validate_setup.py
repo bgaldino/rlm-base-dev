@@ -146,7 +146,7 @@ class ValidateSetup(BaseTask):
         "require_ui": {
             "description": (
                 "When true, Playwright for the browser setup scripts (.venv-ui) that is "
-                "missing or does not work is a failure that names the command to run. "
+                "missing or does not work is a failure that says what to do. "
                 "When false, it is a warning, and a failure only when auto_fix_ui could "
                 "not set it up. A build passes false. Default: true."
             ),

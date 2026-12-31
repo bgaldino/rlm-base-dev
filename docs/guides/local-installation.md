@@ -522,7 +522,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Playwright for the browser setup steps
 
-   Playwright is a required part of setup: `validate_setup` fails without it, and names the command to run. (`-o require_ui false` makes that a warning.) A build still completes without it, for now: it only warns, `enable_document_builder_toggle` (step 2 of `prepare_docgen`) then uses the Robot setup above, and `enable_revenue_insights` changes nothing. Playwright gives a clearer failure and needs no ChromeDriver. `scripts/bash/update-toolchain.sh` creates its environment, `.venv-ui`, in the main checkout; if it can't (a blocked download, for example), the script ends in failure with the command to run. To create it yourself, in a fresh clone for example, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
+   Playwright is a required part of setup: `validate_setup` fails without it, and says what to do (usually the command to run). (`-o require_ui false` makes that a warning.) A build still completes without it, for now: it only warns, `enable_document_builder_toggle` (step 2 of `prepare_docgen`) then uses the Robot setup above, and `enable_revenue_insights` changes nothing. Playwright gives a clearer failure and needs no ChromeDriver. `scripts/bash/update-toolchain.sh` creates its environment, `.venv-ui`, in the main checkout; if it can't (a blocked download, for example), the script ends in failure with the command to run. To create it yourself, in a fresh clone for example, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
 
    ```bash
    cci task run validate_setup -o auto_fix_ui true
