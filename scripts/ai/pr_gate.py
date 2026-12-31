@@ -1590,6 +1590,7 @@ STDLIB_SUITES = [
     "tests/test_snapshot_help.py",
     "tests/test_snapshot_site_guide.py",
     "tests/test_sync_skill_copies.py",
+    "tests/test_task_log_identifiers.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
     "tests/test_update_toolchain_cci.py",
