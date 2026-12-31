@@ -14,9 +14,14 @@ unmissable difference). Compare a layered or reloaded org's capture against
 a single-shape baseline. A capture is only comparable with one made by the same version of this
 tool: recapture the baseline after changing it.
 
-  python scripts/sfdmu_product_view.py capture --target-org <sf alias or username> \
+  python3 "<skill_dir>/scripts/sfdmu_product_view.py" capture --target-org <sf alias or username> \\
       --shape q3 [--sku LP001 --sku OF001] --out q3-view.json
-  python scripts/sfdmu_product_view.py compare baseline.json candidate.json
+  python3 "<skill_dir>/scripts/sfdmu_product_view.py" compare baseline.json candidate.json
+
+Org access: reads.
+
+Exit codes: 0 done, or no difference; 1 `compare` found a difference; 2 a platform error or wrong options; 3 a field
+the tool neither compares nor skips.
 
 `capture` is read-only. It exits 3 when PCM returns a filled field the tool neither compares nor
 deliberately skips (`READ`/`SKIPPED`), so a field the platform adds can't pass unseen, and 2 on a
@@ -38,15 +43,34 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
-from sf_rest import SfRestError, Transport  # noqa: E402
-from soql_literal import soql_text  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from sf_rest import SfRestError, Transport  # noqa: E402
+    from soql_literal import soql_text  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
+REPO = Path(__file__).resolve().parents[3]
 
 SHAPE_PLANS = {"qb": "datasets/sfdmu/qb/en-US/qb-pcm", "q3": "datasets/sfdmu/q3/en-US/q3-pcm",
                "mfg": "datasets/sfdmu/mfg/en-US/mfg-pcm"}
 BULK_BATCH = 20  # the PCM bulk API rejects more (EPC_PAPI_PROD_DETAILS_008)
 SOQL_BATCH = 200
+
+
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
 
 
 def shape_skus(shape: str, root: Path = REPO) -> List[str]:
@@ -413,10 +437,11 @@ def compare(base: Dict[str, Any], cand: Dict[str, Any]) -> List[str]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("capture", help="Read the product view from an org (read-only).")
-    c.add_argument("--target-org", required=True, help="SF CLI alias or username; not a CCI alias.")
+    c.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username; not a CCI alias.")
     c.add_argument("--shape", choices=sorted(SHAPE_PLANS), required=True)
     c.add_argument("--sku", action="append", help="Limit to these SKUs (repeatable).")
     c.add_argument("--out", required=True)

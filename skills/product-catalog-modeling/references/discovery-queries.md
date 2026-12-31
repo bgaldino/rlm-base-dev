@@ -25,6 +25,6 @@ sf data query --target-org <sf_alias> -q "SELECT Family, COUNT(Id) n FROM Produc
 What the repo ships, offline: the PCM plans `datasets/sfdmu/qb/en-US/qb-pcm/`,
 `datasets/sfdmu/q3/en-US/q3-pcm/` and `datasets/sfdmu/mfg/en-US/mfg-pcm/`, each with a
 README that lists its objects, keys and counts. `python scripts/ai/query_erd.py describe <Object>`
-gives fields offline. `python scripts/sfdmu_product_view.py capture` reads what the
+gives fields offline. `sfdmu_product_view.py capture` reads what the
 configurator sees for a built org (see `sfdmu-data-plans`); outside the qb and q3 PCM plans,
 pass `--sku` for your products.

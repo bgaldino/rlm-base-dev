@@ -157,7 +157,7 @@ Every step must be safe to run twice:
 
 - **Data plans:** Upsert on stable externalIds; status objects take `skipExistingRecords: true`, or the second load
   sends `Status = Draft` to Active records and is refused (`sfdmu-data-plans`).
-- **Catalog:** run `scripts/check_classification_attrs.py` after the PCM load and follow `product-catalog-loading` → `plan-loading.md` step 5
+- **Catalog:** run `check_classification_attrs.py` of `product-catalog-loading` after the PCM load and follow `product-catalog-loading` → `plan-loading.md` step 5
   for any second pass; extract only after the check exits 0.
 - **Procedure overlays:** skip the save when no step is new or changed.
 - **CML:** `import_cml` re-creates the model's constraint records on every load: count that as designed. A changed model
