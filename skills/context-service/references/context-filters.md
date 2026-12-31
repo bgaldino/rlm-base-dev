@@ -24,7 +24,7 @@ right rows in a document (Measured). Help does not support it, so keep to the li
 
 ## Write one
 
-`scripts/context_service/definition/manage_context_filter.py` takes a small JSON spec, builds the request and reads the
+`<skill_dir>/scripts/manage_context_filter.py` takes a small JSON spec, builds the request and reads the
 filter back. The definition needs an active version.
 
 ```json
@@ -37,7 +37,7 @@ filter back. The definition needs an active version.
 ```
 
 ```bash
-python scripts/context_service/definition/manage_context_filter.py --target-org <sf_alias_or_username> \
+python3 "<skill_dir>/scripts/manage_context_filter.py" --target-org <sf_alias_or_username> \
   --context <DeveloperName> --create <FilterApiName> --spec spec.json --label "<display name>"
 python scripts/docgen/docgen_template_manage.py update <template> --org <sf_alias_or_username> \
   --context-filter <FilterApiName> --reactivate

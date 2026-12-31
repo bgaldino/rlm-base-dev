@@ -131,7 +131,7 @@ persistContextData` (+ `queryContextTags`) as invocable actions in one Flow — 
 one-request guarantee, zero Apex, only the GA perm. Build it as a reusable subflow.
 
 A ready-to-run, fill-in-the-placeholders version of the snippet above is at
-`scripts/context_service/examples/contextServiceLifecycle.apex` — copy it, fill in
+`<skill_dir>/assets/contextServiceLifecycle.apex` — copy it, fill in
 the 3 placeholders from `describe_context.py`, and run with `sf apex run --file`.
 
 > **One caveat that no path escapes:** a **dirty** persist through the default
@@ -690,6 +690,6 @@ PATCH builders (`build_update_attributes_body`, `build_write_tags_body`) and the
   resources row.
 - `authoring-and-lifecycle.md` — activation/deactivation, `intents`, `fieldType`,
   `isTransient` (the design-time knobs that gate what persist can write).
-- `scripts/context_service/README.md` — per-script flags, examples, caveats.
+- [toolkit-scripts.md](toolkit-scripts.md) — per-script flags, examples, caveats.
 - `trace_context.py` — design-time field↔tag↔attribute tracer (the static
   companion to runtime `query-record` / `persist`).

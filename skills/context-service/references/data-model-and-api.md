@@ -242,7 +242,7 @@ just nodes + mappings + tags.
 > **Normalization note.** The file-based `.contextDefinition` MDAPI format /
 > internal validator uses a slightly different allow-list (`INTEGER` instead of
 > `INT`, lowercased intents). Treat the **platform enum above as canonical**; the
-> offline plan validator (`scripts/context_service/definition/validate_context_plan.py`) checks
+> offline plan validator (`<skill_dir>/scripts/validate_context_plan.py`) checks
 > against it. Normalize to the platform values when authoring plan JSON.
 
 ## Connect API vs SObject REST

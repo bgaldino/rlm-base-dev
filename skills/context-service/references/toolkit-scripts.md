@@ -8,8 +8,23 @@ query/inspect → persist back to SObjects). These complement the CCI tasks
 work that does not fit the "apply-a-plan-to-an-org" task mold.
 
 Full guidance lives in the **context-service skill**:
-`skills/context-service/SKILL.md` (+ `data-model-and-api.md`,
-`authoring-and-lifecycle.md`, `runtime-and-persistence.md`).
+[SKILL.md](../SKILL.md) (+ [data-model-and-api.md](data-model-and-api.md),
+[authoring-and-lifecycle.md](authoring-and-lifecycle.md), [runtime-and-persistence.md](runtime-and-persistence.md)).
+
+In the commands below, `<skill_dir>` is the absolute path of the folder that holds that `SKILL.md`
+(`skills/context-service/` in a clone). Every other path is relative to the repository root.
+
+## Contents
+
+- [`validate_context_plan.py` — offline plan linter](#validate_context_planpy--offline-plan-linter)
+- [`list_contexts.py` / `describe_context.py` — read-only inspectors](#list_contextspy--describe_contextpy--read-only-inspectors)
+- [`trace_context.py` — field↔tag↔attribute tracer (read-only)](#trace_contextpy--fieldtagattribute-tracer-read-only)
+- [`diff_context.py` — drift diff (read-only)](#diff_contextpy--drift-diff-read-only)
+- [`patch_context.py` — extract a diff into an applicable patch (read-only)](#patch_contextpy--extract-a-diff-into-an-applicable-patch-read-only)
+- [`export_context.py` — serialize a live definition to plan JSON (read-only)](#export_contextpy--serialize-a-live-definition-to-plan-json-read-only)
+- [`delete_context.py` — deactivate / hard-delete (destructive)](#delete_contextpy--deactivate--hard-delete-destructive)
+- [`mutate_context.py` — granular in-place edit](#mutate_contextpy--granular-in-place-edit)
+- [Runtime instance scripts (verify-live, gate caveats)](#runtime-instance-scripts-verify-live-gate-caveats)
 
 **How these fit the lifecycle** (what to reach for, and when):
 
@@ -67,7 +82,7 @@ give 1 (before, 2) when a value cannot be read after a write. In
 `--skip-lint` and `--validate-only`, `apply_context_plan.py` reads no plan and exits 0 for any plan file that exists.
 A command that calls an org prints `Org: <alias>` on stderr before its first call.
 
-**Shared modules (imported, not run directly):**
+**Shared modules (in `<skill_dir>/scripts/context_service/`; imported, not run directly):**
 
 | Module | Purpose |
 |--------|---------|
@@ -484,7 +499,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 > shapes are confirmed against the public REST references; the two PATCH bodies
 > (`attributes`, `write-through-tags`) are best-effort — re-verify
 > on a live org. Full narrative in
-> `skills/context-service/references/runtime-and-persistence.md`.
+> [runtime-and-persistence.md](runtime-and-persistence.md).
 >
 > `assets/contextServiceLifecycle.apex` is a standalone, fill-in-the-placeholders
 > Apex script exercising the same lifecycle via `Context.IndustriesContext` — the
@@ -493,7 +508,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 
 The mechanism (request-scope, the gates, the Apex/Flow path, the dirty-persist
 `errorNodes` limit) is documented once in
-`skills/context-service/references/runtime-and-persistence.md` — read it before using
+[runtime-and-persistence.md](runtime-and-persistence.md) — read it before using
 these scripts. What's script-specific:
 
 - **Request-scope → `context_session.py` is the entry point.** A `contextId` is

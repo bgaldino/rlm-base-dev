@@ -47,30 +47,30 @@ The 9 active plans under `datasets/context_plans/` (`Approvals`, `Billing`,
 
 | I need to... | Do this |
 |--------------|---------|
-| Understand an org's mapping / hydration | `python scripts/context_service/definition/describe_context.py --target-org <sf_alias> --developer-name <name>` |
-| Trace how an SObject field links to a tag/attribute (hydration) or back (persistence), or find unmapped attributes | `python scripts/context_service/definition/trace_context.py --target-org <sf_alias> --developer-name <name> --field <field> \| --tag <tag> \| --unmapped` |
-| Compare a definition across orgs, or a plan vs an org (drift) | `python scripts/context_service/definition/diff_context.py` (org-vs-org or `--plan-file`) |
-| Extract that drift into an applicable patch (plan JSON) | `python scripts/context_service/definition/patch_context.py` → lint → `manage_context_definition` |
-| Snapshot a live definition into a repo plan | `python scripts/context_service/definition/export_context.py --target-org <sf_alias> --developer-name <name> --custom-only` |
-| List all definitions in an org | `python scripts/context_service/definition/list_contexts.py --target-org <sf_alias>` |
-| Validate a plan before applying | `python scripts/context_service/definition/validate_context_plan.py` (offline) |
-| Apply a plan **without** CCI (sf-CLI, same plan logic as `manage_context_definition`) | `python scripts/context_service/definition/apply_context_plan.py --target-org <sf_alias> --plan-file <manifest> --dry-run` first; drop `--dry-run` to mutate. Prefer the CCI task for build work |
-| Deactivate a definition, or hard-delete a definition / custom artifacts | `python scripts/context_service/definition/delete_context.py --target-org <sf_alias> --developer-name <name> --confirm` (deactivate is the default; without `--confirm` a preview); hard delete needs a delete mode (+ `--deactivate-first`, the script refuses it while active). Destructive |
-| Make one granular in-place edit to an existing definition (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `python scripts/context_service/definition/mutate_context.py --target-org <sf_alias> --developer-name <name> --set-transient <Node.Attr> <bool> \| --set-default-mapping <name> \| --add-tag <Node.Attr> <tag__c> \| --add-mapping <Node.Attr> <mapping> <sObjectField> \| --remove-tag <tag>` — previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute, on a root or a child node |
-| Build the runtime **hydration payload** (the `data` object) for a definition | `python scripts/context_service/instance/build_hydration_data.py --target-org <sf_alias> --developer-name <name> [--mapping-name NAME] [--node NAME] --out records.json` — read-only skeleton; fill in ids (values optional, id-only hydrates from the org). Add `--from-record <id> [--node NAME]` for a ready-to-run **id-only** payload (parent + children hydrate server-side). `businessObjectType` is the **mapped SObject** name, resolved from the chosen mapping (default mapping unless `--mapping-name`) |
-| Run the full **runtime** lifecycle (hydrate → query → persist) end-to-end | `python scripts/context_service/instance/context_session.py --target-org <sf_alias> --developer-name <name> --data-file records.json --query [--persist --target-mapping-name <m>]` — the script sequences the steps, each a separate `sf api request`, and selects SESSION scope when any of `--query`, `--persist`, `--update-attr`, `--write-tag`, `--keep` is given (a reused `--context-id` also works). SESSION is gated by `SessionScopeContext`, shipped with `ContextServicePilot`, on some orgs; where it is gated, use Apex (`SKILL.md` rule 10). See `runtime-and-persistence.md` |
+| Understand an org's mapping / hydration | `python3 "<skill_dir>/scripts/describe_context.py" --target-org <sf_alias> --developer-name <name>` |
+| Trace how an SObject field links to a tag/attribute (hydration) or back (persistence), or find unmapped attributes | `python3 "<skill_dir>/scripts/trace_context.py" --target-org <sf_alias> --developer-name <name> --field <field> \| --tag <tag> \| --unmapped` |
+| Compare a definition across orgs, or a plan vs an org (drift) | `python3 "<skill_dir>/scripts/diff_context.py"` (org-vs-org or `--plan-file`) |
+| Extract that drift into an applicable patch (plan JSON) | `python3 "<skill_dir>/scripts/patch_context.py"` → lint → `manage_context_definition` |
+| Snapshot a live definition into a repo plan | `python3 "<skill_dir>/scripts/export_context.py" --target-org <sf_alias> --developer-name <name> --custom-only` |
+| List all definitions in an org | `python3 "<skill_dir>/scripts/list_contexts.py" --target-org <sf_alias>` |
+| Validate a plan before applying | `python3 "<skill_dir>/scripts/validate_context_plan.py"` (offline) |
+| Apply a plan **without** CCI (sf-CLI, same plan logic as `manage_context_definition`) | `python3 "<skill_dir>/scripts/apply_context_plan.py" --target-org <sf_alias> --plan-file <manifest> --dry-run` first; drop `--dry-run` to mutate. Prefer the CCI task for build work |
+| Deactivate a definition, or hard-delete a definition / custom artifacts | `python3 "<skill_dir>/scripts/delete_context.py" --target-org <sf_alias> --developer-name <name> --confirm` (deactivate is the default; without `--confirm` a preview); hard delete needs a delete mode (+ `--deactivate-first`, the script refuses it while active). Destructive |
+| Make one granular in-place edit to an existing definition (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `python3 "<skill_dir>/scripts/mutate_context.py" --target-org <sf_alias> --developer-name <name> --set-transient <Node.Attr> <bool> \| --set-default-mapping <name> \| --add-tag <Node.Attr> <tag__c> \| --add-mapping <Node.Attr> <mapping> <sObjectField> \| --remove-tag <tag>` — previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute, on a root or a child node |
+| Build the runtime **hydration payload** (the `data` object) for a definition | `python3 "<skill_dir>/scripts/build_hydration_data.py" --target-org <sf_alias> --developer-name <name> [--mapping-name NAME] [--node NAME] --out records.json` — read-only skeleton; fill in ids (values optional, id-only hydrates from the org). Add `--from-record <id> [--node NAME]` for a ready-to-run **id-only** payload (parent + children hydrate server-side). `businessObjectType` is the **mapped SObject** name, resolved from the chosen mapping (default mapping unless `--mapping-name`) |
+| Run the full **runtime** lifecycle (hydrate → query → persist) end-to-end | `python3 "<skill_dir>/scripts/context_session.py" --target-org <sf_alias> --developer-name <name> --data-file records.json --query [--persist --target-mapping-name <m>]` — the script sequences the steps, each a separate `sf api request`, and selects SESSION scope when any of `--query`, `--persist`, `--update-attr`, `--write-tag`, `--keep` is given (a reused `--context-id` also works). SESSION is gated by `SessionScopeContext`, shipped with `ContextServicePilot`, on some orgs; where it is gated, use Apex (`SKILL.md` rule 10). See `runtime-and-persistence.md` |
 | Create / query / persist / delete a runtime instance **individually** (reuse-on org or debugging) | `create_context_instance.py` (`--id-only`) → `query_context_instance.py --context-id <id>` → `persist_context_instance.py --context-id <id> --target-mapping-id <11j…>` → `delete_context_instance.py --context-id <id>` |
-| Read hydrated attribute values by **tag** at runtime | `python scripts/context_service/instance/query_context_instance.py --target-org <sf_alias> --context-id <id> --tags <TAG …> [--leaner]` |
-| Clear a mapping's cached **runtime schema** after changing it (without `--mapping-names`: the default mapping only) | `python scripts/context_service/instance/delete_context_instance.py --target-org <sf_alias> --clear-schema-cache --developer-name <name> --mapping-names <mapping>` |
-| List context **definition interfaces** in an org | `python scripts/context_service/definition/list_context_interfaces.py --target-org <sf_alias> [--interface <name>]` |
+| Read hydrated attribute values by **tag** at runtime | `python3 "<skill_dir>/scripts/query_context_instance.py" --target-org <sf_alias> --context-id <id> --tags <TAG …> [--leaner]` |
+| Clear a mapping's cached **runtime schema** after changing it (without `--mapping-names`: the default mapping only) | `python3 "<skill_dir>/scripts/delete_context_instance.py" --target-org <sf_alias> --clear-schema-cache --developer-name <name> --mapping-names <mapping>` |
+| List context **definition interfaces** in an org | `python3 "<skill_dir>/scripts/list_context_interfaces.py" --target-org <sf_alias> [--interface <name>]` |
 
 ## Helper scripts
 
-Helper scripts (`scripts/context_service/`, split into `definition/` design-time and
-`instance/` runtime subpackages — the first block below is offline/read-only, the
+Helper scripts (`<skill_dir>/scripts/`, one file per command, with the shared library in its
+`context_service/` package; the first block below is offline/read-only, the
 second **mutates/destroys** (live-proven, for one-off exploration & updates), and
 the third is the **runtime instance** lifecycle (verify-live, gate caveats); see
-`scripts/context_service/README.md` and `runtime-and-persistence.md`):
+[toolkit-scripts.md](toolkit-scripts.md) and `runtime-and-persistence.md`):
 
 | Script | Org? | Purpose |
 |--------|------|---------|
@@ -87,12 +87,12 @@ the third is the **runtime instance** lifecycle (verify-live, gate caveats); see
 | `delete_context.py` | **Destructive** | Deactivate (default) or hard-delete a definition / custom artifacts. Every mode previews without `--confirm`; hard delete needs a delete mode; three pre-flight guards (inheritance / active-state / dependents) refuse a bad delete. Orchestration in `_delete.py`. No production delete task exists |
 | `mutate_context.py` | **Mutates** | One granular in-place edit to an existing definition: `--set-transient` / `--set-default-mapping` / `--add-tag` / `--add-mapping` / `--remove-tag`. Previews unless `--confirm`; op-specific inheritance + active-state guards (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` binds one attribute→field via SObject-REST POST (sibling-safe). Orchestration in `_mutate.py`. Prefer a plan via `manage_context_definition` for build work |
 
-Runtime instance scripts (`scripts/context_service/instance/` — verify-live, gate
+Runtime instance scripts (verify-live, gate
 caveats; `context_session.py` sequences the lifecycle from one Python process, but
 a runtime `contextId` is request-scoped; its steps are separate calls, so it selects SESSION
 scope when a later step is requested (the standalone scripts need `--context-scope SESSION` or a reused `--context-id`), and
 SESSION scope may be gated on some orgs; where it is gated, use Apex (`SKILL.md` rule 10).
-Shared logic in `_runtime.py` / `_resolve.py` / `_runtime_cli.py`):
+Shared logic in `context_service/_runtime.py` / `_resolve.py` / `_runtime_cli.py`):
 
 | Script | Org? | Purpose |
 |--------|------|---------|
@@ -108,24 +108,24 @@ Shared logic in `_runtime.py` / `_resolve.py` / `_runtime_cli.py`):
 
 ```bash
 # Read-only design-time (safe anytime)
-python scripts/context_service/definition/validate_context_plan.py
-python scripts/context_service/definition/list_contexts.py --target-org <sf-alias>
-python scripts/context_service/definition/describe_context.py --target-org <sf-alias> --developer-name <name>
-python scripts/context_service/definition/trace_context.py --target-org <sf-alias> --developer-name <name> --field <field>
-python scripts/context_service/definition/diff_context.py --target-org <sf-alias> --plan-file <manifest>
-python scripts/context_service/definition/patch_context.py --plan-file <manifest> --target-org <sf-alias> --out patch.json
-python scripts/context_service/definition/export_context.py --target-org <sf-alias> --developer-name <name> --custom-only
-python scripts/context_service/definition/list_context_interfaces.py --target-org <sf-alias>
+python3 "<skill_dir>/scripts/validate_context_plan.py"
+python3 "<skill_dir>/scripts/list_contexts.py" --target-org <sf-alias>
+python3 "<skill_dir>/scripts/describe_context.py" --target-org <sf-alias> --developer-name <name>
+python3 "<skill_dir>/scripts/trace_context.py" --target-org <sf-alias> --developer-name <name> --field <field>
+python3 "<skill_dir>/scripts/diff_context.py" --target-org <sf-alias> --plan-file <manifest>
+python3 "<skill_dir>/scripts/patch_context.py" --plan-file <manifest> --target-org <sf-alias> --out patch.json
+python3 "<skill_dir>/scripts/export_context.py" --target-org <sf-alias> --developer-name <name> --custom-only
+python3 "<skill_dir>/scripts/list_context_interfaces.py" --target-org <sf-alias>
 
 # Design-time mutators — live-proven, for one-off exploration & updates.
 # Org builds use: cci task run manage_context_definition
-python scripts/context_service/definition/apply_context_plan.py --plan-file <manifest> --target-org <sf-alias> --dry-run
-python scripts/context_service/definition/delete_context.py --target-org <sf-alias> --developer-name <name> --confirm   # deactivate; without --confirm, a preview
-python scripts/context_service/definition/mutate_context.py --target-org <sf-alias> --developer-name <name> --add-tag <Node.Attr> <tag__c> --confirm
+python3 "<skill_dir>/scripts/apply_context_plan.py" --plan-file <manifest> --target-org <sf-alias> --dry-run
+python3 "<skill_dir>/scripts/delete_context.py" --target-org <sf-alias> --developer-name <name> --confirm   # deactivate; without --confirm, a preview
+python3 "<skill_dir>/scripts/mutate_context.py" --target-org <sf-alias> --developer-name <name> --add-tag <Node.Attr> <tag__c> --confirm
 
 # Runtime instance lifecycle — verify-live; see runtime-and-persistence.md.
-python scripts/context_service/instance/build_hydration_data.py --target-org <sf-alias> --developer-name <name> --out records.json
-python scripts/context_service/instance/context_session.py --target-org <sf-alias> --developer-name <name> --data-file records.json --query --persist --target-mapping-name <mapping>
+python3 "<skill_dir>/scripts/build_hydration_data.py" --target-org <sf-alias> --developer-name <name> --out records.json
+python3 "<skill_dir>/scripts/context_session.py" --target-org <sf-alias> --developer-name <name> --data-file records.json --query --persist --target-mapping-name <mapping>
 # Also: create_context_instance.py / query_context_instance.py / persist_context_instance.py / delete_context_instance.py
 ```
 
@@ -133,7 +133,7 @@ python scripts/context_service/instance/context_session.py --target-org <sf-alia
 
 ```bash
 # Inspect an org (SF CLI alias — NOT the CCI alias)
-python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/describe_context.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext
 ```
 
@@ -143,16 +143,16 @@ python scripts/context_service/definition/describe_context.py --target-org rlm-b
 # Runtime round trip (verify-live; SESSION scope may be gated on some orgs — see `SKILL.md` rule 10):
 # build the data payload, then hydrate → query → persist
 # id-only payload for a real record — ready to hydrate as-is (parent + children, server-side)
-python scripts/context_service/instance/build_hydration_data.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/build_hydration_data.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext \
   --from-record <quoteId> --node SalesTransaction --out /tmp/records.json
 # (or omit --from-record for a fillable skeleton, then fill in each record's id + attribute values)
-python scripts/context_service/instance/context_session.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/context_session.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --data-file /tmp/records.json \
   --query --persist --target-mapping-name QuoteEntitiesMapping
 
 # Dry-run create logs the mutation and skips dependent steps because no contextId is minted
-python scripts/context_service/instance/context_session.py --target-org rlm-base__beta \
+python3 "<skill_dir>/scripts/context_session.py" --target-org rlm-base__beta \
   --developer-name RLM_SalesTransactionContext --data-file /tmp/records.json --dry-run
 ```
 
