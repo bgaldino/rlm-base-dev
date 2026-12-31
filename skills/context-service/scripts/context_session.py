@@ -362,16 +362,11 @@ def main(argv=None) -> int:
     if summary.get("create_failed"):
         return 1
     # Any semantic (isSuccess:false) failure on update/tag/query/persist, or a
-    # polled persist that returned no referenceId, is a non-zero exit (F4).
+    # persist that returned no referenceId, is a non-zero exit (F4).
     failures = summary.get("semantic_failures")
     if failures:
         for f in failures:
             eprint(f"Semantic failure in {f.get('step')}: {f.get('message')}")
-        return 1
-    persist = summary.get("persist")
-    if args.no_confirm_persist and isinstance(persist, dict) and not summary.get("dry_run") \
-            and not (persist.get("referenceId") or persist.get("id")):
-        eprint("Error: persist returned no referenceId; its outcome cannot be looked up.")
         return 1
     return 0
 

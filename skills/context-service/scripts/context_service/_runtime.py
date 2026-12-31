@@ -869,12 +869,13 @@ class RuntimeSession:
                 # a success signal. Poll AsyncOperationTracker for the real
                 # outcome so a dirty persist (errorNodes / Failure) is not
                 # reported as success. Skipped under dry-run (no tracker row).
-                if confirm_persist and not self.dry_run:
+                # Without a referenceId nobody can look it up: a failure, polled or not.
+                if not self.dry_run:
                     reference_id = (
                         (persist_resp.get("referenceId") or persist_resp.get("id"))
                         if isinstance(persist_resp, dict) else None
                     )
-                    if reference_id:
+                    if reference_id and confirm_persist:
                         outcome = self.client.confirm_persist(
                             reference_id, poll_seconds=persist_poll_seconds
                         )
@@ -891,7 +892,7 @@ class RuntimeSession:
                                 f"(status={outcome.get('status')}); confirm "
                                 f"AsyncOperationTracker Id={reference_id} manually."
                             )
-                    else:
+                    elif not reference_id:
                         # A live persist that reported no failure yet returned no
                         # referenceId cannot be confirmed via AsyncOperationTracker
                         # — treat the missing tracker handle as a failure rather

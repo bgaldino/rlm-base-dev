@@ -610,6 +610,10 @@ def test_a_persist_exits_0_only_when_its_outcome_is_known_good():
 
 def test_an_unpolled_persist_without_a_reference_id_exits_1():
     check("no referenceId exits 1, polled or not", _persist_exits(None, {"isSuccess": True}, "--no-confirm-persist") == [1, 1])
+    for answer in (None, [], "text"):
+        for module, argv in ((persist_context_instance, ["--no-confirm"]), (context_session, ["--persist", "--no-confirm-persist"])):
+            code = _exit_and_output(module, ["--context-id", "C", "--target-mapping-id", "11j1", *argv], persist_records=answer)[0]
+            check(f"{module.__name__}: an unpolled persist answered with {answer!r} exits 1", code == 1)
     import contextlib, io
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
