@@ -26,6 +26,9 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 import context_service._runtime as _runtime  # noqa: E402
 import context_service._resolve as _resolve  # noqa: E402
 import list_context_interfaces as lci  # noqa: E402
+import context_session  # noqa: E402
+import persist_context_instance  # noqa: E402
+from unittest import mock  # noqa: E402
 
 
 
@@ -581,6 +584,28 @@ def test_decode_persist_response_json_vs_error_string():
     raw = _runtime.decode_persist_response("An unexpected error occurred. ErrorId: 1")
     check("plain-string Response is left raw", raw == "An unexpected error occurred. ErrorId: 1")
     check("None Response passes through", _runtime.decode_persist_response(None) is None)
+
+
+def _persist_exits(row, answer=None, *more):
+    """The exit codes of the two persist commands when the tracker query returns ``row``."""
+    answer = {"referenceId": "0XX1"} if answer is None else answer
+    codes = []
+    for module, argv in ((persist_context_instance, ["--poll-seconds", "0"]),
+                         (context_session, ["--persist", "--keep", "--persist-poll-seconds", "0", *more])):
+        t = FakeTransport(dry_run=False, responses={"persist-records": answer})
+        t.soql = lambda *_a, **_k: [row] if row else []
+        with mock.patch.object(module, "Transport", return_value=t), \
+                mock.patch.object(module, "resolve_mapping_id", return_value=("11O1", "11j2")):
+            codes.append(module.main(["--target-org", "x", "--context-id", "C", "--target-mapping-id", "11j2", *argv]))
+    return codes
+
+
+def test_a_persist_exits_0_only_when_its_outcome_is_known_good():
+    good = '{"savedNodes": {"Order": ["x"]}, "skippedNodes": [], "errorNodes": {}}'
+    for label, row, code in (("confirmed", _tracker("Completed", good), 0), ("no row", None, 1),
+                             ("still running", _tracker("InProgress", None), 1),
+                             ("answer cut off", _tracker("Completed", good[:40]), 1)):
+        check(f"persist outcome, {label}: exit {code}", _persist_exits(row) == [code, code])
 
 
 def test_summarize_persist_success():

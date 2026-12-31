@@ -621,8 +621,8 @@ the human view (`--json` leaves them raw). `--tags TAG …` switches to
 `query-tags` (`--leaner` → `query-tags-leaner`). `persist_context_instance.py` prints the
 returned `referenceId`, **polls `AsyncOperationTracker` by that id for the async
 outcome** (`--no-confirm` / `--poll-seconds` to control), reports `OK`/`FAILED`,
-exits non-zero on a confirmed failure or when the query for that outcome fails (no row, or a job still running when the
-poll ends, exits 0), and emits the **FK caveat** (reference/lookup
+exits non-zero on a confirmed failure or when the query for that outcome fails, has no row or a cut-off response, or finds
+the job still running when the poll ends, and emits the **FK caveat** (reference/lookup
 writes are not reliably saved by persist). `delete_context_instance.py` is the
 **runtime** delete — distinct from `delete_context.py`, which deactivates /
 hard-deletes a Context Definition.

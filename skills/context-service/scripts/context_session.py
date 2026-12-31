@@ -41,7 +41,7 @@ does not mutate the value — node-name paths behave identically).
 Org access: writes.
 
 Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a step
-failed; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in
+failed, or the outcome of the persist is not confirmed; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in
 to the org. A connection or sign-in lost after a write was sent gives 1. Where the write is the
 command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
 
@@ -355,7 +355,9 @@ def main(argv=None) -> int:
     # A confirmed persist failure is a non-zero exit — the tool exists to catch
     # exactly this, so it must not report success on a dirty persist.
     outcome = summary.get("persist_outcome")
-    if isinstance(outcome, dict) and outcome.get("is_failure"):
+    if isinstance(outcome, dict) and outcome.get("is_failure") is not False:
+        if args.json:
+            print_persist_outcome(outcome)
         return 1
     if summary.get("create_failed"):
         return 1
