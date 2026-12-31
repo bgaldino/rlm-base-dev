@@ -41,15 +41,46 @@ python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <alias> \
     --per-bucket 1 --term-months 12 --selling-model "Term Annual" --billing-frequency Annual
 
 # 3. (optional) layer lifecycle history — smoke on ONE id first, then a pattern
-#    edit ASSET_IDS / ACCOUNT_NAME_LIKE at the top of the script, then:
-sf apex run --file "<skill_dir>/assets/augment_asset_lifecycle.apex" --target-org <alias>
+#    copy the file to your own folder, edit ASSET_IDS / ACCOUNT_NAME_LIKE at the top of the copy, then:
+cp "<skill_dir>/assets/augment_asset_lifecycle.apex" .
+sf apex run --file augment_asset_lifecycle.apex --target-org <alias>
 ```
+
+## More examples
+
+**Product mix, several accounts, 2 per bucket:**
+
+```bash
+python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <alias> \
+    --accounts "Acme,Globex" --skus "QB-DB,QB-DAT-THPT" --per-bucket 2 \
+    --term-months 12 --far-bucket-days 180 --selling-model "Term Annual" --billing-frequency Annual
+```
+
+→ 8 assets; each bucket gets one QB-DB and one QB-DAT-THPT, distributed round-robin across Acme and Globex.
+`--far-bucket-days 180`, not the 365 default, because with `--per-bucket` 2 or more the >90 window's outer edge
+back-solves `start = end - term + 1 day`; a far edge past the term would start the asset in the future, which the
+planner rejects.
+
+**Augment one asset, then the full set** (in your copy of the file):
+
+```bash
+# 1) ASSET_IDS = { '02i...' }, then:
+sf apex run --file augment_asset_lifecycle.apex --target-org <alias>
+# 2) verify (SKILL.md, Validation Checks), then ACCOUNT_NAME_LIKE = 'Infinitech%' (clear ASSET_IDS) and run it again.
+```
+
+→ each asset ends with 1 Initial Sale and 6 Change events, and 7 contiguous state periods.
+
+## Known gaps
+
+- A missing `sf` CLI or no sign-in ends the driver with 1, not 2: the builder finds it out, so it counts as a failed
+  build. The same holds for a value only the builder can judge, such as an unknown account or SKU.
+- The driver starts each remaining build after one fails; it does not stop at the first failure.
 
 ## Provenance
 
-Ported from an internal eng toolkit (the `create-revenue-asset-from-quote`
-skill). This repo version reuses the
+Ported from an earlier toolkit. This repo version reuses the
 existing `build_quote_to_asset.py` for the per-asset flow rather than shipping a
-second Quote → Order → Activation implementation, and drops the eng config-runner
+second Quote → Order → Activation implementation, and drops that toolkit's config runner
 in favor of the driver above. The lifecycle-augment Apex is a faithful port with
 org-specific defaults removed.

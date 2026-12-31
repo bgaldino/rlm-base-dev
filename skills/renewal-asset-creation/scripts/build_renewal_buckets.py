@@ -44,7 +44,7 @@ Product mix
 Pass one SKU (``--skus QB-DB``) for a single-product spread, or several
 (``--skus "QB-DB,QB-DAT-THPT"``) to place one distinct product per asset in each
 bucket, cycling with repeats when a bucket needs more assets than SKUs given.
-Unlike the eng original this driver does not auto-discover products -- you name
+Unlike the toolkit it was ported from, this driver does not auto-discover products -- you name
 the SKUs, which keeps it schema-agnostic and avoids guessing which products this
 flow can activate.
 
