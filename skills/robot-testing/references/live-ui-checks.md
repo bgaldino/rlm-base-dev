@@ -11,8 +11,9 @@ It does the frontdoor login, the screenshot, the shadow-DOM text and the REST te
 test-app page assignment is by hand, below. `<skill_dir>` is the absolute path of the folder that holds
 this skill's `SKILL.md`.
 
-Selenium + Chrome for Testing, nothing else. Tests: `python tests/test_ui_check.py`.
-Run it with a Python that has selenium (the CumulusCI pipx venv). Environment:
+All three commands need the `sf` CLI, signed in to the org you name. `shot` and `user-shot` also need
+Selenium and Chrome for Testing: run them with a Python that has selenium (the CumulusCI pipx venv).
+The tests are in a clone of the repository only: `python tests/test_ui_check.py`, from its root. Environment:
 `CHROME_BINARY` and `CHROMEDRIVER_PATH` (Chrome for Testing; see
 `toolchain/references/sandboxed-agents.md` for the paths and for why a sandboxed agent must run
 this unsandboxed), `HEADED=1` for a visible window.
@@ -26,7 +27,8 @@ python3 "<skill_dir>/scripts/ui_check.py" shot --target-org <sf alias or usernam
   saves a viewport screenshot and (with `--text`) prints the visible text, including
   text inside shadow roots.
 - The frontdoor URL is a live session. The helper reads it from
-  `sf org open --url-only --json` (`scripts/session_url.py`), uses it for one `driver.get`, and does not
+  `sf org open --url-only --json` (in `<skill_dir>/scripts/_shared/session_url.py`, which every install has;
+  in a clone that is a generated copy, so edit `scripts/session_url.py` there), uses it for one `driver.get`, and does not
   print it or put it in an error. Selenium's DEBUG log holds it, so do not turn that on (`SE_DEBUG`) for `shot`.
   Screenshots show no URL bar. Keep it that way in any
   change: no session URL, `sid` or password in a file, a log or a PR.
