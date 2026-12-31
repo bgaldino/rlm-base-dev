@@ -93,6 +93,25 @@ class UiCheckTest(unittest.TestCase):
                     self.assertIn(words, err)
             self.assertEqual(self.started(command, "--target-org", "one")[:2], ("stopped here", "one"))
 
+    def test_a_shortened_option_is_refused_before_any_call(self):
+        for command in ("shot", "set-password", "user-shot"):
+            with self.subTest(command=command):
+                code, org, err = self.started(command, "--target", "one")
+                self.assertEqual((code, org), (2, None))
+                self.assertIn("--target-org", err)
+        for short in ("--c", "--conf", "--confir"):
+            with self.subTest(option=short), mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")) as auth, \
+                    mock.patch.object(ui_check.urllib.request, "urlopen") as urlopen, \
+                    mock.patch.dict(ui_check.os.environ, {"UI_CHECK_TEST_PW": "NEW"}), \
+                    contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                urlopen.return_value.__enter__.return_value.read.return_value = b'{"records": [{"Id": "USER_ID"}]}'
+                ui_check.main(["set-password", "--target-org", "alias", "--username", "u@example.com",
+                               "--password-env", "UI_CHECK_TEST_PW", short])
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn("unrecognized arguments: " + short, err.getvalue())
+            auth.assert_not_called()
+            urlopen.assert_not_called()
+
     def set_password(self, username, *more, found=True):
         """Run set-password against a fake transport; return (the requests it sent, what it printed)."""
         def answer(request, timeout):
