@@ -54,8 +54,8 @@ docker volume rm "$FRESH" >/dev/null 2>&1 || true
 # check here instead of being silently installed in this throwaway container
 # (which would leave the image broken for the next run while the suite passes).
 o=$(dvol "$FRESH" cci task run validate_setup -o auto_fix false -o auto_fix_robot false)
-has "$o" "All required checks passed|Passed *: *13" && g "validate_setup (auto-fix off): all pass" || b "validate_setup failed" "$(printf '%s' "$o"|grep -iE 'fail|error'|tail -2)"
-# A missing Playwright is only a warning above, so it is asserted by name.
+has "$o" "All required checks passed" && g "validate_setup (auto-fix off): all pass" || b "validate_setup failed" "$(printf '%s' "$o"|grep -iE 'fail|error'|tail -2)"
+# Playwright is one of the required checks above. Asserted by name too, so a failure of it is named.
 has "$o" "PASS\] *Playwright" && g "Playwright's browser starts (browser setup scripts)" || b "Playwright" "$(printf '%s' "$o"|grep -i playwright|tail -2)"
 docker volume rm "$FRESH" >/dev/null 2>&1 || true
 

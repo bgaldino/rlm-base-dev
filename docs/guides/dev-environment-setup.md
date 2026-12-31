@@ -624,22 +624,22 @@ The script handles:
    (with that set, the script creates none), then its own `.venv-ui`, then, in a linked
    worktree, the main checkout's. A fresh clone therefore needs
    `cci task run validate_setup -o auto_fix_ui true`, or the variable
-   ([details](local-installation.md#playwright-for-document-builder-optional)).
+   ([details](local-installation.md#playwright-for-the-browser-setup-steps)).
    The browser is inside `.venv-ui`, not in Playwright's per-user cache, so a rebuild onto a
    new Python patch loses it. The script then installs it again, with the package that the
    checkout pins, in each `.venv-ui` that it rebuilt (not when `CHROME_BINARY` is set: that
-   browser is used). When that fails, it warns, names that environment and the command that
-   repairs it, and goes on. Step 10 checks only the environment that this checkout uses.
+   browser is used). When that fails, the run ends nonzero and names that environment and the
+   command that repairs it. Step 10 checks only the environment that this checkout uses.
    When the main checkout has no `.venv-ui` but a `.venv-ui.old`, left by a repair that was
-   stopped, the script creates nothing and names both: rename it back, or remove it. Nothing requires
+   stopped, the script creates nothing and names both: rename it back, or remove it. Setup requires
    `.venv-ui`, so an install that fails (a blocked download, for example), or a new
-   environment whose browser doesn't start, is a warning that names the command to run
-   later, and doesn't make the run end nonzero. An environment that is installed but doesn't
-   work stays there, and the warning also says how to remove it: when its browser is not
+   environment whose browser doesn't start, makes the run end nonzero, with the command to
+   run. An environment that is installed but doesn't
+   work stays there, and the message also says how to remove it: when its browser is not
    installed, the Document Builder step warns and runs its Robot suite, and the Revenue
    Insights step warns and changes nothing; when its browser doesn't start, both stop and say
    how to repair it. If Git doesn't say which checkout
-   is the main one, the script creates none and warns
+   is the main one, the script creates none and warns; step 10 fails if this checkout has none to use
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 
@@ -773,7 +773,7 @@ For a clean macOS workstation, in order:
    # Gate interpreter (skip if you already created it in Step 6 of the installation guide)
    "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3" -m venv .venv
    for n in 1 2; do .venv/bin/python -m pip install $(.venv/bin/python scripts/ai/pr_gate.py --requirements --all --stage $n); done
-   cci task run validate_setup
+   cci task run validate_setup -o auto_fix_ui true  # also creates .venv-ui (Playwright), which it requires
    ```
 5. **Restart your terminal app** (and Claude Code, IDEs) so they regenerate
    any cached shell snapshot from the new configs. Open the new window outside

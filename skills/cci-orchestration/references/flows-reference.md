@@ -418,6 +418,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 1. **task** `fix_scratch_org_identity`  `when: org_config.scratch`
 2. **task** `set_scratch_org_password`  `when: org_config.scratch`
 3. **task** `validate_setup`
+   - `require_ui`: `False`
 4. **task** `assign_org_access`
    - `access_set`: `core_licenses`
 5. **task** `cleanup_settings_for_dev`
