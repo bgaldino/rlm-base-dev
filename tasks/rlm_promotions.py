@@ -212,13 +212,16 @@ def step_library(step: Dict) -> str:
 
 
 def place_error(body) -> str:
-    """The error code and message of a Place answer, never the rest of it (it can carry record values)."""
+    """The error code and message of a Place answer, never the rest of it (it can carry record values). Only a
+    string is shown, the message cut to 300 characters."""
     if isinstance(body, dict):
         errors = body.get("errorResponse") or ([body] if body.get("errorCode") or body.get("message") else [])
     else:
         errors = body
     errors = errors if isinstance(errors, list) else [errors] if isinstance(errors, dict) else []
-    said = [f"{e.get('errorCode') or 'no code'}: {e.get('message') or 'no message'}"
+    def text(value, default):
+        return value[:300] if isinstance(value, str) and value else default
+    said = [f"{text(e.get('errorCode'), 'no code')}: {text(e.get('message'), 'no message')}"
             for e in errors if isinstance(e, dict)]
     return "; ".join(said) or "no error code or message in the answer"
 
@@ -476,13 +479,14 @@ class ManagePromotions(PromotionsProcedureApi):
         self._check(resp, f"Set IsActive={active} on {promo_id}")
 
     def _set_and_read_back(self, promo_id: str, active: bool, name: str, recorded: bool):
-        """_set_active, then read IsActive back; raise unless it reads ``active`` (a deleted record is left alone).
+        """_set_active, then read IsActive back; raise unless a row reads ``active``.
         ``recorded`` says whether a state file keeps the revert's place (not with -o reactivate)."""
         self._set_active(promo_id, active)
         rows = self._query(f"SELECT IsActive FROM Promotion WHERE Id = {soql_quote(promo_id)}")
-        if rows and bool(rows[0].get("IsActive")) != active:
+        if not rows or bool(rows[0].get("IsActive")) != active:
+            read = f"still reads IsActive={not active}" if rows else "could not be read back"
             raise CommandException(
-                f"Promotion {name!r} ({promo_id}) still reads IsActive={not active} after it was set to {active}. "
+                f"Promotion {name!r} ({promo_id}) {read} after it was set to {active}. "
                 + ("The revert record still lists it; rerun the same revert." if recorded else
                    "No revert record is kept with -o reactivate; rerun with the same options."))
 
@@ -583,7 +587,7 @@ class ManagePromotions(PromotionsProcedureApi):
         if turn_off_explicit and not (reactivate and operation == "revert"):
             raise TaskOptionsError("deactivate_promotion is only valid with operation revert and -o reactivate")
 
-        self.logger.info("Promotions %s on %s (definition %s)%s", operation, self.org_config.username, path,
+        self.logger.info("Promotions %s on the target org (definition %s)%s", operation, path,
                          " [dry run]" if dry_run else "")
         self._preflight(quote_id, operation)
         promo = self._promotion(defn["name"])

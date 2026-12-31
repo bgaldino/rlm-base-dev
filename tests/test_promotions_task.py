@@ -122,7 +122,7 @@ class FlowTests(unittest.TestCase):
 
     def task(self, promos, applied=None, libs=None, absent=(), refresh=None, org_id="00Dorg", quote_flag="no field",
              default="", held=None, steps=("Lib",), place=None, calc="CompletedWithPricing", left=(),
-             line_rewards="FirstEligiblePromotion", version=None, stuck=(), **options):
+             line_rewards="FirstEligiblePromotion", version=None, stuck=(), unread=(), **options):
         t = mod.ManagePromotions.__new__(mod.ManagePromotions)
         t.options = dict(definition=self.path, **options)
         t.logger = mock.Mock()
@@ -165,7 +165,7 @@ class FlowTests(unittest.TestCase):
                     return resp({"records": [{"EvaluationMethod": line_rewards}]})
                 if "FROM Promotion WHERE Id = '" in q:
                     pid = q.split("Id = '")[1].split("'")[0]
-                    return resp({"records": [dict(r) for r in promos if r["Id"] == pid]})
+                    return resp({"records": [dict(r) for r in promos if r["Id"] == pid and pid not in unread]})
                 if "FROM Promotion " in q:
                     name = q.split("Name = '")[1].split("'")[0]
                     return resp({"records": [dict(r) for r in promos if r["Name"] == name]})
@@ -397,6 +397,11 @@ class FlowTests(unittest.TestCase):
         self.assertIn("INVALID_INPUT: bad quote", str(caught.exception))
         self.assertNotIn("00Dsecret", str(caught.exception))
 
+    def test_a_place_error_shows_only_string_values_and_cuts_the_message(self):
+        said = mod.place_error([{"errorCode": {"x": "00Dsecret"}, "message": "m" * 400},
+                                {"errorCode": "E", "message": {"record": "00Dsecret"}}])
+        self.assertEqual(said, "no code: " + "m" * 300 + "; E: no message")
+
     def test_a_place_answer_without_an_error_says_so(self):
         self.assertEqual(mod.place_error({"result": "ok"}), "no error code or message in the answer")
         self.assertEqual(mod.place_error({"errorCode": "X", "message": "m"}), "X: m")
@@ -424,6 +429,35 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(self.saved(), {"promotion": "P", "deactivated": ["Old"], "activated": False})
         self.task(promos, operation="revert")._run_task()
         self.assertEqual(self.active(promos), {"Old": True, "P": False})
+
+    def test_a_switch_off_with_no_row_to_read_back_raises_and_keeps_the_record(self):
+        promos = []
+        self.task(promos, operation="apply")._run_task()
+        with self.assertRaisesRegex(Exception, "'P' .*could not be read back"):
+            self.task(promos, operation="revert", unread=("new1",))._run_task()
+        self.assertEqual(self.saved(), {"promotion": "P", "deactivated": [], "activated": True})
+
+    def test_a_reactivation_with_no_row_to_read_back_raises_and_keeps_the_incumbent(self):
+        promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
+        self.task(promos, operation="apply")._run_task()
+        with self.assertRaisesRegex(Exception, "'Old' .*could not be read back"):
+            self.task(promos, operation="revert", unread=("old1",))._run_task()
+        self.assertEqual(self.saved(), {"promotion": "P", "deactivated": ["Old"], "activated": False})
+
+    def test_a_revert_skips_an_incumbent_that_is_gone_and_drops_it_from_the_record(self):
+        promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
+        self.task(promos, operation="apply")._run_task()
+        promos[:] = [r for r in promos if r["Id"] != "old1"]
+        t = self.task(promos, operation="revert")
+        t._run_task()
+        self.assertNotIn(("PATCH", "/sobjects/Promotion/old1"), [c[:2] for c in t.calls])
+        self.assertEqual(self.saved(), {"promotion": "P", "deactivated": [], "activated": False})
+
+    def test_the_log_names_the_target_org_not_its_username(self):
+        t = self.task([], operation="apply", dry_run=True)
+        t.org_config.username = "someone@example.invalid"
+        t._run_task()
+        self.assertNotIn("someone@example.invalid", " ".join(str(c) for c in t.logger.method_calls))
 
     def test_revert_without_a_quote_says_a_quote_keeps_the_discount_until_a_force_reprice(self):
         promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]

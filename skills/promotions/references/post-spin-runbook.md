@@ -199,8 +199,10 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
 8. `create_promotions_transaction_library` creates `RLM_SalesTransactionPromotions` on
    `RLM_SalesTransactionContext`, with eleven tag mappings, and activates it. It refuses while
    `enableGlobalPromotionsForRevenueCloud` is off. When this run creates the library, it sets the library's
-   Line Rewards evaluation group (`PromotionExecutionEvalGrp`) to `FirstEligiblePromotion` and reads it back; a
-   library already on the org is never changed. Cross Line Rewards and Cart Rewards stay `Stacked`. Under
+   Line Rewards evaluation group (`PromotionExecutionEvalGrp`) to `FirstEligiblePromotion` and reads it back. For
+   a library already on the org it never changes the strategy; it completes one left as an incomplete Draft,
+   whose Line Rewards group then stays as it is ([Known limitations](#known-limitations)).
+   Cross Line Rewards and Cart Rewards stay `Stacked`. Under
    `Stacked` Line Rewards, two coupon promotions on one line both applied (550 to 400), and with one or two
    promotions the quote recommendation refresh applied none ("Stacked promotion strategy is not supported by
    this insight step"); under `FirstEligiblePromotion` one applied (450) and the refresh named the other
@@ -556,8 +558,9 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 What the Line Rewards and revert measurements covered: one org, one quote line, quantity 1, amount-off line
 promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
 
-- **Revert with `quote_id` reprices the whole quote with Force.** Every line is repriced, not only the one the
-  promotion was on. Leave `quote_id` out to reprice nothing; the quote then keeps the discount.
+- **Revert with `quote_id` reprices the whole quote with Force,** unless the promotion is missing or left active.
+  The request covers the whole quote, not only the promoted line; a one-line quote was measured. Leave `quote_id`
+  out to reprice nothing; the quote then keeps the discount.
 - **Priority or amount:** under `FirstEligiblePromotion` the promotion kept was both the higher priority and the
   larger discount, so which of the two decides is not established.
 - **The configurator page itself:** the configurator's prices were read through the configure API, not on the
@@ -570,6 +573,8 @@ promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
   library and leaves its Line Rewards group as it is. Read the group's `EvaluationMethod` and, if it is `Stacked`,
   set it by hand. Under `Stacked` one promotion alone on a quote line was `Skipped` by the refresh too.
   [Measured: 2026-12-30, 264, scratch, one org]
+- **Place errors:** when the reprice is refused, only a text error code and message are shown, the message cut
+  to 300 characters. [Repo: tasks/rlm_promotions.py]
 - **The procedure is read by name:** with `quote_id`, `manage_promotions` reads the step of
   `RLM_DefaultPricingProcedure`, not of the procedure the Revenue Settings page selects. For an org that prices
   with another procedure, name the library with `ruleLibraryName`. [Repo: tasks/rlm_promotions.py]
