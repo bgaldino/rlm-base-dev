@@ -1067,6 +1067,7 @@ CHECKS = [
         # suite fails when a skill whose scripts a task uses is missing here.
         triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/decision-tables/scripts/",
                   "skills/expression-sets/scripts/", "skills/context-service/scripts/",
+                  "skills/robot-testing/scripts/",
                   "skills/context-service/references/toolkit-scripts.md",
                   "skills/context-service/assets/contextServiceLifecycle.apex",
                   "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
@@ -1120,7 +1121,7 @@ CHECKS = [
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in
-                  # scripts/docgen/ (6), the MCP skill's mcp_org.py, scripts/ui_check/ui_check.py,
+                  # scripts/docgen/ (6), the MCP skill's mcp_org.py, robot-testing's ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
@@ -1129,7 +1130,7 @@ CHECKS = [
                   "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
-                  "scripts/ui_check/ui_check.py", "scripts/session_url.py",
+                  "skills/robot-testing/scripts/", "scripts/session_url.py",
                   "tests/test_approval_email_templates.py",
                   "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
                   "tests/test_empty_recycle_bin.py",
