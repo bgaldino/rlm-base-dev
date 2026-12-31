@@ -57,6 +57,22 @@ OVERRIDE = ("When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue I
 STAND_IN = 'refresh_venv() { VENV_REBUILT=0; printf "REFRESH %s: %s\\n" "$2" "$1"; }\n'
 
 
+def failed_steps(out):
+    return [line for line in out.splitlines() if line.startswith("FAIL_LATER")]
+
+
+def reporting_functions():
+    """The script's log to finish_run: how a failed step is recorded and how the run ends."""
+    m = re.search(r"^log\(\) .*?^finish_run\(\) \{\n.*?^\}\n", SCRIPT.read_text(encoding="utf-8"), re.M | re.S)
+    if not m:
+        raise AssertionError("log() to finish_run() not found in update-toolchain.sh")
+    return m.group(0)
+
+
+def step9():
+    return SCRIPT.read_text(encoding="utf-8").split('\nlog "Running validate_setup"\n')[1]
+
+
 class UpdateToolchainSetupUi(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp()).resolve()
@@ -88,8 +104,9 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         (self.repo / "scripts" / "setup_ui" / "enable_document_builder.py").write_text(
             f"import sys\nprint({text!r})\nsys.exit({code})\n")
 
-    def run_step(self, checkout=None, refresh=STAND_IN, **env):
-        """Run step 8 as the copy of the script in ``checkout`` (default: the main one) does."""
+    def run_step(self, checkout=None, refresh=STAND_IN, failures=0, **env):
+        """Run step 8 as the copy of the script in ``checkout`` (default: the main one) does. ``failures``
+        is how many steps it must record as failed."""
         prelude = ("set -euo pipefail\n"
                    f'REPO_ROOT="{checkout or self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
@@ -100,7 +117,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
                               env={**self.env, **env}, capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertTrue(proc.stdout.endswith("WENT ON\n"), proc.stdout)
-        self.assertNotIn("FAIL_LATER", proc.stdout)
+        self.assertEqual(len(failed_steps(proc.stdout)), failures, proc.stdout)
         return proc.stdout
 
     def state(self):
@@ -164,26 +181,46 @@ class UpdateToolchainSetupUi(unittest.TestCase):
             self.assertEqual(len(warnings), 1, out)
             self.assertIn("run there: cci task run validate_setup -o auto_fix_ui true", warnings[0])
 
-    def test_a_failed_install_warns_once_and_leaves_nothing_that_looks_ready(self):
+    def test_a_failed_install_is_one_failed_step_and_leaves_nothing_that_looks_ready(self):
         self.requirements("-r not-there.txt\n")
-        out = self.run_step()
-        warnings = [line for line in out.splitlines() if line.startswith("WARN")]
-        self.assertEqual(len(warnings), 1, out)
-        self.assertIn("not-there.txt", warnings[0])  # the reason, from pip
-        self.assertIn(f"{OVERRIDE} To try again, in {self.repo}: cci task run validate_setup -o auto_fix_ui true", warnings[0])
+        out = self.run_step(failures=1)
+        failed = failed_steps(out)
+        self.assertNotIn("WARN", out)
+        self.assertIn("not-there.txt", failed[0])  # the reason, from pip
+        self.assertIn(f"{OVERRIDE} To try again, in {self.repo}: cci task run validate_setup -o auto_fix_ui true", failed[0])
         self.assertIn("browser setup venv: 0 found", out)
         self.assertEqual(self.state(), utils.MISSING)
         self.assertFalse((self.repo / ".venv-ui").exists())
+
+    def test_a_failed_install_ends_the_script_in_failure_with_the_command_to_run(self):
+        """Steps 8 and 9 with the script's own fail_later and finish_run. ``cci`` is a stand-in that passes, so
+        the exit code is the failed install's."""
+        (self.tmp / "bin").mkdir()
+        (self.tmp / "bin" / "cci").write_text("#!/bin/sh\nexit 0\n")
+        (self.tmp / "bin" / "cci").chmod(0o755)
+        text = (f'set -euo pipefail\nREPO_ROOT="{self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\nGATE_FAILED=""\n'
+                + reporting_functions() + STAND_IN + step8() + step9())
+        for requirements, code in (("-r not-there.txt\n", 1), ("# nothing to install\n", 0)):
+            with self.subTest(requirements):
+                self.requirements(requirements)
+                proc = subprocess.run([BASH, "-c", text], cwd=self.tmp, capture_output=True, text=True, timeout=300,
+                                      env={**self.env, "PATH": f"{self.tmp / 'bin'}{os.pathsep}{self.env['PATH']}"})
+                self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+                self.assertEqual("Done." in proc.stdout, code == 0)
+                if code:
+                    last = [line for line in proc.stderr.splitlines() if line][-2:]
+                    self.assertIn(f"To try again, in {self.repo}: cci task run validate_setup -o auto_fix_ui true", last[0])
+                    self.assertIn("1 step(s) failed", last[1])
 
     def test_the_old_one_of_a_stopped_repair_is_left_and_named(self):
         old = self.repo / ".venv-ui.old"
         old.mkdir()
         (old / "mark").write_text("the only one")
-        out = self.run_step()
-        warnings = [line for line in out.splitlines() if line.startswith("WARN")]
-        self.assertEqual(len(warnings), 1, out)
-        self.assertIn(f"{old} is there without a {self.repo / '.venv-ui'}", warnings[0])
-        self.assertIn("Rename it back to .venv-ui, or remove it", warnings[0])
+        out = self.run_step(failures=1)
+        failed = failed_steps(out)
+        self.assertNotIn("WARN", out)
+        self.assertIn(f"{old} is there without a {self.repo / '.venv-ui'}", failed[0])
+        self.assertIn("Rename it back to .venv-ui, or remove it", failed[0])
         self.assertFalse((self.repo / ".venv-ui").exists())
         self.assertEqual((old / "mark").read_text(), "the only one")
 
@@ -193,13 +230,13 @@ class UpdateToolchainSetupUi(unittest.TestCase):
             with self.subTest(code):
                 shutil.rmtree(venv, ignore_errors=True)
                 self.check_says("the browser did not start", code)
-                out = self.run_step()
-                warnings = [line for line in out.splitlines() if line.startswith("WARN")]
-                self.assertEqual(len(warnings), 1, out)
-                self.assertIn("the browser did not start", warnings[0])
-                self.assertIn(f"{venv} stays there; with it, {step}.", warnings[0])
-                self.assertIn(f"python3 -m tasks.setup_ui_utils '{self.repo}'", warnings[0])
-                self.assertIn(f"rm -rf '{venv}'", warnings[0])
+                out = self.run_step(failures=1)
+                failed = failed_steps(out)
+                self.assertNotIn("WARN", out)
+                self.assertIn("the browser did not start", failed[0])
+                self.assertIn(f"{venv} stays there; with it, {step}.", failed[0])
+                self.assertIn(f"python3 -m tasks.setup_ui_utils '{self.repo}'", failed[0])
+                self.assertIn(f"rm -rf '{venv}'", failed[0])
                 self.assertTrue((venv / "bin" / "python").exists())
                 self.assertEqual(self.state(), utils.BROKEN if code == 1 else utils.MISSING)
 
@@ -291,9 +328,9 @@ class UpdateToolchainSetupUi(unittest.TestCase):
     def test_the_repair_command_runs_as_printed_whatever_the_path_holds(self):
         other = self.tmp / 'a "b" $HOME `c`'
         self.git("worktree", "add", "-q", "--detach", str(other))
-        out = self.rebuild(other, FAILS=str(other))
+        out = self.rebuild(other, FAILS=str(other), failures=2)  # and the main checkout, which has none to install from
         self.assertEqual(self.browser(other), [], out)
-        command = self.repair_command(next(line for line in out.splitlines() if line.startswith("WARN")))
+        command = self.repair_command(failed_steps(out)[0])
         (self.tmp / "bin").mkdir()
         (self.tmp / "bin" / "python3").symlink_to(self.python)
         proc = subprocess.run([BASH, "-c", command], cwd=self.repo, capture_output=True, text=True, timeout=300,
@@ -301,16 +338,16 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertEqual((proc.returncode, proc.stdout), (0, "browser ready\n"), command + proc.stderr)
         self.assertEqual(self.browser(other), ["install --only-shell chromium"])
 
-    def test_a_browser_that_does_not_come_back_is_a_warning_that_names_the_environment(self):
+    def test_a_browser_that_does_not_come_back_is_a_failed_step_that_names_the_environment(self):
         other = self.tmp / "other"
         self.git("worktree", "add", "-q", str(other))
-        out = self.rebuild(self.repo, other, FAILS=str(self.repo))
-        warnings = [line for line in out.splitlines() if line.startswith("WARN")]
-        self.assertEqual(len(warnings), 1, out)
-        self.assertIn(f"{self.repo}/.venv-ui was rebuilt, but it isn't ready", warnings[0])
-        self.assertIn("no network", warnings[0])
-        self.assertIn(f"{OVERRIDE} To try again, in {self.repo}: ", warnings[0])
-        self.assertEqual(shlex.split(self.repair_command(warnings[0])), ["python3", "-m", "tasks.setup_ui_utils", str(self.repo)])
+        out = self.rebuild(self.repo, other, FAILS=str(self.repo), failures=1)
+        failed = failed_steps(out)
+        self.assertNotIn("WARN", out)
+        self.assertIn(f"{self.repo}/.venv-ui was rebuilt, but it isn't ready", failed[0])
+        self.assertIn("no network", failed[0])
+        self.assertIn(f"{OVERRIDE} To try again, in {self.repo}: ", failed[0])
+        self.assertEqual(shlex.split(self.repair_command(failed[0])), ["python3", "-m", "tasks.setup_ui_utils", str(self.repo)])
         self.assertTrue((self.repo / ".venv-ui" / "bin" / "python").exists())  # kept: it was there before
         self.assertEqual(self.browser(self.repo), [])
         self.assertEqual(self.browser(other), ["install --only-shell chromium"])
