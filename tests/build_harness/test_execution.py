@@ -647,18 +647,42 @@ def test_the_grace_period_is_the_documented_one() -> None:
     assert INTERRUPT_GRACE_SECONDS == 30
 
 
-def test_a_stop_says_at_once_that_it_waits(tmp_path, load) -> None:
-    """A person who sees nothing for 30 seconds reaches for `kill -9`."""
-    command, plan, _heard = load
+# A step whose cleanup ends only once the file named by its second argument exists, or after 10 seconds.
+_CLEANS_UP_ONCE_SEEN = """
+import os, signal, sys, time
+plan, seen = sys.argv[1:]
+signal.signal(signal.SIGINT, signal.default_int_handler)
+open(plan, "w").write("token")
+try:
+    print("ready", flush=True); time.sleep(60)
+finally:
+    deadline = time.monotonic() + 10
+    while not os.path.exists(seen) and time.monotonic() < deadline: time.sleep(0.02)
+    open(plan, "w").write("clean")
+"""
+
+
+def test_a_stop_says_at_once_that_it_waits(tmp_path) -> None:
+    """A person who sees nothing for 30 seconds reaches for `kill -9`.
+
+    The harness interrupts the step from one thread and prints the line from another, in no fixed order. So the
+    step here cleans up only once the line was read: a line that comes with the end of the stop, or never, finds
+    the step cleaned up, and a slow machine does not."""
+    plan, line_seen = tmp_path / "export.json", tmp_path / "line-seen"
+    stopping = "[harness] Stopping: waiting up to 30 seconds for the step to clean up."
     seen = []
     stop_event = Event()
 
     def on_line(line: str) -> None:
         seen.append((line, plan.read_text(encoding="utf-8")))
         stop_event.set()
+        if line == stopping:
+            line_seen.touch()
 
+    command = [sys.executable, "-c", _CLEANS_UP_ONCE_SEEN, str(plan), str(line_seen)]
     run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)
-    assert ("[harness] Stopping: waiting up to 30 seconds for the step to clean up.", "token") in seen
+    assert (stopping, "token") in seen
+    assert plan.read_text(encoding="utf-8") == "clean"
 
 
 def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp_path, load) -> None:
