@@ -174,7 +174,7 @@ def _error_codes(answer):
     """The error codes in a failed REST answer, each after a space, and nothing else of it."""
     try:
         rows = json.loads(answer)
-    except ValueError:
+    except (ValueError, RecursionError):  # no JSON, or nested past the decoder's limit
         return ""
     codes = [row.get("errorCode") for row in (rows if isinstance(rows, list) else [rows]) if isinstance(row, dict)]
     return "".join(" " + code for code in codes if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", code))

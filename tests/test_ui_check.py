@@ -185,6 +185,12 @@ class UiCheckTest(unittest.TestCase):
                     for part in ("refused", "TEST", "only", form):
                         self.assertNotIn(part, shown)
 
+    def test_a_failed_password_answer_nested_too_deep_shows_the_status_alone(self):
+        for answer in ("[" * 200000, "[" * 200000 + "]" * 200000):
+            code, shown = self.failed_set_password("POST", answer, "TESTVALUE")
+            self.assertEqual(code, "REST POST /sobjects/User/USER_ID/password failed: HTTP 400")
+            self.assertNotIn("RecursionError", shown)
+
     def test_a_failed_user_query_still_shows_its_answer(self):
         code, shown = self.failed_set_password("GET", "the query is wrong, see " + URL + " " + "x" * 400, "TEST-ONLY-VALUE")
         self.assertIn("HTTP 400 the query is wrong, see ", code)
