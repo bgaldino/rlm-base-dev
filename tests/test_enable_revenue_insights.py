@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Where the enable_revenue_insights step runs: every build, not a template source build (tso).
+"""Where the enable_revenue_insights step runs: every build, not a template source build (tso). Also that
+validate_setup requires Playwright, and that a build does not while Document Builder has a Robot fallback.
 
     python tests/test_enable_revenue_insights.py
 
 Offline, against the repository's own cumulusci.yml. What the step does in a browser is covered in
 tests/test_setup_ui.py and tests/test_setup_ui_browser.py.
 """
+import re
 import types
 import unittest
 from pathlib import Path
@@ -81,6 +83,16 @@ class FlowWiringTest(unittest.TestCase):
         for words in ("Skipped", "Quote.IsRevenueRecommendationEnabled", "prepare_promotions", "tso",
                       "validate_setup -o auto_fix_ui true"):
             self.assertIn(words, " ".join(task["description"].split()), words)
+
+    def test_setup_requires_playwright_and_a_build_does_not_while_the_robot_fallback_is_there(self):
+        # The harness preflight is in tests/test_setup_ui.py. When the Document Builder task loses its Robot
+        # suite, both calls lose the option and both tests go.
+        self.assertIs(self.cfg["tasks"]["validate_setup"]["options"]["require_ui"], True)
+        wrapper = (REPO / "tasks/rlm_enable_document_builder_toggle.py").read_text(encoding="utf-8")
+        suite = re.search(r'^ROBOT_SUITE = "(.+)"$', wrapper, re.M)
+        self.assertTrue(suite and (REPO / suite[1]).is_file(), "no Robot fallback: a build can require Playwright now")
+        steps = [step for step in self.cfg["flows"]["prepare_core"]["steps"].values() if step.get("task") == "validate_setup"]
+        self.assertEqual([step.get("options", {}).get("require_ui") for step in steps], [False])
 
 
 if __name__ == "__main__":

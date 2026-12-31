@@ -30,8 +30,6 @@ sys.path.insert(0, str(REPO))
 
 # Everything the two task modules import by name comes first: importing cumulusci empties the
 # ``tasks`` package path, so they are then loaded by path.
-import yaml  # noqa: E402
-
 import tasks.robot_utils  # noqa: E402,F401
 import tasks.setup_ui_utils as utils  # noqa: E402
 import tasks.soql_utils  # noqa: E402,F401
@@ -1028,8 +1026,6 @@ class ValidateSetupTest(unittest.TestCase):
                     task._run_task()
                 self.assertEqual(seen, [(False, required)])
         self.assertIn("require_ui", validate.ValidateSetup.task_options)
-        project = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
-        self.assertIs(project["tasks"]["validate_setup"]["options"]["require_ui"], True)
 
     def test_auto_fix_installs_and_checks_again(self):
         self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.READY, "ok")], True)["status"], validate.FIXED)
@@ -1094,12 +1090,10 @@ class ValidateSetupTest(unittest.TestCase):
                 self.assertIn(said, result["detail"])
                 self.installer.assert_not_called()
 
-    def test_a_build_does_not_require_it_while_the_robot_fallback_is_there(self):
-        # When the Document Builder task loses its Robot suite, both calls lose the option and this test goes.
+    def test_the_harness_preflight_does_not_require_it_while_the_robot_fallback_is_there(self):
+        # The flow step is in tests/test_enable_revenue_insights.py, which can read YAML. When the Document
+        # Builder task loses its Robot suite, both calls lose the option and both tests go.
         self.assertTrue((REPO / wrapper.ROBOT_SUITE).is_file(), "no Robot fallback: a build can require Playwright now")
-        flow = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["flows"]["prepare_core"]
-        steps = [step for step in flow["steps"].values() if step.get("task") == "validate_setup"]
-        self.assertEqual([step.get("options", {}).get("require_ui") for step in steps], [False])
         preflight = (REPO / "scripts/build_harness/harness/scenario_runner.py").read_text(encoding="utf-8")
         self.assertEqual(preflight.count('"validate_setup", "-o", "require_ui", "false"]'), 1)
 
