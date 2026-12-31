@@ -13,7 +13,7 @@ metadata:
   writes_org: "true"
   min_door: "workstation"
   full_doors: "workstation"
-  org_needs: "qb-catalog,usage-tools"
+  org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows

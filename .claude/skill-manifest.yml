@@ -540,7 +540,7 @@ foundations:
       version: "1.3.3"
       min_door: "workstation"
       full_doors: "workstation"
-      org_needs: "qb-catalog,usage-tools"
+      org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license"
       purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data with the skill's own command"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
