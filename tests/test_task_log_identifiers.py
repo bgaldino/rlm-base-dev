@@ -580,5 +580,33 @@ class MalformedAddressTest(LogCase):
         self.assertIn("POST <malformed address>", logged)
 
 
+class AccessReportRaisedTest(LogCase):
+    """The errors that point at report.json name the folder without the org."""
+
+    def raised(self, options, counts, problems, kind):
+        module = load("rlm_access_report")
+        task = make_task(module.ReportOrgAccess, options, org_type="Developer Edition")
+        task.project_config = types.SimpleNamespace(repo_root=str(REPO), project__custom={}, config={})
+        report = {"counts": counts}
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(module, "read_catalog", return_value=({}, {})), \
+                mock.patch.object(module, "collect_intent", return_value=[]), \
+                mock.patch.object(module, "build_report", return_value=report), \
+                mock.patch.object(module, "attention", return_value=problems), \
+                mock.patch.object(task, "_snapshot", return_value={}), \
+                mock.patch.object(task, "_log"):
+            task.options["output_dir"] = str(Path(root) / ORG_NAME)
+            with self.assertRaises(kind) as raised:
+                task._run_task()
+        message = str(raised.exception)
+        self.assertNotIn(ORG_NAME, message)
+        self.assertIn(str(Path(root) / "<org>"), message)
+
+    def test_a_refused_baseline_and_a_strict_failure(self):
+        module = load("rlm_access_report")
+        self.raised({"write_baseline": "config/access_baselines/log-test.json"}, {"undetermined": 1}, [], module.TaskOptionsError)
+        self.raised({"strict": True}, {}, ["x"], module.CommandException)
+
+
 if __name__ == "__main__":
     unittest.main()
