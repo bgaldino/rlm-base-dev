@@ -365,10 +365,10 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
                                 "out in the pricing procedure builder before you switch Promotions for Transactions off.",
                                 procedure, ", ".join(others))
             return
-        self.logger.info("If Promotions for Transactions is on, switch it off on the Revenue Settings page now. Until "
-                         "then the page refuses to save %s as the default, and promotions give no discount. Take the step "
-                         "out of any other procedure that has it first: "
-                         "skills/promotions/references/post-spin-runbook.md#switch-promotions-off.", procedure)
+        self.logger.info("Take the step out of any other procedure that has it first "
+                         "(skills/promotions/references/post-spin-runbook.md#switch-promotions-off). Then, if Promotions "
+                         "for Transactions is on, switch it off on the Revenue Settings page. Until then the page refuses "
+                         "to save %s as the default, and promotions give no discount.", procedure)
 
 
 class SetDefaultPromotionsLibrary(PromotionsSetupTask):
