@@ -163,7 +163,7 @@ class Org:
 
 
 class Setup(unittest.TestCase):
-    def run_task(self, org, cls, tso=False, real_save=False, **options):
+    def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, **options):
         """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
         then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests."""
         t = cls.__new__(cls)
@@ -230,7 +230,7 @@ class Setup(unittest.TestCase):
                 mock.patch.object(mod, "read_default_pricing_procedure", org.read_page), \
                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None), \
                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_overlay_against_definition",
-                                  lambda *_: None), \
+                                  cross_check), \
                 mock.patch("tasks.rlm_promotions.read_settings", org.read_settings):
             t._run_task()
         return t
@@ -666,6 +666,20 @@ class Setup(unittest.TestCase):
                                        "move it out of ApplyPromotions.*This task changed no promotions setup",
                              **options)
                 self.assertIn(foreign["name"], [s["name"] for s in org.steps])
+
+    def test_a_removal_names_the_step_when_our_group_was_renamed(self):
+        """The group ApplyPromotions renamed: its filter and ExecutePromotions keep their names under another parent.
+        The removal names them before the overlay task's own checks, which would refuse only the emptied group."""
+        steps = [dict(s, **({"name": "MyPromoGroup"} if s["name"] == "ApplyPromotions" else {}),
+                      **({"parentStep": "MyPromoGroup"} if s.get("parentStep") == "ApplyPromotions" else {}))
+                 for s in promotion_steps()]
+        org = Org([OURS], steps=deepcopy(steps))
+        before = deepcopy(org.steps)
+        with self.assertRaisesRegex(Exception, "step named .*ExecutePromotions.* that is not the one this flow writes"
+                                               ".*This task changed no promotions setup"):
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, operation="remove",
+                          cross_check=mock.Mock(side_effect=AssertionError("the overlay task's cross-check ran first")))
+        self.assertEqual((org.writes, org.steps), ([], before))
 
     def test_a_step_that_turns_into_another_element_on_a_later_read_is_not_removed(self):
         """The removal's first read finds this flow's step. On the save's preflight read (GET 2), or on its fresh read

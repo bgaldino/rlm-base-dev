@@ -412,6 +412,7 @@ class ManagePromotionExecutionStep(PromotionsSetupTask):
     def _remove(self, names: List[str]):
         procedure = self._pricing_procedure()
         version, steps = self._procedure()
+        self._refuse_foreign_steps(steps)  # before the overlay task's checks, which would name only their symptom
         kept = {s.get("name") for s in steps} - set(names)
         present = [s["name"] for s in steps if s.get("name") in names]
         if present:
