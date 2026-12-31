@@ -85,15 +85,39 @@ def step_references(step: Dict) -> set:
             | {c.get("sourceFieldName") for c in criteria}) - {None, ""}
 
 
+def _kind(step: Dict) -> tuple:
+    return step.get("stepType") or None, step.get("actionType") or None, step.get("parentStep") or None
+
+
+def foreign_steps(wanted: List[Dict], steps: List[Dict]) -> List[str]:
+    """Steps with the name of a step this flow writes that are another element: another step type or action, or under
+    another parent. The setup and the removal act only on the elements the flow writes."""
+    kinds = {step["name"]: _kind(step) for step in wanted}
+    return [s["name"] for s in steps if s.get("name") in kinds and _kind(s) != kinds[s["name"]]]
+
+
 class PromotionsSetupTask(PromotionsProcedureApi):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
     task_options = {}
 
+    def _refuse_foreign_steps(self, steps: List[Dict]):
+        """Raise when a step has the name of one this flow writes but is another element. Asked before any write by
+        every setup task and the removal: neither replaces nor removes it."""
+        wanted = json.loads(OVERLAY.read_text(encoding="utf-8"))["addSteps"]
+        foreign = foreign_steps(wanted, steps)
+        if foreign:
+            raise CommandException(
+                f"{self._pricing_procedure()} has a step named {', '.join(foreign)} that is not the one this flow "
+                "writes (another step type, action or parent), so this flow neither adds its own nor removes that one. "
+                "Rename that step in the pricing procedure builder and run the task again. "
+                "This task changed no promotions setup.")
+
     def _refuse_unplaceable_step(self, steps: List[Dict]):
         """Raise when the save of the promotions step would fail: its anchor step is absent (the step is not in yet),
         or it reads a name the procedure does not resolve. A failed save leaves the procedure inactive, so every setup
         task asks this before it writes; the removal does not."""
+        self._refuse_foreign_steps(steps)
         overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
         wanted = overlay["addSteps"]
         have = {s.get("name") for s in steps}
@@ -343,6 +367,8 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
     def _remove(self, names: List[str]):
         procedure = self._pricing_procedure()
         version, steps = self._procedure()
+        self._refuse_foreign_steps(steps)
+        kept = {s.get("name") for s in steps} - set(names)
         present = [s["name"] for s in steps if s.get("name") in names]
         if present:
             self._save({"expressionSetApiName": procedure, "removeSteps": [{"name": n} for n in present]})
@@ -355,9 +381,12 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
             self.logger.info("%s has no promotions step of this flow; nothing changed", procedure)
         version, steps = self._procedure()
         left = [s["name"] for s in steps if s.get("name") in names]
-        if left or not version.get("IsActive"):
+        lost = sorted(kept - {s.get("name") for s in steps})  # the read-back asks for every other step too
+        if left or lost or not version.get("IsActive"):
             raise CommandException(f"After this step {procedure} "
-                                   + (f"still has {', '.join(left)}." if left else "is not active."))
+                                   + (f"still has {', '.join(left)}." if left else
+                                      f"has lost {', '.join(lost)}, which this flow did not write." if lost
+                                      else "is not active."))
         self.logger.info("Read back: %s is active without the promotions step", version.get("ApiName"))
         others = [s["name"] for s in steps if s.get("actionType") == STEP_ACTION]
         if others:

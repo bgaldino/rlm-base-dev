@@ -519,6 +519,33 @@ class Setup(unittest.TestCase):
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
         self.assertEqual((org.writes, org.active), ([("ACTIVATE",)], True))
 
+    def test_a_step_with_a_name_of_ours_that_is_another_element_is_refused_both_ways(self):
+        """A pricing action renamed to the step's name is not this flow's step: setup and removal stop before a write."""
+        anchor = OVERLAY["addSteps"][0]["placement"]["afterStep"]
+        for foreign in ({"name": "ExecutePromotions", "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
+                         "parentStep": anchor, "sequenceNumber": 1},
+                        {"name": "ApplyPromotions", "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
+                         "sequenceNumber": 2},
+                        {"name": STEPS[1], "stepType": "AdvancedListFilter", "parentStep": anchor, "sequenceNumber": 1}):
+            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.CreatePromotionsTransactionLibrary, {}),
+                                 (mod.ManagePromotionExecutionStep, {}),
+                                 (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+                org = Org([OURS], steps=[dict(foreign)])
+                self.refused(org, cls, f"step named {foreign['name']} that is not the one this flow writes.*"
+                                       "This task changed no promotions setup", **options)
+                self.assertIn(foreign["name"], [s["name"] for s in org.steps])
+
+    def test_a_removal_that_takes_out_another_step_fails_its_read_back(self):
+        org = Org([OURS], steps=promotion_steps())
+        real = org.steps
+
+        def save(task, overlay):
+            org.steps = [s for s in real if s["name"] not in STEPS and s["name"] != "Applybundlebasedadjustments"]
+
+        with mock.patch.object(mod.ManagePromotionExecutionStep, "_save", save):
+            with self.assertRaisesRegex(Exception, "has lost Applybundlebasedadjustments"):
+                self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+
     def test_remove_leaves_and_names_a_step_of_another_name(self):
         other = dict(promotion_steps()[2], name="Theirs")
         t = self.run_task(Org(steps=[other]), mod.ManagePromotionExecutionStep, operation="remove")

@@ -149,7 +149,9 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    Promotion Execution step goes after, or when it does not resolve a name the step reads or writes (`IsContracted`,
    `NetUnitPrice` and the others in `datasets/expression_set_overlays/promotion_execution.json`). A name resolves
    when a variable of the version, or a step parameter or condition already in it, uses it (a name used only in a
-   formula is not found); a save that fails would leave the procedure inactive.
+   formula is not found); a save that fails would leave the procedure inactive. It stops too when a step has the
+   name of a step this flow writes but is another element (another step type, action or parent); the removal
+   refuses that step as well, so it never takes out a step the flow did not write.
    On such a procedure add the step by hand
    ([what it needs](promotion-execution-and-side-panel.md#promotion-execution-step-path)).
    An org has three separate selections of a pricing procedure: Product Discovery Settings (list prices),
