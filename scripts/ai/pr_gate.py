@@ -1088,8 +1088,7 @@ CHECKS = [
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
                   # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
-                  "skills/context-service/scripts/context_service/_client.py",
-                  "skills/context-service/scripts/link_transformation.py",
+                  "skills/context-service/scripts/",
                   "tests/test_docgen_context_tooling.py",
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tasks/rlm_create_persona_user.py",
