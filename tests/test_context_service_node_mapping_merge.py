@@ -614,6 +614,7 @@ class ActivationSkippedTest(unittest.TestCase):
 
     def test_the_log_says_when_the_option_overrides_the_plan(self):
         for wanted, option, said in ((True, False, True), (True, "false", True), (True, None, False),
+                                     (1, False, True), ("yes", False, True),
                                      (False, False, False), (True, True, False)):
             with self.subTest(plan=wanted, option=option):
                 org = _FakeOrg()

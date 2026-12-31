@@ -608,6 +608,16 @@ def test_a_persist_exits_0_only_when_its_outcome_is_known_good():
         check(f"persist outcome, {label}: exit {code}", _persist_exits(row) == [code, code])
 
 
+def test_a_persist_whose_answer_is_cut_off_is_reported_as_not_confirmed():
+    import contextlib, io
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        _persist_exits(_tracker("Completed", '{"savedNodes": {"Order"'))
+    check("both persist commands say not confirmed, and neither says OK",
+          (err.getvalue().count("persist outcome: not confirmed (status=Completed"), "persist outcome: OK" in err.getvalue())
+          == (2, False))
+
+
 def test_an_unpolled_persist_without_a_reference_id_exits_1():
     check("no referenceId exits 1, polled or not", _persist_exits(None, {"isSuccess": True}, "--no-confirm-persist") == [1, 1])
     for answer in (None, [], "text"):
@@ -844,6 +854,13 @@ def test_the_other_runtime_commands_show_the_reason_of_a_refused_list():
                          (persist_context_instance, ["--context-id", "C", "--target-mapping-id", "11j1"]), (lci, [])):
         code, _, err = _exit_and_output(module, argv, contexts=refused, context_definition_interfaces=refused)
         check(f"{module.__name__}: a refused list exits 1 with its reason", code == 1 and "the reason" in err)
+        if module is lci:
+            continue
+        for marker in ({"success": False}, {"errorCode": "X"}):
+            answer = {"contextId": "C", "referenceId": "0XX1", "message": "the reason", **marker}
+            code, _, err = _exit_and_output(module, argv + ["--no-confirm"] * (module is persist_context_instance),
+                                            contexts=answer)
+            check(f"{module.__name__}: a handle with {marker} exits 1 with its reason", code == 1 and "the reason" in err)
 
 
 def test_session_evicts_created_instance_when_lifecycle_step_raises():
