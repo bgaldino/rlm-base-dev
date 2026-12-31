@@ -25,7 +25,8 @@ Org access: deletes.
 
 Exit codes: 0 done, listed or previewed; 1 a call failed, no such filter, or the read-back differs; 2 wrong options,
 an unusable --spec, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1.
+sign-in lost after a write was sent gives 1. ``--create`` and ``--update`` are done when a later GET of the filter
+matches what was asked; the body of the PATCH's own answer is not read.
 
 Usage:
     python scripts/context_service/definition/manage_context_filter.py \\

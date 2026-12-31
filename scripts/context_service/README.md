@@ -63,8 +63,9 @@ write is the first call to the org, `create_context_instance.py`, `persist_conte
 `delete_context_instance.py` and `context_session.py` also give 1 for no `sf` CLI, connection or sign-in. A read that
 fails with no answer body, an empty server error too, gives 2 (before, 1). `delete_context.py` and `mutate_context.py`
 give 1 (before, 2) when a value cannot be read after a write. In
-`link_transformation.py`, a failed metadata retrieve exits 1, also when the sign-in is missing. A command that
-calls an org prints `Org: <alias>` on stderr before its first call.
+`link_transformation.py`, a failed metadata retrieve exits 1, also when the sign-in is missing. With both
+`--skip-lint` and `--validate-only`, `apply_context_plan.py` reads no plan and exits 0 for any plan file that exists.
+A command that calls an org prints `Org: <alias>` on stderr before its first call.
 
 **Shared modules (imported, not run directly):**
 
