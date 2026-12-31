@@ -109,6 +109,21 @@ def make_driver():
     return webdriver.Chrome(service=service, options=options)
 
 
+@contextlib.contextmanager
+def _selenium_debug_off():
+    """Hold Selenium's loggers above DEBUG, where it logs what it types and opens; put each level back after."""
+    names = ["selenium", *(n for n in list(logging.root.manager.loggerDict) if n.startswith("selenium."))]
+    loggers = [logging.getLogger(name) for name in names]
+    before = [(logger, logger.level, logger.getEffectiveLevel()) for logger in loggers]
+    try:
+        for logger, _, effective in before:
+            logger.setLevel(max(effective, logging.INFO))
+        yield
+    finally:
+        for logger, level, _ in before:
+            logger.setLevel(level)
+
+
 def frontdoor_login(driver, org, path="/lightning/page/home"):
     """Log the sf user in and land on ``path``. The URL never leaves this function."""
     try:
@@ -116,7 +131,8 @@ def frontdoor_login(driver, org, path="/lightning/page/home"):
     except RuntimeError as exc:  # already redacted
         raise SystemExit(str(exc)) from None
     try:
-        driver.get(url)
+        with _selenium_debug_off():
+            driver.get(url)
     except Exception as exc:  # selenium messages can echo the URL
         raise SystemExit("frontdoor navigation failed: " + redact_session_urls(exc, url)) from None
 
@@ -210,21 +226,6 @@ def _require_logged_in(driver):
     path = urlparse(driver.current_url).path
     if path.rstrip("/") == "" or "ChangePassword" in path or "login" in path.lower():
         raise SystemExit("login did not complete (on %s)" % (path or "/"))
-
-
-@contextlib.contextmanager
-def _selenium_debug_off():
-    """Hold Selenium's loggers above DEBUG, where it logs the text it types; put each level back after."""
-    names = ["selenium", *(n for n in list(logging.root.manager.loggerDict) if n.startswith("selenium."))]
-    loggers = [logging.getLogger(name) for name in names]
-    before = [(logger, logger.level, logger.getEffectiveLevel()) for logger in loggers]
-    try:
-        for logger, _, effective in before:
-            logger.setLevel(max(effective, logging.INFO))
-        yield
-    finally:
-        for logger, level, _ in before:
-            logger.setLevel(level)
 
 
 def _login_as(driver, instance, username, password):

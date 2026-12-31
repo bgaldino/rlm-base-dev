@@ -27,6 +27,7 @@ spec.loader.exec_module(soql_utils)
 
 HOST = "https://example.my.salesforce.com"
 URL = "https://example.my.salesforce.com/secur/frontdoor.jsp?otp=SECRETOTP&cshc=abc&sid=SECRETSID"
+REMOTE = "selenium.webdriver.remote.remote_connection"  # the logger that gets each command with what it sends
 
 
 class UiCheckTest(unittest.TestCase):
@@ -211,10 +212,10 @@ class UiCheckTest(unittest.TestCase):
                 ui_check._require_logged_in(driver)
         ui_check._require_logged_in(mock.Mock(current_url="https://x.my.salesforce.com/lightning/page/home"))
 
-    def test_selenium_logs_nothing_while_the_password_is_typed(self):
-        value, lines = "TEST-ONLY-VALUE", []
-        typing = "selenium.webdriver.remote.remote_connection"
-        levels = {"selenium": logging.DEBUG, typing: logging.NOTSET, "selenium.toy.debug": logging.DEBUG,
+    def selenium_at_debug(self):
+        """Turn Selenium's DEBUG log on; return (the lines it gets, the loggers by name, their levels)."""
+        lines = []
+        levels = {"selenium": logging.DEBUG, REMOTE: logging.NOTSET, "selenium.toy.debug": logging.DEBUG,
                   "selenium.toy.error": logging.ERROR}
         handler = logging.Handler(logging.DEBUG)
         handler.emit = lambda record: lines.append(record.getMessage())
@@ -224,7 +225,32 @@ class UiCheckTest(unittest.TestCase):
             loggers[name].setLevel(level)
         loggers["selenium"].addHandler(handler)
         self.addCleanup(loggers["selenium"].removeHandler, handler)
+        return lines, loggers, levels
 
+    def test_selenium_logs_no_sign_in_address_while_shot_opens_it(self):
+        lines, loggers, levels = self.selenium_at_debug()
+        done = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        for error in (None, RuntimeError("the page went away")):
+            def opened(url):
+                for name in (*levels, f"selenium.toy.first_opened_{error is None}"):  # the last one is new during the call
+                    logging.getLogger(name).debug("open %s", url)
+                    logging.getLogger(name).error("error line of %s", name)
+                if error:
+                    raise error
+            lines.clear()
+            with self.subTest(error=error):
+                logging.getLogger(REMOTE).debug("before")
+                with self.assertRaises(SystemExit) if error else contextlib.nullcontext():
+                    self.login(done, opened)
+                self.assertIn("before", lines)  # the handler hears DEBUG before the call
+                self.assertIn(f"error line of {REMOTE}", lines)
+                for part in (URL, "SECRET", "frontdoor"):
+                    self.assertNotIn(part, "\n".join(lines))
+                self.assertEqual({name: logger.level for name, logger in loggers.items()}, levels)
+
+    def test_selenium_logs_nothing_while_the_password_is_typed(self):
+        value = "TEST-ONLY-VALUE"
+        lines, loggers, levels = self.selenium_at_debug()
         for error in (None, RuntimeError("the page went away")):
             def typed(element, text):
                 for name in (*levels, f"selenium.toy.first_used_{error is None}"):  # the last one is new during the call
@@ -242,7 +268,7 @@ class UiCheckTest(unittest.TestCase):
                     ui_check._login_as(driver, HOST, "u@example.com", value)
                 field.send_keys.assert_called_once_with(value)
                 self.assertIn("username: u@example.com", lines)  # the handler hears DEBUG before the call
-                self.assertIn(f"password: error line of {typing}", lines)
+                self.assertIn(f"password: error line of {REMOTE}", lines)
                 self.assertNotIn(value, "\n".join(lines))
                 self.assertEqual({name: logger.level for name, logger in loggers.items()}, levels)
 
