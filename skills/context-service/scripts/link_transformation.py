@@ -21,7 +21,7 @@ sign-in is missing (without ``--list``, the retrieve is the first call). A conne
 was sent gives 1.
 
 Usage:
-    python scripts/context_service/definition/link_transformation.py \\
+    python3 "<skill_dir>/scripts/link_transformation.py" \\
         --target-org <sf_alias_or_username> --context <DeveloperName> --dpe <DpeName>
     ... --list                     # what is linked
     ... --dry-run                  # print the change, deploy nothing
@@ -35,22 +35,27 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(REPO_ROOT / "scripts"), str(REPO_ROOT)]
-from _output_root import output_root  # noqa: E402
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    DEFAULT_API_VERSION,
-    OneOrg,
-    _run_sf,
-    connect_get,
-    eprint,
-    linked_transformations,
-    soql_literal,
-    soql_query,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _output_root import skill_output_root  # noqa: E402
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        DEFAULT_API_VERSION,
+        OneOrg,
+        _run_sf,
+        connect_get,
+        eprint,
+        linked_transformations,
+        soql_literal,
+        soql_query,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 MAX_LINKS = 5
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
@@ -120,7 +125,7 @@ def deploy(context: str, xml: str, org: str) -> None:
 
 
 def save_backup(context: str, xml: str) -> Path:
-    folder = output_root(REPO_ROOT) / ".metadata-backups"
+    folder = skill_output_root(HERE.parent) / ".metadata-backups"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{context}-{datetime.now():%Y%m%d-%H%M%S-%f}.contextDefinition"
     path.write_text(xml, encoding="utf-8")

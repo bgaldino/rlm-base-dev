@@ -32,7 +32,8 @@ harness = Harness("task class loading")
 check = harness.check
 
 #: (the folder of a package that tasks use or can use, the folder that has to be on the path for it)
-TOOLKITS = (("skills/decision-tables/scripts/decision_tables", "skills/decision-tables/scripts"),
+TOOLKITS = (("skills/context-service/scripts/context_service", "skills/context-service/scripts"),
+            ("skills/decision-tables/scripts/decision_tables", "skills/decision-tables/scripts"),
             ("skills/expression-sets/scripts/expression_sets", "skills/expression-sets/scripts"))
 #: This interpreter's own folders: its (virtual) environment, and where it keeps its libraries and installs packages.
 INSTALLED = tuple(dict.fromkeys(Path(folder).resolve() for folder in (

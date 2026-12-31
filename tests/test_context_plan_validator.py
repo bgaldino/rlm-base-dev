@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts.context_service.validate_context_plan.
+"""Unit tests for the context-service skill's validate_context_plan.py.
 
 Self-contained — no pytest required (matches this repo's lightweight test
 convention; see tests/test_expression_set_schema.py). Run from the repo root
@@ -17,14 +17,18 @@ that is an easy authoring trip.
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-import scripts.context_service.definition.validate_context_plan as V  # noqa: E402
-from scripts.context_service.definition.validate_context_plan import (  # noqa: E402
+import validate_context_plan as V  # noqa: E402
+from validate_context_plan import (  # noqa: E402
     LIMIT_ATTRS_PER_NODE,
     LIMIT_REFERENCED_DEFINITIONS,
     LIMIT_TOTAL_ATTRS,
@@ -653,6 +657,33 @@ def test_create_new_plan_skips_parity():
         "create-new plans are exempt from the parity rule",
         not _has(_errors(r), "OrderEntitiesMapping"),
     )
+
+
+def test_without_a_clone_and_without_an_argument_it_ends_cleanly():
+    scripts = os.path.dirname(os.path.abspath(V.__file__))
+    with tempfile.TemporaryDirectory() as tmp:
+        lone, cwd = os.path.join(tmp, "a", "context-service", "scripts"), os.path.join(tmp, "empty")
+        shutil.copytree(scripts, lone, ignore=shutil.ignore_patterns("__pycache__"))
+        os.mkdir(cwd)
+        run = subprocess.run([sys.executable, os.path.join(lone, "validate_context_plan.py")],
+                             cwd=cwd, capture_output=True, text=True, timeout=60)
+        check("a copied skill without a clone finds no manifest and exits 1",
+              run.returncode == 1 and "No manifests found" in run.stdout and not run.stderr,
+              repr((run.returncode, run.stdout, run.stderr[-300:])))
+
+
+def test_a_skill_copied_to_a_shallow_folder_can_be_loaded():
+    with open(V.__file__, encoding="utf-8") as fh:
+        source = fh.read()
+    path, loaded = sys.path[:], {"__name__": V.__name__, "__file__": "/context-service/scripts/validate_context_plan.py"}
+    try:
+        exec(compile(source, loaded["__file__"], "exec"), loaded)
+        problem = None
+    except IndexError as exc:
+        problem = exc
+    finally:
+        sys.path[:] = path
+    check("a folder with fewer parents than a clone is no IndexError", problem is None, repr(problem))
 
 
 # ----------------------------------------------------------------------

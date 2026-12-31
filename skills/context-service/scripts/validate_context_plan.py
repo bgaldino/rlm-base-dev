@@ -36,13 +36,13 @@ Checks performed
 Usage
 -----
     # canonical: validate the active (non-archive) plans
-    python scripts/context_service/definition/validate_context_plan.py \
+    python3 "<skill_dir>/scripts/validate_context_plan.py" \
         datasets/context_plans/{Approvals,Billing,ConstraintEngineNodeStatus,ContractPricing,DocGen,PartnerAccount,PrmPricing,Promotions,mfg}/manifest.json
 
-    # or discover all active manifests (skips archive/ unless --include-archive)
-    python scripts/context_service/definition/validate_context_plan.py
-    python scripts/context_service/definition/validate_context_plan.py --include-archive
-    python scripts/context_service/definition/validate_context_plan.py --strict   # warnings fail too
+    # or, with no argument, discover all active manifests: needs a clone (skips archive/ unless --include-archive)
+    python3 "<skill_dir>/scripts/validate_context_plan.py"
+    python3 "<skill_dir>/scripts/validate_context_plan.py" --include-archive
+    python3 "<skill_dir>/scripts/validate_context_plan.py" --strict   # warnings fail too
 
 Org access: none.
 
@@ -58,12 +58,18 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-# definition/validate_context_plan.py → context_service → scripts → <repo root>
-REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO_ROOT))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._client import CommandArgumentParser  # noqa: E402
+    from context_service._payload import rules_given_twice, unreadable_node_mappings  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
-from scripts.context_service._client import CommandArgumentParser  # noqa: E402
-from scripts.context_service._payload import rules_given_twice, unreadable_node_mappings  # noqa: E402
+# scripts → context-service → skills → <repo root>. A copied skill may lie less deep: then the topmost folder.
+REPO_ROOT = HERE.parents[min(2, len(HERE.parents) - 1)]
 CONTEXT_PLANS_DIR = REPO_ROOT / "datasets" / "context_plans"
 
 # Canonical platform enums (API v67.0). The file-based .contextDefinition format

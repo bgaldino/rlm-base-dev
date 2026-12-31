@@ -41,10 +41,17 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
-from scripts.context_service._model import model_to_plan  # noqa: E402
-from scripts.context_service.definition.diff_context import _fetch_model  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+    from context_service._lint_hint import lint_script_path  # noqa: E402
+    from context_service._model import model_to_plan  # noqa: E402
+    from diff_context import _fetch_model  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _is_custom(name: str) -> bool:
@@ -144,7 +151,7 @@ def main(argv=None) -> int:
         print(f"  ! caveat: {cav}", file=sys.stderr)
     print(
         "\nLint before use: "
-        "`python scripts/context_service/definition/validate_context_plan.py <file>`. "
+        f"`python3 {lint_script_path()} <file>`. "
         "This is repo tooling, not a Salesforce-native export — verify "
         "CONTEXT-to-CONTEXT / traversal reversals (flagged above).",
         file=sys.stderr,

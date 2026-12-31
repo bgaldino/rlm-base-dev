@@ -29,7 +29,7 @@ sign-in lost after a write was sent gives 1. ``--create`` and ``--update`` are d
 matches what was asked; the body of the PATCH's own answer is not read.
 
 Usage:
-    python scripts/context_service/definition/manage_context_filter.py \\
+    python3 "<skill_dir>/scripts/manage_context_filter.py" \\
         --target-org <sf_alias_or_username> --context <DeveloperName> --list
     ... --get <FilterApiName>
     ... --create <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
@@ -44,19 +44,25 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    OneOrg,
-    connect_get,
-    connect_request,
-    raise_if_refused,
-    definition_developer_name,
-    eprint,
-    normalize_definition_list,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        OneOrg,
+        connect_get,
+        connect_request,
+        raise_if_refused,
+        definition_developer_name,
+        eprint,
+        normalize_definition_list,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 _ROOT_KEYS = {"filter", "sort", "limit"}
 _CONDITION_KEYS = {"attribute", "operator", "value", "values", "type"}

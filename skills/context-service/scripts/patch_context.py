@@ -85,15 +85,22 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
-from scripts.context_service._model import model_to_plan  # noqa: E402
-from scripts.context_service.definition.diff_context import (  # noqa: E402
-    _definition_index,
-    _fetch_model,
-    read_plan,
-    diff_models,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg  # noqa: E402
+    from context_service._lint_hint import lint_script_path  # noqa: E402
+    from context_service._model import model_to_plan  # noqa: E402
+    from diff_context import (  # noqa: E402
+        _definition_index,
+        _fetch_model,
+        read_plan,
+        diff_models,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 # The four artifact categories ``model_to_plan`` serializes directly, plus the
@@ -493,7 +500,7 @@ def main(argv=None) -> int:
     for name in sorted(patches):
         _render_summary(name, patches[name], lines)
     lines.append(
-        "\nNext: lint with `python scripts/context_service/definition/validate_context_plan.py <file>`, "
+        f"\nNext: lint with `python3 {lint_script_path()} <file>`, "
         "then apply with `cci task run manage_context_definition` (see the "
         "context-service skill). Candidate deletions require a manual unlink."
     )

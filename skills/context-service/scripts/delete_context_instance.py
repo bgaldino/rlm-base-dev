@@ -29,11 +29,11 @@ command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, n
 
 Usage:
     # evict one instance
-    python scripts/context_service/instance/delete_context_instance.py \
+    python3 "<skill_dir>/scripts/delete_context_instance.py" \
         --target-org rlm-base__beta --context-id <uuid>
 
     # clear the cached runtime schema for a definition (its default mapping)
-    python scripts/context_service/instance/delete_context_instance.py \
+    python3 "<skill_dir>/scripts/delete_context_instance.py" \
         --target-org rlm-base__beta --clear-schema-cache \
         --developer-name RLM_SalesTransactionContext
 """
@@ -42,11 +42,17 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
-from scripts.context_service._runtime import RuntimeContextClient  # noqa: E402
-from scripts.context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE, EXPERIMENTAL_BANNER  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import Transport  # noqa: E402
+    from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
+    from context_service._runtime import RuntimeContextClient  # noqa: E402
+    from context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE, EXPERIMENTAL_BANNER  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def main(argv=None) -> int:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts.context_service._payload and _model.
+"""Unit tests for context_service._payload and _model of the context-service skill.
 
 Self-contained — no pytest required (matches this repo's lightweight test
 convention; see tests/test_expression_set_schema.py). Run from the repo root
@@ -24,11 +24,12 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-import scripts.context_service._payload as _payload  # noqa: E402
-import scripts.context_service._model as _model  # noqa: E402
-import scripts.context_service._client as _client  # noqa: E402
+import context_service._payload as _payload  # noqa: E402
+import context_service._model as _model  # noqa: E402
+import context_service._client as _client  # noqa: E402
 
 
 
@@ -475,7 +476,7 @@ def test_model_to_plan_output_lints_clean():
     # nodes/attributes/tags to isolate the mapping delta (inherited nodes like
     # SalesTransactionItem would otherwise be emitted and — correctly — trip the
     # __c node-name lint, which is why the export path selects a subset).
-    import scripts.context_service.definition.validate_context_plan as V
+    import validate_context_plan as V
 
     model = _model.normalize_definition(_traversal_get())
     flat_key = "QuoteLineEntitiesMapping/SalesTransactionItem/ProductCode__c"
@@ -524,7 +525,7 @@ def test_from_scratch_export_lints_clean():
     # nodes/attrs/tags (e.g. AccountName, ContactLastName). With create:true the
     # validator's _is_create_new() suppresses the suffix rule and the plan lints
     # clean — closing the export -> lint -> apply round trip.
-    import scripts.context_service.definition.validate_context_plan as V
+    import validate_context_plan as V
 
     model = _model.normalize_definition(_from_scratch_get())
     plan = _model.model_to_plan(model)
@@ -686,7 +687,7 @@ def test_patch_delta_omits_mapping_shells_and_default():
 def test_create_export_with_shells_lints_clean():
     # The full export -> lint round trip must stay clean with the new shell +
     # defaultMapping keys present.
-    import scripts.context_service.definition.validate_context_plan as V
+    import validate_context_plan as V
 
     model = _model.normalize_definition(_from_scratch_get())
     plan = _model.model_to_plan(model)

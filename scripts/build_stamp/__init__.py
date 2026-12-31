@@ -1,6 +1,6 @@
 """Build stamp v2: structured provenance for an org, stored in ``RLM_Build_Info__mdt``.
 
-``sf``-CLI only, no CumulusCI import (like ``scripts/context_service``). Used by the CCI task
+``sf``-CLI only, no CumulusCI import (like ``skills/context-service/scripts``). Used by the CCI task
 ``stamp_git_commit``, the build harness and the skills; run it by hand with
 ``python -m scripts.build_stamp read|write`` (see ``__main__``).
 

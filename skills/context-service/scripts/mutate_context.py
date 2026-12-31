@@ -47,27 +47,27 @@ sign-in lost after a write was sent gives 1.
 Examples
 --------
     # preview flipping a custom attribute to transient (no mutation)
-    python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --set-transient SalesTransactionItem.RampMode__c true
 
     # actually set it — set-transient MODIFIES an existing attribute, which
     # OP_RULES blocks while the version is active (RECORD_UPDATE_FAILED), so
     # deactivate first and reactivate after
-    python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --set-transient SalesTransactionItem.RampMode__c true \
         --deactivate-first --reactivate --confirm
 
     # re-designate the default mapping — a PATCH to an existing mapping, also
     # blocked while active; deactivate first and reactivate after
-    python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
         --developer-name RLM_QuoteDocGenContext \
         --set-default-mapping QuoteEntitiesMapping \
         --deactivate-first --reactivate --confirm
 
     # add a custom tag alias to an attribute
-    python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --add-tag SalesTransactionItem.RampMode__c RampModeAlias__c --confirm
 
@@ -75,13 +75,13 @@ Examples
     # (granular, sibling-safe — the fix for applying an additive mapping to a
     #  root node; the node-mapping PATCH path tripped the shape guard). Runs while
     #  the definition is active.
-    python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --add-mapping SalesTransaction.TotalCost__c QuoteEntitiesMapping RLM_TotalCost__c \
         --confirm
 
     # remove a custom tag (a delete — deactivate first, then reactivate)
-    python scripts/context_service/definition/mutate_context.py --target-org rlm-base__beta \
+    python3 "<skill_dir>/scripts/mutate_context.py" --target-org rlm-base__beta \
         --developer-name RLM_SalesTransactionContext \
         --remove-tag RampModeAlias__c --deactivate-first --reactivate --confirm
 """
@@ -91,19 +91,25 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    DEFAULT_API_VERSION,
-    LEFT_INACTIVE,
-    OneOrg,
-    eprint,
-    warn_linked_transformations,
-)
-from scripts.context_service._mutate import ContextMutator, MutatePreflightError, OP_RULES  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._apply import Transport  # noqa: E402
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        DEFAULT_API_VERSION,
+        LEFT_INACTIVE,
+        OneOrg,
+        eprint,
+        warn_linked_transformations,
+    )
+    from context_service._mutate import ContextMutator, MutatePreflightError, OP_RULES  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _clean(summary):

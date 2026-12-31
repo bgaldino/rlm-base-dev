@@ -152,7 +152,7 @@ Read it rather than guessing flags:
 | `scripts/build_harness/*` (local and isolated builds, CLI and TUI) | `build-harness` |
 | `scripts/docgen/*` (install its `requirements.txt` first) | `document-generation` |
 | `scripts/erd/*` | `schema-validation` |
-| `scripts/context_service/*` | `context-service` |
+| `skills/context-service/scripts/*` | `context-service` |
 | `skills/expression-sets/scripts/*` | `expression-sets` → `toolkit-scripts.md` |
 | `tasks/rlm_cml.py`, `skills/constraint-models/scripts/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |

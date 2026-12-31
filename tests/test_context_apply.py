@@ -22,22 +22,32 @@ org is touched):
     mapping no longer reports perpetual ``~ changed`` drift, while a genuine
     SObject/hydration change on the row is still detected.
 """
+import contextlib
 import copy
+import io
 import os
+import re
+import shlex
 import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-import scripts.context_service._apply as _apply  # noqa: E402
-import scripts.context_service._client as _client  # noqa: E402
-import scripts.context_service._delete as _delete  # noqa: E402
-import scripts.context_service._model as _model  # noqa: E402
-import scripts.context_service._mutate as _mutate  # noqa: E402
-import scripts.context_service._payload as _payload  # noqa: E402
-import scripts.context_service.definition.diff_context as diff_context  # noqa: E402
-import scripts.context_service.definition.patch_context as patch_context  # noqa: E402
+import context_service._apply as _apply  # noqa: E402
+import context_service._client as _client  # noqa: E402
+import context_service._delete as _delete  # noqa: E402
+import context_service._lint_hint as _lint_hint  # noqa: E402
+import context_service._model as _model  # noqa: E402
+import context_service._mutate as _mutate  # noqa: E402
+import context_service._payload as _payload  # noqa: E402
+import diff_context  # noqa: E402
+import export_context  # noqa: E402
+import patch_context  # noqa: E402
 
 
 READS_STORED_BINDINGS = _apply.with_stored_bindings
@@ -2584,6 +2594,38 @@ def test_verification_node_sobject_binding_mismatch_is_not_ok():
 
 
 # --------------------------------------------------------------------------- #
+
+def test_printed_lint_hint_names_a_file_that_exists():
+    def printed(command, argv, **stubs):
+        err = io.StringIO()
+        with mock.patch.multiple(command, **stubs), contextlib.redirect_stderr(err), \
+                contextlib.redirect_stdout(io.StringIO()):
+            command.main(argv)
+        found = re.search(r"`python3 (.+?) <file>`", err.getvalue())
+        return shlex.split(found.group(1))[0] if found else ""
+
+    patch = {"hasDelta": True, "caveats": [], "candidateDeletions": [], "plan": {}}
+    for name, path in (
+        ("export_context", printed(export_context, ["--target-org", "org", "--developer-name", "D"],
+                                   _fetch_model=lambda *a, **k: {"name": "D"}, model_to_plan=lambda *a, **k: {})),
+        ("patch_context", printed(patch_context, ["--source-org", "a", "--target-org", "b", "--developer-name", "D"],
+                                  _definition_index=lambda *a, **k: {}, _fetch_model=lambda *a, **k: {},
+                                  diff_models=lambda *a, **k: {}, _emit_patch=lambda *a, **k: patch,
+                                  _render_summary=lambda *a, **k: None)),
+    ):
+        check(f"{name} prints a lint script that exists",
+              os.path.basename(path) == "validate_context_plan.py" and os.path.isfile(path), path)
+
+
+def test_lint_hint_under_a_dash_folder_is_a_path_not_an_option():
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = Path(tmp).resolve() / "-zskill" / "context-service" / "scripts" / "context_service" / "_lint_hint.py"
+        with mock.patch.object(_lint_hint, "__file__", str(fake)), \
+                mock.patch.object(Path, "cwd", return_value=Path(tmp).resolve()):
+            printed = shlex.split(_lint_hint.lint_script_path())[0]
+    check("a relative lint path starts with ./",
+          printed == "./-zskill/context-service/scripts/validate_context_plan.py", printed)
+
 
 def main():
     setup_module()

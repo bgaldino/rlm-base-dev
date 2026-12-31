@@ -21,15 +21,16 @@ from urllib.parse import parse_qs, urlparse
 import requests
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skills", "context-service", "scripts"))
 
 from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
-from scripts.context_service import _client, _payload  # noqa: E402
-from scripts.context_service._apply import ContextApplier, _is_the_default_already, verify_plan  # noqa: E402
-from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
-from scripts.context_service.definition import apply_context_plan  # noqa: E402
+from context_service import _client, _payload  # noqa: E402
+from context_service._apply import ContextApplier, _is_the_default_already, verify_plan  # noqa: E402
+from context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
+import apply_context_plan  # noqa: E402
 
 from _harness import guard_org_access  # noqa: E402  (tests/ is on sys.path when run directly)
 

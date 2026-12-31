@@ -40,7 +40,7 @@ CURRENT = re.search(r'^\s*api_version:\s*"([0-9]{2}\.0)"', (ROOT / "cumulusci.ym
 
 # The formerly position-keyed lines, found by content so this test cannot drift either.
 FORMER = {
-    "scripts/context_service/examples/contextServiceLifecycle.apex": "dataPath semantics",
+    "skills/context-service/assets/contextServiceLifecycle.apex": "dataPath semantics",
     "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls": "bindingobjectformula (",
 }
 

@@ -710,7 +710,7 @@ It reads every `.py` file Git tracks or would add and fails on these package for
 `import scripts.<name>`, `from scripts import <name>`, `from scripts.<name> import ...`, the relative
 import that means the same module, and a string that is exactly such a name (a `mock.patch` target).
 No file is exempt, and the names come from the tree, so a new module is covered from the start.
-Packages in a folder (`scripts.context_service`) are not affected.
+Packages in a folder (`scripts.build_stamp`) are not affected.
 
 It does not see `import scripts` followed by `scripts.<name>.x`, `from scripts import *`, a name built
 at run time (an f-string or a concatenation), `importlib.import_module(".<name>", "scripts")`, or code
@@ -936,7 +936,7 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 247 cases. Two mechanisms make that
+`tests/test_sfdmu_csv_expectation.py` pins both directions in 251 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in

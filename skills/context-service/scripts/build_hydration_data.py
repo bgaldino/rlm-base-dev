@@ -48,16 +48,16 @@ Exit codes: 0 payload built; 1 a call failed, no such definition, or nothing to 
 
 Usage:
     # skeleton for the whole definition -> stdout
-    python scripts/context_service/instance/build_hydration_data.py \
+    python3 "<skill_dir>/scripts/build_hydration_data.py" \
         --target-org rlm-base__beta --developer-name RLM_SalesTransactionContext
 
     # restrict to one subtree and write a file to fill in
-    python scripts/context_service/instance/build_hydration_data.py \
+    python3 "<skill_dir>/scripts/build_hydration_data.py" \
         --target-org rlm-base__beta --developer-name RLM_SalesTransactionContext \
         --node SalesTransactionItem --out /tmp/records.json
 
     # id-only payload for a real record, ready to hydrate (parent + children)
-    python scripts/context_service/instance/build_hydration_data.py \
+    python3 "<skill_dir>/scripts/build_hydration_data.py" \
         --target-org rlm-base__beta --developer-name RLM_SalesTransactionContext \
         --from-record 0Q0O9000005sX7NKAU --out /tmp/records.json
 """
@@ -66,25 +66,31 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.context_service._client import (  # noqa: E402
-    ContextClientError,
-    CommandArgumentParser,
-    exit_code,
-    DEFAULT_API_VERSION,
-    OneOrg,
-    eprint,
-)
-from scripts.context_service._resolve import (  # noqa: E402
-    fetch_detail,
-    iter_context_mappings,
-    resolve_definition_id,
-    resolve_mapping,
-)
-from scripts.context_service._runtime import (  # noqa: E402
-    build_from_record_skeleton,
-    build_hydration_skeleton,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from context_service._client import (  # noqa: E402
+        ContextClientError,
+        CommandArgumentParser,
+        exit_code,
+        DEFAULT_API_VERSION,
+        OneOrg,
+        eprint,
+    )
+    from context_service._resolve import (  # noqa: E402
+        fetch_detail,
+        iter_context_mappings,
+        resolve_definition_id,
+        resolve_mapping,
+    )
+    from context_service._runtime import (  # noqa: E402
+        build_from_record_skeleton,
+        build_hydration_skeleton,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _select_mapping(detail, mapping_name):
