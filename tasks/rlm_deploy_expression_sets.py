@@ -114,7 +114,7 @@ PROMOTIONS_STEP_GONE = (
     f"This org's default promotions library is {PROMOTIONS_LIBRARY}, and {PRICING_PROCEDURE} was just deployed "
     "without the Promotion Execution step. If pricing uses it, promotions no longer reach prices; and while "
     "Promotions for Transactions is on, the Revenue Settings page refuses to save it as the default. When the build "
-    "has ended, run: cci flow run prepare_promotions_default --org <org>. On an org that selected a pricing procedure "
+    "has ended (or stopped at configure_revenue_settings, below), run: cci flow run prepare_promotions_default --org <org>. On an org that selected a pricing procedure "
     "of its own, configure_revenue_settings saves this one as the default later in the build; the page refuses that "
     "save, so that task fails and leaves no procedure selected, and quotes do not price. Then, with no procedure "
     "selected, run that flow, which adds the step to this procedure, "

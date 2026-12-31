@@ -1212,7 +1212,9 @@ class FlowWiringTests(unittest.TestCase):
         for description in (self.cfg["tasks"]["add_promotion_execution_step"]["description"],
                             self.cfg["flows"]["prepare_promotions_default"]["description"]):
             self.assertRegex(description, r"leaves\s+no procedure selected")
-            self.assertIn("With none selected", description)
+            self.assertNotIn("unmeasured", description)
+            recovery = description[description.index("With none selected"):]
+            self.assertLess(recovery.index("resume"), recovery.index("select your own procedure again"))
 
     def test_no_other_flow_reaches_the_flows_or_their_tasks(self):
         """With every flag on, tso included, no build sets up promotions."""

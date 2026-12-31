@@ -51,11 +51,11 @@ libraries, the pricing step, the default library, then `manage_promotions`).
 > Configure stops while `enableGlobalPromotionsForRevenueCloud` is on: "We couldn't show promotions because
 > there's no active Promotions Rule Library."
 > [The way back](references/post-spin-runbook.md#open-the-configurator-again).
-> **A rebuild deploys the shipped procedure without the step; discounts stop:** run
-> `prepare_promotions_default` again ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)).
+> **A rebuild deploys the shipped procedure without the step; discounts stop:** rerun
+> `prepare_promotions_default`. On its own procedure `configure_revenue_settings` fails, selecting none
+> ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)) [Measured: 2026-12-28 to 31, 264,
+> Enterprise scratch orgs, tasks alone] [Open: whole rebuild]
 > To switch promotions off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
-> [Measured: 2026-12-28, 2026-12-29, 264, two scratch orgs] On its own procedure a rebuild leaves none
-> selected [Measured: 2026-12-31, 264, scratch, tasks alone].
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 
