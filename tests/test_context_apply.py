@@ -29,6 +29,8 @@ import os
 import re
 import shlex
 import sys
+import tempfile
+from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +41,7 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 import context_service._apply as _apply  # noqa: E402
 import context_service._client as _client  # noqa: E402
 import context_service._delete as _delete  # noqa: E402
+import context_service._lint_hint as _lint_hint  # noqa: E402
 import context_service._model as _model  # noqa: E402
 import context_service._mutate as _mutate  # noqa: E402
 import context_service._payload as _payload  # noqa: E402
@@ -2612,6 +2615,16 @@ def test_printed_lint_hint_names_a_file_that_exists():
     ):
         check(f"{name} prints a lint script that exists",
               os.path.basename(path) == "validate_context_plan.py" and os.path.isfile(path), path)
+
+
+def test_lint_hint_under_a_dash_folder_is_a_path_not_an_option():
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = Path(tmp).resolve() / "-zskill" / "context-service" / "scripts" / "context_service" / "_lint_hint.py"
+        with mock.patch.object(_lint_hint, "__file__", str(fake)), \
+                mock.patch.object(Path, "cwd", return_value=Path(tmp).resolve()):
+            printed = shlex.split(_lint_hint.lint_script_path())[0]
+    check("a relative lint path starts with ./",
+          printed == "./-zskill/context-service/scripts/validate_context_plan.py", printed)
 
 
 def main():
