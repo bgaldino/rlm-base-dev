@@ -197,6 +197,12 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
 - When a script's `--target-org` is defined in another module of its package, the lint accepts no access line but
   `Org access: none`, a word that skips the preview and destructive rules. The PR that moves such a script
   settles it.
+- `ui_check.py shot` and `user-shot` close the browser in a `finally`: an error there hides a pending exit 2 and its line.
+- `diff_context.py` and `manage_context_filter.py` do not check whether a definition or filter read was refused; a refused
+  one can read as empty.
+- `context_session.py` takes a null answer to an attribute update or a tag write as no failure.
+- A `Completed` tracker row with an empty `Response` object counts as a confirmed persist, and one without a `Response` as not
+  confirmed. Whether the platform sends either is not measured.
 - The lint accepts a positional argument named `token`.
 
 The two path lines, the import of a helper (here `sf_token`) that leaves no bytecode, and an action that refuses a second
