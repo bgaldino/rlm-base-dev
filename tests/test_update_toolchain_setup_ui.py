@@ -239,11 +239,12 @@ class UpdateToolchainSetupUi(unittest.TestCase):
                 "there = pathlib.Path(playwright.__file__).with_name('browser').exists()\n"
                 "print('browser ready' if there else 'no browser'); sys.exit(0 if there else 3)\n")
             python = checkout / ".venv-ui" / "bin" / "python"
-            python.parent.mkdir(parents=True)
+            python.parent.mkdir(parents=True, exist_ok=True)
             python.write_text("#!/bin/sh\necho 3.13.0\n")
             python.chmod(0o755)
         base = Path(sys._base_executable).resolve()
-        self.python.write_text(f'#!/bin/sh\nexec "{base}" -S "$@"\n')
+        self.python.write_text('#!/bin/sh\n[ -n "$VENV_FAILS" ] && [ "$2" = venv ] && exit 1\n'
+                               f'exec "{base}" -S "$@"\n')
         version = ".".join(map(str, sys.version_info[:3]))
         self.env.pop("CHROME_BINARY")
         return self.run_step(refresh=(f'PY_TARGET={version}\nPY_TARGET_BASE="{base.parent}"\n'
@@ -270,6 +271,16 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         out = self.rebuild(self.repo, other)
         for checkout in (self.repo, other):
             self.assertEqual(self.browser(checkout), ["install --only-shell chromium"], out)
+        self.assertNotIn("WARN", out)
+
+    def test_a_rebuild_that_fails_does_not_run_the_installer(self):
+        # A recorded base that is already right, so the only thing that goes wrong is the rebuild command.
+        (self.repo / ".venv-ui").mkdir()
+        (self.repo / ".venv-ui" / "pyvenv.cfg").write_text(f"home = {Path(sys._base_executable).resolve().parent}\n")
+        out = self.rebuild(self.repo, VENV_FAILS="1")
+        self.assertIn("rebuilding", out)
+        self.assertNotIn("installing the browser", out)
+        self.assertEqual(self.browser(self.repo), [])
         self.assertNotIn("WARN", out)
 
     def repair_command(self, warning):

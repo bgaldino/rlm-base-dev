@@ -749,8 +749,7 @@ refresh_venv() {
   fi
   if [ "$rebuild" -eq 1 ]; then
     log "$label: rebuilding $venv on pyenv's Python $PY_TARGET (was ${version:-unusable} from ${home:-an unknown base})"
-    VENV_REBUILT=1
-    "$PY_TARGET_BIN" -m venv --clear "$venv"
+    "$PY_TARGET_BIN" -m venv --clear "$venv" && VENV_REBUILT=1
     # If the new venv still doesn't record pyenv's directory (a framework build
     # can name Python.framework instead), say so rather than rebuild every run.
     [ "$(venv_base "$venv")" = "$PY_TARGET_BASE" ] \
