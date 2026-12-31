@@ -893,6 +893,7 @@ foundations:
       path: skills/constraint-models/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "CML constraint models for the Product Configurator: .ffxblob as the shipped plain-text artifact, the four records a bundle member needs, Sequence in the PRC composite key, and why importing into an ACTIVE version does not redeploy"
       consumed_by_pmos: []
       sub_skills:

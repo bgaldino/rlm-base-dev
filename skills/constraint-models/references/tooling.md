@@ -27,6 +27,9 @@ python3 "<skill_dir>/scripts/cml_tool.py" scaffold --spec "<skill_dir>/assets/ex
 python3 "<skill_dir>/scripts/cml_tool.py" scaffold --spec "<skill_dir>/assets/example-spec.json" --target-org <sf_alias_or_username> --confirm
 ```
 
+A spec without a `context` key links the model to the context definition `RLM_SalesTransactionContext`, this
+repository's extended sales transaction context, which the org must already hold.
+
 ## The spec
 
 [`example-spec.json`](../assets/example-spec.json) shows the shape: a `prefix` (names, codes and the model ApiName
