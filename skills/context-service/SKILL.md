@@ -198,6 +198,7 @@ The scripts take the sf alias (`<sf_alias_or_username>`), never the CCI alias.
 
 ## Related Skills / references
 
+- [toolkit-scripts.md](references/toolkit-scripts.md) — each command's flags, examples, caveats and exit codes.
 - `references/data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST endpoints, mapping
   types, repo plan-file format, guardrail limits, MDAPI. Read before writing a plan.
 - `references/authoring-and-lifecycle.md` — definition types, extend-vs-clone, activation/deactivation,
