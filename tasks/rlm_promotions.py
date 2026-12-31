@@ -312,6 +312,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
     """Reads the pricing procedure on the org, for the tasks that need its Promotion Execution step."""
 
     _procedure_name = ""  # the procedure the setup works on, read once per run
+    _procedure_contexts: frozenset = frozenset()  # its context definitions, when the selection was read
 
     def _selected_procedure_label(self) -> str:
         """Label of the default pricing procedure on the Revenue Settings page, "" when none is selected (a browser)."""
@@ -336,7 +337,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
             return self._same_as_first_step(label, DEFAULT_PROCEDURE)
         # The page offers only pricing procedures on a context definition, so a label is matched among those. The
         # type is on ExpressionSet, not on its definition: InterfaceSourceType PricingProcedure.
-        rows = self._query("SELECT ExpressionSetDefinitionId, ExpressionSetDefinition.DeveloperName "
+        rows = self._query("SELECT ExpressionSetDefinitionId, ExpressionSetDefinition.DeveloperName, ContextDefinitionApiName "
                            "FROM ExpressionSetDefinitionContextDefinition "
                            f"WHERE ExpressionSetDefinition.MasterLabel = {soql_quote(label)}")
         ids = sorted({r.get("ExpressionSetDefinitionId") for r in rows} - {None, ""})
@@ -352,6 +353,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
                 + (f"{len(names)} pricing procedures have that label: {', '.join(names)}. Give one of them another "
                    "label" if names else "no pricing procedure on a context definition has that label. Select it again")
                 + ", then run this task again. This task changed no promotions setup.")
+        self._procedure_contexts = frozenset(r.get("ContextDefinitionApiName") or "" for r in rows)
         self.logger.info("The default pricing procedure is %s (%s)%s", label, names[0],
                          ", the shipped one" if names[0] == DEFAULT_PROCEDURE else "")
         return self._same_as_first_step(label, names[0])

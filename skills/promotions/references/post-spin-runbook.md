@@ -149,7 +149,10 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    Promotion Execution step goes after, or when it does not resolve a name the step reads or writes (`IsContracted`,
    `NetUnitPrice` and the others in `datasets/expression_set_overlays/promotion_execution.json`). A name resolves
    when a variable of the version, or a step parameter or condition already in it, uses it (a name used only in a
-   formula is not found); a save that fails would leave the procedure inactive. It stops too when a step has the
+   formula is not found); a save that fails would leave the procedure inactive. It stops when it would save
+   the step into a selected procedure on a context definition other than `RLM_SalesTransactionContext`, which
+   the flow's library is on: the platform saves the step only with a library on the procedure's context
+   [Platform behaviour, traced]. It stops too when a step has the
    name of a step this flow writes but is another element (another step type, action or parent); the removal
    and step 10 refuse that step as well, so the flow never takes out a step it did not write. The save of step 9
    and of the removal asks again on each read it builds from, its fresh read after switching the procedure off
@@ -648,6 +651,7 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 | "The default pricing procedure on the Revenue Settings page is ..., and N pricing procedures have that label" or "... no pricing procedure on a context definition has that label" | The page's label names several procedures, or none. The task changed no promotions setup; in a flow, earlier steps may have | Give one of them another label, or select the procedure again, and rerun |
 | "... has no step Applybundlebasedadjustments, which the Promotion Execution step goes after" | The selected procedure lacks the step the flow places the Promotion Execution step after. Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
 | "... does not resolve ..., which the Promotion Execution step reads or writes" | No variable of the selected procedure's version and no step parameter or condition in it was found to use those names (a formula is not read). Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand, with names its context definition has: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
+| "... is on the context definition ..., not on RLM_SalesTransactionContext" | The selected procedure is on another context definition, and the platform saves a Promotion Execution step only with a library on the procedure's context. Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand, with a promotions library on its context: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
 | "enableGlobalPromotionsForRevenueCloud is off, so promotions are switched off" | Somebody switched promotions off, or the org was set up with the `tso` flag on | To have promotions: `cci flow run prepare_promotions --org <cci_alias>` with the `tso` flag off |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |

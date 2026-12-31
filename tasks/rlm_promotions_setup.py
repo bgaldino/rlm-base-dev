@@ -146,6 +146,14 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         overlay, why = self._planned_save(version, steps)
         if overlay is None:
             return None, ""
+        other = sorted(self._procedure_contexts - {TRANSACTION_CONTEXT})
+        if other:
+            raise CommandException(
+                f"{self._pricing_procedure()} is on the context definition {', '.join(other)}, not on {TRANSACTION_CONTEXT}, "
+                f"which the promotions library of this flow is on. The platform saves a Promotion Execution step only "
+                "with a library on the procedure's context, so a save would fail and leave the procedure inactive. Add "
+                "the step to that procedure by hand: skills/promotions/references/promotion-execution-and-side-panel.md. "
+                "This task changed no promotions setup.")
         have = {s.get("name") for s in steps}
         for anchor in [(step.get("placement") or {}).get("afterStep") for step in overlay["addSteps"]]:
             if anchor and anchor not in have:

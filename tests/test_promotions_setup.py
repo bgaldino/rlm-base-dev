@@ -74,8 +74,10 @@ def promotion_steps(library=OURS):
 
 class Org:
     def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
-                 procedure=True, default_procedure=SHIPPED_LABEL, procedures=None, tags=SHIPPED_TAGS, variables=()):
+                 procedure=True, default_procedure=SHIPPED_LABEL, procedures=None, tags=SHIPPED_TAGS, variables=(),
+                 procedure_context=mod.TRANSACTION_CONTEXT):
         self.default_procedure = default_procedure
+        self.procedure_context = procedure_context  # the context definition every procedure of a label is on
         self.variables = [{"name": v, "type": "Constant"} for v in variables]
         # label -> API names of the pricing procedures on a context definition with that label
         self.procedures = {SHIPPED_LABEL: [SHIPPED]} if procedures is None else procedures
@@ -126,7 +128,8 @@ class Org:
             if "FROM ExpressionSetDefinitionContextDefinition" in q:
                 label = q.split("MasterLabel = '")[1][:-1]
                 return resp({"records": [{"ExpressionSetDefinitionId": f"esd-{n}", "ExpressionSetDefinition":
-                                          {"DeveloperName": n}} for n in self.procedures.get(label, [])]})
+                                          {"DeveloperName": n}, "ContextDefinitionApiName": self.procedure_context}
+                                         for n in self.procedures.get(label, [])]})
             if "FROM ExpressionSetVersion" in q:
                 return resp({"records": [{"LastModifiedDate": self.saved}]})
         if "context-tag-mappings" in path:
@@ -413,6 +416,21 @@ class Setup(unittest.TestCase):
         org.steps = org.steps[1:]
         self.run_task(org, mod.ManagePromotionExecutionStep)
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+
+    def test_a_procedure_on_another_context_is_refused_before_any_write(self):
+        """The library this flow makes is on the sales transaction context, and the platform saves the step only with a
+        library on the procedure's context: a save would fail and leave the procedure inactive."""
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
+            org = Org([] if cls is mod.CreatePromotionsTransactionLibrary else [OURS], default_procedure="Mine",
+                      procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
+            before = deepcopy(org.steps)
+            self.refused(org, cls, f"My_Procedure is on the context definition My_Context, not on {mod.TRANSACTION_CONTEXT}"
+                         ".*This task changed no promotions setup")
+            self.assertEqual((org.writes, org.steps), ([], before))
+        org = Org([OURS], steps=promotion_steps(), default_procedure="Mine", procedures={"Mine": ["My_Procedure"]},
+                  procedure_context="My_Context")
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")  # a removal needs no library
+        self.assertFalse([s for s in org.steps if s.get("name") == "ExecutePromotions"])
 
     def test_a_save_the_overlay_task_would_refuse_is_refused_by_the_first_step(self):
         """The check of step 1 is the overlay task's own: a nested anchor, a part of the step, a version with no
