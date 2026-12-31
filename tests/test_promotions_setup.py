@@ -188,7 +188,7 @@ class Setup(unittest.TestCase):
         def connect_get(_es_id):
             org.connect_reads += 1
             org.on_read.get(org.connect_reads, lambda steps: None)(org.steps)
-            return {"versions": [{"id": "ver", "apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
+            return {"versions": [{"id": "ver", "apiName": "V1", "name": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
                                   "variables": deepcopy(org.variables)}]}
 
         t._get_expression_set_via_connect = connect_get
@@ -425,10 +425,13 @@ class Setup(unittest.TestCase):
         no_rank = Org([OURS])
         no_rank.rank = None
         two_active = Org([OURS])
-        two_active.other_versions = [{"Id": "v2", "ApiName": "V2", "VersionNumber": 2, "IsActive": True, "Rank": 2}]
+        # Named in the GET and in its row, so that only the other active version is wrong with this procedure.
+        two_active.other_versions = [{"Id": "v2", "ApiName": "V2", "Name": "V2", "VersionNumber": 2, "IsActive": True,
+                                      "Rank": 2}]
         for org, said in ((nested, f"would be refused: Placement target step '{anchor}' not found"),
                           (part, "ExecutePromotions is missing"), (no_rank, "would be refused: .*no Rank"),
-                          (two_active, "would be refused: .*V2")):
+                          (two_active, "would be refused: .*the run deactivates only V1, so it would rewrite V2 while "
+                                       "active.*Nothing was written")):
             for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
                         mod.ManagePromotionExecutionStep):
                 copy = deepcopy(org)
