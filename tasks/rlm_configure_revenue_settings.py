@@ -217,11 +217,9 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
             str(suite_path),
         ])
 
-        self.logger.info(
-            "Running configure revenue settings test for org %s: %s",
-            org_name,
-            " ".join(cmd),
-        )
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its variables name the org.
+        self.logger.info("Running configure revenue settings test for the target org: %s", suite_path)
         result = subprocess.run(
             cmd,
             cwd=str(repo_root),
