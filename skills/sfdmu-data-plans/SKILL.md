@@ -174,12 +174,14 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 
 ## Validation Tool
 
+`<skill_dir>` is this file's folder.
+
 | To check | Run |
 |---|---|
 | The **plan** (export.json/CSV v5 compliance) | `python scripts/validate_sfdmu_v5_datasets.py`; preview fixes with `--fix-all --dry-run`, apply with `--fix-all` |
 | The plan's **README** against the plan | `python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>`; without `--strict`, operation, externalId and missing-object mismatches exit 0 |
 | The plan against the **release** (fields, restricted picklists, required fields) | `python scripts/audit_data_plans.py audit` |
-| The catalog after a layered or partly failed load | `python scripts/sfdmu_product_view.py capture`, then `compare` (read-only; exit 1 on any difference) |
+| The catalog after a layered or partly failed load | `python3 "<skill_dir>/scripts/sfdmu_product_view.py" capture`, then `compare` (read-only; exit 1 on any difference) |
 
 A plan outside the repo is skipped and the README check can still pass with zero plans checked: read the "Checked N" count.
 Read [`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, a new release's snapshot, or a plan
@@ -217,7 +219,7 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
   count per object must equal the count after the first run, and `Update`/`skipExistingRecords`
   objects must still show the values the plan or a later task set (*Reloading a Plan Into a Live Org*).
 - **Catalog loads** (`qb-pcm`, `q3-pcm`, `mfg-pcm`, after any layered, renamed or partly failed load). Wait for:
-  none. Baseline: `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3|mfg> --out <before>`
+  none. Baseline: `python3 "<skill_dir>/scripts/sfdmu_product_view.py" capture --target-org <sf_alias_or_username> --shape <qb|q3|mfg> --out <before>`
   taken before the load, from the same plan revision unless the load changes the catalog on purpose.
   Capture again to `<after>`, then `compare <before> <after>`: it exits 0 for an unchanged catalog; after an
   intended change it exits 1 and the diff must list exactly the intended changes and nothing else.

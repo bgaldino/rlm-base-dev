@@ -11,7 +11,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "tests"),
                 str(REPO / "skills" / "constraint-models" / "scripts"), str(REPO / "skills" / "decision-tables" / "scripts"),
-                str(REPO / "skills" / "expression-sets" / "scripts")]
+                str(REPO / "skills" / "expression-sets" / "scripts"), str(REPO / "skills" / "sfdmu-data-plans" / "scripts")]
 
 import sf_rest as m  # noqa: E402
 from _harness import Harness  # noqa: E402

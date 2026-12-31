@@ -14,8 +14,8 @@ After a layered or partly failed load, check the product view as well (read-only
 [*Reloading a Plan Into a Live Org*](reload-and-status-objects.md#reloading-a-plan-into-a-live-org)):
 
 ```bash
-python scripts/sfdmu_product_view.py capture --target-org <sf_alias> --shape q3 --out q3-view.json
-python scripts/sfdmu_product_view.py compare baseline.json q3-view.json   # exit 1 on any difference
+python3 "<skill_dir>/scripts/sfdmu_product_view.py" capture --target-org <sf_alias> --shape q3 --out q3-view.json
+python3 "<skill_dir>/scripts/sfdmu_product_view.py" compare baseline.json q3-view.json   # exit 1 on any difference
 ```
 
 The validator checks the **plan** (export.json/CSV v5 compliance). To check that the

@@ -1070,6 +1070,7 @@ CHECKS = [
                   "skills/robot-testing/scripts/",
                   "skills/context-service/references/toolkit-scripts.md",
                   "skills/context-service/assets/contextServiceLifecycle.apex",
+                  "skills/product-catalog-loading/scripts/", "skills/sfdmu-data-plans/scripts/",
                   "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
