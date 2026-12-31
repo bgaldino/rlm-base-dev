@@ -80,7 +80,7 @@ def response_failure(response: Any) -> Optional[str]:
     if not _client.is_refusal(response):
         return None
     if isinstance(response, list):
-        response = next(entry for entry in response if _client.is_refusal(entry))
+        response = next(entry for entry in response if isinstance(entry, dict) and _client.is_refusal(entry))
     return (
         response.get("message")
         or response.get("errorMessage")

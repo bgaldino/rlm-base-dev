@@ -623,6 +623,8 @@ def test_a_refusal_in_any_form_is_a_failure():
                    {"contextId": "C", "errorCode": "X"}, [{"errorCode": "X", "message": "m"}]):
         check(f"response_failure reports {answer}", bool(_runtime.response_failure(answer)))
     check("an answer without a refusal is none", _runtime.response_failure({"contextId": "C"}) is None)
+    mixed = [[{"errorCode": "NESTED"}], "text", {"errorCode": "X", "message": "the reason"}]
+    check("a list of mixed entries gives the reason of the refused object", _runtime.response_failure(mixed) == "the reason")
 
 
 def test_skip_lint_with_validate_only_is_refused():
