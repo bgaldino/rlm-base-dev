@@ -154,9 +154,9 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             raise CommandException(
                 f"{self._pricing_procedure()} is on {where}, not on {TRANSACTION_CONTEXT}, "
                 f"which the promotions library of this flow is on. The platform saves a Promotion Execution step only "
-                "with a library on the procedure's context, so a save would fail and leave the procedure inactive. Add "
-                "the step to that procedure by hand, with a promotions library on its context: skills/promotions/references/promotion-execution-and-side-panel.md. "
-                "This task changed no promotions setup.")
+                "with a library on the procedure's context, so a save would fail and leave the procedure inactive, and "
+                f"this flow cannot set it up. Select a pricing procedure on {TRANSACTION_CONTEXT}, or a copy of one, on "
+                "the Revenue Settings page and run the flow again. This task changed no promotions setup.")
         have = {s.get("name") for s in steps}
         for anchor in [(step.get("placement") or {}).get("afterStep") for step in overlay["addSteps"]]:
             if anchor and anchor not in have:
