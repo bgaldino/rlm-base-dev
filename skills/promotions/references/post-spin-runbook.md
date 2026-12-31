@@ -369,8 +369,10 @@ refuses until the setting is on again. [Measured: 2026-12-28 and 2026-12-30, 264
 
    The task takes the step out of the procedure the page selects only. After the recovery in
    [after a rebuild](#after-a-rebuild) the shipped procedure has it too, and pricing set up apart from that page can
-   still use it: run the task once more with no procedure selected. Select yours again only after step 2: while
-   Promotions for Transactions is on, the page refuses a procedure without the step.
+   still use it. Select the shipped procedure on the Revenue Settings page (it still has the step, so the page saves
+   it) and run the task once more. Select yours again only after step 2: while Promotions for Transactions is on,
+   the page refuses a procedure without the step. Do not clear the selection instead: quotes do not price while
+   none is selected.
 
 2. On the Revenue Settings page, switch **Promotions for Transactions** off, reload, and check that it stayed off. That
    also clears the default library, which no deploy can do. Do this right after step 1: until then the page refuses to

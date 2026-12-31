@@ -45,7 +45,7 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 [Repo: cumulusci.yml]
 
 > **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
-> while it does.** It works on the procedure Revenue Settings selects, or the shipped one. Its steps 8 to 10,
+> while it does.** It works on the procedure Revenue Settings selects, else the shipped one. Its steps 8 to 10,
 > also the flow `prepare_promotions_default`, give the org a default promotions library and the step that reads
 > it ([setup flow](references/post-spin-runbook.md#setup-flow-prepare_promotions)). Without that default,
 > Configure stops while `enableGlobalPromotionsForRevenueCloud` is on: "We couldn't show promotions because

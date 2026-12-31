@@ -67,7 +67,7 @@ LIBRARY_TAG_MAPPINGS = (
     ("productSellingModel", "productSellingModel__c"),
 )
 REQUIRED_MAPPINGS = ("accountId", "contactId", "productSellingModel")
-DEFAULT_PROCEDURE = "RLM_DefaultPricingProcedure"  # the shipped one; pricing uses it when none is selected
+DEFAULT_PROCEDURE = "RLM_DefaultPricingProcedure"  # the shipped one; the setup works on it when none is selected
 STEP_ACTION = "PromotionExecution"
 PRICING_TYPE = "PricingProcedure"  # ExpressionSet.InterfaceSourceType of a pricing procedure
 # A revert reprices only after it has switched the promotion off (and reset the state file, when it has one).
@@ -303,7 +303,7 @@ class PromotionsOrgApi(BaseSalesforceTask):
 class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
     """Reads the pricing procedure on the org, for the tasks that need its Promotion Execution step."""
 
-    _procedure_name = ""  # the procedure pricing uses, read once per run
+    _procedure_name = ""  # the procedure the setup works on, read once per run
 
     def _selected_procedure_label(self) -> str:
         """Label of the default pricing procedure on the Revenue Settings page, "" when none is selected (a browser)."""
@@ -311,7 +311,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
         return read_default_pricing_procedure(self.org_config, str(self.project_config.repo_root))
 
     def _pricing_procedure(self) -> str:
-        """API name of the procedure pricing uses: the one selected on the Revenue Settings page, the shipped one when
+        """API name of the procedure the setup works on: the one selected on the Revenue Settings page, the shipped one when
         none is selected. Read once per run. Raises, before any write, when the selected label names no pricing
         procedure or more than one."""
         if self._procedure_name:
@@ -322,9 +322,9 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
         label = self._selected_procedure_label()
         if not label:
             self.logger.warning("No default pricing procedure is selected on the Revenue Settings page, and this does not select "
-                                "one. Once the Promotion Execution step is in the procedure, run configure_revenue_settings, or "
-                                "select %s there; while Promotions for Transactions is on and the step is absent, the page "
-                                "refuses that save.", DEFAULT_PRICING_PROCEDURE)
+                                "one; quotes do not price until one is. Select %s there once it has the Promotion Execution "
+                                "step, or after Promotions for Transactions is off: while it is on, the page refuses a "
+                                "procedure without the step.", DEFAULT_PRICING_PROCEDURE)
             self._procedure_name = DEFAULT_PROCEDURE
             return DEFAULT_PROCEDURE
         # The page offers only pricing procedures on a context definition, so a label is matched among those. The
@@ -351,7 +351,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
         return names[0]
 
     def _procedure(self):
-        """(version row, steps) of the executing version of the procedure pricing uses."""
+        """(version row, steps) of the executing version of the procedure the setup works on."""
         name = self._pricing_procedure()
         es_id = self._get_expression_set_id(name)
         row = self._resolve_version_by_es_id(es_id)
@@ -478,7 +478,7 @@ class ManagePromotions(PromotionsProcedureApi):
         )
 
     def _step_library(self) -> str:
-        """ApiName of the library the Promotion Execution step of the procedure pricing uses names; raises unless one."""
+        """ApiName of the library the Promotion Execution step of the procedure the setup works on names; raises unless one."""
         procedure = self._pricing_procedure()
         try:
             row, steps = self._procedure()

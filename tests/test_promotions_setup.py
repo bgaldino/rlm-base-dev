@@ -362,8 +362,9 @@ class Setup(unittest.TestCase):
             self.assertEqual(org.asked, SHIPPED)
             warning = t.logger.warning.call_args_list[0].args
             self.assertIn("No default pricing procedure is selected", warning[0])
-            self.assertIn("does not select one. Once the Promotion Execution step is in the procedure, run configure_revenue_settings, "
-                          "or select %s there; while Promotions for Transactions is on and the step is absent, the page refuses that save.", warning[0])
+            self.assertIn("does not select one; quotes do not price until one is. Select %s there once it has the Promotion "
+                          "Execution step, or after Promotions for Transactions is off: while it is on, the page refuses a "
+                          "procedure without the step.", warning[0])
             self.assertEqual(warning[1], SHIPPED_LABEL)
 
     def test_the_tasks_take_no_procedure_option(self):

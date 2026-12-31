@@ -18,7 +18,7 @@ None of them replaces a promotions setup it did not make: another default librar
 Promotion Execution step that names another library, stops each task before it writes. So does an org where
 Promotions for Transactions is off; only the removal works there.
 
-All of it works on the procedure pricing uses: the default pricing procedure selected on the Revenue Settings page,
+All of it works on one procedure: the default pricing procedure selected on the Revenue Settings page,
 or the shipped one when none is selected. CheckDefaultPricingProcedure runs first in both flows, and each setup task and
 the removal ask the same first. A label that names no procedure or more than one, a procedure without the step the
 Promotion Execution step goes after, or one that does not resolve a name that step reads or writes, is refused before
@@ -170,7 +170,7 @@ class PromotionsSetupTask(PromotionsProcedureApi):
 
 
 class CheckDefaultPricingProcedure(PromotionsSetupTask):
-    """Name the procedure pricing uses, and refuse one this flow cannot set up, before a flow writes (on demand)."""
+    """Name the procedure the setup works on, and refuse one this flow cannot set up, before a flow writes (on demand)."""
 
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
@@ -366,7 +366,9 @@ class ManagePromotionExecutionStep(PromotionsSetupTask, ApplyExpressionSetOverla
                                 procedure, ", ".join(others))
             return
         self.logger.info("If Promotions for Transactions is on, switch it off on the Revenue Settings page now. Until "
-                         "then the page refuses to save %s as the default, and promotions give no discount.", procedure)
+                         "then the page refuses to save %s as the default, and promotions give no discount. Take the step "
+                         "out of any other procedure that has it first: "
+                         "skills/promotions/references/post-spin-runbook.md#switch-promotions-off.", procedure)
 
 
 class SetDefaultPromotionsLibrary(PromotionsSetupTask):
