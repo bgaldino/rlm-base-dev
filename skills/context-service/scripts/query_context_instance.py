@@ -117,7 +117,7 @@ def main(argv=None) -> int:
             # succeeded at the HTTP layer but the platform rejected it (F4).
             failure = response_failure(result)
             if failure is not None:
-                eprint(f"Error: query-tags returned isSuccess:false — {failure}")
+                eprint(f"Error: query-tags reports a failure — {failure}")
                 return 1
             return 0
 
@@ -141,7 +141,7 @@ def main(argv=None) -> int:
     # call succeeded — do not report a rejected query as success (F4).
     failure = response_failure(result)
     if failure is not None:
-        eprint(f"Error: query-record returned isSuccess:false — {failure}")
+        eprint(f"Error: query-record reports a failure — {failure}")
         return 1
     return 0
 

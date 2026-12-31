@@ -613,6 +613,13 @@ def test_an_unpolled_persist_without_a_reference_id_exits_1():
     check("with one, an unpolled persist exits 0", _persist_exits(None, None, "--no-confirm-persist")[1] == 0)
 
 
+def test_a_refusal_in_any_form_is_a_failure():
+    for answer in ({"contextId": "C", "isSuccess": False}, {"contextId": "C", "success": False},
+                   {"contextId": "C", "errorCode": "X"}, [{"errorCode": "X", "message": "m"}]):
+        check(f"response_failure reports {answer}", bool(_runtime.response_failure(answer)))
+    check("an answer without a refusal is none", _runtime.response_failure({"contextId": "C"}) is None)
+
+
 def test_summarize_persist_success():
     row = _tracker("Completed", '{"savedNodes": {"Order": ["x"]}, "skippedNodes": [], "errorNodes": {}}')
     s = _runtime.summarize_persist_tracker(row)

@@ -151,6 +151,15 @@ def _stored(**extra):
             "filtersPerNode": json.dumps(mcf.build_filters_per_node(SPEC)).replace('"', "&quot;"), **extra}
 
 
+def test_a_refused_update_exits_1():
+    org = Org()
+    org.run("--create", "New", spec=SPEC)
+    stored = org.request
+    org.request = lambda method, *a, **k: {**stored(method, *a, **k), **({"isSuccess": False} if method == "PATCH" else {})}
+    code, _ = org.run("--update", "New", spec=SPEC)
+    check("an update that the org refuses exits 1", code == 1)
+
+
 def test_create_and_update_commands():
     org = Org()
     code, text = org.run("--create", "New", spec=SPEC)

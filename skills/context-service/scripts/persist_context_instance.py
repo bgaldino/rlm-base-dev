@@ -132,7 +132,7 @@ def main(argv=None) -> int:
     if sync_failure is not None:
         if args.json:
             print(json.dumps({"persist": result}, indent=2, default=str))
-        eprint(f"Error: persist returned isSuccess:false — {sync_failure}")
+        eprint(f"Error: persist reports a failure — {sync_failure}")
         return 1
 
     reference_id = result.get("referenceId") or result.get("id")

@@ -28,8 +28,8 @@ mapping.
 
 Org access: writes.
 
-Exit codes: 0 the answer to the create has a ``contextId`` (or ``id``) and no ``isSuccess: false`` (nothing else in it
-is checked), or ``--dry-run`` logged the call; 1 a call failed, or the answer says ``isSuccess: false`` or has no such
+Exit codes: 0 the answer to the create has a ``contextId`` (or ``id``) and reports no failure
+(``isSuccess: false``, ``success: false`` or an ``errorCode``), or ``--dry-run`` logged the call; 1 a call failed, or the answer reports a failure or has no such
 handle; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to
 the org. A connection or sign-in lost after a write was sent gives 1. Where the write is the
 command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
@@ -168,7 +168,7 @@ def main(argv=None) -> int:
     failure = response_failure(info)
     create_failed = failure is not None
     if create_failed:
-        eprint("Error: create returned isSuccess:false — the instance was not "
+        eprint("Error: create reports a failure — the instance was not "
                f"hydrated ({failure}). Response: {json.dumps(info)}")
     context_id = info.get("contextId") or info.get("id")
     if not create_failed and not context_id:

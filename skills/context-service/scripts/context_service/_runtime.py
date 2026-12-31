@@ -70,20 +70,22 @@ def response_failure(response: Any) -> Optional[str]:
     finding was that only create inspected it, so a rejected persist / tag / query
     slipped through as success.
 
-    Only an explicit ``isSuccess: false`` is a failure. ``isSuccess`` absent (a
+    A failure is what ``_client.is_refusal`` calls one: ``isSuccess: false``, ``success: false``
+    or an ``errorCode``. ``isSuccess`` absent (a
     shape that does not carry the flag) or truthy is treated as success — this is
     deliberately lenient so a valid response shape without the flag (e.g. some
     read results) is not spuriously failed. Returns the response ``message`` /
     ``errorMessage`` when present, else a generic sentence.
     """
-    if not isinstance(response, dict):
+    if not _client.is_refusal(response):
         return None
-    if response.get("isSuccess") is not False:
-        return None
+    if isinstance(response, list):
+        response = next(entry for entry in response if _client.is_refusal(entry))
     return (
         response.get("message")
         or response.get("errorMessage")
-        or "operation returned isSuccess:false"
+        or response.get("errorCode")
+        or "operation returned isSuccess:false or success:false"
     )
 
 
