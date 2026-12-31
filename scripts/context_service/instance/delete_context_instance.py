@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evict a runtime context instance, or clear the runtime schema cache (EXPERIMENTAL).
+r"""Evict a runtime context instance, or clear the runtime schema cache (EXPERIMENTAL).
 
 Two mutually-exclusive modes:
 
@@ -20,6 +20,13 @@ only touches the runtime cache. Auth is delegated to the ``sf`` CLI — no acces
 token is handled. ``--target-org`` is the SF CLI alias (e.g. ``rlm-base__beta``),
 never the CCI alias.
 
+Org access: deletes.
+
+Exit codes: 0 the org accepted the call, or ``--dry-run`` logged it; 1 a call failed or the org refused it; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1. Where the write is the
+command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
+
 Usage:
     # evict one instance
     python scripts/context_service/instance/delete_context_instance.py \
@@ -31,23 +38,19 @@ Usage:
         --developer-name RLM_SalesTransactionContext
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient  # noqa: E402
 from scripts.context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE, EXPERIMENTAL_BANNER  # noqa: E402
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Evict a runtime context instance or clear the runtime schema cache "
-                    "(EXPERIMENTAL)."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -69,6 +72,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="Emit the raw response as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(EXPERIMENTAL_BANNER)
 
@@ -95,9 +99,10 @@ def main(argv=None) -> int:
             result = client.delete_instance(args.context_id)
             done = f"instance {args.context_id}"
             note = ""
+        raise_if_refused(result, f"clear {done}")
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if args.dry_run:
         eprint(f"[dry-run] delete of {done} only logged — nothing evicted.")

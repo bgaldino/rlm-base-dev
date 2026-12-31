@@ -318,7 +318,7 @@ round-trip fully restores the wiring:
 2. **Detach** — `sf data delete record --sobject ExpressionSetDefinitionContextDefinition --record-id <Id>`
    for each (count drops to 0 → definition is now deactivatable).
 3. **Edit** — run `mutate_context.py --deactivate-first --reactivate --confirm`
-   (or `delete_context.py`); it now succeeds.
+   (or `delete_context.py … --confirm`); it now succeeds.
 4. **Reattach** — `sf data create record --sobject ExpressionSetDefinitionContextDefinition
    --values "ExpressionSetDefinitionId=<9QA…> ContextDefinitionId=<11O…>"` for each backed-up link.
 5. **Verify** — the reattached rows get **new junction Ids** (non-semantic; the

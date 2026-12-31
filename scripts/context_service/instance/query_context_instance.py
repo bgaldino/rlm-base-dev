@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Query / inspect a runtime Context Service instance (read-only).
+r"""Query / inspect a runtime Context Service instance (read-only).
 
 Two read modes against a live ``contextId``:
 
@@ -22,6 +22,11 @@ within contextTtl; a default REQUEST-scoped id will not resolve here. For a GA
 single-request lifecycle, drive create→query from Apex
 (``Context.IndustriesContext``) or one Flow.
 
+Org access: reads.
+
+Exit codes: 0 shown; 1 a call failed or the org answered ``isSuccess: false``; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org.
+
 Usage:
     python scripts/context_service/instance/query_context_instance.py \
         --target-org rlm-base__beta --context-id <uuid>
@@ -29,14 +34,13 @@ Usage:
         --target-org rlm-base__beta --context-id <uuid> --tags Price__c Discount__c --leaner
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, decode_compound_fields, flatten_query_records, response_failure  # noqa: E402
 from scripts.context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE  # noqa: E402
 
@@ -63,9 +67,7 @@ def _print_records_human(result: dict) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Query / inspect a runtime Context Service instance (read-only)."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--context-id", required=True,
@@ -87,6 +89,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="Emit the raw response as JSON (compound values left raw).")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(CONTEXT_ID_SCOPE_NOTE)
 
@@ -121,7 +124,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     result = result if isinstance(result, dict) else {}
     if args.json:

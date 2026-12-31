@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline linter for Revenue Cloud Context Service *plan JSON* files.
+r"""Offline linter for Revenue Cloud Context Service *plan JSON* files.
 
 This validates this repo's context **plan** format (the JSON consumed by
 ``manage_context_definition`` / ``ExtendStandardContext`` under
@@ -37,17 +37,19 @@ Usage
 -----
     # canonical: validate the active (non-archive) plans
     python scripts/context_service/definition/validate_context_plan.py \
-        datasets/context_plans/{Approvals,Billing,ConstraintEngineNodeStatus,DocGen,PartnerAccount,PrmPricing,mfg}/manifest.json
+        datasets/context_plans/{Approvals,Billing,ConstraintEngineNodeStatus,ContractPricing,DocGen,PartnerAccount,PrmPricing,Promotions,mfg}/manifest.json
 
     # or discover all active manifests (skips archive/ unless --include-archive)
     python scripts/context_service/definition/validate_context_plan.py
     python scripts/context_service/definition/validate_context_plan.py --include-archive
     python scripts/context_service/definition/validate_context_plan.py --strict   # warnings fail too
 
-Exit code: non-zero if any ERROR is found (or any warning under --strict).
+Org access: none.
+
+Exit codes: 0 no error; 1 an error, a warning under ``--strict``, or no manifest found; 2 wrong options, or a
+manifest or a plan file that it names cannot be read: not there, not UTF-8 text or not JSON.
 """
 
-import argparse
 import json
 import sys
 from dataclasses import dataclass, field
@@ -60,6 +62,7 @@ from typing import Any, Dict, List, Optional
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.context_service._client import CommandArgumentParser  # noqa: E402
 from scripts.context_service._payload import rules_given_twice, unreadable_node_mappings  # noqa: E402
 CONTEXT_PLANS_DIR = REPO_ROOT / "datasets" / "context_plans"
 
@@ -107,6 +110,7 @@ class Issue:
 class PlanResult:
     path: str
     issues: List[Issue] = field(default_factory=list)
+    unreadable: bool = False  # the manifest, or a plan file that it names, could not be read
 
     def add(self, severity: Severity, message: str, location: str = ""):
         self.issues.append(Issue(severity, message, location))
@@ -139,6 +143,8 @@ def _load_json(path: Path):
             return json.load(handle)
     except json.JSONDecodeError as exc:
         return _LoadError(f"is not valid JSON: {exc}")
+    except UnicodeDecodeError as exc:
+        return _LoadError(f"is not UTF-8 text: {exc}")
     except OSError as exc:
         return _LoadError(str(exc))
 
@@ -606,6 +612,7 @@ def validate_manifest(manifest_path: Path) -> PlanResult:
     result = PlanResult(path=str(manifest_path.relative_to(REPO_ROOT)) if _under_repo(manifest_path) else str(manifest_path))
     loaded = _load_json(manifest_path)
     if isinstance(loaded, _LoadError):
+        result.unreadable = True
         result.add(Severity.ERROR, f"manifest {loaded.message}")
         return result
     if not isinstance(loaded, dict):
@@ -632,6 +639,7 @@ def validate_manifest(manifest_path: Path) -> PlanResult:
         ploc = f"{cloc} -> {plan_file}"
         plan_loaded = _load_json(plan_path)
         if isinstance(plan_loaded, _LoadError):
+            result.unreadable = True
             result.add(Severity.ERROR, f"planFile {plan_loaded.message}", ploc)
             continue
         # The manifest entry can override/augment the plan file (task merges them).
@@ -658,9 +666,7 @@ def discover_manifests(include_archive: bool) -> List[Path]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Offline linter for Context Service plan JSON files.",
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "manifests",
         nargs="*",
@@ -681,6 +687,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.manifests:
         manifest_paths = [Path(p).resolve() for p in args.manifests]
+        missing = [p for p in args.manifests if not Path(p).is_file()]
+        if missing:
+            print(f"Error: no such file: {', '.join(missing)}", file=sys.stderr)
+            return 2
     else:
         manifest_paths = discover_manifests(args.include_archive)
         if not manifest_paths:
@@ -689,8 +699,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     total_errors = 0
     total_warnings = 0
+    unreadable = False
     for manifest_path in manifest_paths:
         result = validate_manifest(manifest_path)
+        unreadable = unreadable or result.unreadable
         errors = result.errors
         warnings = result.warnings
         infos = [i for i in result.issues if i.severity is Severity.INFO]
@@ -707,6 +719,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"Summary: {len(manifest_paths)} manifest(s), "
           f"{total_errors} error(s), {total_warnings} warning(s).")
 
+    if unreadable:
+        return 2
     if total_errors:
         return 1
     if args.strict and total_warnings:

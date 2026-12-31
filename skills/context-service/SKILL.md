@@ -121,7 +121,7 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 | Compare a definition across orgs, or a plan vs an org; patch a plan | `definition/diff_context.py` (org-vs-org or `--plan-file`); `definition/patch_context.py` → lint → `manage_context_definition` |
 | Export a live definition as a plan | `definition/export_context.py --custom-only` |
 | Apply a plan **without** CCI (same plan logic) | `definition/apply_context_plan.py --plan-file <manifest> --dry-run` first; drop `--dry-run` to mutate |
-| Deactivate a definition, or hard-delete it / custom artifacts | `definition/delete_context.py` (deactivates by default); a hard delete needs `--confirm-delete`, and `--deactivate-first` while active. Destructive |
+| Deactivate a definition, or hard-delete it / custom artifacts | `definition/delete_context.py` (deactivates by default); previews without `--confirm`; a hard delete needs `--deactivate-first` while active. Destructive |
 | Make one granular in-place edit (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `definition/mutate_context.py`: previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute, on a root or a child node |
 | Filter a document's rows; compute its totals (a DPE) | [context-filters.md](references/context-filters.md); [data-processing-engine](../data-processing-engine/SKILL.md) |
 | Upgrade after a release (Sync) | `references/authoring-and-lifecycle.md` → upgrade/Sync (`upgradeMode` Sync/Preview/Override) |

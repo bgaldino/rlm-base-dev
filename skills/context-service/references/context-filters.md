@@ -48,7 +48,7 @@ python scripts/docgen/docgen_template_manage.py update <template> --org <sf_alia
 - **`type`** is the attribute's data type. `STRING` on a currency attribute gives "Invalid Filters per Node condition"
   (Measured).
 - **`--update`** replaces the conditions and keeps the display name and description. **`--delete`** previews until you
-  add `--confirm-delete`.
+  add `--confirm`.
 - **Write filters one at a time.** After writes at the same moment, the list left out two filters that were stored,
   until the next write; a read by id returned them (Measured).
 

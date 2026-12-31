@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create (hydrate) a runtime Context Service instance (EXPERIMENTAL).
+r"""Create (hydrate) a runtime Context Service instance (EXPERIMENTAL).
 
 ``POST /connect/contexts`` — hydrate a context **instance** from a records
 payload and a context mapping, returning the runtime **Context Info**
@@ -26,6 +26,14 @@ Mapping: ``--mapping-id`` directly, else ``--developer-name`` /
 ``--context-definition-id`` [+ ``--mapping-name``] resolves the default (or named)
 mapping.
 
+Org access: writes.
+
+Exit codes: 0 the answer to the create has a ``contextId`` (or ``id``) and no ``isSuccess: false`` (nothing else in it
+is checked), or ``--dry-run`` logged the call; 1 a call failed, or the answer says ``isSuccess: false`` or has no such
+handle; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in to
+the org. A connection or sign-in lost after a write was sent gives 1. Where the write is the
+command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
+
 Usage:
     # resolve the default mapping by name, hydrate from a file, capture the id
     CID=$(python scripts/context_service/instance/create_context_instance.py \
@@ -33,14 +41,13 @@ Usage:
         --data-file /tmp/records.json --id-only)
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, response_failure  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
     CONTEXT_ID_SCOPE_NOTE,
@@ -64,9 +71,7 @@ def _print_human(info: dict) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Create (hydrate) a runtime Context Service instance (EXPERIMENTAL)."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     add_mapping_source_args(parser)
@@ -89,6 +94,7 @@ def main(argv=None) -> int:
     output.add_argument("--id-only", action="store_true",
                         help="Emit just the bare contextId (stdout), for $(...) capture.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(EXPERIMENTAL_BANNER)
 
@@ -120,7 +126,7 @@ def main(argv=None) -> int:
         return 2
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     tagged_data = None
     if args.tagged_data is not None:
@@ -140,7 +146,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     eprint(CONTEXT_ID_SCOPE_NOTE)
 
@@ -158,12 +164,15 @@ def main(argv=None) -> int:
     if create_failed:
         eprint("Error: create returned isSuccess:false — the instance was not "
                f"hydrated ({failure}). Response: {json.dumps(info)}")
+    context_id = info.get("contextId") or info.get("id")
+    if not create_failed and not context_id:
+        eprint(f"Error: create returned no contextId. Response: {json.dumps(info)}")
+        create_failed = True
     if args.id_only:
-        context_id = info.get("contextId") or info.get("id") or ""
         if create_failed:
             return 1
         print(context_id)
-        return 0 if context_id else 1
+        return 0
     if args.json:
         print(json.dumps(info, indent=2))
         return 1 if create_failed else 0
