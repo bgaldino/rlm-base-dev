@@ -2928,7 +2928,8 @@ tasks:
       with pipx runpip. Playwright that is missing or does not work fails the check, which names the
       command to run: auto_fix_ui=true creates .venv-ui with Playwright and its browser (default
       false). require_ui=false makes that a warning; step 3 of prepare_core and the build harness
-      pass it, so a build goes on without Playwright.
+      pass it, so a build goes on without Playwright. A repair that auto_fix_ui=true asked for and
+      that fails is a failure with either value of require_ui.
       Pass -o auto_fix false -o auto_fix_robot false to only check. Run without
       an org: cci task run validate_setup
     class_path: tasks.rlm_validate_setup.ValidateSetup

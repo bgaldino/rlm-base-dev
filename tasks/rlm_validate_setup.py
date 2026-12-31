@@ -256,8 +256,10 @@ class ValidateSetup(BaseTask):
     def _check_setup_ui(self, auto_fix: bool = False, required: bool = True) -> Dict[str, str]:
         """Playwright for the browser setup scripts, in its own environment. With ``required`` (require_ui),
         one that is missing or does not work is a FAIL that names the command to run. Without it, as in a
-        build, a WARN: enable_document_builder_toggle then runs its Robot suite and enable_revenue_insights
-        changes nothing; FAIL only when auto_fix_ui asked for it and it still does not work."""
+        build, a WARN, and FAIL only when auto_fix_ui asked for it and it still does not work. After the
+        WARN, a build goes on without Playwright only when the environment is MISSING:
+        enable_document_builder_toggle runs its Robot suite and enable_revenue_insights changes nothing.
+        A BROKEN one still stops both steps."""
         label = "Playwright (.venv-ui)"
         repo_root = Path(__file__).resolve().parents[1]
         state, detail = check_setup_ui(repo_root)
