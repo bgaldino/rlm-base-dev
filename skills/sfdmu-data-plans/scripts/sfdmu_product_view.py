@@ -14,9 +14,14 @@ unmissable difference). Compare a layered or reloaded org's capture against
 a single-shape baseline. A capture is only comparable with one made by the same version of this
 tool: recapture the baseline after changing it.
 
-  python scripts/sfdmu_product_view.py capture --target-org <sf alias or username> \
+  python3 "<skill_dir>/scripts/sfdmu_product_view.py" capture --target-org <sf alias or username> \
       --shape q3 [--sku LP001 --sku OF001] --out q3-view.json
-  python scripts/sfdmu_product_view.py compare baseline.json candidate.json
+  python3 "<skill_dir>/scripts/sfdmu_product_view.py" compare baseline.json candidate.json
+
+Org access: reads.
+
+Exit codes: 0 done, or no difference; 1 `compare` found a difference; 2 a platform error or wrong options; 3 a field
+the tool neither compares nor skips.
 
 `capture` is read-only. It exits 3 when PCM returns a filled field the tool neither compares nor
 deliberately skips (`READ`/`SKIPPED`), so a field the platform adds can't pass unseen, and 2 on a
@@ -419,7 +424,8 @@ def compare(base: Dict[str, Any], cand: Dict[str, Any]) -> List[str]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("capture", help="Read the product view from an org (read-only).")
     c.add_argument("--target-org", required=True, help="SF CLI alias or username; not a CCI alias.")

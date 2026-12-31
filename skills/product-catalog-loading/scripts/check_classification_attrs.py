@@ -8,8 +8,10 @@ plan matched 36 of 36 rows after one pass, so it needs no second load. This read
 SOQL query (`sf data query`, no writes) and reports every row whose value differs from the plan
 CSV, so you can see whether a build needs a second load.
 
-  python scripts/check_classification_attrs.py --target-org <sf alias or username> \
+  python3 "<skill_dir>/scripts/check_classification_attrs.py" --target-org <sf alias or username> \
       [--plan datasets/sfdmu/qb/en-US/qb-pcm] [--json out.json]
+
+Org access: reads.
 
 Exit 0 when every CSV row exists in the org and `AttributeNameOverride`, `IsRequired`,
 `DefaultValue`, `Description` and `HelpText` (the fields an insert copies from the attribute
@@ -183,7 +185,8 @@ def compare(expected: dict, actual: dict) -> tuple[list, list, list]:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target-org", required=True)
     ap.add_argument("--plan", default=str(DEFAULT_PLAN))
     ap.add_argument("--json", help="write the differences to this file")
