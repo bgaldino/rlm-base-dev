@@ -328,5 +328,16 @@ class AccessReportTest(LogCase):
         self.assertIn(str(Path("work/chosen")), chosen)
 
 
+class DpeHintTest(LogCase):
+    def test_the_replace_command_leaves_the_alias_to_the_reader(self):
+        module = load("rlm_dpe_definition")
+        task = make_task(module.DeployDpeBundle, {"path": "x.xml"})
+        task.project_config.tasks = {"deploy_x": {"class_path": "tasks.rlm_dpe_definition.DeployDpeBundle",
+                                                  "options": {"path": "x.xml"}}}
+        hint = task._replace_command()
+        self.assert_names_no_org(hint)
+        self.assertIn("cci task run deploy_x --org <cci_alias> -o replace_when_different true", hint)
+
+
 if __name__ == "__main__":
     unittest.main()
