@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import ast
 import copy
+from contextlib import contextmanager
+import tempfile
 import json
 import os
 import re
 import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -320,6 +323,67 @@ def snapshot_scratch_definition(
     return definition
 
 
+def _materialize_worktree_git(root: Path, destination: Path) -> None:
+    """Give CCI a directory at .git without pointing HEAD at the main checkout.
+
+    Git reads shared metadata via commondir. CCI also opens config and refs
+    directly, so expose those paths as in a regular checkout. Keep the index
+    private: git status in the generated workspace may refresh it. Config and
+    refs are shared with the live checkout for CCI discovery.
+    """
+    try:
+        top, admin, shared = subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel", "--git-dir", "--git-common-dir"],
+            cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=10,
+        ).splitlines()
+        # Both paths can be relative to cwd. Resolving them here also works
+        # on Git versions that predate rev-parse --path-format=absolute.
+        git_dir, common = (root / admin).resolve(), (root / shared).resolve()
+        # Check the backlink too: a stale or copied .git file may still point
+        # to a different, live worktree. Leave .git absent on any failure so
+        # verify_project_flags blocks the build before contacting an org.
+        backlink = (git_dir / "gitdir").read_text(encoding="utf-8").rstrip("\n")
+        if (
+            not Path(top).samefile(root)
+            or git_dir.samefile(common)
+            or (git_dir / backlink).resolve() != (root / ".git").resolve()
+        ):
+            return
+        with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+            git = Path(temporary) / "git"
+            git.mkdir()
+            (git / "commondir").write_text(f"{common}\n", encoding="utf-8")
+            shutil.copyfile(git_dir / "HEAD", git / "HEAD")
+            if (git_dir / "index").is_file():
+                shutil.copyfile(git_dir / "index", git / "index")
+            for name in ("config", "refs", "packed-refs"):
+                if (common / name).exists():
+                    (git / name).symlink_to(common / name, target_is_directory=name == "refs")
+            git.rename(destination)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return
+
+
+@contextmanager
+def org_command_root(root: Path):
+    """Scope post-build CCI commands to the original checkout after scenario cleanup."""
+    git = root / ".git"
+    if git.is_symlink() or not (root / "cumulusci.yml").is_file():
+        raise ValueError("Cannot identify this CCI project")
+    if git.is_dir():
+        yield root
+        return
+    with tempfile.TemporaryDirectory(prefix="rlm-cci-org-") as temporary:
+        project = Path(temporary)
+        _materialize_worktree_git(root, project / ".git")
+        if not (project / ".git").is_dir():
+            raise ValueError("Cannot verify this linked Git worktree")
+        for item in root.iterdir():
+            if item.name not in {".git", ".harness"}:
+                (project / item.name).symlink_to(item, target_is_directory=item.is_dir())
+        yield project
+
+
 def prepare_scenario_project_root(
     root: Path,
     scenario_dir: Path,
@@ -330,7 +394,8 @@ def prepare_scenario_project_root(
 ) -> Path:
     """Materialize a per-scenario cci_project workspace.
 
-    Every entry in ``root`` is symlinked into the workspace except for
+    A linked worktree gets a workspace-local ``.git`` directory. Other
+    entries in ``root`` are symlinked into the workspace except for
     ``cumulusci.yml`` (which gets rewritten with this scenario's overrides),
     ``scripts/`` (which is *copied* — see comment below) and ``robot/``
     (copied without its results folder, which is pointed at a per-run
@@ -363,6 +428,10 @@ def prepare_scenario_project_root(
         if item.name in {"cumulusci.yml", ".harness", SNAPSHOT_DEFINITION_FILENAME}:
             continue
         destination = project_root / item.name
+        if item.name == ".git" and item.is_file():
+            if not item.is_symlink():
+                _materialize_worktree_git(root, destination)
+            continue
         if item.name == "scripts" and item.is_dir():
             # scripts/ is a full copy (not a symlink) for path isolation, so a
             # resumed run picks up any script changes made since the prior run.
@@ -402,3 +471,96 @@ def cleanup_scenario_project_root(project_root: Path) -> Optional[str]:
         return None
     except OSError as exc:
         return f"Failed to remove {project_root}: {exc}"
+
+
+def parse_flag_comments(
+    text: str, bool_flags: Dict[str, bool]
+) -> Tuple[List[Tuple[str, List[str]]], Dict[str, str]]:
+    """Group flags and descriptions consistently across local and isolated sources."""
+    lines = text.splitlines()
+    in_project = False
+    in_custom = False
+    project_indent = 0
+    custom_indent = 0
+    current_group = "Flags"
+    grouped: List[Tuple[str, List[str]]] = []
+    grouped_index: Dict[str, int] = {}
+    flag_comments: Dict[str, str] = {}
+    seen = set()
+
+    for line in lines:
+        stripped = line.strip()
+        indent = len(line) - len(line.lstrip(" "))
+
+        if not in_project:
+            if re.match(r"^\s*project:\s*$", line):
+                in_project = True
+                project_indent = indent
+            continue
+
+        if in_project and not in_custom:
+            if indent <= project_indent and stripped and not stripped.startswith("#") and not re.match(r"^\s*project:\s*$", line):
+                break
+            if re.match(r"^\s*custom:\s*$", line):
+                in_custom = True
+                custom_indent = indent
+            continue
+
+        if in_custom:
+            if indent <= custom_indent and stripped and not stripped.startswith("#"):
+                break
+            if not stripped:
+                continue
+            # The first column-zero banner ends the feature section. Further
+            # project.custom entries are shared task settings, including booleans.
+            if indent == 0 and grouped and re.fullmatch(r"#-{3,}#", stripped):
+                return grouped, flag_comments
+            if stripped.startswith("#"):
+                candidate = _normalize_group_comment(stripped)
+                if candidate:
+                    current_group = candidate
+                continue
+
+            key_match = re.match(r"^\s*([A-Za-z0-9_]+):", line)
+            if not key_match:
+                continue
+            flag = key_match.group(1)
+            if flag not in bool_flags or flag in seen:
+                continue
+            seen.add(flag)
+            inline_comment = _extract_inline_comment(line)
+            if inline_comment:
+                flag_comments[flag] = inline_comment
+            if current_group not in grouped_index:
+                grouped_index[current_group] = len(grouped)
+                grouped.append((current_group, []))
+            grouped[grouped_index[current_group]][1].append(flag)
+
+    # Include any bool flags not encountered in parsed section.
+    remaining = [flag for flag in bool_flags.keys() if flag not in seen]
+    if remaining:
+        grouped.append(("Other Flags", remaining))
+    return (grouped if grouped else [("Flags", list(bool_flags.keys()))], flag_comments)
+
+
+def _normalize_group_comment(comment_line: str) -> str:
+    """Turn project.custom comment headers into friendly group names."""
+    text = comment_line.lstrip("#").strip()
+    if not text:
+        return ""
+    # Remove decorative dash bars while preserving words.
+    text = text.strip("─- ")
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return ""
+    if re.search(r"[A-Za-z]", text) is None:
+        return ""
+    return text
+
+
+def _extract_inline_comment(line: str) -> str:
+    """Get inline YAML comment text from a key/value line."""
+    if "#" not in line:
+        return ""
+    comment = line.split("#", 1)[1].strip()
+    return re.sub(r"\s+", " ", comment)

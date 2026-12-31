@@ -29,6 +29,15 @@ TUI runs, when `persistent_logging` is enabled:
 - `.harness/tui-runs/<run_id>/run_summary.json`
 - `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build, in the same per-run folders (kept whatever `persistent_logging` says)
 
+## Stopping a run
+
+An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SFDMU reads the org's access token from `export.json`. The load deletes the copy at its end, also when interrupted. A load that is killed leaves it in the system's temp folder as `sfdmu_load_*`, never in the checkout: delete it.
+
+- Stop it with Ctrl-C, a plain `kill`, or `Stop Build` or `Exit` in the TUI, and wait until it ends. The running command gets 30 seconds to clean up, then it is killed.
+- Never use `kill -9`: the step then runs on alone.
+- After an interrupted run, look at `git status` before committing: other steps change tracked files too. A checkout
+  that ran an older version can still hold a token: [find and remove it](#remove-a-token-that-an-older-version-left).
+
 ## The build stamp script
 
 `scripts/build_stamp/` is what the `stamp_git_commit` task, the harness and the skills call to write, read back and parse

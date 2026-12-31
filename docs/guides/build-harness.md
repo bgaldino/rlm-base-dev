@@ -7,6 +7,16 @@ This guide describes the local build harness for profiling `prepare_rlm_org` aga
 
 The harness is designed for both human operators and AI agents.
 
+## Isolated Docker builds
+
+For independent workspaces, parallel builds and host access to completed orgs,
+see [isolated Docker builds](isolated-docker-builds.md#what-runs-where).
+Of its [known limitations](isolated-docker-builds.md#known-limitations), the gap in the
+org identity check applies to local harness builds too, and the scratch org left by an
+unreadable signup applies to local harness builds only.
+
+This guide covers the local harness and Build Manager below.
+
 ## Goals
 
 - Profile build duration and failure hotspots by scenario
@@ -51,10 +61,10 @@ sub-flows/tasks) uses the scenario's effective flags at execution time. Before c
 resuming an org, the harness (and the TUI) makes two checks in the workspace and stops with
 target `project_root_flags` if either fails:
 
-- The workspace's `.git` must be a directory. It is the checkout's `.git` entry, so it is a
-  file (and the check fails) when the build started from a git worktree. CumulusCI then
-  takes the enclosing checkout as its project root, with that checkout's `tasks/` and
-  robot results, even when the flag values happen to match.
+- The scenario workspace must have a Git directory. For a linked worktree,
+  the harness creates private Git metadata for CCI instead of forwarding the
+  worktree's `.git` pointer. This keeps project discovery inside the scenario
+  (linked-worktree builds are not yet verified live).
 - `cci project info` must print the scenario's boolean flags exactly. This catches a
   project root that resolves to another checkout with different flag defaults.
 
@@ -105,7 +115,12 @@ files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/
 
 ## Before the first build
 
-- **Start from the root of a regular `git clone`**, not a git worktree or a zip download.
+- **Start from the root of a Git clone or linked worktree** containing this harness
+  (a linked worktree is not yet verified live).
+  Run `resume` from the same checkout. Use the local runner for one build at a
+  time. Its project files and host CLI state can be shared. For concurrent jobs,
+  use [isolated builds](isolated-docker-builds.md) and choose a source per job.
+  A zip download has no Git metadata.
 - **Use a Python that has PyYAML.** `harness.py` stops with `No module named 'yaml'` without it. The
   `.venv` from [local installation, Step 6](local-installation.md#step-6--create-and-activate-a-virtual-environment-venv)
   has it: write `.venv/bin/python` where the commands say `python`. That changes only the Python that
@@ -113,9 +128,10 @@ files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/
   uses that copy instead of the pipx one. If you installed CumulusCI in the venv and not with pipx,
   do activate it: the harness runs the `cci` it finds on `PATH`. The [Docker image](../../docker/README.md)'s `python` has PyYAML.
 - **Log in to a Dev Hub and make it the default** ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
-- **Don't create the org first.** `run` creates its own scratch org with a generated alias, and does not
-  take an org you already have. The report printed at the end shows the CCI alias
-  under **Scenarios**, as ``(org `<alias>`)``. The Salesforce CLI alias is `rlm-base__<alias>`.
+- **By default, don't create the org first.** `run` creates its own scratch org with a generated alias.
+  To use a pre-registered scratch org, follow the [adoption requirements](../../skills/build-harness/references/implementation-notes.md#adoption-pause-and-isolated-job-evidence).
+  The report printed at the end shows the CCI alias under **Scenarios**, as ``(org `<alias>`)``.
+  The Salesforce CLI alias is `rlm-base__<alias>`.
 - **The org lasts one day.** Every shipped scenario except the two PDE profiles (`30`) sets `days` to `1`,
   and `--keep-orgs` only stops the harness deleting the org after a successful build. For longer, copy `scripts/build_harness/scenarios.json`,
   raise `days` on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
@@ -257,12 +273,12 @@ Use `--upgrade` to force a dependency refresh:
 TUI behavior:
 
 - Reads scratch org shapes from `orgs.scratch` in `cumulusci.yml`
-- Provides a 4-step wizard (org shape → alias/days → flags/start → output)
+- After you choose Local build, provides a 4-step wizard (org shape → alias, days and Dev Hub → flags and start → output)
 - Reads default boolean feature flags from `project.custom`
 - Groups and orders flags by `project.custom` comment headers and key order
 - Shows inline per-flag descriptions from `project.custom` inline comments
 - Applies flag changes as runtime-only overrides (no file writes to `cumulusci.yml`)
-- Uses pill-style runtime toggles (`○ OFF` / `ON ●`) for boolean flag overrides
+- Shares a searchable flag editor with isolated builds. Reset restores the inherited settings.
 - Supports optional local settings with defaults in `scripts/build_harness/tui/settings.json`
   and user overrides in `scripts/build_harness/tui/settings.local.json`:
   - `default_org_shape`: preselect shape in Step 1
@@ -272,7 +288,7 @@ TUI behavior:
 - Supports `Set Default Org` from Command Palette (`Ctrl+P`) to persist the currently highlighted/selected shape
 - Auto-generates low-collision alias defaults as `<shape>-tui-<4char>`
 - Separates scratch-org startup timing before top-level `prepare_rlm_org` steps:
-  - runs `cci org scratch <shape> <alias> --days <n>` (register alias/config)
+  - runs `cci org scratch <shape> <alias> --days <n> --devhub <hub>` (register alias/config)
   - then runs `cci org info <alias>` (forces materialization/credential refresh)
   - then runs top-level `prepare_rlm_org` steps
 - Runs top-level `prepare_rlm_org` steps with:
@@ -387,6 +403,20 @@ query never means that.) The probe has four outcomes:
   check `sf org list --all`. A failed query also gives `error`: if its message says the
   token was revoked or expired, log in to the org again under the same alias, then resume.
 
+The org must then be the one this build signed up. Resume is also blocked (exit 30, the org is
+kept) with the `org_identity_*` targets before any step runs, and with the `org_binding_*`
+targets at the step or retry they refuse (that step or retry does not run; earlier steps may have):
+
+- `org_identity_unrecorded` or `org_identity_conflict`: no valid `Organization.Id` was
+  recorded at signup, or the checkpoint and signup marker disagree. Not resumable.
+- `org_identity_unconfirmed`: the org's `Organization.Id` could not be read. Re-run `resume`.
+- `org_identity_mismatch`: the alias now names a different org. Resumable once the alias
+  points back at the signed-up org.
+- `org_binding_mismatch` or `org_binding_unconfirmed`: before a step, CumulusCI's
+  registration for the alias names another org or none, or could not be read. Resumable.
+
+Details: [`org-lifetime-and-parallel-runs.md`](../../skills/build-harness/references/org-lifetime-and-parallel-runs.md#keep-an-org-for-a-multi-day-build).
+
 When `sf org display` fails for a reason other than an unknown alias, the probe also runs
 `sf org list --all --skip-connection-status --json`. That list is not network-free: the
 Salesforce CLI reads each scratch org's status from the dev hub, so the worst case is two
@@ -436,9 +466,19 @@ Each run writes:
 ## Exit Codes
 
 - `0` - success
+- `4` - paused at a completed step boundary. The org stays available for resume even without `--keep-orgs`.
 - `10` - scenario/build failure
 - `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check, a broken flag rule or step settings that can't be read or used; the TUI app ignores the return value)
-- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` or `flag_rules` check failed)
+- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, an `org_identity_*` or `org_binding_*` check refused the org, the `project_root_flags` or `flag_rules` check failed, the scenario's shape, flags or step list changed since the checkpoint, the adopted identity is inconsistent, or `org_adoption:identity_check` could not confirm an adopted org; a confirmed mismatch there exits 10)
+
+### Pause at a step
+
+Use `--stop-after-step N` on `run` or `resume`, or set `stop_after_step` in the scenario.
+Choose a top-level step before the final one. Use `--no-stop-after-step` to clear a scheduled pause. A pause at the target
+consumes that stop. Resume continues at the next unprocessed step. If it
+fails, a later resume retries the failed step without repeating that pause.
+
+An isolated worker uses `--adopt-scratch-id` with one scenario and `--keep-orgs` to build against the scratch org registered by its coordinator. See [isolated builds](isolated-docker-builds.md#what-runs-where).
 
 ## Agent Policy
 

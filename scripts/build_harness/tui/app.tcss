@@ -15,19 +15,52 @@
     min-height: 6;
     margin: 1 0;
 }
-.theme-light #flag-scroll {
-    height: 1fr;
-    border: round #8fa8c2;
-    background: #f4f8fc;
-    color: #001639;
-    padding: 0 1;
-    margin: 1 0;
-}
 #step-table {
     height: 1fr;
     min-height: 4;
     margin: 1 0;
 }
+#alias-days-fields {
+    height: 1fr;
+    min-height: 3;
+    margin: 0 0 1 0;
+}
+#isolated-panel { height: 1fr; padding: 0 1 2 1; }
+App.compact IsolatedWizardScreen #isolated-panel { padding-bottom: 1; }
+#isolated-columns { height: 1fr; }
+#job-sidebar { width: 33%; min-width: 36; max-width: 54; height: 1fr; border-right: solid $primary; padding-right: 1; }
+#job-editor { width: 1fr; height: 1fr; padding-left: 2; }
+#isolated-jobs { height: 1fr; }
+#isolated-fields { height: 1fr; }
+#isolated-panel .column-title { height: 1; color: $accent; text-style: bold; }
+#source-help { height: auto; color: $text-muted; }
+#local-hub-field, #isolated-panel .job-field, #parallel-options, #job-tools, #isolated-actions { height: 3; align-vertical: middle; }
+#isolated-panel .job-field Label { width: 18; height: 3; content-align: left middle; }
+#local-hub-field Input, #isolated-panel .job-field Input { width: 1fr; }
+#hub-list, #profile-list { width: 42%; min-width: 14; height: 1; }
+#flag-json, #docker-options { padding: 0; border: none; margin: 0; }
+#isolated-fields StateToggle { width: 100%; }
+#verify-profile { width: 1fr; }
+#workers-label { width: 1fr; height: 3; content-align: left middle; }
+#workers-input { width: 14; }
+#job-tools Button, #isolated-actions Button { width: 1fr; min-width: 7; }
+#isolated-error { height: auto; max-height: 2; color: $warning; text-style: bold; }
+IsolatedWizardScreen.stacked #isolated-columns { layout: vertical; }
+IsolatedWizardScreen.stacked #job-sidebar { width: 100%; min-width: 0; max-width: 100%; height: auto; border-right: none; padding-right: 0; }
+IsolatedWizardScreen.stacked #isolated-jobs { height: 3; }
+IsolatedWizardScreen.stacked #job-editor { padding-left: 0; width: 100%; }
+App.compact IsolatedWizardScreen #isolated-panel .job-field,
+App.compact IsolatedWizardScreen #isolated-panel .job-field Label,
+App.compact IsolatedWizardScreen #isolated-panel Input,
+App.compact IsolatedWizardScreen #isolated-panel Checkbox,
+App.compact IsolatedWizardScreen #workers-label,
+App.compact IsolatedWizardScreen #parallel-options { height: 1; border: none; }
+App.compact IsolatedWizardScreen #isolated-panel Input { padding: 0 1; }
+App.compact IsolatedWizardScreen #isolated-panel Input:focus { background: $primary 35%; }
+App.compact IsolatedWizardScreen #job-tools,
+App.compact IsolatedWizardScreen #job-tools Button { height: 1; border: none; }
+IsolatedWizardScreen.small-form #isolated-panel .job-field Label { width: 17; }
+IsolatedWizardScreen.small-form #isolated-actions Button { padding: 0; }
 .theme-light #log {
     height: 1fr;
     border: round #8fa8c2;
@@ -63,6 +96,9 @@
 #wizard-actions {
     height: auto;
     margin-top: 1;
+}
+ExitConfirmScreen #wizard-actions {
+    dock: bottom;
 }
 #output-actions {
     dock: bottom;
@@ -136,49 +172,6 @@
 .theme-light Label {
     color: #001639;
 }
-.flag-row {
-    height: auto;
-    margin-bottom: 1;
-    align: left middle;
-}
-.flag-toggle {
-    width: 10;
-    min-width: 10;
-    margin-right: 1;
-    border: round #8fa8c2;
-    text-style: bold;
-    content-align: center middle;
-}
-.flag-name {
-    width: 18;
-    min-width: 18;
-}
-.flag-inline-comment {
-    color: #16325c;
-}
-.theme-light .flag-inline-comment {
-    color: #16325c;
-}
-.theme-light .flag-toggle {
-    background: #ffffff;
-    color: #0176d3;
-    border: round #8fa8c2;
-}
-.theme-light .flag-toggle:hover {
-    background: #d8ecff;
-}
-.theme-light .flag-toggle:focus {
-    border: round #0176d3;
-}
-.theme-light .flag-toggle.flag-toggle-on {
-    background: #0176d3;
-    color: #ffffff;
-    border: round #0176d3;
-}
-.theme-light .flag-toggle.flag-toggle-off {
-    background: #ffffff;
-    color: #0176d3;
-}
 .theme-light .section-title {
     text-style: bold;
     margin: 0 0 1 0;
@@ -195,14 +188,6 @@
     background: #10233d;
     color: #eaf2ff;
     padding: 1;
-}
-.theme-dark #flag-scroll {
-    height: 1fr;
-    border: round #3b5a80;
-    background: #142b47;
-    color: #d8e6ff;
-    padding: 0 1;
-    margin: 1 0;
 }
 .theme-dark #log {
     height: 1fr;
@@ -274,34 +259,39 @@
 .theme-dark Label {
     color: #d8e6ff;
 }
-.theme-dark .flag-comment {
-    color: #adc9ef;
-}
-.theme-dark .flag-inline-comment {
-    color: #adc9ef;
-}
-.theme-dark .flag-toggle {
-    background: #18324f;
-    color: #7dc2ff;
-    border: round #4a6f98;
-}
-.theme-dark .flag-toggle:hover {
-    background: #23476e;
-}
-.theme-dark .flag-toggle:focus {
-    border: round #1b96ff;
-}
-.theme-dark .flag-toggle.flag-toggle-on {
-    background: #1b96ff;
-    color: #001639;
-    border: round #1b96ff;
-}
-.theme-dark .flag-toggle.flag-toggle-off {
-    background: #18324f;
-    color: #7dc2ff;
-}
 .theme-dark .section-title {
     text-style: bold;
     margin: 0 0 1 0;
     color: #f3f8ff;
 }
+
+RunnerChoiceScreen #wizard-panel { align: center middle; }
+#build-home { width: 100%; max-width: 94; height: auto; }
+#build-home Static { text-align: center; width: 100%; }
+#build-home .home-row { height: auto; }
+#build-home #build-options Static { width: 1fr; padding: 1 2; }
+#build-home Button { width: 1fr; min-width: 8; margin: 0 1; }
+#build-home #home-info Static { width: 1fr; padding: 1 1 0 1; color: $text-muted; }
+App.compact RunnerChoiceScreen #wizard-panel { padding: 0; }
+App.compact RunnerChoiceScreen #build-home #build-options Static { padding: 0 1 1 1; }
+App.compact RunnerChoiceScreen #build-home Button { margin: 0; padding: 0; height: 1; border: none; }
+
+SetupScreen #setup-panel { width: 100%; height: 1fr; padding: 1 2; }
+SetupScreen #setup-fields { height: 1fr; max-width: 90; }
+SetupScreen #setup-hub-row { height: auto; }
+SetupScreen #setup-hub { width: 1fr; }
+SetupScreen #setup-hubs { width: 24; }
+SetupScreen #setup-status { height: auto; padding: 1 0; }
+SetupScreen #setup-actions { height: auto; }
+SetupScreen #setup-actions Button { margin-right: 1; }
+
+/* One compact layout for the whole app: BuildManagerApp sets `compact` on itself. */
+App.compact JobsScreen #output-panel { padding: 0 1; border: none; }
+App.compact JobsScreen Button, App.compact JobsScreen Input { padding: 0; border: none; height: 1; min-width: 7; }
+App.compact JobsScreen #job-cleanup { width: 14; }
+App.compact FlagEditorScreen #flags-panel { padding: 0 1; }
+App.compact FlagEditorScreen #flag-actions { margin-top: 0; }
+App.compact FlagEditorScreen #flag-search { height: 1; border: none; }
+App.compact FlagEditorScreen .flag-row { min-height: 1; margin-bottom: 0; }
+App.compact FlagEditorScreen .flag-state { height: 1; border: none; }
+App.compact FlagEditorScreen .flag-group { margin-top: 0; }

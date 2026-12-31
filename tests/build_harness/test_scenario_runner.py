@@ -1,4 +1,4 @@
-"""Tests for scripts.build_harness.harness.scenario_runner.
+"""Scenario orchestration and policy tests using isolated files and stubbed commands.
 
 Covers ``summarize_policy``, the stamp environment and start-dirty sampling, and
 ``run_single_scenario`` with ``run_command`` and the org probes faked.
@@ -16,8 +16,9 @@ import pytest
 from scripts.build_harness.harness.execution import PreflightFailure
 from scripts.build_harness.harness.io import write_json
 from scripts.build_harness.harness.config import Step
-from scripts.build_harness.harness import scenario_runner
+from scripts.build_harness.harness import org_identity, scenario_runner
 from scripts.build_harness.harness.scenario_runner import summarize_policy
+from tests.build_harness.conftest import STUB_ORG_ID
 
 
 class TestSummarizePolicy:
@@ -92,6 +93,121 @@ def _base_scenario() -> dict:
     }
 
 
+@pytest.mark.parametrize("requested_id, registered_id, displayed_id, expected_status", [
+    ("00D000000000000AAA", "00D000000000000AAA", "00D000000000000AAA", "success"),
+    ("00D000000000000", "00D000000000000AAA", "00D000000000000AAA", "success"),
+    ("00D000000000000AAA", "00D000000000000", "00D000000000000", "success"),
+    ("00D000000000000AAA", None, "00D000000000000AAA", "failed"),
+    ("00D000000000000AAA", "00D000000000000AAA", "00D000000000000AAB", "failed"),
+    ("00D000000000000", "00D000000000000AAA", "00D000000000000AAB", "failed"),
+    ("00D000000000000", "00D000000000001", "00D000000000000AAA", "failed"),
+    ("00D000000000000", "00D000000000000", "TOKEN-CANARY", "failed"),
+])
+def test_adoption_checks_cci_scratch_registration_and_sf_identity_before_build(
+    tmp_path, monkeypatch, requested_id, registered_id, displayed_id, expected_status,
+) -> None:
+    run_dir = tmp_path / "runs" / "run-adopt"
+    run_dir.mkdir(parents=True)
+    project_root = run_dir / "scenarios" / "ent-default" / "cci_project"
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda _d, _o: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_k: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _r: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
+    monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_a: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+
+    identity_calls = []
+
+    def _subprocess_run(command, **_kwargs):
+        identity_calls.append(command)
+        if command[1:2] == ["-c"]:
+            payload = {"registered_scratch": registered_id is not None, "org_id": registered_id}
+        else:
+            payload = {"result": {"id": displayed_id}}
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _subprocess_run)
+    commands = []
+
+    def _run_command(_root, command, *_a, **_kw):
+        commands.append(list(command))
+        return {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+
+    monkeypatch.setattr(scenario_runner, "run_command", _run_command)
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+        prepare_steps=[Step(step_number=1, target_type="task", target_name="first", when=None)],
+        default_flags={"demo": True}, base_cci={"project": {"name": "rlm-base"}},
+        skip_validate=True, keep_orgs=False, is_resume=False, adopt_scratch_id=requested_id,
+    )
+
+    assert result["status"] == expected_status
+    assert len(identity_calls) == 2
+    assert not any(command[:3] in (["cci", "org", "scratch"], ["cci", "org", "info"]) for command in commands)
+    if expected_status == "failed":
+        assert commands == []
+        assert result["failed_target"] == "org_adoption:identity_check"
+        assert "TOKEN-CANARY" not in json.dumps(result)
+        assert "TOKEN-CANARY" not in (project_root.parent / "step_results.jsonl").read_text()
+    else:
+        assert commands == [["cci", "task", "run", "first", "--org", result["org_alias"]]]
+        scenario_dir = run_dir / "scenarios" / "ent-default"
+        marker = json.loads((scenario_dir / "signup-complete.json").read_text())
+        checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+        assert marker["adopted_org_id"] == checkpoint["adopted_org_id"] == requested_id
+
+
+@pytest.mark.parametrize("is_resume, probe_error, status, can_resume", [
+    (True, subprocess.TimeoutExpired("sf", 45), "resume_blocked", True),
+    (True, OSError("sf missing"), "resume_blocked", True),
+    (False, subprocess.TimeoutExpired("sf", 45), "failed", False),
+])
+def test_adoption_probe_that_cannot_run_blocks_resume_instead_of_failing(
+    tmp_path, monkeypatch, is_resume, probe_error, status, can_resume,
+) -> None:
+    run_dir = tmp_path / "runs" / "run-adopt"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    project_root = scenario_dir / "cci_project"
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda _d, _o: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_k: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _r: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
+    monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_a: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+
+    def _raise(*_a, **_k):
+        raise probe_error
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _raise)
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+        prepare_steps=[Step(step_number=1, target_type="task", target_name="first", when=None)],
+        default_flags={"demo": True}, base_cci={"project": {"name": "rlm-base"}},
+        skip_validate=True, keep_orgs=True, is_resume=is_resume, resume_from_step=1 if is_resume else None,
+        existing_alias="harness-ent-default-1" if is_resume else None, adopt_scratch_id="00D000000000000AAA",
+    )
+    assert result["status"] == status
+    assert result["can_resume"] is can_resume
+    assert result["failed_target"] == "org_adoption:identity_check"
+
+
+def test_adoption_confirmed_mismatch_stays_failed_on_resume(tmp_path, monkeypatch) -> None:
+    def _run(command, **_kwargs):
+        payload = {"registered_scratch": True, "org_id": "00D000000000000AAA"} if command[1:2] == ["-c"] \
+            else {"result": {"id": "00D000000000000AAB"}}
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _run)
+    error, inconclusive = org_identity.check_adopted_org(tmp_path, "a", "sf-a", "00D000000000000AAA")
+    assert error and not inconclusive
+
+
+def test_cci_identity_check_imports_inside_try() -> None:
+    script = org_identity._CCI_CHECK
+    assert script.index("try:") < script.index("from cumulusci")
+
+
 def test_run_single_scenario_materializes_org_before_prepare(tmp_path, monkeypatch) -> None:
     run_dir = tmp_path / "runs" / "run-1"
     run_dir.mkdir(parents=True)
@@ -146,6 +262,10 @@ def test_run_single_scenario_materializes_org_before_prepare(tmp_path, monkeypat
     assert rows[0]["phase"] == "org_create"
     assert rows[1]["phase"] == "org_materialize"
     assert rows[2]["phase"] == "prepare_step"
+    assert json.loads((scenario_dir / "signup-complete.json").read_text()) == {
+        "run_id": run_dir.name, "scenario_id": "ent-default", "org_alias": "harness-ent-default-1",
+        "org_id": STUB_ORG_ID,
+    }
 
 
 def test_run_single_scenario_returns_deterministic_failure_for_materialize_error(tmp_path, monkeypatch) -> None:
@@ -200,6 +320,7 @@ def test_run_single_scenario_returns_deterministic_failure_for_materialize_error
     assert result["failure_phase"] == "org_materialize"
     assert result["failure_class"] == "deterministic"
     assert result["failed_target"] == "org_materialize:org_info"
+    assert not (scenario_dir / "signup-complete.json").exists()
 
 
 @pytest.mark.parametrize("failing_step", ["org_info", "stamp_git_commit"])
@@ -766,6 +887,511 @@ def test_an_allowed_rule_and_a_warning_are_logged_and_the_build_goes_on(tmp_path
     assert "ALLOWED tso-needs-billing" in log and "WARNING clm-data-needs-clm" in log
 
 
+@pytest.mark.parametrize("schedule,manual,skip_first", [
+    ("cli", None, False),
+    ("cli", "current", False),
+    ("scenario", "current", True),
+    ("scenario", 2, False),
+    ("scenario", 4, False),
+])
+def test_pause_preserves_org_and_future_target_on_resume(tmp_path, monkeypatch, schedule, manual, skip_first) -> None:
+    run_dir = tmp_path / "runs" / "run-pause"
+    run_dir.mkdir(parents=True)
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    project_root = scenario_dir / "cci_project"
+    commands = []
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda *_: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: pytest.fail("paused workspace cleaned"))
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_: None)
+    monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_k: (
+        commands.append(list(cmd)) or {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+    ))
+
+    steps = [Step(2, "task", "first", None), Step(4, "task", "second", None), Step(9, "task", "last", None)]
+    scenario = _base_scenario()
+    if schedule == "scenario":
+        scenario["stop_after_step"] = 4
+    if manual is not None:
+        scenario_dir.mkdir(parents=True)
+        write_json(scenario_dir / "stop-request.json", {
+            "run_id": run_dir.name, "scenario_id": scenario["scenario_id"], "attempt": 7, "after_step": manual,
+        })
+    if skip_first:
+        steps[0] = Step(2, "task", "first", "disabled")
+        monkeypatch.setattr(scenario_runner, "evaluate_when", lambda when, **_: when != "disabled")
+    config = dict(root=tmp_path, scenario=scenario, run_dir=run_dir, prepare_steps=steps,
+                  default_flags={"demo": True}, base_cci={}, skip_validate=True)
+    result = scenario_runner.run_single_scenario(
+        **config, keep_orgs=False, is_resume=False, stop_after_step=4 if schedule == "cli" else None, attempt=7,
+    )
+    early = manual in ("current", 2)
+    assert result["status"] == "paused"
+    checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+    assert checkpoint["paused"] is True
+    assert checkpoint["paused_after_step"] == (2 if early else 4)
+    assert checkpoint["resume_from_step"] == result["resume_from_step"] == (4 if early else 9)
+    assert checkpoint["last_successful_step"] == (0 if skip_first else checkpoint["paused_after_step"])
+    assert checkpoint["attempt"] == 7
+    assert checkpoint["consumed_stop_after_step"] is (not early)
+    assert not (scenario_dir / "stop-request.json").exists()
+    assert not any(cmd[1] == "org" and cmd[2] == "scratch_delete" for cmd in commands)
+
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: None)
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": STUB_ORG_ID})
+
+    def resume(attempt):
+        return scenario_runner.run_single_scenario(
+            **config, keep_orgs=True, is_resume=True, resume_from_step=checkpoint["resume_from_step"],
+            existing_alias=checkpoint["org_alias"], attempt=attempt,
+        )
+
+    if early:
+        assert resume(8)["status"] == "paused"
+        checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+        assert checkpoint["paused_after_step"] == 4
+        assert checkpoint["consumed_stop_after_step"] is True
+    assert resume(9)["status"] == "success"
+    assert [cmd[3] for cmd in commands if cmd[:2] == ["cci", "task"]] == (
+        ["second", "last"] if skip_first else ["first", "second", "last"]
+    )
+
+
+def test_bad_stop_target_fails_before_workspace_or_org_creation(tmp_path, monkeypatch) -> None:
+    run_dir = tmp_path / "runs" / "run-bad-stop"
+    run_dir.mkdir(parents=True)
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_: pytest.fail("workspace created"))
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+        prepare_steps=[Step(2, "task", "first", None)], default_flags={}, base_cci={},
+        skip_validate=True, keep_orgs=False, is_resume=False, stop_after_step=3,
+    )
+    assert result["status"] == "failed"
+    assert result["failure_phase"] == "configuration"
+
+
+def test_final_step_is_not_a_valid_pause_target() -> None:
+    from scripts.build_harness.harness.step_control import validate_stop_after_step
+
+    with pytest.raises(ValueError, match="before the final"):
+        validate_stop_after_step(9, {2, 4, 9})
+
+
+def test_consumed_pause_survives_resume_failure_checkpoint(tmp_path, monkeypatch) -> None:
+    run_dir = tmp_path / "runs" / "run-consumed"
+    run_dir.mkdir(parents=True)
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    project_root = scenario_dir / "cci_project"
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda *_: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_: None)
+    monkeypatch.setattr(scenario_runner, "verify_project_flags", lambda *_: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": STUB_ORG_ID})
+
+    def _failed(_root, command, *_a, **_kw):
+        return {"duration_seconds": 0.1, "exit_code": 1, "failure_signature": "step failed", "failure_class": "deterministic", "tail": []}
+
+    monkeypatch.setattr(scenario_runner, "run_command", _failed)
+
+    steps = [Step(2, "task", "first", None), Step(4, "task", "second", None), Step(9, "task", "last", None)]
+    checkpoint = {"org_alias": "existing", "org_id": STUB_ORG_ID, "last_successful_step": 2, "consumed_stop_after_step": True}
+    write_json(scenario_dir / "checkpoint.json", checkpoint)
+    failed = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=dict(_base_scenario(), stop_after_step=2), run_dir=run_dir, prepare_steps=steps,
+        default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True,
+        is_resume=True, resume_from_step=4, existing_alias="existing",
+    )
+    assert failed["status"] == "failed"
+    checkpoint = json.loads((scenario_dir / "checkpoint.json").read_text())
+    assert checkpoint["consumed_stop_after_step"] is True
+    assert checkpoint["last_successful_step"] == 2
+
+    commands = []
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_kw: (
+        commands.append(list(cmd)) or {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+    ))
+    resumed = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=dict(_base_scenario(), stop_after_step=2), run_dir=run_dir, prepare_steps=steps,
+        default_flags={"demo": True}, base_cci={}, skip_validate=True, keep_orgs=True,
+        is_resume=True, resume_from_step=4, existing_alias="existing",
+    )
+    assert resumed["status"] == "success"
+    assert [cmd[3] for cmd in commands if cmd[:2] == ["cci", "task"]] == ["second", "last"]
+
+
+_SIGNED_UP_ID = "00D000000000001AAA"
+_REUSED_ID = "00D000000000002AAA"
+
+
+def _identity_harness(tmp_path, monkeypatch, run_name):
+    run_dir = tmp_path / "runs" / run_name
+    run_dir.mkdir(parents=True)
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    commands = []
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda *_: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_: scenario_dir / "cci_project")
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_: None)
+    monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_k: (
+        commands.append(list(cmd)) or {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+    ))
+    config = dict(root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+                  prepare_steps=[Step(2, "task", "first", None), Step(4, "task", "second", None)],
+                  default_flags={"demo": True}, base_cci={}, skip_validate=True)
+    return scenario_dir, commands, config
+
+
+def _pause_after_first_step(monkeypatch, config, signed_up_id=_SIGNED_UP_ID):
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: signed_up_id)
+    paused = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False, stop_after_step=2)
+    assert paused["status"] == "paused"
+    return paused
+
+
+def _resume(config, paused):
+    return scenario_runner.run_single_scenario(
+        **config, keep_orgs=False, is_resume=True, resume_from_step=paused["resume_from_step"],
+        existing_alias=paused["org_alias"],
+    )
+
+
+def test_pause_records_the_signed_up_org_id(tmp_path, monkeypatch) -> None:
+    scenario_dir, _commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-record")
+    _pause_after_first_step(monkeypatch, config)
+    assert json.loads((scenario_dir / "checkpoint.json").read_text())["org_id"] == _SIGNED_UP_ID
+    assert json.loads((scenario_dir / "signup-complete.json").read_text())["org_id"] == _SIGNED_UP_ID
+
+
+def test_resume_refuses_an_alias_reused_for_another_org(tmp_path, monkeypatch) -> None:
+    """The org expired while paused and a fresh scratch org took its alias."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-reuse")
+    paused = _pause_after_first_step(monkeypatch, config)
+    before = (scenario_dir / "checkpoint.json").read_text()
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _REUSED_ID})
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _REUSED_ID)
+
+    result = _resume(config, paused)
+
+    assert result["status"] == "resume_blocked"
+    assert result["failed_target"] == "org_identity_mismatch"
+    assert result["can_resume"] is True
+    assert _REUSED_ID in result["failure_signature"] and _SIGNED_UP_ID in result["failure_signature"]
+    assert commands == []  # no step and no `cci org scratch_delete`
+    assert (scenario_dir / "checkpoint.json").read_text() == before
+
+
+def test_resume_on_the_signed_up_org_runs_and_deletes_it(tmp_path, monkeypatch) -> None:
+    _scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-same")
+    paused = _pause_after_first_step(monkeypatch, config)
+    commands.clear()
+    # 15- and 18-character forms of the same Organization.Id match.
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID[:15]})
+    assert _resume(config, paused)["status"] == "success"
+    assert commands == [["cci", "task", "run", "second", "--org", paused["org_alias"]],
+                        ["cci", "org", "scratch_delete", paused["org_alias"]]]
+
+
+def test_scratch_delete_is_skipped_when_the_alias_changes_org_during_resume(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-midway")
+    paused = _pause_after_first_step(monkeypatch, config)
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _REUSED_ID)
+    result = _resume(config, paused)
+    assert result["status"] == "success" and result["org_deleted"] is False
+    assert not any(cmd[:3] == ["cci", "org", "scratch_delete"] for cmd in commands)
+    rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
+    assert rows[-1]["target_name"] == "scratch_delete" and rows[-1]["status"] == "skipped"
+
+
+def test_resume_is_blocked_but_resumable_when_the_org_id_cannot_be_read(tmp_path, monkeypatch) -> None:
+    _scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-unread")
+    paused = _pause_after_first_step(monkeypatch, config)
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": ""})
+    result = _resume(config, paused)
+    assert result["status"] == "resume_blocked"
+    assert result["failed_target"] == "org_identity_unconfirmed"
+    assert result["can_resume"] is True
+    assert commands == []
+
+
+def test_resume_blocks_when_checkpoint_and_marker_record_different_orgs(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-conflict")
+    paused = _pause_after_first_step(monkeypatch, config)
+    write_json(scenario_dir / "signup-complete.json", {"org_alias": paused["org_alias"], "org_id": _REUSED_ID})
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    result = _resume(config, paused)
+    assert result["status"] == "resume_blocked" and result["failed_target"] == "org_identity_conflict"
+    assert commands == []
+
+
+def test_signup_without_a_readable_org_id_runs_no_step_and_deletes_nothing(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-unreadable")
+    reads = []
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: reads.append(1))
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "failed" and result["failed_target"] == "org_identity_unrecorded"
+    assert result["can_resume"] is False
+    assert len(reads) == 1
+    assert [cmd[:3] for cmd in commands] == [["cci", "org", "scratch"], ["cci", "org", "info"]]
+    assert "org_id" not in json.loads((scenario_dir / "signup-complete.json").read_text())
+    assert not (scenario_dir / "checkpoint.json").exists()
+
+
+def test_signup_stops_on_a_failed_read_rather_than_trusting_a_second_one(tmp_path, monkeypatch) -> None:
+    """Between two reads the alias can be pointed at another org; that org must not become the build's."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-second-read")
+    answers = iter([None, _REUSED_ID])
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: next(answers))
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "failed" and result["failed_target"] == "org_identity_unrecorded"
+    assert [cmd[:3] for cmd in commands] == [["cci", "org", "scratch"], ["cci", "org", "info"]]
+    assert "org_id" not in json.loads((scenario_dir / "signup-complete.json").read_text())
+
+
+def _org_info_prints(commands, printed_id):
+    """run_command stub whose `cci org info` prints CumulusCI's table, styled as on a terminal."""
+    def _run(_root, cmd, *_a, on_line=None, **_k):
+        commands.append(list(cmd))
+        if cmd[:3] == ["cci", "org", "info"] and on_line is not None:
+            for line in ["  Org: a", "  \x1b[1minstance_url\x1b[0m   https://example.invalid",
+                         f"  \x1b[1morg_id\x1b[0m         {printed_id}", "  \x1b[1mpassword\x1b[0m       <redacted>"]:
+                on_line(line)
+        return {"duration_seconds": 0.1, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+    return _run
+
+
+def test_signup_records_the_id_cumulusci_printed_for_the_org_it_created(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-created")
+    monkeypatch.setattr(scenario_runner, "run_command", _org_info_prints(commands, _SIGNED_UP_ID))
+    # The sf alias already names another org: the creation result, not this read, is recorded.
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _REUSED_ID)
+    paused = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False, stop_after_step=2)
+    assert paused["status"] == "paused"
+    assert json.loads((scenario_dir / "signup-complete.json").read_text())["org_id"] == _SIGNED_UP_ID
+    assert json.loads((scenario_dir / "checkpoint.json").read_text())["org_id"] == _SIGNED_UP_ID
+
+
+@pytest.mark.parametrize("where", ["checkpoint", "marker"])
+def test_resume_refuses_a_non_string_recorded_org_id(tmp_path, monkeypatch, where) -> None:
+    """A hand-edited numeric id gets the structured refusal, not a TypeError."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, f"run-id-numeric-{where}")
+    scenario_dir.mkdir(parents=True)
+    write_json(scenario_dir / "checkpoint.json", {"org_alias": "edited", "last_successful_step": 2,
+                                                  "org_id": 123 if where == "checkpoint" else _SIGNED_UP_ID})
+    write_json(scenario_dir / "signup-complete.json", {"org_alias": "edited",
+                                                       "org_id": 123 if where == "marker" else _SIGNED_UP_ID})
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    result = scenario_runner.run_single_scenario(
+        **config, keep_orgs=False, is_resume=True, resume_from_step=4, existing_alias="edited",
+    )
+    assert result["status"] == "resume_blocked" and result["failed_target"] == "org_identity_conflict"
+    assert result["can_resume"] is False and "not a valid" in result["failure_signature"]
+    assert commands == []
+
+
+def test_resume_of_a_checkpoint_without_an_org_id_is_refused(tmp_path, monkeypatch) -> None:
+    """Runs from before ids were recorded must be adopted explicitly, not bound to the alias's org now."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-legacy")
+    scenario_dir.mkdir(parents=True)
+    write_json(scenario_dir / "checkpoint.json", {"org_alias": "legacy", "org_id": None, "last_successful_step": 2})
+    write_json(scenario_dir / "signup-complete.json", {"org_alias": "legacy"})
+    before = (scenario_dir / "checkpoint.json").read_text()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _SIGNED_UP_ID)
+    result = scenario_runner.run_single_scenario(
+        **config, keep_orgs=False, is_resume=True, resume_from_step=4, existing_alias="legacy",
+    )
+    assert result["status"] == "resume_blocked" and result["failed_target"] == "org_identity_unrecorded"
+    assert result["can_resume"] is False and "--adopt-scratch-id" in result["failure_signature"]
+    assert commands == []
+    assert (scenario_dir / "checkpoint.json").read_text() == before
+
+
+def _binding(results):
+    """A check_cci_binding stub answering from `results` in turn, recording each expected id."""
+    calls = []
+
+    def _check(_root, alias, expected):
+        calls.append((alias, expected))
+        return results[min(len(calls), len(results)) - 1]
+
+    return _check, calls
+
+
+_UNBOUND = ("CumulusCI's registration of `a` names Organization.Id `00D000000000002AAA`, not `x`.", False)
+
+
+def test_resume_refuses_a_task_when_cci_registration_names_another_org(tmp_path, monkeypatch) -> None:
+    """The sf alias still names the signed-up org, but CumulusCI would act on another."""
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-bind-resume")
+    paused = _pause_after_first_step(monkeypatch, config)
+    commands.clear()
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": "present", "detail": "", "org_id": _SIGNED_UP_ID})
+    check, calls = _binding([_UNBOUND])
+    monkeypatch.setattr(scenario_runner, "check_cci_binding", check)
+    result = _resume(config, paused)
+    assert result["status"] == "resume_blocked" and result["failed_target"] == "org_binding_mismatch"
+    assert result["can_resume"] is True and result["failed_step"] == 4
+    assert calls == [(paused["org_alias"], _SIGNED_UP_ID)]
+    assert commands == []  # no step and no `cci org scratch_delete`
+
+
+def test_cci_registration_is_checked_again_before_each_retry(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-bind-retry")
+    monkeypatch.setattr(scenario_runner.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_k: (
+        commands.append(list(cmd)) or {"duration_seconds": 0.1, "exit_code": 1 if cmd[1] == "task" else 0,
+                                       "failure_signature": "timeout", "failure_class": "transient", "tail": []}
+    ))
+    check, calls = _binding([(None, False), ("Could not read CumulusCI's registration.", True)])
+    monkeypatch.setattr(scenario_runner, "check_cci_binding", check)
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "failed" and result["failed_target"] == "org_binding_unconfirmed"
+    assert result["can_resume"] is True and result["failure_class"] == "transient"
+    assert "Retry 1 of step 2" in result["failure_signature"]
+    assert len(calls) == 2
+    assert [cmd for cmd in commands if cmd[1] == "task"] == [["cci", "task", "run", "first", "--org", result["org_alias"]]]
+    assert not any(cmd[:3] == ["cci", "org", "scratch_delete"] for cmd in commands)
+    assert json.loads((scenario_dir / "checkpoint.json").read_text())["failed_step"] == 2
+    # The attempt that already ran stays in the receipt, ahead of the refusal row.
+    rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
+    step_two = [(row["phase"], row["status"]) for row in rows if row.get("step_number") == 2]
+    assert step_two == [("prepare_step", "failed"), ("org_binding", "failed")]
+    # The refused retry never ran, so no count or duration is reported for it.
+    assert result["retry_count"] == 0 and result["total_retry_count"] == 0
+    assert [row["retries_used"] for row in rows if row.get("step_number") == 2] == [0, 0]
+    assert [row["duration_seconds"] for row in rows if row.get("phase") == "org_binding"][-1] == 0.0
+
+
+def test_scratch_delete_is_skipped_when_cci_registration_names_another_org(tmp_path, monkeypatch) -> None:
+    scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-bind-delete")
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _SIGNED_UP_ID)
+    # Bound for both steps; another org by the time of the deletion.
+    check, calls = _binding([(None, False), (None, False), _UNBOUND])
+    monkeypatch.setattr(scenario_runner, "check_cci_binding", check)
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "success" and result["org_deleted"] is False
+    assert len(calls) == 3
+    assert not any(cmd[:3] == ["cci", "org", "scratch_delete"] for cmd in commands)
+    rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
+    assert rows[-1]["target_name"] == "scratch_delete" and rows[-1]["status"] == "skipped"
+
+
+def _run_cci_script_without_cumulusci(real_run, displayed_id):
+    """Runs the real CCI probe script where CumulusCI cannot be imported; fakes `sf org display`."""
+    def _run(command, **kwargs):
+        if command[1:2] == ["-c"]:
+            return real_run([sys.executable, "-I", "-S", *command[1:]], **kwargs)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"result": {"id": displayed_id}}), stderr="")
+    return _run
+
+
+def test_check_cci_binding_answers(tmp_path, monkeypatch) -> None:
+    def _answer(payload):
+        return lambda command, **_k: subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _answer({"live": True, "org_id": _SIGNED_UP_ID[:15]}))
+    assert org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID) == (None, False)
+    monkeypatch.setattr(org_identity.subprocess, "run", _answer({"live": True, "org_id": _REUSED_ID}))
+    error, inconclusive = org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)
+    assert error and _REUSED_ID in error and not inconclusive
+    monkeypatch.setattr(org_identity.subprocess, "run", _answer({"live": False, "org_id": None}))
+    error, inconclusive = org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)
+    assert error and not inconclusive
+    monkeypatch.setattr(org_identity.subprocess, "run", _answer({"unexpected": 1}))
+    assert org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)[1] is True
+    # A live registration that answers without a stored id says nothing about which org it is.
+    for stored in (None, "not-an-id"):
+        monkeypatch.setattr(org_identity.subprocess, "run", _answer({"live": True, "org_id": stored}))
+        error, inconclusive = org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)
+        assert error and inconclusive
+
+
+def test_adoption_with_a_registration_that_stores_no_id_is_inconclusive(tmp_path, monkeypatch) -> None:
+    def _run(command, **_k):
+        payload = ({"registered_scratch": True, "org_id": None} if command[1:2] == ["-c"]
+                   else {"result": {"id": _SIGNED_UP_ID}})
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _run)
+    error, inconclusive = org_identity.check_adopted_org(tmp_path, "a", "sf-a", _SIGNED_UP_ID)
+    assert error and inconclusive
+
+
+def test_check_cci_binding_import_failure_is_inconclusive(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(org_identity.subprocess, "run", _run_cci_script_without_cumulusci(subprocess.run, _SIGNED_UP_ID))
+    error, inconclusive = org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)
+    assert error and inconclusive
+
+
+def test_check_cci_binding_probe_exception_of_any_kind_is_inconclusive(tmp_path, monkeypatch) -> None:
+    def _raise(*_a, **_k):
+        raise RuntimeError("keychain exploded")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _raise)
+    error, inconclusive = org_identity.check_cci_binding(tmp_path, "a", _SIGNED_UP_ID)
+    assert error and inconclusive
+
+
+def test_adoption_probe_import_failure_is_inconclusive_not_a_mismatch(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(org_identity.subprocess, "run", _run_cci_script_without_cumulusci(subprocess.run, "00D000000000000AAA"))
+    error, inconclusive = org_identity.check_adopted_org(tmp_path, "a", "sf-a", "00D000000000000AAA")
+    assert error and inconclusive
+
+
+@pytest.mark.parametrize("probe_error", [RuntimeError("keychain"), PermissionError("denied")])
+def test_adoption_probe_exception_of_any_kind_is_inconclusive(tmp_path, monkeypatch, probe_error) -> None:
+    def _raise(*_a, **_k):
+        raise probe_error
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _raise)
+    error, inconclusive = org_identity.check_adopted_org(tmp_path, "a", "sf-a", "00D000000000000AAA")
+    assert error and inconclusive
+
+
+def test_adoption_resume_with_a_failed_cci_import_stays_resumable(tmp_path, monkeypatch) -> None:
+    run_dir = tmp_path / "runs" / "run-adopt-import"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    project_root = scenario_dir / "cci_project"
+    project_root.mkdir(parents=True)
+    monkeypatch.setattr(scenario_runner, "compose_flags", lambda _d, _o: {"demo": True})
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_k: project_root)
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _r: None)
+    monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
+    monkeypatch.setattr(scenario_runner, "run_command", lambda *_a, **_k: pytest.fail("a command ran"))
+    monkeypatch.setattr(org_identity.subprocess, "run", _run_cci_script_without_cumulusci(subprocess.run, "00D000000000000AAA"))
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path, scenario=_base_scenario(), run_dir=run_dir,
+        prepare_steps=[Step(step_number=1, target_type="task", target_name="first", when=None)],
+        default_flags={"demo": True}, base_cci={"project": {"name": "rlm-base"}},
+        skip_validate=True, keep_orgs=True, is_resume=True, resume_from_step=1,
+        existing_alias="harness-ent-default-1", adopt_scratch_id="00D000000000000AAA",
+    )
+    assert result["status"] == "resume_blocked" and result["can_resume"] is True
+    assert result["failed_target"] == "org_adoption:identity_check"
+
+
+def test_display_org_id_returns_only_a_valid_org_id(tmp_path, monkeypatch) -> None:
+    def _run(displayed):
+        return lambda command, **_k: subprocess.CompletedProcess(
+            command, 0, stdout=json.dumps({"result": {"id": displayed}}), stderr="")
+
+    monkeypatch.setattr(org_identity.subprocess, "run", _run(_SIGNED_UP_ID))
+    assert org_identity.display_org_id(tmp_path, "sf-a") == _SIGNED_UP_ID
+    monkeypatch.setattr(org_identity.subprocess, "run", _run("TOKEN-CANARY"))
+    assert org_identity.display_org_id(tmp_path, "sf-a") is None
+
+
 def test_build_stamp_env_uses_only_known_run_manifest_values(tmp_path) -> None:
     run_dir = tmp_path / "run-9"
     run_dir.mkdir()
@@ -974,3 +1600,29 @@ def test_start_dirty_samples_the_tree_by_the_stamp_rule(tmp_path) -> None:
     assert scenario_runner._start_dirty(tmp_path) is False  # build output never counts
     (tmp_path / "edited.txt").write_text("x", encoding="utf-8")
     assert scenario_runner._start_dirty(tmp_path) is True
+
+
+def test_a_refused_retry_keeps_the_stamp_verdict_and_removes_the_attempt_file(tmp_path, monkeypatch) -> None:
+    scenario_dir, _commands, config = _identity_harness(tmp_path, monkeypatch, "run-bind-stamp")
+    config["prepare_steps"] = [Step(2, "task", "stamp_git_commit", None)]
+    monkeypatch.setattr(scenario_runner.time, "sleep", lambda _s: None)
+    outputs = []
+
+    def _stamp(_root, cmd, *_a, **kwargs):
+        if "RLM_BUILD_STAMP_OUT" not in (kwargs.get("env") or {}):
+            return {"duration_seconds": 0, "exit_code": 0, "failure_signature": "", "failure_class": "none", "tail": []}
+        path = kwargs["env"]["RLM_BUILD_STAMP_OUT"]
+        outputs.append(path)
+        Path(path).write_text(json.dumps({"read_back": "failed", "error": "deploy timed out"}), encoding="utf-8")
+        return {"duration_seconds": 0.1, "exit_code": 1, "failure_signature": "timeout",
+                "failure_class": "transient", "tail": ["stamp tail"]}
+
+    monkeypatch.setattr(scenario_runner, "run_command", _stamp)
+    check, _calls = _binding([(None, False), ("Could not read CumulusCI's registration.", True)])
+    monkeypatch.setattr(scenario_runner, "check_cci_binding", check)
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["failed_target"] == "org_binding_unconfirmed" and len(outputs) == 1
+    rows = [json.loads(line) for line in (scenario_dir / "step_results.jsonl").read_text().splitlines()]
+    failed = next(row for row in rows if row.get("phase") == "prepare_step")
+    assert failed["stamp_receipt"]["read_back"] == "failed" and failed["tail"] == ["stamp tail"]
+    assert not Path(outputs[0]).exists()

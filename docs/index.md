@@ -32,6 +32,7 @@ Building an org is the advanced path, and needs a clone with the build toolchain
 |---|---|
 | Install the build toolchain | [Local installation](guides/local-installation.md) |
 | Use the container or a devcontainer | [Docker environment](../docker/README.md) |
+| Build a scratch org in isolation or run several in parallel | [Isolated Docker builds](guides/isolated-docker-builds.md) |
 | Build, configure or troubleshoot an org, or connect one spun from a template | [Org operations](guides/org-operations.md) |
 | Understand the environment build | [Build process](guides/prepare-rlm-org-build-guide.md) |
 

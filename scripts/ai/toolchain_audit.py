@@ -83,6 +83,9 @@ cci version
     Check(2, "tui-venvs", "TUI and browser setup venvs' Python", command=r"""
 git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r v; do for e in .harness/tui-venv .venv-ui; do if [ -d "$v/$e" ]; then echo "$("$v/$e/bin/python" -V 2>&1) $v/$e"; fi; done; done
 """),
+    Check(2, "setup-ui-venv", "Browser setup venv in the main checkout", command=r"""
+m="$(python3 -B -m tasks.setup_ui_utils --where 2>/dev/null)"; [ -z "$m" ] || [ -d "$m/.venv-ui" ] || [ -n "${RLM_SETUP_UI_PYTHON:-}" ] || echo "missing: $(printf %s "$m/.venv-ui" | sed "s#^$HOME#~#")"
+"""),
     Check(2, "older-patch-users", "Other users of an older patch", command=r"""
 (setopt nullglob 2>/dev/null || shopt -s nullglob; cur="$(pyenv latest 3.13)"; for v in "$(pipx environment --value PIPX_LOCAL_VENVS)"/*/; do h=$(sed -n 's/^home *= *//p' "$v/pyvenv.cfg"); case "$h" in *"/versions/$cur/"*) ;; *"/versions/3.13."*) echo "pipx $(basename "$v"): $(printf %s "$h" | sed "s#$HOME#~#")";; esac; done; for f in ~/.local/bin/*; do l=$(head -c 300 "$f" 2>/dev/null | LC_ALL=C sed -n '1{/^#!/p;}'); case "$l" in *"/versions/3.13."*) case "$l" in *"/versions/$cur/"*) ;; *) echo "script $(basename "$f"): $(printf %s "$l" | sed "s#$HOME#~#")";; esac;; esac; done)
 """),
