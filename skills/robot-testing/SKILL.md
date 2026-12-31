@@ -171,7 +171,7 @@ assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents
 - [`setup-ui-shadow-dom.md`](references/setup-ui-shadow-dom.md): read before adding a Setup-page keyword.
 - [`session-urls.md`](references/session-urls.md): read before touching navigation, URL-reading or log-level keywords.
 - [`live-ui-checks.md`](references/live-ui-checks.md): read when checking a page without a suite.
-- [`setup-ui-playwright.md`](references/setup-ui-playwright.md): read before touching `enable_document_builder_toggle` or using `SetupPage`.
+- [`setup-ui-playwright.md`](references/setup-ui-playwright.md): read before touching `enable_document_builder_toggle`, `enable_revenue_insights` or using `SetupPage`.
 
 ## Validation Checks
 

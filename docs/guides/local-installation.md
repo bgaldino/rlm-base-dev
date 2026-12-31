@@ -526,7 +526,9 @@ For the full architecture — shell config responsibilities, the per-project `.e
    cci task run validate_setup -o auto_fix_ui true
    ```
 
-   This creates `.venv-ui` at the repository root and downloads a small headless Chromium into it, about 390 MB together [Measured: 2026-12-30, macOS], in each checkout that has its own. Nothing goes to Playwright's own cache in your home folder, and a browser that is only there is not used: when `validate_setup` says that the browser is not installed inside `.venv-ui`, the same command puts it there. To keep the browser in another folder, set `PLAYWRIGHT_BROWSERS_PATH` to it, for this command and for each run. The command changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
+   `enable_revenue_insights` (step 4 of `prepare_revenue_settings`, which switches on Revenue Insights) runs only with Playwright. Without it, that step warns, names the command that sets it up and where to run it (usually this one, here) and changes nothing; a set-up but broken environment (a browser that crashes on start, or a check that does not finish in 2 minutes) fails the step.
+
+   The command creates `.venv-ui` at the repository root and downloads a small headless Chromium into it, about 390 MB together [Measured: 2026-12-30, macOS], in each checkout that has its own. Nothing goes to Playwright's own cache in your home folder, and a browser that is only there is not used: when `validate_setup` says that the browser is not installed inside `.venv-ui`, the same command puts it there. To keep the browser in another folder, set `PLAYWRIGHT_BROWSERS_PATH` to it, for this command and for each run. The command changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
 
    A checkout uses the first of these. Nothing is looked for in your home folder or anywhere else outside a checkout:
 

@@ -52,7 +52,7 @@ def rebuild_functions():
     return m.group(0)
 
 
-OVERRIDE = ("When RLM_SETUP_UI_PYTHON is set, the Document Builder step uses that interpreter instead, "
+OVERRIDE = ("When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, "
             "and this command needs it unset.")
 STAND_IN = 'refresh_venv() { VENV_REBUILT=0; printf "REFRESH %s: %s\\n" "$2" "$1"; }\n'
 
@@ -189,7 +189,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
 
     def test_one_whose_browser_does_not_start_stays_and_is_named(self):
         venv = self.repo / ".venv-ui"
-        for code, step in ((1, "stops and says how to repair it"), (3, "runs its Robot suite, with a warning")):
+        for code, step in ((1, "the Document Builder and Revenue Insights steps stop and say how to repair it"), (3, "the Document Builder step runs its Robot suite and the Revenue Insights step changes nothing, each with a warning")):
             with self.subTest(code):
                 shutil.rmtree(venv, ignore_errors=True)
                 self.check_says("the browser did not start", code)
@@ -197,7 +197,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
                 warnings = [line for line in out.splitlines() if line.startswith("WARN")]
                 self.assertEqual(len(warnings), 1, out)
                 self.assertIn("the browser did not start", warnings[0])
-                self.assertIn(f"{venv} stays there, and with it the Document Builder step {step}.", warnings[0])
+                self.assertIn(f"{venv} stays there; with it, {step}.", warnings[0])
                 self.assertIn(f"python3 -m tasks.setup_ui_utils '{self.repo}'", warnings[0])
                 self.assertIn(f"rm -rf '{venv}'", warnings[0])
                 self.assertTrue((venv / "bin" / "python").exists())
