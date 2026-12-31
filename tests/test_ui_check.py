@@ -9,6 +9,7 @@ import io
 import json
 import subprocess
 import sys
+import traceback
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -148,6 +149,33 @@ class UiCheckTest(unittest.TestCase):
         self.assertEqual(dict(post.header_items()),
                          {"Authorization": "Bearer TOKEN", "Content-type": "application/json"})
         self.assertEqual(printed, "password set for u@example.com\n")
+
+    def test_a_failed_answer_that_echoes_the_password_is_shown_without_it(self):
+        value = 'TEST-"only"-\\value-\u00e9'
+        forms = (value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1])
+        self.assertEqual(len(set(forms)), 3)
+        for failing in ("GET", "POST"):
+            for label, echo in (("the forms", "refused: " + " | ".join(forms)), ("one form over the cut", "x" * 295 + value)):
+                def answer(request, timeout):
+                    if request.get_method() == failing:
+                        raise ui_check.urllib.error.HTTPError(request.full_url, 400, "Bad", {}, io.BytesIO(echo.encode()))
+                    return contextlib.nullcontext(io.BytesIO(b'{"records": [{"Id": "USER_ID"}]}'))
+                out, err = io.StringIO(), io.StringIO()
+                with self.subTest(failing=failing, label=label), \
+                        mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
+                        mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=answer), \
+                        mock.patch.dict(ui_check.os.environ, {"UI_CHECK_TEST_PW": value}), \
+                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    with self.assertRaises(SystemExit) as stop:
+                        ui_check.main(["set-password", "--target-org", "alias", "--username", "u@example.com",
+                                       "--password-env", "UI_CHECK_TEST_PW", "--confirm"])
+                    shown = out.getvalue() + err.getvalue() + "".join(traceback.format_exception(stop.exception))
+                    self.assertIn(f"REST {failing} ", shown)
+                    self.assertIn("HTTP 400", shown)
+                    for secret in (*forms, "TEST-"):
+                        self.assertNotIn(secret, shown)
+                    if label == "the forms":
+                        self.assertEqual(shown.count("<password removed>"), 3)
 
     def test_unknown_user_ends_before_any_post(self):
         for more in ([], ["--confirm"]):

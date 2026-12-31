@@ -148,7 +148,16 @@ def cmd_shot(args):
         driver.quit()
 
 
-def _rest(instance, token, method, path, body=None):
+def _hide(text, secret):
+    """``text`` with a marker for ``secret``, as it is and as JSON writes it with and without \\u escapes."""
+    forms = {secret, json.dumps(secret)[1:-1], json.dumps(secret, ensure_ascii=False)[1:-1]} if secret else ()
+    for form in sorted(forms, key=len, reverse=True):
+        text = text.replace(form, "<password removed>")
+    return text
+
+
+def _rest(instance, token, method, path, body=None, secret=None):
+    """One REST call. ``secret`` is taken out of a failed answer's text before that is cut and shown."""
     req = urllib.request.Request(
         instance + "/services/data/v68.0" + path, method=method,
         data=json.dumps(body).encode() if body is not None else None,
@@ -158,8 +167,8 @@ def _rest(instance, token, method, path, body=None):
             raw = resp.read()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
-        raise SystemExit("REST %s %s failed: HTTP %s %s"
-                         % (method, path, exc.code, redact_session_urls(exc.read()[:300].decode("utf-8", "replace"))))
+        answer = _hide(exc.read().decode("utf-8", "replace"), secret)[:300]
+        raise SystemExit("REST %s %s failed: HTTP %s %s" % (method, path, exc.code, redact_session_urls(answer)))
 
 
 def _password(args):
@@ -175,14 +184,15 @@ def cmd_set_password(args):
     password = _password(args) if args.confirm else None
     instance, token = org_auth(args.target_org)
     soql = "SELECT Id FROM User WHERE Username = " + soql_quote(args.username)
-    rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql))["records"]
+    rows = _rest(instance, token, "GET", "/query?q=" + urllib.parse.quote(soql), secret=password)["records"]
     if not rows:
         raise SystemExit("no such user")
     if not args.confirm:
         print("would set the password for %s in %s; nothing was changed. A set password cannot be put back; "
               "pass --confirm to set it" % (args.username, args.target_org))
         return
-    _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password})
+    _rest(instance, token, "POST", "/sobjects/User/%s/password" % rows[0]["Id"], {"NewPassword": password},
+          secret=password)
     print("password set for", args.username)
 
 
