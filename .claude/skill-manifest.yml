@@ -1008,6 +1008,7 @@ foundations:
       path: skills/context-service/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Context Definition read/extend/apply/deploy/upgrade lifecycle: version-centric model, Connect-vs-SObject-REST mapping split, three mapping types, plan-file format, guardrail limits, activation/Sync gotchas"
       consumed_by_pmos: []
       provenance: hand-authored from rlm_context_service.py + rlm_extend_stdctx.py + context plans + context-service-utility.md + platform schema, OAS and Help
