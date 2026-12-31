@@ -83,7 +83,7 @@ Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build h
 After step 26 switched Revenue Insights on, a fresh build had the recommendation object and the refresh
 action [Measured: 2026-12-30, 264, scratch, one org]; with `tso`, or when the step warns, the build leaves the
 switch as it was. [Repo: tasks/rlm_enable_revenue_insights.py]
-[Open: repeat the direct `RuleLibrary` insert, the promotions `GET` and the refresh action on a complete build;
+[Open: repeat the direct `RuleLibrary` insert and the promotions `GET` on a complete build;
 control: the same probes on this partial build. The describe, count and permission-set probes were
 repeated: see the paragraph on the 2026-12-21 complete build below]
 Given these probes, the task would stop on such a partial build, first at the missing promotions rule library
@@ -440,9 +440,15 @@ this insight step". A promotion in `GlobalPromotionsManagement`, which that step
 revert deactivated it, the recommendation became `Skipped` (no other active promotion in
 `RLM_SalesTransactionPromotions` matched the line), and the discount stayed on the line until a Force reprice,
 which is why a revert with `quote_id` reprices ([Revert](#revert)). [Measured: 2026-12-30, 264, scratch, one
-org] What those runs covered: [Known limitations](#known-limitations). [Open: the end-to-end run with
-`prepare_promotions` step 8 setting the group; control: the by-hand run above, `Applied` then `Skipped` with the
-discount removed]
+org] What those runs covered: [Known limitations](#known-limitations).
+
+On a fresh build whose Revenue Insights step ran (no Data Cloud, nothing switched by hand),
+`prepare_promotions` with `quote_id` ran end to end with no hand step: step 8 set the Line Rewards group to
+`FirstEligiblePromotion`, the promotion was compiled into `RLM_SalesTransactionPromotions` and `Applied`
+(the line from 550 to 350), and the rerun reused it with the line still `Applied`. The task's revert
+(`manage_promotions -o operation revert`) with `quote_id` left no adjustment of the promotion on the quote,
+the line back at 550 and its recommendation `Skipped`, since no other active promotion in that library
+matched the line. [Measured: 2026-12-30, 264, scratch, one org, complete build through the build harness]
 
 With `quote_id` a passing run's log ends "Applied: line <id>"; otherwise the task fails with a plain message.
 Two gates come first: Revenue Insights for the org ([Org prerequisites](#org-prerequisites)), and the quote's
@@ -450,7 +456,6 @@ Two gates come first: Revenue Insights for the org ([Org prerequisites](#org-pre
 model must equal the definition's, and the largest discount wins (measured with the cart library; under
 `FirstEligiblePromotion` see [Known limitations](#known-limitations)). To delete a promotion by hand, revert,
 deactivate, then delete; a library that has held a promotion cannot be deleted: [Delete](#delete-by-hand).
-[Open: the same chain on a fresh build whose Revenue Insights step ran]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.
@@ -554,8 +559,8 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 
 ## Known limitations
 
-What the Line Rewards and revert measurements covered: one org, one quote line, quantity 1, amount-off line
-promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, one org]
+What the Line Rewards and revert measurements covered: two orgs, one quote line each, quantity 1, amount-off
+line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two orgs]
 
 - **Revert with `quote_id` reprices the whole quote with Force,** unless the promotion is missing or left active.
   The request covers the whole quote, not only the promoted line; a one-line quote was measured. Leave `quote_id`
