@@ -38,8 +38,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from soql_literal import soql_quote  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from soql_literal import soql_quote  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 FIELDS = [
     "AttributeNameOverride", "DefaultValue", "Description", "DisplayType", "HelpText",
@@ -57,7 +63,7 @@ SELECT = (
     "SELECT ProductClassification.Code, AttributeDefinition.Code, AttributeCategory.Code, "
     "UnitOfMeasure.UnitCode, " + ", ".join(FIELDS) + " FROM ProductClassificationAttr"
 )
-DEFAULT_PLAN = Path(__file__).resolve().parents[1] / "datasets/sfdmu/qb/en-US/qb-pcm"
+DEFAULT_PLAN = Path(__file__).resolve().parents[3] / "datasets/sfdmu/qb/en-US/qb-pcm"
 
 
 class Untrusted(Exception):

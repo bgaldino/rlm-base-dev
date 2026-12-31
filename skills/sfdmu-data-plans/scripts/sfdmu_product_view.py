@@ -38,10 +38,16 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "scripts"))
-from sf_rest import SfRestError, Transport  # noqa: E402
-from soql_literal import soql_text  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from sf_rest import SfRestError, Transport  # noqa: E402
+    from soql_literal import soql_text  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
+REPO = Path(__file__).resolve().parents[3]
 
 SHAPE_PLANS = {"qb": "datasets/sfdmu/qb/en-US/qb-pcm", "q3": "datasets/sfdmu/q3/en-US/q3-pcm",
                "mfg": "datasets/sfdmu/mfg/en-US/mfg-pcm"}
