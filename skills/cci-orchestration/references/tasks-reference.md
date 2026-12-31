@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**339 tasks** across **8 groups**.
+**340 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*243 task(s)*
+*244 task(s)*
 
 ### `activate_agents`
 
@@ -2581,6 +2581,18 @@
 **Description:** Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does not create the tables; without them a failing auto step goes Fatally Failed at once with "Fallout Rule is misconfigured: Specify valid name for Data set Link" and no retry, and manual steps get no jeopardy threshold. Waits until each table it created is Active, since the refresh skips a table that is not. Skips a table that exists (the platform call replaces an existing one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
 
 **Class:** `tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy`
+
+---
+
+### `enable_revenue_insights`
+
+**Description:** Switch on Revenue Insights (Setup > Revenue Settings) in a browser, with the Playwright script scripts/setup_ui/enable_revenue_insights.py. That one switch only: the Data Cloud switch beside it is never clicked. Passes and changes nothing when it is already on; reads it back after a reload; fails when the switch is missing. When Playwright is not set up (no .venv-ui, or one without its package, the pinned version or its default browser) it warns, naming the command that sets it up and where to run it (usually cci task run validate_setup -o auto_fix_ui true, in this checkout), and changes nothing; RLM_SETUP_UI_PYTHON can name an interpreter in place of .venv-ui. One that is set up and does not work (for example a browser that CHROME_BINARY names is missing, or the browser crashes on start) fails the step. Step 4 of prepare_revenue_settings, skipped with the tso flag on. Once on, the refreshQuoteRecommendations action and QuoteLineItemRecommendation exist. Before promotions are set up (prepare_promotions) a refresh recommends no promotion: the promotion rows answer Skipped. On the one fresh build measured, none applied after prepare_promotions either, with quote_id (promotions post-spin runbook, Apply). Each quote also needs Quote.IsRevenueRecommendationEnabled true.
+
+**Class:** `tasks.rlm_enable_revenue_insights.EnableRevenueInsights`
+
+**Options:**
+
+- `outputdir`: `robot/rlm-base/results`
 
 ---
 

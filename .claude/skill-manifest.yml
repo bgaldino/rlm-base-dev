@@ -1115,6 +1115,8 @@ foundations:
         - skills/robot-testing/references/setup-ui-shadow-dom.md
         - skills/robot-testing/references/session-urls.md
         - skills/robot-testing/references/setup-ui-playwright.md
+      related_skills:
+        - promotions
 
     - id: troubleshooting
       path: skills/troubleshooting/SKILL.md

@@ -99,6 +99,7 @@ rlm-base-dev/
 │   ├── rlm_context_service.py
 │   ├── rlm_extend_stdctx.py
 │   ├── rlm_enable_document_builder_toggle.py
+│   ├── rlm_enable_revenue_insights.py
 │   ├── rlm_enable_clm_context_service.py
 │   ├── rlm_enable_constraints_settings.py
 │   ├── rlm_configure_revenue_settings.py

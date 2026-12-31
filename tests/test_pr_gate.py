@@ -4361,6 +4361,9 @@ NOT_INPUTS = {
         # this passed locally and failed in CI until it was declared.
         ".git/config.worktree": "the per-worktree config of the same throwaway repo (todo 237)",
     },
+    "tests/test_setup_ui.py": {
+        "robot/rlm-base/tests": "named only to assert the Revenue Insights task never runs a Robot suite",
+    },
     "tests/test_build_skills_zip.py": {
         "LICENSE.txt": "written into a throwaway git repo as the license the zip must carry",
         "NOTICE": "written into a throwaway git repo as the optional notice file",

@@ -636,8 +636,9 @@ The script handles:
    environment whose browser doesn't start, is a warning that names the command to run
    later, and doesn't make the run end nonzero. An environment that is installed but doesn't
    work stays there, and the warning also says how to remove it: when its browser is not
-   installed, the Document Builder step warns and runs its Robot suite; when its browser
-   doesn't start, that step stops and says how to repair it. If Git doesn't say which checkout
+   installed, the Document Builder step warns and runs its Robot suite, and the Revenue
+   Insights step warns and changes nothing; when its browser doesn't start, both stop and say
+   how to repair it. If Git doesn't say which checkout
    is the main one, the script creates none and warns
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check

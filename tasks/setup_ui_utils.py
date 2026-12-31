@@ -239,8 +239,10 @@ def main(arguments: List[str]) -> int:
     said = " ".join(detail.split())
     if state != READY:
         venv = repo_root / ".venv-ui"
-        step = "runs its Robot suite, with a warning" if state == MISSING else "stops and says how to repair it"
-        said += (f". {venv} stays there, and with it the Document Builder step {step}. "
+        step = ("the Document Builder step runs its Robot suite and the Revenue Insights step changes nothing, "
+                "each with a warning") if state == MISSING else (
+                "the Document Builder and Revenue Insights steps stop and say how to repair it")
+        said += (f". {venv} stays there; with it, {step}. "
                  f"To repair it, in {this}: python3 -m tasks.setup_ui_utils {shlex.quote(str(repo_root))}. "
                  f"To remove it: rm -rf {shlex.quote(str(venv))}")
     print(said)
