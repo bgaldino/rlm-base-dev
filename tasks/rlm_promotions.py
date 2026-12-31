@@ -365,7 +365,7 @@ class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
             raise CommandException(
                 f"The first step of this flow named {first} as the default pricing procedure, but the Revenue Settings "
                 f"page selects {label or 'none'}, so this step would set up {name}. The selection changed while the "
-                f"flow ran. Select {first} again, or run the flow again from the start. This task changed nothing.")
+                f"flow ran. Select {first} again, or run the flow again from the start. This task changed no promotions setup.")
         self._procedure_name = name
         return name
 

@@ -345,7 +345,7 @@ class Setup(unittest.TestCase):
                              (mod.SetDefaultPromotionsLibrary, {})):
             for org in (Org([CART], **mine), Org([CART], default_procedure="", procedures={})):
                 self.refused(org, cls, "The first step of this flow named Other_Procedure as the default pricing "
-                             "procedure.*This task changed nothing", pricing_procedure="Other_Procedure", **options)
+                             "procedure.*This task changed no promotions setup", pricing_procedure="Other_Procedure", **options)
         org = Org([CART], **mine)
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
             self.run_task(org, cls, pricing_procedure="My_Procedure")  # the same procedure: the step goes on
@@ -404,10 +404,11 @@ class Setup(unittest.TestCase):
                           (two_active, "would be refused: .*V2")):
             for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
                         mod.ManagePromotionExecutionStep):
+                copy = deepcopy(org)
                 with self.assertRaisesRegex(Exception, f"{said}.*This task changed no promotions setup") as caught:
-                    self.run_task(deepcopy(org), cls)
+                    self.run_task(copy, cls)
                 self.assertNotIn("--target-org", str(caught.exception))
-            self.assertEqual(org.writes, [])
+                self.assertEqual(copy.writes, [], cls.__name__)
 
     def test_any_one_of_the_names_on_a_procedure_without_the_anchor_is_refused(self):
         """No name of this flow on the procedure, one alone included, stands in for the anchor step."""

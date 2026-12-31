@@ -5476,7 +5476,7 @@ flows:
       7:
         task: create_promotions_rule_library
       # Steps 8 to 11 take the procedure step 1 named from its return value and stop, before they write, when
-      # their own read of the selection differs.
+      # their own read of the selection differs (step 11 reads it only with quote_id and no ruleLibraryName).
       # Steps 8 to 10 are the setup tasks of prepare_promotions_default, named here one by one: CCI ignores a when: on a flow: step,
       # and that flow must still run by hand with the tso flag on. Without them the settings of step 2 leave the product
       # configurator blocked, so the two guards belong together.
