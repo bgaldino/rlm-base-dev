@@ -39,10 +39,11 @@ quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForR
 1. the definition's `ruleLibraryName`, matched against the library Name, when it is given;
 2. otherwise, without `quote_id`, the org's default promotions library. It stops before any write when that name is not
    on the org or the settings cannot be read;
-3. with `quote_id`, the library the Promotion Execution step of `RLM_DefaultPricingProcedure` names (after the
-   setup flow, `RLM_SalesTransactionPromotions`). It stops before any write when the procedure has no active
-   version in effect or no such step, when its steps (or one step) name more than one library, when the named
-   library is not on the org, or when that library's Line Rewards group is `Stacked` (step 8);
+3. with `quote_id`, the library the Promotion Execution step of the default pricing procedure names (after the
+   setup flow, `RLM_SalesTransactionPromotions`), read as step 1 of the flow reads it. It stops before any write
+   when the procedure has no active version in effect or no such step, when its steps (or one step) name more
+   than one library, when the named library is not on the org, or when that library's Line Rewards group is
+   `Stacked` (step 8);
 4. without `quote_id`, on an org with no default, the only library, or of several a complete one first, then the one with ApiName
    `GlobalPromotionsManagement`.
 
@@ -138,18 +139,24 @@ On demand only; no other flow, default flag or build-harness step calls it. **Pr
 step 9**, the first time. If the flow stops, run it again. Every step is safe to rerun; with the `tso` flag on
 [it sets up less](#template-orgs):
 
-1. `check_default_pricing_procedure` reads the org's default pricing procedure and stops the flow, before any
-   promotions setup is written, when it is not the shipped one, `RLM_DefaultPricingProcedure`. **This release cannot set promotions up on
-   another procedure yet:** on such an org add the step by hand
+1. `check_default_pricing_procedure` reads the org's default pricing procedure and logs its name; every later
+   step sets promotions up on that procedure, the shipped one (`RLM_DefaultPricingProcedure`) or another. The
+   page shows the procedure's label, and the task finds the one procedure with that label. It stops the flow,
+   before any promotions setup is written, when no procedure or more than one has the label (give one another
+   label), or when the procedure has no step `Applybundlebasedadjustments`, which the Promotion Execution step
+   goes after. On such a procedure add the step by hand
    ([what it needs](promotion-execution-and-side-panel.md#promotion-execution-step-path)).
-   An org has three separate selections of a pricing procedure: Product Discovery Settings (list prices), Salesforce Pricing Setup
-   (headless calls) and Revenue Settings (quotes and orders); the check reads the Revenue Settings one. [Help:
-   "Select a Pricing Procedure"]
+   [Open: the flow on an org whose selected procedure is not the shipped one; control: the same flow on the
+   shipped one]
+   An org has three separate selections of a pricing procedure: Product Discovery Settings (list prices),
+   Salesforce Pricing Setup (headless calls) and Revenue Settings (quotes and orders); the check reads the
+   Revenue Settings one. [Help: "Select a Pricing Procedure"]
    It reads that page in a headless browser, because no metadata names that selection, so it needs what the
    [other browser steps](../../../robot/rlm-base/tests/setup/README.md) need. It selects
    and saves nothing there; on a scratch org whose user must set a new password, the sign-in sets one first.
-   With none selected it warns and goes on, and the flow does not select one. Once the step of step 9 is in the
-   procedure, run `configure_revenue_settings`; while Promotions for Transactions is on and the step is absent, the page refuses that save.
+   With none selected it warns and goes on with the shipped procedure, and the flow does not select one. Once
+   the step of step 9 is in the procedure, run `configure_revenue_settings`; while Promotions for Transactions
+   is on and the step is absent, the page refuses that save.
    [Measured: 2026-12-29, 264, one Enterprise scratch org: another procedure, none and the shipped one]
 2. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
    ProductCatalogManagement, UnifiedPromotions). The second one, `enableGlobalPromotionsForRevenueCloud`, is not
@@ -205,21 +212,21 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    this insight step"); under `FirstEligiblePromotion` one applied (450) and the refresh named the other
    "less favorable".
    `HighestDiscount` is refused for this library's usage type. [Measured: 2026-12-30, 264, scratch, one org]
-9. `add_promotion_execution_step` adds a list group, a filter and the Promotion Execution step to the default
-   pricing procedure on the org, after the bundle-based adjustments. The filter leaves out contracted lines and
-   lines priced at the last transaction price. The shipped procedure never has the step, because the step needs
-   the library.
+9. `add_promotion_execution_step` adds a list group, a filter and the Promotion Execution step to the procedure
+   of step 1, after the bundle-based adjustments. The filter leaves out contracted lines and lines priced at the
+   last transaction price. The shipped procedure never has the step, because the step needs the library.
 10. `set_default_promotions_library` sets the library as the org's default. It deploys that one field of the
     Product Discovery settings, reads the settings back and fails if another field changed.
 
-    Steps 8 to 10 give the org its working default. The flow `prepare_promotions_default` runs step 1 and these three by
-    themselves, with the `tso` flag on too. Each of the three asks the question of step 1 again, so that it also refuses when
-    run by itself. Each one writes no promotions setup when its part is right, so a second run does not
-    take pricing offline. Three more things stop each of them before it writes: another library on the org is the default,
-    the procedure has a Promotion Execution step that names another library, or `enableGlobalPromotionsForRevenueCloud`
-    is off. **In the full flow steps 2 to 7 have run by then:** the settings, permission sets, context definition and the
-    library of step 7 stay. A default that names a library no longer on the org is replaced, and so is
-    `GlobalPromotionsManagement`. [Repo: tasks/rlm_promotions_setup.py]
+    Steps 8 to 10 give the org its working default. The flow `prepare_promotions_default` runs step 1 and these
+    three by themselves, with the `tso` flag on too. Each of the three reads the procedure of step 1 again, so
+    that run by itself it also refuses a label that names no procedure or several. Each one writes no promotions
+    setup when its part is right, so a second run does not take pricing offline. Three more things stop each of
+    them before it writes: another library on the org is the default, the procedure has a Promotion Execution
+    step that names another library, or `enableGlobalPromotionsForRevenueCloud` is off. **In the full flow steps
+    2 to 7 have run by then:** the settings, permission sets, context definition and the library of step 7 stay.
+    A default that names a library no longer on the org is replaced, and so is `GlobalPromotionsManagement`.
+    [Repo: tasks/rlm_promotions_setup.py]
 11. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
     `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
     [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here, with
@@ -238,6 +245,11 @@ procedure by hand after the flow ran, that task clears it and saves the shipped 
 the task and the refusal; not run]. Either way run `prepare_promotions_default` again, and resume a stopped build after it. [Measured: 2026-12-28, by a save of the
 shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
 second run of the flow; 264, one Enterprise scratch org each; not a whole rebuild]
+
+On an org set up on a procedure of its own, the build selects the shipped procedure again, and the warning says
+so. Once the build has ended or stopped, select your procedure again on the Revenue Settings page, then run
+`prepare_promotions_default`. [Open: a rebuild over an org set up on its own procedure; control: a rebuild over
+one set up on the shipped one]
 
 ### How the libraries are made
 
@@ -349,8 +361,10 @@ refuses until the setting is on again. [Measured: 2026-12-28 and 2026-12-30, 264
 
 2. On the Revenue Settings page, switch **Promotions for Transactions** off, reload, and check that it stayed off. That
    also clears the default library, which no deploy can do. Do this right after step 1: until then the page refuses to
-   save the default pricing procedure and leaves the org without one. The removal of step 1 refuses an org whose default is not the shipped procedure, and leaves its
-   procedures alone: take the step out of that procedure by hand.
+   save the default pricing procedure and leaves the org without one. The removal of step 1 works on the
+   procedure the page selects, the shipped one when none is, and refuses a label that names no procedure or
+   several. [Open: the removal on an org whose selected procedure is not the shipped one; control: the removal
+   on the shipped one]
    [Measured: 2026-12-24 to 2026-12-28, 264, two Enterprise scratch orgs]
 3. Reprice a quote that had a discount. Old Promotion adjustment rows can stay on its lines; the price is right.
 
@@ -579,9 +593,11 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   [Measured: 2026-12-30, 264, scratch, one org]
 - **Place errors:** when the reprice is refused, only a text error code and message are shown, the message cut
   to 300 characters. [Repo: tasks/rlm_promotions.py]
-- **The procedure is read by name:** with `quote_id`, `manage_promotions` reads the step of
-  `RLM_DefaultPricingProcedure`, not of the procedure the Revenue Settings page selects. For an org that prices
-  with another procedure, name the library with `ruleLibraryName`. [Repo: tasks/rlm_promotions.py]
+- **The procedure is found by its label:** the Revenue Settings page shows a label, and the tasks set promotions
+  up on the one procedure with that label. Two procedures with one label are refused; give one another label.
+  With `quote_id`, `manage_promotions` reads the step of that procedure too, and a `ruleLibraryName` in the
+  definition skips the step. [Repo: tasks/rlm_promotions.py] [Open: `manage_promotions` with `quote_id` on an
+  org whose selected procedure is not the shipped one; control: the same quote on the shipped one]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
   Force reprice, the read-back cannot tell this reprice from an earlier one; the task does not poll
   for a new one. [Repo: tasks/rlm_promotions.py]
@@ -595,7 +611,8 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 | Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>` |
 | Prices keep a discount although promotions are off | The pricing step is still there | [Switch promotions off](#switch-promotions-off), step 1 |
 | "which this flow did not make" or "already runs promotions from another library" | The org has its own promotions setup | Use `manage_promotions` on its own, or follow the message to replace it |
-| "This org's default pricing procedure is ..., and not yet on another" | The org prices with a procedure other than `RLM_DefaultPricingProcedure`. The task that says so changed no promotions setup; in a flow, earlier steps may have | Add the step to that procedure, or take it out, by hand: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
+| "The default pricing procedure on the Revenue Settings page is ..., and N pricing procedures have that label" or "... no pricing procedure on a context definition has that label" | The page's label names several procedures, or none. The task changed no promotions setup; in a flow, earlier steps may have | Give one of them another label, or select the procedure again, and rerun |
+| "... has no step Applybundlebasedadjustments, which the Promotion Execution step goes after" | The selected procedure lacks the step the flow places the Promotion Execution step after. Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
 | "enableGlobalPromotionsForRevenueCloud is off, so promotions are switched off" | Somebody switched promotions off, or the org was set up with the `tso` flag on | To have promotions: `cci flow run prepare_promotions --org <cci_alias>` with the `tso` flag off |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |
@@ -605,7 +622,7 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 | Refresh row `Skipped`: "No promotion applicable for this QLI Id." | No active promotion in the library the pricing step reads matches the line; seen with the promotion in another library [Measured: 2026-12-30, 264, scratch, one org] | Create it in the step's library, then refresh: with `quote_id` and no `ruleLibraryName` the task picks it; a promotion already in another library needs a new name and `promotionCode`. Matching file |
 | "has no Promotion Execution step", "names rule library ..., and no such promotions library" or "not one library" (with `quote_id`) | The pricing procedure does not run promotions, names a library that is gone, or names several | `cci flow run prepare_promotions_default --org <cci_alias>` when the step is missing or is the flow's own; otherwise set `ruleLibraryName` |
 | "The Line Rewards group of rule library ... is Stacked" (with `quote_id`) | The library was made before the setup set the group, or by hand | Set the group's `EvaluationMethod` to `FirstEligiblePromotion` ([Known limitations](#known-limitations)) |
-| "has no active version in effect now" (with `quote_id`) | No version of `RLM_DefaultPricingProcedure` is active for today's date, so its step prices nothing | Activate a version, or set `ruleLibraryName` |
+| "has no active version in effect now" (with `quote_id`) | No version of the default pricing procedure is active for today's date, so its step prices nothing | Activate a version, or set `ruleLibraryName` |
 | "was made in rule library ..., not in ..." (with `quote_id`) | A rerun reuses a promotion made in another library than the step's | Give the definition a new name and a new `promotionCode` |
 | Revert: "still reads IsActive=... after it was set to ..." | A switch did not hold; the state file still lists it (with `-o reactivate` there is none) | Rerun the same revert, with the same options; if it fails again, find what resets `IsActive` on that Promotion (an automation, or the platform refusing the write) |
 | Revert: "Force reprice of quote ... failed", "still has ... adjustment(s) of promotion" or "did not reach CompletedWithPricing" | The Force reprice did not remove the adjustment, or pricing did not finish in time; the promotion is already reverted | Read the quote's `CalculationStatus` and adjustment rows, fix what stops the reprice and rerun the same revert with `quote_id`, or leave the quote as it is: it keeps the discount until it is repriced with Force |

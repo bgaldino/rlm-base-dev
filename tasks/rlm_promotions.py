@@ -17,7 +17,8 @@ Force, then fails if an adjustment of the promotion is left on it; it does both 
 undid everything (not in a dry run). Each switch it makes is read back, and one that does not hold raises with
 the record kept (none with -o reactivate). It skips the reprice while the promotion stays active (it was active before apply, or -o reactivate
 without -o deactivate_promotion kept it on), or once it is deleted. With quote_id the library is the one the Promotion Execution step of the pricing procedure
-names, and the procedure must have an active version in effect.
+names: the one selected on the Revenue Settings page (read in a browser), the shipped one when none is. The procedure
+must have an active version in effect.
 """
 import html
 import json
@@ -31,6 +32,7 @@ from typing import Dict, List, Optional
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
 from tasks.rlm_configure_product_discovery_settings import read_settings
 from tasks.rlm_expression_set_connect import ExpressionSetConnectBase, executing_version, select_version
+from tasks.rlm_configure_revenue_settings import DEFAULT_PRICING_PROCEDURE
 
 try:
     import requests
@@ -65,7 +67,7 @@ LIBRARY_TAG_MAPPINGS = (
     ("productSellingModel", "productSellingModel__c"),
 )
 REQUIRED_MAPPINGS = ("accountId", "contactId", "productSellingModel")
-DEFAULT_PROCEDURE = "RLM_DefaultPricingProcedure"
+DEFAULT_PROCEDURE = "RLM_DefaultPricingProcedure"  # the shipped one; pricing uses it when none is selected
 STEP_ACTION = "PromotionExecution"
 # A revert reprices only after it has switched the promotion off (and reset the state file, when it has one).
 REPRICE_AGAIN = ("The promotion is already reverted. Fix what stops the quote from repricing and rerun the same "
@@ -300,14 +302,55 @@ class PromotionsOrgApi(BaseSalesforceTask):
 class PromotionsProcedureApi(PromotionsOrgApi, ExpressionSetConnectBase):
     """Reads the pricing procedure on the org, for the tasks that need its Promotion Execution step."""
 
+    _procedure_name = ""  # the procedure pricing uses, read once per run
+
+    def _selected_procedure_label(self) -> str:
+        """Label of the default pricing procedure on the Revenue Settings page, "" when none is selected (a browser)."""
+        from tasks.rlm_promotions_setup import read_default_pricing_procedure  # that module imports this one
+        return read_default_pricing_procedure(self.org_config, str(self.project_config.repo_root))
+
+    def _pricing_procedure(self) -> str:
+        """API name of the procedure pricing uses: the one selected on the Revenue Settings page, the shipped one when
+        none is selected. Read once per run. Raises, before any write, when the selected label names no pricing
+        procedure or more than one."""
+        if self._procedure_name:
+            return self._procedure_name
+        if not getattr(self, "api", None):
+            self.api = project_api_version(self.project_config, TaskOptionsError)
+        self.logger.info("Reading the default pricing procedure from the Revenue Settings page (a browser, under a minute)")
+        label = self._selected_procedure_label()
+        if not label:
+            self.logger.warning("No default pricing procedure is selected on the Revenue Settings page, and this does not select "
+                                "one. Once the Promotion Execution step is in the procedure, run configure_revenue_settings, or "
+                                "select %s there; while Promotions for Transactions is on and the step is absent, the page "
+                                "refuses that save.", DEFAULT_PRICING_PROCEDURE)
+            self._procedure_name = DEFAULT_PROCEDURE
+            return DEFAULT_PROCEDURE
+        # The page offers only procedures on a context definition, so a label is matched among those.
+        rows = self._query("SELECT ExpressionSetDefinitionId, ExpressionSetDefinition.DeveloperName "
+                           "FROM ExpressionSetDefinitionContextDefinition "
+                           f"WHERE ExpressionSetDefinition.MasterLabel = {soql_quote(label)}")
+        names = sorted({(r.get("ExpressionSetDefinition") or {}).get("DeveloperName") for r in rows} - {None, ""})
+        if len(names) != 1:
+            raise CommandException(
+                f"The default pricing procedure on the Revenue Settings page is {label}, and "
+                + (f"{len(names)} pricing procedures have that label: {', '.join(names)}. Give one of them another "
+                   "label" if names else "no pricing procedure on a context definition has that label. Select it again")
+                + ", then run this task again. This task changed no promotions setup.")
+        self._procedure_name = names[0]
+        self.logger.info("The default pricing procedure is %s (%s)%s", label, names[0],
+                         ", the shipped one" if names[0] == DEFAULT_PROCEDURE else "")
+        return names[0]
+
     def _procedure(self):
-        """(version row, steps) of the pricing procedure's executing version."""
-        es_id = self._get_expression_set_id(DEFAULT_PROCEDURE)
+        """(version row, steps) of the executing version of the procedure pricing uses."""
+        name = self._pricing_procedure()
+        es_id = self._get_expression_set_id(name)
         row = self._resolve_version_by_es_id(es_id)
         block = select_version(self._get_expression_set_via_connect(es_id).get("versions"),
                                row.get("ApiName"), row.get("VersionNumber"))
         if block is None:
-            raise CommandException(f"Version {row.get('ApiName')} of {DEFAULT_PROCEDURE} could not be read.")
+            raise CommandException(f"Version {row.get('ApiName')} of {name} could not be read.")
         return row, block.get("steps") or []
 
 
@@ -322,7 +365,8 @@ class ManagePromotions(PromotionsProcedureApi):
         },
         "quote_id": {
             "description": "Quote to refresh recommendations on and verify against; the library is then the one the "
-                           "Promotion Execution step of the pricing procedure names. Revert also reprices the whole "
+                           "Promotion Execution step of the default pricing procedure names (read in a browser from "
+                           "the Revenue Settings page; the shipped one when none is selected). Revert also reprices the whole "
                            "quote with Force. Omit to skip refresh, reprice and verify.",
             "required": False,
         },
@@ -389,7 +433,7 @@ class ManagePromotions(PromotionsProcedureApi):
             libs = [l for l in libs if l["ApiName"] == step]
             if not libs:
                 raise CommandException(
-                    f"The Promotion Execution step of {DEFAULT_PROCEDURE} names rule library {step}, and no such "
+                    f"The Promotion Execution step of {self._pricing_procedure()} names rule library {step}, and no such "
                     "promotions library is on this org. Nothing was changed.")
         libs = [l for l in libs if not wanted or l["Name"] == wanted]
         if not wanted and len(libs) > 1:
@@ -425,7 +469,8 @@ class ManagePromotions(PromotionsProcedureApi):
         )
 
     def _step_library(self) -> str:
-        """ApiName of the library the Promotion Execution step of the pricing procedure names; raises unless one."""
+        """ApiName of the library the Promotion Execution step of the procedure pricing uses names; raises unless one."""
+        procedure = self._pricing_procedure()
         try:
             row, steps = self._procedure()
         except TaskOptionsError as exc:
@@ -435,19 +480,19 @@ class ManagePromotions(PromotionsProcedureApi):
                                    "ruleLibraryName. Nothing was changed.") from exc
         if executing_version([row]) is None:  # the resolver falls back to a version that does not run
             raise CommandException(
-                f"{DEFAULT_PROCEDURE} has no active version in effect now, so its Promotion Execution step prices "
+                f"{procedure} has no active version in effect now, so its Promotion Execution step prices "
                 "nothing. Activate a version, or name a library with ruleLibraryName. Nothing was changed.")
         # A step that names two libraries counts as two, as two steps would.
         names = sorted({n for s in steps if s.get("actionType") == STEP_ACTION
                         for n in (step_libraries(s) or [""])})
         if not names:
             raise CommandException(
-                f"{DEFAULT_PROCEDURE} has no Promotion Execution step, so no library prices this quote's promotions. "
+                f"{procedure} has no Promotion Execution step, so no library prices this quote's promotions. "
                 "Run the prepare_promotions_default flow, which adds it, or name a library with ruleLibraryName. "
                 "Nothing was changed.")
         if len(names) != 1 or not names[0]:
             raise CommandException(
-                f"The Promotion Execution steps of {DEFAULT_PROCEDURE} name "
+                f"The Promotion Execution steps of {procedure} name "
                 f"{', '.join(n or 'no library' for n in names)}, not one library. Name the library with "
                 "ruleLibraryName. Nothing was changed.")
         return names[0]

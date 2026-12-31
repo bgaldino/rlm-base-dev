@@ -122,7 +122,8 @@ class FlowTests(unittest.TestCase):
 
     def task(self, promos, applied=None, libs=None, absent=(), refresh=None, org_id="00Dorg", quote_flag="no field",
              default="", held=None, steps=("Lib",), place=None, calc="CompletedWithPricing", left=(),
-             line_rewards="FirstEligiblePromotion", version=None, stuck=(), unread=(), **options):
+             line_rewards="FirstEligiblePromotion", version=None, stuck=(), unread=(), procedure=mod.DEFAULT_PROCEDURE,
+             **options):
         t = mod.ManagePromotions.__new__(mod.ManagePromotions)
         t.options = dict(definition=self.path, **options)
         t.logger = mock.Mock()
@@ -130,6 +131,7 @@ class FlowTests(unittest.TestCase):
         t.org_config = SimpleNamespace(username="u", org_id=org_id)
         t.project_config = SimpleNamespace(project__package__api_version="68.0")
         t._default_library = mock.Mock(side_effect=default if isinstance(default, Exception) else [default])
+        t._pricing_procedure = mock.Mock(return_value=procedure)  # the browser read; ProcedureTests covers it
         t._procedure = mock.Mock(return_value=({"IsActive": True} if version is None else version,
                                                [promotion_step(s) for s in steps]))
         libs = [{"Id": "l1", "ApiName": "Lib", "Name": "Lib"}] if libs is None else libs
@@ -214,6 +216,19 @@ class FlowTests(unittest.TestCase):
         t = self.task([], operation="apply", line_rewards="Stacked")
         t._run_task()
         self.assertFalse([q for q in t.queries if "PromotionExecutionEvalGrp" in q])
+        self.assertFalse(t._pricing_procedure.called)  # nor the pricing procedure, in a browser
+
+    def test_with_a_quote_the_messages_name_the_procedure_pricing_uses(self):
+        for steps, said in (((), "My_Procedure has no Promotion Execution step"),
+                            (("Lib", "Other"), "Promotion Execution steps of My_Procedure name"),
+                            (("Gone",), "step of My_Procedure names rule library Gone")):
+            t = self.task([], operation="apply", quote_id="q1", steps=steps, procedure="My_Procedure")
+            with self.assertRaisesRegex(mod.CommandException, said):
+                t._run_task()
+            self.assertEqual(self.writes(t), [])
+        t = self.task([], operation="apply", quote_id="q1", procedure="My_Procedure", version={"IsActive": False})
+        with self.assertRaisesRegex(mod.CommandException, "My_Procedure has no active version in effect"):
+            t._run_task()
 
     def test_apply_with_a_quote_and_no_pricing_procedure_says_nothing_was_changed(self):
         t = self.task([], operation="apply", quote_id="q1")
@@ -1016,7 +1031,8 @@ class LibraryTaskTests(unittest.TestCase):
     def test_with_a_quote_the_library_the_pricing_step_names_is_the_only_candidate(self):
         libs, versions, maps = self._two("Custom", mod.TRANSACTION_LIBRARY)
         with mock.patch.object(mod.ManagePromotions, "_procedure",
-                               return_value=({"IsActive": True}, [promotion_step(mod.TRANSACTION_LIBRARY)])):
+                               return_value=({"IsActive": True}, [promotion_step(mod.TRANSACTION_LIBRARY)])), \
+                mock.patch.object(mod.ManagePromotions, "_pricing_procedure", return_value=mod.DEFAULT_PROCEDURE):
             self.assertEqual(self._resolve_with(libs, versions, maps, "q1")[0]["id"], "b")
 
     def test_two_complete_libraries_none_named_fail_in_both_tasks_without_writes(self):
@@ -1062,6 +1078,51 @@ class LibraryTaskTests(unittest.TestCase):
         ft.setUp()
         self.addCleanup(ft.tearDown)
         self.assertEqual(ft.task([], libs=libs, operation="apply")._resolve(DEFN)[0]["id"], "l2")
+
+
+class ProcedureTests(unittest.TestCase):
+    """The procedure pricing uses: the label the Revenue Settings page selects, resolved to one API name."""
+
+    def task(self, label, procedures):
+        t = mod.ManagePromotions.__new__(mod.ManagePromotions)
+        t.logger, t.api, t.asked, t.reads = mock.Mock(), "68.0", [], []
+        t.org_config = SimpleNamespace(username="u")
+        t.project_config = SimpleNamespace(repo_root=str(REPO))
+        t._query = lambda q: [{"ExpressionSetDefinitionId": f"esd-{n}", "ExpressionSetDefinition": {"DeveloperName": n}}
+                              for n in procedures.get(q.split("MasterLabel = '")[1][:-1], [])]
+        t._get_expression_set_id = lambda name: t.asked.append(name) or "es"
+        t._resolve_version_by_es_id = lambda _: {"ApiName": "V1", "VersionNumber": 1, "IsActive": True}
+        t._get_expression_set_via_connect = lambda _: {"versions": [
+            {"apiName": "V1", "versionNumber": 1, "steps": [promotion_step("Lib")]}]}
+
+        def read(*_):
+            t.reads.append(1)
+            return label
+
+        # The task's own read: the browser step of the setup tasks, imported when it runs.
+        self.patch = mock.patch("tasks.rlm_promotions_setup.read_default_pricing_procedure", read)
+        return t
+
+    def test_with_a_quote_the_step_of_the_selected_procedure_names_the_library_and_the_page_is_read_once(self):
+        t = self.task("Mine", {"Mine": ["My_Procedure"]})
+        with self.patch:
+            self.assertEqual(t._step_library(), "Lib")
+            t._procedure()
+        self.assertEqual((t.asked, len(t.reads)), (["My_Procedure", "My_Procedure"], 1))
+
+    def test_none_selected_is_the_shipped_procedure_with_a_warning(self):
+        t = self.task("", {})
+        with self.patch:
+            self.assertEqual(t._pricing_procedure(), mod.DEFAULT_PROCEDURE)
+        self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
+
+    def test_a_label_that_names_no_procedure_or_two_is_refused(self):
+        for procedures, said in (({}, "is Mine, and no pricing procedure"),
+                                 ({"Mine": ["A", "B"]}, "is Mine, and 2 pricing procedures have that label: A, B")):
+            t = self.task("Mine", procedures)
+            with self.patch, self.assertRaisesRegex(mod.CommandException, said):
+                t._step_library()
+            self.assertEqual(t.asked, [])
 
 
 class FlowWiringTests(unittest.TestCase):

@@ -45,16 +45,16 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 [Repo: cumulusci.yml]
 
 > **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
-> while it does.** It works on the shipped procedure only; another is refused. Its steps 8 to 10, also the
-> flow `prepare_promotions_default`, give the org a default promotions library and the step that reads it
-> ([setup flow](references/post-spin-runbook.md#setup-flow-prepare_promotions)). Without that default,
+> while it does.** It works on the procedure Revenue Settings selects, or the shipped one. Its steps 8 to 10,
+> also the flow `prepare_promotions_default`, give the org a default promotions library and the step that reads
+> it ([setup flow](references/post-spin-runbook.md#setup-flow-prepare_promotions)). Without that default,
 > Configure stops while `enableGlobalPromotionsForRevenueCloud` is on: "We couldn't show promotions because
 > there's no active Promotions Rule Library."
 > [The way back](references/post-spin-runbook.md#open-the-configurator-again).
-> **A rebuild takes the step out, and discounts stop:** run `prepare_promotions_default` again
-> ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)). To switch promotions off,
-> [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
-> [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs]
+> **A rebuild takes the step out, and discounts stop:** reselect your own procedure, if any, then run
+> `prepare_promotions_default` again ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)). To
+> switch promotions off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
+> [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs] [Open: own procedure]
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 

@@ -29,6 +29,7 @@ except ImportError:
     pass
 tasks.__path__ = [str(REPO / "tasks")]
 from tasks import rlm_promotions_setup as mod  # noqa: E402
+from tasks import rlm_promotions as promo  # noqa: E402
 
 OURS, CART = mod.TRANSACTION_LIBRARY, mod.LIBRARY_NAME
 OVERLAY = json.loads(mod.OVERLAY.read_text())
@@ -36,6 +37,7 @@ STEPS = [s["name"] for s in OVERLAY["addSteps"]]
 BEFORE, AFTER = "2026-01-01T00:00:00.000+0000", "2026-01-03T00:00:00.000+0000"
 MADE = "2026-01-02T00:00:00.000+0000"
 FIELD = mod.DEFAULT_LIBRARY_FIELD
+SHIPPED, SHIPPED_LABEL = promo.DEFAULT_PROCEDURE, promo.DEFAULT_PRICING_PROCEDURE
 GROUPS = ("Parent", "Line Rewards", "Cross Line Rewards", "Cart Rewards")
 
 
@@ -60,8 +62,10 @@ def promotion_steps(library=OURS):
 
 class Org:
     def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
-                 procedure=True, default_procedure=mod.DEFAULT_PRICING_PROCEDURE):
+                 procedure=True, default_procedure=SHIPPED_LABEL, procedures=None):
         self.default_procedure = default_procedure
+        # label -> API names of the pricing procedures on a context definition with that label
+        self.procedures = {SHIPPED_LABEL: [SHIPPED]} if procedures is None else procedures
         self.libs, self.versions, self.maps, self.writes, self.groups = [], {}, {}, [], {}
         for lib in libraries:
             self.add_library(lib)
@@ -99,6 +103,10 @@ class Org:
                 return resp({"records": [dict(l) for l in self.libs]})
             if "FROM ContextDefinition" in q:
                 return resp({"records": [{"DeveloperName": "x"}] if self.context else []})
+            if "FROM ExpressionSetDefinitionContextDefinition" in q:
+                label = q.split("MasterLabel = '")[1][:-1]
+                return resp({"records": [{"ExpressionSetDefinitionId": f"esd-{n}", "ExpressionSetDefinition":
+                                          {"DeveloperName": n}} for n in self.procedures.get(label, [])]})
             if "FROM ExpressionSetVersion" in q:
                 return resp({"records": [{"LastModifiedDate": self.saved}]})
         if "context-tag-mappings" in path:
@@ -253,32 +261,81 @@ class Setup(unittest.TestCase):
             # Saved once more, because the step was last saved before its library was made.
             self.assertEqual([w[0] for w in org.writes].count("OVERLAY"), 1, default)
 
-    # --- refusals: another default pricing procedure ------------------------------------------------
-    def test_an_org_that_prices_with_another_procedure_is_refused_at_both_entries(self):
-        for label in ("Mine", mod.DEFAULT_PRICING_PROCEDURE + " Clone"):
-            org = Org([OURS], steps=promotion_steps(), default_procedure=label)
-            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
-                self.refused(org, cls, f"procedure is {label}.*not yet on another. This task changed no promotions setup.*by hand", **options)
+    # --- the procedure pricing uses -----------------------------------------------------------------
+    def test_another_selected_procedure_is_the_one_the_flow_sets_up_and_takes_out(self):
+        org = Org([CART], default_procedure="Mine", procedures={"Mine": ["My_Procedure"], SHIPPED_LABEL: [SHIPPED]})
+        self.flow(org)
+        self.assertWorking(org)
+        self.assertEqual([(w[1], w[2]["expressionSetApiName"]) for w in org.writes if w[0] == "OVERLAY"],
+                         [("My_Procedure", "My_Procedure")])
+        self.assertEqual(org.asked, "My_Procedure")
+        org.writes.clear()
+        self.flow(org)  # the read-back of a second run finds the step in that procedure
+        self.assertEqual(org.writes, [])
+        t = self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+        self.assertEqual([(w[0], w[1]) for w in org.writes], [("OVERLAY", "My_Procedure")])
+        self.assertEqual(org.writes[0][2]["expressionSetApiName"], "My_Procedure")
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+        self.assertIn("My_Procedure", t.logger.info.call_args.args)
 
-    def test_each_setup_task_run_by_itself_refuses_another_procedure(self):
-        """Each org is one on which the task writes when the shipped procedure is the default."""
-        for cls, libraries, steps in ((mod.CreatePromotionsTransactionLibrary, [], []),
-                                      (mod.ManagePromotionExecutionStep, [OURS], []),
-                                      (mod.SetDefaultPromotionsLibrary, [OURS], promotion_steps())):
-            org = Org(libraries, steps=steps)
-            self.run_task(org, cls)
-            self.assertTrue(org.writes, cls.__name__)
-            self.refused(Org(libraries, steps=steps, default_procedure="Mine"), cls, "procedure is Mine.*This task changed no promotions setup")
+    def test_the_messages_name_the_procedure_pricing_uses(self):
+        mine = {"default_procedure": "Mine", "procedures": {"Mine": ["My_Procedure"]}}
+        self.refused(Org([OURS], steps=promotion_steps("Theirs"), **mine), mod.CreatePromotionsTransactionLibrary,
+                     "My_Procedure already runs promotions from another library")
+        self.refused(Org(["Theirs", OURS], default="Theirs", **mine), mod.SetDefaultPromotionsLibrary,
+                     "step out of My_Procedure")
+        self.refused(Org([OURS], **mine), mod.SetDefaultPromotionsLibrary, "My_Procedure is not active")
 
-    def test_an_org_with_no_default_procedure_goes_on_with_a_warning(self):
+    def test_the_procedure_is_read_once_per_run(self):
+        reads = []
+        org = Org([OURS], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]})
+        real = org.api
+
+        def api(method, path, **kw):
+            if path == "/query/" and "ExpressionSetDefinitionContextDefinition" in kw["params"]["q"]:
+                reads.append(1)
+            return real(method, path, **kw)
+
+        org.api = api
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.assertEqual(len(reads), 1)
+
+    def test_a_label_that_names_no_procedure_or_two_is_refused_by_every_task(self):
+        for procedures, said in (({}, "is Mine, and no pricing procedure on a context definition has that label"),
+                                 ({"Mine": ["A_Mine", "B_Mine"]}, "is Mine, and 2 pricing procedures have that label: "
+                                                                  "A_Mine, B_Mine")):
+            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.CreatePromotionsTransactionLibrary, {}),
+                                 (mod.ManagePromotionExecutionStep, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"}),
+                                 (mod.SetDefaultPromotionsLibrary, {})):
+                org = Org([OURS], steps=promotion_steps(), default_procedure="Mine", procedures=procedures)
+                self.refused(org, cls, f"{said}.*This task changed no promotions setup", **options)
+
+    def test_a_procedure_without_the_anchor_step_is_refused_before_any_write(self):
+        anchor = OVERLAY["addSteps"][0]["placement"]["afterStep"]
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
+            org = Org([] if cls is mod.CreatePromotionsTransactionLibrary else [OURS], default_procedure="Mine",
+                      procedures={"Mine": ["My_Procedure"]})
+            org.steps = [base_step("Other", 1)]
+            self.refused(org, cls, f"My_Procedure has no step {anchor}.*This task changed no promotions setup")
+        org = Org([OURS], steps=promotion_steps())  # once the step is in, its anchor is not asked for
+        org.steps = org.steps[1:]
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+
+    def test_an_org_with_no_default_procedure_goes_on_with_a_warning_on_the_shipped_one(self):
         """A refused save leaves that, and putting the step back is the repair."""
-        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
-            t = self.run_task(Org([OURS], default_procedure=""), cls, **options)
-            self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
+        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"}),
+                             (mod.ManagePromotionExecutionStep, {})):
+            org = Org([OURS], default_procedure="", procedures={})
+            t = self.run_task(org, cls, **options)
+            self.assertEqual(org.asked, SHIPPED)
+            warning = t.logger.warning.call_args_list[0].args
+            self.assertIn("No default pricing procedure is selected", warning[0])
             self.assertIn("does not select one. Once the Promotion Execution step is in the procedure, run configure_revenue_settings, "
-                          "or select %s there; while Promotions for Transactions is on and the step is absent, the page refuses that save.", t.logger.warning.call_args.args[0])
+                          "or select %s there; while Promotions for Transactions is on and the step is absent, the page refuses that save.", warning[0])
+            self.assertEqual(warning[1], SHIPPED_LABEL)
 
-    def test_the_tasks_take_no_other_procedure(self):
+    def test_the_tasks_take_no_procedure_option(self):
         for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep,
                     mod.SetDefaultPromotionsLibrary):
             self.assertNotIn("expression_set_api_name", cls.task_options)
@@ -457,7 +514,7 @@ class Setup(unittest.TestCase):
     # --- the shipped overlay ------------------------------------------------------------------------
     def test_the_overlay_names_the_flows_library_and_the_procedure(self):
         self.assertEqual([mod.step_library(s) for s in OVERLAY["addSteps"] if s.get("actionType") == mod.STEP_ACTION], [OURS])
-        self.assertEqual(OVERLAY["expressionSetApiName"], mod.DEFAULT_PROCEDURE)
+        self.assertEqual(OVERLAY["expressionSetApiName"], SHIPPED)
         self.assertNotIn("versionApiName", OVERLAY)
         self.assertEqual(STEPS[0], OVERLAY["addSteps"][1]["parentStep"])
 

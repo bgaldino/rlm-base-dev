@@ -1166,7 +1166,7 @@
 
 ### `add_promotion_execution_step`
 
-**Description:** ON DEMAND, in no default flow: add the Promotion Execution step to the pricing procedure on the org, after the bundle-based adjustments, naming the library RLM_SalesTransactionPromotions. PRICING IS OFFLINE for a few minutes while the procedure is saved. Does not save it when the step is there and right, and the procedure is active and was saved after the library was made: it then only reads the Revenue Settings page, where it selects and saves nothing, though the sign-in may set a new password for a scratch org's user. Refuses while enableGlobalPromotionsForRevenueCloud is off: prices would keep a discount that nobody can see. The shipped procedure never has this step, so a rebuild takes it out: run prepare_promotions_default again. With the tso flag on it logs one warning, because a template source must not carry the step. Works on RLM_DefaultPricingProcedure only, and refuses an org whose default pricing procedure is another one (read in a browser, see check_default_pricing_procedure). Step 3 of prepare_promotions_default.
+**Description:** ON DEMAND, in no default flow: add the Promotion Execution step to the org's default pricing procedure, after the bundle-based adjustments, naming the library RLM_SalesTransactionPromotions. PRICING IS OFFLINE for a few minutes while the procedure is saved. Does not save it when the step is there and right, and the procedure is active and was saved after the library was made: it then only reads the Revenue Settings page, where it selects and saves nothing, though the sign-in may set a new password for a scratch org's user. Refuses while enableGlobalPromotionsForRevenueCloud is off: prices would keep a discount that nobody can see. The shipped procedure never has this step, so a rebuild takes it out and selects that procedure again: run prepare_promotions_default again, on an org that priced with its own procedure after selecting that one again. With the tso flag on it logs one warning, because a template source must not carry the step. Works on the default pricing procedure the Revenue Settings page selects, or on RLM_DefaultPricingProcedure when none is (read in a browser, see check_default_pricing_procedure). Step 3 of prepare_promotions_default.
 
 **Class:** `tasks.rlm_promotions_setup.ManagePromotionExecutionStep`
 
@@ -1422,7 +1422,7 @@
 
 ### `check_default_pricing_procedure`
 
-**Description:** ON DEMAND, in no default flow: read the org's default pricing procedure from the Revenue Settings page, in a browser because no metadata names it, and stop when it is not the shipped one (RLM_DefaultPricingProcedure). Promotions cannot be set up on another procedure by this release yet. Selects and saves nothing on the page; on a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here. First step of prepare_promotions (not with the tso flag on) and of prepare_promotions_default. The setup tasks and remove_promotion_execution_step ask the same first.
+**Description:** ON DEMAND, in no default flow: read the org's default pricing procedure from the Revenue Settings page, in a browser because no metadata names it, and log the procedure the setup works on: that one, or the shipped one (RLM_DefaultPricingProcedure) when none is selected. Stops when the label names no pricing procedure or more than one, or when the procedure has no step Applybundlebasedadjustments for the Promotion Execution step to follow. Selects and saves nothing on the page; on a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here. First step of prepare_promotions (not with the tso flag on) and of prepare_promotions_default. The setup tasks and remove_promotion_execution_step ask the same first.
 
 **Class:** `tasks.rlm_promotions_setup.CheckDefaultPricingProcedure`
 
@@ -1682,7 +1682,7 @@
 
 ### `create_promotions_transaction_library`
 
-**Description:** ON DEMAND, in no default flow: create the promotions rule library RLM_SalesTransactionPromotions on RLM_SalesTransactionContext, with its eleven tag mappings and an Active version, or reuse it. The product configurator and the pricing step need a library on this context. A library this run creates gets its Line Rewards evaluation group set to FirstEligiblePromotion, read back (one line promotion per line, not all stacked); a reused library's strategy is not changed. Refuses, before it writes any promotions setup, an org whose default pricing procedure is not the shipped one (read in a browser, see check_default_pricing_procedure), whose default promotions library or Promotion Execution step is another one, and an org where enableGlobalPromotionsForRevenueCloud is off. Step 2 of prepare_promotions_default.
+**Description:** ON DEMAND, in no default flow: create the promotions rule library RLM_SalesTransactionPromotions on RLM_SalesTransactionContext, with its eleven tag mappings and an Active version, or reuse it. The product configurator and the pricing step need a library on this context. A library this run creates gets its Line Rewards evaluation group set to FirstEligiblePromotion, read back (one line promotion per line, not all stacked); a reused library's strategy is not changed. Refuses, before it writes any promotions setup, an org whose default pricing procedure cannot be set up (read in a browser, see check_default_pricing_procedure), whose default promotions library or Promotion Execution step is another one, and an org where enableGlobalPromotionsForRevenueCloud is off. Step 2 of prepare_promotions_default.
 
 **Class:** `tasks.rlm_promotions_setup.CreatePromotionsTransactionLibrary`
 
@@ -3775,7 +3775,7 @@
 
 ### `remove_promotion_execution_step`
 
-**Description:** ON DEMAND, in no flow: take the Promotion Execution step that add_promotion_execution_step adds out of the pricing procedure on the org, whichever library it names. Refuses an org whose default pricing procedure is not RLM_DefaultPricingProcedure (read in a browser, see check_default_pricing_procedure), and leaves its procedure alone. PRICING IS OFFLINE for a few minutes while the procedure is saved. This is the first step to switch promotions off: run it, then switch Promotions for Transactions off on the Revenue Settings page. In the other order prices keep the discount, and nobody can see or manage the promotions behind it. Also run it before an org is used as a template source.
+**Description:** ON DEMAND, in no flow: take the Promotion Execution step that add_promotion_execution_step adds out of the org's default pricing procedure (RLM_DefaultPricingProcedure when none is selected; read in a browser, see check_default_pricing_procedure), whichever library it names. PRICING IS OFFLINE for a few minutes while the procedure is saved. This is the first step to switch promotions off: run it, then switch Promotions for Transactions off on the Revenue Settings page. In the other order prices keep the discount, and nobody can see or manage the promotions behind it. Also run it before an org is used as a template source.
 
 **Class:** `tasks.rlm_promotions_setup.ManagePromotionExecutionStep`
 
@@ -3859,7 +3859,7 @@
 
 ### `set_default_promotions_library`
 
-**Description:** ON DEMAND, in no default flow: set RLM_SalesTransactionPromotions as the org's default promotions library, which opens the product configurator again after the promotions settings are on. Deploys that one Product Discovery field, then reads the settings back and fails if any other field changed. Refuses while the pricing procedure does not run that library, while enableGlobalPromotionsForRevenueCloud is off, and on an org whose default pricing procedure is not the shipped one (read in a browser, see check_default_pricing_procedure). Deploys nothing when it is already the default. Step 4 of prepare_promotions_default.
+**Description:** ON DEMAND, in no default flow: set RLM_SalesTransactionPromotions as the org's default promotions library, which opens the product configurator again after the promotions settings are on. Deploys that one Product Discovery field, then reads the settings back and fails if any other field changed. Refuses while the pricing procedure does not run that library, while enableGlobalPromotionsForRevenueCloud is off, and on an org whose default pricing procedure cannot be set up (read in a browser, see check_default_pricing_procedure). Deploys nothing when it is already the default. Step 4 of prepare_promotions_default.
 
 **Class:** `tasks.rlm_promotions_setup.SetDefaultPromotionsLibrary`
 
