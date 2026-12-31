@@ -113,10 +113,10 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             raise CommandException(
                 f"{self._pricing_procedure()} has a step named {', '.join(foreign)} that is not the one this flow "
                 "writes (another step type, action or parent), so this flow neither adds its own nor removes that one. "
-                "Rename that step in the pricing procedure builder and run the task again. "
+                "Rename that step in the pricing procedure builder, move it out of ApplyPromotions if it sits under "
+                "it, and run the task again. "
                 + ("No change to its steps was sent, so the 'may have partially applied' line above does not apply, "
-                   "and the procedure is left inactive until a run of the task saves it. If that step sits under "
-                   "ApplyPromotions, move it out of it as well." if self._saving
+                   "and the procedure is left inactive until a run of the task saves it." if self._saving
                    else "This task changed no promotions setup."))
 
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:

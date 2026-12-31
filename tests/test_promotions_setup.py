@@ -663,7 +663,8 @@ class Setup(unittest.TestCase):
                                  (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
                 org = Org([OURS], steps=[dict(foreign)])
                 self.refused(org, cls, f"step named {foreign['name']} that is not the one this flow writes.*"
-                                       "This task changed no promotions setup", **options)
+                                       "move it out of ApplyPromotions.*This task changed no promotions setup",
+                             **options)
                 self.assertIn(foreign["name"], [s["name"] for s in org.steps])
 
     def test_a_step_that_turns_into_another_element_on_a_later_read_is_not_removed(self):
@@ -674,8 +675,8 @@ class Setup(unittest.TestCase):
             next(s for s in steps if s["name"] == "ExecutePromotions")["actionType"] = "PriceRevision"
 
         for read, writes, said in ((2, [], "This task changed no promotions setup"),
-                                   (3, [("DEACTIVATE",)], "partially applied' line above does not apply.*"
-                                                          "is left inactive.*move it out")):
+                                   (3, [("DEACTIVATE",)], "move it out of ApplyPromotions.*partially applied' "
+                                                          "line above does not apply.*is left inactive")):
             org = Org([OURS], steps=promotion_steps())
             org.on_read = {read: to_revision}
             with self.assertRaisesRegex(Exception, "step named ExecutePromotions that is not the one this flow writes.*"
