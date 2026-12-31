@@ -111,5 +111,46 @@ class ScriptWrapperTest(LogCase):
         self.run_wrapper("rlm_workshop_fixtures", "SeedWorkshopLabFixtures")
 
 
+class SfdmuTest(LogCase):
+    """The lines a scratch org reaches. The load and extract commands: tests/test_sfdmu_id_lookup_wiring.py."""
+
+    def task(self, class_name, options=None):
+        sfdmu = load("rlm_sfdmu")
+        task = make_task(getattr(sfdmu, class_name), options)
+        task.accesstoken, task.instanceurl = "tok", INSTANCE
+        task.targetusername = USERNAME
+        return sfdmu, task
+
+    def assert_clean(self, logged):
+        self.assert_names_no_org(logged)
+        self.assertIn("target org", logged)
+
+    def test_post_load_apex_and_the_later_loads_and_extracts(self):
+        sfdmu, task = self.task("TestSFDMUIdempotency")
+        with tempfile.TemporaryDirectory() as plan:
+            (Path(plan) / "export.json").write_text('{"objects": []}')
+            (Path(plan) / "dedupe.apex").write_text("")
+            task.options = {"run_after_each_load_apex": str(Path(plan) / "dedupe.apex"), "dir": plan}
+            with mock.patch.object(sfdmu, "ScratchOrgConfig", types.SimpleNamespace), \
+                    mock.patch.object(sfdmu.subprocess, "run", completed):
+                for call in (task._run_post_load_apex_if_configured,
+                             lambda: task._run_load_in(plan, strict=False),
+                             lambda: task._run_extract_once(plan)):
+                    self.assert_clean(self.logged(call))
+
+    def test_the_org_is_not_named_before_the_first_load(self):
+        sfdmu, task = self.task("TestSFDMUIdempotency")
+        with tempfile.TemporaryDirectory() as plan, mock.patch.object(task, "_load_keychain"), \
+                mock.patch.object(sfdmu, "ScratchOrgConfig", types.SimpleNamespace):
+            (Path(plan) / "export.json").write_text('{"objects": []}')
+            task.options = {"pathtoexportjson": plan}
+
+            def run():
+                with self.assertRaises(sfdmu.TaskOptionsError):
+                    task._run_task()
+
+            self.assert_clean(self.logged(run))
+
+
 if __name__ == "__main__":
     unittest.main()
