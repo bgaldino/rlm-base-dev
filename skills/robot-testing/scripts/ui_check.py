@@ -11,8 +11,9 @@ Selenium and Chrome for Testing only; the org login comes from the sf CLI.
     python3 "<skill_dir>/scripts/ui_check.py" user-shot --target-org <sf alias> --username <user> \\
         --password-env UI_CHECK_PASSWORD --path /lightning/page/home --out shot.png
 
-Org access: writes.
-Only ``set-password --confirm`` writes; ``shot`` and ``user-shot`` read.
+Org access: deletes.
+``set-password --confirm`` overwrites a password, which cannot be restored; it removes no record. Without
+``--confirm`` it reads, as ``shot`` and ``user-shot`` do.
 
 Exit codes: 0 done; 1 the work failed, also when Selenium or the sf CLI is missing or nobody is signed in;
 2 wrong options.

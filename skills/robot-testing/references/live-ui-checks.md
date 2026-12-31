@@ -124,6 +124,15 @@ Id>` did not. A deploy with `<mode>Replace</mode>` on a parentless region failed
 The app, page, permission set and assignment are test metadata: remove them with the
 test records once the check is done.
 
+### Read back the test app
+
+With `--use-tooling-api`, query the deployed `CustomApplication` and `FlexiPage` by `DeveloperName`.
+Also query the `PermissionSet` by `Name`. The write that makes the test app visible is separate:
+`SELECT ParentId, SetupEntityId FROM SetupEntityAccess WHERE ParentId = '<psId>' AND SetupEntityId = '<appId>'`
+must return one row (for the profile variant, retrieve the profile and read its
+`applicationVisibilities` for the app). Each must exist exactly once and match the values you set.
+After cleanup the app, page, permission set, assignment and `SetupEntityAccess` queries return no rows.
+
 ### Variant: a test page for the admin user, through the profile
 
 To check a page as the sf user (for example a copy of the quote record page with one extra
