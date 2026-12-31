@@ -2,9 +2,10 @@
 """The Playwright setup scripts (scripts/setup_ui/) and the CCI side that runs them: no browser, no org.
 
 Covers what must hold without a live page: session material never reaches the output or a result
-file, a missing environment runs the Robot suite with a warning, a Playwright failure never does,
-and a failure is worded so that the build harness does not repeat the step. The same code in a real
-browser: tests/test_setup_ui_browser.py.
+file, a missing environment runs the Document Builder Robot suite with a warning (Revenue Insights
+warns and changes nothing), a Playwright failure never runs a suite, and a failure is worded so
+that the build harness does not repeat the step. The same code in a real browser:
+tests/test_setup_ui_browser.py.
 
 Run:  python tests/test_setup_ui.py
 """
@@ -48,6 +49,8 @@ validate = _load("validate_setup_under_test", "tasks/rlm_validate_setup.py")
 scanner = _load("check_robot_session_urls", "scripts/ai/check_robot_session_urls.py")
 setup_page = _load("setup_page", "scripts/setup_ui/setup_page.py")
 step = _load("enable_document_builder", "scripts/setup_ui/enable_document_builder.py")
+insights_task = _load("insights_task_under_test", "tasks/rlm_enable_revenue_insights.py")
+insights = _load("enable_revenue_insights", "scripts/setup_ui/enable_revenue_insights.py")
 
 SID = "00DSENTINELORG0001!SENTINELSESSIONSENTINELSESSION"
 OTP = "SENTINELONETIMEPASSWORD"
@@ -230,7 +233,8 @@ class FilesTest(unittest.TestCase):
         paths = [*(REPO / "scripts" / "setup_ui").glob("*.py"), REPO / "scripts" / "session_url.py",
                  REPO / "scripts" / "scratch_password.py",
                  *(REPO / "tasks" / name for name in (
-                     "setup_ui_utils.py", "rlm_enable_document_builder_toggle.py", "rlm_validate_setup.py"))]
+                     "setup_ui_utils.py", "rlm_enable_document_builder_toggle.py", "rlm_enable_revenue_insights.py",
+                     "rlm_validate_setup.py"))]
         for path in paths:
             quotes = []  # of the f-strings that are open; what is inside the first one is its expression
             with path.open("rb") as handle:
@@ -420,12 +424,283 @@ class TaskTest(unittest.TestCase):
     def test_each_reason_the_script_can_give_reaches_the_user(self):
         # A reason that reads like a network problem would be replaced by a pointer to result.json.
         source = (REPO / "scripts" / "setup_ui" / "setup_page.py").read_text(encoding="utf-8")
-        source += (REPO / "scripts" / "setup_ui" / "enable_document_builder.py").read_text(encoding="utf-8")
+        for path in sorted((REPO / "scripts" / "setup_ui").glob("enable_*.py")):
+            source += path.read_text(encoding="utf-8")
         source += (REPO / "scripts" / "scratch_password.py").read_text(encoding="utf-8")
         reasons = re.findall(r'(?:StepFailed|PasswordNotSet)\(\s*f?"([^"]+)"', source)
         self.assertGreater(len(reasons), 8)
         for reason in reasons:
             self.assertNotEqual(classify_signature(reason), "transient", reason)
+
+
+class FakeSetupPage:
+    """What ``turn_on_pages`` calls on a ``SetupPage``, for one switch: no browser."""
+
+    def __init__(self, on=False, loads_late=False, saves=True):
+        self.on, self.loads_late, self.saves = on, loads_late, saves
+        self.calls = []
+
+    def sign_in(self, path):
+        self.calls.append(("sign_in", path))
+
+    def open(self, path):
+        self.calls.append(("open", path))
+
+    def read(self, control, expect_on=False):
+        self.calls.append(("read", control.name))
+        return self.on
+
+    def turn_on(self, control):
+        if self.loads_late:  # the check in the page saw it on when the click arrived, and dropped it
+            self.on = True
+            return False
+        self.calls.append(("click", control.name))
+        self.on = self.saves
+        return True
+
+    def wait_on(self, control):
+        self.calls.append(("wait_on", control.name))
+
+    def reload(self):
+        self.calls.append(("reload",))
+
+    def collect(self, control):
+        self.calls.append(("collect", control.name))
+
+
+class RevenueInsightsStepTest(unittest.TestCase):
+    """scripts/setup_ui/enable_revenue_insights.py: one switch, on the page helper."""
+
+    def results(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return setup_page.Results(tmp.name)
+
+    def run_steps(self, page):
+        results = self.results()
+        with contextlib.redirect_stdout(io.StringIO()):
+            insights.steps(page, results)
+        return results.data["controls"]
+
+    def test_locators_are_the_measured_ones_and_name_only_revenue_insights(self):
+        (path, (control,)), = insights.PAGES
+        self.assertEqual(path, "/lightning/setup/RevenueSettings/home")
+        self.assertEqual(control.state, 'input[name="revenueInsightsEnabled"]')
+        self.assertEqual(control.target, 'lightning-primitive-input-toggle label:has(input[name="revenueInsightsEnabled"])')
+        self.assertEqual(control.component, "runtime_revenue_admin_console-rev-lifecycle-mgmt-settings")
+        # The Data Cloud switch beside it is never clicked or changed.
+        source = (REPO / "scripts" / "setup_ui" / "enable_revenue_insights.py").read_text(encoding="utf-8")
+        code = source.split('"""', 2)[2]  # less the docstring, which names it to say so
+        self.assertNotIn("DataCloud", code)
+        self.assertNotIn("DataCloud", repr(insights.PAGES))
+
+    def test_the_step_uses_the_shared_page_helper(self):
+        self.assertIs(insights.turn_on_pages, setup_page.turn_on_pages)
+        self.assertIs(step.turn_on_pages, setup_page.turn_on_pages)
+        self.assertIs(insights.run_step, setup_page.run_step)
+
+    def test_off_is_clicked_once_and_read_back_after_a_reload(self):
+        page = FakeSetupPage()
+        rows = self.run_steps(page)
+        self.assertEqual(rows, [{"name": "Revenue Insights", "before": "off", "clicked": True, "after_reload": "on"}])
+        self.assertEqual(page.calls, [("sign_in", "/lightning/setup/RevenueSettings/home"), ("read", "Revenue Insights"),
+                                      ("click", "Revenue Insights"), ("wait_on", "Revenue Insights"), ("reload",),
+                                      ("read", "Revenue Insights")])
+
+    def test_already_on_passes_and_clicks_nothing(self):
+        page = FakeSetupPage(on=True)
+        rows = self.run_steps(page)
+        self.assertEqual(rows, [{"name": "Revenue Insights", "before": "on", "clicked": False, "after_reload": "on"}])
+        self.assertNotIn(("click", "Revenue Insights"), page.calls)
+        self.assertIn(("reload",), page.calls)  # read back all the same
+
+    def test_value_that_loaded_late_is_not_clicked_off(self):
+        page = FakeSetupPage(loads_late=True)
+        rows = self.run_steps(page)
+        self.assertEqual(rows, [{"name": "Revenue Insights", "before": "on", "clicked": False, "after_reload": "on"}])
+        self.assertFalse([call for call in page.calls if call[0] in ("click", "wait_on")])
+
+    def test_change_that_is_not_saved_fails(self):
+        with self.assertRaisesRegex(setup_page.StepFailed, "Revenue Insights was not on after the page was reloaded"):
+            self.run_steps(FakeSetupPage(saves=False))
+
+    def test_missing_switch_fails_plainly(self):
+        # The real helper on a page where the switch never appears: two waits, a reload between them, no click.
+        playwright_page = mock.MagicMock(url="https://example.my.salesforce-setup.com/lightning/setup/RevenueSettings/home")
+        playwright_page.locator.return_value.count.return_value = 0
+        playwright_page.locator.return_value.all_inner_texts.return_value = []
+        results = self.results()
+        page = setup_page.SetupPage(playwright_page, "my-org", results)
+        (_, (control,)), = insights.PAGES
+        with mock.patch.multiple(setup_page, PAGE_SECONDS=0.05, SETTLE_SECONDS=0.01), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(setup_page.StepFailed) as raised:
+            page.read(control)
+        self.assertEqual(str(raised.exception), "Revenue Insights did not appear within 0.05 seconds, nor after a reload")
+        playwright_page.reload.assert_called_once()
+        self.assertEqual(len(results.data["evidence"]), 2)
+        self.assertNotIn("click", [call[0] for call in playwright_page.locator.return_value.method_calls])
+
+    def test_check_and_run_arguments(self):
+        with mock.patch.object(insights, "run_step", return_value=0) as run_step, \
+                mock.patch.object(insights, "check_installed", return_value=3) as check:
+            self.assertEqual(insights.main(["--org", "u", "--outputdir", "o", "--scratch-org", "s"]), 0)
+            self.assertEqual(insights.main(["--check"]), 3)
+        self.assertEqual(run_step.call_args.args[:3], (insights.steps, "u", "o"))
+        self.assertEqual(run_step.call_args.kwargs, {"scratch_org": "s"})
+        check.assert_called_once_with()
+
+
+class RevenueInsightsTaskTest(unittest.TestCase):
+    """tasks/rlm_enable_revenue_insights.py: Playwright only, and a warning when it is not set up."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / insights_task.SCRIPT).parent.mkdir(parents=True)
+        (self.root / insights_task.SCRIPT).write_text("")
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop(utils.PYTHON_VARIABLE, None)
+        os.environ.pop("CHROME_BINARY", None)
+        lookup = mock.patch.object(utils, "main_checkout", return_value=None)  # no git call reaches the fake run
+        lookup.start()
+        self.addCleanup(lookup.stop)
+        self.commands = []
+
+    PASSED = json.dumps({"outcome": "passed", "controls": [
+        {"name": "Revenue Insights", "before": "off", "clicked": True, "after_reload": "on"}]})
+
+    def run_task(self, check=0, run=0, reason="Revenue Insights did not appear within 60 seconds, nor after a reload",
+                 scratch=True, result=PASSED, username="my-org", name="my-scratch"):
+        task = object.__new__(insights_task.EnableRevenueInsights)
+        task.options = {}
+        task.org_config = types.SimpleNamespace(username=username, name=name, scratch=scratch)
+        task.project_config = types.SimpleNamespace(repo_root=str(self.root))
+        task.logger = logging.getLogger("setup-ui-test")
+
+        def child(cmd, **_kwargs):
+            self.commands.append(cmd)
+            if "--check" in cmd:
+                return subprocess.CompletedProcess(cmd, check, "check says so\nmore", "")
+            folder = Path(cmd[cmd.index("--outputdir") + 1])
+            if run:
+                (folder / "result.json").write_text(json.dumps({"failure": {"reason": reason}}))
+            elif result is not None:
+                (folder / "result.json").write_text(result)
+            return subprocess.CompletedProcess(cmd, run, "Revenue Insights: clicked.", "")
+
+        error = None
+        with mock.patch("subprocess.run", child), self.assertLogs("setup-ui-test", "INFO") as logs:
+            try:
+                task._run_task()
+            except Exception as exc:
+                error = exc
+        self.logs = "\n".join(logs.output)
+        return error
+
+    def install(self):
+        python = self.root / ".venv-ui" / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.write_text("")
+
+    def runs(self):
+        return [cmd for cmd in self.commands if "--check" not in cmd]
+
+    def test_environment_absent_is_a_warning_that_names_the_command_and_changes_nothing(self):
+        self.assertIsNone(self.run_task())
+        self.assertEqual(self.runs(), [])
+        self.assertIn("WARNING", self.logs)
+        self.assertIn(utils.SETUP_COMMAND, self.logs)
+        self.assertIn("cci task run enable_revenue_insights", self.logs)
+        self.assertNotIn("Revenue Insights is on", self.logs)
+        self.assertFalse((self.root / insights_task.DEFAULT_OUTPUT_DIR).exists())
+
+    def test_package_or_browser_not_installed_is_a_warning_too(self):
+        self.install()
+        self.assertIsNone(self.run_task(check=3))
+        self.assertEqual(self.runs(), [])
+        self.assertIn("check says so", self.logs)
+        self.assertIn(utils.SETUP_COMMAND, self.logs)
+
+    def test_broken_environment_fails_and_names_the_repair_command(self):
+        self.install()
+        error = self.run_task(check=1)
+        self.assertIsInstance(error, RuntimeError)
+        self.assertIn(utils.SETUP_COMMAND, str(error))
+        self.assertEqual(self.runs(), [])
+
+    def test_runs_the_script_when_it_is_installed(self):
+        self.install()
+        self.assertIsNone(self.run_task())
+        command, = self.runs()
+        self.assertEqual(Path(command[1]), self.root / insights_task.SCRIPT)
+        self.assertEqual(command[command.index("--org") + 1], "my-org")
+        self.assertEqual(command[command.index("--scratch-org") + 1], "my-scratch")
+        folder = Path(command[command.index("--outputdir") + 1])
+        self.assertEqual(folder.parent, self.root / insights_task.DEFAULT_OUTPUT_DIR)
+        self.assertTrue(folder.name.startswith("enable_revenue_insights_2"), folder.name)
+        self.assertNotIn("WARNING", self.logs)
+        self.assertIn("Revenue Insights is on", self.logs)
+        self.assertIsNone(self.run_task(scratch=False))
+        self.assertNotIn("--scratch-org", self.runs()[-1])
+
+    def test_exit_0_without_a_result_that_shows_it_on_fails_the_step(self):
+        self.install()
+        off = json.dumps({"outcome": "passed", "controls": [{"name": "Revenue Insights", "after_reload": "off"}]})
+        failed = json.dumps({"outcome": "failed", "controls": [{"name": "Revenue Insights", "after_reload": "on"}]})
+        for result, words in ((None, "no result.json"), ("{not json", "could not be read"), ("[]", "passed outcome"),
+                              (failed, "passed outcome"), (off, "on after a reload"),
+                              (json.dumps({"outcome": "passed", "controls": 3}), "on after a reload"),
+                              (json.dumps({"outcome": "passed", "controls": [{"name": "Other", "after_reload": "on"}]}),
+                               "on after a reload")):
+            error = self.run_task(result=result)
+            self.assertIsInstance(error, RuntimeError, result)
+            self.assertIn(words, str(error))
+            self.assertNotIn("Revenue Insights is on", self.logs)
+            seen = self.logs.splitlines() + [f"Error: {error}"]
+            self.assertNotEqual(classify_signature(infer_failure_signature(seen)), "transient", result)
+
+    def test_the_username_is_not_logged(self):
+        self.install()
+        self.assertIsNone(self.run_task(username="someone@example.com"))
+        self.assertEqual(self.runs()[-1][self.runs()[-1].index("--org") + 1], "someone@example.com")
+        self.assertNotIn("someone@example.com", self.logs)
+        self.assertNotIn("my-scratch", self.logs)
+
+    def test_the_username_is_not_logged_when_the_cci_name_is_the_username(self):
+        self.install()
+        self.assertIsNone(self.run_task(username="someone@example.com", name="someone@example.com"))
+        self.assertEqual(self.runs()[-1][self.runs()[-1].index("--org") + 1], "someone@example.com")
+        self.assertNotIn("someone@example.com", self.logs)
+        self.assertIn("the target org", self.logs)
+
+    def test_a_borrowed_environment_without_its_browser_is_told_where_to_run_the_fix(self):
+        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        with mock.patch.object(insights_task, "check_setup_ui", return_value=(utils.MISSING, said)):
+            self.assertIsNone(self.run_task())
+        self.assertEqual(self.runs(), [])
+        self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", self.logs)
+
+    def test_script_failure_fails_the_step_with_its_reason(self):
+        self.install()
+        error = self.run_task(run=1)
+        self.assertIsInstance(error, RuntimeError)
+        self.assertIn("Revenue Insights did not appear", str(error))
+        self.assertIn("See result.json in", str(error))
+
+    def test_harness_does_not_repeat_a_failed_step(self):
+        self.install()
+        for options in ({"run": 1}, {"run": 1, "reason": "Timeout 60000ms exceeded"}, {"check": 1}):
+            error = self.run_task(**options)
+            seen = self.logs.splitlines() + [f"Error: {error}"]
+            self.assertNotEqual(classify_signature(infer_failure_signature(seen)), "transient", (options, error))
+
+    def test_no_robot_suite(self):
+        source = (REPO / "tasks" / "rlm_enable_revenue_insights.py").read_text(encoding="utf-8")
+        self.assertNotIn("robot/rlm-base/tests/", source)
+        self.assertNotIn("-m\", \"robot", source)
 
 
 class BrowserPlaceTest(unittest.TestCase):
@@ -898,7 +1173,7 @@ class ValidateSetupTest(unittest.TestCase):
         return said.getvalue()
 
     def test_one_that_does_not_work_stays_and_the_message_says_what_to_do(self):
-        steps = {utils.BROKEN: "stops and says how to repair it", utils.MISSING: "runs its Robot suite, with a warning"}
+        steps = {utils.BROKEN: "the Document Builder and Revenue Insights steps stop and say how to repair it", utils.MISSING: "the Document Builder step runs its Robot suite and the Revenue Insights step changes nothing, each with a warning"}
         for there in (False, True):
             for state, step in steps.items():
                 with self.subTest(state, there=there), tempfile.TemporaryDirectory() as folder:
@@ -911,7 +1186,7 @@ class ValidateSetupTest(unittest.TestCase):
                         for name, text in files.items():
                             (venv / name).write_text(text)
                     self.assertEqual(self.direct(root, state), (
-                        f"no. {venv} stays there, and with it the Document Builder step {step}. "
+                        f"no. {venv} stays there; with it, {step}. "
                         f"To repair it, in {REPO}: python3 -m tasks.setup_ui_utils '{root}'. To remove it: rm -rf '{venv}'\n"))
                     self.assertEqual({str(path.relative_to(venv)): path.read_text() for path in venv.rglob("*") if path.is_file()},
                                      files)

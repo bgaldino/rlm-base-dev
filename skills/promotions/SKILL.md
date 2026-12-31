@@ -30,13 +30,15 @@ proves it. It is written for workshops and tests, for any consumer of the repo.
 
 **Promotion setup is a manual post-spin step and never part of a standard build.** Repo policy
 [Repo: cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have
-nothing to run against [Measured: 2026-11-30, 264, partial fresh scratch build; see the runbook's org
-prerequisites], and the refresh action is absent until Revenue Insights is switched on (Setup > Revenue
-Settings) [Measured: 2026-12-30, 264, scratch, one org]. A second, weaker reason for template-based
-orgs: populated rule libraries and `Promotion` rows are not known to survive a spin or clone, so run the setup
-once per org afterwards [Measured: 2026-11-10, 264, demo org record dates, not a clone test]. [Open: spin an
-org from a template of an org with a populated promotions library and count RuleLibrary and Promotion rows;
-control: the source org's counts]
+nothing to run against; the refresh action was absent too on a build that had no Revenue Insights step
+[Measured: 2026-11-30, 264, partial fresh scratch build]. With Revenue Insights on, the action and
+`QuoteLineItemRecommendation` exist [Measured: 2026-12-30, 264, scratch, one org]. The step is skipped with
+`tso`; otherwise it runs with whichever Playwright environment it resolves, and warns, leaving the switch as
+it was, when it resolves none [Repo: tasks/rlm_enable_revenue_insights.py]. A second, weaker reason for template-based orgs: populated rule libraries and `Promotion`
+rows are not known to survive a spin or clone, so run the setup once per org afterwards [Measured: 2026-11-10,
+264, demo org record dates, not a clone test].
+[Open: spin an org from a template of an org with a populated promotions library and count RuleLibrary and
+Promotion rows; control: the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule
 libraries, the pricing step, the default library, then `manage_promotions`). No other flow calls it.
 [Repo: cumulusci.yml]
@@ -86,8 +88,8 @@ libraries, the pricing step, the default library, then `manage_promotions`). No 
 
 - **DO NOT** add promotion setup to `prepare_rlm_org`, any other flow, a default-on feature flag, a dataset,
   an SFDMU plan or a build-harness step. `prepare_promotions` stays on demand. The
-  promotions context and the promotions rule library are absent on a fresh build, the recommendation objects
-  until Revenue Insights is switched on, and the data is not known to survive a spin. The scratch
+  promotions context and the promotions rule library are absent on a fresh
+  build, and the data is not known to survive a spin. The scratch
   shapes turn on three of the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
   settings**), which only makes the permission sets `PromotionDesignerBasic` and
   `DataCloudSegmentAccessForPromotionDesigner` available. Step 2 of the flow turns on all four; with the `tso` flag on, step 3 turns on those three.
@@ -157,9 +159,9 @@ Example 1 — after `prepare_promotions`, apply a promotion to one quote line an
 1. Copy `skills/promotions/assets/promotion.example.json` to a working file outside the repo; fill the product
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
-3. Pass: the log ends with "Applied: line <id>". Revenue Insights (Setup > Revenue Settings) must be on; it
-   turns on without Data Cloud [Measured: 2026-12-30, 264, scratch, one org]. Gates, matching, what was measured
-   and deleting by hand: [the runbook](references/post-spin-runbook.md#apply).
+3. Pass: the log ends with "Applied: line <id>". Revenue Insights (Setup > Revenue Settings; task
+   `enable_revenue_insights`) must be on; it turns on without Data Cloud [Measured: 2026-12-30, 264, scratch, one
+   org]. Gates, matching, what was measured and deleting by hand: [the runbook](references/post-spin-runbook.md#apply).
 
 Example 2 — a second promotion with the same discount does not take over.
 

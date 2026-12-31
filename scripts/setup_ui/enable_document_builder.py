@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from setup_page import Control, StepFailed, check_installed, run_step  # noqa: E402
+from setup_page import Control, check_installed, run_step, turn_on_pages  # noqa: E402
 
 _DOCGEN = "setup_industries_docgen-preference-toggle"
 _BUILDER = 'input[name="documentBuilderEnabled"]'
@@ -38,36 +38,7 @@ PAGES = (
 
 
 def steps(page, results):
-    for number, (path, controls) in enumerate(PAGES):
-        if number:
-            page.open(path)
-        else:
-            page.sign_in(path)
-        rows = []
-        for control in controls:
-            row = {"name": control.name, "before": "on" if page.read(control) else "off", "clicked": False}
-            rows.append(row)
-            results.data["controls"].append(row)
-            if row["before"] == "off":
-                row["clicked"] = page.turn_on(control)
-                if row["clicked"] is False:
-                    row["before"] = "on"  # its saved value had not loaded when it was read
-                else:
-                    page.wait_on(control)
-            if row["before"] == "on":
-                results.say(f"{control.name}: already on.")
-            page.reload()  # also what makes the page enable the next control
-            _confirm(page, control, row)  # now, so that a lost change is not reported for the next control
-            results.say(f"{control.name}: on after a reload.")
-        for control, row in list(zip(controls, rows))[:-1]:
-            _confirm(page, control, row)  # again: a later change on the page could have turned it off
-
-
-def _confirm(page, control, row):
-    row["after_reload"] = "on" if page.read(control, expect_on=True) else "off"
-    if row["after_reload"] != "on":
-        page.collect(control)
-        raise StepFailed(f"{control.name} was not on after the page was reloaded")
+    turn_on_pages(page, results, PAGES)  # PAGES read at call time, so a test can narrow it
 
 
 def main(argv=None):

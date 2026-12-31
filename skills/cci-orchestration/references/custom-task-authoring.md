@@ -519,6 +519,7 @@ tasks:
 | `rlm_analytics.py` | `EnableAnalyticsReplication` | Enable CRM Analytics replication |
 | `rlm_configure_revenue_settings.py` | `ConfigureRevenueSettings` | Revenue Settings page configuration |
 | `rlm_enable_document_builder_toggle.py` | `EnableDocumentBuilderToggle` | Turn on Document Builder, Design Document Templates and Document Templates Export: Playwright script through `setup_ui_utils.py`, or the Robot suite when Playwright isn't installed |
+| `rlm_enable_revenue_insights.py` | `EnableRevenueInsights` | Turn on Revenue Insights on Revenue Settings: Playwright script through `setup_ui_utils.py`; without Playwright a warning and no change (no Robot suite) |
 | `rlm_enable_constraints_settings.py` | `EnableConstraintsSettings` | Configure constraint engine settings |
 | `rlm_community.py` | `DeployNetworkMetadata`, `DeployNetworkMetadataWithFragments` | Deploy Network metadata with the org's sender address, substituted in the deploy package |
 | `rlm_cleanup_settings.py` | `CleanupSettingsForDev` | Remove unsupported settings before deploy |

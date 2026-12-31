@@ -71,7 +71,7 @@ flow ordering and feature-flag conditions.
 | [QB Consumption Demo Scenarios](guides/qb-consumption-demo-scenarios.md) | Ten usage/consumption demo scenarios (1–8 and 10 verified on Release 264; 9 platform-blocked), with worked arithmetic and execution-order guidance |
 | [Post-Billing Portal](guides/post-billing-portal.md) | Billing portal module setup and deployment |
 | [Lightning Themes](guides/lightning-themes.md) | How the build deploys and activates the QuantumBit theme without clicks (`activeThemeName` in `LightningExperience` settings), and how to ship your own theme the same way |
-| [Known limitations for Release 264](guides/known-limitations-264.md) | Features the build does not provision (approvals add-ons, tax engine extension, payment gateways, Data 360 billing features) |
+| [Known limitations for Release 264](guides/known-limitations-264.md) | Features the build does not provision (approvals add-ons, tax engine extension, payment gateways, Data 360 billing features, promotions for quote recommendations) |
 | [Prepare RLM Org Build Guide](guides/prepare-rlm-org-build-guide.md) | Walkthrough of the `prepare_rlm_org` flow steps |
 | [Build Harness](guides/build-harness.md) | Build harness profiles, resume, and reporting |
 

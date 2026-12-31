@@ -23,6 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO / "scripts" / "setup_ui"), str(REPO / "scripts" / "ai")]
 import check_robot_session_urls as scanner  # noqa: E402
 import enable_document_builder as step  # noqa: E402
+import enable_revenue_insights as insights  # noqa: E402
 import scratch_password  # noqa: E402  (setup_page's folder list has scripts/)
 import setup_page  # noqa: E402
 
@@ -88,6 +89,11 @@ DOCGEN = "".join(f"<setup_industries_docgen-preference-toggle><p>{key}</p>{switc
                      ("Export", _switch(data="MetadataPreference", tag="div")),
                      ("Design", _switch(tag='lightning-input data-name="DesignDocumentTemplatePreference"')),
                      ("True-Up", _switch(tag='lightning-input data-name="dataTrueUpPreference"'))))
+# Revenue Insights and, beside it, the Data Cloud switch that is never clicked.
+INSIGHTS = ("<runtime_revenue_admin_console-rev-lifecycle-mgmt-settings><p>Revenue Settings</p>" + "".join(
+    _switch(name, tag=f'runtime_revenue_admin_console-rev-lifecycle-mgmt-toggle data-name="{name}"')
+    for name in ("revenueInsightsEnabled", "revInsightsDataCloudEnabled"))
+    + "</runtime_revenue_admin_console-rev-lifecycle-mgmt-settings>")
 
 
 class FakeOrg:
@@ -96,7 +102,8 @@ class FakeOrg:
                  loses=(), resets=None):
         self.on = {name: name in on for name in ("instantPricingEnabled", "documentBuilderEnabled",
                                                  "MetadataPreference", "DesignDocumentTemplatePreference",
-                                                 "dataTrueUpPreference")}
+                                                 "dataTrueUpPreference", "revenueInsightsEnabled",
+                                                 "revInsightsDataCloudEnabled")}
         self.saves, self.prompt, self.missing_loads = saves, prompt, missing_loads
         self.sign_ins = sign_ins or []
         self.body = body or {}
@@ -132,7 +139,7 @@ class FakeOrg:
 
 
 class SetupUiBrowserTest(unittest.TestCase):
-    def run_step(self, org, named=None, **seconds):
+    def run_step(self, org, named=None, steps=step.steps, **seconds):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
@@ -153,7 +160,7 @@ class SetupUiBrowserTest(unittest.TestCase):
                   "LOGIN_SECONDS": 1, **seconds}
         with mock.patch.multiple(setup_page, **limits), mock.patch("builtins.print") as printed, \
                 mock.patch.object(setup_page, "fetch_session_url", return_value=FRONTDOOR):
-            code = setup_page.run_step(step.steps, "my-org", self.folder, browser=browser, **(named or {}))
+            code = setup_page.run_step(steps, "my-org", self.folder, browser=browser, **(named or {}))
         self.printed = "\n".join(str(call.args[0]) for call in printed.call_args_list)
         self.result = json.loads((self.folder / "result.json").read_text())
         timeline = self.folder / "timeline.jsonl"  # absent only when no page opened at all
@@ -410,6 +417,37 @@ class SetupUiBrowserTest(unittest.TestCase):
         self.assertEqual(self.run_step(org), 1)
         self.assertIn("Design Document Templates did not appear", self.result["failure"]["reason"])
         self.assertIn("RenamedPreference", [row.get("data_name") for row in self.result["evidence"][0]["structure"]])
+
+    # Revenue Insights: one switch, and the Data Cloud switch beside it untouched.
+    def insights_org(self, body=INSIGHTS, **options):
+        return FakeOrg(body={insights.PAGES[0][0]: body}, **options)
+
+    def test_revenue_insights_off_is_turned_on_and_data_cloud_is_left_alone(self):
+        org = self.insights_org()
+        self.assertEqual(self.run_step(org, steps=insights.steps), 0, self.printed)
+        self.assertEqual(org.changes, [("revenueInsightsEnabled", "true")])
+        self.assertFalse(org.on["revInsightsDataCloudEnabled"])
+        self.assertEqual([(c["name"], c["before"], c["clicked"], c["after_reload"]) for c in self.result["controls"]],
+                         [("Revenue Insights", "off", True, "on")])
+
+    def test_revenue_insights_already_on_clicks_nothing(self):
+        org = self.insights_org(on=("revenueInsightsEnabled",))
+        self.assertEqual(self.run_step(org, steps=insights.steps), 0, self.printed)
+        self.assertEqual(org.changes, [])
+        self.assertEqual([(c["before"], c["clicked"], c["after_reload"]) for c in self.result["controls"]],
+                         [("on", False, "on")])
+
+    def test_revenue_insights_that_loads_late_is_not_clicked_off(self):
+        org = self.insights_org(on=("revenueInsightsEnabled",), value_ms=3500, locked_until_loaded=True)
+        self.assertEqual(self.run_step(org, steps=insights.steps), 0, self.printed)
+        self.assertEqual(org.changes, [])
+        self.assertTrue(org.on["revenueInsightsEnabled"])
+
+    def test_missing_revenue_insights_fails_and_clicks_nothing(self):
+        org = self.insights_org(body=INSIGHTS.replace('name="revenueInsightsEnabled"', 'name="renamed"'))
+        self.assertEqual(self.run_step(org, steps=insights.steps), 1)
+        self.assertIn("Revenue Insights did not appear", self.result["failure"]["reason"])
+        self.assertEqual(org.changes, [])
 
     def test_two_matches_click_nothing(self):
         path, _ = step.PAGES[0]

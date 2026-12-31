@@ -10,9 +10,9 @@ Rules: [matching-and-tie-rules.md](matching-and-tie-rules.md).
 ## Why setup stays out of builds
 
 Policy: promotion setup stays out of every build. [Repo: cumulusci.yml] The first reason is measured: on a
-fresh build the promotions rule library is absent, and the refresh action too until Revenue Insights is
-switched on [Measured: 2026-12-30, 264, scratch, one org] (see Org prerequisites), so a build step would
-have nothing to run against. [Measured: 2026-11-30, 264, partial fresh scratch build]
+fresh build the promotions rule library is absent (see Org prerequisites), so a build step would have
+nothing to run against; the refresh action was absent too on a build that had no Revenue Insights step (it
+stopped at step 23). [Measured: 2026-11-30, 264, partial fresh scratch build]
 
 A second, weaker reason concerns template-based orgs. Populated rule libraries and `Promotion` rows are not
 known to survive a spin or clone, so treat them as post-spin data:
@@ -80,17 +80,14 @@ Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build h
 | Licences | `GlobalPromotionsMgmtBasicPsl` and `RevPromotionsManagementPsl` active; only `PromotionViewer` permission set |
 
 [Measured: 2026-11-30, 264, partial fresh scratch build, stopped at step 23]
-That the unrun steps do not change these results is [inferred]: no step in `prepare_rlm_org`, nor any
-flow or task it calls, names Revenue Insights or the recommendation objects (`rg -i 'revenue ?insight|
-QuoteRecommendation|QuoteLineItemRecommendation'` over `cumulusci.yml`, `tasks/`, `robot/`, `unpackaged/`,
-`templates/`, `force-app/` and `orgs/` finds only this task and its yml entry). Step 26 sets Revenue Settings
-through browser automation, which that search cannot fully rule out. [Open: repeat the direct
-`RuleLibrary` insert, the promotions `GET` and the refresh action on a complete build; control: the same
-probes on this partial build. The describe, count and permission-set probes were repeated: see the
-paragraph on the 2026-12-21 complete build below]
-Given these probes, the task would stop on a fresh build, first at the missing promotions rule library and,
-with a quote, at the missing recommendation objects unless Revenue Insights has been switched on, and report
-which. [inferred]
+After step 26 switched Revenue Insights on, a fresh build had the recommendation object and the refresh
+action [Measured: 2026-12-30, 264, scratch, one org]; with `tso`, or when the step warns, the build leaves the
+switch as it was. [Repo: tasks/rlm_enable_revenue_insights.py]
+[Open: repeat the direct `RuleLibrary` insert, the promotions `GET` and the refresh action on a complete build;
+control: the same probes on this partial build. The describe, count and permission-set probes were
+repeated: see the paragraph on the 2026-12-21 complete build below]
+Given these probes, the task would stop on such a partial build, first at the missing promotions rule library
+and, with a quote, at the missing recommendation objects, and report which. [inferred]
 On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
 `refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264, scratch org]
 The recommendation objects and the refresh come from the Revenue Insights switch in Setup > Revenue Settings.
@@ -122,13 +119,13 @@ session; nothing was saved as that user]
 
 From 2026-12-21 until that one was taken out they turned on all four. A COMPLETE default build from such a shape
 differs in two things from the partial build in the table above: `PromotionProduct` is describable, and the standard
-permission sets `PromotionDesignerBasic`, `DataCloudSegmentAccessForPromotionDesigner` and
-`RevPromotionsManagement` exist beside `PromotionViewer` (the build assigns none of them; `prepare_promotions`
-assigns the first and the third to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are
-describable, `Promotion` has 0 rows, only a `Dfo` rule library exists, and `QuoteLineItemRecommendation` and
-`QuoteRecommendationSummary` are absent. Not repeated:
-the direct `RuleLibrary` insert, the promotions `GET` and the refresh action. The build completed and the
-quote-to-cash check (`verify_quote_to_cash`) passed on it, so the settings did not break that check.
+permission sets `PromotionDesignerBasic`, `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`
+exist beside `PromotionViewer` (the build assigns none of them; `prepare_promotions` assigns the first and the third
+to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are describable,
+`Promotion` has 0 rows, only a `Dfo` rule library exists, and `QuoteLineItemRecommendation` and
+`QuoteRecommendationSummary` are absent (that build had no step that switches on Revenue Insights). Not repeated: the direct `RuleLibrary` insert, the promotions
+`GET` and the refresh action. The build completed and the quote-to-cash check
+(`verify_quote_to_cash`) passed on it, so the settings did not break that check.
 [Measured: 2026-12-21, 264, enterprise scratch shape, fresh default build through the build harness]
 On a fresh harness build the object was not describable until the switch was turned on (that build had no
 step that switches on Revenue Insights). [Measured: 2026-12-30, 264, scratch, one org]
@@ -417,9 +414,10 @@ Run live without a quote on an org that has a promotions library: create (rule c
 activate, rerun ("Reusing existing promotion", configuration unchanged), status, revert (promotion off,
 existing promotions untouched) and a second revert ("Already reverted"). Control, `IsActive` of the new
 promotion: false before apply, true after apply, false after revert, unchanged after the second revert.
-[Measured: 2026-11-30, 264, scratch org, no quote] On a scratch org without Revenue Insights the `quote_id`
-path could not run (`QuoteLineItemRecommendation` not describable, refresh answered "Unsupported action
-type"). On an org with Revenue Insights on and the quote's `IsRevenueRecommendationEnabled` true, apply with
+[Measured: 2026-11-30, 264, scratch org, no quote] On the scratch org used to test the flow (Revenue Insights
+likely off [inferred]) the `quote_id` path could not run (`QuoteLineItemRecommendation` not describable,
+refresh answered "Unsupported action type"). On an org with Revenue Insights on and the quote's
+`IsRevenueRecommendationEnabled` true, apply with
 `quote_id`, rerun and revert were run live, when the task still used the library of step 7 and revert repriced nothing
 (the current path: [Known limitations](#known-limitations)): apply ended "Applied: line ... resulting in a $1500.0 discount",
 the rerun reused the promotion and verified again, and revert deactivated it, refreshed, and the incumbent
@@ -452,6 +450,7 @@ Two gates come first: Revenue Insights for the org ([Org prerequisites](#org-pre
 model must equal the definition's, and the largest discount wins (measured with the cart library; under
 `FirstEligiblePromotion` see [Known limitations](#known-limitations)). To delete a promotion by hand, revert,
 deactivate, then delete; a library that has held a promotion cannot be deleted: [Delete](#delete-by-hand).
+[Open: the same chain on a fresh build whose Revenue Insights step ran]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.
