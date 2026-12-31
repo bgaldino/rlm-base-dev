@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diff Context Definitions (read-only) — the drift tool.
+r"""Diff Context Definitions (read-only) — the drift tool.
 
 Two modes (the **target org is always the examined/right side**; the baseline is
 the source org or the plan on the left):
@@ -40,16 +40,24 @@ Caveats
   ``sourceContextNode`` / ``sourceContextAttribute``, a *changed* CONTEXT source
   is not detected — only its presence/absence. Confirm CONTEXT sources with
   ``describe_context``.
+
+Org access: reads.
+
+Exit codes: 0 compared, whether or not anything differs; 1 a call failed, or no definition can be built
+from the plan (a ``contexts`` entry that is not an object is skipped); 2 wrong options, a plan that cannot be read,
+no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
+    UNREADABLE,
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     connect_get,
@@ -360,6 +368,23 @@ def _load_plan_models(manifest_path: Path) -> dict:
     return models
 
 
+def read_plan(plan_file: str) -> dict:
+    """The models of a ``--plan-file``; ValueError, a caller's exit 2, when it cannot be read, and ContextClientError,
+    exit 1, when it can but is not a plan or defines nothing."""
+    path = Path(plan_file).resolve()
+    if not path.is_file():
+        raise ValueError(f"plan file not found: {plan_file}")
+    try:
+        models = _load_plan_models(path)
+    except UNREADABLE as exc:
+        raise ValueError(f"plan file {plan_file} cannot be read: {exc}") from exc
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ContextClientError(f"plan file {plan_file} is not a valid plan: {exc}") from exc
+    if not models:
+        raise ContextClientError("plan declared no definitions (no developerName).")
+    return models
+
+
 def _merge_models(base: dict, extra: dict):
     for key in ("nodes", "attributes", "tags"):
         base[key].update(extra.get(key) or {})
@@ -439,7 +464,7 @@ def _render_human(diffs: dict, left_label: str, right_label: str,
 # ---- main ------------------------------------------------------------------
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Diff Context Definitions (read-only).")
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username for the examined org — the right side of the "
@@ -490,17 +515,17 @@ def main(argv=None) -> int:
             parser.error("use EITHER --developer-name (same name both orgs) OR the "
                          "--source-dev-name/--target-dev-name pair, not both.")
 
+    plan_models = {}
+    if args.plan_file:
+        try:
+            plan_models = read_plan(args.plan_file)
+        except (ValueError, ContextClientError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return exit_code(exc)
+    print(f"Org: {args.target_org}" + (f" (source: {args.source_org})" if args.source_org else ""), file=sys.stderr)
+
     try:
         if args.plan_file:
-            plan_path = Path(args.plan_file).resolve()
-            if not plan_path.is_file():
-                print(f"Error: plan file not found: {args.plan_file}", file=sys.stderr)
-                return 1
-            plan_models = _load_plan_models(plan_path)
-            if not plan_models:
-                print("Error: plan declared no definitions (no developerName).",
-                      file=sys.stderr)
-                return 1
             diffs = {}
             target_index = _definition_index(args.target_org, args.api_version)
             for name, plan_model in plan_models.items():
@@ -536,7 +561,7 @@ def main(argv=None) -> int:
             plan_mode = False
     except ContextClientError as exc:
         print(f"Error: {exc}", file=sys.stderr)
-        return 1
+        return exit_code(exc)
 
     if args.json:
         # Prune unchanged definitions for a focused machine payload.

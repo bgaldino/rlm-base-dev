@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply an additive Context Definition plan to an org.
+r"""Apply an additive Context Definition plan to an org.
 
 Live-proven, for **one-off exploration and updates** outside the org build. The
 org-*build* path is the CumulusCI task ``manage_context_definition``
@@ -25,6 +25,14 @@ Preflight order (mirrors the skill's Quick Rule 6):
   3. ``--dry-run`` (log the intended call sequence, no mutation)
   4. real apply with ``--verify``
 
+Org access: writes.
+
+Exit codes: 0 applied, nothing to do, logged by ``--dry-run``, or the plan passed ``--validate-only``; 1 the plan
+has an error, the org's definition does not fit it, or a call failed; 2 wrong options, a plan that cannot be read,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1. With both ``--skip-lint`` and ``--validate-only`` no plan is read and the
+exit code is 0.
+
 Examples
 --------
     # dry-run the Approvals plan (no org mutation; prints ordered call sequence)
@@ -38,7 +46,6 @@ Examples
         --target-org rlm-base__beta --verify --activate
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -46,7 +53,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
 from scripts.context_service._payload import refuse_rules_given_twice, refuse_unreadable_entries  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import (  # noqa: E402
+    UNREADABLE, CommandArgumentParser, ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint, exit_code as code_for)
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
 
@@ -85,8 +93,8 @@ def _load_manifest_plans(manifest_path: Path):
     return plans
 
 
-def _offline_lint(manifest_path: Path) -> bool:
-    """Run the offline validator; return True if no ERRORs. Prints a summary."""
+def _offline_lint(manifest_path: Path) -> int:
+    """Run the offline validator and print a summary: 0 without ERRORs, 2 for a file that cannot be read, else 1."""
     result = validate_manifest(manifest_path)
     errors = result.errors
     warnings = result.warnings
@@ -96,9 +104,9 @@ def _offline_lint(manifest_path: Path) -> bool:
     if errors:
         eprint(f"Offline lint: {len(errors)} error(s), {len(warnings)} warning(s) — "
                f"fix errors before applying.")
-        return False
+        return 2 if result.unreadable else 1
     eprint(f"Offline lint OK ({len(warnings)} warning(s)).")
-    return True
+    return 0
 
 
 def _render_verification(verification: dict) -> None:
@@ -150,10 +158,7 @@ def _render_verification(verification: dict) -> None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Apply an additive Context Definition plan to an org "
-                    "(one-off updates; org build uses manage_context_definition).",
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--plan-file", required=True,
@@ -198,17 +203,18 @@ def main(argv=None) -> int:
 
     # 1. Offline lint preflight.
     if not args.skip_lint:
-        if not _offline_lint(manifest_path):
-            return 1
+        failed = _offline_lint(manifest_path)
+        if failed:
+            return failed
     if args.validate_only:
         eprint("validate-only: offline lint complete; no org mutation performed.")
         return 0
 
     try:
         plans = _load_manifest_plans(manifest_path)
-    except (ValueError, OSError, json.JSONDecodeError) as exc:
+    except (ValueError, OSError) as exc:
         eprint(f"Failed to load plan: {exc}")
-        return 2
+        return 2 if isinstance(exc, UNREADABLE) else 1
 
     # Every plan's entries, before the first plan is applied.
     for plan in plans:
@@ -226,6 +232,7 @@ def main(argv=None) -> int:
     if args.no_activate:
         activate = False
 
+    eprint(f"Org: {args.target_org}")
     transport = Transport(
         target_org=args.target_org, api_version=args.api_version,
         dry_run=args.dry_run, logger=eprint,
@@ -254,7 +261,8 @@ def main(argv=None) -> int:
         except (ContextClientError, ValueError) as exc:
             eprint(f"FAILED for {dev}: {exc}")
             applier.after_failure()
-            exit_code = 1
+            # A ValueError here is a plan that the org's definition does not fit: failed work, not unread input.
+            exit_code = code_for(exc, transport) if isinstance(exc, ContextClientError) else 1
             # Stop, as the task does: a later entry can activate the definition that failed.
             left = [f"entry {i} ({name_of(p)})" for i, p in enumerate(plans[number:], start=number + 1)]
             if left:

@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Describe one Context Definition in detail (read-only) — the "understand mapping" tool.
+r"""Describe one Context Definition in detail (read-only) — the "understand mapping" tool.
 
 GETs a definition via the Connect API and pretty-prints the version-centric
 structure: definition -> active version -> nodes -> attributes -> mappings ->
 node mappings -> hydration.
 
 Auth is delegated to the sf CLI (see _client.py) — no tokens are handled here.
+
+Org access: reads.
+
+Exit codes: 0 shown; 1 a call failed or no such definition; 2 wrong options, no ``sf`` CLI, or no
+connection or sign-in to the org.
 
 Usage:
     python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
@@ -19,7 +24,6 @@ GET behavior. The parsing mirrors tasks/rlm_context_service.py, which reads the
 same endpoint.
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -28,10 +32,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service import _model  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     active_version,
     connect_get,
+    is_refusal,
     definition_developer_name,
     eprint,
     iter_nodes,
@@ -130,7 +137,7 @@ def _print_human(defn: dict):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Describe a Context Definition.")
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument(
         "--target-org",
         action=OneOrg, required=True,
@@ -145,6 +152,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument("--json", action="store_true", help="Emit raw normalized JSON; a binding the GET leaves out is added and marked bindingNotShown.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     try:
         context_id = args.context_id
@@ -163,12 +171,15 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if isinstance(defn, list):
         defn = defn[0] if defn and isinstance(defn[0], dict) else {}
     if not isinstance(defn, dict) or not defn:
         eprint("Error: empty or unexpected response for the context definition.")
+        return 1
+    if is_refusal(defn):  # an unknown id is answered with HTTP 200
+        eprint(f"Error: the org returned no context definition '{context_id}': {json.dumps(defn)[:500]}")
         return 1
     defn = show_stored_bindings(defn, args.target_org, args.api_version)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutate one Context Definition artifact in place.
+r"""Mutate one Context Definition artifact in place.
 
 Live-proven, for one-off **granular** edits to an **existing** definition — flip
 an attribute's ``IsTransient``, re-designate the default context mapping, add /
@@ -37,6 +37,12 @@ Ops (mutually exclusive):
                                            has two node mappings for the node.
   --remove-tag TAGNAME                     Remove a custom tag (delete; blocked
                                            while active — use --deactivate-first).
+
+Org access: deletes.
+
+Exit codes: 0 done, nothing to do, or previewed; 1 refused, a call failed, or no such definition; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 
 Examples
 --------
@@ -89,6 +95,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     DEFAULT_API_VERSION,
     LEFT_INACTIVE,
     OneOrg,
@@ -142,10 +150,7 @@ def _describe_plan(change):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Mutate one Context Definition artifact in place "
-                    "(one granular edit; org build uses manage_context_definition).",
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     ident = parser.add_mutually_exclusive_group(required=True)
@@ -181,6 +186,7 @@ def main(argv=None) -> int:
                         help=f"API version (default {DEFAULT_API_VERSION}).")
     parser.add_argument("--json", action="store_true", help="Emit the result summary as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint("mutate_context.py — one granular in-place edit. The org-build path for "
            "context changes is a plan via manage_context_definition.")
@@ -300,11 +306,11 @@ def main(argv=None) -> int:
     except ContextClientError as exc:
         eprint(f"\nFAILED: {exc}")
         mut.after_failure(args.reactivate)
-        return 1
+        return exit_code(exc, transport)
     except (ValueError, argparse.ArgumentTypeError) as exc:
         eprint(f"\nFAILED: {exc}")
         mut.after_failure(args.reactivate)
-        return 2
+        return 1 if getattr(transport, "wrote", False) else 2
     except BaseException:  # Ctrl-C too
         mut.after_failure(args.reactivate)
         raise
