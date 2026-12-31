@@ -131,6 +131,16 @@ def browser():
     for switch in ("--headless=new", "--no-sandbox"):
         options.add_argument(switch)
 """
+# A browser's options, made by a class with the name `Options`; {} takes what else in the file binds that name.
+CHROME_CLASS = """
+def browser():
+    from selenium.webdriver.chrome.options import Options
+    options = Options()
+    options.add_argument("--headless=new")
+
+{}
+"""
+MORE_OPTIONS = "    options = Options()\n    options.add_argument('--org')\n"
 
 
 def test_what_passes():
@@ -152,6 +162,8 @@ def test_what_passes():
         ("the same with the options class imported by its name", {TOOL: SCRIPT + BROWSER.replace(
             "from selenium import webdriver", "from selenium.webdriver.chrome.options import Options as BrowserOptions").replace(
             "webdriver.ChromeOptions", "BrowserOptions")}),
+        ("the same class imported from Selenium in two functions", {TOOL: SCRIPT + CHROME_CLASS.format(
+            "def second():\n    from selenium.webdriver.edge.options import Options\n" + MORE_OPTIONS)}),
         ("a module with another if at the top", {KIT: "def run():\n    pass\n\n\nif x:\n    y = 1\n"}),
         ("a script that imports only the standard library and an installed package, without the path lines", {
             TOOL: READS.replace(LINES, "").replace("from kit.core import run\nfrom toy_errors import ToyError\n", "import requests\n")}),
@@ -225,6 +237,17 @@ def test_what_is_found():
         ("option names in a list", "option-names", {TOOL: changed('"toy"', "*NAMES")}),
         *((f"{label}, beside a Selenium browser", rule, {TOOL: changed('"toy"', name) + BROWSER}) for label, rule, name in (
             ("a parser's option name in a variable", "option-names", "NAME"), ("a parser's --org", "org-option", '"--org"'))),
+        # The class that makes the options is called by a name that something else in the file binds too.
+        *((f"`Options` is Selenium's and also {label}", "org-option", {TOOL: SCRIPT + CHROME_CLASS.format(other)}) for label, other in (
+            ("a parser, imported in another function", "def second():\n    from argparse import ArgumentParser as Options\n" + MORE_OPTIONS),
+            ("a parameter that defaults to a parser", "def second(Options=argparse.ArgumentParser):\n" + MORE_OPTIONS),
+            ("an assigned name", "def second():\n    Options = argparse.ArgumentParser\n" + MORE_OPTIONS),
+            ("a function", "def second():\n    def Options():\n        return argparse.ArgumentParser()\n" + MORE_OPTIONS),
+            ("a class", "def second():\n    class Options(argparse.ArgumentParser):\n        pass\n" + MORE_OPTIONS),
+            ("a module", "def second():\n    import Options\n" + MORE_OPTIONS),
+            ("the first part of a module's name", "def second():\n    import Options.toy\n" + MORE_OPTIONS),
+            ("the rest of a pattern", "def second(x):\n    match x:\n        case {**Options}:\n            pass\n" + MORE_OPTIONS),
+            ("maybe in a star import", "from toy import *\n\n\ndef second():\n" + MORE_OPTIONS))),
         # Each of these may hold a parser, so its options are read as a parser's are: --org, and a name in a variable.
         *((label, "option-names", {TOOL: SCRIPT + BROWSER.replace('"--org"', '"--toy"').replace(old, new)}) for label, old, new in (
             ("a parser with the name `options`", "webdriver.ChromeOptions()", "argparse.ArgumentParser(description=__doc__)"),
@@ -1298,6 +1321,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=613)
+    harness = Harness("script contract", expected=623)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
