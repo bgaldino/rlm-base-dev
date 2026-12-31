@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.build_harness.harness.config import load_prepare_steps
+from scripts.build_harness.harness.config import Step, load_prepare_steps
 from scripts.build_harness.harness.io import load_json, write_json
 
 
@@ -39,8 +39,40 @@ def _run_args(run_id: str | None, fmt: str = "json") -> argparse.Namespace:
         keep_orgs=False,
         prune_older_than=None,
         snapshot=None,
+        adopt_scratch_id=None,
         format=fmt,
     )
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        ({"scenario": None, "keep_orgs": True}, "exactly one --scenario"),
+        ({"scenario": ["ent-default"], "keep_orgs": False}, "requires --keep-orgs"),
+        ({"scenario": ["ent-default"], "keep_orgs": True, "snapshot": "base"}, "cannot be combined"),
+        ({"scenario": ["ent-default"], "keep_orgs": True}, "15- or 18-character"),
+    ],
+)
+def test_adoption_cli_rejects_unsafe_or_invalid_contract_before_run_dir(tmp_path, monkeypatch, changes, message) -> None:
+    output_root = tmp_path / "runs"
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    args = _run_args("adopt-invalid")
+    args.adopt_scratch_id = "00D000000000000AAA"
+    for key, value in changes.items():
+        setattr(args, key, value)
+    if message == "15- or 18-character":
+        args.adopt_scratch_id = "not-an-org-id"
+    with pytest.raises(ValueError, match=message):
+        harness.cmd_run(args)
+    assert not (output_root / "adopt-invalid").exists()
+
+
+def test_parser_exposes_adopt_scratch_id_option() -> None:
+    parsed = harness.build_parser().parse_args([
+        "run", "--scenario", "ent-default", "--keep-orgs", "--adopt-scratch-id", "00D000000000000AAA",
+    ])
+    assert parsed.adopt_scratch_id == "00D000000000000AAA"
+    assert parsed.scenario == ["ent-default"] and parsed.keep_orgs is True
 
 
 def _report_args(run_id: str, fmt: str = "json") -> argparse.Namespace:
@@ -74,6 +106,24 @@ def test_cmd_run_rejects_existing_run_id_directory(tmp_path, monkeypatch, capsys
     assert "already exists" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("status, expected_exit", [("paused", 4), ("unexpected", 10)])
+def test_cmd_run_pause_exit_and_unknown_status_fails(tmp_path, monkeypatch, status, expected_exit) -> None:
+    output_root = tmp_path / "runs"
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(harness, "load_cci", lambda _path: {"project": {"name": "rlm-base"}})
+    monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {})
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda *_a: [])
+    monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "org_shape": "ent"}])
+    monkeypatch.setattr(harness, "select_scenarios", lambda items, _selected: items)
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_kwargs: {"status": status, "scenario_id": "ent-default"})
+    monkeypatch.setattr(harness, "write_analysis_artifacts", lambda *_a, **_k: {})
+    monkeypatch.setattr(harness, "write_agent_summary", lambda *_a, **_k: None)
+    monkeypatch.setattr(harness, "render_report", lambda *_a, **_k: "report")
+    args = _run_args("run-status")
+    args.scenario = ["ent-default"]
+    assert harness.cmd_run(args) == expected_exit
+
+
 def test_cmd_resume_blocks_when_checkpoint_flags_drift_from_empty_dict(tmp_path, monkeypatch) -> None:
     output_root = tmp_path / ".harness" / "runs"
     run_dir = output_root / "run-1"
@@ -99,6 +149,35 @@ def test_cmd_resume_blocks_when_checkpoint_flags_drift_from_empty_dict(tmp_path,
 
     exit_code = harness.cmd_resume(_resume_args("run-1"))
     assert exit_code == harness.EXIT_RESUME_BLOCKED
+
+
+def test_cmd_resume_rejects_invalid_stop_target_without_touching_the_summary(tmp_path, monkeypatch) -> None:
+    output_root = tmp_path / ".harness" / "runs"
+    run_dir = output_root / "run-stop"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    write_json(scenario_dir / "checkpoint.json", {
+        "failed_step": 2, "last_successful_step": 1, "org_alias": "harness-ent-default-3",
+    })
+    write_json(run_dir / "run_summary.json", {"run_id": "run-stop", "status": "failed", "scenario_results": []})
+    before = (run_dir / "run_summary.json").read_text()
+
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(harness, "load_cci", lambda _path: {})
+    monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {})
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci, _flow: [
+        Step(step_number=n, target_type="task", target_name=f"t{n}", when=None) for n in (1, 2, 3)
+    ])
+    monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "flag_overrides": {}}])
+    monkeypatch.setattr(harness, "select_scenarios", lambda items, _selected: items)
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_k: pytest.fail("must not run"))
+    args = _resume_args("run-stop")
+    args.stop_after_step = 99
+    args.no_stop_after_step = False
+
+    assert harness.cmd_resume(args) == harness.EXIT_CONFIG_ERROR
+    assert (run_dir / "run_summary.json").read_text() == before
+    assert not (run_dir / "report.md").exists()
 
 
 def test_cmd_resume_allows_missing_checkpoint_flags(tmp_path, monkeypatch) -> None:
@@ -133,6 +212,89 @@ def test_cmd_resume_allows_missing_checkpoint_flags(tmp_path, monkeypatch) -> No
 
     exit_code = harness.cmd_resume(_resume_args("run-2"))
     assert exit_code == harness.EXIT_SUCCESS
+
+
+@pytest.mark.parametrize("sibling, resumed, overall, code", [
+    ("paused", "success", "paused", 0),
+    ("failed", "paused", "failed", 4),
+    ("success", "paused", "paused", 4),
+    ("paused", "failed", "failed", 10),
+    ("success", "success", "success", 0),
+])
+def test_resume_reports_whole_matrix_but_exits_for_selected_scenario(
+    tmp_path, monkeypatch, sibling, resumed, overall, code,
+) -> None:
+    run_dir = tmp_path / "run-matrix"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    write_json(scenario_dir / "checkpoint.json", {"org_alias": "worker-org", "resume_from_step": 2})
+    write_json(run_dir / "run_summary.json", {"run_id": run_dir.name, "scenario_results": [
+        {"scenario_id": "ent-default", "status": "paused"},
+        {"scenario_id": "dev-default", "status": sibling},
+    ]})
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", tmp_path)
+    monkeypatch.setattr(harness, "load_cci", lambda _path: {})
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda *_: [])
+    monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default"}])
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_: {"scenario_id": "ent-default", "status": resumed})
+    monkeypatch.setattr(harness, "write_analysis_artifacts", lambda *_: {})
+    monkeypatch.setattr(harness, "write_agent_summary", lambda *_: None)
+    monkeypatch.setattr(harness, "render_report", lambda *_: "report")
+    assert harness.cmd_resume(_resume_args(run_dir.name)) == code
+    assert load_json(run_dir / "run_summary.json")["status"] == overall
+
+
+@pytest.mark.parametrize("checkpoint_id, run_id, scenario_id", [
+    (None, "00D000000000000AAA", "00D000000000000AAA"),
+    ("00D000000000001", "00D000000000000AAA", "00D000000000000AAA"),
+    ("00D000000000000", "00D000000000000AAA", "00D000000000000AAB"),
+    ("00D000000000000", None, "00D000000000000"),
+])
+def test_resume_rejects_drift_in_adopted_id(tmp_path, monkeypatch, checkpoint_id, run_id, scenario_id) -> None:
+    run_dir = tmp_path / "run-adopt-drift"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    checkpoint = {"org_alias": "worker-org", "resume_from_step": 2}
+    if checkpoint_id is not None:
+        checkpoint["adopted_org_id"] = checkpoint_id
+    write_json(scenario_dir / "checkpoint.json", checkpoint)
+    write_json(run_dir / "run_manifest.json", {"adopted_org_id": run_id})
+    write_json(scenario_dir / "scenario_manifest.json", {"adopted_org_id": scenario_id})
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", tmp_path)
+    monkeypatch.setattr(harness, "load_cci", lambda _path: {})
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda *_: [])
+    monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default"}])
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_: pytest.fail("attempted resume"))
+    assert harness.cmd_resume(_resume_args(run_dir.name)) == harness.EXIT_RESUME_BLOCKED
+
+
+def test_cmd_resume_preserves_adopted_org_identity_and_never_requests_cleanup(tmp_path, monkeypatch) -> None:
+    output_root = tmp_path / "runs"
+    run_dir = output_root / "run-adopt-resume"
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    scenario_dir.mkdir(parents=True)
+    write_json(run_dir / "run_manifest.json", {"adopted_org_id": "00D000000000000AAA"})
+    write_json(scenario_dir / "scenario_manifest.json", {"adopted_org_id": "00D000000000000"})
+    write_json(scenario_dir / "checkpoint.json", {
+        "failed_step": 4, "last_successful_step": 3, "org_alias": "worker-org",
+        "org_shape": "ent", "effective_flags": {}, "adopted_org_id": "00D000000000000AAA",
+        "consumed_stop_after_step": True,
+    })
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(harness, "load_cci", lambda _path: {})
+    monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {})
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda *_a: [])
+    monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "org_shape": "ent", "flag_overrides": {}}])
+    monkeypatch.setattr(harness, "select_scenarios", lambda items, _selected: items)
+    calls = []
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **kwargs: calls.append(kwargs) or {"status": "success", "scenario_id": "ent-default"})
+    monkeypatch.setattr(harness, "write_analysis_artifacts", lambda *_a, **_k: {})
+    monkeypatch.setattr(harness, "write_agent_summary", lambda *_a, **_k: None)
+    monkeypatch.setattr(harness, "render_report", lambda *_a, **_k: "report")
+    assert harness.cmd_resume(_resume_args("run-adopt-resume")) == harness.EXIT_SUCCESS
+    assert calls[0]["keep_orgs"] is True
+    assert calls[0]["adopt_scratch_id"] == "00D000000000000AAA"
+    assert calls[0]["no_stop_after_step"] is False
 
 
 def test_cmd_resume_blocks_when_org_shape_drifted_from_checkpoint(tmp_path, monkeypatch) -> None:
@@ -418,9 +580,7 @@ def test_a_tested_record_has_one_of_the_two_forms() -> None:
 
 def test_a_tested_record_may_not_name_a_branch_commit_as_if_it_were_on_main(tmp_path) -> None:
     def commit(message: str) -> str:
-        settings = ("user.name=t", "user.email=t@example.com", "commit.gpgsign=false", "core.hooksPath=/dev/null")
-        options = [part for setting in settings for part in ("-c", setting)]
-        _git(tmp_path, *options, "commit", "-q", "--allow-empty", "-m", message, check=True)
+        _git(tmp_path, "commit", "-q", "--allow-empty", "-m", message, check=True)
         return _git(tmp_path, "rev-parse", "HEAD", check=True).stdout.strip()
 
     def problem(commit: str) -> str:

@@ -12,7 +12,84 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 - `scripts/build_harness/harness/provenance.py` - stamp parsing and provenance output
 - `scripts/build_harness/harness/reporting.py` - reports and analysis artifacts
 - `scripts/build_harness/harness/io.py` - JSON/JSONL/time/directory helpers
-- `scripts/build_harness/tui/` - Textual CCI Build Manager TUI
+- `scripts/build_harness/tui/` - Textual RLM Build Manager TUI
+- `scripts/build_harness/isolated/` captures source and runs the isolated
+  [Docker workflow](../../../docs/guides/isolated-docker-builds.md#what-runs-where).
+  Host signup checks the active Hub registration. URL login alone may leave
+  the worker CLI treating the scratch org as a regular org. After matching
+  IDs, the coordinator uses the CLI's bundled library to restore scratch
+  status and expiry. `host_adoption.py` registers a created CCI `ScratchOrgConfig`
+  with the expected ID and no lazy-signup file. Persona logins are allowed
+  only for the same scratch org after adoption.
+
+- `isolated/live.py` coordinates admissions, attempts, recovery and cleanup.
+  `live_docker.py` owns pinned local workers, `live_auth.py` checks aliases, hub
+  quotas and scratch identity, `readiness.py` verifies the actual table set and
+  strict catalog status, and `telemetry.py` records safe progress events and resource
+  samples. See the [live commands](../../../docs/guides/isolated-docker-builds.md)
+  and `tests/build_harness/isolated/test_live*.py` and `test_telemetry.py`.
+
+`isolated/admission.py` snapshots claims before reading limits. After confirmed
+signup, the first Hub response anchors `limits_safe_after` once in the claim:
+server time plus 301 seconds. A later response supplies both the counters and
+the time used to retire it. This covers the documented limits propagation
+bound without inferring consumption from counter changes. Unknown requests
+keep their reservation. Confirmation and finalization refresh claims without
+waiting; a failed refresh preserves the build outcome and claim. A stopped
+coordinator starts no optional refresh. `doctor` refreshes existing reservations
+under the same local lock, allowing short completed jobs to be pruned later.
+The [quota guidance](../../../docs/guides/isolated-docker-builds.md#hub-capacity-and-command-results)
+explains the operator path. `test_admission.py` covers durable deadlines, server
+time boundaries, confirmation races, setup refresh and stopped coordinators.
+
+- `isolated/verification.py` validates named lists in `config/verification-profiles.yml`
+  and required boolean inputs. Use `verification-profiles --format json` for discovery.
+  Register probes in `core_checks.py` or `portal_checks.py`. YAML selects IDs only.
+  Stage expectations before signup and limit reads to selected checks. Keep
+  legacy receipt comparisons stable. For standalone read-back use
+  `verify-org --target-org ALIAS --flags MANIFEST --verify-profile NAME --format json`.
+  See [verification examples](../../../docs/guides/isolated-docker-builds.md#choose-what-to-verify).
+
+## Add a read-only check
+
+To combine existing checks, add a lowercase profile in the launching checkout’s
+[verification-profiles.yml](../../../config/verification-profiles.yml).
+Keep `enhanced` and reserve `custom` for individual selections. For example,
+add the entry below and use `--verify-profile billing-site` or reopen the wizard.
+
+```yaml
+billing-site:
+  - billing_ui
+  - billing_portal
+```
+
+To implement a new check, use [check.py](../../../scripts/build_harness/isolated/check.py) for the contract
+and [portal_checks.py](../../../scripts/build_harness/isolated/portal_checks.py)
+for working examples. Register one `Check` in the appropriate module's `CHECKS`
+dictionary. If introducing a new module, include its dictionary in the
+`_catalog` call in `verification.py`. The CLI and TUI share that catalog.
+
+```python
+"billing_portal": Check(
+    "Billing Portal",
+    ("billing", "billing_portal", "billing_portal_deploy"),
+    _expect_billing_portal,
+    _verify_billing_portal,
+),
+```
+
+1. Pick a stable lowercase ID using letters, digits and underscores. Declare
+   all boolean inputs, including dependencies. The expectation function gets
+   only those keys. Return a JSON-compatible mapping including the disabled
+   case. Use `fields` for object-qualified field names to share describes.
+2. Compare read-only results with that mapping. Use the provided host and alias.
+   Return compact, non-sensitive evidence or raise `SalesforceError` on a
+   mismatch or incomplete response. When a check cannot apply, record
+   `status="skipped"` with a reason. For equality checks supply the optional
+   `records(spec)` function. The harness stages and verifies those rows together.
+3. Add tests for enabled, disabled, missing inputs and wrong results. Include
+   the ID in any relevant named profiles. A check can also be custom-only.
+   Exercise it with `verify-org` on a known target before relying on it.
 
 ## Scenarios and profiles
 
@@ -24,6 +101,31 @@ A profile's `tested` field is filled in by hand, only after a build of it passed
 There is no form for a commit that is only on a `release/*` or `preview/*` branch. `tests/build_harness/test_harness_cli.py` fails for a record without one of these forms, or whose `commit` is not on `main` (`upstream/main` or `origin/main` of the clone, so fetch first). In a clone that has neither, or a shallow one without that commit, the check for `main` is skipped; the required CI check has the full history. It can't check that the pull request holds the `branch_commit`.
 
 The CLI materializes each scenario into `scenarios/<scenario_id>/cci_project/` with an override-aware `cumulusci.yml`, then runs CCI from that project root so nested `when:` checks see the scenario flags.
+
+## Adoption, pause and isolated job evidence
+
+For a pre-registered CCI scratch config, `run` accepts exactly one
+`--scenario <id>`, `--keep-orgs` and `--adopt-scratch-id <Organization.Id>`.
+The harness verifies the CCI `ScratchOrgConfig` and matching Salesforce alias
+before build steps. It does not sign up or call `cci org info`. The adopted ID
+stays in the signup marker and checkpoints; `resume` rechecks it and always
+keeps the adopted org.
+
+See [local pause and resume](../../../docs/guides/build-harness.md#exit-codes)
+and [isolated stop requests](../../../docs/guides/isolated-docker-builds.md#pause-at-a-step-and-resume).
+An earlier manual pause preserves the later stop unless explicitly cleared.
+
+The isolated wrapper exports `RLM_BUILD_ATTEMPT` per harness invocation and writes
+start/finish markers. A bounded monitor wait is
+`python -m scripts.build_harness.isolated status <job> --wait-for terminal --timeout 300 --format table`.
+Inspect [Hub capacity and command results](../../../docs/guides/isolated-docker-builds.md#hub-capacity-and-command-results)
+for code 40. Do not retry automatically or delete unrelated orgs.
+
+### Decide what can be cleaned up
+
+Use the job's available actions and follow [cleanup and retention](../../../docs/guides/isolated-docker-builds.md#clean-up-an-isolated-build).
+Require explicit approval of the exact deletion target. Never auto-confirm a
+`prune --force` token. If the token changes, present the new preview first.
 
 ## Current TUI fidelity behavior
 
@@ -95,6 +197,20 @@ if it was killed, which `sfdmu_*` folders of `tasks/rlm_sfdmu.py` in the temp fo
 and in the TUI, as a `STOP_WARNING` event, to the banner, the exit screen and the terminal.
 
 `kill -9` of the harness cannot be handled: the command runs on.
+
+## Isolated attempt and task timing
+
+The isolated worker wrapper writes `.harness/attempt-<n>.started` and
+`.harness/attempt-<n>.finished` around each harness invocation and exports
+`RLM_BUILD_ATTEMPT=<n>`. The harness uses that attempt number for step and task
+events. These marker timestamps describe the observed invocation interval; they
+do not supply an outcome for a command with no recorded result.
+
+Nested task events with `event: task_interval`, `source: cci_log` and
+`status: observed` measure from the observed CCI task start marker to its next
+observed end marker. This is elapsed observation time only. It does not prove
+the nested task succeeded or failed. A task with no authoritative result remains
+`unknown` and must be investigated before reporting the step as complete.
 
 ## Tests to extend
 

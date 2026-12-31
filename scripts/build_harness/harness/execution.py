@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Seque
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
+from scripts.build_harness.harness.org_identity import matching_org_ids
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # scripts/, for the shared helper
 from sf_errors import sf_error_detail  # noqa: E402
@@ -420,6 +421,7 @@ def run_command(
     print_prefix: str = "",
     cwd: Optional[Path] = None,
     emit_output: bool = True,
+    on_line: Optional[Callable[[str], None]] = None,
     env: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, Any]:
     started_at = now_utc()
@@ -429,6 +431,8 @@ def run_command(
 
         def _handle_line(line: str) -> None:
             log_handle.write(f"{line}\n")
+            if on_line is not None:
+                on_line(line)
             if emit_output:
                 print(f"{print_prefix}{line}" if print_prefix else line, flush=True)
 
@@ -589,7 +593,8 @@ def probe_org(
     list, or an unreadable list, leaves the state `error` (unknown).
 
     Returns {"state": ..., "detail": ...} where state is one of:
-      present - `sf` does not report the org Expired, Deleted or `isExpired`, and a query as it succeeds
+      present - `sf` does not report the org Expired, Deleted or `isExpired`, and a query as it succeeds;
+                the result also carries `org_id` (the displayed Organization.Id) when `sf` gave a valid one
       missing - no authorization for the alias, or `sf` reports the org Expired, Deleted or `isExpired`
                 (never decided from `expirationDate` and today's date)
       timeout - the probe (display or the query) did not finish in time; the org's state is unknown
@@ -627,7 +632,14 @@ def probe_org(
         if gone:
             return {"state": "missing", "detail": gone}
         failure = _authenticated_call_failure(root, sf_alias, timeout) if authenticate else None
-        return failure or {"state": "present", "detail": ""}
+        if failure:
+            return failure
+        # The alias names whichever org it was last given to: callers compare this
+        # Organization.Id with the one recorded at signup before acting on the org.
+        present = {"state": "present", "detail": ""}
+        if matching_org_ids(org.get("id")):
+            present["org_id"] = org["id"]
+        return present
     elif payload.get("name") == "NamedOrgNotFoundError":
         return {"state": "missing", "detail": f"No authorization found for `{sf_alias}`."}
     else:
@@ -707,9 +719,8 @@ def _parse_project_info_custom(output: str) -> Tuple[Dict[str, str], Set[str]]:
 
 
 _WORKTREE_HINT = (
-    "CumulusCI's project root is the first folder upward from the working directory whose "
-    ".git is a directory; start the build from the main checkout or a regular git clone, "
-    "not a git worktree."
+    "Start the harness from a regular clone or a registered git worktree. "
+    "Check the worktree registration with `git worktree list` and unset any CUMULUSCI_REPO_ROOT override."
 )
 
 
@@ -725,17 +736,15 @@ def verify_project_flags(
     evaluated against the ``project.custom`` that CumulusCI itself loaded. The
     harness writes the scenario's flags into the workspace's generated
     ``cumulusci.yml``, but CumulusCI takes as its project root the first folder
-    upward from the working directory whose ``.git`` is a directory. When that is
-    not the workspace (the build started from a git worktree, where ``.git`` is a
-    file), CumulusCI loads another checkout's defaults and silently skips every
+    upward from the working directory whose ``.git`` is a directory. If it skips
+    the workspace, CumulusCI can load another checkout's defaults and silently skip every
     task whose flag the scenario turned on. `cci project info` prints the
     ``project.custom`` CumulusCI loaded, read-only and without an org.
 
     Two checks, because each catches a different case:
 
-    1. ``project_root/.git`` must be a directory. The workspace symlinks the checkout's
-       ``.git`` entry, so this is false exactly when the build started from a git
-       worktree. That case is not caught by the flag comparison when the scenario's
+    1. ``project_root/.git`` must be a directory and no environment override
+       may redirect CCI. A wrong root can pass the flag comparison when the scenario's
        overrides happen to equal the enclosing checkout's defaults, yet CumulusCI would
        still take that checkout's ``tasks/`` and ``robot/`` results.
     2. ``cci project info`` must print the scenario's boolean flags. This catches a
@@ -752,6 +761,14 @@ def verify_project_flags(
         return PreflightFailure(
             f"{project_root} has no `.git` directory, so CumulusCI would not take it as the project root "
             "and would build with another checkout's tasks and flag defaults. " + _WORKTREE_HINT,
+            "deterministic",
+        )
+    if os.environ.get("CUMULUSCI_AUTO_DETECT") and (
+        os.environ.get("CUMULUSCI_REPO_ROOT") or os.environ.get("HEROKU_TEST_RUN_ID")
+    ):
+        return PreflightFailure(
+            "CUMULUSCI_AUTO_DETECT would override the generated project root. "
+            "Unset it before starting the harness.",
             "deterministic",
         )
     try:

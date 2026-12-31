@@ -27,7 +27,7 @@ ever staged or committed** as a result of this build.
 
 ## How to run it
 
-From the root of the main checkout or a regular clone (never a git worktree):
+Run the wrapper from the root of a clone or registered linked worktree (a linked worktree is not yet verified live).
 
 ```bash
 scripts/build_pde_dev_r1.sh

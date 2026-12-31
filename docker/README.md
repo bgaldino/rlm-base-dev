@@ -15,6 +15,19 @@ need Docker and a friendly command called `rlm`.
 > [install guide](../docs/guides/agent-skill-discovery.md) and sign in with
 > [Connect an org you were given](../docs/guides/org-operations.md#connect-an-org-you-were-given).
 
+## Isolated scratch builds
+
+Use the [isolated Docker build guide](../docs/guides/isolated-docker-builds.md)
+to build one or more scratch orgs with this image and your host Salesforce CLI.
+
+### Optional dedicated Colima profile
+
+For profile creation, sizing and restart instructions, see [Colima and worker mounts](../docs/guides/isolated-docker-builds.md#colima-and-worker-mounts).
+
+### Worker mounts and other engines
+
+See [worker mounts and other engines](../docs/guides/isolated-docker-builds.md#worker-mounts-and-other-engines).
+
 ---
 
 ## 1. Install Docker
