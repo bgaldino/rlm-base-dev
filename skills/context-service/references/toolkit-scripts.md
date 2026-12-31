@@ -71,15 +71,15 @@ the setup path.
 | `list_context_interfaces.py` | Read-only | List (or GET one) context **definition interface** — not tied to a specific definition. |
 
 **Exit codes** (`--help` of each command has its own list): 0 done, nothing to do, or previewed; 1 the check or the work
-failed, also a plan file that can be read but is not a valid plan (`diff_context.py` and `patch_context.py` skip a
-`contexts` entry that is not an object); 2 wrong options, an input file that cannot be read,
+failed, also a plan file that can be read but is not a valid plan (for
+`diff_context.py` and `patch_context.py` also a `contexts` entry that is not an object); 2 wrong options, an input file that cannot be read,
 no `sf` CLI, or no connection or sign-in to the org. Once a write was sent, a lost connection gives 1. Where the
 write is the first call to the org, `create_context_instance.py`, `persist_context_instance.py`,
 `delete_context_instance.py` and `context_session.py` also give 1 for no `sf` CLI, connection or sign-in. A read that
 fails with no answer body, an empty server error too, gives 2 (before, 1). `delete_context.py` and `mutate_context.py`
 give 1 (before, 2) when a value cannot be read after a write. In
 `link_transformation.py`, a failed metadata retrieve exits 1, also when the sign-in is missing. With both
-`--skip-lint` and `--validate-only`, `apply_context_plan.py` reads no plan and exits 0 for any plan file that exists.
+`--skip-lint` and `--validate-only`, `apply_context_plan.py` exits 2: nothing would be left to do.
 A command that calls an org prints `Org: <alias>` on stderr before its first call.
 
 **Shared modules (in `<skill_dir>/scripts/context_service/`; imported, not run directly):**
@@ -528,8 +528,9 @@ these scripts. What's script-specific:
   **poll `AsyncOperationTracker` for you** (by `Id` == the returned `referenceId`)
   and print `persist outcome: OK`/`FAILED`, **exiting non-zero on a confirmed
   failure** (failure = `Status ∈ {CompletedWithFailures, Failure}` **or**
-  `errorNodes` non-empty — a `Completed` row with populated `errorNodes` is still a
-  failure). Tune with `--persist-poll-seconds`/`--poll-seconds` (default 30); opt
+  `errorNodes` non-empty **or** a `Response` that says `isSuccess: false`, `success: false` or an
+  `errorCode` — a `Completed` row with one of these is still a failure).
+  Tune with `--persist-poll-seconds`/`--poll-seconds` (default 30); opt
   out with `--no-confirm-persist`/`--no-confirm`. Read the tracker by hand:
 
   ```bash
@@ -621,8 +622,8 @@ the human view (`--json` leaves them raw). `--tags TAG …` switches to
 `query-tags` (`--leaner` → `query-tags-leaner`). `persist_context_instance.py` prints the
 returned `referenceId`, **polls `AsyncOperationTracker` by that id for the async
 outcome** (`--no-confirm` / `--poll-seconds` to control), reports `OK`/`FAILED`,
-exits non-zero on a confirmed failure or when the query for that outcome fails (no row, or a job still running when the
-poll ends, exits 0), and emits the **FK caveat** (reference/lookup
+exits non-zero on a confirmed failure or when the query for that outcome fails, has no row or a cut-off response, or finds
+the job still running when the poll ends, and emits the **FK caveat** (reference/lookup
 writes are not reliably saved by persist). `delete_context_instance.py` is the
 **runtime** delete — distinct from `delete_context.py`, which deactivates /
 hard-deletes a Context Definition.

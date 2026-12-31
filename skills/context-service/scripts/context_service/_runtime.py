@@ -70,21 +70,27 @@ def response_failure(response: Any) -> Optional[str]:
     finding was that only create inspected it, so a rejected persist / tag / query
     slipped through as success.
 
-    Only an explicit ``isSuccess: false`` is a failure. ``isSuccess`` absent (a
-    shape that does not carry the flag) or truthy is treated as success — this is
-    deliberately lenient so a valid response shape without the flag (e.g. some
-    read results) is not spuriously failed. Returns the response ``message`` /
+    A failure is what ``_client.is_refusal`` calls one: ``isSuccess: false``, ``success: false``
+    or an ``errorCode``, in an object or in an entry of a list. An answer with none of them is
+    no failure here, so a valid shape without the flags (e.g. some read results) is not
+    spuriously failed. Returns the response ``message`` /
     ``errorMessage`` when present, else a generic sentence.
     """
-    if not isinstance(response, dict):
+    if not _client.is_refusal(response):
         return None
-    if response.get("isSuccess") is not False:
-        return None
+    if isinstance(response, list):
+        response = next(entry for entry in response if isinstance(entry, dict) and _client.is_refusal(entry))
     return (
         response.get("message")
         or response.get("errorMessage")
-        or "operation returned isSuccess:false"
+        or response.get("errorCode")
+        or "operation returned isSuccess:false or success:false"
     )
+
+
+def query_failure(response: Any) -> Optional[str]:
+    """:func:`response_failure` for a query, whose result is an object: any other answer is a failure too."""
+    return response_failure(response) or (None if isinstance(response, dict) else "the answer is not an object")
 
 
 # --------------------------------------------------------------------------- #
@@ -294,9 +300,11 @@ def summarize_persist_tracker(
 
     Returns a dict with ``found``/``status``/``is_terminal``/``is_failure`` plus
     the decoded ``saved``/``skipped``/``errors`` node maps and the ``raw_response``.
-    ``is_failure`` is ``None`` until the job is terminal; a terminal job is a
-    failure when its ``Status`` is a failure status **or** its ``errorNodes`` map
-    is non-empty (a ``Completed`` status with populated ``errorNodes`` is the
+    ``is_failure`` is ``None`` until the job is terminal, and when the answer of a job that
+    did not fail cannot be read as an object; a terminal job is a
+    failure when its ``Status`` is a failure status, its answer is what
+    ``_client.is_refusal`` calls a refusal **or** its ``errorNodes`` map is non-empty
+    (a ``Completed`` status with populated ``errorNodes`` is the
     documented dirty-persist signature and must not read as success).
     """
     if not isinstance(row, dict):
@@ -313,7 +321,9 @@ def summarize_persist_tracker(
     errors = parsed.get("errorNodes") if isinstance(parsed, dict) else None
     is_failure: Optional[bool] = None
     if is_terminal:
-        is_failure = (status in _PERSIST_FAILURE_STATUSES) or bool(errors)
+        is_failure = (status in _PERSIST_FAILURE_STATUSES) or bool(errors) or _client.is_refusal(parsed)
+        if not is_failure and not isinstance(parsed, dict):
+            is_failure = None  # cut off or absent: its errorNodes are unknown
     return {
         "found": True,
         "id": row.get("Id"),
@@ -771,6 +781,8 @@ class RuntimeSession:
         Dry-run: create only logs, so there is no real id — the dependent steps
         are skipped with a log line (no fabricated id). An ``existing_context_id``
         is still usable for the read steps under dry-run.
+
+        After a refused update, tag write or query no persist is sent.
         """
         summary: Dict[str, Any] = {
             "dry_run": self.dry_run,
@@ -791,13 +803,14 @@ class RuntimeSession:
                     "skipping attribute/tag/query/persist/delete steps that need one."
                 )
                 return summary
-            # A create can return ``isSuccess:false`` (with or without a
-            # contextId) — do not proceed to query/persist an instance the
-            # platform reported as failed. Surface it and abort.
-            if isinstance(resp, dict) and resp.get("isSuccess") is False:
+            # A refused create can still carry a contextId — do not proceed to
+            # query/persist an instance the platform reported as failed.
+            # Surface it and abort.
+            failure = response_failure(resp)
+            if failure is not None:
                 summary["create_failed"] = True
                 self.log(
-                    "Create returned isSuccess:false; aborting session. "
+                    f"Create returned a failure ({failure}); aborting session. "
                     f"Response: {json.dumps(resp)}"
                 )
                 return summary
@@ -824,47 +837,49 @@ class RuntimeSession:
         # Collect semantic (isSuccess:false) failures across every runtime op so a
         # rejected update/tag/query/persist is surfaced and turns the session's
         # exit non-zero — not just create (the F4 finding). Recorded, not raised,
-        # so the finally-block eviction still runs and every step is attempted.
+        # so the finally-block eviction still runs and every step but the persist is attempted.
         semantic_failures: List[Dict[str, Any]] = []
 
-        def _check(step: str, response: Any) -> None:
-            message = response_failure(response)
+        def _check(step: str, message: Optional[str]) -> None:
             if message is not None:
                 semantic_failures.append({"step": step, "message": message})
-                self.log(f"{step} returned isSuccess:false: {message}")
+                self.log(f"{step} returned a failure: {message}")
 
         try:
             if attribute_updates:
                 resp = self.client.update_attributes(context_id, attribute_updates)
                 summary["attributes_response"] = resp
-                _check("update_attributes", resp)
+                _check("update_attributes", response_failure(resp))
             if tag_writes:
                 resp = self.client.write_through_tags(context_id, tag_writes)
                 summary["write_tags_response"] = resp
-                _check("write_through_tags", resp)
+                _check("write_through_tags", response_failure(resp))
             if do_query:
                 query_spec = query_spec or {}
                 query_resp = self.client.query_record(
                     context_id=context_id, **query_spec
                 )
                 summary["query"] = query_resp
-                _check("query_record", query_resp)
-            if persist_target_mapping_id:
+                _check("query_record", query_failure(query_resp))
+            if persist_target_mapping_id and semantic_failures:
+                self.log("persist not sent: an earlier step failed.")
+            elif persist_target_mapping_id:
                 persist_resp = self.client.persist_records(
                     context_id=context_id, target_mapping_id=persist_target_mapping_id
                 )
                 summary["persist"] = persist_resp
-                _check("persist_records", persist_resp)
+                _check("persist_records", response_failure(persist_resp))
                 # persist-records is async — the referenceId is a tracker Id, not
                 # a success signal. Poll AsyncOperationTracker for the real
                 # outcome so a dirty persist (errorNodes / Failure) is not
                 # reported as success. Skipped under dry-run (no tracker row).
-                if confirm_persist and not self.dry_run:
+                # Without a referenceId nobody can look it up: a failure, polled or not.
+                if not self.dry_run:
                     reference_id = (
                         (persist_resp.get("referenceId") or persist_resp.get("id"))
                         if isinstance(persist_resp, dict) else None
                     )
-                    if reference_id:
+                    if reference_id and confirm_persist:
                         outcome = self.client.confirm_persist(
                             reference_id, poll_seconds=persist_poll_seconds
                         )
@@ -881,7 +896,7 @@ class RuntimeSession:
                                 f"(status={outcome.get('status')}); confirm "
                                 f"AsyncOperationTracker Id={reference_id} manually."
                             )
-                    else:
+                    elif not reference_id:
                         # A live persist that reported no failure yet returned no
                         # referenceId cannot be confirmed via AsyncOperationTracker
                         # — treat the missing tracker handle as a failure rather
