@@ -132,6 +132,7 @@ for any agent.
 | Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `references/workstation-audit.md` and prints the evidence, judging nothing |
 | Gate interpreter | `<main checkout>/.venv` | Found by `scripts/ai/gate_python.py`; `pr_gate.py` re-runs under it when its own interpreter lacks a selected check's dependency |
 | Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together. nvm's `default` alias names one exact version, and only the update script moves it, once the npm globals are verified under the new one (it pins `default` to the old exact version before installing; a `default` resolving to `system` is the owner's choice and is never written) ([update routine](../../docs/guides/dev-environment-setup.md#update-routine), step 3); a `node` ahead of nvm's on PATH doesn't change which Node the script uses |
+| Browser setup scripts (Playwright) | The first of: the interpreter `RLM_SETUP_UI_PYTHON` names; this checkout's `.venv-ui`; in a linked worktree, the main checkout's `.venv-ui` | Optional. The update script creates the main checkout's. A separate clone needs `cci task run validate_setup -o auto_fix_ui true`, or the variable set to `<main checkout>/.venv-ui/bin/python`. The browser is inside `.venv-ui` (about 390 MB in all), not in Playwright's per-user cache. In a sandbox: [`sandboxed-agents.md`](references/sandboxed-agents.md) |
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 
@@ -192,6 +193,12 @@ the procedure and collect one report per machine.
   command run as printed; only the old default's version; never a failure), and
   every `default` alias case (exact, floating, none, `system` directly or through
   an alias, with or without a system Node on PATH, already current).
+- `python tests/test_update_toolchain_setup_ui.py` passes after any change to the update script's
+  step 8 or to `tasks/setup_ui_utils.py`: `.venv-ui` is created in the main checkout only, not when
+  `RLM_SETUP_UI_PYTHON` is set or Git names no main checkout, and when the install or the final
+  check fails, the script warns with the command to run and goes on. An environment that fails
+  the final check stays there. Each one that the script rebuilds gets its browser again.
+  `python tests/test_setup_ui.py` covers which environment a checkout uses.
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);
