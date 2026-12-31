@@ -71,10 +71,9 @@ def response_failure(response: Any) -> Optional[str]:
     slipped through as success.
 
     A failure is what ``_client.is_refusal`` calls one: ``isSuccess: false``, ``success: false``
-    or an ``errorCode``. ``isSuccess`` absent (a
-    shape that does not carry the flag) or truthy is treated as success — this is
-    deliberately lenient so a valid response shape without the flag (e.g. some
-    read results) is not spuriously failed. Returns the response ``message`` /
+    or an ``errorCode``, in an object or in an entry of a list. An answer with none of them is
+    no failure here, so a valid shape without the flags (e.g. some read results) is not
+    spuriously failed. Returns the response ``message`` /
     ``errorMessage`` when present, else a generic sentence.
     """
     if not _client.is_refusal(response):
@@ -841,7 +840,7 @@ class RuntimeSession:
         def _check(step: str, message: Optional[str]) -> None:
             if message is not None:
                 semantic_failures.append({"step": step, "message": message})
-                self.log(f"{step} returned isSuccess:false: {message}")
+                self.log(f"{step} returned a failure: {message}")
 
         try:
             if attribute_updates:

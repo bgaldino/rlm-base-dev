@@ -24,7 +24,8 @@ single-request lifecycle, drive create→query from Apex
 
 Org access: reads.
 
-Exit codes: 0 shown; 1 a call failed or the org answered ``isSuccess: false``; 2 wrong options,
+Exit codes: 0 shown; 1 a call failed, the org refused the query (``isSuccess: false``, ``success: false`` or an
+``errorCode``) or its answer is not an object; 2 wrong options,
 no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:

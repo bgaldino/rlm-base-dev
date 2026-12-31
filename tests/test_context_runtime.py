@@ -830,6 +830,7 @@ def test_a_query_answered_with_a_refused_list_or_no_object_exits_1():
         run = lambda answer: _exit_and_output(module, ["--context-id", "C", *argv], query_record=answer, query_tags=answer)
         code, out, err = run(refused)
         check(f"{label}: a refused list exits 1 and is shown", code == 1 and "the reason" in err and json.dumps(refused, indent=2) in out)
+        check(f"{label}: the message names no flag that the answer lacks", "isSuccess" not in err)
         check(f"{label}: null, a list and a text exit 1", [run(answer)[0] for answer in (None, [], "text")] == [1, 1, 1])
         check(f"{label}: an object exits 0", run({"isSuccess": True, "queryRecords": []})[0] == 0)
 
