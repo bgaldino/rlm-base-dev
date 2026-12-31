@@ -68,6 +68,19 @@ SELECT = (
 DEFAULT_PLAN = Path(__file__).resolve().parents[3] / "datasets/sfdmu/qb/en-US/qb-pcm"
 
 
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 class Untrusted(Exception):
     """The comparison can't be trusted (exit 2), as opposed to a real difference (exit 1)."""
 
@@ -187,7 +200,7 @@ def compare(expected: dict, actual: dict) -> tuple[list, list, list]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--target-org", required=True)
+    ap.add_argument("--target-org", action=OneOrg, required=True)
     ap.add_argument("--plan", default=str(DEFAULT_PLAN))
     ap.add_argument("--json", help="write the differences to this file")
     args = ap.parse_args(argv)

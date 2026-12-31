@@ -60,6 +60,19 @@ BULK_BATCH = 20  # the PCM bulk API rejects more (EPC_PAPI_PROD_DETAILS_008)
 SOQL_BATCH = 200
 
 
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 def shape_skus(shape: str, root: Path = REPO) -> List[str]:
     path = root / SHAPE_PLANS[shape] / "Product2.csv"
     with open(path, encoding="utf-8", newline="") as f:
@@ -428,7 +441,7 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("capture", help="Read the product view from an org (read-only).")
-    c.add_argument("--target-org", required=True, help="SF CLI alias or username; not a CCI alias.")
+    c.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username; not a CCI alias.")
     c.add_argument("--shape", choices=sorted(SHAPE_PLANS), required=True)
     c.add_argument("--sku", action="append", help="Limit to these SKUs (repeatable).")
     c.add_argument("--out", required=True)

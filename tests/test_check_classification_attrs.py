@@ -23,9 +23,11 @@ import csv
 import importlib.util
 import io
 import json
+import os
 import pathlib
 import re
 import sys
+from unittest import mock
 import tempfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -222,5 +224,27 @@ for shape in ("qb", "q3", "mfg"):
 q3 = REPO / "datasets/sfdmu/q3/en-US/q3-pcm"
 check("q3-pcm has rows an insert overwrites", {f: len(n) for f, n in overwritten(q3).items()},
       {"AttributeNameOverride": 7, "DefaultValue": 2})
+
+# One org only: a second or a blank --target-org exits 2 before any call; one value reaches the call.
+def _org_run(*orgs):
+    reached, err = [], io.StringIO()
+    def spy(*args, **kwargs):
+        reached.append(args)
+        raise OSError("stopped here")
+    with mock.patch.object(M.subprocess, 'run', spy), contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        try:
+            M.main([] + list(orgs))
+        except SystemExit as stop:
+            return stop.code, reached, err.getvalue()
+        except OSError:
+            pass
+    return None, reached, err.getvalue()
+
+
+for label, orgs, words in (("a second org", ("--target-org", "one", "--target-org", "two"), "given more than once"),
+                           ("a blank org", ("--target-org", " "), "is blank")):
+    code, reached, err = _org_run(*orgs)
+    harness.check(f"{label} exits 2 before any call", code == 2 and not reached and words in err, f"{code} {reached} {err}")
+harness.check("one org reaches the call", len(_org_run("--target-org", "one")[1]) == 1)
 
 sys.exit(harness.finish())

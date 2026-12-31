@@ -29,8 +29,12 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import contextlib
+import io
+import os
 import pathlib
 import sys
+from unittest import mock
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -439,5 +443,27 @@ check("and still writes the capture", json.loads(out.read_text())["uncoveredFiel
 print("shapes: each one's catalog file exists and has SKUs")
 for shape in ("qb", "q3", "mfg"):
     check(f"{shape} has SKUs", bool(V.shape_skus(shape)), True)
+
+# One org only: a second or a blank --target-org exits 2 before any call; one value reaches the call.
+def _org_run(*orgs):
+    reached, err = [], io.StringIO()
+    def spy(*args, **kwargs):
+        reached.append(args)
+        raise OSError("stopped here")
+    with mock.patch.object(V, 'Transport', spy), contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        try:
+            V.main(['capture', '--shape', 'qb', '--sku', 'S', '--out', os.devnull] + list(orgs))
+        except SystemExit as stop:
+            return stop.code, reached, err.getvalue()
+        except OSError:
+            pass
+    return None, reached, err.getvalue()
+
+
+for label, orgs, words in (("a second org", ("--target-org", "one", "--target-org", "two"), "given more than once"),
+                           ("a blank org", ("--target-org", " "), "is blank")):
+    code, reached, err = _org_run(*orgs)
+    harness.check(f"{label} exits 2 before any call", code == 2 and not reached and words in err, f"{code} {reached} {err}")
+harness.check("one org reaches the call", len(_org_run("--target-org", "one")[1]) == 1)
 
 sys.exit(harness.finish())
