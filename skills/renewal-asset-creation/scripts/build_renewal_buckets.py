@@ -20,7 +20,8 @@ asset.
 
 Reuse, not reimplementation
 ---------------------------
-Every asset is built by shelling out to ``scripts/build_quote_to_asset.py`` --
+Every asset is built by shelling out to the repository's ``scripts/build_quote_to_asset.py``,
+so a real run needs a clone; ``--dry-run`` works from the skill's folder alone. It uses
 the same Place-Sales-Transaction -> createOrdersFromQuote -> activate path a
 seller/admin uses, so ``LifecycleEndDate`` is platform-derived, never hand-set.
 This script only *schedules* those runs (which window, which SKU, which start
@@ -66,7 +67,13 @@ Usage
 Org access: writes.
 
 Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed, also
-when the sf CLI is missing or nobody is signed in; 2 bad input, and then no build was started.
+when the sf CLI is missing or nobody is signed in; 2 bad input, no clone, or no place for the results file,
+and then no build was started.
+
+Each run writes one new results file, logs/renewal_bucket_results_<random>.csv, under RLM_OUTPUT_ROOT if
+that is set, else under the repository root when started inside the clone, else under the current folder.
+Read back: the results file and the exit code are not the check. Run the queries under "Org read-back" in the
+skill's SKILL.md, and count the account's assets before the run, because every run adds new ones.
 """
 import argparse
 import csv
@@ -75,9 +82,19 @@ import os
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-BUILDER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "..", "build_quote_to_asset.py")
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from _output_root import skill_output_root
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
+
+# From the repository root, three folders up. It is not part of this skill.
+BUILDER = HERE.parent.parent.parent / "scripts" / "build_quote_to_asset.py"
 
 # (label, first day offset, last day offset) from today.
 WINDOWS = [("<=30", 1, 30), ("30-60", 31, 60), ("60-90", 61, 90), (">90", 91, None)]
@@ -154,7 +171,7 @@ def future_start_rows(plan, today):
 
 def run_one(args, row):
     cmd = [
-        sys.executable, BUILDER,
+        sys.executable, str(BUILDER),
         "--org", args.target_org,  # the builder's own option name
         "--accounts", row["account"],
         "--sku", row["sku"],
@@ -308,10 +325,19 @@ def main():
         print("\n(dry-run — nothing built)")
         return 0
 
-    # Platform-native, unique results log: a hard-coded /tmp path fails on Windows
-    # (no root /tmp) and lets concurrent runs overwrite each other's log. mkstemp picks
-    # the OS temp dir and guarantees a unique name; the summary prints the path below.
-    fd, results = tempfile.mkstemp(prefix="renewal_bucket_results_", suffix=".csv")
+    if not BUILDER.is_file():
+        print(f"FATAL: a real run needs a clone of the repository: {BUILDER} is not there. "
+              "Nothing was built.", file=sys.stderr)
+        return 2
+
+    # mkstemp gives each run a file of its own, so concurrent runs do not overwrite each other's.
+    try:
+        folder = skill_output_root(HERE.parent) / "logs"
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, results = tempfile.mkstemp(prefix="renewal_bucket_results_", suffix=".csv", dir=folder)
+    except OSError as exc:
+        print(f"FATAL: no place for the results file: {exc}. Nothing was built.", file=sys.stderr)
+        return 2
     os.close(fd)
     failures = []
     with open(results, "w", newline="") as fh:
