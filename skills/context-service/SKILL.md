@@ -198,7 +198,9 @@ The scripts take the sf alias (`<sf_alias_or_username>`), never the CCI alias.
 
 ## Related Skills / references
 
-- [toolkit-scripts.md](references/toolkit-scripts.md) — each command's flags, examples, caveats and exit codes.
+- [toolkit-scripts.md](references/toolkit-scripts.md) — what each command is for and the exit codes, with examples and
+  caveats for all but the apply, link and filter commands.
+- [context-filters.md](references/context-filters.md) — the filter command, `manage_context_filter.py`.
 - `references/data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST endpoints, mapping
   types, repo plan-file format, guardrail limits, MDAPI. Read before writing a plan.
 - `references/authoring-and-lifecycle.md` — definition types, extend-vs-clone, activation/deactivation,
