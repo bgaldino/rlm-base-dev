@@ -1,22 +1,24 @@
 # Creating a scratch org for a person through the TUI
 
 Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when a person asks for an org and you take them through the
-CCI Build Manager TUI. Resume, exit codes and stopping a run are in `SKILL.md`.
+RLM Build Manager TUI. Resume, exit codes and stopping a run are in `SKILL.md`.
 
-Use this path when the user wants a guided scratch org create + build flow.
+These instructions cover **Local build**. For **Isolated build**, see
+[the isolated controls](../../../scripts/build_harness/tui/README.md#optional-isolated-runs).
 
 ## Step 1: Confirm defaults and ask for overrides
 
 Before opening the TUI, ask the user to confirm these defaults:
 
+- Dev Hub: the intended signed-in Hub
 - org shape: `ent`
 - days: `30`
 - alias: auto-generated
 
-Ask explicitly and allow override of **all three** before creation.
+Confirm all four settings before creation.
 
 Suggested prompt:
-"I can create this with shape `ent`, days `30`, and an auto-generated alias. Do you want to override shape, days, or alias before I start?"
+"I can create this with shape `ent`, days `30`, and an auto-generated alias. Which Dev Hub should I use, and would you like to change the shape, days or alias?"
 
 ## Step 2: Launch TUI
 
@@ -40,8 +42,10 @@ python -m venv .harness/tui-venv
 
 ## Step 3: Apply values in wizard
 
+Choose **Local build**, then follow the wizard.
+
 - Step 1: choose org shape (default `ent`, unless user overrode)
-- Step 2: set alias and days (default `30`; alias can be generated, then user-approved)
+- Step 2: choose the Dev Hub and set alias and days (default `30`; alias can be generated, then user-approved)
 - Step 3: review runtime flag overrides
 - Step 4: monitor build output and status
 

@@ -11,6 +11,7 @@ from threading import Event
 from typing import Callable, Dict, Iterable, List, Tuple
 
 from scripts.build_harness.harness.config import (
+    parse_flag_comments,
     CCI_FILE,
     ROBOT_RESULTS_DIRNAME,
     ROOT,
@@ -96,7 +97,8 @@ def load_tui_config() -> Tuple[
         if isinstance(value, bool)
     }
     flag_groups, flag_comments = _extract_flag_groups_and_comments(bool_flags)
-    return sorted(shapes, key=lambda item: item.name), bool_flags, default_flags_raw, flag_groups, flag_comments
+    editable = {name: bool_flags[name] for _, names in flag_groups for name in names}
+    return sorted(shapes, key=lambda item: item.name), editable, default_flags_raw, flag_groups, flag_comments
 
 
 def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
@@ -158,6 +160,8 @@ def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
             "--days",
             str(config.days),
         ]
+        if config.dev_hub:
+            create_cmd.extend(["--devhub", config.dev_hub])
         create_result = _run_command(
             create_cmd,
             stop_event=stop_event,
@@ -442,86 +446,4 @@ def _extract_flag_groups_and_comments(
     if not CCI_FILE.exists():
         return [("Flags", list(bool_flags.keys()))], {}
 
-    lines = CCI_FILE.read_text(encoding="utf-8").splitlines()
-    in_project = False
-    in_custom = False
-    project_indent = 0
-    custom_indent = 0
-    current_group = "Flags"
-    grouped: List[Tuple[str, List[str]]] = []
-    grouped_index: Dict[str, int] = {}
-    flag_comments: Dict[str, str] = {}
-    seen = set()
-
-    for line in lines:
-        stripped = line.strip()
-        indent = len(line) - len(line.lstrip(" "))
-
-        if not in_project:
-            if re.match(r"^\s*project:\s*$", line):
-                in_project = True
-                project_indent = indent
-            continue
-
-        if in_project and not in_custom:
-            if indent <= project_indent and stripped and not stripped.startswith("#") and not re.match(r"^\s*project:\s*$", line):
-                break
-            if re.match(r"^\s*custom:\s*$", line):
-                in_custom = True
-                custom_indent = indent
-            continue
-
-        if in_custom:
-            if indent <= custom_indent and stripped and not stripped.startswith("#"):
-                break
-            if not stripped:
-                continue
-            if stripped.startswith("#"):
-                candidate = _normalize_group_comment(stripped)
-                if candidate:
-                    current_group = candidate
-                continue
-
-            key_match = re.match(r"^\s*([A-Za-z0-9_]+):", line)
-            if not key_match:
-                continue
-            flag = key_match.group(1)
-            if flag not in bool_flags or flag in seen:
-                continue
-            seen.add(flag)
-            inline_comment = _extract_inline_comment(line)
-            if inline_comment:
-                flag_comments[flag] = inline_comment
-            if current_group not in grouped_index:
-                grouped_index[current_group] = len(grouped)
-                grouped.append((current_group, []))
-            grouped[grouped_index[current_group]][1].append(flag)
-
-    # Include any bool flags not encountered in parsed section.
-    remaining = [flag for flag in bool_flags.keys() if flag not in seen]
-    if remaining:
-        grouped.append(("Other Flags", remaining))
-    return (grouped if grouped else [("Flags", list(bool_flags.keys()))], flag_comments)
-
-
-def _normalize_group_comment(comment_line: str) -> str:
-    """Turn project.custom comment headers into friendly group names."""
-    text = comment_line.lstrip("#").strip()
-    if not text:
-        return ""
-    # Remove decorative dash bars while preserving words.
-    text = text.strip("─- ")
-    text = re.sub(r"\s+", " ", text).strip()
-    if not text:
-        return ""
-    if re.search(r"[A-Za-z]", text) is None:
-        return ""
-    return text
-
-
-def _extract_inline_comment(line: str) -> str:
-    """Get inline YAML comment text from a key/value line."""
-    if "#" not in line:
-        return ""
-    comment = line.split("#", 1)[1].strip()
-    return re.sub(r"\s+", " ", comment)
+    return parse_flag_comments(CCI_FILE.read_text(encoding="utf-8"), bool_flags)

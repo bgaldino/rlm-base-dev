@@ -82,7 +82,7 @@ def _run_link(linked, *argv, refuse=None, after=None, before=None, active=True):
             mock.patch.object(link, "retrieve", lambda *a: org["xml"]), mock.patch.object(link, "deploy", deploy), \
             mock.patch.object(link, "read_links", lambda *a: [
                 (d, "dpe", True) for d in (after if deployed else before) or link.linked_dpes(org["xml"])]), \
-            mock.patch.object(link, "is_active", lambda *a: active), \
+            mock.patch.object(link, "_context_id", lambda *a: "11O1"), mock.patch.object(link, "is_active", lambda *a: active), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         try:
             code = link.main(["--target-org", "o", "--context", "Ctx", *argv])
@@ -120,6 +120,63 @@ def test_link_command():
                         ("--list with --dpe", ["--list", "--dpe", "DpeA"]),
                         ("--remove, which would delete the DPE", ["--dpe", "DpeA", "--remove"])):
         check(f"{label} is refused", _run_link([], *argv)[0] == 2)
+
+
+def _link_calls(argv, linked=(), retrieve=None, query=None, readback=None):
+    """Run the command with ``sf`` itself stubbed: (exit code, the calls in order, stderr).
+
+    ``retrieve`` is the CompletedProcess of a retrieve that fails, ``query`` that of a SOQL query that fails, ``readback`` that of one that fails after the deploy.
+    """
+    sent, now, err = [], list(linked), io.StringIO()
+
+    def done(answer):
+        return types.SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
+
+    def sf(args, **kwargs):
+        if args[1] == "project":
+            sent.append(args[2])
+            if args[2] == "retrieve":
+                if retrieve:
+                    return retrieve
+                Path(args[args.index("--target-metadata-dir") + 1], "Ctx.contextDefinition").write_text(
+                    BASE.format("".join(TFRM.format(d) for d in now)), encoding="utf-8")
+            else:
+                xml = Path(args[args.index("--metadata-dir") + 1], "contextDefinitions", "Ctx.contextDefinition")
+                now[:] = link.linked_dpes(xml.read_text(encoding="utf-8"))
+            return done({})
+        if "/query?" in args[4]:
+            sent.append("query")
+            return ("deploy" in sent and readback) or query or done({"records": [{"Id": "11O1"}]})
+        sent.append("links")
+        return done({"contextDefinitionTransformations": [{"name": d} for d in now]})
+
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": tmp}), \
+            mock.patch("subprocess.run", sf), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        code = link.main(["--target-org", "o", "--context", "Ctx", *argv])
+    return code, sent, err.getvalue()
+
+
+def test_link_calls_in_order():
+    def failed(stdout="", stderr=""):
+        return types.SimpleNamespace(returncode=1, stdout=stdout, stderr=stderr)
+
+    denied = failed(json.dumps([{"errorCode": "INVALID_TYPE", "message": "denied"}]))
+    no_sign_in = failed(stderr="No authorization information found")
+    code, sent, err = _link_calls(["--dpe", "DpeA"], ["DpeA"], query=denied)
+    check("a link that is there: the retrieve and nothing else, 0, also where queries are denied",
+          code == 0 and sent == ["retrieve"], repr((code, sent, err)))
+    code, sent, err = _link_calls(["--dpe", "DpeB"], ["DpeA"])
+    check("a new link: the queries and the list of links come before the deploy, and the list again after it",
+          code == 0 and sent == ["retrieve", "query", "links", "query", "query", "deploy", "query", "links"], repr((code, sent, err)))
+    code, sent, err = _link_calls(["--dpe", "DpeB"], ["DpeA"], query=denied)
+    check("a new link where queries are denied: no deploy, 1", code == 1 and "deploy" not in sent, repr((code, sent, err)))
+    code, sent, err = _link_calls(["--dpe", "DpeB"], ["DpeA"], readback=no_sign_in)
+    check("a sign-in lost after the deploy is 1, not 2", code == 1 and "deploy" in sent, repr((code, sent, err)))
+    broken = failed(json.dumps({"message": "retrieve failed"}))
+    for label, query in (("no sign-in", no_sign_in), ("queries that work", None)):
+        code, sent, err = _link_calls(["--dpe", "DpeB"], retrieve=broken, query=query)
+        check(f"a failed retrieve, {label}: no query after it, 1 with its own message",
+              code == 1 and sent == ["retrieve"] and "retrieve failed" in err, repr((code, sent, err)))
 
 
 def test_link_transport():

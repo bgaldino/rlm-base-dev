@@ -1,6 +1,6 @@
 ---
 name: build-harness
-description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, scratch orgs created from a snapshot, or build-harness tests.
+description: Run, resume, test or update local and isolated builds for prepare_rlm_org and the RLM Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, scratch orgs created from a snapshot, or build-harness tests.
 metadata:
   area: builds
   title: "Build Harness"
@@ -42,24 +42,24 @@ Do **not** use this skill when:
 
 **Every full org build goes through the harness, never a bare `cci flow run prepare_rlm_org`:** only the harness records where a build is and can resume it. Check an org's state with `sf org display`, never `cci org info`, which creates a scratch org for a config that has none.
 
-1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
+1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run local builds from a regular clone or a registered linked Git worktree (not yet verified live; see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Add `--format json` to `run`, `resume` or `report` when another agent or script needs structured output.
 5. Run focused harness tests after implementation changes: `.harness/tui-venv/bin/python -m pytest tests/build_harness/`.
 6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`; `30` for the PDE profiles); see **Keep an org for a multi-day build**.
-7. **Before creating the org, ask the user to confirm or override all three defaults** (shape, days, alias).
+7. Confirm the Dev Hub, shape, days and alias before signup. For [isolated builds](../../docs/guides/isolated-docker-builds.md), use `python -m scripts.build_harness.isolated`. Run `check` before `run --allow-create`.
 8. Cleanup semantics differ by entrypoint: harness CLI keeps failed orgs for resume; TUI auto-deletes on failure by default only if the org was created in the current run. Set `delete_org_on_failure: false` in `scripts/build_harness/tui/settings.local.json` to preserve failed TUI orgs.
 
 ## DO NOT
 
-- **DO NOT** delete scratch orgs without clear user intent.
+- **DO NOT** apply a forced prune or run `delete-org --confirm-alias` without approval for the exact target.
 - **DO NOT** run destructive cleanup steps (`scratch_delete`) on ambiguous aliases.
 - **DO NOT** attempt resume when scenario flags changed from checkpoint; re-run instead.
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
 - **DO NOT** edit generated per-scenario `.harness/**/cci_project/cumulusci.yml` as source of truth; edit repo-root `cumulusci.yml` or scenario config instead.
 - **DO NOT** set `options`, `ignore_failure` or `ui_options` on a step of `prepare_rlm_org` or `prepare_snapshot_org`: the harness and the TUI refuse it. Set them inside a wrapper flow, and `ignore_failure` only on its task steps: CumulusCI ignores it on a flow step.
-- **DO NOT** start a harness or TUI build from a git worktree. CCI resolves past it to the enclosing checkout, or finds no project at all (see **Where to run a build**).
+- **DO NOT** run CCI directly from a linked worktree or redirect the harness with `CUMULUSCI_REPO_ROOT`. CCI can load the enclosing checkout or miss the project entirely (see **Where to run a build**).
 - **DO NOT** stop a run with `kill -9`; the running step then goes on alone, and goes on writing to the org (see **Stopping a run**).
 
 ---
@@ -79,9 +79,9 @@ Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-basel
 
 ### Where to run a build
 
-Start harness and TUI builds from the main checkout or from a regular `git clone`, never from a git
-worktree: CumulusCI resolves past it to the enclosing checkout and builds that code, or finds no project.
-`cci project info` looks normal there, so check that `test -d .git` succeeds in the folder you start from.
+Start local harness and TUI builds from the root of a regular clone or a registered linked Git worktree (not yet verified live).
+Both runners prepare a per-run CCI project using that checkout's files. Keep the worktree in place
+through resume and configure its own ignored `.env.local` if needed. Use a regular clone for direct CCI commands.
 
 The harness checks this and the scenario's flags before it creates or resumes an org. **When a build
 stops with target `project_root_flags` or `flag_rules`, read
@@ -106,15 +106,15 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs  
 - Check an expired org with `sf org display --target-org rlm-base__<alias> --json`; `cci org info` recreates it unbuilt.
 
 **Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#keep-an-org-for-a-multi-day-build)
-when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_failed`.**
+when `resume` is blocked with `org_missing`, `org_probe_*`, `org_identity_*` or `org_binding_*`.**
 
 ### Run several builds at once
 
-Robot output and data loads are per run; the settings files under `unpackaged/pre/2_settings/`
-and `unpackaged/post_ux/` are shared, so overlapping runs can collide there.
-Give each run its own `--run-id` and each scenario its own `org_alias_prefix`, or none. **Two runs of one
-scenario build the same org when, with every `run-` removed, the last 12 characters of their run ids match, ignoring case.**
-**Before a second run, read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)** (commands, naming rule).
+Use [isolated Docker builds](../../docs/guides/isolated-docker-builds.md)
+for independent workspaces.
+
+Read [parallel runs](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
+first for the alias collision rule and isolation limits.
 
 ### Start an org from a snapshot
 
@@ -162,14 +162,18 @@ files and the check before filing a log, see [`run-artifacts-and-flakes.md`](ref
 
 ## Resume and Failure Policy
 
-The harness executes top-level `prepare_rlm_org` steps in order. On success it writes `checkpoint.json` with
-`last_successful_step`, `last_successful_target`, `org_alias` and `effective_flags`. On failure, it also records `failed_step` and failure metadata. `resume` starts from the failed step, but blocks if checkpoint prerequisites are missing or current scenario effective flags differ from checkpoint `effective_flags`; perform a full re-run after fixing blockers.
+The harness executes top-level `prepare_rlm_org` steps in order and records progress in `checkpoint.json`.
+Resume starts at the failed step and blocks if prerequisites are missing or effective flags differ.
 
-Exit codes: `0` success, `10` scenario/build failure, `20` harness configuration/validation error, `30` resume blocked.
+Exit codes: `0` success, `4` paused at a completed step boundary, `10` scenario/build failure, `20` harness configuration/validation error, `30` resume blocked.
 
 `run_summary.json` gives each scenario a `recommended_action` (`none`, `resume`, `rerun_full` or
 `manual_fix_required`), a `confidence` and an `operator_message` with the suggested next command. The failure
 class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what each means](references/run-artifacts-and-flakes.md#the-policy-in-run_summaryjson).
+
+For pause checkpoints, host-created org adoption, isolated monitor recipes and
+task-event semantics, see [`implementation-notes.md`](references/implementation-notes.md).
+Use the isolated build guide for the full host-created workflow.
 
 ### Resumable UI flakes on fresh orgs
 
@@ -183,11 +187,9 @@ Exit 252 with `ParseError: not well-formed` after the tests passed is not a flak
 
 ## End-User Scratch Org Creation (Harness/TUI Path)
 
-1. **Before opening the TUI, ask the user to confirm or override all three defaults** (Quick Rules 6 and 7), and share
-   a generated alias before creation.
+1. Confirm the settings in Quick Rules 6 and 7 and share the generated alias before creation.
 2. Launch it from the repo root with `./tui-cci`. If it exits unexpectedly, run `./tui-cci --debug-launch`.
-3. In the wizard, choose the shape, set alias and days, review the flag overrides (they affect the build itself, not
-   only the display), then monitor the build.
+3. Choose Local build or Isolated build. Review the Hub, shape, alias, days and flag overrides before starting.
 
 **Read [`tui-org-creation.md`](references/tui-org-creation.md) when** you write the question to the user, name an alias yourself, or
 the wrapper does not start and you need the manual launch.
@@ -202,17 +204,12 @@ the wrapper does not start and you need the manual launch.
 
 ### Stopping a run
 
-An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SFDMU reads the org's access token from `export.json`. The load deletes the copy at its end, also when interrupted. A load that is killed leaves it in the system's temp folder as `sfdmu_load_*`, never in the checkout: delete it.
-
-- Stop it with Ctrl-C, a plain `kill`, or `Stop Build` or `Exit` in the TUI, and wait until it ends. The running command gets 30 seconds to clean up, then it is killed.
-- Never use `kill -9`: the step then runs on alone.
-- After an interrupted run, look at `git status` before committing: other steps change tracked files too. A checkout
-  that ran an older version can still hold a token: [find and remove it](references/run-artifacts-and-flakes.md#remove-a-token-that-an-older-version-left).
+Use Ctrl-C or Stop Build and wait for cleanup. See [stopping a run](references/run-artifacts-and-flakes.md#stopping-a-run).
 
 ## Sub-files
 
 - [`build-location-and-preflight.md`](references/build-location-and-preflight.md): read when a run stops with target
-  `project_root_flags` or `flag_rules`, or to see why a worktree build uses the wrong checkout.
+  `project_root_flags` or `flag_rules`, or to troubleshoot project discovery in a linked worktree.
 - [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md): read before running builds at the
   same time, when an org must outlive a day, or when `resume` says the org is missing or could not be probed.
 - [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md): read when looking for a run's files, reading or pruning
@@ -237,6 +234,7 @@ scenario file or flag set, read `.harness/runs/<run_id>/compatibility_summary.js
 A build is a write to the org. The run's exit code, `run_summary.json` and `report.md` are the
 harness's own record, not the org's state, so read the org after a build or resume ends.
 
+- **Isolated build.** After readiness passes, run `verify <job_dir>` through the isolated CLI. Query `SELECT Id FROM Organization` on the captured host alias and compare with the verified job ID. See [verification](../../docs/guides/isolated-docker-builds.md#choose-what-to-verify).
 - **After a run or resume that exits 0.** Wait for: the decision table refreshes and the Product Catalog
   search index build that `prepare_rlm_org` queues. Its last step, `wait_for_org_readiness`, waits for
   both; confirm in `scenario.log` that it ran and passed. Without it (a resume that stopped earlier),

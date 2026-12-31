@@ -303,9 +303,8 @@ everything a skill can point at: the scripts, data, documentation and the
 repository-wide rules in [`AGENTS.md`](../../AGENTS.md).
 
 To build orgs from it, install the build toolchain:
-[local installation](local-installation.md). Start builds from the clone itself, not from
-a git worktree: the [`build-harness`](../../skills/build-harness/SKILL.md) skill
-says why under "Where to run a build".
+[local installation](local-installation.md). Start the [build harness](build-harness.md)
+from a clone or registered linked worktree (not yet verified live). Run direct CCI commands in a regular clone.
 
 ### A clone for the scripts only
 

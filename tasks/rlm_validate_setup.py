@@ -38,7 +38,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.setup_ui_utils import (
-    BROKEN, PYTHON_VARIABLE, READY, check_setup_ui, how_to_set_up, install_setup_ui, wrong_browser,
+    BROKEN, PYTHON_VARIABLE, READY, check_setup_ui, how_to_set_up, install_setup_ui, is_borrowed,
+    wrong_browser,
 )
 from tasks.soql_utils import option_flag
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
@@ -250,7 +251,7 @@ class ValidateSetup(BaseTask):
         if state == READY:
             return self._ok(label, detail)
         problem = self._fail if auto_fix else self._warn
-        if os.environ.get(PYTHON_VARIABLE):
+        if os.environ.get(PYTHON_VARIABLE) or is_borrowed(detail):
             return problem(label, f"{detail}\n  {how_to_set_up(state, detail)}")
         if not auto_fix:
             return self._warn(label, f"{detail}\n  {how_to_set_up(state, detail)}")

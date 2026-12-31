@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List Context Definition Interfaces in an org (read-only).
+r"""List Context Definition Interfaces in an org (read-only).
 
 ``GET /connect/context-definition-interfaces`` lists the definition interfaces
 (the abstract contracts that context definitions can implement, used by engines
@@ -12,20 +12,23 @@ Read-only. Auth is delegated to the ``sf`` CLI — no access token is handled.
 ``--target-org`` is the SF CLI alias (e.g. ``rlm-base__beta``), never the CCI
 alias. Pinned to Release 262 / v67.0 (resource added in 62.0) — verify-live.
 
+Org access: reads.
+
+Exit codes: 0 listed; 1 a call failed or no such interface; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
+
 Usage:
     python scripts/context_service/definition/list_context_interfaces.py --target-org rlm-base__beta
     python scripts/context_service/definition/list_context_interfaces.py --target-org rlm-base__beta \
         --interface <name> --json
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint, raise_if_refused  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient  # noqa: E402
 
 
@@ -90,9 +93,7 @@ def _count_interface_tags(response):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="List Context Definition Interfaces in an org (read-only)."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--interface", metavar="NAME",
@@ -102,6 +103,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="Emit the raw response as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     transport = Transport(target_org=args.target_org, api_version=args.api_version,
                           dry_run=False, logger=eprint)
@@ -110,11 +112,12 @@ def main(argv=None) -> int:
     try:
         if args.interface:
             response = client.get_definition_interface(args.interface)
+            raise_if_refused(response, f"return interface {args.interface}")
         else:
             response = client.list_definition_interfaces()
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if args.json:
         print(json.dumps(response, indent=2))

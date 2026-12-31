@@ -21,8 +21,12 @@ replaces ``value`` for ``IN``.
 ``--update`` replaces the conditions and keeps the display name and the description unless you give new ones. Each write
 is read back and compared.
 
-Exit codes: 0 done, listed or previewed; 1 a call failed, no such filter, or the read-back differs; 2 wrong options
-or an unusable --spec.
+Org access: deletes.
+
+Exit codes: 0 done, listed or previewed; 1 a call failed, no such filter, or the read-back differs; 2 wrong options,
+an unusable --spec, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1. ``--create`` and ``--update`` are done when a later GET of the filter
+matches what was asked; the body of the PATCH's own answer is not read.
 
 Usage:
     python scripts/context_service/definition/manage_context_filter.py \\
@@ -30,11 +34,10 @@ Usage:
     ... --get <FilterApiName>
     ... --create <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
     ... --update <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
-    ... --delete <FilterApiName> --confirm-delete     # without it, a preview
-    ... --dry-run      # print the request; send nothing
+    ... --delete <FilterApiName> --confirm     # without it, a preview
+    ... --dry-run      # only read: print the request of a create or update, or the preview of a delete
 """
 
-import argparse
 import html
 import json
 import sys
@@ -44,9 +47,12 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     OneOrg,
     connect_get,
     connect_request,
+    raise_if_refused,
     definition_developer_name,
     eprint,
     normalize_definition_list,
@@ -179,7 +185,7 @@ def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, 
         answer = connect_request("POST", _base(ctx_id), {"filters": [body]}, target_org=org, dry_run=dry_run)
         filter_id = next((f.get("contextDefinitionFilterId") for f in answer.get("contextDefinitionFilterList") or []), None)
     if dry_run:
-        return f"[preview] {name}: nothing was sent"
+        return f"[preview] {name}: no write was sent"
     if not filter_id:
         raise ContextClientError(f"read-back: the org gave no id for {name}")
     # By id: after writes at the same time the list can omit a filter until the next write.
@@ -195,18 +201,20 @@ def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, 
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = CommandArgumentParser(description=__doc__)
     p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username, NOT the CCI alias.")
     p.add_argument("--context", required=True, help="ContextDefinition DeveloperName or id.")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--list", action="store_true")
-    for action in ("get", "create", "update", "delete"):
-        g.add_argument(f"--{action}", metavar="API_NAME")
+    g.add_argument("--get", metavar="API_NAME")
+    g.add_argument("--create", metavar="API_NAME")
+    g.add_argument("--update", metavar="API_NAME")
+    g.add_argument("--delete", metavar="API_NAME")
     p.add_argument("--spec", help="Spec JSON file, or '-' for stdin (create, update).")
     p.add_argument("--label", help="Display name (create, update).")
     p.add_argument("--description", help="Description (create, update).")
-    p.add_argument("--confirm-delete", action="store_true", help="REQUIRED to delete; without it --delete only previews.")
-    p.add_argument("--dry-run", action="store_true", help="Print the request; send nothing.")
+    p.add_argument("--confirm", action="store_true", help="REQUIRED to delete; without it --delete only previews.")
+    p.add_argument("--dry-run", action="store_true", help="Change nothing: print the request of a create or update, or the preview of a delete.")
     a = p.parse_args(argv)
     org, want = a.target_org, None
     if a.create or a.update:
@@ -216,6 +224,8 @@ def main(argv=None) -> int:
             want = build_filters_per_node(json.loads(sys.stdin.read() if a.spec == "-" else Path(a.spec).read_text(encoding="utf-8")))
         except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
             p.error(f"--spec: {exc}")
+    eprint(f"Org: {org}")
+    wrote = False  # a write was sent, whatever came of it; the reads before it show a missing sign-in
     try:
         ctx = _resolve(a.context, org)
         ctx_id = ctx["contextDefinitionId"]
@@ -233,21 +243,23 @@ def main(argv=None) -> int:
         if a.get:
             print(json.dumps(parse_filters_per_node(existing["filtersPerNode"]), indent=2))
         elif a.delete:
-            if a.dry_run or not a.confirm_delete:
-                print(f"[preview] would delete {name} from {a.context} in {org}. Pass --confirm-delete to delete it.")
+            if a.dry_run or not a.confirm:
+                print(f"[preview] would delete {name} from {a.context} in {org}. Pass --confirm to delete it.")
                 return 0
             by_id = f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}"
-            connect_request("DELETE", by_id, target_org=org)
+            wrote = True
+            raise_if_refused(connect_request("DELETE", by_id, target_org=org), f"delete {name}")
             # By id, since the list can omit a stored filter. A filter that is gone answers isSuccess false.
             if connect_get(by_id, org).get("isSuccess") is not False:
                 raise ContextClientError(f"read-back: {name} is still in the org")
             print(f"deleted {name} from {a.context} in {org}")
         else:
+            wrote = not a.dry_run
             print(save(ctx, org, name, existing, want, a.label, a.description, a.dry_run))
         return 0
     except (ContextClientError, ValueError) as exc:
         eprint(f"ERROR: {exc}")
-        return 1
+        return exit_code(exc) if isinstance(exc, ContextClientError) and not wrote else 1
 
 
 if __name__ == "__main__":

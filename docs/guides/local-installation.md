@@ -221,9 +221,9 @@ pyenv exec python --version
 ### Step 5 — Clone the repository
 
 Builds and the pre-merge gate need a git checkout, not a zip download or a plugin
-install. Builds also need a regular clone rather than a git worktree (the
-[`build-harness`](../../skills/build-harness/SKILL.md) skill explains why under
-"Where to run a build"); the gate runs from a worktree too.
+install. The [build harness](build-harness.md) and the gate also support registered
+linked worktrees (a harness build there is not yet verified live). Use a regular clone for direct CCI commands so CCI can
+find the correct project root.
 
 ```bash
 git clone <repository-url>
@@ -520,7 +520,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Playwright for Document Builder (optional)
 
-   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. Install it once per clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes:
+   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. `scripts/bash/update-toolchain.sh` creates its environment, `.venv-ui`, in the main checkout; if it can't (a blocked download, for example), it warns and goes on. To create it yourself, in a fresh clone for example, and again when the pin in `scripts/setup_ui/requirements.txt` changes, run:
 
    ```bash
    cci task run validate_setup -o auto_fix_ui true
@@ -528,7 +528,21 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    `enable_revenue_insights` (step 4 of `prepare_revenue_settings`, which switches on Revenue Insights) runs only with Playwright. Without it, that step warns, names this command and changes nothing; a set-up but broken environment (a browser that crashes on start, or a check that does not finish in 2 minutes) fails the step.
 
-   This creates `.venv-ui` at the repository root and downloads a small headless Chromium to Playwright's own cache in your home folder. It changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
+   This creates `.venv-ui` at the repository root and downloads a small headless Chromium into it, about 390 MB together [Measured: 2026-12-30, macOS], in each checkout that has its own. Nothing goes to Playwright's own cache in your home folder, and a browser that is only there is not used: when `validate_setup` says that the browser is not installed inside `.venv-ui`, the same command puts it there. To keep the browser in another folder, set `PLAYWRIGHT_BROWSERS_PATH` to it, for this command and for each run. The command changes nothing in CumulusCI's environment. When `CHROME_BINARY` is set, Playwright uses that browser and downloads none. To remove it, delete `.venv-ui`.
+
+   A checkout uses the first of these. Nothing is looked for in your home folder or anywhere else outside a checkout:
+
+   1. The interpreter that `RLM_SETUP_UI_PYTHON` names.
+   2. Its own `.venv-ui`.
+   3. In a linked git worktree with none of its own: the main checkout's `.venv-ui`, when it can be run from there. (Not when the main checkout keeps its Git data in a separate folder.) `auto_fix_ui` leaves that one alone and names it; run the command in the main checkout to repair it. CumulusCI does not run in a linked worktree, so to give a worktree its own (when its branch pins another version, for example), run `python3 -m tasks.setup_ui_utils` at its root, with `RLM_SETUP_UI_PYTHON` unset. A `.venv-ui` that is a link to the main checkout's counts as the main checkout's: remove the link first.
+
+   A separate clone has no link to your main checkout, so it needs its own environment, or the variable (in that clone's `.env.local`, for example):
+
+   ```bash
+   export RLM_SETUP_UI_PYTHON=<main checkout>/.venv-ui/bin/python
+   ```
+
+   A borrowed environment must have the version that this checkout pins; `validate_setup` warns when it doesn't.
 
    #### Chrome for Testing (managed workstations)
 

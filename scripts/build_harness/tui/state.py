@@ -41,6 +41,7 @@ class BuildConfig:
     org_alias: str
     days: int
     flag_overrides: Dict[str, bool] = field(default_factory=dict)
+    dev_hub: str = ""
 
 
 @dataclass

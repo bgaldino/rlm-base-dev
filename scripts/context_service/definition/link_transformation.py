@@ -13,7 +13,12 @@ unlink: an active version refuses it, and on a deactivated one a deploy without 
 itself. So the script refuses a definition that is not active, stops when the org's links are no longer those in the
 copy that it read, and after the deploy checks that every link it sent is there.
 
-Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options.
+Org access: writes.
+
+Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org. A failed retrieve gives 1 with its own message, also when the
+sign-in is missing (without ``--list``, the retrieve is the first call). A connection or sign-in lost after a write
+was sent gives 1.
 
 Usage:
     python scripts/context_service/definition/link_transformation.py \\
@@ -35,6 +40,8 @@ sys.path[:0] = [str(REPO_ROOT / "scripts"), str(REPO_ROOT)]
 from _output_root import output_root  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    CommandArgumentParser,
+    exit_code,
     DEFAULT_API_VERSION,
     OneOrg,
     _run_sf,
@@ -147,7 +154,7 @@ def _api_name(text: str) -> str:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = CommandArgumentParser(description=__doc__)
     p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username, NOT the CCI alias.")
     p.add_argument("--context", required=True, type=_api_name, help="ContextDefinition DeveloperName.")
     p.add_argument("--dpe", type=_api_name, help="BatchCalcJobDefinition DeveloperName to link.")
@@ -156,6 +163,8 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     if a.list == bool(a.dpe):
         p.error("give --dpe or --list")
+    eprint(f"Org: {a.target_org}")
+    wrote = False  # the deploy was sent, whatever came of it
     try:
         if a.list:
             for name, kind, active in read_links(a.context, a.target_org):
@@ -180,6 +189,7 @@ def main(argv=None) -> int:
             print(f"Would link {a.dpe}; links now: {', '.join(linked_dpes(xml)) or 'none'}.")
             return 0
         print(f"Saved {a.context} to {save_backup(a.context, xml)}")
+        wrote = True
         deploy(a.context, new, a.target_org)
         links = [name for name, _, _ in read_links(a.context, a.target_org)]
         gone = [name for name in linked_dpes(new) if name not in links]
@@ -190,7 +200,7 @@ def main(argv=None) -> int:
         return 0
     except (ContextClientError, OSError) as exc:
         eprint(f"ERROR: {exc}")
-        return 1
+        return 1 if wrote else exit_code(exc)
 
 
 if __name__ == "__main__":

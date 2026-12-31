@@ -127,7 +127,10 @@ def load_records(args) -> Any:
         path = Path(args.data_file)
         if not path.is_file():
             raise ValueError(f"--data-file not found: {path}")
-        raw = path.read_text(encoding="utf-8")
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ValueError(f"--data-file cannot be read: {exc}") from exc
     elif getattr(args, "data", None) is not None:
         raw = sys.stdin.read() if args.data == "-" else args.data
     if raw is None:

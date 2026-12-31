@@ -154,6 +154,10 @@ def open_browser():
     # Playwright's own debug output prints each address it opens.
     for name in ("DEBUG", "DEBUG_FILE", "PWDEBUG"):
         os.environ.pop(name, None)
+    # Before Playwright is imported. "0" is its word for a folder inside its own package, so inside .venv-ui;
+    # unset or empty, it uses one cache per user. Here, so that every way to start this script gets it.
+    if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "0"
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -168,7 +172,9 @@ def open_browser():
                                                   timeout=LAUNCH_SECONDS * 1000)
         except Exception as exc:
             if not chosen and "executable doesn't exist" in str(exc).lower():
-                raise NotInstalled("the browser for Playwright is not installed") from None
+                inside = os.environ["PLAYWRIGHT_BROWSERS_PATH"] == "0"
+                raise NotInstalled("the browser for Playwright is not installed"
+                                   + (f" inside {sys.prefix}" if inside else "")) from None
             raise StepFailed("the browser" + (" named by CHROME_BINARY" if chosen else "") + " did not start",
                              _why_not_started(exc)) from None
         try:

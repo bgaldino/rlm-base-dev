@@ -1343,7 +1343,8 @@ CHECKS = [
                   "scripts/_output_root.py", "scripts/soql_literal.py",
                   "cumulusci.yml", "force-app/", "unpackaged/",
                   # The harness and the TUI check a build's flags through this module before an org exists.
-                  "tasks/flag_rules.py", "config/flag_rules.yml"],
+                  "tasks/flag_rules.py", "config/flag_rules.yml", "config/isolated-build-excludes.txt",
+                  "config/verification-profiles.yml"],
         deps=["pytest", "PyYAML", "textual", "requests"], min_python=(3, 11), gating=True,
     ),
     dict(
@@ -1586,6 +1587,7 @@ STDLIB_SUITES = [
     "tests/test_ui_check.py",
     "tests/test_update_toolchain_cci.py",
     "tests/test_update_toolchain_node.py",
+    "tests/test_update_toolchain_setup_ui.py",
     "tests/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
     "tests/test_validate_setup_chrome.py",

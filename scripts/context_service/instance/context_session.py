@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a full runtime Context Service lifecycle in one process (EXPERIMENTAL).
+r"""Run a full runtime Context Service lifecycle in one process (EXPERIMENTAL).
 
 **Primary CLI entry point** for exercising the runtime half of Context Service.
 It sequences the lifecycle from one Python process:
@@ -38,6 +38,13 @@ of **record IDs** from root to target (e.g. ``0Q0...quoteId`` for a root record,
 node when no specific record targeting is needed (silently returns success but
 does not mutate the value — node-name paths behave identically).
 
+Org access: writes.
+
+Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a step
+failed; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in
+to the org. A connection or sign-in lost after a write was sent gives 1. Where the write is the
+command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
+
 Usage:
     # hydrate from a file, query the result, persist to the same mapping.
     # SESSION scope is selected whenever a later step follows create:
@@ -53,14 +60,13 @@ Usage:
         --context-id <uuid> --update-attr SalesTransactionItem RampMode__c RAMP --query
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service._resolve import fetch_detail, resolve_definition_id  # noqa: E402
 from scripts.context_service._runtime import RuntimeContextClient, RuntimeSession  # noqa: E402
 from scripts.context_service._runtime_cli import (  # noqa: E402
@@ -163,10 +169,7 @@ def effective_scope(args):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Run a full runtime Context Service lifecycle in one process "
-                    "(EXPERIMENTAL)."
-    )
+    parser = CommandArgumentParser(description=__doc__)
     parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     # Create source (mapping + records) OR reuse an existing instance.
@@ -210,8 +213,8 @@ def main(argv=None) -> int:
                              "definition; default mapping if omitted).")
     parser.add_argument("--no-confirm-persist", action="store_true",
                         help="Skip the AsyncOperationTracker poll after --persist "
-                             "(report only the referenceId; do not wait for the "
-                             "async outcome).")
+                             "(do not wait for the async outcome; a missing "
+                             "referenceId then does not fail the run).")
     parser.add_argument("--persist-poll-seconds", type=float, default=30.0,
                         help="Max seconds to poll AsyncOperationTracker for the "
                              "persist outcome (default 30).")
@@ -224,6 +227,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="Emit the full session summary as JSON.")
     args = parser.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
 
     eprint(EXPERIMENTAL_BANNER)
     eprint(CONTEXT_ID_SCOPE_NOTE)
@@ -251,7 +255,7 @@ def main(argv=None) -> int:
             return 2
         except ContextClientError as exc:
             eprint(f"Error: {exc}")
-            return 1
+            return exit_code(exc)
 
     # Build the create spec unless reusing an existing instance.
     create_spec = None
@@ -280,7 +284,7 @@ def main(argv=None) -> int:
             return 2
         except ContextClientError as exc:
             eprint(f"Error: {exc}")
-            return 1
+            return exit_code(exc)
         tagged_data = None if args.tagged_data is None else (args.tagged_data == "true")
         create_spec = {
             "context_definition_id": context_definition_id,
@@ -303,7 +307,7 @@ def main(argv=None) -> int:
             return 2
         except ContextClientError as exc:
             eprint(f"Error: {exc}")
-            return 1
+            return exit_code(exc)
 
     query_spec = {"children": not args.no_children} if args.query else None
 
@@ -322,7 +326,7 @@ def main(argv=None) -> int:
         )
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if args.json:
         print(json.dumps(summary, indent=2, default=str))
@@ -350,7 +354,7 @@ def main(argv=None) -> int:
     if summary.get("create_failed"):
         return 1
     # Any semantic (isSuccess:false) failure on update/tag/query/persist, or a
-    # live persist that returned no referenceId, is a non-zero exit (F4).
+    # polled persist that returned no referenceId, is a non-zero exit (F4).
     failures = summary.get("semantic_failures")
     if failures:
         for f in failures:

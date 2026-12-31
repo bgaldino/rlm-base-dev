@@ -55,13 +55,16 @@ from scripts.build_harness.harness.reporting import (
     write_agent_summary,
     write_analysis_artifacts,
 )
+from scripts.build_harness.harness.org_identity import matching_org_ids
 from scripts.build_harness.harness.scenario_runner import _start_dirty, run_single_scenario
+from scripts.build_harness.harness.step_control import resolve_stop_target, resume_boundary
 from scripts.build_harness.tui.dotenv_local import apply_to_environ
 
 EXIT_SUCCESS = 0
 EXIT_BUILD_FAILED = 10
 EXIT_CONFIG_ERROR = 20
 EXIT_RESUME_BLOCKED = 30
+EXIT_BUILD_PAUSED = 4
 
 
 def _prepare_steps_signature(steps: List[Any]) -> List[Dict[str, Any]]:
@@ -129,8 +132,33 @@ def _flow_for(snapshot: Optional[str]) -> str:
     return BUILD_FLOW if snapshot is None else SNAPSHOT_FLOW
 
 
+def _overall_status(results: List[Dict[str, Any]]) -> str:
+    statuses = {result.get("status") for result in results}
+    if statuses - {"success", "paused"}:
+        return "failed"
+    return "paused" if "paused" in statuses else "success"
+
+
+def _exit_code_for(status: str) -> int:
+    return {"success": EXIT_SUCCESS, "paused": EXIT_BUILD_PAUSED,
+            "resume_blocked": EXIT_RESUME_BLOCKED}.get(status, EXIT_BUILD_FAILED)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     json_output = args.format == "json"
+    adopt_scratch_id = getattr(args, "adopt_scratch_id", None)
+    if adopt_scratch_id is not None:
+        adopt_scratch_id = adopt_scratch_id.strip()
+        if not adopt_scratch_id:
+            raise ValueError("--adopt-scratch-id needs an Organization.Id")
+        if not matching_org_ids(adopt_scratch_id):
+            raise ValueError("--adopt-scratch-id must be a 15- or 18-character Salesforce Organization.Id beginning with 00D")
+        if not args.keep_orgs:
+            raise ValueError("--adopt-scratch-id requires --keep-orgs; adopted orgs are never deleted")
+        if len(args.scenario or []) != 1:
+            raise ValueError("--adopt-scratch-id requires exactly one --scenario")
+        if args.snapshot is not None:
+            raise ValueError("--adopt-scratch-id cannot be combined with --snapshot")
     if args.snapshot is not None:
         args.snapshot = args.snapshot.strip()
         if not args.snapshot:
@@ -146,6 +174,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     steps = load_prepare_steps(cci, _flow_for(args.snapshot))
     all_scenarios = load_scenarios_from_file(Path(args.scenarios_file))
     selected = select_scenarios(all_scenarios, args.scenario)
+    valid_steps = {step.step_number for step in steps}
+    stop_after_step = getattr(args, "stop_after_step", None)
+    no_stop_after_step = getattr(args, "no_stop_after_step", False)
+    for scenario in selected:
+        resolve_stop_target(scenario.get("stop_after_step"), valid_steps, override=stop_after_step, clear=no_stop_after_step)
 
     run_id = args.run_id or make_run_id()
     if not args.run_id:
@@ -175,6 +208,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "scenarios_file": str(scenarios_file.relative_to(ROOT)) if scenarios_file.is_absolute() and scenarios_file.is_relative_to(ROOT) else str(scenarios_file),
         "selected_scenarios": [item["scenario_id"] for item in selected],
         "snapshot": args.snapshot,
+        "adopted_org_id": adopt_scratch_id,
         "git_sha": subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT), capture_output=True, text=True).stdout.strip(),
         "prepare_steps_signature": _prepare_steps_signature(steps),
     }
@@ -185,7 +219,6 @@ def cmd_run(args: argparse.Namespace) -> int:
     write_json(run_dir / "run_manifest.json", run_manifest)
 
     scenario_results: List[Dict[str, Any]] = []
-    overall_status = "success"
 
     for scenario in selected:
         result = run_single_scenario(
@@ -200,11 +233,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             is_resume=False,
             stream_output=not json_output,
             snapshot=args.snapshot,
+            adopt_scratch_id=adopt_scratch_id,
+            stop_after_step=stop_after_step,
+            no_stop_after_step=no_stop_after_step,
         )
         scenario_results.append(result)
-        if result["status"] != "success":
-            overall_status = "failed"
 
+    overall_status = _overall_status(scenario_results)
     summary = {
         "run_id": run_id,
         "started_at": run_manifest["started_at"],
@@ -223,7 +258,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         print(render_report(run_dir, summary))
 
-    return EXIT_SUCCESS if overall_status == "success" else EXIT_BUILD_FAILED
+    return _exit_code_for(overall_status)
 
 
 def cmd_resume(args: argparse.Namespace) -> int:
@@ -252,9 +287,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         return EXIT_RESUME_BLOCKED
 
     checkpoint = load_json(checkpoint_path)
-    failed_step = checkpoint.get("failed_step")
-    last_successful_step = int(checkpoint.get("last_successful_step", 0))
-    resume_from = int(failed_step or (last_successful_step + 1))
+    resume_from = resume_boundary(checkpoint)
     org_alias = checkpoint.get("org_alias")
     if not org_alias:
         print("Checkpoint missing org alias", file=sys.stderr)
@@ -271,8 +304,12 @@ def cmd_resume(args: argparse.Namespace) -> int:
         return EXIT_RESUME_BLOCKED
 
     scenario_manifest_path = scenario_dir / "scenario_manifest.json"
+    recorded_ids = [checkpoint.get("adopted_org_id")]
+    if run_manifest_path.exists():
+        recorded_ids.append(run_manifest.get("adopted_org_id"))
     if scenario_manifest_path.exists():
         scenario_manifest = load_json(scenario_manifest_path)
+        recorded_ids.append(scenario_manifest.get("adopted_org_id"))
         manifest_shape = scenario_manifest.get("org_shape")
         if manifest_shape and scenario_shape and manifest_shape != scenario_shape:
             print(
@@ -281,6 +318,15 @@ def cmd_resume(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return EXIT_RESUME_BLOCKED
+
+    # Missing or conflicting evidence of adoption must never put an existing org
+    # on the ordinary scratch-delete path. Older regular runs have no IDs at all.
+    adopt_scratch_id = None
+    if any(value is not None for value in recorded_ids):
+        if not matching_org_ids(*recorded_ids):
+            print("Resume blocked: adopted org identity differs between the checkpoint and manifests.", file=sys.stderr)
+            return EXIT_RESUME_BLOCKED
+        adopt_scratch_id = max(recorded_ids, key=len)
 
     recorded_signature = run_manifest.get("prepare_steps_signature")
     if recorded_signature is not None and _prepare_steps_signature(steps) != recorded_signature:
@@ -302,6 +348,19 @@ def cmd_resume(args: argparse.Namespace) -> int:
         )
         return EXIT_RESUME_BLOCKED
 
+    # Validate the stop target as cmd_run does, before anything is written: a typo in
+    # --stop-after-step must not turn a resumable run into a rewritten, failed summary.
+    try:
+        resolve_stop_target(
+            scenario.get("stop_after_step"), {step.step_number for step in steps},
+            override=getattr(args, "stop_after_step", None),
+            clear=getattr(args, "no_stop_after_step", False),
+            checkpoint=checkpoint, resume_from=resume_from,
+        )
+    except ValueError as exc:
+        print(f"Invalid stop target: {exc}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+
     result = run_single_scenario(
         root=ROOT,
         scenario=scenario,
@@ -310,12 +369,15 @@ def cmd_resume(args: argparse.Namespace) -> int:
         default_flags=default_flags,
         base_cci=cci,
         skip_validate=True,
-        keep_orgs=args.keep_orgs,
+        keep_orgs=args.keep_orgs or adopt_scratch_id is not None,
         is_resume=True,
         resume_from_step=resume_from,
         existing_alias=org_alias,
         stream_output=not json_output,
         snapshot=snapshot,
+        adopt_scratch_id=adopt_scratch_id,
+        stop_after_step=getattr(args, "stop_after_step", None),
+        no_stop_after_step=getattr(args, "no_stop_after_step", False),
     )
 
     summary_path = run_dir / "run_summary.json"
@@ -337,7 +399,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         summary["scenario_results"].append(result)
 
     summary["finished_at"] = now_utc()
-    summary["status"] = "success" if all(s.get("status") == "success" for s in summary["scenario_results"]) else "failed"
+    summary["status"] = _overall_status(summary["scenario_results"])
     analysis = write_analysis_artifacts(run_dir, summary)
     _attach_analysis_artifacts(summary, analysis)
     write_json(summary_path, summary)
@@ -349,11 +411,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
     else:
         print(render_report(run_dir, summary))
 
-    if result["status"] == "resume_blocked":
-        return EXIT_RESUME_BLOCKED
-    if result["status"] != "success":
-        return EXIT_BUILD_FAILED
-    return EXIT_SUCCESS
+    return _exit_code_for(result["status"])
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -459,6 +517,15 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--skip-validate", action="store_true", help="Skip validate_setup preflight.")
     run.add_argument("--keep-orgs", action="store_true", help="Keep orgs after success (default is delete on success).")
     run.add_argument(
+        "--adopt-scratch-id", metavar="ORG_ID",
+        help=(
+            "Use an already provisioned and CCI-registered scratch org with this Organization.Id (00D…); "
+            "requires one --scenario and --keep-orgs. The CCI registration must be a plain scratch org "
+            "(created, not expired, sf alias matching) with no config_file; a registration that names "
+            "one is refused."
+        ),
+    )
+    run.add_argument(
         "--prune-older-than",
         help="Optional retention window for pruning old .harness/runs dirs (e.g. 7d, 24h).",
     )
@@ -474,6 +541,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to scenario manifest JSON.",
     )
     resume.add_argument("--keep-orgs", action="store_true", help="Keep org after successful resume.")
+    for command in (run, resume):
+        stop = command.add_mutually_exclusive_group()
+        stop.add_argument("--stop-after-step", type=int, help="Pause after this top-level step.")
+        stop.add_argument("--no-stop-after-step", action="store_true", help="Clear any configured stop.")
     resume.add_argument("--format", choices=("markdown", "json"), default="markdown")
     resume.set_defaults(func=cmd_resume)
 

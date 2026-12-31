@@ -185,25 +185,45 @@ def test_create_and_update_commands():
     check("conditions that were not stored are a read-back error", code == 1 and "filtersPerNode" in text, text)
     check("update of a missing filter gives 1", Org().run("--update", "No", spec=SPEC)[0] == 1)
     org = Org()
-    check("--dry-run sends nothing", org.run("--create", "New", "--dry-run", spec=SPEC)[0] == 0 and not org.writes)
+    check("--dry-run sends no write", org.run("--create", "New", "--dry-run", spec=SPEC)[0] == 0 and not org.writes)
     check("a bad spec is refused before any call", Org().run("--create", "New", spec={"Child": {"where": 1}})[0] == 2)
     check("a missing --spec is refused", Org().run("--create", "New")[0] == 2)
 
 
 def test_delete_command():
     org = Org(Old=_stored())
-    for extra in ((), ("--dry-run",), ("--dry-run", "--confirm-delete")):
+    for extra in ((), ("--dry-run",), ("--dry-run", "--confirm")):
         code, text = org.run("--delete", "Old", *extra)
         check(f"--delete {' '.join(extra)} is a preview and says so",
               code == 0 and not org.writes and "[preview]" in text and "deleted Old" not in text)
-    code, text = org.run("--delete", "Old", "--confirm-delete")
-    check("--confirm-delete deletes and reads back", code == 0 and "deleted Old" in text and not org.filters)
+    code, text = org.run("--delete", "Old", "--confirm")
+    check("--confirm deletes and reads back", code == 0 and "deleted Old" in text and not org.filters)
     org = Org(Old=_stored())
     org.ignore = True
-    check("a filter that is still there is an error", org.run("--delete", "Old", "--confirm-delete")[0] == 1)
+    check("a filter that is still there is an error", org.run("--delete", "Old", "--confirm")[0] == 1)
     org = Org(Old=_stored())
     keep, org.request = org.request, lambda *a, **k: (keep(*a, **k) if k.get("dry_run") else org.unlisted.add("Old")) or {}
-    check("one that only the list no longer shows is an error too", org.run("--delete", "Old", "--confirm-delete")[0] == 1)
+    check("one that only the list no longer shows is an error too", org.run("--delete", "Old", "--confirm")[0] == 1)
+    org = Org(Old=_stored())
+    org.request = lambda *a, **k: org.filters.clear() or {"isSuccess": False, "message": "no"}  # and the read that follows
+    code, text = org.run("--delete", "Old", "--confirm")  # is refused in the words for a filter that is gone
+    check("a refused delete is an error, whatever the read-back says", code == 1 and "did not delete Old" in text, text)
+
+    org = Org(Old=_stored())
+    real = org.request
+
+    def lost(method, *a, **k):
+        if method == "DELETE":
+            raise mcf.ContextClientError("no reply", body="", returncode=1)
+        return real(method, *a, **k)
+
+    org.request = lost
+    code, text = org.run("--delete", "Old", "--confirm")
+    check("a reply lost on the DELETE is 1, not 2", code == 1 and "no reply" in text, repr((code, text)))
+    org, calls = Org(Old=_stored()), []
+    org.get = org.request = lambda *a, **k: calls.append(a) or {}
+    code, text = org.run("--delete", "Old", "--confirm-delete")
+    check("--confirm-delete is a usage error before any call", code == 2 and not calls, repr((code, calls, text)))
 
 
 def test_read_commands():

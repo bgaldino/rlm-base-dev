@@ -62,5 +62,5 @@ The `Group` layout prints no list total. Rows and groups can come in any order
 
 To remove the sample, deactivate and delete the templates, then the context definition
 (`python scripts/context_service/definition/delete_context.py --target-org <sf_alias_or_username> --developer-name
-Sample_Context --delete-definition --deactivate-first --confirm-delete`), which deletes its linked definitions too,
+Sample_Context --delete-definition --deactivate-first --confirm`), which deletes its linked definitions too,
 then the quotes and products.

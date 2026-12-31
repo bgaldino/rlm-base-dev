@@ -64,10 +64,17 @@ git config --global --add safe.directory '*' 2>/dev/null || true
 
 # Make RLM_REPO + CUMULUSCI_KEY available to later shells via BASH_ENV. Keep this
 # file side-effect free (no cd) — BASH_ENV runs for every bash invocation.
-{
-  echo "export RLM_REPO=$RLM_REPO"
-  echo "export CUMULUSCI_KEY=$CUMULUSCI_KEY"
-} > "$HOME/.rlm-env"
+# It holds the CCI key: owner-only, written whole and renamed into place so an
+# older, wider file never keeps its mode and no reader sees a partial key.
+(
+  umask 077
+  {
+    echo "export RLM_REPO=$RLM_REPO"
+    echo "export CUMULUSCI_KEY=$CUMULUSCI_KEY"
+  } > "$HOME/.rlm-env.tmp"
+  chmod 600 "$HOME/.rlm-env.tmp"
+  mv -f "$HOME/.rlm-env.tmp" "$HOME/.rlm-env"
+)
 # Interactive shells (attach / IDE terminal) also start in the repo. Appended
 # after the distro .bashrc non-interactive guard, so it only runs interactively.
 grep -q 'rlm-env' "$HOME/.bashrc" 2>/dev/null || \

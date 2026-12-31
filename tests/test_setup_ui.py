@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -266,6 +267,9 @@ class TaskTest(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop(utils.PYTHON_VARIABLE, None)
         os.environ.pop("CHROME_BINARY", None)
+        no_git = mock.patch.object(utils, "main_checkout", return_value=None)  # its git would be the faked child
+        no_git.start()
+        self.addCleanup(no_git.stop)
         self.commands = []
 
     def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so",
@@ -324,6 +328,14 @@ class TaskTest(unittest.TestCase):
         self.assertEqual(self.engines(), ["robot"])
         self.assertNotIn(utils.SETUP_COMMAND, self.logs)
         self.assertIn(utils.PYTHON_VARIABLE, self.logs)
+
+    def test_a_short_value_of_the_variable_runs_robot_with_a_warning(self):
+        for value in ("missing-python", "/not-a-python"):
+            os.environ[utils.PYTHON_VARIABLE] = value
+            self.commands.clear()
+            self.assertIsNone(self.run_task())
+            self.assertEqual(self.engines(), ["robot"])
+            self.assertIn(f"{utils.PYTHON_VARIABLE} ({value}) does not exist", self.logs)
 
     def test_playwright_runs_when_it_is_installed(self):
         self.install()
@@ -552,6 +564,9 @@ class RevenueInsightsTaskTest(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop(utils.PYTHON_VARIABLE, None)
         os.environ.pop("CHROME_BINARY", None)
+        lookup = mock.patch.object(utils, "main_checkout", return_value=None)  # no git call reaches the fake run
+        lookup.start()
+        self.addCleanup(lookup.stop)
         self.commands = []
 
     PASSED = json.dumps({"outcome": "passed", "controls": [
@@ -674,6 +689,268 @@ class RevenueInsightsTaskTest(unittest.TestCase):
         self.assertNotIn("-m\", \"robot", source)
 
 
+class BrowserPlaceTest(unittest.TestCase):
+    """The browser is inside the environment: Playwright's per-user cache is neither filled nor used."""
+
+    def places(self, ready=True, **env):
+        """The browser folder that each program started from the environment is given. When the check says that
+        there is no browser (not ``ready``), a forced install follows it."""
+        seen = []
+
+        def run(cmd, **kwargs):
+            if "--version" not in cmd:
+                kind = "check" if "--check" in cmd else "run" if "--org" in cmd else "force" if "--force" in cmd else cmd[2]
+                seen.append((kind, (kwargs.get("env") or os.environ).get("PLAYWRIGHT_BROWSERS_PATH")))
+            return subprocess.CompletedProcess(cmd, 0 if ready or "--check" not in cmd else 3, "ok", "")
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils, "main_checkout", return_value=None), \
+                mock.patch.object(utils.subprocess, "run", side_effect=run):
+            for name in ("CHROME_BINARY", utils.PYTHON_VARIABLE, "PLAYWRIGHT_BROWSERS_PATH"):
+                os.environ.pop(name, None)
+            os.environ.update(env)
+            python = Path(root) / ".venv-ui" / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.write_text("")
+            utils.install_setup_ui(Path(root))
+            utils.run_setup_ui(Path(root), Path("script.py"), "my-org", Path(root), logging.getLogger("setup-ui-test"))
+        self.assertEqual([kind for kind, _ in seen], ["pip", "playwright", "check", *([] if ready else ["force"]), "run"])
+        return {place for _, place in seen}
+
+    def test_the_install_the_check_and_the_run_all_look_inside_the_environment(self):
+        self.assertEqual(self.places(), {"0"})
+        self.assertEqual(self.places(PLAYWRIGHT_BROWSERS_PATH=""), {"0"})  # Playwright reads empty as its cache
+        self.assertEqual(self.places(ready=False), {"0"})
+
+    def test_a_folder_that_the_caller_names_is_kept(self):
+        self.assertEqual(self.places(PLAYWRIGHT_BROWSERS_PATH="/opt/browsers"), {"/opt/browsers"})
+        self.assertEqual(self.places(ready=False, PLAYWRIGHT_BROWSERS_PATH="/opt/browsers"), {"/opt/browsers"})
+
+    def test_a_browser_that_is_not_in_there_is_reported_as_such(self):
+        started = mock.MagicMock()
+        started.return_value.__enter__.return_value.chromium.launch.side_effect = RuntimeError(
+            "BrowserType.launch: Executable doesn't exist at /x")
+        for place, said in (("0", f"the browser for Playwright is not installed inside {sys.prefix}\n"),
+                            ("/opt/browsers", "the browser for Playwright is not installed\n")):
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"PLAYWRIGHT_BROWSERS_PATH": place}), \
+                    mock.patch.dict(sys.modules, {"playwright": types.ModuleType("playwright"),
+                                                  "playwright.sync_api": mock.Mock(sync_playwright=started)}), \
+                    mock.patch.object(setup_page.metadata, "version", return_value=setup_page.pinned_version()), \
+                    contextlib.redirect_stdout(out):
+                os.environ.pop("CHROME_BINARY", None)
+                self.assertEqual(setup_page.check_installed(), utils._NOT_INSTALLED)
+            self.assertEqual(out.getvalue(), said)
+
+    def test_the_script_started_by_hand_does_not_use_the_per_user_cache(self):
+        # A stand-in for Playwright that looks for its browser where the real one does, and starts it.
+        with tempfile.TemporaryDirectory() as tmp:
+            home, packages = Path(tmp) / "home", Path(tmp) / "packages"
+            package = packages / "playwright"
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_text("")
+            (package / "sync_api.py").write_text(
+                "import contextlib, os, pathlib, subprocess, types\n"
+                "@contextlib.contextmanager\n"
+                "def sync_playwright():\n"
+                "    place = os.environ.get('PLAYWRIGHT_BROWSERS_PATH') or pathlib.Path.home() / 'cache'\n"
+                "    place = pathlib.Path(__file__).parent if place == '0' else pathlib.Path(place)\n"
+                "    def launch(**options):\n"
+                "        if not (place / 'browser').exists():\n"
+                "            raise RuntimeError(f\"Executable doesn't exist at {place}\")\n"
+                "        subprocess.run([str(place / 'browser')], check=True)\n"
+                "        return types.SimpleNamespace(version='2.0', close=lambda: None)\n"
+                "    yield types.SimpleNamespace(chromium=types.SimpleNamespace(launch=launch))\n")
+            info = packages / f"playwright-{setup_page.pinned_version()}.dist-info"
+            info.mkdir()
+            (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: playwright\nVersion: {setup_page.pinned_version()}\n")
+
+            def browser(folder):
+                folder.mkdir(exist_ok=True, parents=True)
+                (folder / "browser").write_text('#!/bin/sh\necho x > "$0.started"\n')
+                (folder / "browser").chmod(0o755)
+                return folder / "browser.started"
+
+            def check(**env):
+                names = ("CHROME_BINARY", "PLAYWRIGHT_BROWSERS_PATH")
+                base = {name: value for name, value in os.environ.items() if name not in names}
+                return subprocess.run([sys.executable, str(REPO / utils._ANY_SCRIPT), "--check"], capture_output=True, text=True,
+                                      timeout=60, env={**base, "HOME": str(home), "PYTHONPATH": str(packages), **env})
+            cached = browser(home / "cache")
+            for env in ({}, {"PLAYWRIGHT_BROWSERS_PATH": ""}):
+                result = check(**env)
+                self.assertEqual(result.returncode, utils._NOT_INSTALLED, result.stdout + result.stderr)
+                self.assertIn("the browser for Playwright is not installed inside", result.stdout)
+                self.assertFalse(cached.exists())
+            named = browser(Path(tmp) / "named")  # a folder that the caller names is kept
+            self.assertEqual(check(PLAYWRIGHT_BROWSERS_PATH=str(named.parent)).returncode, 0)
+            self.assertTrue(named.exists())
+            inside = browser(package)
+            self.assertEqual(check().returncode, 0)
+            self.assertTrue(inside.exists())
+            self.assertFalse(cached.exists())
+
+
+class LookupTest(unittest.TestCase):
+    """Which environment a checkout uses, in real git checkouts. The interpreter is a stand-in."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        env = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+        for name in [name for name in os.environ if name.startswith("GIT_DIR") or name.startswith("GIT_WORK")]:
+            del os.environ[name]
+        os.environ.pop(utils.PYTHON_VARIABLE, None)
+        self.main, self.linked, self.clone = (self.tmp / name for name in ("main", "linked", "clone"))
+        self.git("init", "-q", self.main)
+        self.git("-C", self.main, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                 "commit", "-q", "--allow-empty", "-m", "x")
+        self.git("-C", self.main, "worktree", "add", "-q", self.linked)
+        self.git("clone", "-q", self.main, self.clone)
+
+    def git(self, *args):
+        subprocess.run(["git", *map(str, args)], check=True, capture_output=True, timeout=60)
+
+    def install(self, checkout, body="echo ok"):
+        python = checkout / ".venv-ui" / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.write_text(f"#!/bin/sh\n{body}\n")
+        python.chmod(0o755)
+        return python
+
+    def test_a_linked_worktree_without_one_uses_the_main_checkouts(self):
+        python = self.install(self.main)
+        self.assertEqual(utils.setup_ui_python(self.linked), python)
+        self.assertEqual(utils.check_setup_ui(self.linked),
+                         (utils.READY, f"ok ({utils._BORROWED}, {self.main}/.venv-ui)"))
+        self.assertEqual(utils.check_setup_ui(self.main), (utils.READY, "ok"))  # its own, so nothing to add
+
+    def test_a_linked_worktree_with_its_own_uses_its_own(self):
+        self.install(self.main)
+        self.assertEqual(utils.setup_ui_python(self.linked).parents[2], self.main)
+        own = self.install(self.linked)
+        self.assertEqual(utils.setup_ui_python(self.linked), own)
+        own.unlink()  # its own, damaged: that is the one to repair
+        self.assertEqual(utils.setup_ui_python(self.linked), own)
+
+    def test_a_link_to_the_main_checkouts_is_borrowed_and_never_installed_into(self):
+        self.install(self.main, "echo old pin; exit 3")
+        link = self.linked / ".venv-ui"
+        link.symlink_to(self.main / ".venv-ui")
+        state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual((state, detail), (utils.MISSING, f"old pin ({utils._BORROWED}, {self.main}/.venv-ui)"))
+        self.assertTrue(utils.is_borrowed(detail))
+        with mock.patch.object(utils, "_run_install") as install, self.assertRaisesRegex(RuntimeError, "Remove the link"):
+            utils.install_setup_ui(self.linked)
+        install.assert_not_called()
+        self.assertTrue(link.is_symlink())
+        # The checkout itself reached through a link: its environment is still its own.
+        (self.tmp / "alias").symlink_to(self.main)
+        self.assertEqual(utils.check_setup_ui(self.tmp / "alias"), (utils.MISSING, "old pin"))
+
+    def test_a_link_to_a_working_one_says_whose_it_is(self):
+        self.install(self.main)
+        (self.linked / ".venv-ui").symlink_to(self.main / ".venv-ui")
+        state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual((state, detail), (utils.READY, f"ok ({utils._BORROWED}, {self.main}/.venv-ui)"))
+
+    def test_a_link_to_nothing_is_not_installed_into_either(self):
+        link = self.linked / ".venv-ui"
+        link.symlink_to(self.tmp / "removed")
+        for start_over in (False, True):
+            with mock.patch.object(utils, "_run_install") as install, self.assertRaisesRegex(RuntimeError, "Remove the link"):
+                utils.install_setup_ui(self.linked, start_over=start_over)
+            install.assert_not_called()
+        self.assertEqual(os.readlink(link), str(self.tmp / "removed"))
+        self.assertFalse((self.tmp / "removed").exists())
+
+    def test_the_variable_comes_before_both(self):
+        self.install(self.main)
+        with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: "/not/there"}):
+            self.assertEqual(utils.setup_ui_python(self.linked), Path("/not/there"))
+            self.install(self.linked)
+            self.assertEqual(utils.setup_ui_python(self.linked), Path("/not/there"))
+            state, detail = utils.check_setup_ui(self.linked)  # and a wrong one is not passed over
+        self.assertEqual((state, detail), (utils.MISSING, f"{utils.PYTHON_VARIABLE} (/not/there) does not exist"))
+
+    def test_a_variable_that_names_a_usable_one_comes_before_the_main_checkouts(self):
+        self.install(self.main, "echo main")
+        named = self.install(self.tmp / "named", "echo named")
+        with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: str(named)}):
+            for checkout in (self.linked, self.main):
+                self.assertEqual(utils.setup_ui_python(checkout), named)
+                self.assertEqual(utils.check_setup_ui(checkout), (utils.READY, "named"))
+            self.install(self.linked, "echo own")  # and before the linked worktree's own
+            self.assertEqual(utils.setup_ui_python(self.linked), named)
+            self.assertEqual(utils.check_setup_ui(self.linked), (utils.READY, "named"))
+
+    def test_an_independent_clone_has_only_its_own(self):
+        self.install(self.main)
+        self.assertEqual(utils.setup_ui_python(self.clone), self.clone / ".venv-ui" / "bin" / "python")
+        self.assertEqual(utils.check_setup_ui(self.clone), (utils.MISSING, ".venv-ui does not exist"))
+
+    def test_git_data_kept_elsewhere_makes_no_main_checkout_of_its_folder(self):
+        separate = self.tmp / "separate"
+        (self.tmp / "metadata").mkdir()
+        self.git("clone", "-q", "--separate-git-dir", self.tmp / "metadata" / "store", self.main, separate)
+        self.git("-C", separate, "worktree", "add", "-q", self.tmp / "separate-linked")
+        self.install(self.tmp / "metadata")  # beside the data: not an environment of any checkout
+        for checkout in (separate, self.tmp / "separate-linked"):
+            self.assertEqual(utils.setup_ui_python(checkout), checkout / ".venv-ui" / "bin" / "python")
+            self.assertEqual(utils.check_setup_ui(checkout), (utils.MISSING, ".venv-ui does not exist"))
+            self.assertEqual(utils.environment_checkout(checkout), checkout)
+        for checkout in (self.main, self.linked):
+            self.assertEqual(utils.environment_checkout(checkout), self.main)
+
+    def test_when_git_does_not_answer_no_checkout_is_named(self):
+        for how in ({"return_value": subprocess.CompletedProcess([], 1, "", "")},
+                    {"side_effect": subprocess.TimeoutExpired("git", 10)}, {"side_effect": FileNotFoundError("git")}):
+            said = io.StringIO()
+            with mock.patch.object(utils.subprocess, "run", **how), contextlib.redirect_stdout(said), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(utils.main(["--where"]), 1)
+            self.assertEqual(said.getvalue(), "")
+
+    def test_a_main_checkout_that_cannot_be_used_from_here_is_passed_over(self):
+        own = self.linked / ".venv-ui" / "bin" / "python"
+        self.assertEqual(utils.setup_ui_python(self.linked), own)  # it has none
+        self.install(self.main).chmod(0o644)
+        self.assertEqual(utils.setup_ui_python(self.linked), own)
+        self.assertEqual(utils.check_setup_ui(self.linked), (utils.MISSING, ".venv-ui does not exist"))
+
+    def test_the_main_checkouts_environment_with_another_pin_is_reported(self):
+        # The real script with a stand-in package: the pin that counts is this checkout's.
+        shutil.copytree(REPO / "scripts" / "setup_ui", self.linked / "scripts" / "setup_ui")
+        for helper in (REPO / "scripts").glob("*.py"):
+            shutil.copy(helper, self.linked / "scripts")
+        package = self.tmp / "packages" / "playwright-0.0.1.dist-info"
+        package.mkdir(parents=True)
+        (package / "METADATA").write_text("Metadata-Version: 2.1\nName: playwright\nVersion: 0.0.1\n")
+        (package.parent / "playwright").mkdir()
+        (package.parent / "playwright" / "__init__.py").write_text("")
+        (package.parent / "playwright" / "sync_api.py").write_text("sync_playwright = None\n")
+        self.install(self.main, f'PYTHONPATH="{package.parent}" exec "{sys.executable}" -S "$@"')
+        state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual(state, utils.MISSING, detail)
+        self.assertIn("0.0.1", detail)
+        self.assertIn(setup_page.pinned_version(), detail)
+        self.assertIn(f"{self.main}/.venv-ui", detail)
+
+    def test_an_environment_of_the_main_checkout_that_hangs_is_still_named_as_its(self):
+        self.install(self.main)
+        run = subprocess.run
+
+        def slow(cmd, **kwargs):
+            if "--check" in cmd:
+                raise subprocess.TimeoutExpired(cmd, 1)
+            return run(cmd, **kwargs)
+        with mock.patch.object(utils.subprocess, "run", slow):
+            state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual(state, utils.BROKEN)
+        self.assertTrue(utils.is_borrowed(detail), detail)
+
+
 class ValidateSetupTest(unittest.TestCase):
     def check(self, states, auto_fix=False, env=None, install=None):
         task = object.__new__(validate.ValidateSetup)
@@ -719,12 +996,40 @@ class ValidateSetupTest(unittest.TestCase):
         self.assertIn("Set CHROME_BINARY", said["detail"])
         self.assertIn('" named by CHROME_BINARY"', (REPO / "scripts/setup_ui/setup_page.py").read_text(encoding="utf-8"))
 
+    def test_the_main_checkouts_environment_is_left_alone_and_named(self):
+        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        for state in (utils.MISSING, utils.BROKEN):
+            for auto_fix, status in ((True, validate.FAIL), (False, validate.WARN)):
+                result = self.check([(state, said)], auto_fix)
+                self.assertEqual(result["status"], status)
+                self.assertIn("/main/.venv-ui", result["detail"])
+                self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", result["detail"])
+                self.installer.assert_not_called()
+        # In use and working: passes, says whose it is, and is not installed over either.
+        for auto_fix in (True, False):
+            result = self.check([(utils.READY, said)], auto_fix)
+            self.assertEqual(result["status"], validate.PASS)
+            self.assertIn("/main/.venv-ui", result["detail"])
+            self.installer.assert_not_called()
+
     def test_someone_elses_environment_is_left_alone(self):
         result = self.check([(utils.MISSING, "gone")], True, env={utils.PYTHON_VARIABLE: "/x"})
         self.assertEqual(result["status"], validate.FAIL)
         self.installer.assert_not_called()
         self.assertEqual(self.check([(utils.MISSING, "gone")], env={utils.PYTHON_VARIABLE: "/x"})["status"],
                          validate.WARN)
+
+    def test_a_variable_with_a_short_value_that_is_not_there_is_missing(self):
+        # No folder two levels up: that must not matter, because no environment is looked for there.
+        for value in ("missing-python", "/not-a-python"):
+            said = f"{utils.PYTHON_VARIABLE} ({value}) does not exist"
+            with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: value}):
+                self.assertEqual(utils.check_setup_ui(REPO), (utils.MISSING, said))
+            for auto_fix, status in ((False, validate.WARN), (True, validate.FAIL)):
+                result = self.check(utils.check_setup_ui, auto_fix, env={utils.PYTHON_VARIABLE: value})
+                self.assertEqual(result["status"], status)
+                self.assertIn(said, result["detail"])
+                self.installer.assert_not_called()
 
     def test_a_crash_of_the_check_names_the_error(self):
         crash = subprocess.CompletedProcess([], 1, "", "Traceback (most recent call last):\n  File x\nOSError: disk\n")
@@ -751,6 +1056,15 @@ class ValidateSetupTest(unittest.TestCase):
             os.environ["CHROME_BINARY"] = "/chrome"  # the browser is supplied, so none is downloaded
             utils.install_setup_ui(Path(root))
             self.assertEqual([call.args[0][2:4] for call in run.call_args_list], [["pip", "--version"], ["pip", "install"]])
+
+    def test_the_forced_install_is_the_same_command_with_force(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils, "check_setup_ui", return_value=(utils.MISSING, "")), \
+                mock.patch.object(utils.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+            os.environ.pop("CHROME_BINARY", None)
+            utils.install_setup_ui(Path(root))
+            first = [str(Path(root) / ".venv-ui" / "bin" / "python"), "-m", "playwright", "install", "--only-shell", "chromium"]
+            self.assertEqual([call.args[0] for call in run.call_args_list][2:], [first, first + ["--force"]])
 
     def repair(self, fails=None, states=(utils.READY,), start_over=True, there="all", left_over=False, how=None):
         """Install where ``there`` says what is there. Returns the commands, whose Python is left, and the error."""
@@ -792,7 +1106,7 @@ class ValidateSetupTest(unittest.TestCase):
             return commands, python, error
 
     def test_a_repair_starts_over_and_replaces_the_browser_only_if_it_still_does_not_start(self):
-        # A forced install whose download fails deletes the browser, and every clone uses that browser.
+        # A forced install whose download fails has already deleted the browser that was there.
         rebuilt = ["venv --clear", "pip install", "playwright install"]
         self.assertEqual(self.repair(), (rebuilt, "new", None))
         self.assertEqual(self.repair(left_over=True), (rebuilt, "new", None))
@@ -816,6 +1130,69 @@ class ValidateSetupTest(unittest.TestCase):
         self.assertEqual(self.repair(fails="pip", start_over=False, there="dangling link")[1], "old")
         for step in ("pip", "playwright"):  # one that is being completed is not removed either
             self.assertEqual(self.repair(fails=step, start_over=False)[1], "old")
+
+    def test_the_direct_command_does_nothing_when_another_interpreter_is_named(self):
+        said = io.StringIO()
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(utils.subprocess, "run") as run, \
+                mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: sys.executable}), contextlib.redirect_stdout(said):
+            self.assertEqual(utils.main([root]), 1)
+            self.assertEqual(list(Path(root).iterdir()), [])
+        run.assert_not_called()
+        self.assertIn(f"{utils.PYTHON_VARIABLE} is set, so nothing was installed. Unset it", said.getvalue())
+        self.assertEqual(len(said.getvalue().splitlines()), 1)
+
+    def direct(self, root, state=utils.BROKEN, fails=False):
+        """The direct command with its programs faked, and a final check that says ``state``. Its output."""
+        venv = Path(root) / ".venv-ui"
+
+        def run(cmd, **kwargs):
+            if cmd[2] == "venv":
+                (venv / "bin").mkdir(parents=True)
+                (venv / "bin" / "python").write_text("new")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {"CHROME_BINARY": "/chrome"}), mock.patch.object(utils.subprocess, "run", run), \
+                mock.patch.object(utils, "check_setup_ui", return_value=(state, "no")), contextlib.redirect_stdout(said):
+            os.environ.pop(utils.PYTHON_VARIABLE, None)
+            self.assertEqual(utils.main([str(root)]), 0 if state == utils.READY and not fails else 1)
+        self.assertEqual(len(said.getvalue().splitlines()), 1)
+        return said.getvalue()
+
+    def test_one_that_does_not_work_stays_and_the_message_says_what_to_do(self):
+        steps = {utils.BROKEN: "stops and says how to repair it", utils.MISSING: "runs its Robot suite, with a warning"}
+        for there in (False, True):
+            for state, step in steps.items():
+                with self.subTest(state, there=there), tempfile.TemporaryDirectory() as folder:
+                    root = Path(folder) / "a  checkout"  # two spaces: the commands have to keep them
+                    venv = root / ".venv-ui"
+                    files = {"bin/python": "new"}
+                    if there:
+                        files = {"bin/python": "old", "mark": "mine"}
+                        (venv / "bin").mkdir(parents=True)
+                        for name, text in files.items():
+                            (venv / name).write_text(text)
+                    self.assertEqual(self.direct(root, state), (
+                        f"no. {venv} stays there, and with it the Document Builder step {step}. "
+                        f"To repair it, in {REPO}: python3 -m tasks.setup_ui_utils '{root}'. To remove it: rm -rf '{venv}'\n"))
+                    self.assertEqual({str(path.relative_to(venv)): path.read_text() for path in venv.rglob("*") if path.is_file()},
+                                     files)
+
+    def test_the_direct_command_says_only_what_is_ready_when_it_is(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertEqual(self.direct(root, utils.READY), "no\n")
+            self.assertTrue((Path(root) / ".venv-ui").exists())
+
+    def test_the_old_one_of_a_stopped_repair_is_never_replaced(self):
+        with tempfile.TemporaryDirectory() as root:
+            venv, old = Path(root) / ".venv-ui", Path(root) / ".venv-ui.old"
+            old.mkdir()
+            (old / "mark").write_text("the only one")
+            for state in (utils.READY, utils.BROKEN):
+                said = self.direct(root, state, fails=True)
+                self.assertIn(f"{old} is there without a {venv}", said)
+                self.assertIn("Rename it back to .venv-ui, or remove it", said)
+                self.assertFalse(os.path.lexists(venv))
+                self.assertEqual((old / "mark").read_text(), "the only one")
 
     def test_a_first_install_that_fails_leaves_nothing(self):
         for step in ("venv", "pip", "playwright"):
