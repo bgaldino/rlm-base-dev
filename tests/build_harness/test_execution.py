@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from threading import Event, Timer
+from threading import Event, Thread, Timer
 from types import SimpleNamespace
 
 import pytest
@@ -162,18 +162,28 @@ def test_the_tui_cancel_lets_the_command_clean_up(tmp_path, load) -> None:
 
 
 def test_more_interrupts_neither_cut_the_cleanup_short_nor_reach_the_command(tmp_path, load, sigint) -> None:
+    """The step cleans up until the last one was sent, so all of them come during the stop."""
     command, plan, heard = load
-    repeats = [Timer(0.05 * n, signal.raise_signal, [signal.SIGINT]) for n in range(1, 9)]
+    all_sent, over = tmp_path / "all-sent", Event()
+
+    def repeat() -> None:
+        for _ in range(8):
+            if over.wait(0.05):  # the stop ended too early: an interrupt now would end pytest itself
+                return
+            signal.raise_signal(signal.SIGINT)
+        all_sent.touch()
 
     def interrupt(line: str) -> None:
         if line == "ready":
-            for timer in repeats:
-                timer.start()
+            Thread(target=repeat).start()
             signal.raise_signal(signal.SIGINT)
 
     with pytest.raises(KeyboardInterrupt):
-        run_command_stream(command, cwd=tmp_path, on_line=interrupt)
-    assert not any(timer.is_alive() for timer in repeats)
+        try:
+            run_command_stream(_cleaning_until(command, all_sent), cwd=tmp_path, on_line=interrupt)
+        finally:
+            over.set()
+    assert all_sent.exists()
     assert plan.read_text(encoding="utf-8") == "clean"
     assert heard() == 1
 
