@@ -28,10 +28,9 @@ Preflight order (mirrors the skill's Quick Rule 6):
 Org access: writes.
 
 Exit codes: 0 applied, nothing to do, logged by ``--dry-run``, or the plan passed ``--validate-only``; 1 the plan
-has an error, the org's definition does not fit it, or a call failed; 2 wrong options, a plan that cannot be read,
-no ``sf`` CLI, or no connection or sign-in to the org. A connection or
-sign-in lost after a write was sent gives 1. With both ``--skip-lint`` and ``--validate-only`` no plan is read and the
-exit code is 0.
+has an error, the org's definition does not fit it, or a call failed; 2 wrong options (also ``--skip-lint`` with
+``--validate-only``), a plan that cannot be read, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 
 Examples
 --------
@@ -198,6 +197,8 @@ def main(argv=None) -> int:
     parser.add_argument("--skip-lint", action="store_true",
                         help="Skip the offline validator preflight (not recommended).")
     args = parser.parse_args(argv)
+    if args.skip_lint and args.validate_only:
+        parser.error("--skip-lint and --validate-only together leave nothing to do; drop one")
 
     eprint("apply_context_plan.py — one-off plan apply. The org-build path is "
            "`cci task run manage_context_definition`.")

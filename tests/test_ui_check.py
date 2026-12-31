@@ -55,7 +55,7 @@ class UiCheckTest(unittest.TestCase):
 
     def test_missing_url_exits_without_echoing_output(self):
         for code in (0, 1):
-            with self.assertRaises(SystemExit) as ctx:
+            with self.assertRaises(ui_check.NotReady) as ctx:
                 self.login(subprocess.CompletedProcess([], code, "not json " + URL, ""))
             self.assertNotIn("SECRET", str(ctx.exception))
 
@@ -115,6 +115,40 @@ class UiCheckTest(unittest.TestCase):
             auth.assert_not_called()
             urlopen.assert_not_called()
 
+    def stopped(self, command, *patches):
+        """Start ``command`` under ``patches``; return (exit code, the lines on stderr)."""
+        more = {"shot": ["--out", "x.png"], "set-password": ["--username", "u", "--password-env", "V"],
+                "user-shot": ["--username", "u", "--password-env", "V", "--out", "x.png"]}[command]
+        err = io.StringIO()
+        with mock.patch.dict(ui_check.os.environ, {"V": "pw"}), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as stop:
+            for patch in patches:
+                patch.start()
+                self.addCleanup(patch.stop)
+            ui_check.main([command, "--target-org", "alias", *more])
+        return stop.exception.code, err.getvalue().splitlines()
+
+    def test_a_missing_tool_or_sign_in_exits_2_with_one_line(self):
+        refused = subprocess.CompletedProcess([], 1, json.dumps(
+            {"status": 1, "name": "NamedOrgNotFoundError", "message": "No authorization\nfound for alias. " + URL}), "")
+        no_selenium = mock.patch.dict(sys.modules, {"selenium": None})
+        no_sf = (mock.patch("shutil.which", return_value=None), mock.patch("subprocess.run", side_effect=FileNotFoundError("sf")))
+        no_sign_in = (mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=refused))
+        driver = mock.patch.object(ui_check, "make_driver")
+        auth = mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN"))
+        for command, patches, words in (
+                ("shot", [no_selenium], "selenium"), ("user-shot", [no_selenium, auth], "selenium"),
+                ("shot", [driver, *no_sf], "'sf'"), ("user-shot", [driver, *no_sf], "'sf'"), ("set-password", no_sf, "'sf'"),
+                ("shot", [driver, *no_sign_in], "No authorization found"),
+                ("user-shot", [driver, *no_sign_in], "No authorization found"),
+                ("set-password", no_sign_in, "No authorization found")):
+            with self.subTest(command=command, words=words):
+                code, lines = self.stopped(command, *patches)
+                self.doCleanups()
+                self.assertEqual((code, len(lines)), (2, 1), lines)
+                self.assertIn(words, lines[0])
+                self.assertNotIn("SECRET", lines[0])
+
     def set_password(self, username, *more, found=True):
         """Run set-password against a fake transport; return (the requests it sent, what it printed).
         The requests are in ``self.sent`` too, for a run that ends with SystemExit."""
@@ -151,7 +185,7 @@ class UiCheckTest(unittest.TestCase):
         self.assertEqual(post.data, b'{"NewPassword": "NEW"}')
         self.assertEqual(dict(post.header_items()),
                          {"Authorization": "Bearer TOKEN", "Content-type": "application/json"})
-        self.assertEqual(printed, "password set for u@example.com\n")
+        self.assertEqual(printed, "password set for u@example.com in alias\n")
 
     def failed_set_password(self, failing, answer, value):
         """Run set-password --confirm where the ``failing`` request gets ``answer``; return all that it raised or wrote."""
@@ -184,6 +218,12 @@ class UiCheckTest(unittest.TestCase):
                     self.assertEqual(code, message)
                     for part in ("refused", "TEST", "only", form):
                         self.assertNotIn(part, shown)
+
+    def test_a_failed_password_answer_nested_too_deep_shows_the_status_alone(self):
+        for answer in ("[" * 200000, "[" * 200000 + "]" * 200000):
+            code, shown = self.failed_set_password("POST", answer, "TESTVALUE")
+            self.assertEqual(code, "REST POST /sobjects/User/USER_ID/password failed: HTTP 400")
+            self.assertNotIn("RecursionError", shown)
 
     def test_a_failed_user_query_still_shows_its_answer(self):
         code, shown = self.failed_set_password("GET", "the query is wrong, see " + URL + " " + "x" * 400, "TEST-ONLY-VALUE")
@@ -280,6 +320,73 @@ class UiCheckTest(unittest.TestCase):
             ui_check.os.environ.pop("UI_CHECK_TEST_PW", None)
             with self.assertRaises(SystemExit):
                 ui_check._password(args)
+
+    def test_the_org_is_named_and_the_sign_in_is_not(self):
+        driver = mock.Mock(current_url=HOST + "/lightning/page/home", title="Home")
+        opened = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        for command, more in (("shot", []), ("user-shot", ["--username", "u@example.com", "--password-env", "V"])):
+            out, err = io.StringIO(), io.StringIO()
+            with self.subTest(command=command), mock.patch.object(ui_check, "make_driver", return_value=driver), \
+                    mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
+                    mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=opened), \
+                    mock.patch.object(ui_check, "wait_ready"), mock.patch.object(ui_check, "_login_as"), \
+                    mock.patch.dict(ui_check.os.environ, {"V": "TESTVALUE"}), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                ui_check.main([command, "--target-org", "alias", "--out", "x.png", *more])
+                self.assertEqual(err.getvalue(), "org: alias\n")
+                for secret in ("SECRET", "TOKEN", "TESTVALUE", HOST):
+                    self.assertNotIn(secret, out.getvalue())
+
+    def test_the_org_is_used_as_given_and_redacted_only_where_it_is_printed(self):
+        driver = mock.Mock(current_url=HOST + "/lightning/page/home", title="Home")
+        opened = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        user = ["--username", "u", "--password-env", "V"]
+        for argv in (["shot", "--out", "x.png"], ["user-shot", *user, "--out", "x.png"], ["set-password", *user],
+                     ["set-password", *user, "--confirm"]):
+            for org, printed in ((URL, "<session-url-redacted>"), ("me+tag@example.com", "me+tag@example.com"),
+                                 *((f"me+{name}=TAG@example.com", ui_check.redact_session_urls(f"me+{name}=TAG@example.com"))
+                                   for name in ("sid", "otp", "cshc"))):
+                shown = io.StringIO()
+                with self.subTest(argv=argv, org=org), mock.patch.object(ui_check, "make_driver", return_value=driver), \
+                        mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")) as auth, \
+                        mock.patch.object(ui_check, "_rest", return_value={"records": [{"Id": "USER_ID"}]}), \
+                        mock.patch("shutil.which", return_value="/bin/sf"), \
+                        mock.patch("subprocess.run", return_value=opened) as sf, \
+                        mock.patch.object(ui_check, "wait_ready"), mock.patch.object(ui_check, "_login_as"), \
+                        mock.patch.dict(ui_check.os.environ, {"V": "TESTVALUE"}), \
+                        contextlib.redirect_stdout(shown), contextlib.redirect_stderr(shown):
+                    ui_check.main([*argv, "--target-org", org])
+                    if argv[0] == "shot":
+                        command = sf.call_args[0][0]
+                        self.assertEqual(command[command.index("-o") + 1], org)
+                    else:
+                        auth.assert_called_once_with(org)
+                    self.assertIn(f"org: {printed}\n", shown.getvalue())
+                    for part in ("SECRET", "TAG"):
+                        self.assertNotIn(part, shown.getvalue())
+
+    def test_a_command_that_fails_after_the_sign_in_has_named_the_org(self):
+        def refuse(request, timeout):
+            if request.get_method() == refused:
+                raise ui_check.urllib.error.HTTPError(HOST, 400, "no", {}, io.BytesIO(b"[" * 200000))
+            return contextlib.nullcontext(io.BytesIO(json.dumps({"records": rows}).encode()))
+        opened = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        driver = mock.Mock(**{"get.side_effect": RuntimeError("no page")})
+        user = ["--username", "u", "--password-env", "V"]
+        for label, argv, refused, rows in (
+                ("no such user", ["set-password", *user], "", []), ("a refused GET", ["set-password", *user], "GET", []),
+                ("a refused POST", ["set-password", *user, "--confirm"], "POST", [{"Id": "USER_ID"}]),
+                ("no page, shot", ["shot", "--out", "x.png"], "", []), ("no page, user-shot", ["user-shot", *user, "--out", "x.png"], "", [])):
+            err = io.StringIO()
+            with self.subTest(label), mock.patch.object(ui_check, "make_driver", return_value=driver), \
+                    mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
+                    mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=refuse), \
+                    mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=opened), \
+                    mock.patch.dict(ui_check.os.environ, {"V": "TESTVALUE"}), \
+                    mock.patch.dict(sys.modules, {n: mock.Mock() for n in ("selenium", "selenium.webdriver", "selenium.webdriver.common", "selenium.webdriver.common.by")}), \
+                    contextlib.redirect_stderr(err), self.assertRaises((SystemExit, RuntimeError)):
+                ui_check.main([*argv, "--target-org", "alias"])
+            self.assertEqual(err.getvalue(), "org: alias\n")
 
     def test_unwritten_screenshot_fails(self):
         with self.assertRaises(SystemExit):

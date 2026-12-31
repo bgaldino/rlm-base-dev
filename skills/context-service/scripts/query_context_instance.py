@@ -24,7 +24,8 @@ single-request lifecycle, drive create→query from Apex
 
 Org access: reads.
 
-Exit codes: 0 shown; 1 a call failed or the org answered ``isSuccess: false``; 2 wrong options,
+Exit codes: 0 shown; 1 a call failed, the org refused the query (``isSuccess: false``, ``success: false`` or an
+``errorCode``) or its answer is not an object; 2 wrong options,
 no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage:
@@ -45,7 +46,7 @@ sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's fol
 try:
     from context_service._apply import Transport  # noqa: E402
     from context_service._client import ContextClientError, CommandArgumentParser, exit_code, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
-    from context_service._runtime import RuntimeContextClient, decode_compound_fields, flatten_query_records, response_failure  # noqa: E402
+    from context_service._runtime import RuntimeContextClient, decode_compound_fields, flatten_query_records, query_failure  # noqa: E402
     from context_service._runtime_cli import CONTEXT_ID_SCOPE_NOTE  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
@@ -115,9 +116,9 @@ def main(argv=None) -> int:
             print(json.dumps(result, indent=2))
             # A semantic failure (isSuccess:false) is a non-zero exit — the query
             # succeeded at the HTTP layer but the platform rejected it (F4).
-            failure = response_failure(result)
+            failure = query_failure(result)
             if failure is not None:
-                eprint(f"Error: query-tags returned isSuccess:false — {failure}")
+                eprint(f"Error: query-tags returned a failure — {failure}")
                 return 1
             return 0
 
@@ -132,16 +133,15 @@ def main(argv=None) -> int:
         eprint(f"Error: {exc}")
         return exit_code(exc, transport)
 
-    result = result if isinstance(result, dict) else {}
-    if args.json:
+    if args.json or not isinstance(result, dict):
         print(json.dumps(result, indent=2))
     else:
         _print_records_human(result)
     # A semantic failure (isSuccess:false) is a non-zero exit even though the HTTP
     # call succeeded — do not report a rejected query as success (F4).
-    failure = response_failure(result)
+    failure = query_failure(result)
     if failure is not None:
-        eprint(f"Error: query-record returned isSuccess:false — {failure}")
+        eprint(f"Error: query-record returned a failure — {failure}")
         return 1
     return 0
 

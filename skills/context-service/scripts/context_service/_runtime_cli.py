@@ -71,6 +71,8 @@ def print_persist_outcome(outcome: dict) -> None:
             eprint(f"  response: {raw}")
     elif outcome.get("timed_out"):
         eprint(f"persist outcome: still running (status={status}) — not confirmed.")
+    elif outcome.get("is_failure") is None:
+        eprint(f"persist outcome: not confirmed (status={status}; the tracker's response is cut off or missing).")
     else:
         saved = outcome.get("saved") or {}
         skipped = outcome.get("skipped") or []
