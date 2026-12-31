@@ -27,7 +27,9 @@ Every file in a skill:
                  in the same call is allowed
   token-option   has no option whose last word is token, session, session id or sid
   option-names   calls `add_argument` directly, with the option's names and its `dest` as plain text, so that
-                 the two rules above can read them. A `dest` is refused as an option's name is
+                 the two rules above can read them. A `dest` is refused as an option's name is. The switches of a
+                 browser are no options of the script: `add_argument` of a name that holds nothing but Selenium's
+                 browser options (`options = webdriver.ChromeOptions()`), anywhere in the file, is not read
 
 A file directly in `scripts/`:
   path-lines     has the two path lines before it imports a helper, and also when a script imports a module of
@@ -128,8 +130,29 @@ def text(node):
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
+def browser_options(tree):
+    """The names that hold Selenium's browser options and, anywhere in the file, nothing else."""
+    selenium = {alias.asname or alias.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
+                and (n.module or "").split(".")[0] == "selenium" and not n.level for alias in n.names}
+    made, bound = [], []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and called(n.value).endswith("Options"):
+            maker = n.value.func.value if isinstance(n.value.func, ast.Attribute) else n.value.func
+            if getattr(maker, "id", None) in selenium:
+                made += [target.id for target in n.targets if isinstance(target, ast.Name)]
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            bound.append(n.id)
+        elif isinstance(n, ast.arg):
+            bound.append(n.arg)
+        else:  # an import, a function, a class, an exception, a pattern
+            bound.append(getattr(n, "asname", None) or getattr(n, "name", None))
+    return {name for name in made if made.count(name) == bound.count(name)}
+
+
 def add_argument_calls(tree):
-    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and called(n) == "add_argument"]
+    browser = browser_options(tree)
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and called(n) == "add_argument"
+            and getattr(getattr(n.func, "value", None), "id", None) not in browser]
 
 
 def option_names(tree):

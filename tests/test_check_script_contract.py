@@ -122,6 +122,17 @@ def test_this_repository():
           and re.search(r"[1-9]\d* file\(s\), 0 finding", done.stdout), done.stdout + done.stderr)
 
 
+BROWSER = """
+
+def browser():
+    from selenium import webdriver
+    options = webdriver.ChromeOptions()
+    options.add_argument("--org")
+    for switch in ("--headless=new", "--no-sandbox"):
+        options.add_argument(switch)
+"""
+
+
 def test_what_passes():
     nothing = SCRIPT.replace("access: deletes", "access: none").replace('"-t", "--target-org", required=True', '"--json"')
     for label, files in [
@@ -137,6 +148,10 @@ def test_what_passes():
         # The lint goes by the end of the name, and does not look at what the subclass does with the docstring.
         ("a subclass of ArgumentParser that gets the docstring", {TOOL: changed("argparse.ArgumentParser(", "ToyArgumentParser(")}),
         ("the docstring in the epilog", {TOOL: changed("description=__doc__", "epilog=__doc__")}),
+        ("the switches of a Selenium browser", {TOOL: SCRIPT + BROWSER}),
+        ("the same with the options class imported by its name", {TOOL: SCRIPT + BROWSER.replace(
+            "from selenium import webdriver", "from selenium.webdriver.chrome.options import Options as BrowserOptions").replace(
+            "webdriver.ChromeOptions", "BrowserOptions")}),
         ("a module with another if at the top", {KIT: "def run():\n    pass\n\n\nif x:\n    y = 1\n"}),
         ("a script that imports only the standard library and an installed package, without the path lines", {
             TOOL: READS.replace(LINES, "").replace("from kit.core import run\nfrom toy_errors import ToyError\n", "import requests\n")}),
@@ -208,6 +223,15 @@ def test_what_is_found():
         ("an option name in a variable", "option-names", {TOOL: changed('"toy"', "NAME")}),
         ("an option name that is a number", "option-names", {TOOL: changed('"toy"', "5")}),
         ("option names in a list", "option-names", {TOOL: changed('"toy"', "*NAMES")}),
+        *((f"{label}, beside a Selenium browser", rule, {TOOL: changed('"toy"', name) + BROWSER}) for label, rule, name in (
+            ("a parser's option name in a variable", "option-names", "NAME"), ("a parser's --org", "org-option", '"--org"'))),
+        # Each of these may hold a parser, so its options are read as a parser's are: --org, and a name in a variable.
+        *((label, "option-names", {TOOL: SCRIPT + BROWSER.replace('"--org"', '"--toy"').replace(old, new)}) for label, old, new in (
+            ("a parser with the name `options`", "webdriver.ChromeOptions()", "argparse.ArgumentParser(description=__doc__)"),
+            ("options of another module", "from selenium import webdriver", "import webdriver"),
+            ("another object of Selenium", "ChromeOptions", "Chrome"),
+            ("browser options in one function and an argument of that name in another", "def browser():", "def other(options):\n    pass\n\n\ndef browser():"),
+            ("browser options or a parser", "    for switch", "    options = options or argparse.ArgumentParser(description=__doc__)\n    for switch"))),
         ("no path lines, with a helper", "path-lines", {TOOL: changed(LINES, "").replace("from kit.core import run\n", "")}),
         ("no path lines, with only a module of the skill", "path-lines", {TOOL: changed(LINES, "").replace("from toy_errors import ToyError\n", "")}),
         ("no path lines, in a module beside the script", "path-lines", {
@@ -1274,6 +1298,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=604)
+    harness = Harness("script contract", expected=613)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
