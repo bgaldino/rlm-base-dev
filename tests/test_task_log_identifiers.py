@@ -91,5 +91,25 @@ class ApexCommandTest(LogCase):
         self.assertIn("Running sf project retrieve start for the target org", logged)
 
 
+class ScriptWrapperTest(LogCase):
+    def run_wrapper(self, module_name, class_name):
+        module = load(module_name)
+        task = make_task(getattr(module, class_name))
+        ran = subprocess.CompletedProcess([], 0)
+        with mock.patch.object(module.subprocess, "run", return_value=ran) as run:
+            logged = self.logged(task._run_task)
+        command = run.call_args[0][0]
+        self.assertIn(USERNAME, command)  # still passed on
+        self.assert_names_no_org(logged)
+        self.assertIn("for the target org", logged)
+        self.assertIn(command[1], logged)
+
+    def test_quote_to_cash_logs_no_username_or_command(self):
+        self.run_wrapper("rlm_quote_to_cash", "VerifyQuoteToCash")
+
+    def test_workshop_fixtures_log_no_username_or_command(self):
+        self.run_wrapper("rlm_workshop_fixtures", "SeedWorkshopLabFixtures")
+
+
 if __name__ == "__main__":
     unittest.main()
