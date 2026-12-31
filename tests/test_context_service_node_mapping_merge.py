@@ -609,6 +609,23 @@ def _run_task(plan, org, **options):
             task._run_task()
 
 
+class ActivationSkippedTest(unittest.TestCase):
+    """The task option wins over the plan's ``activate``; the log says so when that leaves activation out."""
+
+    def test_the_log_says_when_the_option_overrides_the_plan(self):
+        for wanted, option, said in ((True, False, True), (True, "false", True), (True, None, False),
+                                     (False, False, False), (True, True, False)):
+            with self.subTest(plan=wanted, option=option):
+                org = _FakeOrg()
+                with self.assertLogs("test.refused", "INFO") as logs:
+                    logging.getLogger("test.refused").info("start")
+                    _run_task({**FULL_PLAN, "activate": wanted}, org, context_definition_id="11OCTX", activate=option)
+                lines = [line for line in logs.output if "Activation skipped" in line]
+                self.assertEqual(len(lines), int(said), logs.output)
+                if said:
+                    self.assertIn("task option activate: false", lines[0])
+
+
 class RefusedRequestTest(unittest.TestCase):
     """A request the platform refuses fails the task: a build step must not pass with nothing applied."""
 

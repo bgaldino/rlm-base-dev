@@ -37,7 +37,8 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
    fits (e.g. `RLM_QuoteDocGenContext`).
 3. **`IsActive` lives on the version, not the definition**; only one version is active at a time.
    `manage_context_definition` and `apply_context_*` update **in place by default** (`deactivate_before: false`):
-   additive attribute/tag/mapping changes need no deactivate cycle. **Per-endpoint behavior on an active version is NOT
+   additive attribute/tag/mapping changes need no deactivate cycle. The task's default `activate: false` wins over a
+   plan's `activate: true`: it logs "Activation skipped". **Per-endpoint behavior on an active version is NOT
    uniform**: some mutations block with `RECORD_UPDATE_FAILED` (deactivate first), others succeed. In a Connect PATCH of
    `context-node-mappings`, an attribute mapping sent without `hydrationDetails` **loses its field binding**, with HTTP
    200; omitted ones are kept [Measured: 2026-12-24, 264, scratch]. The GET hides bindings to
@@ -200,8 +201,8 @@ The scripts take the sf alias (`<sf_alias_or_username>`), never the CCI alias.
 
 ## Related Skills / references
 
-- [toolkit-scripts.md](references/toolkit-scripts.md) — what each command is for and the exit codes, with examples and
-  caveats for all but the apply, link and filter commands.
+- [toolkit-scripts.md](references/toolkit-scripts.md) — what each command is for, the exit codes and caveats, with
+  examples for all but the apply, link and filter commands.
 - [context-filters.md](references/context-filters.md) — the filter command, `manage_context_filter.py`.
 - `references/data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST endpoints, mapping
   types, repo plan-file format, guardrail limits, MDAPI. Read before writing a plan.
