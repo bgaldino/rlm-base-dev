@@ -1293,7 +1293,17 @@ def test_verify_project_flags_accepts_real_cci_output_fixture(workspace, monkeyp
     assert message is not None and "mcp: scenario True, CumulusCI loaded 'False'" in message.message
 
 
-def test_verify_project_flags_fails_in_a_worktree_even_when_flags_match(tmp_path, monkeypatch) -> None:
+def test_verify_project_flags_rejects_root_override_even_when_flags_match(workspace, monkeypatch) -> None:
+    monkeypatch.setenv("CUMULUSCI_AUTO_DETECT", "1")
+    monkeypatch.setenv("CUMULUSCI_REPO_ROOT", str(workspace.parent))
+    calls = _fake_cci_project_info(monkeypatch, output=_project_info({"large_stx": True}))
+    message = verify_project_flags(workspace, {"large_stx": True})
+    assert message is not None and "CUMULUSCI_AUTO_DETECT" in message.message
+    assert message.failure_class == "deterministic"
+    assert calls == []
+
+
+def test_verify_project_flags_rejects_raw_worktree_file_even_when_flags_match(tmp_path, monkeypatch) -> None:
     # A worktree's `.git` is a file; flags equal to the enclosing checkout's defaults
     # would pass the comparison, but CumulusCI still takes that checkout's tasks/.
     (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/w\n", encoding="utf-8")
@@ -1373,3 +1383,10 @@ def test_verify_project_flags_failure_classes(workspace, monkeypatch, kwargs, ex
 def test_verify_project_flags_wrong_flags_are_deterministic(workspace, monkeypatch) -> None:
     _fake_cci_project_info(monkeypatch, output=_project_info({"large_stx": False}))
     assert verify_project_flags(workspace, {"large_stx": True}).failure_class == "deterministic"
+
+
+def test_probe_org_present_reports_the_displayed_org_id(tmp_path, monkeypatch) -> None:
+    _fake_sf(monkeypatch, stdout=json.dumps({"status": 0, "result": {"status": "Active", "id": "00D000000000001AAA"}}))
+    assert probe_org(tmp_path, "rlm-base__demo", authenticate=False)["org_id"] == "00D000000000001AAA"
+    _fake_sf(monkeypatch, stdout=json.dumps({"status": 0, "result": {"status": "Active", "id": "TOKEN-CANARY"}}))
+    assert "org_id" not in probe_org(tmp_path, "rlm-base__demo", authenticate=False)

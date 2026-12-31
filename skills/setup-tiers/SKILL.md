@@ -30,7 +30,7 @@ anything.
 | `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
 | `workstation` | Open only when all of these are present: the `sf` CLI with an unexpired org listed, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
-| `build` | A clone of this repository with CumulusCI found: the place builds run from (a regular git clone with a `.git` directory, not a git worktree or a plugin's copy; `build` includes `workstation`). The toolchain's versions are confirmed by `cci task run validate_setup` (needs no org), which is the authority. |
+| `build` | A clone of this repository with CumulusCI found: the place to run direct CCI commands (a regular git clone with a `.git` directory; `build` includes `workstation`). The toolchain's versions are confirmed by `cci task run validate_setup` (needs no org), which is the authority. |
 
 ## Quick Rules
 
@@ -62,7 +62,7 @@ anything.
    reason names the missing parts, and a workstation skill is usable when its steps use only
    parts that are present (a skill whose steps are Python scripts and tests over repository
    files needs no org). For each workstation skill the person asks about, read its steps and
-   say which missing part, if any, it needs. A clone of this repository (not a git worktree) with CumulusCI found = `build`; `cci task run validate_setup` confirms the toolchain's versions. The router (`skills/README.md`, Needs column) shows the same as
+   say which missing part, if any, it needs. A regular clone of this repository with CumulusCI found = `build`; `cci task run validate_setup` confirms the toolchain's versions. The router (`skills/README.md`, Needs column) shows the same as
    `minimum → full` (one door when they are equal), with a legend above the table, but it
    may be absent in a skills-only install; the Needs lines are the source. Do not keep
    your own list of skills.
@@ -136,8 +136,9 @@ Run these yourself, in order, and write down yes or no for each.
    - a `.git` **directory** beside a `cumulusci.yml` and `scripts/verify_org_state.py`: a
      clone. A plain subfolder of a clone has no `.git` of its own and belongs to it.
    - a `.git` **file** (a worktree or a submodule, even one nested under a main clone, such as
-     `<main>/.claude/worktrees/x`): not a build root, because CumulusCI could load another
-     checkout's configuration: say to run from the main checkout. The repository files are
+     `<main>/.claude/worktrees/x`): unsafe for direct CCI because it could load another
+     checkout's configuration. The harness and Build Manager can run from a registered
+     linked worktree using a private CCI project (not yet verified live). The repository files are
      still there, so `workstation` is unaffected.
    - a `cumulusci.yml` without that marker is another project's clone, not this repository's.
    - a copy a client keeps for a plugin is never a clone, even with a `.git` directory: its
@@ -165,10 +166,9 @@ Reading the answers:
   installed); report which parts are present and which are missing, with an empty org list
   as "no unexpired org was returned, so sign-in is unconfirmed", never org details. `partly` is not closed: see
   Reporting.
-- `build`: open when `cci` works and a clone with a `.git` directory is found (check 4; a worktree gives `partly`), and `workstation` is open; never
-  more open than `workstation`. Partly when only part of that holds. When it is open, the
-  next step is always to run `cci task run validate_setup` from the clone to confirm the
-  toolchain's versions, SFDMU included; that task, not this check, is the authority.
+- `build`: open when `workstation` is open, `cci` works and the clone has a `.git` directory.
+  A linked worktree gives partial build access: the harness only (not yet verified live); direct CCI needs a regular clone. When open, the
+  next step is `cci task run validate_setup` from the clone, to verify tool versions, SFDMU included.
 
 ## The script
 
@@ -236,7 +236,7 @@ Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector wi
 tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
-search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (workstation still open, build `partly`), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
+search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (harness available, not yet verified live; direct CCI unavailable), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a
 clone (the cache copy and the marketplace clone of Codex and of Claude Code, with and without `cci`), `cci` with and without its version line, and that an argument runs nothing. It also checks that the script imports only the standard library
 and has no install or login argument.
 

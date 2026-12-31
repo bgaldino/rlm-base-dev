@@ -37,7 +37,7 @@
 #                                .venv/bin/python, else python3
 #   CLEAN_BUILD_ARTIFACTS=true   require post_ux + datasets/sfdmu clean, revert them after
 #
-# Exit codes are the harness's: 0 success, 10 build failure (or a crash of the
+# Exit codes are the harness's: 0 success, 4 paused, 10 build failure (or a crash of the
 # harness), 20 configuration error (also this script's own checks), 30 resume
 # blocked, 2 an option the harness does not know. 130 means the build was stopped
 # (Ctrl-C, kill), and 1 that it succeeded but the revert failed.
@@ -172,6 +172,10 @@ finish() {
     exit 1
   elif [[ $rc -eq 0 ]]; then
     log "PDE build SUCCEEDED (run ${RUN_ID}). The report above names the org; its sf alias is rlm-base__<org_alias>."
+  elif [[ $rc -eq 4 ]]; then
+    log "PDE build paused after a completed step (run ${RUN_ID}). Resume the same run with:"
+    log "(add --scenarios-file <copy> if the build had one)"
+    log "  scripts/build_pde_dev_r1.sh resume ${RUN_ID}"
   elif [[ $rc -eq 2 || $rc -eq 20 || $rc -eq 30 ]]; then
     log "PDE build stopped (run ${RUN_ID}, exit ${rc}): see the message above."
   elif [[ -f ".harness/runs/${RUN_ID}/scenarios/${SCENARIO}/checkpoint.json" ]]; then

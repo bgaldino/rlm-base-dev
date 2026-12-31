@@ -80,6 +80,13 @@ class TestBuildRunAnalysis:
         assert result["compatibility_summary"]["passed_scenarios"] == 0
         assert result["compatibility_summary"]["failed_scenarios"] == 0
 
+    def test_all_terminal_results_are_counted(self, tmp_path):
+        scenarios = [{"scenario_id": status, "status": status}
+                     for status in ("success", "paused", "resume_blocked", "unknown")]
+        run_dir = self._make_run_dir(tmp_path, scenarios)
+        summary = build_run_analysis(run_dir, {"scenario_results": scenarios})["compatibility_summary"]
+        assert (summary["passed_scenarios"], summary["paused_scenarios"], summary["failed_scenarios"]) == (1, 1, 2)
+
     def test_success_scenario_counted(self, tmp_path) -> None:
         sr = [{"scenario_id": "s1", "status": "success", "failed_step": None, "failed_target": None, "failure_signature": "", "failure_class": "none", "org_alias": "a1"}]
         run_dir = self._make_run_dir(tmp_path, sr)

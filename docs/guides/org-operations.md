@@ -3,7 +3,7 @@
 [Home](../../README.md) · [Documentation](../index.md) · [Local installation](local-installation.md)
 
 How to connect a Revenue Cloud org and operate it: sign in, check it, build it and
-troubleshoot it. What you can run depends on what you have installed.
+troubleshoot it. For parallel scratch builds, see [Isolated Docker builds](isolated-docker-builds.md).
 
 | You have | You can | Start at |
 |----------|---------|----------|
@@ -99,8 +99,8 @@ or interrupted build. An AI agent always builds through the harness
 ([AGENTS.md](../../AGENTS.md), DO NOT 10). A person can instead register the org with
 `cci org scratch ent <alias>` and run `cci flow run prepare_rlm_org --org <alias>`, which
 creates the org and builds it; that run can't resume, so after a failure it starts again
-from the first step. Running the flow on an org you already have is covered under
-[Deploy to an Existing Org](#deploy-to-an-existing-org).
+from the first step. Running tasks or flows on an org you already have is covered under
+[Work with an existing org](#work-with-an-existing-org).
 
 ### Create a Scratch Org
 
@@ -137,7 +137,7 @@ raise `days` on the scenario and pass `--scenarios-file <copy>`; the
 [build-harness skill](../../skills/build-harness/SKILL.md) has the recipe under
 "Keep an org for a multi-day build". The Build Manager TUI defaults to 30 days.
 
-### Deploy to an Existing Org
+### Work with an existing org
 
 ```bash
 # Register the existing org if it does not yet have a CCI alias
@@ -147,12 +147,14 @@ cci org connect <cci-alias>
 # Set default org (an SF CLI alias alone cannot be used here)
 cci org default <cci-alias>
 
-# Run the main deployment flow on that org
-cci flow run prepare_rlm_org --org <cci-alias>
+# Run an individual task or feature flow for that org
+cci task run <task-name> --org <cci-alias>
 ```
 
-The harness builds a scratch org it creates itself and does not take an org you already
-have. So for an existing org, run the flow directly as shown here.
+Full builds always run through the harness. It normally creates a scratch org. A full build
+against an org that already exists (rather than one the harness creates) is not a plain
+`cci flow run prepare_rlm_org`: it follows the adoption path, with its
+[adoption requirements](../../skills/build-harness/references/implementation-notes.md#adoption-pause-and-isolated-job-evidence).
 
 ### Replace a scratch org and rebuild
 

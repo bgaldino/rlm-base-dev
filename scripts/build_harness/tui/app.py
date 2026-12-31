@@ -1,4 +1,4 @@
-"""Textual application for the CCI build manager."""
+"""Textual application for the RLM Build Manager."""
 
 from __future__ import annotations
 
@@ -21,21 +21,28 @@ from typing import Any, Dict, Iterable, List, Optional
 from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult, SystemCommand
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Static
+from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Static
 
-from scripts.build_harness.harness.config import compose_flags
+from scripts.build_harness.harness.config import compose_flags, org_command_root
 from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
+from scripts.build_harness.tui.form_scroll import FormScroll
+from scripts.build_harness.tui.pickers import HubField
+from scripts.build_harness.tui.flag_editor import FlagEditorScreen
 from scripts.build_harness.tui.state import BuildConfig, OrgShape, PrepareStepView, RunEvent, RunEventKind
 from scripts.build_harness.tui.widgets.progress_format import format_step_label
 
 DEFAULT_SETTINGS_FILE = Path(__file__).with_name("settings.json")
 LOCAL_SETTINGS_FILE = Path(__file__).with_name("settings.local.json")
-COMPACT_LAYOUT_WIDTH = 120
+# One compact-layout threshold for the whole app: BuildManagerApp sets the `compact` class
+# on itself, and app.tcss keys every screen's compact rules off it.
+COMPACT_LAYOUT_WIDTH = 100
+COMPACT_LAYOUT_HEIGHT = 28
 TUI_RUNS_ROOT = REPO_ROOT / ".harness" / "tui-runs"
 CCI_UI_COMMAND_TIMEOUT_SECONDS = 60
 # With more events than this waiting, output lines are counted, not shown, so that the window keeps up.
@@ -245,11 +252,15 @@ class OrgSelectionScreen(Screen[None]):
             yield Static("Step 1 of 4: Select Scratch Org Shape", classes="section-title")
             yield DataTable(id="shape-table")
             with Horizontal(id="wizard-actions"):
+                yield Button("Back", id="back-button")
                 yield Button("Next", id="next-button", variant="success")
                 yield Static("", id="layout-indicator")
                 yield Static("", id="actions-spacer")
                 yield Button("Exit", id="exit-button", variant="error")
         yield Footer()
+
+    def on_data_table_row_selected(self, _event: DataTable.RowSelected) -> None:
+        self.query_one("#next-button", Button).press()
 
     def on_mount(self) -> None:
         table = self.query_one("#shape-table", DataTable)
@@ -270,9 +281,7 @@ class OrgSelectionScreen(Screen[None]):
         table = self.query_one("#shape-table", DataTable)
         actions = self.query_one("#wizard-actions", Horizontal)
         indicator = self.query_one("#layout-indicator", Static)
-        compact = self.app.is_compact_layout()
-        # Keep at least a few visible rows even in short terminals.
-        table.styles.height = max(6, self.app.size.height - 14)
+        compact = self.app.is_compact_layout() and self.app.size.height >= 24
         actions.set_class(compact, "wizard-actions-compact")
         indicator.update("Compact Layout")
         indicator.set_class(compact, "layout-indicator-visible")
@@ -280,6 +289,9 @@ class OrgSelectionScreen(Screen[None]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit-button":
             self.app.exit()
+            return
+        if event.button.id == "back-button":
+            self.app.switch_screen(RunnerChoiceScreen())
             return
         if event.button.id != "next-button":
             return
@@ -297,18 +309,63 @@ class OrgSelectionScreen(Screen[None]):
         self.app.push_screen(AliasDaysScreen())
 
 
+class RunnerChoiceScreen(Screen[None]):
+    """Choose a runner, check isolated setup or return to previous jobs."""
+
+    def compose(self) -> ComposeResult:
+        yield Header(show_clock=True)
+        with Vertical(id="wizard-panel"):
+            with Vertical(id="build-home"):
+                yield Static("RLM Build Manager", classes="section-title")
+                with Horizontal(classes="home-row"):
+                    yield Button("Local build", id="local-runner", variant="primary")
+                    yield Button("Isolated build", id="isolated-runner", variant="success")
+                with Horizontal(classes="home-row", id="build-options"):
+                    yield Static("Build one org in this checkout with local CCI. No Docker needed.")
+                    yield Static("Build one or more orgs in Docker. Choose source, flags and Hub per job.")
+                with Horizontal(classes="home-row"):
+                    yield Button("Check setup", id="check-setup")
+                    yield Button("Isolated builds", id="home-recent")
+                    yield Button("Exit", id="exit-button")
+                with Horizontal(classes="home-row", id="home-info"):
+                    yield Static("Check Docker and Dev Hub capacity.", id="setup-result", markup=False)
+                    yield Static("See isolated builds on this computer.", id="recent-info")
+                    yield Static("Isolated builds keep running.", id="exit-info")
+        yield Footer()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "exit-button":
+            self.app.exit()
+        elif event.button.id == "local-runner":
+            self.app.load_local_configuration()
+        elif event.button.id == "isolated-runner":
+            from .isolated_wizard import IsolatedWizardScreen
+            self.app.push_screen(IsolatedWizardScreen())
+        elif event.button.id == "check-setup":
+            from .setup_screen import SetupScreen
+            self.app.push_screen(SetupScreen())
+        elif event.button.id == "home-recent":
+            from .isolated_dashboard import JobsScreen
+            self.app.push_screen(JobsScreen())
+
+
 class AliasDaysScreen(Screen[None]):
     """Wizard step 2: set alias and days."""
+
+    BINDINGS = [("escape", "back", "Back")]
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         with Vertical(id="wizard-panel"):
             yield Static("Step 2 of 4: Alias and Scratch Duration", classes="section-title")
-            yield Label("Org alias")
-            yield Input(id="alias-input", placeholder="e.g. dev-myfeature")
-            yield Label("Scratch org days")
-            yield Input(id="days-input")
-            yield Static("", id="alias-days-error")
+            with FormScroll(id="alias-days-fields"):
+                yield Label("Org alias")
+                yield Input(id="alias-input", placeholder="e.g. dev-myfeature")
+                yield Label("Scratch org days")
+                yield Input(id="days-input")
+                yield Label("Dev Hub")
+                yield HubField(self.app.dev_hub, id="local-hub-field")
+                yield Static("", id="alias-days-error")
             with Horizontal(id="wizard-actions"):
                 yield Button("Back", id="back-button")
                 yield Button("Next", id="next-button", variant="success")
@@ -322,13 +379,16 @@ class AliasDaysScreen(Screen[None]):
         self.query_one("#days-input", Input).value = str(self.app.days)
         self._apply_responsive_layout()
 
+    def action_back(self) -> None:
+        self.app.pop_screen()
+
     def on_resize(self, _: events.Resize) -> None:
         self._apply_responsive_layout()
 
     def _apply_responsive_layout(self) -> None:
         actions = self.query_one("#wizard-actions", Horizontal)
         indicator = self.query_one("#layout-indicator", Static)
-        compact = self.app.is_compact_layout()
+        compact = self.app.is_compact_layout() and self.app.size.height >= 24
         actions.set_class(compact, "wizard-actions-compact")
         indicator.update("Compact Layout")
         indicator.set_class(compact, "layout-indicator-visible")
@@ -350,92 +410,40 @@ class AliasDaysScreen(Screen[None]):
             self.query_one("#alias-days-error", Static).update(error)
             return
 
+        dev_hub = self.query_one("#hub-input", Input).value.strip()
+        if not dev_hub:
+            self.query_one("#alias-days-error", Static).update("Dev Hub alias is required.")
+            return
+
         self.app.alias = alias
         self.app.days = int(days_raw)
-        self.app.push_screen(FlagOverridesScreen())
+        self.app.dev_hub = dev_hub
+        self.app.push_screen(FlagOverridesScreen(self.app), self._flags_done)
 
-
-class FlagOverridesScreen(Screen[None]):
-    """Wizard step 3: choose runtime flag overrides and start run."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.flag_values: Dict[str, bool] = {}
-
-    def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
-        with Vertical(id="wizard-panel"):
-            yield Static("Step 3 of 4: Runtime Flag Overrides", classes="section-title")
-            with VerticalScroll(id="flag-scroll"):
-                yield Static("Toggle switches to set runtime-only overrides.", id="flags-help")
-                for group_name, flags in self.app.flag_groups:
-                    yield Static(group_name, classes="section-title")
-                    for name in flags:
-                        default = self.app.bool_flags[name]
-                        override = self.app.flag_overrides.get(name, default)
-                        with Horizontal(classes="flag-row"):
-                            yield Button(
-                                "ON ●" if override else "○ OFF",
-                                id=f"flag-toggle-{name}",
-                                classes="flag-toggle flag-toggle-on" if override else "flag-toggle flag-toggle-off",
-                            )
-                            yield Label(name, classes="flag-name")
-                            comment = self.app.flag_comments.get(name, "")
-                            if comment:
-                                yield Static(f" - {comment}", classes="flag-inline-comment")
-            with Horizontal(id="wizard-actions"):
-                yield Button("Back", id="back-button")
-                yield Button("Start Build", id="start-button", variant="success")
-                yield Static("", id="layout-indicator")
-                yield Static("", id="actions-spacer")
-                yield Button("Exit", id="exit-button", variant="error")
-        yield Footer()
-
-    def on_mount(self) -> None:
-        self.flag_values = {
-            name: self.app.flag_overrides.get(name, default) for name, default in self.app.bool_flags.items()
-        }
-        self._apply_responsive_layout()
-
-    def on_resize(self, _: events.Resize) -> None:
-        self._apply_responsive_layout()
-
-    def _apply_responsive_layout(self) -> None:
-        actions = self.query_one("#wizard-actions", Horizontal)
-        indicator = self.query_one("#layout-indicator", Static)
-        compact = self.app.is_compact_layout()
-        actions.set_class(compact, "wizard-actions-compact")
-        indicator.update("Compact Layout")
-        indicator.set_class(compact, "layout-indicator-visible")
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        button_id = event.button.id or ""
-        if button_id.startswith("flag-toggle-"):
-            flag_name = button_id.replace("flag-toggle-", "", 1)
-            current = self.flag_values.get(flag_name, False)
-            updated = not current
-            self.flag_values[flag_name] = updated
-            event.button.label = "ON ●" if updated else "○ OFF"
-            event.button.set_class(updated, "flag-toggle-on")
-            event.button.set_class(not updated, "flag-toggle-off")
+    def _flags_done(self, overrides: Dict[str, bool] | None) -> None:
+        if overrides is None:
             return
-
-        if event.button.id == "exit-button":
-            self.app.exit()
-            return
-        if event.button.id == "back-button":
-            self.app.pop_screen()
-            return
-        if event.button.id != "start-button":
-            return
-
-        overrides: Dict[str, bool] = {}
-        for flag_name, current_value in self.flag_values.items():
-            default = self.app.bool_flags.get(flag_name)
-            if default is not None and current_value != default:
-                overrides[flag_name] = bool(current_value)
         self.app.flag_overrides = overrides
         self.app.start_build_and_show_output()
+
+
+class FlagOverridesScreen(FlagEditorScreen):
+    """Local wizard adapter for the shared searchable flag editor."""
+
+    def __init__(self, manager) -> None:
+        baseline = dict(manager.bool_flags)
+        super().__init__(
+            heading="Step 3 of 4: Runtime Flag Overrides",
+            cancel=("Back", "flag-back"),
+            submit=("Start Build", "flag-start"),
+            data={
+                "baseline": baseline,
+                "values": {**baseline, **manager.flag_overrides},
+                "non_boolean": {},
+                "groups": manager.flag_groups,
+                "descriptions": dict(manager.flag_comments),
+            },
+        )
 
 
 class OutputScreen(Screen[None]):
@@ -811,11 +819,25 @@ class ExitConfirmScreen(Screen[None]):
 class BuildManagerApp(App[None]):
     """Interactive terminal application to create and build scratch orgs."""
 
-    TITLE = "CCI Build Manager"
+    TITLE = "RLM Build Manager"
     SUB_TITLE = "Scratch Org + prepare_rlm_org"
     BINDINGS = [
-        ("ctrl+x", "safe_exit", "Quit"),
-        ("escape", "safe_exit", "Quit"),
+        ("ctrl+x", "safe_exit", "Exit"),
+        ("escape", "safe_exit", "Exit"),
+        Binding("ctrl+q", "quit", "Exit", show=False, priority=True,
+                tooltip="Exit the app and return to the command prompt."),
+        # Widgets keep their own arrows (text cursor, table rows, menus); only an
+        # unhandled arrow moves focus. Enter uses each widget's defaults. Textual's
+        # Button binds Enter only, so Space presses a focused button here; a text
+        # field still types the space and a table keeps its own keys.
+        Binding("space", "press_focused", "Press button", show=False),
+        *(Binding(key, f"navigate('{key}')", description, show=False)
+          for key, description in (
+              ("up", "Previous control"),
+              ("down", "Next control"),
+              ("left", "Previous button"),
+              ("right", "Next button"),
+          )),
     ]
     CSS_PATH = "app.tcss"
 
@@ -834,6 +856,7 @@ class BuildManagerApp(App[None]):
         self.selected_shape: str = ""
         self.alias: str = ""
         self.days: int = 1
+        self.dev_hub: str = ""
         self.flag_overrides: Dict[str, bool] = {}
 
         self._event_queue: "queue.Queue[RunEvent]" = queue.Queue()
@@ -869,17 +892,57 @@ class BuildManagerApp(App[None]):
         self.persistent_logging_enabled = _parse_bool_setting(self.settings, "persistent_logging", True)
         self.delete_org_on_failure = _parse_bool_setting(self.settings, "delete_org_on_failure", True)
         self._apply_theme_mode()
+        self._apply_compact_class()
 
-        shapes, bool_flags, default_flags, flag_groups, flag_comments = load_tui_config()
+        self.set_interval(0.2, self._drain_events)
+        self.push_screen(RunnerChoiceScreen())
+
+    def check_action(self, action, parameters):
+        if action == "press_focused":
+            return isinstance(self.focused, Button) and not self.focused.disabled
+        if action != "navigate":
+            return super().check_action(action, parameters)
+        focus = self.focused
+        if not focus or self.screen.is_modal:
+            return False
+        key, = parameters
+        if key in ("left", "right"):
+            return isinstance(focus, Button) and isinstance(focus.parent, Horizontal)
+        return True
+
+    def action_press_focused(self) -> None:
+        """Space activates the focused button, as Enter does."""
+        self.focused.press()
+
+    def action_navigate(self, key: str) -> None:
+        """Move focus among controls with the arrows a focused widget did not use."""
+        focus = self.focused
+        if key in ("left", "right"):
+            siblings = [item for item in self.screen.focus_chain
+                        if item.parent is focus.parent and isinstance(item, Button)]
+            if focus in siblings:
+                offset = 1 if key == "right" else -1
+                siblings[(siblings.index(focus) + offset) % len(siblings)].focus()
+        else:
+            move = self.screen.focus_next if key == "down" else self.screen.focus_previous
+            move("Input, Checkbox, Button, CollapsibleTitle, DataTable")
+
+    def load_local_configuration(self) -> None:
+        """Load local CCI settings only after the user chooses the local workflow."""
+        try:
+            shapes, bool_flags, default_flags, flag_groups, flag_comments = load_tui_config()
+        except Exception as exc:
+            self.notify(f"Could not load local build settings: {exc}", severity="error", timeout=10)
+            return
         self.org_shapes = shapes
         self.bool_flags = bool_flags
         self.default_flags = default_flags
         self.flag_groups = flag_groups
         self.flag_comments = flag_comments
+        default_shape_raw = str(self.settings.get("default_org_shape", "")).strip()
         known_shapes = {shape.name for shape in shapes}
         self.default_org_shape = default_shape_raw if default_shape_raw in known_shapes else ""
-        self.set_interval(0.2, self._drain_events)
-        self.push_screen(OrgSelectionScreen())
+        self.switch_screen(OrgSelectionScreen())
 
     def _apply_theme_mode(self) -> None:
         self.set_class(False, "theme-light")
@@ -894,7 +957,15 @@ class BuildManagerApp(App[None]):
         self.set_class(True, "theme-dark" if is_dark_mode else "theme-light")
 
     def is_compact_layout(self) -> bool:
+        """Width half of the compact threshold, for stacking buttons; see `_apply_compact_class`."""
         return self.size.width < COMPACT_LAYOUT_WIDTH
+
+    def _apply_compact_class(self, size=None) -> None:
+        size = size or self.size
+        self.set_class(size.width < COMPACT_LAYOUT_WIDTH or size.height < COMPACT_LAYOUT_HEIGHT, "compact")
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._apply_compact_class(event.size)
 
     def start_build_and_show_output(self) -> None:
         if self._runner_thread and self._runner_thread.is_alive():
@@ -925,6 +996,7 @@ class BuildManagerApp(App[None]):
             org_alias=self.alias.strip(),
             days=self.days,
             flag_overrides=dict(self.flag_overrides),
+            dev_hub=self.dev_hub.strip(),
         )
         effective_flags = compose_flags(self.default_flags, self.flag_overrides)
         if self.persistent_logging_enabled:
@@ -1063,9 +1135,16 @@ class BuildManagerApp(App[None]):
             self._drain_events(everything=True)
         await super().action_quit()
 
+    def action_help_quit(self) -> None:
+        """Use the same wording as the Exit button when Ctrl+C isn't copying text."""
+        self.notify("Press [b]Ctrl+X[/b] to exit the app.", title="Exit")
+
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
         """Register custom app actions in the command palette."""
-        yield from super().get_system_commands(screen)
+        for command in super().get_system_commands(screen):
+            if command.title == "Quit":
+                command = SystemCommand("Exit", "Exit the app and return to the command prompt.", self.action_quit)
+            yield command
         yield SystemCommand(
             "Set Default Org",
             "Persist the highlighted/current org shape as default",
@@ -1129,13 +1208,9 @@ class BuildManagerApp(App[None]):
         self.alias = ""
         self._unexpected_runner_exit_reported = False
 
-        safety_counter = 0
-        while not isinstance(self.screen, OrgSelectionScreen) and safety_counter < 10:
+        # Discard the completed local wizard down to its shape selection.
+        while len(self.screen_stack) > 1 and not isinstance(self.screen, (OrgSelectionScreen, RunnerChoiceScreen)):
             self.pop_screen()
-            safety_counter += 1
-
-        if not isinstance(self.screen, OrgSelectionScreen):
-            self.push_screen(OrgSelectionScreen())
 
     def update_progress(self, completed_steps: int) -> None:
         self._completed_steps = completed_steps
@@ -1303,13 +1378,14 @@ class BuildManagerApp(App[None]):
         action_label: str,
     ) -> Optional[subprocess.CompletedProcess[str]]:
         try:
-            return subprocess.run(
-                command,
-                cwd=str(REPO_ROOT),
-                capture_output=True,
-                text=True,
-                timeout=CCI_UI_COMMAND_TIMEOUT_SECONDS,
-            )
+            with org_command_root(REPO_ROOT) as project:
+                return subprocess.run(
+                    command,
+                    cwd=str(project),
+                    capture_output=True,
+                    text=True,
+                    timeout=CCI_UI_COMMAND_TIMEOUT_SECONDS,
+                )
         except subprocess.TimeoutExpired:
             self.notify(
                 f"{action_label} timed out after {CCI_UI_COMMAND_TIMEOUT_SECONDS}s.",
