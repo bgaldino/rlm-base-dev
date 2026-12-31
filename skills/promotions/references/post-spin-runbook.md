@@ -435,11 +435,12 @@ procedure's Promotion Execution step names, and that library's Line Rewards grou
 While the group was `Stacked` the line's row was `Skipped` with "Stacked promotion strategy is not supported by
 this insight step". A promotion in `GlobalPromotionsManagement`, which that step does not read, stayed `Skipped`
 ("No promotion applicable for this QLI Id."). The rerun reused the promotion and the line stayed `Applied`; the
-revert deactivated it, the recommendation became `Skipped`, and the discount stayed on the line until a Force
-reprice, which is why a revert with `quote_id` reprices ([Revert](#revert)). [Measured: 2026-12-30, 264,
-scratch, one org] What those runs covered: [Known limitations](#known-limitations). [Open: the end-to-end run on
-the current code: `prepare_promotions` step 8 setting the group, the task picking the step's library, a revert
-that reprices; control: the by-hand run above, `Applied` then `Skipped` with the discount removed]
+revert deactivated it, the recommendation became `Skipped` (no other active promotion in
+`RLM_SalesTransactionPromotions` matched the line), and the discount stayed on the line until a Force reprice,
+which is why a revert with `quote_id` reprices ([Revert](#revert)). [Measured: 2026-12-30, 264, scratch, one
+org] What those runs covered: [Known limitations](#known-limitations). [Open: the end-to-end run with
+`prepare_promotions` step 8 setting the group; control: the by-hand run above, `Applied` then `Skipped` with the
+discount removed]
 
 With `quote_id` a passing run's log ends "Applied: line <id>"; otherwise the task fails with a plain message.
 Two gates come first: Revenue Insights for the org ([Org prerequisites](#org-prerequisites)), and the quote's
@@ -459,7 +460,7 @@ deactivate, then delete; a library that has held a promotion cannot be deleted: 
 | `discountType`, `discountValue` | `AmountOff` or `PercentageOff`, and the amount |
 | `isAutomatic` | `true`: the pricing step applies the promotion by itself, and the task sends no coupon, because the platform refuses one on an automatic promotion. Left out or `false`: a person applies it in the quote line's side panel. [Measured: 2026-12-28 and 2026-12-29, 264, one Enterprise scratch org] |
 | `deactivateOnApply` | Names of incumbent promotions to switch off (equal-discount ties) |
-| `ruleLibraryName` | The library's `Name`, not its `ApiName`. Without it the promotion goes into the org's default library, and **with `quote_id` into the library the pricing procedure's Promotion Execution step names**; with no such step the task stops |
+| `ruleLibraryName` | The library's `Name`, not its `ApiName`. Without it the promotion goes into the org's default library, and **with `quote_id` into the library the pricing procedure's Promotion Execution step names** [Measured: 2026-12-30, 264, scratch, one org]; with no such step the task stops |
 
 3. Preview, then run. With a quote, as here, the task checks the quote recommendation:
 
@@ -494,7 +495,10 @@ to nothing recorded and refreshes the quote so the engine falls back to the incu
 `Quote.CalculationStatus = CompletedWithPricing`, and fails if a `QuoteLinePriceAdjustment` row with source
 Promotion and the reverted promotion as its cause is left on the quote. Deactivating and refreshing do not
 remove the adjustment apply wrote: the line keeps the discount until a Force reprice, which removed it and
-restored the list price. [Measured: 2026-12-30, 264, scratch, one org] Every line of the quote is repriced, not
+restored the list price. With other active promotions in `RLM_SalesTransactionPromotions` that match the line,
+the revert's refresh applied one of them (in the run, a 100 off over a 50 off) and the reprice kept it, so the
+line took that discount, not the list price.
+[Measured: 2026-12-30, 264, scratch, one org] Every line of the quote is repriced, not
 only the promoted one. Without `quote_id` nothing is repriced, and a quote that carries the promotion's adjustment
 keeps the discount until it is repriced with Force. Nor is anything repriced when the promotion is still active
 after the revert (it was active before apply, or `-o reactivate` kept it on): a reprice keeps an active

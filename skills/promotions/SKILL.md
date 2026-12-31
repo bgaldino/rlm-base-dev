@@ -196,8 +196,9 @@ Run each query after the write and compare; the task's own "Applied" log line is
 - **Refresh and apply to a quote:** the refresh is synchronous; a success status is not a match, so read
   `sf data query -q "SELECT QuoteLineItemId, RecommendedPromotionId, Status, Reasoning FROM QuoteLineItemRecommendation WHERE QuoteLineItem.QuoteId = '<QuoteId>' AND Category = 'Promotion'" --target-org <sf_alias_or_username>`.
   `RecommendedPromotionId` of the target line's Applied row must equal the new promotion's `Id`; every other
-  line must keep the Applied or Skipped row it had before. After revert, with an incumbent, its Applied row;
-  with none, the row is Skipped and may still carry the reverted promotion's id.
+  line must keep the Applied or Skipped row it had before. After revert, if another active promotion in the
+  step's library matches the line (an incumbent or any other), its Applied row; with none, the row is Skipped
+  and may still carry the reverted promotion's id.
 - **Rule libraries (`prepare_promotions`; with the `tso` flag on it makes no `RLM_SalesTransactionPromotions`, step or
   default, so expect none of the three that was not there before):** synchronous.
   `sf data query -q "SELECT Id, ApiName, ContextDefinitionName FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'" --target-org <sf_alias_or_username>`
