@@ -371,6 +371,10 @@ def test_left_alone():
                      "skills/alpha/scripts/kit2/near.py": ""})
         code, out, _ = run(root, "--check")
         check("caches, hidden files, Python outside scripts/, files that are not Python, relative imports, a listed package and a skill's own modules ask for nothing", code == 0, out)
+    with toy() as root:
+        write(root, {"skills/alpha/scripts/browser.py": "def driver():\n    from selenium import webdriver\n    return webdriver\n"})
+        code, _, err = run(root, "--check")
+        check("selenium is a listed package, also when a function imports it", code == 0, err)
 
 
 LOOKUP = {"alpha": ("scripts/tools/toy_lookup.py", "docs/toy-data.json")}
