@@ -4,12 +4,18 @@
 For agents and humans who need to look at a Lightning page once, without a Robot suite.
 Selenium and Chrome for Testing only; the org login comes from the sf CLI.
 
-    python scripts/ui_check/ui_check.py shot --org <sf alias or username> \
+    python3 "<skill_dir>/scripts/ui_check.py" shot --org <sf alias or username> \\
         --path /lightning/o/Quote/list --out shot.png [--text]
-    UI_CHECK_PASSWORD=<new password> python scripts/ui_check/ui_check.py set-password \
+    UI_CHECK_PASSWORD=<new password> python3 "<skill_dir>/scripts/ui_check.py" set-password \\
         --org <sf alias> --username <user> --password-env UI_CHECK_PASSWORD
-    python scripts/ui_check/ui_check.py user-shot --org <sf alias> --username <user> \
+    python3 "<skill_dir>/scripts/ui_check.py" user-shot --org <sf alias> --username <user> \\
         --password-env UI_CHECK_PASSWORD --path /lightning/page/home --out shot.png
+
+Org access: writes.
+Only ``set-password`` writes; ``shot`` and ``user-shot`` read.
+
+Exit codes: 0 done; 1 the work failed, also when Selenium or the sf CLI is missing or nobody is signed in;
+2 wrong options.
 
 ``shot`` logs in as the org's sf user with the frontdoor URL. ``set-password`` and
 ``user-shot`` use another (test) user: a password set over REST, then the
@@ -36,13 +42,19 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from session_url import fetch_session_url, redact_session_urls  # noqa: E402
-from sf_token import org_auth  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from session_url import fetch_session_url, redact_session_urls
+    from sf_token import org_auth
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
 # tasks/soql_utils.py is stdlib-only; load it by path because tasks/__init__ pulls in CumulusCI.
 _spec = importlib.util.spec_from_file_location(
-    "soql_utils", Path(__file__).resolve().parents[2] / "tasks" / "soql_utils.py")
+    "soql_utils", Path(__file__).resolve().parents[3] / "tasks" / "soql_utils.py")
 _soql_utils = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_soql_utils)
 soql_quote = _soql_utils.soql_quote
@@ -206,7 +218,8 @@ def cmd_user_shot(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     shot = sub.add_parser("shot", help="frontdoor login as the sf user, screenshot a path")
     shot.add_argument("--org", required=True)

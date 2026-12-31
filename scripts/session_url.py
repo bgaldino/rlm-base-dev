@@ -7,7 +7,7 @@ Framework, so all of them share one copy:
 
 * ``robot/rlm-base/resources/SessionUrlGuard.py`` (Robot setup and E2E suites)
 * ``scripts/setup_ui/`` (Playwright setup steps)
-* ``scripts/ui_check/ui_check.py`` (one-off page checks)
+* ``skills/robot-testing/scripts/ui_check.py`` (one-off page checks)
 
 Scripts import it as ``session_url`` (they put ``scripts/`` on the path).
 """
