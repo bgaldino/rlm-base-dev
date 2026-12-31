@@ -674,7 +674,8 @@ class Setup(unittest.TestCase):
             next(s for s in steps if s["name"] == "ExecutePromotions")["actionType"] = "PriceRevision"
 
         for read, writes, said in ((2, [], "This task changed no promotions setup"),
-                                   (3, [("DEACTIVATE",)], "is left inactive")):
+                                   (3, [("DEACTIVATE",)], "partially applied' line above does not apply.*"
+                                                          "is left inactive.*move it out")):
             org = Org([OURS], steps=promotion_steps())
             org.on_read = {read: to_revision}
             with self.assertRaisesRegex(Exception, "step named ExecutePromotions that is not the one this flow writes.*"
@@ -699,7 +700,10 @@ class Setup(unittest.TestCase):
             org = Org([OURS], steps=deepcopy(ours) + [revision])
             self.refused(org, mod.SetDefaultPromotionsLibrary,
                          f"step named {name} that is not the one this flow writes.*This task changed no promotions setup")
-        self.run_task(Org([OURS], steps=deepcopy(ours)), mod.SetDefaultPromotionsLibrary)  # without it, it is set
+        org = Org([OURS], steps=deepcopy(ours))  # without it, it is set
+        self.run_task(org, mod.SetDefaultPromotionsLibrary)
+        self.assertEqual(org.settings.get(FIELD), OURS)
+        self.assertEqual([w[0] for w in org.writes], ["DEPLOY"])
 
     def test_a_removal_that_takes_out_another_step_fails_its_read_back(self):
         org = Org([OURS], steps=promotion_steps())

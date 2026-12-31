@@ -154,7 +154,8 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    and step 10 refuse that step as well, so the flow never takes out a step it did not write. The save of step 9
    and of the removal asks again on each read it builds from, its fresh read after switching the procedure off
    included: a step that has become another element by then is refused before the PATCH, and the procedure is
-   left inactive until the task runs again after the rename. [Repo: tasks/rlm_promotions_setup.py] It runs the checks the save
+   left inactive until a run saves it; the overlay's "may have partially applied" line does not apply then (no
+   change was sent). A step under `ApplyPromotions` must also move out of it. [Repo: tasks/rlm_promotions_setup.py] It runs the checks the save
    of step 9 runs before its first write, through the same code: a part of the step or a changed one, an anchor
    step that is not at the top level, a version with no Rank, or a second active version stops the flow here. A
    procedure that has the whole step unchanged and needs no save is asked none of these.
