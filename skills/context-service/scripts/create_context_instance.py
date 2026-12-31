@@ -168,7 +168,7 @@ def main(argv=None) -> int:
     failure = response_failure(info)
     create_failed = failure is not None
     if create_failed:
-        eprint("Error: create reports a failure — the instance was not "
+        eprint("Error: create returned a failure — the instance was not "
                f"hydrated ({failure}). Response: {json.dumps(info)}")
     context_id = info.get("contextId") or info.get("id")
     if not create_failed and not context_id:
