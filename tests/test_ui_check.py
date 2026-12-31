@@ -115,18 +115,19 @@ class UiCheckTest(unittest.TestCase):
             urlopen.assert_not_called()
 
     def set_password(self, username, *more, found=True):
-        """Run set-password against a fake transport; return (the requests it sent, what it printed)."""
+        """Run set-password against a fake transport; return (the requests it sent, what it printed).
+        The requests are in ``self.sent`` too, for a run that ends with SystemExit."""
         def answer(request, timeout):
-            sent.append(request)
+            self.sent.append(request)
             rows = {"records": [{"Id": "USER_ID"}] if found else []}
             return contextlib.nullcontext(io.BytesIO(json.dumps(rows).encode() if request.get_method() == "GET" else b""))
-        sent, printed = [], io.StringIO()
+        self.sent, printed = [], io.StringIO()
         with mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
                 mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=answer), \
                 mock.patch.dict(ui_check.os.environ, {"UI_CHECK_TEST_PW": "NEW"}), contextlib.redirect_stdout(printed):
             ui_check.main(["set-password", "--target-org", "alias", "--username", username,
                            "--password-env", "UI_CHECK_TEST_PW", *more])
-        return sent, printed.getvalue()
+        return self.sent, printed.getvalue()
 
     def test_user_query_escapes_a_quote_and_a_backslash_as_before(self):
         name = "o'neil\\x@example.com"
@@ -183,6 +184,7 @@ class UiCheckTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as stop:
                 self.set_password("nobody@example.com", *more, found=False)
             self.assertEqual(stop.exception.code, "no such user")
+            self.assertEqual([request.get_method() for request in self.sent], ["GET"])
 
     def test_page_text_is_redacted(self):
         with mock.patch.object(ui_check, "page_text", return_value=["see " + URL]), \
