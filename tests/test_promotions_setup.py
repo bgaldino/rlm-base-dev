@@ -340,7 +340,7 @@ class Setup(unittest.TestCase):
         self.refused(Org([OURS], steps=promotion_steps("Theirs"), **mine), mod.CreatePromotionsTransactionLibrary,
                      "My_Procedure already runs promotions from another library")
         self.refused(Org(["Theirs", OURS], default="Theirs", **mine), mod.SetDefaultPromotionsLibrary,
-                     "step out of My_Procedure")
+                     "not only My_Procedure")
         self.refused(Org([OURS], **mine), mod.SetDefaultPromotionsLibrary, "My_Procedure is not active")
 
     def test_the_procedure_is_read_once_per_run(self):
@@ -515,6 +515,15 @@ class Setup(unittest.TestCase):
     def test_another_default_library_on_the_org_is_refused_by_every_task(self):
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
             self.refused(Org(["Theirs", OURS], default="Theirs", steps=promotion_steps()), cls, "library is Theirs")
+
+    def test_another_default_library_says_to_take_the_step_out_of_every_procedure_first(self):
+        """Taken out of the selected procedure only, the step can stay in another, which keeps discounting after the
+        switch-off: the message names every procedure that carries it, then the switch-off."""
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            self.refused(Org(["Theirs", OURS], default="Theirs", steps=promotion_steps()), cls,
+                         f"take its Promotion Execution step out of every procedure that carries it, not only {SHIPPED} "
+                         r"\(skills/promotions/references/post-spin-runbook.md#switch-promotions-off\); then switch "
+                         "Promotions for Transactions off on the Revenue Settings page")
 
     def test_a_step_that_names_another_library_is_refused_by_every_task(self):
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):

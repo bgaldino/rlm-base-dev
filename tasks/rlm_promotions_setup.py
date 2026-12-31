@@ -236,9 +236,11 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             if any(l["ApiName"] == default for l in self._libraries()):
                 raise CommandException(
                     f"This org's default promotions library is {default}, which this flow did not make, so the flow "
-                    "leaves it alone. To keep it, use manage_promotions on its own. To replace it, take its Promotion "
-                    f"Execution step out of {self._pricing_procedure()}, switch Promotions for Transactions off on the "
-                    f"Revenue Settings page, which clears the default, and run prepare_promotions again. This task changed no promotions setup.")
+                    "leaves it alone. To keep it, use manage_promotions on its own. To replace it, first take its "
+                    "Promotion Execution step out of every procedure that carries it, not only "
+                    f"{self._pricing_procedure()} (skills/promotions/references/post-spin-runbook.md#switch-promotions-off); "
+                    "then switch Promotions for Transactions off on the Revenue Settings page, which clears the default, "
+                    "and run prepare_promotions again. This task changed no promotions setup.")
             self.logger.info("The default promotions library is set to %s, which is not on this org; it will be replaced.",
                              default)
         others = [(s["name"], ", ".join(step_libraries(s))) for s in steps
