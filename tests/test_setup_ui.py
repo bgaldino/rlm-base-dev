@@ -273,11 +273,11 @@ class TaskTest(unittest.TestCase):
         self.commands = []
 
     def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so",
-                 scratch=True):
+                 scratch=True, username="my-org", name="my-scratch"):
         """Run the wrapper with its child processes faked. ``check`` and ``run`` are exit codes."""
         task = object.__new__(wrapper.EnableDocumentBuilderToggle)
         task.options = options or {}
-        task.org_config = types.SimpleNamespace(username="my-org", name="my-scratch", scratch=scratch)
+        task.org_config = types.SimpleNamespace(username=username, name=name, scratch=scratch)
         task.project_config = types.SimpleNamespace(repo_root=str(self.root))
         task.logger = logging.getLogger("setup-ui-test")
 
@@ -353,6 +353,26 @@ class TaskTest(unittest.TestCase):
                 self.assertEqual(step.main(command[2:]), 0)
                 self.assertEqual(run_step.call_args.args[1], "my-org")
                 self.assertEqual(run_step.call_args.kwargs, {"scratch_org": named})
+
+    def test_a_borrowed_environment_without_its_browser_is_told_where_to_run_the_fix(self):
+        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        with mock.patch.object(wrapper, "check_setup_ui", return_value=(utils.MISSING, said)):
+            self.assertIsNone(self.run_task())
+        self.assertEqual(self.engines(), ["robot"])
+        self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", self.logs)
+
+    def test_the_org_is_not_logged_on_either_engine(self):
+        for engine in ("robot", "playwright"):  # robot first: there is no environment yet
+            with self.subTest(engine):
+                if engine == "playwright":
+                    self.install()
+                self.commands.clear()
+                self.assertIsNone(self.run_task(username="someone@example.com", name="my-scratch"))
+                self.assertEqual(self.engines(), [engine])
+                self.assertIn("someone@example.com", " ".join(self.commands[-1]))  # still passed on
+                self.assertNotIn("someone@example.com", self.logs)
+                self.assertNotIn("my-scratch", self.logs)
+                self.assertIn("the target org", self.logs)
 
     def test_playwright_failure_never_runs_robot(self):
         self.install()
