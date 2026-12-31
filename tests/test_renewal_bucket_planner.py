@@ -1,20 +1,30 @@
 #!/usr/bin/env python3
-"""Offline unit tests for scripts/renewal_assets/build_renewal_buckets.py.
+"""Offline unit tests for skills/renewal-asset-creation/scripts/build_renewal_buckets.py.
 
 The month arithmetic (`minus_months`), the even end-date `spread`, and the
 `build_plan` window planner are pure functions with no org dependency, but a
 dry-run only proves they *run* -- it does not pin month-end/leap-year clamping
-or the exact 30/60/90/91 bucket boundaries against regression. These cases do.
+or the exact 30/60/90/91 bucket boundaries against regression. These cases do. The last
+group runs `main` with a stand-in for the builder: refusals, the builder's command line,
+the missing builder and the results file.
 
 Run:  python tests/test_renewal_bucket_planner.py   (no org, no deps beyond stdlib)
 """
+import contextlib
+import csv
 import datetime as dt
 import importlib.util
+import io
 import os
 import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SRC = os.path.join(_HERE, "..", "scripts", "renewal_assets", "build_renewal_buckets.py")
+_SKILL = os.path.join(_HERE, "..", "skills", "renewal-asset-creation")
+_SRC = os.path.join(_SKILL, "scripts", "build_renewal_buckets.py")
 
 spec = importlib.util.spec_from_file_location("renewal_bucket_planner", _SRC)
 m = importlib.util.module_from_spec(spec)
@@ -106,12 +116,90 @@ check("far=180 term=12 no future starts", m.future_start_rows(fixed, TODAY), [])
 
 # The augment script is anonymous Apex, so only its text can be checked offline. The platform leaves
 # AssetStatePeriod.Amount at 0; taking the amounts from there gave every added event an amount of 0.
-with open(os.path.join(_HERE, "..", "scripts", "renewal_assets", "augment_asset_lifecycle.apex"), encoding="utf-8") as fh:
+with open(os.path.join(_SKILL, "assets", "augment_asset_lifecycle.apex"), encoding="utf-8") as fh:
     apex = " ".join(fh.read().split())
 check("augment takes its amounts from the Initial Sale action",
       "perUnitAmount = sale.Amount / sale.QuantityChange;" in apex, True)
 check("augment skips evergreen assets", "SellingModelType == 'Evergreen'" in apex, True)
 check("augment prorates the action amount", "Amount = delta * perUnitAmount * left" in apex, True)
 check("augment prorates the source amount", "ProductAmount = delta * perUnitAmount * (1 - FRACS[i])" in apex, True)
+
+
+# ── main: refusals, the builder's command line, the results file ───────────
+GOOD = ["--target-org", "o1", "--accounts", "A", "--selling-model", "Term Annual"]
+
+
+def drive(*argv, child=0, builder=None):
+    """Run main() with a stand-in for the builder: (exit code, stderr, the command lines it started)."""
+    calls, out, err = [], io.StringIO(), io.StringIO()
+
+    def fake(cmd, **_):
+        calls.append(cmd)
+        return SimpleNamespace(stdout="", stderr="", returncode=child)
+
+    with mock.patch.object(sys, "argv", ["build_renewal_buckets.py", *argv]), \
+            mock.patch.object(m.subprocess, "run", fake), mock.patch.object(m, "BUILDER", builder or m.BUILDER), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = m.main()
+        except SystemExit as exc:
+            code = exc.code
+        except Exception as exc:  # a traceback, which ends the script with 1
+            code = f"{type(exc).__name__}"
+    return code, err.getvalue(), calls
+
+
+REFUSED = {
+    "--org": ["--org", "o1", *GOOD[2:]],
+    "no org": GOOD[2:],
+    "a second org": [*GOOD, "--target-org", "o2"],
+    "a second org, with =": [*GOOD, "--target-org=o1"],
+    "a blank org": ["--target-org", " ", *GOOD[2:]],
+    "--today that is no date": [*GOOD, "--today", "soon"],
+    "--today in a real build": [*GOOD, "--today", "2020-01-01"],
+    "no account": ["--target-org", "o1", "--accounts", ",", *GOOD[4:]],
+    "no selling model": GOOD[:4],
+    "an evergreen model": [*GOOD[:4], "--selling-model", "Evergreen"],
+    "--per-bucket 0": [*GOOD, "--per-bucket", "0"],
+    "--term-months 0": [*GOOD, "--term-months", "0"],
+    "a term beyond the calendar": [*GOOD, "--term-months", "99999"],
+    "--far-bucket-days 90": [*GOOD, "--far-bucket-days", "90"],
+    "a far edge beyond the calendar": [*GOOD, "--far-bucket-days", "9999999"],
+    "a start after today": [*GOOD, "--per-bucket", "2"],
+}
+with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": _tmp}):
+    for label, argv in REFUSED.items():
+        code, _, calls = drive(*argv)
+        check(f"refused with exit 2 and no build: {label}", (code, len(calls)), (2, 0))
+    check("a refusal writes no results file", os.listdir(_tmp), [])
+
+    gone = Path(_tmp, "no-clone", "build_quote_to_asset.py")
+    code, err, calls = drive(*GOOD, builder=gone)
+    check("without the builder: exit 2, one line, no build, no file",
+          (code, err.count("\n"), "needs a clone" in err, len(calls), os.listdir(_tmp)), (2, 1, True, 0, []))
+    check("--dry-run needs no builder", drive(*GOOD, "--dry-run", builder=gone)[0::2], (0, []))
+    check("the builder is found in the repository", m.BUILDER.is_file(), True)
+
+    code, _, calls = drive(*GOOD)
+    check("four windows, four builds, exit 0", (code, len(calls)), (0, 4))
+    cmd = calls[0] if calls else []
+    check("the builder is started by this Python and gets --org",
+          cmd[:4], [sys.executable, str(m.BUILDER), "--org", "o1"])
+    check("the builder does not get --target-org", "--target-org" in cmd, False)
+    check("the builder's fixed switches",
+          [f for f in ("--allow-existing-asset", "--require-term-end", "--skip-usage-verify") if f not in cmd], [])
+    check("--verify-usage drops --skip-usage-verify",
+          "--skip-usage-verify" in (drive(*GOOD, "--verify-usage")[2] or [["--skip-usage-verify"]])[0], False)
+    files = sorted(Path(_tmp).rglob("*.csv"))
+    check("each run has its own results file, in logs/ under the output root",
+          (len(files), {f.parent.resolve() for f in files}), (2, {Path(_tmp).resolve() / "logs"}))
+    with open(files[0], newline="") if files else io.StringIO() as fh:
+        check("the results file has a row for each build", [r["status"] for r in csv.DictReader(fh)], ["OK"] * 4)
+    check("a failed build exits 1", drive(*GOOD, child=1)[0], 1)
+
+    Path(_tmp, "taken").write_text("")
+    with mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": os.path.join(_tmp, "taken")}):
+        code, _, calls = drive(*GOOD)
+        check("no place for the results file: exit 2, no build", (code, len(calls)), (2, 0))
 
 sys.exit(harness.finish())
