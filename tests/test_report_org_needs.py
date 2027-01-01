@@ -258,6 +258,8 @@ MARKS = ("mark-user@nowhere.invalid", "mark-host.nowhere.invalid", "00DMARKID000
 SAID = " ".join(MARKS[:5]) + "\n" + "\n".join(MARKS)
 REPLIES = {
     "an error payload": (json.dumps({"status": 1, "name": SAID, "message": SAID, "stack": SAID}), SAID, 1),
+    "an error whose fields have the wrong type": (json.dumps({
+        "status": 1, "message": SAID, "result": {"details": {"componentFailures": 7}}}), SAID, 1),
     "an error on stderr alone": ("", SAID, 1),
     "text that is no JSON": (SAID, SAID, 0),
     "a success with no records": (json.dumps({"status": 0, "result": {
@@ -355,6 +357,35 @@ def test_build_steps():
         {"flows": {"loop": {"steps": {1: {"flow": "loop"}, 2: {"task": "t"}}}}}, "task", "t")) == 1)
 
 
+def test_build_data_that_cannot_be_read():
+    """The steps are left out with the same line, and nothing else changes: no error, no exit code."""
+    good = {"tasks": {"t": {"class_path": "x.Deploy", "options": {"path": "a"}}, "bare": None},
+            "flows": {"f": {"steps": {1: {"task": "t"}, 2: None}}, "bare": None}}
+    check("the good shape, with empty parts, is read", tool._readable(good))
+    line = "brought by: not looked up, cumulusci.yml has no tasks or no flows that can be read"
+    for label, text in (
+            ("a file that is a list", "- a\n"),
+            ("tasks that are a list", "tasks: [a]\nflows: {}\n"),
+            ("a task that is a string", "tasks: {t: text}\nflows: {}\n"),
+            ("options that are a string", "tasks: {t: {class_path: x.Deploy, options: text}}\nflows: {}\n"),
+            ("flows that are a string", "tasks: {}\nflows: text\n"),
+            ("a flow that is a number", "tasks: {}\nflows: {f: 7}\n"),
+            ("steps that are a list", "tasks: {}\nflows: {f: {steps: [{task: t}]}}\n"),
+            ("a step that is a string", "tasks: {}\nflows: {f: {steps: {1: text}}}\n")):
+        with TemporaryDirectory() as root:
+            for name in ("config", "orgs", "skills", "unpackaged", "force-app", "datasets"):
+                os.symlink(REPO / name, Path(root, name))
+            Path(root, "cumulusci.yml").write_text(text, encoding="utf-8")
+            code, out, err = run("explain", "--need", "usage-tools", "--root", root)
+            check(f"{label}: explain leaves the steps out and carries on",
+                  code == 0 and line in out and err == "", (code, out, err))
+            plan = {"absent": ["RLM_UsageOrchestrationController"]}
+            code, out, err, _ = run_check(plan, "--need", "usage-tools", "--root", root)
+            check(f"{label}: and so does check",
+                  code == 1 and "Not present: usage-tools" in out and line in out and err == "",
+                  (code, out, err))
+
+
 def test_build_steps_of_this_repository():
     build, why_not = tool.load_build(REPO)
     if not check("cumulusci.yml is read", build is not None, why_not):
@@ -375,6 +406,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=71)
+    harness = Harness("report_org_needs", expected=90)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

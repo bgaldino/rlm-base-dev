@@ -110,6 +110,19 @@ def describe(item: dict) -> str:
 
 # --- Which build steps provide a need --------------------------------------------------------
 
+def _readable(build: object) -> bool:
+    """Whether every part of cumulusci.yml read below is a map, or empty where CumulusCI allows it."""
+    def maps(value: object, key: str) -> bool:
+        return isinstance(value, dict) and isinstance(value.get(key) or {}, dict)
+
+    return (isinstance(build, dict)
+            and all(isinstance(build.get(key), dict) for key in ("tasks", "flows"))
+            and all(maps(task or {}, "options") for task in build["tasks"].values())
+            and all(maps(flow or {}, "steps")
+                    and all(isinstance(step or {}, dict) for step in ((flow or {}).get("steps") or {}).values())
+                    for flow in build["flows"].values()))
+
+
 def load_build(root: Path) -> tuple[dict | None, str]:
     """(cumulusci.yml, "") or (None, why its tasks and steps are left out)."""
     try:
@@ -118,11 +131,10 @@ def load_build(root: Path) -> tuple[dict | None, str]:
         return None, "PyYAML is not installed"
     try:
         build = yaml.safe_load((root / "cumulusci.yml").read_text(encoding="utf-8"))
-    except (OSError, ValueError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, RecursionError, yaml.YAMLError) as exc:
         return None, f"cumulusci.yml cannot be read ({type(exc).__name__})"
-    if not all(isinstance(build, dict) and isinstance(build.get(key), dict)
-               for key in ("tasks", "flows")):
-        return None, "cumulusci.yml has no tasks or no flows"
+    if not _readable(build):
+        return None, "cumulusci.yml has no tasks or no flows that can be read"
     return build, ""
 
 
