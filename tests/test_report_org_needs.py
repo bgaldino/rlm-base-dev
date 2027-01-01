@@ -45,11 +45,17 @@ if plan.get("sleep"):
 if any(text in query for text in plan.get("fail", [])):
     print(json.dumps({{"status": 1, "message": "the stand-in refuses this"}}))
     sys.exit(1)
+# Each row holds the fields the query selected, and no other, as the CLI returns them.
+fields = re.match("SELECT (.*?) FROM", query).group(1).split(", ")
 names = [n for n in re.findall(r"'([^']*)'", query) if n not in plan.get("absent", [])]
-rows = [{{key: n for key in ("Name", "DeveloperName", "QualifiedApiName", "ApiName")}}
-        | {{"IsActive": n not in plan.get("inactive", [])}} for n in names]
 if "FROM Organization" in query:
-    rows = [{{"Id": "00D000000000001", "Name": "SECRET ORG NAME"}}]
+    names = [""]
+rows = [{{"attributes": {{"type": "x"}}, **{{field: "00D000000000001AAA" if field == "Id"
+          else n not in plan.get("inactive", []) if field == "IsActive" else n for field in fields}}}}
+        for n in names]
+for text, given in plan.get("rows", {{}}).items():
+    if text in query:
+        rows = given
 print(json.dumps({{"status": 0, "result": {{"records": rows, "totalSize": len(rows)}}}}))
 '''
 
@@ -171,7 +177,7 @@ def test_check_on_an_org_that_has_everything():
           calls and all(call[:2] == ["data", "query"] and call.count("--target-org") == 1
                         and call[call.index("--target-org") + 1] == ORG for call in calls), calls)
     check("the org it read is printed as it was given, and nothing from its record",
-          f"Org: {ORG}" in out and "SECRET" not in out and "00D" not in out, out)
+          f"Org: {ORG}" in out and "00D" not in out + err, out + err)
     names = {group: line_of(out, text + ":") for group, text in tool._GROUPS.items()}
     listed = {group: set(re.findall(r"[a-z][a-z0-9-]+", line.partition(":")[2]))
               for group, line in names.items()}
@@ -281,6 +287,42 @@ def test_nothing_the_cli_says_is_passed_on():
               and out.startswith(f"Org: {ORG}\n") and leaks(out, err) == [], (code, out, err))
 
 
+def test_a_row_without_what_was_asked_for():
+    """Such a row shows neither that the thing is there nor that it is not."""
+    flow = "RLM_OrchestrateUsageManagement"
+    for label, need, text, rows in (
+            ("a record row with no Id", "qb-catalog", "FROM Product2", [{}]),
+            ("a record row whose Id is null", "qb-catalog", "FROM Product2", [{"Id": None}]),
+            ("a record row whose Id is no id", "qb-catalog", "FROM Product2", [{"Id": "x"}]),
+            ("a number for a row", "qb-catalog", "FROM Product2", [7]),
+            ("an empty license row", "dpe-license", "FROM PermissionSetLicense", [{}]),
+            ("a license row with another name", "dpe-license", "FROM PermissionSetLicense",
+             [{"DeveloperName": "mark-raw-text"}]),
+            ("one good license row and one empty one", "contracts-license", "FROM PermissionSetLicense",
+             [{"DeveloperName": "ContractManagementUser"}, {}]),
+            ("a flow row without IsActive", "usage-tools", "FROM FlowDefinitionView", [{"ApiName": flow}]),
+            ("a flow row whose IsActive is text", "usage-tools", "FROM FlowDefinitionView",
+             [{"ApiName": flow, "IsActive": "true"}])):
+        code, out, err, _ = run_check({"rows": {text: rows}}, "--need", need)
+        check(f"{label}: could not tell, neither present nor missing",
+              code == 1 and f"Could not tell: {need}" in out and "a row without the values" in out
+              and line_of(out, "Present:") == "Present: none" and "Not present" not in out
+              and leaks(out, err) == [], (code, out, err))
+    for label, rows in (("no row", []), ("an empty row", [{}]), ("a number for a row", [7])):
+        code, out, err, calls = run_check({"rows": {"FROM Organization": rows}})
+        check(f"{label} for the org itself: exit 2, one line, and no further call",
+              code == 2 and len(calls) == 1 and len(err.splitlines()) == 1
+              and "does not show an org" in err, (code, out, err, calls))
+    row = {"DeveloperName": "dataprocessingenginepsl"}
+    code, out, _, _ = run_check({"rows": {"FROM PermissionSetLicense": [row]}}, "--need", "dpe-license")
+    check("a name in another case is the same name, as in the query", code == 0, out)
+    field = [{"field": "Quote.RLM_L__c"}]
+    check("a field is known by its own name, and a row without it is no answer",
+          tool.missing_items("field", field, [{"QualifiedApiName": "RLM_L__c"}]) == []
+          and tool.missing_items("field", field, []) == ["field Quote.RLM_L__c"]
+          and not tool.usable("field", field, {}))
+
+
 def test_build_steps():
     item = {"apex_class": "RLM_UsageOrchestrationController", "from": "unpackaged/post_utils"}
     deploy = {"class_path": "cumulusci.tasks.salesforce.Deploy"}
@@ -332,6 +374,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=57)
+    harness = Harness("report_org_needs", expected=71)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

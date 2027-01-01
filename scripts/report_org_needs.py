@@ -39,6 +39,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -54,9 +55,9 @@ _PROVIDERS = {"Deploy": "path", "LoadSFDMUData": "pathtoexportjson"}
 _BUILD = "prepare_rlm_org"
 _KIND_WORDS = {"apex_class": "Apex class", "flow": "active flow", "permission_set": "permission set",
                "object": "object", "license": "permission set license", "field": "field"}
-#: look_for type -> the field of an answer's row that holds the name.
-_ROW_KEY = {kind: key for kind, (_, key, _, _) in gen._NAMED.items()}
-
+#: look_for type -> the field of an answer's row that holds the name. A record is known by its Id.
+_ROW_KEY = {**{kind: key for kind, (_, key, _, _) in gen._NAMED.items()}, "field": "QualifiedApiName"}
+_ID = re.compile(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?")
 
 #: How `check` sorts the skills, in the order it prints them.
 _GROUPS = {"met": "The org holds what it declares",
@@ -236,17 +237,35 @@ def ask(org: str, query: str, read=read_org) -> list:
     raise NoAnswer(why)
 
 
+def _name(kind: str, item: dict) -> str:
+    """The name an answer's row gives back for one item, in the case `missing_items` compares."""
+    return item[kind].rpartition(".")[2].casefold()
+
+
+def usable(kind: str, items: list[dict], row: object) -> bool:
+    """Whether a row holds what its query selected: the Id of a record, or the name of a thing that
+    was asked for, and for a flow whether it is active."""
+    if not isinstance(row, dict):
+        return False
+    if kind == "record":
+        return isinstance(row.get("Id"), str) and bool(_ID.fullmatch(row["Id"]))
+    name = row.get(_ROW_KEY[kind])
+    return (isinstance(name, str) and name.casefold() in [_name(kind, item) for item in items]
+            and (kind != "flow" or isinstance(row.get("IsActive"), bool)))
+
+
 def missing_items(kind: str, items: list[dict], rows: list) -> list[str]:
-    """What the rows of one query do not show, in words."""
-    if kind not in _ROW_KEY:  # a record or a field: any row is the thing
+    """What the rows of one query do not show, in words. NoAnswer for a row that cannot be used."""
+    if not all(usable(kind, items, row) for row in rows):
+        raise NoAnswer("sf's answer has a row without the values that were asked for")
+    if kind == "record":  # any row is the thing
         return [] if rows else [describe(items[0])]
     missing = []
     for item in items:
-        mine = [row for row in rows
-                if str(row.get(_ROW_KEY[kind], "")).casefold() == item[kind].casefold()]
+        mine = [row for row in rows if row[_ROW_KEY[kind]].casefold() == _name(kind, item)]
         if not mine:
             missing.append(describe(item))
-        elif kind == "flow" and not any(row.get("IsActive") is True for row in mine):
+        elif kind == "flow" and not any(row["IsActive"] for row in mine):
             missing.append(f"{describe(item)} (the flow is there, with no active version)")
     return missing
 
@@ -256,11 +275,9 @@ def read_need(org: str, need: dict, read=read_org) -> tuple[list[str], list[str]
     missing, failed = [], []
     for (kind, items), (query, _) in zip(gen.need_steps(need), gen.need_queries(need)):
         try:
-            rows = ask(org, query, read)
+            missing += missing_items(kind, items, ask(org, query, read))
         except NoAnswer as exc:
             failed.append(f"{', '.join(map(describe, items))}: {exc}")
-        else:
-            missing += missing_items(kind, items, [row for row in rows if isinstance(row, dict)])
     return missing, failed
 
 
@@ -269,7 +286,9 @@ def check(root: Path, org: str, chosen: list[str], shown: list, needs: dict, rea
     print(f"Org: {org}\n")
     if chosen:
         try:
-            ask(org, "SELECT Id FROM Organization LIMIT 1", read)
+            rows = ask(org, "SELECT Id FROM Organization LIMIT 1", read)
+            if not rows or not all(usable("record", [], row) for row in rows):
+                raise NoAnswer("sf's answer does not show an org")
         except NoAnswer as exc:
             raise Unusable(f"cannot read the org given with --target-org: {exc}; check its name "
                            f"and its sign-in") from None
