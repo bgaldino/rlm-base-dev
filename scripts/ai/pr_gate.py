@@ -1202,6 +1202,7 @@ CHECKS = [
              "tests/test_enable_dro_fallout_jeopardy.py",
              "tests/test_enable_revenue_insights.py",
              "tests/test_skill_manifest_audit.py",
+             "tests/test_report_org_needs.py",
              "tests/test_prepare_constraints_validation.py",
              "tests/test_doc_snapshot_presets.py",
              "tests/test_snapshot_guard.py",
@@ -1235,6 +1236,10 @@ CHECKS = [
                   "tasks/rlm_enable_dro_fallout_jeopardy.py",
                   "tests/test_enable_revenue_insights.py",
                   "tests/test_skill_manifest_audit.py",
+                  # test_report_org_needs.py reads the registry (config/, below), every skill's metadata
+                  # and cumulusci.yml, through the generator and the org reader.
+                  "scripts/report_org_needs.py", "scripts/ai/generate_skill_manifest.py",
+                  "scripts/verify_org_state.py", "skills/", "tests/test_report_org_needs.py",
                   "tests/test_prepare_constraints_validation.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
@@ -1580,7 +1585,6 @@ STDLIB_SUITES = [
     "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
     "tests/test_renewal_quotes_access.py",
-    "tests/test_report_org_needs.py",
     "tests/test_rlm_apex_file.py",
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",

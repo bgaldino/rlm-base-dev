@@ -357,7 +357,8 @@ def test_build_steps():
 
 def test_build_steps_of_this_repository():
     build, why_not = tool.load_build(REPO)
-    check("cumulusci.yml is read", build is not None, why_not)
+    if not check("cumulusci.yml is read", build is not None, why_not):
+        return  # without PyYAML there is nothing to look at below
     unprovided = [f"{need_id}: {tool.describe(item)}" for need_id, need in NEEDS.items()
                   for item in need["look_for"]
                   if "from" in item and not tool.provider_tasks(REPO, build, item)]
