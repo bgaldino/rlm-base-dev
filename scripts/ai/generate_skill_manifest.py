@@ -109,7 +109,7 @@ the run names both and exits 1, and the next run finishes it (see write_all).
 `writes_org` and `destructive` are read and checked here but are not copied into the indexes or
 the manifest.
 
-A skill may also declare what an org must hold before its commands and scripts run:
+A skill declares what an org must hold before its commands and scripts run:
 `org_needs: "usage-tools,qb-catalog"`, need ids comma-separated with no spaces, or `"none"`,
 which stands alone. Each id is defined once in `config/org_needs.json`: a `title`, a
 `look_for` list, a `source` phrase, a `basis` (`measured` or `derived`) and, when measured,
@@ -123,7 +123,9 @@ in this repository, which must hold the matching file (`classes/<name>.cls`,
 or for a record a row of `<sobject>.csv` with those values); `scratch_feature`, which must be
 a feature of an org definition under `orgs/`; or neither, for a platform thing no file here
 provides, and then the need's basis must be `measured`. The registry names no build flag:
-which flags deploy a path is in `cumulusci.yml`. An unknown id, a need no skill names, a
+which flags deploy a path is in `cumulusci.yml`. A skill with `writes_org: "true"` must have
+the key; the one that does not yet is named in `ORG_NEEDS_NOT_DECLARED_YET`, and for any other
+skill the key is optional. A missing key, an unknown id, a need no skill names, a
 malformed entry and text that is not valid UTF-8 (an unpaired surrogate escape) are
 reported, and then nothing is written. A declaring skill gets a
 generated file, `references/org-needs.md` in its folder, written whole: a table of each
@@ -983,7 +985,7 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
     Only the keys the indexes, the manifest's `version`, the section check
     (`writes_org`), the script contract check (`destructive`, which like `writes_org` has
     "true" as its only value) and the org needs file (`org_needs`) use are decoded; others must
-    still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
+    still be one-line `  key: value` lines. Comment lines are skipped. No map gives {}. Raises ValueError, naming the
     line, for anything else.
     """
     lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
@@ -1000,8 +1002,8 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
         return {}
     found: dict[str, str] = {}
     for line in front[starts[0] + 1:]:
-        if not line.strip():
-            continue
+        if not line.strip() or re.match(" *#", line):
+            continue  # a comment does not end the map: YAML reads on below it (and refuses a tab before it)
         if not line[0].isspace():
             break
         match = _METADATA_KEY.match(line)
@@ -1056,6 +1058,10 @@ ORG_NEEDS_POINTER = (f"**Org needs:** run the queries in [org-needs.md]({ORG_NEE
                      "the first command.")
 #: What the block calls this repository, before a need's `source` phrase and its paths.
 _PROJECT = "Revenue Cloud Base Foundations"
+#: Skills that write to an org and may still lack the `org_needs` key. One is left, until its
+#: scripts have moved into its folder. When it declares, empty this (`frozenset()`): a test in
+#: tests/test_generate_skill_manifest.py fails while a skill named here no longer needs it.
+ORG_NEEDS_NOT_DECLARED_YET = frozenset({"usage-consumption"})
 _NEED_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _API_NAME = r"[A-Za-z][A-Za-z0-9_]*"
 #: look_for type -> (object queried, field matched, fields selected, file under `from`).
@@ -1332,7 +1338,8 @@ def check_org_needs(root: Path, skills: list[Skill], complete: bool = True
     for skill, need_id in declared:
         if need_id not in needs:
             problems.append(f"{SKILLS_DIR}/{skill.id}/SKILL.md: metadata org_needs names "
-                            f"{need_id!r}, which {ORG_NEEDS} does not define")
+                            f"{need_id!r}, which {ORG_NEEDS} does not define; name an id "
+                            f"that it defines, or add this one there")
     if complete:
         named = {need_id for _, need_id in declared}
         problems += [f"{ORG_NEEDS}: need {need_id!r} is named by no skill; remove it, or "
@@ -1341,22 +1348,27 @@ def check_org_needs(root: Path, skills: list[Skill], complete: bool = True
     return needs, problems
 
 
-def _need_queries(need: dict) -> list[tuple[str, str]]:
-    """(query, what it returns when the need is met) for a need, in `look_for` order. Things
-    of one named type share a query."""
-    steps: list[tuple[str, object]] = []
-    grouped: dict[str, list[str]] = {}
+def need_steps(need: dict) -> list[tuple[str, list[dict]]]:
+    """(look_for type, its items) for each query of a need, in `look_for` order. Things of one
+    named type share a query; a field and a record each have their own."""
+    steps: list[tuple[str, list[dict]]] = []
+    grouped: dict[str, list[dict]] = {}
     for item in need["look_for"]:
         kind = _look_for_kind(item)
-        if kind not in _NAMED:
-            steps.append((kind, item[kind]))
-        elif kind in grouped:
-            grouped[kind].append(item[kind])
-        else:
-            grouped[kind] = [item[kind]]
-            steps.append((kind, grouped[kind]))
+        if kind in grouped:
+            grouped[kind].append(item)
+            continue
+        steps.append((kind, [item]))
+        if kind in _NAMED:
+            grouped[kind] = steps[-1][1]
+    return steps
+
+
+def need_queries(need: dict) -> list[tuple[str, str]]:
+    """(query, what it returns when the need is met) for each of `need_steps(need)`."""
     queries = []
-    for kind, value in steps:
+    for kind, items in need_steps(need):
+        value = [item[kind] for item in items] if kind in _NAMED else items[0][kind]
         if kind == "record":
             where = " AND ".join(f"{key} = '{text}'" for key, text in value["where"].items())
             queries.append((f"SELECT Id FROM {value['sobject']} WHERE {where}",
@@ -1385,7 +1397,7 @@ def org_needs_block(ids: tuple[str, ...], needs: dict[str, dict]) -> list[str]:
     rows = []
     for need_id in ids:
         need = needs[need_id]
-        queries = _need_queries(need)
+        queries = need_queries(need)
         paths = list(dict.fromkeys(item["from"] for item in need["look_for"] if "from" in item))
         features = list(dict.fromkeys(item["scratch_feature"] for item in need["look_for"]
                                       if "scratch_feature" in item))
@@ -1592,8 +1604,14 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
         except ValueError as exc:
             problems.append(f"{rel}: {exc}")
             continue
-        problems += [f"{rel}: {p}" for p in
-                     section_problems(root / rel, meta.get("writes_org") == "true")]
+        writes_org = meta.get("writes_org") == "true"
+        problems += [f"{rel}: {p}" for p in section_problems(root / rel, writes_org)]
+        if writes_org and org_needs is None and skill_id not in ORG_NEEDS_NOT_DECLARED_YET:
+            problems.append(f'{rel}: metadata org_needs is missing, and a skill with writes_org: '
+                            f'"true" must say what the org has to hold first: add org_needs: '
+                            f'"<ids from {ORG_NEEDS}>", or "none" when you have read the skill '
+                            f'for it and found nothing')
+            continue
         skills.append(Skill(skill_id, meta["area"], meta["title"], meta["router"],
                             min_door, full_doors, meta.get("index_note", ""), org_needs))
     return skills, problems

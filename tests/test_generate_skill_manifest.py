@@ -885,7 +885,7 @@ def test_metadata_values():
 
 def test_section_gate():
     base = ['area: "knowledge"', 'title: "T"', 'router: "R"']
-    writes = base + ['writes_org: "true"']
+    writes = base + ['writes_org: "true"', 'org_needs: "none"']
     read_back = CHECKS + "\n### Org read-back\n\n- query, wait, compare\n"
     fenced = "\n```markdown\n## Validation Checks\n\n### Org read-back\n```\n"
     cases = {
@@ -1745,17 +1745,9 @@ def test_org_needs_and_the_skills_that_name_them():
         before = skill_text(root)
         code, out = index_run("--root", root)
         check("an id the registry does not define is reported with the skill's path",
-              code == 1 and "skills/s/SKILL.md: metadata org_needs names 'other'" in out, out)
+              code == 1 and "skills/s/SKILL.md: metadata org_needs names 'other'" in out
+              and "name an id that it defines" in out, out)
         check("and nothing is written", skill_text(root) == before
-              and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
-    with TemporaryDirectory() as root:
-        org_tree(root, {}, declared=None)
-        index_skill(root, "w", ['area: "knowledge"', 'title: "W"', 'router: "R"', *DOORS_META,
-                                'writes_org: "true"'],
-                    body=CHECKS + "\n### Org read-back\n\n- query, wait, compare\n")
-        code, out = index_run("--root", root)
-        check("a skill that writes to an org may have no org_needs key: nobody has looked yet",
-              code == 0 and "[ERROR]" not in out
               and "org_needs" not in index_read(root, ".claude/skill-manifest.yml"), out)
     with TemporaryDirectory() as root:
         org_tree(root, {}, declared='"use"', registry=None)
@@ -1779,6 +1771,105 @@ def test_org_needs_and_the_skills_that_name_them():
         code, out = index_run("--root", root)
         check("a tree with no registry and no declaration is untouched by all this",
               code == 0 and gen.ORG_NEEDS_BEGIN not in skill_text(root), out)
+
+
+def writer(root, skill_id, *meta):
+    index_skill(root, skill_id, ['area: "knowledge"', 'title: "W"', 'router: "R"', *DOORS_META,
+                                 'writes_org: "true"', *meta],
+                body=CHECKS + "\n### Org read-back\n\n- query, wait, compare\n")
+
+
+def test_org_needs_are_required_of_a_skill_that_writes():
+    with TemporaryDirectory() as root:
+        org_tree(root, {}, declared=None)
+        writer(root, "w")
+        before = index_read(root, "skills/w/SKILL.md")
+        code, out = index_run("--root", root)
+        lines = [line for line in out.splitlines() if "skills/w/SKILL.md" in line]
+        check("a skill that writes to an org and declares no org_needs is refused in one line "
+              "that names the skill, the registry and \"none\"",
+              code == 1 and len(lines) == 1 and "metadata org_needs is missing" in lines[0]
+              and gen.ORG_NEEDS in lines[0] and '"none"' in lines[0], out)
+        check("and nothing is written", index_read(root, "skills/w/SKILL.md") == before
+              and "- id: w" not in index_read(root, ".claude/skill-manifest.yml"), out)
+        code, out = index_run("--check", "--root", root)
+        check("--check refuses it too", code == 1 and "skills/w/SKILL.md: metadata org_needs is "
+              "missing" in out, out)
+        check("a skill that does not write (s, in the same tree) may leave the key off",
+              not any("skills/s/SKILL.md" in p for p in org_problems(root)), org_problems(root))
+        index_skill(root, "w", ['area: "knowledge"', 'title: "W"', 'router: "R"', *DOORS_META,
+                                'writes_org: "true"'])
+        check("a skill that lacks both the key and its Org read-back hears about both",
+              [("Org read-back" in p, "org_needs is missing" in p) for p in org_problems(root)]
+              == [(True, False), (False, True)], org_problems(root))
+        writer(root, "w", 'org_needs: "none"')
+        code, out = index_run("--root", root)
+        check("the same skill with \"none\" passes", code == 0 and "[ERROR]" not in out, out)
+    with TemporaryDirectory() as root:
+        org_tree(root, {"use": GOOD_NEED}, declared=None)
+        writer(root, "w")
+        problems = org_problems(root)
+        check("a skill refused for the missing key does not also bring the line on a need no "
+              "skill names: it may be the one that needs it",
+              len(problems) == 1 and "skills/w/SKILL.md" in problems[0], problems)
+        writer(root, "w", 'org_needs: "use"')
+        check("with the need declared there is no problem", org_problems(root) == [],
+              org_problems(root))
+    with TemporaryDirectory() as root:
+        org_tree(root, {}, declared=None)
+        writer(root, "late")
+        writer(root, "other")
+        real = gen.ORG_NEEDS_NOT_DECLARED_YET
+        gen.ORG_NEEDS_NOT_DECLARED_YET = frozenset({"late"})
+        try:
+            problems = org_problems(root)
+        finally:
+            gen.ORG_NEEDS_NOT_DECLARED_YET = real
+        check("a skill named as an exception passes without the key, and only that one",
+              [p.split(":")[0] for p in problems] == ["skills/other/SKILL.md"], problems)
+
+
+def test_a_comment_does_not_hide_a_key():
+    for indent in ("", "  ", "      "):
+        for label, key, text in (
+                ("writes_org", 'writes_org: "true"', "org_needs is missing"),
+                ("an unknown org_needs id", 'org_needs: "unknown-id"', "names 'unknown-id'")):
+            with TemporaryDirectory() as root:
+                org_tree(root, {}, declared=None)
+                index_skill(root, "w", ['area: "knowledge"', 'title: "W"', 'router: "R"',
+                                        *DOORS_META, "@", key])
+                page = Path(root, "skills/w/SKILL.md")
+                page.write_text(page.read_text(encoding="utf-8").replace("  @\n", f"{indent}# note\n"),
+                                encoding="utf-8")
+                for mode in ((), ("--check",)):
+                    code, out = index_run(*mode, "--root", root)
+                    check(f"{label} under a comment with {len(indent)} spaces before it is still read "
+                          f"({mode or 'write'})", code == 1 and text in out, (code, out))
+    for indent in ("\t", "  \t"):  # YAML refuses a tab there, so the parser does too
+        with TemporaryDirectory() as root:
+            org_tree(root, {}, declared=None)
+            index_skill(root, "w", ['area: "knowledge"', 'title: "W"', 'router: "R"', *DOORS_META, "@"])
+            page = Path(root, "skills/w/SKILL.md")
+            page.write_text(page.read_text(encoding="utf-8").replace("  @\n", f"{indent}# note\n"),
+                            encoding="utf-8")
+            for mode in ((), ("--check",)):
+                code, out = index_run(*mode, "--root", root)
+                check(f"a comment after {indent!r} is refused ({mode or 'write'})",
+                      code == 1 and "'# note' under `metadata:` is not a one-line" in out, (code, out))
+
+
+def test_the_org_needs_exception_is_still_needed():
+    done = []
+    for skill_id in sorted(gen.ORG_NEEDS_NOT_DECLARED_YET):
+        page = Path(HERE).parent / "skills" / skill_id / "SKILL.md"
+        meta = gen.skill_metadata(page) if page.is_file() else {}
+        if meta.get("writes_org") != "true" or "org_needs" in meta:
+            done.append(skill_id)
+    check("every skill in ORG_NEEDS_NOT_DECLARED_YET still writes to an org without the key; "
+          "take one listed here out of that set in scripts/ai/generate_skill_manifest.py",
+          done == [], done)
+    check("the exceptions do not grow: usage-consumption at most",
+          gen.ORG_NEEDS_NOT_DECLARED_YET <= {"usage-consumption"}, gen.ORG_NEEDS_NOT_DECLARED_YET)
 
 
 BLOCK_NEEDS = {
@@ -2269,6 +2360,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=490)
+    harness = Harness("generate_skill_manifest", expected=516)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
