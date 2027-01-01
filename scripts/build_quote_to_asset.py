@@ -111,6 +111,10 @@ Usage
     python scripts/build_quote_to_asset.py --target-org <alias> \
         --accounts "Infinitech,Kingsbridge Digital" \
         --sku QB-DB --start 2026-06-01 --end 2027-05-31
+    python scripts/build_quote_to_asset.py --target-org <alias> \
+        --accounts "Infinitech" --dry-run
+
+``--dry-run`` prints the writes a real run would make, in order, and sends none.
 
 Exits 0 when every account reaches an asset with usage buckets, 1 otherwise.
 """
