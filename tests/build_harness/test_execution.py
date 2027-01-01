@@ -183,6 +183,12 @@ def group_signals(monkeypatch):
     return sent
 
 
+def _kills(group_signals, group: int) -> list[bool]:
+    """For each kill of the group so far, whether a process got it. Read it right after the harness returned:
+    the system may take a moment to end a killed process, but the harness must not leave before it sent the kill."""
+    return [sent.reached for sent in group_signals if (sent.group, sent.number) == (group, signal.SIGKILL)]
+
+
 def _stop_and_wait(stop_event: Event, threads) -> None:
     """From on_line: no further line is reported before the harness has dealt with the stop."""
     stop_event.set()
@@ -324,7 +330,7 @@ def test_a_process_that_keeps_the_output_open_does_not_hold_up_the_stop(tmp_path
 
 
 @pytest.mark.parametrize("ignores", [False, True])
-def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sigint, ignores) -> None:
+def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sigint, group_signals, ignores) -> None:
     """Both hear the interrupt; one that ignores it is killed, though the command itself is gone by then."""
     monkeypatch.setattr("scripts.build_harness.harness.execution.GROUP_EXIT_GRACE_SECONDS", 0.5)
     heard = tmp_path / "child-heard"
@@ -354,11 +360,13 @@ def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sig
 
     def interrupt(line: str) -> None:
         if line.isdigit():
-            pids.append(int(line))
+            pids.extend([int(line), os.getpgid(int(line))])
             signal.raise_signal(signal.SIGINT)
 
     with pytest.raises(KeyboardInterrupt):
         run_command_stream([sys.executable, "-c", command], cwd=tmp_path, on_line=interrupt)
+    kills = _kills(group_signals, pids[1])
+    assert any(kills) if ignores else kills  # the one that stops may be gone by then
     assert heard.exists()
     assert _wait_until(lambda: _gone(pids[0]), 10)
 
@@ -632,7 +640,7 @@ def test_a_clean_stop_reports_nothing(tmp_path, monkeypatch, load) -> None:
     assert result["stop_warning"] == ""
 
 
-def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, monkeypatch, sigint) -> None:
+def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, monkeypatch, sigint, group_signals) -> None:
     """Killed, not terminated: a command that ignores every signal it can must not outlast the harness."""
     monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
     script = (
@@ -645,12 +653,13 @@ def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, m
 
     def interrupt(line: str) -> None:
         if line.isdigit():
-            pids.append(int(line))
+            pids.extend([int(line), os.getpgid(int(line))])
             signal.raise_signal(signal.SIGINT)
 
     started = time.monotonic()
     with pytest.raises(KeyboardInterrupt):
         run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=interrupt)
+    assert any(_kills(group_signals, pids[1]))
     assert time.monotonic() - started < 10
     assert _wait_until(lambda: _gone(pids[0]), 10)
 
