@@ -33,7 +33,6 @@ import csv
 import importlib.util
 import json
 import pathlib
-import re
 import sys
 import tempfile
 
@@ -1234,32 +1233,20 @@ def test_fulfillment_dependencies_share_a_usage_type():
         check(f"{plan.parent.parent.name}/{plan.name}: each dependency joins steps of one UsageType", split, [])
 
 
-def _ignored_by_load_task(text):
-    """The plan and the `ignore_dropped_fields` of each load task that has some, from the text of cumulusci.yml.
-
-    Read without PyYAML, which this suite's group does not have. The second value is how many tasks name the
-    option, so that one written in a form not read here is reported instead of passed over."""
-    text = re.sub(r"(?m)^[ \t]*#.*\n", "", text)
-    anchors = dict(re.findall(r'&(\w+)[ \t]+"?([^"\s]+)', text))
-    tasks = text.split("\ntasks:\n", 1)[1].split("\nflows:\n", 1)[0]
-    allowed = {}
-    for block in re.split(r"(?m)^  (?=\S)", tasks):
-        option = re.search(r"(?m)^      ignore_dropped_fields:(.*)((?:\n        - .*)*)", block)
-        if not option or "class_path: tasks.rlm_sfdmu.LoadSFDMUData\n" not in block:
-            continue
-        plan = re.search(r'(?m)^      pathtoexportjson: (\*?)"?([^"\s]+)', block)
-        path = anchors[plan[2]] if plan[1] else plan[2]
-        fields = re.findall(r'[\w]+\.[\w]+', re.sub(r"[ \t]#.*", "", option[1] + option[2]))
-        allowed[path.replace("datasets/sfdmu/", "")] = sorted(fields)
-    return allowed, len(re.findall(r"(?m)^\s+ignore_dropped_fields:", tasks))
-
-
 def test_load_tasks_ignore_only_the_triaged_fields():
     """A field this list triages as absent on some builds stops a load there unless the task allows it, and
     a task that allows any other field hides a dropped value."""
     print("ignore_dropped_fields against KNOWN_FINDINGS")
-    allowed, named = _ignored_by_load_task((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
-    check("every task that names the option was read", len(allowed), named)
+    import yaml
+    tasks = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["tasks"]
+    allowed = {}
+    for task in tasks.values():
+        options = task.get("options") or {}
+        if task.get("class_path") == "tasks.rlm_sfdmu.LoadSFDMUData" and options.get("ignore_dropped_fields"):
+            plan = str(options["pathtoexportjson"]).replace("datasets/sfdmu/", "")
+            allowed[plan] = sorted(options["ignore_dropped_fields"])
+    named = [name for name, task in tasks.items() if "ignore_dropped_fields" in (task.get("options") or {})]
+    check("every task that names the option is compared below, each with a plan of its own", len(allowed), len(named))
     # qb/ja has no load task. The guided selling fields are deployed by the flow that loads them.
     not_needed = ("qb/ja/qb-pcm", "mfg/en-US/mfg-guidedselling-products")
     triaged = {}
