@@ -259,7 +259,7 @@ def main():
 
     dgp_id, why = create_record("/services/data/v68.0/sobjects/DocumentGenerationProcess", body, args.target_org)
     if dgp_id is None:
-        print(f"ERROR: the generation process was not created: {why}", file=sys.stderr)
+        print(f"ERROR: the generation process is not shown to be created: {why}", file=sys.stderr)
         sys.exit(1)
     print(f"DGP Id: {dgp_id}")
     print(f"Polling (timeout: {args.timeout}s)...")

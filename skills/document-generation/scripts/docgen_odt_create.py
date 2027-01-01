@@ -265,7 +265,7 @@ def create_odt(spec, org, dry_run=False):
     print(f"Creating ODT: {odt_name} (Type={odt_body['Type']})")
     odt_id, why = create_record("/services/data/v68.0/sobjects/OmniDataTransform", odt_body, org, dry_run)
     if odt_id is None:
-        print(f"ERROR: creating the ODT failed, and no item was sent: {why}", file=sys.stderr)
+        print(f"ERROR: creating the ODT is not proven, and no item was sent: {why}", file=sys.stderr)
         sys.exit(1)
     print(f"  Created: {odt_id}")
 
@@ -285,7 +285,7 @@ def create_odt(spec, org, dry_run=False):
             print(f"  [{i}/{len(items)}] ✓ {item_type}: {out_field} ({item_id})")
             success_count += 1
         else:
-            print(f"  [{i}/{len(items)}] ✗ {out_field} — {why}")
+            print(f"  [{i}/{len(items)}] ✗ {out_field} — creating the item is not proven: {why}")
             error_count += 1
 
     print(f"\nDone: {success_count} created, {error_count} failed")

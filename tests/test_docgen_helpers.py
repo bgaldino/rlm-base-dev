@@ -984,7 +984,7 @@ class TestCreate:
     def test_header_that_was_not_created_sends_no_item(self, create, answer):
         ran = create(posts=[answer, *[NEW] * 5])
         assert (ran.code, len(ran.sent)) == (1, 1)
-        assert ran.err.startswith("Org: o\nERROR: creating the ODT failed, and no item was sent: ")
+        assert ran.err.startswith("Org: o\nERROR: creating the ODT is not proven, and no item was sent: ")
         assert ran.err.count("\n") == 2
         assert "MARKER" not in ran.out + ran.err
 
@@ -992,24 +992,25 @@ class TestCreate:
     def test_refusal_shows_its_code_and_fields_alone(self, create, answer, shown):
         ran = create(posts=[(1, answer)])
         assert (ran.code, len(ran.sent)) == (1, 1)
-        assert ran.err == ("Org: o\nERROR: creating the ODT failed, and no item was sent: "
+        assert ran.err == ("Org: o\nERROR: creating the ODT is not proven, and no item was sent: "
                            f"the org refused it{shown}\n")
         assert "MARKER" not in ran.out
 
         ran = create(spec={**SPEC, "items": SPEC["items"][:1]}, posts=[NEW, (1, answer)])
         assert (ran.code, len(ran.sent), ran.err) == (1, 2, "Org: o\n")
-        assert f"  [1/1] ✗ Field1 — the org refused it{shown}\n\nDone: 0 created, 1 failed\n" in ran.out
+        assert (f"  [1/1] ✗ Field1 — creating the item is not proven: the org refused it{shown}\n\n"
+                "Done: 0 created, 1 failed\n") in ran.out
         assert "MARKER" not in ran.out
 
     @pytest.mark.parametrize("answer, why", NO_PROOF)
     def test_answer_that_is_no_proof_of_a_new_record(self, create, answer, why):
         ran = create(posts=[answer, NEW])
         assert (ran.code, len(ran.sent), ran.out) == (1, 1, "Creating ODT: Made (Type=Extract)\n")
-        assert ran.err == f"Org: o\nERROR: creating the ODT failed, and no item was sent: {why}\n"
+        assert ran.err == f"Org: o\nERROR: creating the ODT is not proven, and no item was sent: {why}\n"
 
         ran = create(spec={**SPEC, "items": SPEC["items"][:2]}, posts=[NEW, answer, NEW])
         assert (ran.code, len(ran.sent), ran.err) == (1, 3, "Org: o\n")
-        assert f"  [1/2] ✗ Field1 — {why}\n" in ran.out
+        assert f"  [1/2] ✗ Field1 — creating the item is not proven: {why}\n" in ran.out
         assert ran.out.endswith("\nDone: 1 created, 1 failed\n")
 
     def test_id_of_15_characters(self, create):
@@ -1023,9 +1024,9 @@ class TestCreate:
         assert [body["OutputFieldName"] for body in ran.sent[1:]] == [f"Field{n}" for n in range(1, 6)]
         assert "\nDone: 2 created, 3 failed\n" in ran.out
         assert [line.strip() for line in ran.out.splitlines() if "✗" in line] == [
-            "[2/5] ✗ Field2 — the org refused it (INVALID_FIELD, fields: Foo__c)",
-            f"[3/5] ✗ Field3 — {NOT_READ}",
-            "[4/5] ✗ Field4 — the Salesforce CLI could not be started"]
+            "[2/5] ✗ Field2 — creating the item is not proven: the org refused it (INVALID_FIELD, fields: Foo__c)",
+            f"[3/5] ✗ Field3 — creating the item is not proven: {NOT_READ}",
+            "[4/5] ✗ Field4 — creating the item is not proven: the Salesforce CLI could not be started"]
         assert "MARKER" not in ran.out + ran.err
 
     def test_only_a_cli_that_is_not_found_has_sent_nothing(self, create):
@@ -1553,7 +1554,7 @@ class TestTemplateGenerate:
     @pytest.mark.parametrize("answer, why", NO_PROOF)
     def test_answer_that_is_no_proof_of_a_new_process(self, generate, answer, why):
         ran = generate(*self.ORG, posts=(answer,))
-        assert (ran.code, ran.err) == (1, f"Org: o\nERROR: the generation process was not created: {why}\n")
+        assert (ran.code, ran.err) == (1, f"Org: o\nERROR: the generation process is not shown to be created: {why}\n")
         assert len(ran.sent) == 1 and "DGP Id" not in ran.out and "MARKER" not in ran.out
         assert not any("DocumentGenerationProcess WHERE" in call[3] for call in ran.calls)
 
