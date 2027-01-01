@@ -149,14 +149,14 @@ Lightning session needed). Works for both Extracts and Transforms:
 
 ```bash
 # Execute an Extract against a record
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch
 
 # Execute a Transform (pass Extract output as input)
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalTransform --input extract_output.json --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalTransform --input extract_output.json --target-org dev-scratch
 
 # Pipeline: Extract → Transform (--json pipes output)
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --json > /tmp/e.json
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalTransform --input /tmp/e.json --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --json > /tmp/e.json
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalTransform --input /tmp/e.json --target-org dev-scratch
 
 # Full end-to-end generation: see the docgen_template_generate.py examples under Helper scripts below
 ```
@@ -174,13 +174,13 @@ have a record to execute against:
 
 ```bash
 # Lint one ODT's items: null fields, duplicate keys, malformed dot notation
-python scripts/docgen/docgen_odt_validate.py RLMQuoteProposalExtract --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_validate.py" RLMQuoteProposalExtract --target-org dev-scratch
 
 # Diff two ODTs item-by-item — the fastest way to find what a clone lost
-python scripts/docgen/docgen_odt_compare.py RLMQuoteProposalExtract RLMInvoiceExtract --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_compare.py" RLMQuoteProposalExtract RLMInvoiceExtract --target-org dev-scratch
 
 # Create an ODT from a JSON spec (--example extract|transform emits a starter spec)
-python scripts/docgen/docgen_odt_create.py spec.json --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_create.py" spec.json --target-org dev-scratch
 ```
 
 `docgen_odt_create.py`'s spec format, cloning patterns, and shell-escaping
@@ -193,9 +193,26 @@ output and you want to rule out the mapper before blaming the data, and for
 this skill recommends (see `data-mapper-authoring.md`), and a silent item drop
 during a clone is its characteristic failure.
 
+## Adding a new field to an existing template
+
+1. **Template**: Add `{{NewField}}` token in the `.docx`
+2. **Extract**: Add field mapping item — `InputFieldName: "Object:FieldApiName"`,
+   `OutputFieldName: "NewField"`, `OutputObjectName: "json"`
+3. **Transform**: Add pass-through — `InputFieldName: "NewField"`,
+   `OutputFieldName: "NewField"`, `OutputObjectName: "json"`
+4. **If field is on a new object**: Add object query item first (with proper
+   Seq, InputFieldName, FilterValue, FilterGroup)
+5. **Re-toggle** both ODTs (`IsActive` false → true)
+6. **Upload** new `.docx` (deactivate template → replace file → reactivate)
+7. **Generate** as the target persona, then as an administrator, then as the persona again, and read all three
+   documents; only the last shows whether the persona can read the new field (*Runtime permissions* in [SKILL.md](../SKILL.md))
+
+A complete Extract + Transform pipeline with all items, through the API: [data-mapper-authoring.md](data-mapper-authoring.md).
+
 ## Helper scripts
 
-Scripts in `scripts/docgen/` support document generation workflows.
+The template scripts are in `scripts/docgen/`. The ODT scripts are in this skill
+([toolkit-scripts.md](toolkit-scripts.md)) and need no requirements file.
 Install deps first: `pip install -r scripts/docgen/requirements.txt`
 
 ```bash

@@ -375,6 +375,10 @@ def test_left_alone():
         write(root, {"skills/alpha/scripts/browser.py": "def driver():\n    from selenium import webdriver\n    return webdriver\n"})
         code, _, err = run(root, "--check")
         check("selenium is a listed package, also when a function imports it", code == 0, err)
+    with toy() as root:
+        write(root, {"skills/alpha/scripts/document.py": "from docx import Document\n"})
+        code, _, err = run(root, "--check")
+        check("docx, the module of python-docx, is a listed package", code == 0, err)
 
 
 LOOKUP = {"alpha": ("scripts/tools/toy_lookup.py", "docs/toy-data.json")}
@@ -531,7 +535,7 @@ def test_the_copies_work():
 
 if __name__ == "__main__":
     old = sys.version_info < ssc.FLOOR
-    harness = Harness("sync skill copies", expected=2 if old else 204)
+    harness = Harness("sync skill copies", expected=2 if old else 205)
     check = harness.check
     if old:  # the generator refuses to run here, so that is all there is to check
         print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))
