@@ -177,12 +177,14 @@ class Org:
 
 class Setup(unittest.TestCase):
     def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, restore_error=None,
-                 real_engine=False, activate_error=None, **options):
+                 real_engine=False, activate_error=None, real_validator=False, patch_error=None, **options):
         """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
         then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests. With
         ``restore_error`` the cycle's restore after a failed mutation fails as the engine reports it. With
         ``real_engine`` the shared engine runs that cycle, with one procedure plan version PPV1 to switch off and
-        on. With ``activate_error`` every switch-on of the version fails with it."""
+        on. With ``activate_error`` every switch-on of the version fails with it. With ``real_validator`` the save
+        checks the graphs it builds with the overlay task's own schema check. With ``patch_error`` the PATCH of the
+        definition fails with it."""
         t = cls.__new__(cls)
         t.options, t.logger = dict(options), mock.Mock()
         t.org_config = SimpleNamespace(username="u")
@@ -205,8 +207,9 @@ class Setup(unittest.TestCase):
         def connect_get(_es_id):
             org.connect_reads += 1
             org.on_read.get(org.connect_reads, lambda steps: None)(org.steps)
-            return {"contextDefinitions": org.graph_contexts(),
-                    "versions": [{"id": "ver", "apiName": "V1", "name": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
+            return {"apiName": "es", "name": "es", "usageType": "Pricing", "contextDefinitions": org.graph_contexts(),
+                    "versions": [{"id": "ver", "apiName": "V1", "name": "V1", "versionNumber": 1, "rank": 1,
+                                  "steps": deepcopy(org.steps),
                                   "variables": deepcopy(org.variables)}]}
 
         t._get_expression_set_via_connect = connect_get
@@ -232,14 +235,15 @@ class Setup(unittest.TestCase):
                     raise
                 org.active = True
 
-            def patch(_es_id, payload):
+            def patch(_self, _es_id, payload):  # on the overlay task's class: the setup tasks' own override runs
                 org.writes.append(("PATCH",))
+                if patch_error:
+                    raise mod.TaskOptionsError(patch_error)
                 org.steps, org.saved = deepcopy(payload["versions"][0]["steps"]), AFTER
 
             t._get_expression_set_definition_id = lambda _: "esd"
             t._ensure_resource_initialization_type = lambda *_: None
             t._capture_step_labels = lambda *_: {}
-            t._patch_expression_set_via_connect = patch
             if real_engine:
                 t._wait_options = lambda: (1, 0)
                 t._cascade_deactivate_procedure_plans = lambda *_, **__: org.writes.append(("PLAN OFF",)) or ["PPV1"]
@@ -258,11 +262,14 @@ class Setup(unittest.TestCase):
         t._set_version_active, t._wait_for_version_state = activate, lambda *_: None
         stand_in = contextlib.nullcontext() if real_save else mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task",
                                                                                  overlay_task)
-        with stand_in, \
+        sends = (mock.patch.object(mod.ApplyExpressionSetOverlay, "_patch_expression_set_via_connect", patch)
+                 if real_save else contextlib.nullcontext())
+        with stand_in, sends, \
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
                 mock.patch.object(mod, "read_default_pricing_procedure", org.read_page), \
-                mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None), \
+                (contextlib.nullcontext() if real_validator else
+                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None)), \
                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_overlay_against_definition",
                                   cross_check), \
                 mock.patch("tasks.rlm_promotions.read_settings", org.read_settings):
@@ -1012,6 +1019,39 @@ class Setup(unittest.TestCase):
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
             self.refused(Org(["Theirs", OURS], steps=deepcopy(steps)), cls,
                          "step named .*ExecutePromotions.* that is not the one this flow writes")
+
+    def test_a_graph_the_schema_check_refuses_at_the_fresh_read_activates_the_unchanged_version_again(self):
+        """The schema check of the merged graph runs after the merge and before the PATCH: a step of another name
+        under ApplyPromotions at the removal's fresh read (GET 3) is left under a group the merge takes out, and the
+        check refuses it. No PATCH was sent, so the version the run switched off is activated again."""
+        def extra_child(steps):
+            child = deepcopy(next(s for s in steps if s["name"] == "ExecutePromotions"))
+            steps.append(dict(child, name="MyOwnPromotionStep", sequenceNumber=9))
+
+        org = Org([OURS], steps=promotion_steps())
+        org.on_read = {3: extra_child}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, real_validator=True,
+                          operation="remove")
+        said = str(caught.exception)
+        self.assertIn("The procedure is active again, unchanged: no change to its steps was sent", said)
+        self.assertNotIn("activate_expression_set.py", said)
+        self.assertNotIn(("PATCH",), org.writes)
+        self.assertEqual(org.writes, [("PLAN OFF",), ("DEACTIVATE",), ("DEACTIVATE",), ("PLAN ON", "PPV1"),
+                                      ("ACTIVATE",)])
+        self.assertTrue(org.active)
+        org = Org([OURS], steps=promotion_steps())  # the same run on the real check with no change takes the step out
+        self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, real_validator=True,
+                      operation="remove")
+        self.assertIn(("PATCH",), org.writes)
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+        org = Org([OURS], steps=promotion_steps())  # a failure once the PATCH was tried: the version stays off
+        with self.assertRaisesRegex(Exception, "PATCH refused") as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, real_validator=True,
+                          operation="remove", patch_error="PATCH refused")
+        self.assertNotIn("is active again, unchanged", str(caught.exception))
+        self.assertNotIn(("ACTIVATE",), org.writes)
+        self.assertFalse(org.active)
 
     def test_a_step_that_turns_into_another_element_on_a_later_read_is_not_removed(self):
         """The removal's first read finds this flow's step. On the save's preflight read (GET 2), or on its fresh read

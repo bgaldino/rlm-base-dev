@@ -155,7 +155,9 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
 
     task_options = dict(PROCEDURE_OPTION)
     _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
-    _refused_before_patch: Optional[Exception] = None  # a refusal at the save's fresh read, before any PATCH
+    _refused_before_patch: Optional[Exception] = None  # a refusal after the save's fresh read, before any PATCH
+    _read_fresh = False  # True once the save's merge has the fresh read after the switch-off
+    _patch_sent = False  # True once the save has sent, or tried to send, its definition PATCH
     _was_active = True  # whether the version the save works on was active before the run
     _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
     _library_made_later = False  # True for steps 1 and 8, which run before the flow makes its library
@@ -203,24 +205,36 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
         flow's name that is another element, and, for an add, on a procedure not on RLM_SalesTransactionContext.
-        Both reads a save builds from go through it: the preflight's and the fresh one after the switch-off. A refusal
-        at the fresh one, a missing placement anchor included, comes before the PATCH: it is kept for the cycle."""
-        try:
-            versions = definition.get("versions") or []
-            if versions:
-                version = self._find_version(versions, self._overlay_version_api_name(overlay))
-                self._refuse_foreign_steps(version.get("steps") or [])
-            if overlay.get("addSteps"):
-                self._refuse_other_context(definition)
-            return super()._apply_overlay(definition, overlay)
-        except Exception as exc:
-            if self._saving:
-                self._refused_before_patch = exc
-            raise
+        Both reads a save builds from go through it: the preflight's and the fresh one after the switch-off."""
+        self._read_fresh = self._saving
+        versions = definition.get("versions") or []
+        if versions:
+            version = self._find_version(versions, self._overlay_version_api_name(overlay))
+            self._refuse_foreign_steps(version.get("steps") or [])
+        if overlay.get("addSteps"):
+            self._refuse_other_context(definition)
+        return super()._apply_overlay(definition, overlay)
+
+    def _patch_expression_set_via_connect(self, es_id: str, payload: Dict) -> Dict:
+        self._patch_sent = True
+        return super()._patch_expression_set_via_connect(es_id, payload)
 
     def _run_connect_mutation(self, **kwargs):
-        self._saving, self._refused_before_patch = True, None
+        self._saving, self._refused_before_patch, self._read_fresh, self._patch_sent = True, None, False, False
         self._was_active = bool(kwargs["esv"].get("IsActive"))
+        mutate = kwargs["mutate"]
+
+        def mutate_noting_a_refusal():
+            # A refusal after the fresh read and before the PATCH (the merge's, a missing placement anchor, or the
+            # schema check of the merged graph) sent no change: it is kept for the handler below.
+            try:
+                mutate()
+            except Exception as exc:
+                if self._read_fresh and not self._patch_sent:
+                    self._refused_before_patch = exc
+                raise
+
+        kwargs["mutate"] = mutate_noting_a_refusal
         try:
             super()._run_connect_mutation(**kwargs)
         except Exception as exc:
@@ -235,7 +249,8 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             if exc is refusal and esv.get("IsActive") and kwargs["activate_after"] and not kwargs["dry_run"]:
                 self._reactivate_unchanged(esv["Id"], exc)
             if exc is refusal and not self._was_active and not isinstance(exc, SetupRefused):
-                # The merge's own refusal (a missing placement anchor) carries no note: say what state it left.
+                # The merge's own refusal (a missing placement anchor) and the schema check's carry no note: say
+                # what state it left.
                 raise CommandException(f"{self._reason(exc)} {self._unchanged_note()}") from exc
             raise
         finally:
@@ -246,8 +261,9 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         return refusal.reason if isinstance(refusal, SetupRefused) else str(refusal)
 
     def _reactivate_unchanged(self, version_id: str, refusal: Exception):
-        """A refusal at the save's fresh read sent no PATCH: the version the run switched off is unchanged, so it is
-        activated again before the refusal is raised. The cycle has restored the procedure plans it switched off."""
+        """A refusal after the save's fresh read, before the PATCH, sent no change: the version the run switched off
+        is unchanged, so it is activated again before the refusal is raised. The cycle has restored the procedure plans
+        it switched off."""
         reason = self._reason(refusal)
         try:
             self._set_version_active(version_id, True, False)

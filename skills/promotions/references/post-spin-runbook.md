@@ -653,8 +653,8 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   org (fresh harness build): with a copy of the shipped procedure selected, it was refused while the copy had no
   step and applied once the copy had it; the same quote applied and reverted with the shipped one selected]
 - **A refusal after the switch-off:** when the save's fresh read after switching the procedure off is refused
-  (any refusal while the change is worked out, such as a step that has become another element, another
-  context, or a missing placement anchor), no change was
+  (any refusal while the change is worked out, before the PATCH: a step that has become another element,
+  another context, a missing placement anchor, or the local check of the merged definition), no change was
   sent. The run restores the procedure plans it switched off, then the task activates the procedure again,
   unchanged, and stops with the refusal, which says the procedure is active again. A procedure that was
   inactive before the run stays inactive, and the message says so, with no command. When that activation
@@ -666,10 +666,9 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   use the procedure would be activated too. When the restore of a plan fails, or the switch-off could not be
   confirmed, the procedure is not activated: the error names only the class of that failure, then the refusal
   and the same command, and a restore command for the plan is printed above it: run that too. Not measured on
-  an org. [Repo: tasks/rlm_promotions_setup.py] Another failure between the switch-off and the PATCH (the
-  fresh read itself failing, or the local check of the merged definition refusing it) is not a refusal of the
-  merge: the procedure stays inactive, as before, and the overlay's lines above name the version.
-  [Repo: tasks/rlm_promotions_setup.py]
+  an org. [Repo: tasks/rlm_promotions_setup.py] The fresh read itself failing is not a refusal: the procedure
+  stays inactive, as before, and the overlay's lines above name the version. Nor is a failure once the PATCH
+  was tried: the procedure is not activated. [Repo: tasks/rlm_promotions_setup.py]
 - **The library as read at the start of a run:** one read, before a task writes, decides, and every check of
   that run compares with that read, the save's fresh read after the switch-off too; step 8 reads again to verify
   what it made. A library that
