@@ -183,7 +183,8 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
                 "(without --no-cascade it would also activate other plan versions that use it). The run restores the "
                 "procedure plans it switched off, unless a restore command for a procedure plan is printed above: "
-                "run that too.")
+                "run that too. When the lines above say the procedure's health could not be read, no such command is "
+                "printed: check the procedure plans that use it, and activate any this run switched off.")
 
     def _refuse_foreign_steps(self, steps: List[Dict]):
         """Raise when a step has the name of one this flow writes but is another element: no task adds its own then,

@@ -666,8 +666,10 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   DEACTIVATED line above it. `--no-cascade` leaves procedure plans alone: without it other plan versions that
   use the procedure would be activated too. When the restore of a plan fails, or the switch-off could not be
   confirmed, the procedure is not activated: the error names only the class of that failure, then the refusal
-  and the same command, and a restore command for the plan is printed above it: run that too. Not measured on
-  an org. [Repo: tasks/rlm_promotions_setup.py] The fresh read itself failing is not a refusal: the procedure
+  and the same command, and a restore command for the plan is printed above it: run that too. That command
+  comes from a read of the procedure's health after the failure; when that read fails as well, the lines above
+  say so and no plan command is printed: check the procedure plans that use the procedure, and activate any the
+  run switched off. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py] The fresh read itself failing is not a refusal: the procedure
   stays inactive, as before, and the overlay's lines above name the version. Nor is a failure once the PATCH
   was tried: the procedure is not activated. [Repo: tasks/rlm_promotions_setup.py]
 - **The library as read at the start of a run:** one read, before a task writes, decides, and every check of

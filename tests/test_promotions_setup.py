@@ -614,6 +614,9 @@ class Setup(unittest.TestCase):
                       "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
                       "(without --no-cascade", said)
         self.assertIn("unless a restore command for a procedure plan is printed above", said)
+        # the health read that prints it can fail as well: then no plan command is printed, and the plans are checked
+        self.assertIn("When the lines above say the procedure's health could not be read, no such command is printed: "
+                      "check the procedure plans that use it, and activate any this run switched off.", said)
         self.assertIn("still off", str(caught.exception.__cause__))
         self.assertEqual(org.writes, [("DEACTIVATE",)])
         self.assertFalse(org.active)
