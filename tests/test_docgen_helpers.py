@@ -362,14 +362,6 @@ class TestFilterFields:
 import _odt_cli
 
 
-def _answer(payload, returncode=0, stderr=""):
-    text = payload if isinstance(payload, str) else json.dumps(payload)
-    return SimpleNamespace(stdout=text, stderr=stderr, returncode=returncode)
-
-
-ORG_ROW = {"status": 0, "result": {"records": [{"Id": "00D000000000001AAA"}]}}
-
-
 class TestOdtArgumentParser:
     @staticmethod
     def parser(required=True):
@@ -408,6 +400,12 @@ class TestOdtArgumentParser:
     def test_blank_org(self, capsys, blank):
         assert "--target-org is blank" in self.refused(capsys, "x", "--target-org", blank)
 
+    @pytest.mark.parametrize("char", ["\n", "\t", "\0"])
+    def test_control_character(self, capsys, char):
+        err = self.refused(capsys, "x", "--target-org", f"first{char}second")
+        assert err.startswith("ERROR: --target-org holds a control character") and err.count("\n") == 1
+        assert "first" not in err and "second" not in err
+
     def test_no_org(self, capsys):
         assert "--target-org" in self.refused(capsys, "x")
         assert self.parser(required=False).parse_args(["x"]).target_org is None
@@ -421,15 +419,15 @@ class TestOdtArgumentParser:
 
 class TestCheckOrg:
     @pytest.fixture
-    def calls(self, monkeypatch):
-        """A stand-in for `sf`: `calls.answer` is what it gives, and `calls.made` what it was asked."""
-        state = SimpleNamespace(made=[], answer=_answer(ORG_ROW))
+    def sf(self, monkeypatch):
+        """A stand-in for `sf`: `sf.ends` is its exit code or the error it raises, `sf.calls` how it was started."""
+        state = SimpleNamespace(calls=[], ends=0)
 
-        def run(command, **_):
-            state.made.append(command)
-            if isinstance(state.answer, Exception):
-                raise state.answer
-            return state.answer
+        def run(command, **options):
+            state.calls.append((command, options))
+            if isinstance(state.ends, Exception):
+                raise state.ends
+            return SimpleNamespace(returncode=state.ends, stdout=None, stderr=None)
 
         monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: f"/bin/{name}")
         monkeypatch.setattr(_odt_cli.subprocess, "run", run)
@@ -438,39 +436,31 @@ class TestCheckOrg:
     @staticmethod
     def refused(capsys):
         with pytest.raises(SystemExit) as stopped:
-            _odt_cli.check_org("o")
+            _odt_cli.check_org("my  org")
         out, err = capsys.readouterr()
-        assert stopped.value.code == 2
-        assert out == "" and err.startswith("ERROR: ") and err.count("\n") == 1
+        assert (stopped.value.code, out) == (2, "")
         return err
 
-    def test_readable_org(self, capsys, calls):
-        _odt_cli.check_org("o")
-        assert capsys.readouterr() == ("", "Org: o\n")
-        assert calls.made == [["sf", "data", "query", "-q", "SELECT Id FROM Organization LIMIT 1",
-                               "--target-org", "o", "--json"]]
+    def test_readable_org(self, capsys, sf):
+        _odt_cli.check_org("my  org")
+        assert capsys.readouterr() == ("", "Org: my  org\n")
+        (command, options), = sf.calls
+        assert command == ["sf", "data", "query", "-q", "SELECT Id FROM Organization LIMIT 1",
+                           "--target-org", "my  org", "--json"]
+        assert options["timeout"] == 120
+        assert options["stdin"] == subprocess.DEVNULL
+        assert options["stdout"] == options["stderr"] == subprocess.DEVNULL
 
-    def test_no_sf(self, capsys, calls, monkeypatch):
+    def test_no_sf(self, capsys, sf, monkeypatch):
         monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: None)
         assert "not on PATH" in self.refused(capsys)
-        assert calls.made == []
+        assert sf.calls == []
 
-    def test_sf_does_not_start(self, capsys, calls):
-        calls.answer = OSError("bad interpreter")
-        assert "did not start: bad interpreter" in self.refused(capsys)
-
-    def test_refused_sign_in(self, capsys, calls):
-        calls.answer = _answer({"status": 1, "message": "No authorization\nfound for o"}, 1, "Warning: update available")
-        assert "cannot read the org o: No authorization found for o" in self.refused(capsys)
-
-    @pytest.mark.parametrize("payload", [{"status": 0, "result": {"records": []}}, {"status": 0, "result": None}])
-    def test_answer_without_a_row(self, capsys, calls, payload):
-        calls.answer = _answer(payload)
-        assert "no Organization row" in self.refused(capsys)
-
-    def test_answer_that_is_not_json_is_not_printed(self, capsys, calls):
-        calls.answer = _answer("something private")
-        assert "something private" not in self.refused(capsys)
+    @pytest.mark.parametrize("ends", [1, OSError("bad interpreter"), subprocess.TimeoutExpired("sf", 120)])
+    def test_unreadable_org_gives_one_fixed_line(self, capsys, sf, ends):
+        sf.ends = ends
+        assert self.refused(capsys) == ("ERROR: the org cannot be read with the Salesforce CLI; check the name and the "
+                                        "sign-in: my  org\n")
 
 
 # ---------------------------------------------------------------------------
@@ -533,6 +523,7 @@ class TestReadersRefuse:
         (["--org", "o"], "--org is now --target-org"),
         (["--target-org", "o", "--target-org", "p"], "--target-org is given more than once"),
         (["--target-org", ""], "--target-org is blank"),
+        (["--target-org", "o\np"], "--target-org holds a control character"),
         ([], "--target-org"),
     ])
     def test_wrong_org_option_reaches_no_org(self, start, script, words, says):
@@ -549,7 +540,8 @@ class TestReadersRefuse:
         ran = start(script, *READERS[script], "--target-org", "o", refuses=True)
         assert (ran.code, ran.out, len(ran.calls)) == (2, "", 1)
         assert "FROM Organization" in ran.calls[0][3]
-        assert "No authorization information found" in ran.err and ran.err.count("\n") == 1
+        assert ran.err == ("ERROR: the org cannot be read with the Salesforce CLI; check the name and the "
+                           "sign-in: o\n")
 
     def test_mapper_the_org_does_not_hold(self, start, script):
         ran = start(script, *READERS[script], "--target-org", "o")

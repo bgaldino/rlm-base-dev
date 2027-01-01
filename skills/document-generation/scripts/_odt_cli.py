@@ -7,27 +7,21 @@ import argparse
 import shutil
 import subprocess
 import sys
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE / "_shared")]
-_no_bytecode = sys.dont_write_bytecode
-sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
-try:
-    from sf_errors import parse_sf_json, sf_error_message  # noqa: E402
-finally:
-    sys.dont_write_bytecode = _no_bytecode
+import unicodedata
 
 
 class OneOrg(argparse.Action):
-    """Refuse an org option given twice, of which argparse would keep the last without a word, and a blank one."""
+    """Refuse an org option given twice, of which argparse would keep the last without a word, a blank one, and one
+    with a control character in it, such as a line break. That value is not printed."""
 
     def __call__(self, parser, namespace, value, option_string=None):
         name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
         if hasattr(namespace, mark):
-            parser.error(f"{name} is given more than once; give it once")
+            stop(f"{name} is given more than once; give it once")
         if not (value or "").strip():
-            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+            stop(f"{name} is blank, as an unset shell variable gives; name an org")
+        if any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in value):
+            stop(f"{name} holds a control character, such as a line break or a tab; give the org's alias or username")
         setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 
@@ -52,28 +46,24 @@ class OdtArgumentParser(argparse.ArgumentParser):
 
 def stop(message):
     """Exit 2 with one line on stderr: bad input, a missing tool, or an org that cannot be read."""
-    print(f"ERROR: {' '.join(str(message).split())}", file=sys.stderr)
+    print(f"ERROR: {' '.join(str(message).splitlines())}", file=sys.stderr)
     sys.exit(2)
 
 
 def check_org(target_org):
     """Exit 2 unless `sf` is on PATH and the org answers a query; then print `Org: <target>` on stderr.
 
-    One row of Organization shows that the sign-in works, and the answer holds no token. None of it is printed.
+    One row of Organization shows that the sign-in works. The answer is discarded: only the exit code counts.
     """
     if shutil.which("sf") is None:
         stop("the Salesforce CLI, sf, is not on PATH; install it first")
     try:
-        result = subprocess.run(
+        readable = subprocess.run(
             ["sf", "data", "query", "-q", "SELECT Id FROM Organization LIMIT 1", "--target-org", target_org, "--json"],
-            capture_output=True, text=True,
-        )
-    except OSError as exc:
-        stop(f"the Salesforce CLI, sf, did not start: {exc}")
-    payload = parse_sf_json(result.stdout) or {}
-    body = payload.get("result")
-    if result.returncode != 0 or payload.get("status") != 0:
-        stop(f"cannot read the org {target_org}: {sf_error_message(result)}")
-    if not (isinstance(body, dict) and body.get("records")):
-        stop(f"cannot read the org {target_org}: its answer holds no Organization row")
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
+        ).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        readable = False
+    if not readable:
+        stop(f"the org cannot be read with the Salesforce CLI; check the name and the sign-in: {target_org}")
     print(f"Org: {target_org}", file=sys.stderr)
