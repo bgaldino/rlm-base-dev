@@ -94,7 +94,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 
 | I need to... | Skill | Needs | Entry Point |
 |-------------|-------|-------|-------------|
-| Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | knowledge → workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
+| Write or review Apex classes and tests (sharing, Id validation, bulk safety), or an anonymous `scripts/apex/` script (`apex-authoring/references/anonymous-scripts.md`) | Apex Authoring | knowledge → workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
 | Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | knowledge → workstation | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
 | Run build harness profiles/resume/report | Build Harness | build | [build-harness/SKILL.md](build-harness/SKILL.md) |
 | Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
@@ -290,7 +290,7 @@ This table is the canonical list; `AGENTS.md` does not repeat it.
 | `sfdmu-csv-data.mdc` | `datasets/sfdmu/**/*.csv` | `sfdmu-data-plans/SKILL.md` |
 | `cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` |
 | `cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/references/custom-task-authoring.md` |
-| `apex-scripts.mdc` | `scripts/apex/**/*.apex` | `troubleshooting/SKILL.md` |
+| `apex-scripts.mdc` | `scripts/apex/**/*.apex` | `apex-authoring/references/anonymous-scripts.md` |
 | `apex-classes.mdc` | `unpackaged/**/*.cls`, `force-app/**/*.cls` | `apex-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `lwc-components.mdc` | `unpackaged/**/lwc/**/*.{html,js}`, `force-app/**/lwc/**/*.{html,js}` | `lwc-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `ux-templates.mdc` | `templates/**` | `repo-integration/SKILL.md` |

@@ -1,19 +1,21 @@
 ---
 name: apex-authoring
 description: >-
-  Author and review Apex classes and tests in Revenue Cloud Foundations: sharing keywords, Id validation,
-  bulk-safe SOQL and DML, partial-success DML, error handling and test patterns. Use when adding or
-  editing a .cls file under force-app or unpackaged; use apex-security-hardening for USER_MODE and
-  permission sets, and troubleshooting for scripts/apex anonymous scripts.
+  Author and review Apex classes, tests and anonymous scripts in Revenue Cloud Foundations: sharing keywords,
+  Id validation, bulk-safe SOQL and DML, partial-success DML, error handling and test patterns. Use when adding
+  or editing a .cls file under force-app or unpackaged, or a scripts/apex/*.apex script; use
+  apex-security-hardening for USER_MODE and permission sets, and troubleshooting to find out why a script failed.
 metadata:
   area: builds
   title: "Apex Authoring"
-  router: "Write or review Apex classes and tests (sharing, Id validation, bulk safety)"
+  router: "Write or review Apex classes and tests (sharing, Id validation, bulk safety), or an anonymous `scripts/apex/` script (`apex-authoring/references/anonymous-scripts.md`)"
+  writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
-# Apex Authoring — Classes and Tests
+# Apex Authoring — Classes, Tests and Anonymous Scripts
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
@@ -64,7 +66,8 @@ the long form any agent can read. [Repo: .cursor/rules/apex-classes.mdc]
 | Add or change a `.cls` under `force-app/` or `unpackaged/` | This skill |
 | Add `WITH USER_MODE` / `as user`, derive permission-set grants | `apex-security-hardening` |
 | Decide whether a class goes in `force-app/` or an `unpackaged/post_*` bundle | `repo-integration` |
-| Write or debug an anonymous `scripts/apex/*.apex` script | `troubleshooting` (rule `apex-scripts.mdc`) |
+| Write or change an anonymous `scripts/apex/*.apex` script | [`anonymous-scripts.md`](references/anonymous-scripts.md) |
+| Find out why an anonymous script or its build step failed | `troubleshooting` |
 | Call Apex from a Python CCI task | `cci-orchestration/references/custom-task-authoring.md` |
 | Write the LWC that calls the controller | `lwc-authoring` |
 
@@ -143,6 +146,21 @@ python scripts/ai/analyze_agent_tooling.py check
 The first command lists classes with no sharing keyword; the known kinds are listed under "Conventions seen in
 this repo", so read each hit rather than counting it. Apex tests run in an org (`sf apex run test --target-org
 <sf_alias>`); do not claim coverage from a read of the code.
+
+### Org read-back
+
+- **An anonymous script you ran** (`sf apex run --file <script> --target-org <sf_alias_or_username>`, or its CCI
+  task). Wait for: none when the script only does DML; otherwise the work it starts, such as a queued job or a flow
+  that its DML triggers. A successful run says nothing about rows that partial-success DML refused, so query the
+  object and the fields the script sets. After `activateRatingRecords.apex`, for example, run
+  `sf data query -q "SELECT Status, COUNT(Id) FROM ProductUsageResource GROUP BY Status" --target-org <sf_alias_or_username>`
+  and expect no `Draft` row, or a known reason for each; after a delete script, expect no row of each object it deletes. When the script sets
+  known values on records you can name, use `scripts/verify_org_state.py` (`AGENTS.md` → **Writes to an Org**).
+
+## Sub-files
+
+- [`anonymous-scripts.md`](references/anonymous-scripts.md): read before you write or change a script under
+  `scripts/apex/`. Activation and deletion order, errors only anonymous Apex has, file names.
 
 ## Related
 

@@ -33,7 +33,7 @@ Other changes since the tag are in the commit log until the next release section
   read-only queries that show whether it is there. It is a spot check to run before the
   skill's first command, not a list of everything the skill touches. The first skills to
   carry one are `txn-data-harness`, `promotions` and `document-generation`, and `setup` says
-  when to run the queries. 40 of the 41 skills that write to an org have now been checked. A
+  when to run the queries. 41 of the 42 skills that write to an org have now been checked. A
   skill with no such line has not been checked for this, unless its front matter says
   `org_needs: "none"`. The needs are defined once, in
   `config/org_needs.json`.

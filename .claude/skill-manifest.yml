@@ -1169,8 +1169,14 @@ foundations:
       path: skills/apex-authoring/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
-      purpose: "Apex class and test authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling"
+      org_needs: "none"
+      purpose: "Apex class, test and anonymous script authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling, activation and deletion order"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/apex-authoring/references/anonymous-scripts.md
+      related_skills:
+        - repo-integration
+        - troubleshooting
 
     - id: lwc-authoring
       path: skills/lwc-authoring/SKILL.md
