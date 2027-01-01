@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 FIELDS = ROOT / "unpackaged/post_build_support/objects/RLM_Build_Info__mdt/fields"
 LAYOUT = ROOT / "templates/layouts/base/RLM_Build_Info__mdt-RLM Build Info Layout.layout-meta.xml"
 NS = {"m": "http://soap.sforce.com/2006/04/metadata"}
