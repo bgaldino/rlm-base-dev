@@ -7,8 +7,8 @@ formulas, and array builders.
 
 Org access: writes.
 
-Exit codes: 0 the ODT and all its items were created (or --dry-run, --example); 1 the ODT or an item was not
-created; 2 wrong options, a spec that cannot be used, no `sf` CLI, or an org that cannot be read.
+Exit codes: 0 the ODT and all its items were created (or --dry-run, --example); 1 the ODT or an item is not shown
+to be created; 2 wrong options, a spec that cannot be used, no `sf` CLI, or an org that cannot be read.
 
 Each run creates a new ODT. After exit 1 an ODT without all its items may be left in the org.
 Read the result back with docgen_odt_validate.py, in the same folder, once the run ends.
