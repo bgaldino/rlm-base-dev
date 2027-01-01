@@ -1046,6 +1046,23 @@ class TestExecute:
         ran = execute(rows=rows)
         assert (ran.code, ran.sent, ran.out, ran.err) == (1, [], "", f"Org: o\n{says}")
 
+    @pytest.mark.parametrize("answer", ["[]", '[{"errorCode": "A"}, {"Name": "B"}]', '["errorCode"]', '{"errorCode": "A"}', "7"])
+    def test_answer_that_is_no_refusal_list_is_a_result(self, execute, answer):
+        ran = execute(*self.RECORD, "--json", rows=[self.EXTRACT], posts=[answer])
+        assert (ran.code, json.loads(ran.out), ran.err) == (0, json.loads(answer), "Org: o\n")
+
+    @pytest.mark.parametrize("words, version", [([], "v68.0"), (["--api-version", "v67.0"], "v67.0"), (["--api-version", "67.0"], "v67.0")])
+    def test_path(self, execute, words, version):
+        ran = execute("A b/c?d#\u00e9", *self.RECORD[1:], *words, rows=[self.EXTRACT], posts=["{}"])
+        assert ran.code == 0
+        assert f"/services/data/{version}/omnistudio/dataraptor/A%20b%2Fc%3Fd%23%C3%A9" in ran.calls[-1]
+
+    @pytest.mark.parametrize("version", ["", "v68", "68", "v68.0/x", "v68.0?x", "v68.0\n", "v168.0", "v68.00", "V68.0", "v\u0666\u0668.0"])
+    def test_api_version_of_another_form(self, execute, version):
+        ran = execute(*self.RECORD, "--api-version", version)
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert ran.err == "ERROR: --api-version is two digits, a dot and one digit, such as v68.0\n"
+
     @pytest.mark.parametrize("result", [{"totalSize": 2}, {"totalSize": 2, "done": False}])
     def test_a_type_query_without_all_its_rows_runs_nothing(self, execute, result):
         ran = execute(rows=[self.EXTRACT], posts=["{}"], **result)
@@ -1054,6 +1071,8 @@ class TestExecute:
     @pytest.mark.parametrize("answer, says", [
         *(((1, text), f"the call that runs the ODT failed{shown}") for text, shown in REFUSALS),
         *(((1, text), "the call that runs the ODT failed") for text in ("MARKER", "", '{"errorCode": "MARKER"}')),
+        *((text, f"the call that runs the ODT failed{shown}") for text, shown in REFUSALS[:-1]),
+        ('[{"errorCode": "A"}, {"errorCode": "B", "message": "MARKER"}]', "the call that runs the ODT failed (A; B)"),
         ("MARKER", "the ODT's answer is not JSON"), ("", "the ODT's answer is not JSON"), ("null", "the ODT answered null"),
         (OSError("MARKER"), "the Salesforce CLI could not be started")])
     @pytest.mark.parametrize("words", [[], ["--json"]])

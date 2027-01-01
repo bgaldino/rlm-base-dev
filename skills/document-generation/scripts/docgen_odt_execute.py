@@ -35,10 +35,12 @@ Options:
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "_shared")]
@@ -92,7 +94,7 @@ def execute_odt(odt_name, body, org, api_version="v68.0"):
     Exit 1 with one line when there is no response to return. Of what the CLI answered, that line shows at most the
     codes and fields that `refusal_detail` gives.
     """
-    endpoint = f"/services/data/{api_version}/omnistudio/dataraptor/{odt_name}"
+    endpoint = f"/services/data/{api_version}/omnistudio/dataraptor/{quote(odt_name, safe='')}"
 
     tmp_path = None
     try:
@@ -133,6 +135,8 @@ def execute_odt(odt_name, body, org, api_version="v68.0"):
         fail(f"the call that runs the ODT failed{refusal_detail(answer)}")
     if data is None:
         fail("the ODT answered null")
+    if isinstance(data, list) and data and all(isinstance(row, dict) and "errorCode" in row for row in data):
+        fail(f"the call that runs the ODT failed{refusal_detail(data)}")
     return data
 
 
@@ -229,11 +233,14 @@ def main():
     parser.add_argument("--api-version", default="v68.0",
                         help="Salesforce API version (default: %(default)s)")
     args = parser.parse_args()
+    version = re.fullmatch(r"v?([0-9]{2}\.[0-9])", args.api_version)
+    if not version:
+        stop(f"--api-version is two digits, a dot and one digit, such as {parser.get_default('api_version')}")
 
     body = {"Id": args.record_id} if args.input_file is None else read_input(args.input_file)
     check_org(args.target_org)
     check_type(args.odt_name, args.target_org)
-    data = execute_odt(args.odt_name, body, args.target_org, args.api_version)
+    data = execute_odt(args.odt_name, body, args.target_org, f"v{version[1]}")
 
     if args.fields:
         data = filter_fields(data, set(args.fields))
