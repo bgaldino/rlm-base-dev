@@ -4,6 +4,7 @@ Tests functions that don't require org access — hierarchy analysis,
 depth computation, pivot detection, array root extraction, SOQL escaping,
 output parsing, and token extraction.
 """
+import io
 import json
 import os
 import shlex
@@ -1618,7 +1619,8 @@ def manage(monkeypatch, capsys, tmp_path):
                 [{field: row[field] for field in fields if field in row} for row in found]))
 
         def call(method):
-            def send(url, headers, json=None):
+            def send(url, headers, allow_redirects, json=None):
+                assert allow_redirects is False
                 assert url.startswith("https://MARKER/services/data/v68.0/sobjects/") and headers["Authorization"] == "Bearer TOKEN"
                 steps.append(f"{method} {url.split('/sobjects/')[1]}")
                 bodies.append(json)
@@ -1778,7 +1780,7 @@ class TestTemplateManage:
         ((400, ORG_REFUSES), "the org refused it, HTTP 400 (INVALID_FIELD, fields: Foo__c)"), ((500, None), "HTTP 500"),
         ((0, NO_ANSWER), "the request got no answer; it may still have gone through"), ((201, None), "it may exist"),
         ((201, {"id": "x", "success": True}), "it may exist"), ((201, {"id": "068000000000009AAA", "success": "true"}), "it may exist"),
-        ((200, CREATED[1]), "it may exist"), ((500, CREATED[1]), "it may exist")])
+        ((200, CREATED[1]), "it may exist"), ((500, CREATED[1]), "it may exist"), ((302, None), "it may exist")])
     def test_post_without_proof_ends_the_command(self, manage, answer, says):
         for words, rows, rest, writes in (
                 (["upload", "T", "new.docx"], {}, [answer], [POST_FILE]),
@@ -1788,9 +1790,26 @@ class TestTemplateManage:
             ran = manage(*words, *self.ORG, rest=rest, **rows)
             assert (ran.code, ran.writes, ran.err.count("\n")) == (1, writes, 2) and says in ran.err
 
+    @pytest.mark.parametrize("method, status", [("post", 307), ("post", 308), ("patch", 302), ("patch", 307), ("get", 302)])
+    def test_redirect_is_not_followed(self, monkeypatch, method, status):
+        """With the real package, whose own redirect logic would send again; only its last step, the send, is a stand-in."""
+        import requests
+        sent = []
+
+        def send(adapter, request, **options):
+            sent.append(request.url)
+            answer = requests.Response()
+            answer.status_code, answer.request, answer.url, answer.raw = status, request, request.url, io.BytesIO()
+            answer.headers["Location"] = "https://other.invalid/"
+            return answer
+        monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+        found = docgen_template_manage._rest_call(method, "X", ("https://org.invalid", "t"), "w", None if method == "get" else {})
+        assert (found[0], sent) == (status, ["https://org.invalid/services/data/v68.0/sobjects/X"])
+
     def test_create_says_what_it_made_when_a_later_step_fails(self, manage):
         words = ["create", "T", "new.docx", "--activate", *self.ORG]
-        for answer, says in (((400, ORG_REFUSES), "HTTP 400 (INVALID_FIELD"), ((0, NO_ANSWER), "no answer"), ((200, None), "HTTP 200")):
+        for answer, says in (((400, ORG_REFUSES), "HTTP 400 (INVALID_FIELD"), ((0, NO_ANSWER), "no answer"), ((200, None), "HTTP 200"),
+                             ((302, None), "check the org before running again")):
             ran = manage(*words, rest=[CREATED, CREATED, answer], DocumentTemplate=[])
             assert (ran.code, ran.writes[-1]) == (1, PATCH) and "created as a Draft, but activation failed" in ran.err and says in ran.err
         ran = manage(*words, DocumentTemplate=[], ContentVersion=None)

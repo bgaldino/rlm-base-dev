@@ -142,10 +142,11 @@ def _sf_update(sobject, record_id, values_str, org):
 
 def _rest_call(method, path, auth, what, body=None):
     """(status, answer, response) of a REST call, with None for an answer that is not JSON. All three are None
-    after one line on stderr when the call got no answer. No exception's text is printed, since it names the host."""
+    after one line on stderr when the call got no answer. No exception's text is printed, since it names the host.
+    A redirect is not followed: following one can send a write twice, and its body to another host."""
     requests = load_requests()
     instance_url, token = auth
-    options = {"headers": {"Authorization": f"Bearer {token}"}}
+    options = {"headers": {"Authorization": f"Bearer {token}"}, "allow_redirects": False}
     if body is not None:
         options["json"] = body
     try:
@@ -172,7 +173,7 @@ def _rest_create(sobject, body, auth, what):
     success = isinstance(answer, dict) and answer.get("success") is True
     if status == 201 and success and _is_id(answer.get("id")):
         return answer["id"]
-    if status == 201 or success:
+    if status == 201 or success or 300 <= status < 400:
         why = ("the answer is no proof of a new record, but it looks like one: it may exist, so check the org before "
                "running again")
     else:
@@ -591,7 +592,9 @@ def cmd_create(args):
         status, answer, _ = _rest_call("patch", f"DocumentTemplate/{dt_id}", auth, failed, {"IsActive": True, "Status": "Active"})
         if status != 204:  # 204 and no body is what the API documents for a changed record
             if status is not None:
-                print(f"ERROR: {failed}: the org refused it, HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
+                why = ("a redirect is no proof, but it may be active, so check the org before running again"
+                       if 300 <= status < 400 else "the org refused it")
+                print(f"ERROR: {failed}: {why}, HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
             sys.exit(1)
         print("  Status: Active")
     else:
