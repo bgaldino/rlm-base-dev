@@ -9,24 +9,23 @@ This enables end-to-end template testing from the CLI: verify that an
 Extract + Transform + .docx template produces a valid document, without
 needing to click through the UI.
 
-Usage:
-  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch
-  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --title "Test Quote Proposal"
-  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --json
-  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --dry-run
+Org access: writes.
 
-Options:
-  --title       Custom document filename (default: auto-generated)
-  --json        Output full DGP record as JSON on completion
-  --timeout     Max seconds to wait for generation (default: 120)
-  --no-convert  Generate .docx only (skip PDF conversion)
-  --dry-run     Resolve the template and print the DGP payload without creating it
+Exit codes: 0 the document was generated (or --dry-run); 1 a template the org does not hold, a failed query, a process
+that was not created, that ended in failure, or that did not end within --timeout; 2 wrong options, no `sf` CLI, or an
+org that cannot be read.
+
+Each run starts a new process. After a timeout the process is still in the org and may yet end: look at its Status by
+the DGP Id that the run printed before you run again.
+
+Usage:
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch --title "Test Quote Proposal"
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch --json
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch --dry-run
 """
-import argparse
 import json
-import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -35,65 +34,42 @@ sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query  # noqa: E402
     from _soql import soql_escape  # noqa: E402
-    from sf_errors import sf_error_detail  # noqa: E402
+    from docgen_odt_create import create_record  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
 
 
-def sf_api_post(path, body, org):
-    """POST to Salesforce REST API, return parsed JSON."""
-    import os
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-            json.dump(body, f)
-            tmp_path = f.name
+ORG_TEXT_LIMIT = 500
 
-        result = subprocess.run(
-            ["sf", "api", "request", "rest", "--method", "POST",
-             "--body", f"@{tmp_path}", path, "--target-org", org],
-            capture_output=True, text=True,
-        )
-    finally:
-        if tmp_path:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
 
-    try:
-        return json.loads(result.stdout)
-    except json.JSONDecodeError:
-        if result.returncode != 0:
-            print(f"ERROR: {sf_error_detail(result)}", file=sys.stderr)
+def text_rows(fields, source, org, nullable=()):
+    """The rows of `SELECT <fields> <source>`, or None after one line on stderr: a field that is not text is a failed
+    query, and only a field in `nullable` may be null."""
+    rows = run_query(f"SELECT {', '.join(fields)} {source}", org, fields)
+    if rows is None:  # run_query printed why
         return None
-
-
-def sf_query(query, org):
-    """Run SOQL query, return records list."""
-    result = subprocess.run(
-        ["sf", "data", "query", "-q", query, "--target-org", org, "--json"],
-        capture_output=True, text=True,
-    )
-    try:
-        data = json.loads(result.stdout)
-        if data.get("status") != 0:
-            print(f"QUERY ERROR: {data.get('message', '')}", file=sys.stderr)
-            return None
-        return data["result"]["records"]
-    except (json.JSONDecodeError, KeyError):
-        print(f"ERROR: Failed to parse query result", file=sys.stderr)
+    if not all(isinstance(row[field], str) or (row[field] is None and field in nullable)
+               for row in rows for field in fields):
+        print("ERROR: a query to the org failed, or its answer could not be read", file=sys.stderr)
         return None
+    return rows
+
+
+def rows_or_exit(fields, source, org, nullable=()):
+    """`text_rows`, or exit 1 when the query failed."""
+    rows = text_rows(fields, source, org, nullable)
+    if rows is None:
+        sys.exit(1)
+    return rows
 
 
 def resolve_template(template_id, org):
     """Look up DocumentTemplate to determine mapping method."""
-    escaped = soql_escape(template_id)
-    records = sf_query(
-        f"SELECT Id, Name, TokenMappingMethodType FROM DocumentTemplate "
-        f"WHERE Id = '{escaped}'", org
-    )
+    records = rows_or_exit(["Id", "Name", "TokenMappingMethodType"],
+                           f"FROM DocumentTemplate WHERE Id = '{soql_escape(template_id)}'", org,
+                           nullable=["TokenMappingMethodType"])
     if not records:
         print(f"ERROR: DocumentTemplate '{template_id}' not found", file=sys.stderr)
         sys.exit(1)
@@ -101,49 +77,37 @@ def resolve_template(template_id, org):
 
 
 def resolve_content_version(template_id, template_name, org):
-    """The latest ContentVersion Id of the file this template version is linked to.
+    """The latest ContentVersion Id of the file this template version is linked to, or None when there is no file.
 
     Without a link, the newest library file with the template's name. Versions share a name, so a link that cannot be
-    read, or several, is an error and not a reason to search by name.
+    read, or several, is an error and not a reason to search by name. A query that failed is exit 1, not "no file".
     """
-    links = sf_query(
-        f"SELECT ContentDocumentId FROM DocumentTemplateContentDoc "
-        f"WHERE DocumentTemplateId = '{soql_escape(template_id)}'", org
-    )
-    linked = {r["ContentDocumentId"] for r in links or []}
-    if links is None or len(linked) > 1:
-        print("ERROR: " + ("could not read the template's file link." if links is None else
-                           f"the template is linked to several files: {', '.join(sorted(linked))}."), file=sys.stderr)
+    links = rows_or_exit(["ContentDocumentId"],
+                         f"FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '{soql_escape(template_id)}'", org)
+    linked = {r["ContentDocumentId"] for r in links}
+    if len(linked) > 1:
+        print(f"ERROR: the template is linked to several files: {', '.join(sorted(linked))}.", file=sys.stderr)
         sys.exit(1)
     if linked:
         return _latest_version(linked.pop(), org)
-    safe_name = soql_escape(template_name)
-    records = sf_query(
-        f"SELECT Id FROM ContentWorkspace "
-        f"WHERE DeveloperName = 'DocgenDocumentTemplateLibrary' LIMIT 1", org
-    )
-    if not records:
+    libraries = rows_or_exit(["Id"], "FROM ContentWorkspace "
+                             "WHERE DeveloperName = 'DocgenDocumentTemplateLibrary' LIMIT 1", org)
+    if not libraries:
         return None
-    library_id = records[0]["Id"]
-
-    records = sf_query(
-        f"SELECT Id FROM ContentDocument "
-        f"WHERE Title = '{safe_name}' "
-        f"AND Id IN (SELECT ContentDocumentId FROM ContentWorkspaceDoc "
-        f"WHERE ContentWorkspaceId = '{library_id}') "
-        f"ORDER BY CreatedDate DESC LIMIT 1", org
-    )
-    if not records:
+    documents = rows_or_exit(["Id"], f"FROM ContentDocument "
+                             f"WHERE Title = '{soql_escape(template_name)}' "
+                             f"AND Id IN (SELECT ContentDocumentId FROM ContentWorkspaceDoc "
+                             f"WHERE ContentWorkspaceId = '{soql_escape(libraries[0]['Id'])}') "
+                             f"ORDER BY CreatedDate DESC LIMIT 1", org)
+    if not documents:
         return None
-    return _latest_version(records[0]["Id"], org)
+    return _latest_version(documents[0]["Id"], org)
 
 
 def _latest_version(doc_id, org):
-    records = sf_query(
-        f"SELECT Id FROM ContentVersion "
-        f"WHERE ContentDocumentId = '{doc_id}' "
-        f"ORDER BY VersionNumber DESC LIMIT 1", org
-    )
+    records = rows_or_exit(["Id"], f"FROM ContentVersion "
+                           f"WHERE ContentDocumentId = '{soql_escape(doc_id)}' "
+                           f"ORDER BY VersionNumber DESC LIMIT 1", org)
     return records[0]["Id"] if records else None
 
 
@@ -179,40 +143,6 @@ def build_dgp_body(record_id, template_id, title=None, generate_only=False,
     return body
 
 
-def create_dgp(record_id, template_id, org, title=None, generate_only=False,
-               mapping_method=None, template_name=None):
-    """Create a DocumentGenerationProcess record to trigger generation."""
-    content_version_id = resolve_content_version(template_id, template_name, org) if template_name else None
-    body = build_dgp_body(
-        record_id,
-        template_id,
-        title=title,
-        generate_only=generate_only,
-        mapping_method=mapping_method,
-        template_name=template_name,
-        template_content_version_id=content_version_id,
-    )
-
-    result = sf_api_post(
-        "/services/data/v68.0/sobjects/DocumentGenerationProcess",
-        body, org
-    )
-
-    if not result:
-        print("ERROR: Failed to create DocumentGenerationProcess", file=sys.stderr)
-        sys.exit(1)
-
-    if isinstance(result, list):
-        print(f"ERROR: {result}", file=sys.stderr)
-        sys.exit(1)
-
-    if not result.get("success") and not result.get("id"):
-        print(f"ERROR: {result.get('errors', result)}", file=sys.stderr)
-        sys.exit(1)
-
-    return result.get("id")
-
-
 def poll_dgp(dgp_id, org, timeout=120):
     """Poll DGP status until completion or timeout."""
     start = time.time()
@@ -221,10 +151,9 @@ def poll_dgp(dgp_id, org, timeout=120):
     consecutive_errors = 0
 
     while time.time() - start < timeout:
-        records = sf_query(
-            f"SELECT Id, Status, ResponseText, ReferenceObject "
-            f"FROM DocumentGenerationProcess WHERE Id = '{escaped_id}'", org
-        )
+        records = text_rows(["Id", "Status", "ResponseText", "ReferenceObject"],
+                            f"FROM DocumentGenerationProcess WHERE Id = '{escaped_id}'", org,
+                            nullable=["Status", "ResponseText", "ReferenceObject"])
         if not records:
             consecutive_errors += 1
             if consecutive_errors >= 5:
@@ -275,18 +204,23 @@ def extract_content_ids(response_text):
     return [s.strip() for s in response_text.split(",") if s.strip()]
 
 
+def org_text(text):
+    """What a failure may show of the org's own text: one line of printable characters, at most ORG_TEXT_LIMIT."""
+    line = "".join(char for char in " ".join(text.split()) if char.isprintable())
+    return line if len(line) <= ORG_TEXT_LIMIT else f"{line[:ORG_TEXT_LIMIT]}..."
+
+
 def main():
-    parser = argparse.ArgumentParser(
-        description="Trigger document generation (DGP) and poll for result"
-    )
+    parser = OdtArgumentParser(description=__doc__)
     parser.add_argument("--record-id", required=True,
                         help="Source record Id (e.g., Quote Id)")
     parser.add_argument("--template-id", required=True,
                         help="DocumentTemplate Id (2dt prefix)")
-    parser.add_argument("--org", required=True, help="SF CLI target org alias")
-    parser.add_argument("--title", help="Custom document filename")
+    parser.add_argument("--target-org", action=OneOrg, required=True,
+                        help="sf CLI alias or username of the org")
+    parser.add_argument("--title", help="Custom document filename (default: the template's name)")
     parser.add_argument("--json", action="store_true", dest="json_output",
-                        help="Output full DGP result as JSON")
+                        help="Output full DGP record as JSON on completion")
     parser.add_argument("--timeout", type=int, default=120,
                         help="Max seconds to poll (default: 120)")
     parser.add_argument("--no-convert", action="store_true",
@@ -295,40 +229,37 @@ def main():
                         help="Print the DGP payload without creating a DocumentGenerationProcess")
 
     args = parser.parse_args()
+    check_org(args.target_org)
 
-    template = resolve_template(args.template_id, args.org)
+    template = resolve_template(args.template_id, args.target_org)
     mapping_method = template.get("TokenMappingMethodType")
 
     print(f"Template: {template['Name']} (Method: {mapping_method})")
     print(f"Record: {args.record_id}")
     print(f"Type: {'Generate' if args.no_convert else 'GenerateAndConvert'}")
 
+    body = build_dgp_body(
+        args.record_id,
+        args.template_id,
+        title=args.title,
+        generate_only=args.no_convert,
+        mapping_method=mapping_method,
+        template_name=template["Name"],
+        template_content_version_id=resolve_content_version(template["Id"], template["Name"], args.target_org),
+    )
     if args.dry_run:
-        content_version_id = resolve_content_version(template["Id"], template.get("Name"), args.org)
-        body = build_dgp_body(
-            args.record_id,
-            args.template_id,
-            title=args.title,
-            generate_only=args.no_convert,
-            mapping_method=mapping_method,
-            template_name=template.get("Name"),
-            template_content_version_id=content_version_id,
-        )
         print("\nDry-run DGP payload:")
         print(json.dumps(body, indent=2, sort_keys=True))
         return
 
-    dgp_id = create_dgp(
-        args.record_id, args.template_id, args.org,
-        title=args.title,
-        generate_only=args.no_convert,
-        mapping_method=mapping_method,
-        template_name=template.get("Name"),
-    )
+    dgp_id, why = create_record("/services/data/v68.0/sobjects/DocumentGenerationProcess", body, args.target_org)
+    if dgp_id is None:
+        print(f"ERROR: the generation process was not created: {why}", file=sys.stderr)
+        sys.exit(1)
     print(f"DGP Id: {dgp_id}")
     print(f"Polling (timeout: {args.timeout}s)...")
 
-    dgp = poll_dgp(dgp_id, args.org, timeout=args.timeout)
+    dgp = poll_dgp(dgp_id, args.target_org, timeout=args.timeout)
 
     if not dgp:
         sys.exit(1)
@@ -350,10 +281,10 @@ def main():
         if args.json_output:
             print(json.dumps(dgp, indent=2))
     else:
-        print(f"\nGeneration FAILED (Status: {status})")
-        response = dgp.get("ResponseText")
+        print(f"ERROR: the generation failed (status: {status})", file=sys.stderr)
+        response = org_text(dgp["ResponseText"] or "")
         if response:
-            print(f"ResponseText: {response}")
+            print(f"The org's text: {response}", file=sys.stderr)
         sys.exit(1)
 
 

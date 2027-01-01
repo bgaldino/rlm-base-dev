@@ -1289,6 +1289,197 @@ class TestTemplateExtractTokens:
         assert "Aligned" not in ran.out and "doesn't provide" not in ran.out
 
 
+# ---------------------------------------------------------------------------
+# document-generation: docgen_template_generate.py, run in this process with a stand-in for `subprocess.run` and a clock
+# that only sleep() moves
+# ---------------------------------------------------------------------------
+import docgen_template_generate
+
+GENERATE = "docgen_template_generate.py"
+STARTED = json.dumps({"id": "0z3000000000001AAA", "success": True, "errors": []})
+TEMPLATE = {"Id": "2dt000000000001AAA", "Name": "It's", "TokenMappingMethodType": None}
+ENDED = {"Id": "0z3000000000001AAA", "Status": "Success", "ResponseText": "068000000000002,068000000000003",
+         "ReferenceObject": "0Q0000000000001AAA"}
+RUNNING = {**ENDED, "Status": "InProgress", "ResponseText": None}
+
+
+@pytest.fixture
+def generate(monkeypatch, capsys, tmp_path):
+    """Run main(). A query gives the rows of the first object below that it names, or fails when they are None; each
+    look at the process takes the next of `looks`, and the last one stays. `posts` are the answers to a POST."""
+    def run(*words, posts=(STARTED,), looks=([ENDED],), sf=True, refuses=False, **rows):
+        rows = {"DocumentTemplateContentDoc": [{"ContentDocumentId": "069000000000001AAA"}],
+                "DocumentTemplate": [TEMPLATE], "ContentWorkspace": [{"Id": "058000000000001AAA"}],
+                "ContentDocument": [{"Id": "069000000000009AAA"}], "ContentVersion": [{"Id": "068000000000001AAA"}], **rows}
+        calls, left, waits, now = [], list(posts), list(looks), [1000.0]
+
+        def answer(command, **options):
+            calls.append(command[1:])
+            if command[1] == "api":
+                calls[-1] = [*command[1:], json.loads(Path(command[command.index("--body") + 1][1:]).read_text())]
+                code, stdout = left[0] if isinstance(left[0], tuple) else (0, left[0])
+                left.pop(0)
+                return SimpleNamespace(returncode=code, stdout=stdout, stderr="MARKER")
+            source = command[4].split(" FROM ", 1)[1].split()[0]
+            if source == "Organization":
+                return SimpleNamespace(returncode=1 if refuses else 0, stdout="MARKER", stderr="MARKER")
+            if source == "DocumentGenerationProcess":
+                found = waits.pop(0) if len(waits) > 1 else waits[0]
+            else:
+                found = rows[source]
+            if found is None:
+                return SimpleNamespace(returncode=1, stderr="MARKER", stdout=json.dumps(
+                    {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}))
+            return SimpleNamespace(returncode=0, stderr="", stdout=whole(list(found)))
+
+        monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: f"/bin/{name}" if sf else None)
+        monkeypatch.setattr(subprocess, "run", answer)
+        monkeypatch.setattr(docgen_template_generate, "time", SimpleNamespace(
+            time=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds)))
+        monkeypatch.setattr(sys, "argv", [GENERATE, "--record-id", "0Q0000000000001AAA", "--template-id",
+                                          "2dt000000000001AAA", *words])
+        code = 0
+        try:
+            docgen_template_generate.main()
+        except SystemExit as stopped:
+            code = stopped.code or 0
+        out, err = capsys.readouterr()
+        return SimpleNamespace(code=code, out=out, err=err, calls=calls, waited=now[0] - 1000,
+                               sent=[call[-1] for call in calls if call[0] == "api"])
+
+    return run
+
+
+class TestTemplateGenerate:
+    ORG = ["--target-org", "o"]
+    FAILED = f"Org: o\n{QUERY_FAILED}"
+    NOT_TEXT = [5, 0, True, False, ["069"], {"a": 1}, MISSING]
+
+    def test_help_gives_the_exit_codes_and_the_org_access(self, start):
+        ran = start(GENERATE, "--help")
+        assert (ran.code, ran.err, ran.calls) == (0, "", [])
+        assert "Exit codes: 0 " in ran.out and "\nOrg access: writes.\n" in ran.out and "--target-org dev-scratch" in ran.out
+
+    @pytest.mark.parametrize("words, says", [
+        (["--org", "o"], "ERROR: --org is now --target-org"),
+        (["--org=o"], "ERROR: --org is now --target-org"),
+        (["--target-org", "o", "--target-org", "p"], "--target-org is given more than once"),
+        (["--target-org", ""], "--target-org is blank"),
+        (["--target-org", "o\np"], "--target-org holds a control character"),
+    ])
+    def test_wrong_org_option_reaches_no_org_and_gives_one_line(self, generate, words, says):
+        ran = generate(*words)
+        assert (ran.code, ran.calls, ran.out, ran.err.count("\n")) == (2, [], "", 1)
+        assert says in ran.err
+
+    @pytest.mark.parametrize("words", [[], [*ORG, "--dry"], [*ORG, "--timeout", "soon"]])
+    def test_other_wrong_options_reach_no_org(self, generate, words):
+        ran = generate(*words)
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+
+    @pytest.mark.parametrize("words", [ORG, [*ORG, "--dry-run"]])
+    def test_org_is_checked_before_any_other_call(self, generate, words):
+        ran = generate(*words, sf=False)
+        assert (ran.code, ran.out, ran.calls) == (2, "", [])
+        assert "not on PATH" in ran.err and ran.err.count("\n") == 1
+        ran = generate(*words, refuses=True)
+        assert (ran.code, ran.out, len(ran.calls)) == (2, "", 1)
+        assert ran.err == "ERROR: the org cannot be read with the Salesforce CLI; check the name and the sign-in: o\n"
+
+    def test_document_is_generated(self, generate):
+        ran = generate(*self.ORG, looks=([RUNNING], [RUNNING], [ENDED]))
+        assert ran.code == 0 and _names_the_org_once(ran) and ran.waited == 6
+        assert "DGP Id: 0z3000000000001AAA\n" in ran.out and "Document generated successfully." in ran.out
+        assert "ContentVersion: 068000000000002\n" in ran.out and "ContentVersion: 068000000000003\n" in ran.out
+        assert len(ran.sent) == 1 and json.loads(ran.sent[0]["RequestText"]) == {
+            "keepIntermediate": True, "title": "It's", "templateContentVersionId": "068000000000001AAA"}
+
+    def test_json_gives_the_record(self, generate):
+        ran = generate(*self.ORG, "--json")
+        assert ran.code == 0 and json.loads(ran.out[ran.out.index("{"):]) == ENDED
+
+    def test_dry_run_sends_nothing(self, generate):
+        ran = generate(*self.ORG, "--dry-run")
+        assert (ran.code, ran.err, ran.sent) == (0, "Org: o\n", [])
+        assert "068000000000001AAA" in ran.out
+
+    def test_template_the_org_does_not_hold(self, generate):
+        ran = generate(*self.ORG, DocumentTemplate=[])
+        assert (ran.code, ran.sent) == (1, [])
+        assert ran.err == "Org: o\nERROR: DocumentTemplate '2dt000000000001AAA' not found\n"
+
+    @pytest.mark.parametrize("rows", [
+        {"DocumentTemplate": None}, {"DocumentTemplateContentDoc": None}, {"ContentVersion": None},
+        {"DocumentTemplateContentDoc": [], "ContentWorkspace": None},
+        {"DocumentTemplateContentDoc": [], "ContentDocument": None}])
+    def test_failed_query_starts_nothing_and_prints_nothing_the_cli_answered(self, generate, rows):
+        ran = generate(*self.ORG, **rows)
+        assert (ran.code, ran.sent) == (1, [])
+        assert ran.err == f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n" and "MARKER" not in ran.out
+
+    @pytest.mark.parametrize("source, field, nullable", [
+        ("DocumentTemplate", "Id", False), ("DocumentTemplate", "Name", False),
+        ("DocumentTemplate", "TokenMappingMethodType", True), ("DocumentTemplateContentDoc", "ContentDocumentId", False),
+        ("ContentVersion", "Id", False), ("ContentWorkspace", "Id", False), ("ContentDocument", "Id", False)])
+    def test_field_of_another_type_is_a_failed_query(self, generate, source, field, nullable):
+        for value in [*self.NOT_TEXT, *([] if nullable else [None])]:
+            row = {**(TEMPLATE if source == "DocumentTemplate" else {}), field: value}
+            rows = {source: [{key: text for key, text in row.items() if text is not MISSING}]}
+            if source in ("ContentWorkspace", "ContentDocument"):
+                rows["DocumentTemplateContentDoc"] = []
+            ran = generate(*self.ORG, **rows)
+            assert (ran.code, ran.sent, ran.err) == (1, [], self.FAILED), value
+
+    def test_no_file_is_no_failure(self, generate):
+        for rows in ({"ContentWorkspace": []}, {"ContentDocument": []}, {"ContentVersion": []}):
+            ran = generate(*self.ORG, **{"DocumentTemplateContentDoc": [], **rows})
+            assert (ran.code, ran.err) == (0, "Org: o\n")
+            assert "templateContentVersionId" not in ran.sent[0]["RequestText"]
+
+    def test_ids_and_the_name_are_escaped_in_the_next_query(self, generate):
+        ran = generate(*self.ORG, DocumentTemplateContentDoc=[], ContentWorkspace=[{"Id": "a'b"}],
+                       ContentDocument=[{"Id": "c'd"}])
+        asked = " ".join(call[3] for call in ran.calls if call[0] == "data")
+        assert "Title = 'It\\'s'" in asked and "'a\\'b'" in asked and "'c\\'d'" in asked
+
+    @pytest.mark.parametrize("answer, why", [*NO_PROOF, ("MARKER", "no answer that can be read")])
+    def test_answer_that_is_no_proof_of_a_new_process(self, generate, answer, why):
+        ran = generate(*self.ORG, posts=(answer,))
+        assert (ran.code, ran.err) == (1, f"Org: o\nERROR: the generation process was not created: {why}\n")
+        assert len(ran.sent) == 1 and "DGP Id" not in ran.out and "MARKER" not in ran.out
+        assert not any("DocumentGenerationProcess WHERE" in call[3] for call in ran.calls)
+
+    @pytest.mark.parametrize("status", ["Failure", "Blocked"])
+    @pytest.mark.parametrize("text, shown", [
+        ("No value\tfor\r\nToken \x1b[31m\x00\u202e{{A}}\x7f", "The org's text: No value for Token [31m{{A}}\n"),
+        ("x" * 500, f"The org's text: {'x' * 500}\n"), ("x" * 501, f"The org's text: {'x' * 500}...\n"),
+        ("\x1b\x00\n", ""), ("", ""), (None, "")])
+    def test_failed_process_shows_the_orgs_text_alone(self, generate, status, text, shown):
+        ran = generate(*self.ORG, "--json", looks=([{**ENDED, "Status": status, "ResponseText": text, "Other": "MARKER"}],))
+        assert ran.code == 1
+        assert ran.err == f"Org: o\nERROR: the generation failed (status: {status})\n{shown}"
+        assert "org's text" not in ran.out and "ReferenceObject" not in ran.out and "MARKER" not in ran.out
+
+    def test_process_that_does_not_end_in_time(self, generate):
+        ran = generate(*self.ORG, "--timeout", "10", looks=([RUNNING],))
+        assert (ran.code, ran.waited) == (1, 12)
+        assert ran.err == "Org: o\nERROR: Timed out after 10s (last status: InProgress)\n"
+
+    def test_process_that_cannot_be_read(self, generate):
+        ran = generate(*self.ORG, looks=(None,))
+        assert (ran.code, ran.waited) == (1, 12)
+        assert ran.err.startswith("Org: o\nERROR: ") and ran.err.endswith("ERROR: Query failed 5 times in a row\n")
+        assert "MARKER" not in ran.out + ran.err
+
+    @pytest.mark.parametrize("field", ["Id", "Status", "ResponseText", "ReferenceObject"])
+    def test_process_field_of_another_type_is_a_failed_query(self, generate, field):
+        for value in self.NOT_TEXT:
+            row = {key: text for key, text in {**ENDED, field: value}.items() if text is not MISSING}
+            ran = generate(*self.ORG, looks=([row],))
+            assert ran.code == 1 and ran.err.count(QUERY_FAILED) == 5, value
+            assert "generated successfully" not in ran.out
+
+
 if __name__ == "__main__":
     # A pytest-style suite: run directly, it would otherwise exit 0 having collected nothing.
     # Hand the file to pytest so `python tests/test_docgen_helpers.py` runs it like the gate does.

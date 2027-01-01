@@ -467,13 +467,13 @@ def test_template_file_is_the_linked_one():
 
 def test_generate_uses_the_linked_file():
     def version(links):
-        def query(q, org):
+        def query(q, org, keys=()):
             if "DocumentTemplateContentDoc" in q:
                 return links
             if "FROM ContentVersion" in q:
                 return [{"Id": "068Own" if "069Own" in q else "068ByName"}]
             return [{"Id": "069ByName"}]
-        with mock.patch.object(generate, "sf_query", query):
+        with mock.patch.object(generate, "run_query", query):
             return generate.resolve_content_version("2dt1", "T", "o")
     check("generation takes the linked file", version([{"ContentDocumentId": "069Own"}]) == "068Own")
     check("without a link the name decides", version([]) == "068ByName")
