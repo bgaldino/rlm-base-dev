@@ -1397,7 +1397,7 @@
 
 ### `assign_permission_sets_if_present`
 
-**Description:** assign_permission_sets, except that a name with no PermissionSet on the org is logged as one warning and left out. Any other assignment failure (a refusal, no licence seat) fails the task.
+**Description:** assign_permission_sets, except that a name with no PermissionSet on the org is logged as one warning and left out. Each name is assigned by its Id: ns__Name is that namespace's set (force__HeadlessToolkitManage is the platform's), a bare name the un-namespaced set only; a set of that Name in any other namespace is never assigned. Any other assignment failure (a refusal, no licence seat) fails the task.
 
 **Class:** `tasks.rlm_mcp.AssignPermissionSetsIfPresent`
 
@@ -1554,7 +1554,7 @@
 
 ### `configure_salesforce_mcp_server`
 
-**Description:** Activate only the Salesforce MCP Server access rows (McpServerAccess via the Tooling API): platform_headless, platform_sobject_reads and industries_pricing_ngp. No Revenue Cloud, platform or custom server is touched. A row the org is not offered is reported as NOT OFFERED and skipped. metadata_experts and salesforce_api_context are never activated. -o operation list also checks the servers configure_mcp_servers manages. Same class as configure_mcp_servers, with -o salesforce_mcp_server True.
+**Description:** Activate only the Salesforce MCP Server access rows (McpServerAccess via the Tooling API): platform_headless, platform_sobject_reads and industries_pricing_ngp. No Revenue Cloud, platform or custom server is touched. A row the org is not offered is reported as NOT OFFERED and skipped. metadata_experts and salesforce_api_context are never activated. -o operation list also checks the servers configure_mcp_servers manages. In a flow with the tso flag on, ensure is refused, whatever options the flow passes; list and dry run still run. Run by hand outside a flow, it ensures the rows whatever the tso flag. Same class as configure_mcp_servers, with -o salesforce_mcp_server True.
 
 **Class:** `tasks.rlm_mcp.ConfigureMcpServers`
 

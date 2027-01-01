@@ -48,6 +48,7 @@ class FakeTask(ConfigureMcpServers):
         self.unresolved_creates = False  # binding creates fail as an unknown CONNECT id
         self._last_soft_error = False
         self.project_config = None
+        self.flow = None
 
     def _tooling_query(self, soql):
         if "FROM McpServerAccess" in soql:
@@ -759,7 +760,7 @@ def _salesforce_mcp_steps():
     activate = [s for s in steps.values()
                 if config["tasks"].get(s.get("task"), {}).get("options", {}).get("salesforce_mcp_server")]
     assign = [s for s in steps.values() if "assign_permission_sets" in s.get("task", "")
-              and "HeadlessToolkitManage" in s.get("options", {}).get("api_names", [])]
+              and "force__HeadlessToolkitManage" in s.get("options", {}).get("api_names", [])]
     assert len(activate) == 1 and len(assign) == 1, (activate, assign)
     return activate[0], assign[0]
 
@@ -848,6 +849,115 @@ def test_list_with_salesforce_mcp_server_manages_the_build_servers_too():
         assert line and "managed" in line[0] and "UNMANAGED" not in line[0], (row, lines)
 
 
+def test_tso_refuses_the_salesforce_only_ensure_even_as_a_step_4_override():
+    # A flow option such as configure_mcp_servers__salesforce_mcp_server=True on step 4 must not
+    # activate the three rows on a Trialforce source org; list and dry run still may.
+    seen = []
+
+    class T(FakeTask):
+        def _preflight(self):
+            seen.append("preflight")
+
+        def _ensure_hosted(self, wanted):
+            seen.append("hosted")
+
+        def _list_surface(self, wanted, want_custom):
+            seen.append("list")
+
+    class Project:
+        project__custom__tso = True
+        project__custom__mcp_custom_server = False
+
+    def run(options, flow=object()):
+        seen.clear()
+        t = T()
+        t.flow = flow
+        t.project_config = Project()
+        t.options = options
+        t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
+        t._report = lambda: None
+        try:
+            t._run_task()
+        except Exception as e:
+            return str(e)
+        return None
+
+    err = run({"salesforce_mcp_server": "True"})
+    assert err and "tso" in err and seen == [], (err, seen)
+    assert run({"salesforce_mcp_server": "True", "operation": "list"}) is None and seen == ["preflight", "list"], seen
+    assert run({"salesforce_mcp_server": "True", "dry_run": "True"}) is None and "hosted" in seen, seen
+    assert run({}) is None and "hosted" in seen, seen  # step 4 as shipped still runs with tso on
+    # Run by hand, outside a flow, on an org spun from the template (Quick Rule 9): the project's
+    # tso flag does not stop it.
+    assert run({"salesforce_mcp_server": "True"}, flow=None) is None and "hosted" in seen, seen
+
+
+def test_list_sends_missing_platform_rows_to_configure_mcp_servers_with_platform_servers():
+    class T(FakeTask):
+        def _custom_server_id(self):
+            return None
+
+    lines = []
+    t = T(access=[{"DeveloperName": n, "MasterLabel": n, "Active": True} for n, _ in rlm_mcp.CORE_HOSTED])
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m)})()
+    t._list_surface(list(rlm_mcp.CORE_HOSTED) + list(rlm_mcp.PLATFORM_HOSTED), want_custom=False)
+    missing = [m for m in lines if m.startswith("Missing")]
+    assert len(missing) == 1 and "configure_mcp_servers with -o platform_servers True" in missing[0], lines
+    assert all(n in missing[0] for n, _ in rlm_mcp.PLATFORM_HOSTED), lines
+    # A missing Revenue Cloud row is not sent to the platform option.
+    lines.clear()
+    t = T(access=[])
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m)})()
+    t._list_surface(list(rlm_mcp.CORE_HOSTED), want_custom=False)
+    missing = [m for m in lines if m.startswith("Missing")]
+    assert missing and all("platform_servers" not in m for m in missing), lines
+
+
+def test_list_points_each_missing_row_at_the_task_that_creates_it():
+    class T(FakeTask):
+        def _custom_server_id(self):
+            return None
+
+    # Every Salesforce MCP Server row active, the Revenue Cloud rows and the custom server absent.
+    t = T(access=[{"DeveloperName": n, "MasterLabel": n, "Active": True} for n in SF_SERVERS])
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m)})()
+    t._list_surface(list(rlm_mcp.CORE_HOSTED) + list(rlm_mcp.SALESFORCE_MCP_SERVER), want_custom=True)
+    missing = [m for m in lines if m.startswith("Missing")]
+    assert missing and all("without -o operation list" not in m for m in missing), lines
+    assert all("configure_mcp_servers" in m and "configure_salesforce_mcp_server" not in m for m in missing), lines
+    assert any(rlm_mcp.CUSTOM_SERVER_DEVELOPER_NAME in m for m in missing), lines
+    # With the three rows missing too, they are sent to configure_salesforce_mcp_server.
+    t = T(access=[])
+    lines.clear()
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m)})()
+    t._list_surface(list(rlm_mcp.SALESFORCE_MCP_SERVER), want_custom=False)
+    missing = [m for m in lines if m.startswith("Missing")]
+    assert len(missing) == 1 and "configure_salesforce_mcp_server" in missing[0], lines
+    assert all(n in missing[0] for n in SF_SERVERS), lines
+
+
+def test_soft_marker_beside_a_hard_error_still_fails():
+    # Each returned error is classified: one soft error beside a refusal is a failure.
+    mixed = ('[{"message":"INVALID_FIELD x","errorCode":"INVALID_FIELD"},'
+             '{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]')
+    t = HttpTask(_Resp(400, mixed))
+    _with_requests(t, lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
+    assert t.unavailable == [] and len(t.failed) == 1, (t.unavailable, t.failed)
+    t = HttpTask(None, access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": False}])
+    _patching(_Resp(400, mixed), lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
+    assert t.unavailable == [] and len(t.failed) == 1, (t.unavailable, t.failed)
+    # Two soft errors, or text that is not an error list, keep their meaning.
+    soft = ('[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"},'
+            '{"message":"x isn\'t available to your org"}]')
+    assert ConfigureMcpServers._is_soft_error(soft, rlm_mcp.HOSTED_UNAVAILABLE_MARKS)
+    assert not ConfigureMcpServers._is_soft_error("FUNCTIONALITY_NOT_ENABLED", rlm_mcp.HOSTED_UNAVAILABLE_MARKS)
+
+
 def test_no_prepare_mcp_step_ignores_failure():
     # Step 6 tolerates only an org without the set (below), not every failure.
     config, steps = _prepare_mcp_steps()
@@ -857,15 +967,22 @@ def test_no_prepare_mcp_step_ignores_failure():
 
 
 class _Sf:
-    """Stub of CCI's simple_salesforce client for AssignPermissionSets."""
-    def __init__(self, perms, results):
-        self.perms, self.results, self.posted = perms, results, []
+    """Stub of CCI's simple_salesforce client for AssignPermissionSets. A perm is a name, or a
+    (name, namespace) pair; `held` is the Ids the running user holds. A row carries only the
+    fields the query selects, and only the names it asks for."""
+    def __init__(self, perms, results, held=()):
+        self.perms = [p if isinstance(p, tuple) else (p, None) for p in perms]
+        self.results, self.held, self.posted = results, list(held), []
 
     def query(self, soql):
         if "FROM PermissionSet " in soql:
-            records = [{"Id": f"0PS{i}", "Name": n} for i, n in enumerate(self.perms)]
+            fields = [f.strip() for f in soql.split("SELECT", 1)[1].split(" FROM ", 1)[0].split(",")]
+            rows = [{"Id": f"0PS{i}", "Name": n, "NamespacePrefix": ns}
+                    for i, (n, ns) in enumerate(self.perms) if f"'{n}'" in soql]
+            records = [{f: r[f] for f in fields} for r in rows]
         else:
-            records = [{"Id": "005U", "PermissionSetAssignments": None}]
+            held = {"records": [{"PermissionSetId": i} for i in self.held]} if self.held else None
+            records = [{"Id": "005U", "PermissionSetAssignments": held}]
         return {"totalSize": len(records), "records": records}
 
     def restful(self, path, method=None, data=None):
@@ -873,9 +990,10 @@ class _Sf:
         return self.results
 
 
-def _assign_task(sf):
+def _assign_task(sf, name="force__HeadlessToolkitManage"):
+    # prepare_mcp step 6 names the platform's set with its namespace.
     t = rlm_mcp.AssignPermissionSetsIfPresent.__new__(rlm_mcp.AssignPermissionSetsIfPresent)
-    t.options = {"api_names": ["HeadlessToolkitManage"], "user_alias": []}
+    t.options = {"api_names": [name], "user_alias": []}
     t.org_config = type("O", (), {"username": "u@example.com"})()
     t.sf = sf
     t.lines = []
@@ -895,7 +1013,7 @@ def test_headless_toolkit_absent_warns_once_and_goes_on():
 
 def test_headless_toolkit_present_but_refused_fails_the_step():
     refused = [{"success": False, "errors": [{"message": "No license seat available"}]}]
-    sf = _Sf(perms=["HeadlessToolkitManage"], results=refused)
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=refused)
     t = _assign_task(sf)
     try:
         t._run_task()
@@ -904,6 +1022,60 @@ def test_headless_toolkit_present_but_refused_fails_the_step():
     else:
         raise AssertionError("an assignment refusal must fail the step")
     assert len(sf.posted) == 1, sf.posted
+
+
+def _posted_ids(sf):
+    import json
+    return [r["PermissionSetId"] for body in sf.posted for r in json.loads(body)["records"]]
+
+
+def test_headless_toolkit_held_beside_a_same_named_set_inserts_nothing():
+    # The platform's set (namespace force) is held; another package's set of the same Name is not
+    # the one meant, so nothing is inserted.
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force"), ("HeadlessToolkitManage", "acme")],
+             results=[], held=["0PS0"])
+    _assign_task(sf)._run_task()
+    assert _posted_ids(sf) == [], sf.posted
+
+
+def test_headless_toolkit_only_another_packages_set_warns_and_assigns_nothing():
+    sf = _Sf(perms=[("HeadlessToolkitManage", "acme")], results=[])
+    t = _assign_task(sf)
+    t._run_task()
+    warned = [m for level, m in t.lines if level == "warning"]
+    assert len(warned) == 1 and "HeadlessToolkitManage" in warned[0], t.lines
+    assert sf.posted == [], sf.posted
+
+
+def test_headless_toolkit_platform_set_is_assigned_by_its_id():
+    ok = [{"success": True, "id": "0Pa1"}]
+    sf = _Sf(perms=[("HeadlessToolkitManage", "acme"), ("HeadlessToolkitManage", "force")], results=ok)
+    _assign_task(sf)._run_task()
+    assert _posted_ids(sf) == ["0PS1"], sf.posted
+
+
+def test_headless_toolkit_a_local_set_of_the_same_name_is_not_assigned():
+    # force__HeadlessToolkitManage is the platform's set only; an un-namespaced set of that Name
+    # is someone else's.
+    sf = _Sf(perms=[("HeadlessToolkitManage", None)], results=[])
+    t = _assign_task(sf)
+    t._run_task()
+    warned = [m for level, m in t.lines if level == "warning"]
+    assert len(warned) == 1 and "force__HeadlessToolkitManage" in warned[0], t.lines
+    assert sf.posted == [], sf.posted
+
+
+def test_a_bare_name_is_the_un_namespaced_set_only():
+    # A bare name never falls back to a namespaced set, the platform's included.
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[])
+    t = _assign_task(sf, name="HeadlessToolkitManage")
+    t._run_task()
+    assert sf.posted == [], sf.posted
+    assert len([m for level, m in t.lines if level == "warning"]) == 1, t.lines
+    ok = [{"success": True, "id": "0Pa1"}]
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force"), ("HeadlessToolkitManage", None)], results=ok)
+    _assign_task(sf, name="HeadlessToolkitManage")._run_task()
+    assert _posted_ids(sf) == ["0PS1"], sf.posted
 
 
 # ─── deploy_post_mcp on an org that refuses the mcp_api scope ────────────────

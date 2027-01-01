@@ -39,6 +39,7 @@ one linked to the wrong server fails instead of counting as done.
 """
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
@@ -274,6 +275,19 @@ class ConfigureMcpServers(BaseTask):
             want_custom = option_flag(flag, "mcp_custom_server", TaskOptionsError, default=True)
         else:
             want_custom = option_flag(self.options.get("custom_server"), "custom_server", TaskOptionsError)
+
+        # A Trialforce source build gets none of the three rows, whatever options a flow step
+        # passes. Run by hand, outside a flow, the task still ensures them: an owner does so on an
+        # org spun from the template, from a project whose tso flag is on (mcp-integration Quick Rule 9).
+        tso = option_flag(getattr(self.project_config, "project__custom__tso", None), "tso", TaskOptionsError)
+        in_flow = getattr(self, "flow", None) is not None
+        if salesforce_only and tso and in_flow and operation == "ensure" and not self.dry_run:
+            raise TaskOptionsError(
+                "salesforce_mcp_server is refused in a flow step with the tso flag on: a Trialforce "
+                "source build gets no Salesforce MCP Server rows. Run configure_salesforce_mcp_server "
+                "outside a flow on an org spun from the template, or pass -o operation list or "
+                "-o dry_run True to inspect."
+            )
 
         self._preflight()
 
@@ -655,23 +669,30 @@ class ConfigureMcpServers(BaseTask):
                     f"  {record['MasterLabel']:26} active={record['Active']!s:5} {note}"
                 )
 
+        # Each missing row is sent to the task that creates it: configure_mcp_servers cannot
+        # create the Salesforce MCP Server rows, and configure_salesforce_mcp_server creates nothing else.
         missing = expected - {record["DeveloperName"] for record in records}
-        hosted_missing = sorted(missing & {name for name, _ in wanted})
-        other_missing = sorted(missing - set(hosted_missing))
-        if hosted_missing:
-            # list does not write, so it cannot tell a server the org refuses from one
-            # not yet created; ensure tries the create and reports a refusal as NOT OFFERED.
-            self.logger.warning(
-                f"Missing {len(hosted_missing)} expected hosted server(s): "
-                f"{', '.join(hosted_missing)} — a hosted server may not be offered to "
-                "this org. Run this task without -o operation list to create them; a "
-                "server the org refuses is reported NOT OFFERED and skipped."
-            )
-        if other_missing:
-            self.logger.warning(
-                f"Missing {len(other_missing)} expected server(s): {', '.join(other_missing)}"
-                " — run this task without -o operation list to create them."
-            )
+        salesforce_rows = {name for name, _ in SALESFORCE_MCP_SERVER}
+        platform_rows = {name for name, _ in PLATFORM_HOSTED}
+        for rows, task in ((missing & salesforce_rows, "configure_salesforce_mcp_server"),
+                           (missing & platform_rows, "configure_mcp_servers with -o platform_servers True"),
+                           (missing - salesforce_rows - platform_rows, "configure_mcp_servers")):
+            hosted_missing = sorted(rows & {name for name, _ in wanted})
+            other_missing = sorted(rows - set(hosted_missing))
+            if hosted_missing:
+                # list does not write, so it cannot tell a server the org refuses from one
+                # not yet created; ensure tries the create and reports a refusal as NOT OFFERED.
+                self.logger.warning(
+                    f"Missing {len(hosted_missing)} expected hosted server(s): "
+                    f"{', '.join(hosted_missing)} — a hosted server may not be offered to "
+                    f"this org. Run {task} to create them; a server the org refuses is "
+                    "reported NOT OFFERED and skipped."
+                )
+            if other_missing:
+                self.logger.warning(
+                    f"Missing {len(other_missing)} expected server(s): {', '.join(other_missing)}"
+                    f" — run {task} (after deploy_post_mcp_custom) to create them."
+                )
 
         server_id = self._custom_server_id()
         if not server_id:
@@ -828,9 +849,17 @@ class ConfigureMcpServers(BaseTask):
 
     @staticmethod
     def _is_soft_error(text: str, soft_error: Optional[Any]) -> bool:
-        """True when ``text`` contains ``soft_error`` (a string or a tuple of strings)."""
+        """True when ``text`` is a list of errors and every one contains ``soft_error`` (a string
+        or a tuple of strings). Text that is not an error list, or any other error, stays hard."""
         markers = (soft_error,) if isinstance(soft_error, str) else tuple(soft_error or ())
-        return any(marker in text for marker in markers)
+        try:
+            errors = json.loads(text)
+        except ValueError:
+            return False
+        if not markers or not isinstance(errors, list) or not errors:
+            return False
+        return all(isinstance(e, dict) and any(m in " ".join(map(str, e.values())) for m in markers)
+                   for e in errors)
 
     def _warn(self, message: str):
         self.warnings.append(message)
@@ -911,16 +940,29 @@ class DeployPostMcp(Deploy):
 
 class AssignPermissionSetsIfPresent(AssignPermissionSets):
     """assign_permission_sets, except that a name the org has no PermissionSet for is
-    logged once and left out. Any assignment failure still fails the task."""
+    logged once and left out. Any assignment failure still fails the task.
+
+    Each name is resolved once to one PermissionSet and assigned by its Id: `ns__Name` is that
+    namespace's set (the platform's HeadlessToolkitManage is force__HeadlessToolkitManage), and a
+    bare name is the un-namespaced set only. A set of the same Name in any other namespace is
+    never assigned."""
 
     def _run_task(self):
         names = self.options["api_names"]
-        quoted = ", ".join(soql_quote(n) for n in names)
-        found = {r["Name"] for r in self.sf.query(
-            f"SELECT Name FROM PermissionSet WHERE Name IN ({quoted})")["records"]}
-        absent = [n for n in names if n not in found]
+        wanted = {n: tuple(n.split("__", 1)) if "__" in n else (None, n) for n in names}
+        quoted = ", ".join(soql_quote(name) for _, name in wanted.values())
+        rows = self.sf.query("SELECT Id, Name, NamespacePrefix FROM PermissionSet "
+                             f"WHERE IsOwnedByProfile = false AND Name IN ({quoted})")["records"]
+        by_key = {(r.get("NamespacePrefix"), r["Name"]): r["Id"] for r in rows}
+        self._perm_ids = {by_key[key]: n for n, key in wanted.items() if key in by_key}
+        absent = [n for n in names if n not in self._perm_ids.values()]
         if absent:
-            self.logger.warning(f"Not assigned, no such permission set on this org: {', '.join(absent)}")
-        self.options["api_names"] = [n for n in names if n in found]
-        if self.options["api_names"]:
+            self.logger.warning(
+                "Not assigned, no such permission set on this org (ns__Name is that namespace's "
+                f"set, a bare name the un-namespaced one): {', '.join(absent)}")
+        if self._perm_ids:
             super()._run_task()
+
+    def _get_perm_ids(self):
+        # The superclass re-queries by Name, which would pick up every namespace's set of that Name.
+        return self._perm_ids
