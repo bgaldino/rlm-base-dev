@@ -111,8 +111,8 @@ class FixScratchOrgIdentity(BaseTask):
         auth_files = self._find_auth_files(username)
         if not auth_files:
             self._fail_or_warn(
-                f"No local SF CLI auth file found for {username} "
-                f"(looked in ~/.sfdx and ~/.sf)."
+                "No local SF CLI auth file found for the target org "
+                "(looked in ~/.sfdx and ~/.sf)."
             )
             return
 
@@ -127,8 +127,13 @@ class FixScratchOrgIdentity(BaseTask):
                 # warns so an unreadable auth file is never swallowed silently.
                 # Pass cause=exc so the raised error chains the original
                 # traceback (JSONDecodeError, etc.) for easier debugging.
+                # No org identifier: the file is named after the username, and the log is kept. An OS
+                # error quotes its filename, so only its class and strerror are logged.
+                reason = exc.__cause__ or exc
+                said = reason.strerror if isinstance(reason, OSError) else exc
+                detail = f"{type(reason).__name__}: {said}"
                 self._fail_or_warn(
-                    f"Could not process auth file {path}: {exc}", cause=exc
+                    f"Could not process auth file {self._shown(path)}: {detail}", cause=exc
                 )
 
         if errors:
@@ -137,24 +142,27 @@ class FixScratchOrgIdentity(BaseTask):
             # never mistaken for a full one.
             if patched:
                 self.logger.warning(
-                    f"Scratch-org identity PARTIALLY repaired for {username}: "
+                    f"Scratch-org identity PARTIALLY repaired for the target org: "
                     f"set isScratch=true in {patched} file(s), but {errors} "
                     f"file(s) could not be processed (see warnings above)."
                 )
             else:
                 self.logger.warning(
-                    f"Scratch-org identity NOT verified for {username}: "
+                    f"Scratch-org identity NOT verified for the target org: "
                     f"{errors} auth file(s) could not be processed (see warnings above)."
                 )
         elif patched:
             self.logger.info(
                 f"Scratch-org identity repaired: set isScratch=true in "
-                f"{patched} auth file(s) for {username}."
+                f"{patched} auth file(s) for the target org."
             )
         else:
-            self.logger.info(
-                f"Scratch-org identity already correct for {username}; no changes made."
-            )
+            self.logger.info("Scratch-org identity already correct for the target org; no changes made.")
+
+    @staticmethod
+    def _shown(path):
+        """``path`` for the log: an auth file is named after the org's username."""
+        return f"{Path(path).parent}/<username>.json"
 
     # ------------------------------------------------------------------
     # Auth-file discovery
@@ -214,20 +222,20 @@ class FixScratchOrgIdentity(BaseTask):
             raise RuntimeError("auth file is not a JSON object")
 
         if data.get("isScratch") is True:
-            self.logger.debug(f"{path}: isScratch already true.")
+            self.logger.debug(f"{self._shown(path)}: isScratch already true.")
             return False
 
         # Only flip when this really looks like a scratch org. A scratch org has
         # a DevHub and is neither a DevHub nor a sandbox itself.
         if not data.get("devHubUsername"):
             self.logger.warning(
-                f"{path}: isScratch is not true but no devHubUsername is present; "
+                f"{self._shown(path)}: isScratch is not true but no devHubUsername is present; "
                 "leaving it unchanged (does not look like a scratch org)."
             )
             return False
         if data.get("isDevHub") or data.get("isSandbox"):
             self.logger.warning(
-                f"{path}: looks like a DevHub/sandbox, not a scratch org; "
+                f"{self._shown(path)}: looks like a DevHub/sandbox, not a scratch org; "
                 "leaving isScratch unchanged."
             )
             return False
@@ -236,8 +244,7 @@ class FixScratchOrgIdentity(BaseTask):
         data["isScratch"] = True
         self._atomic_write(path, data)
         self.logger.info(
-            f"{path}: isScratch {previous!r} -> True "
-            f"(devHubUsername={data.get('devHubUsername')})."
+            f"{self._shown(path)}: isScratch {previous!r} -> True."
         )
         return True
 

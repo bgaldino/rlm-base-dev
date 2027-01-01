@@ -64,7 +64,11 @@ class SeedWorkshopLabFixtures(BaseTask):
     def _run_task(self):
         cmd = fixtures_command(sys.executable, self.org_config.username,
                                self.options.get("only"), self.options.get("dry_run"))
-        self.logger.info("Running: %s", " ".join(cmd[1:]))
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its arguments name the org.
+        only = self.options.get("only")
+        self.logger.info("Running %s for the target org (only: %s, dry run: %s)",
+                         SCRIPT, "all fixtures" if only is None else only, "--dry-run" in cmd)
         returncode = subprocess.run(cmd, cwd=self.project_config.repo_root).returncode
         if returncode:
             raise CommandException(

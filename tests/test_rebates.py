@@ -230,11 +230,12 @@ def test_a_job_on_the_org_is_left_alone_with_a_warning_by_default():
             warning = log[log.index("WARNING"):]
             assert named in warning and " in all):" in warning and "It was left as it is" in warning
             assert "deactivates an Active one for a moment" in warning and "puts the org's own back" in warning
-            assert "\ncci task run deploy_it --org my-org -o replace_when_different true\n" in warning
+            assert "\ncci task run deploy_it --org <cci_alias> -o replace_when_different true\n" in warning
+            assert "my-org" not in warning
 
 
 def test_the_command_in_the_warning_runs():
-    """Built as `cci task run` builds it, which gives the task no name."""
+    """Built as `cci task run` builds it, which gives the task no name. The reader fills in the org alias."""
     name = "deploy_post_manufacturing_rebates"
     org_config = ScratchOrgConfig({"username": USER}, "my-org")
     project_config = types.SimpleNamespace(project__package__api_version="68.0", tasks=CCI["tasks"])
@@ -244,7 +245,7 @@ def test_the_command_in_the_warning_runs():
     with mock.patch.object(subprocess, "run", side_effect=FakeOrg(as_the_org_returns_it(EDITED)).run), \
             contextlib.chdir(REPO):
         task._run_task()
-    assert f"cci task run {name} --org my-org -o replace_when_different true" in said[0].splitlines()
+    assert f"cci task run {name} --org <cci_alias> -o replace_when_different true" in said[0].splitlines()
     assert name in CCI["tasks"] and "replace_when_different" in dpe.DeployDpeBundle.task_options
 
 

@@ -43,7 +43,6 @@ import html
 import json
 import os
 import re
-import shlex
 import subprocess
 import tempfile
 from pathlib import Path
@@ -199,7 +198,8 @@ class FileBasedAnonymousApexTask(SFDXBaseTask):
                 "(scratch org or connected org with sf org login)."
             )
 
-        self.logger.debug(f"Target org: {org_username}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        self.logger.debug("Running anonymous Apex for the target org")
 
         # Read and prepare the Apex code
         apex = self._process_apex_from_path(self.options.get("path"))
@@ -399,8 +399,9 @@ class FileBasedAnonymousApexTask(SFDXBaseTask):
             "--json"
         ]
 
-        # Log the command at debug level (for troubleshooting)
-        self.logger.debug(f"Executing command: {shlex.join(command)}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its arguments name the org.
+        self.logger.debug(f"Running sf apex run for the target org: {apex_file_path}")
 
         # Execute the command
         try:

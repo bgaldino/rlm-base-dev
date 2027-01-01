@@ -20,7 +20,7 @@ import time
 from typing import Dict, List
 
 # Import before CumulusCI: see tasks/soql_utils.py usage elsewhere (cumulusci replaces the tasks package path).
-from tasks.soql_utils import option_text, positive_int, project_api_version, soql_quote
+from tasks.soql_utils import network_reason, option_text, positive_int, project_api_version, soql_quote, url_path
 
 try:
     import requests
@@ -78,8 +78,10 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
             except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
                 if attempt == attempts:
                     raise
+                # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
-                    f"{method.upper()} {url} failed ({exc}); retrying ({attempt}/{attempts - 1})"
+                    f"{method.upper()} {url_path(url)} failed on attempt {attempt}/{attempts} "
+                    f"({network_reason(exc, url, self.org_config.username)}); retrying"
                 )
                 time.sleep(2 * attempt)
 
@@ -125,8 +127,10 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             # Never resent: the handler may have taken the request. The poll below decides.
             dropped = exc
+            # No org identifier: the log is kept.
+            reason = network_reason(exc, self.org_config.instance_url, self.org_config.username)
             self.logger.warning(
-                f"PUT {CONFIG_PATH} got no answer ({exc}); not resending, checking whether the tables appear"
+                f"PUT {CONFIG_PATH} got no answer ({reason}); not resending, checking whether the tables appear"
             )
         else:
             if not resp.ok:

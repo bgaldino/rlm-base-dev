@@ -473,8 +473,10 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                 json.dump(export_json, file, indent=2)
 
             # Never log the access token: it lands in CCI logs and CI output.
-            self.logger.info("Formatted EXPORT.JSON: "
-                             + self._redact(json.dumps(export_json, indent=2)))
+            # No org identifier either: orgs[] holds the username and the instance address.
+            shown = {key: value for key, value in export_json.items() if key != "orgs"}
+            self.logger.info("Formatted EXPORT.JSON (orgs left out): "
+                             + self._redact(json.dumps(shown, indent=2)))
         except json.JSONDecodeError as e:
             self.logger.error(f"Error parsing export.json: {e}")
             raise
@@ -617,7 +619,10 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             self.logger.info(f'Current Working Directory: {self.options.get("dir")}')
             
             cmd = self._get_command()
-            self.logger.info(f'Executing command: {self._redact(cmd)}')
+            # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+            # The command is not logged, because its arguments name the org.
+            simulation = " (simulation)" if _as_bool(self.options.get("simulation"), "simulation") else ""
+            self.logger.info(f"Running the SFDMU load{simulation} for the target org: {self.pathtoexportjson}")
             result = subprocess.run(cmd, shell=True, capture_output=True, text=True, cwd=self.options.get("dir"))
             
             if result.returncode != 0:
@@ -1255,7 +1260,9 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             json.dump(export_json, f, indent=2)
         trimmed = self.instanceurl.replace("https://", "").replace("http://", "")
         cmd = f"sf sfdmu run --sourceusername CSVFILE --targetusername {self._get_org_for_cli()} -p {plan_dir} --canmodify {trimmed} --noprompt --verbose"
-        self.logger.info(f"Running SFDMU: {self._redact(cmd)}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its arguments name the org.
+        self.logger.info(f"Running the SFDMU load for the target org: {plan_dir}")
         result = subprocess.run(
             cmd, shell=True, capture_output=True, text=True, cwd=self.options.get("dir")
         )
@@ -1299,7 +1306,9 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
     def _run_extract_once(self, work_dir: str) -> None:
         """Extract from org into work_dir (must contain export.json with orgs injected)."""
         cmd = EXTRACT_COMMAND.format(sourceusername=self._get_org_for_cli(), pathtoexportjson=work_dir)
-        self.logger.info(f"Running SFDMU extract: {self._redact(cmd)}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its arguments name the org.
+        self.logger.info(f"Running the SFDMU extract for the target org: {work_dir}")
         result = subprocess.run(
             cmd, shell=True, capture_output=True, text=True, cwd=self.options.get("dir"),
         )
@@ -1326,7 +1335,9 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             )
         org = self._get_org_for_cli()
         cmd = ["sf", "apex", "run", "--target-org", org, "--file", path]
-        self.logger.info(f"Running post-load Apex: {self._redact(' '.join(cmd))}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its arguments name the org.
+        self.logger.info(f"Running post-load Apex for the target org: {path}")
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, cwd=base, timeout=300)
         except subprocess.TimeoutExpired as e:
@@ -1361,8 +1372,10 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             self.targetusername = self.options.get("targetusername") or getattr(self.org_config, "username", None)
         self.accesstoken = self.options.get("accesstoken") or self.org_config.access_token
         self.instanceurl = self.options.get("instanceurl") or self.org_config.instance_url
-        org_identifier = getattr(self.org_config, "name", None) or self._get_org_for_cli()
-        self.logger.info(f"Using org for source and target: {org_identifier}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        self.logger.info("Using the target org as source and target")
+        if not getattr(self.org_config, "name", None):
+            self._get_org_for_cli()  # no usable target fails here, before the plan is read or written
         sobjects = _sobjects_from_export_json(plan_dir)
         if not sobjects:
             raise TaskOptionsError("No sobjects found in export.json")
@@ -1887,7 +1900,9 @@ class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                 sourceusername=self.sourceusername,
                 pathtoexportjson=work_dir,
             )
-            self.logger.info(f"Executing extraction: {self._redact(cmd)}")
+            # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+            # The command is not logged, because its arguments name the org.
+            self.logger.info(f"Running the SFDMU extract for the target org: {work_dir}")
             result = subprocess.run(
                 cmd, shell=True, capture_output=True, text=True,
                 cwd=self.options.get("dir"),

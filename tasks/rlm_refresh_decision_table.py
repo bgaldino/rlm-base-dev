@@ -4,7 +4,9 @@ from typing import List
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_flag, option_text, project_api_version, requested_names, soql_quote
+from tasks.soql_utils import (
+    network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote, url_path,
+)
 
 # Why: skills/cci-orchestration/references/custom-task-authoring.md → Import Pattern (tasks.* first) and Task Options (no offline process_bool_arg fallback).
 try:
@@ -143,7 +145,9 @@ class RefreshDecisionTable(SFDXBaseTask):
             try:
                 queued = self._refresh_decision_table(name, is_incremental)
             except Exception as exc:
-                self.logger.error(f"Exception refreshing Decision Table '{name}': {exc}")
+                # No org identifier: an exception's text can hold the instance address or the username.
+                reason = network_reason(exc, self.instance_url, self.org_config.username)
+                self.logger.error(f"Exception refreshing Decision Table '{name}': {reason}")
                 queued = False
             if not queued:
                 failed.append(name)
@@ -254,14 +258,17 @@ class RefreshDecisionTable(SFDXBaseTask):
             except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
                 if attempt == CONNECTION_ATTEMPTS:
                     raise
+                # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
-                    f"{method.upper()} {url} failed ({exc}); retrying ({attempt}/{CONNECTION_ATTEMPTS - 1})"
+                    f"{method.upper()} {url_path(url)} failed on attempt {attempt}/{CONNECTION_ATTEMPTS} "
+                    f"({network_reason(exc, url, self.org_config.username)}); retrying"
                 )
                 time.sleep(2 * attempt)
         if response.ok:
             return response.json()
         else:
-            self.logger.error(f"Failed {method.upper()} request to {url}: {response.text}")
+            # No org identifier: the host is the org's instance address, and the log is kept.
+            self.logger.error(f"Failed {method.upper()} request to {url_path(url)}: {response.text}")
             return None
 
     # Abstract method to get the keychain class, needs to be implemented by subclasses

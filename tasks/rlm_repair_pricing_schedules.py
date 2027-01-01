@@ -372,10 +372,9 @@ class EnsurePricingSchedules(BaseSalesforceTask):
 
         The path is absolute, resolved the way the deploy resolved it, so the command works from anywhere inside the project.
         """
-        target_org = getattr(self.org_config, "username", None)
         return (
             f"restore it with:\n  sf project deploy start --source-dir {shlex.quote(os.path.abspath(settings_path))} "
-            f"--target-org {shlex.quote(str(target_org))} --ignore-conflicts"
+            f"--target-org <sf_alias_or_username> --ignore-conflicts"
         )
 
     def _pricing_state(self) -> str:

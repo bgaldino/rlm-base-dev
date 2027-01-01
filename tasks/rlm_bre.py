@@ -255,7 +255,9 @@ class ExportBRE(BaseSalesforceTask):
             "--target-org", username,
             "--target-metadata-dir", mdapi_dir,
         ]
-        self.logger.info(f"Running: {' '.join(cmd)}")
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its arguments name the org.
+        self.logger.info(f"Running sf project retrieve start for the target org: {manifest_path}")
         result = subprocess.run(cmd, capture_output=True, text=True)
 
         if result.returncode != 0:

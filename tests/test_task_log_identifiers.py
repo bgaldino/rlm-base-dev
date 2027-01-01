@@ -1,0 +1,776 @@
+#!/usr/bin/env python3
+"""Task log lines name no org: no name, username, instance address or command line.
+
+    python tests/test_task_log_identifiers.py
+
+A CumulusCI org name can be a username, an email address, and a build log is kept.
+Every subprocess and HTTP request is stubbed; no org is needed.
+"""
+import importlib
+import logging
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+USERNAME = "someone@example.com"
+ORG_NAME = "my-scratch"
+HOST = "my-domain.scratch.my.salesforce.com"
+INSTANCE = f"https://{HOST}"
+LOGGER = "task-log-identifiers-test"
+
+
+def make_task(cls, options=None, **org):
+    """A task without CumulusCI's BaseTask.__init__, on a fake org."""
+    task = object.__new__(cls)
+    task.options = options or {}
+    task.org_config = types.SimpleNamespace(
+        username=USERNAME, name=ORG_NAME, scratch=True, instance_url=INSTANCE, access_token="tok", **org)
+    task.project_config = types.SimpleNamespace(repo_root=".", project__package__api_version="68.0", project__package__namespace=None)
+    task.logger = logging.getLogger(LOGGER)
+    return task
+
+
+def load(name):
+    """A module of tasks/, also after CumulusCI has emptied the ``tasks`` package's path."""
+    package = sys.modules.get("tasks")
+    if package is not None:
+        package.__path__ = [str(REPO / "tasks")]
+    return importlib.import_module(f"tasks.{name}")
+
+
+class LogCase(unittest.TestCase):
+    def logged(self, call):
+        with self.assertLogs(LOGGER, "DEBUG") as captured:
+            call()
+        return "\n".join(record.getMessage() for record in captured.records)
+
+    def assert_names_no_org(self, logged):
+        for identifier in (USERNAME, ORG_NAME, HOST, "--target-org", "--targetusername"):
+            self.assertNotIn(identifier, logged)
+
+
+def completed(*args, **_kwargs):
+    return subprocess.CompletedProcess(args, 0, "{}", "")
+
+
+class ApexCommandTest(LogCase):
+    def test_anonymous_apex_logs_no_username_or_command(self):
+        rlm_apex_file = load("rlm_apex_file")
+        task = make_task(rlm_apex_file.FileBasedAnonymousApexTask, {"apex": "System.debug(1);"})
+        with mock.patch.object(rlm_apex_file.subprocess, "run", completed), \
+                mock.patch.object(task, "_process_apex_from_path", return_value=""), \
+                mock.patch.object(task, "_check_result"):
+            logged = self.logged(task._run_task)
+
+        self.assert_names_no_org(logged)
+        self.assertIn("for the target org", logged)
+        self.assertIn("Running sf apex run for the target org", logged)
+
+    def test_rule_library_retrieve_logs_no_username_or_command(self):
+        rlm_bre = load("rlm_bre")
+        task = make_task(rlm_bre.ExportBRE)
+        failed = subprocess.CompletedProcess([], 1, "", "")
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(rlm_bre.subprocess, "run", return_value=failed) as run:
+
+            def retrieve():
+                with self.assertRaises(rlm_bre.CommandException):
+                    task._do_retrieve_metadata(["Lib"], root, root, USERNAME)
+
+            logged = self.logged(retrieve)
+
+        self.assertIn(USERNAME, run.call_args[0][0])  # still passed on
+        self.assert_names_no_org(logged)
+        self.assertIn("Running sf project retrieve start for the target org", logged)
+
+
+class ScriptWrapperTest(LogCase):
+    def run_wrapper(self, module_name, class_name):
+        module = load(module_name)
+        task = make_task(getattr(module, class_name))
+        ran = subprocess.CompletedProcess([], 0)
+        with mock.patch.object(module.subprocess, "run", return_value=ran) as run:
+            logged = self.logged(task._run_task)
+        command = run.call_args[0][0]
+        self.assertIn(USERNAME, command)  # still passed on
+        self.assert_names_no_org(logged)
+        self.assertIn("for the target org", logged)
+        self.assertIn(command[1], logged)
+
+    def test_quote_to_cash_logs_no_username_or_command(self):
+        self.run_wrapper("rlm_quote_to_cash", "VerifyQuoteToCash")
+
+    def test_workshop_fixtures_log_no_username_or_command(self):
+        self.run_wrapper("rlm_workshop_fixtures", "SeedWorkshopLabFixtures")
+
+
+class SfdmuTest(LogCase):
+    """The lines a scratch org reaches. The load and extract commands: tests/test_sfdmu_id_lookup_wiring.py."""
+
+    def task(self, class_name, options=None):
+        sfdmu = load("rlm_sfdmu")
+        task = make_task(getattr(sfdmu, class_name), options)
+        task.accesstoken, task.instanceurl = "tok", INSTANCE
+        task.targetusername = USERNAME
+        return sfdmu, task
+
+    def assert_clean(self, logged):
+        self.assert_names_no_org(logged)
+        self.assertIn("target org", logged)
+
+    def test_post_load_apex_and_the_later_loads_and_extracts(self):
+        sfdmu, task = self.task("TestSFDMUIdempotency")
+        with tempfile.TemporaryDirectory() as plan:
+            (Path(plan) / "export.json").write_text('{"objects": []}')
+            (Path(plan) / "dedupe.apex").write_text("")
+            task.options = {"run_after_each_load_apex": str(Path(plan) / "dedupe.apex"), "dir": plan}
+            with mock.patch.object(sfdmu, "ScratchOrgConfig", types.SimpleNamespace), \
+                    mock.patch.object(sfdmu.subprocess, "run", completed):
+                for call in (task._run_post_load_apex_if_configured,
+                             lambda: task._run_load_in(plan, strict=False),
+                             lambda: task._run_extract_once(plan)):
+                    self.assert_clean(self.logged(call))
+
+    def test_the_org_is_not_named_before_the_first_load(self):
+        sfdmu, task = self.task("TestSFDMUIdempotency")
+        with tempfile.TemporaryDirectory() as plan, mock.patch.object(task, "_load_keychain"), \
+                mock.patch.object(sfdmu, "ScratchOrgConfig", types.SimpleNamespace):
+            (Path(plan) / "export.json").write_text('{"objects": []}')
+            task.options = {"pathtoexportjson": plan}
+
+            def run():
+                with self.assertRaises(sfdmu.TaskOptionsError):
+                    task._run_task()
+
+            self.assert_clean(self.logged(run))
+
+
+class PersonaUserTest(LogCase):
+    def test_creating_a_user_logs_no_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser, {"definition_file": "def.json", "alias": "pers"})
+        persona = {"Username": "persona@example.com", "Email": "persona@example.com",
+                   "LastName": "Persona", "Alias": "pers", "profileName": "P", "generatePassword": True}
+        response = mock.Mock(ok=True, status_code=201)
+        response.json.return_value = {"id": "005x"}
+        with mock.patch.object(module.subprocess, "run", completed), \
+                mock.patch.object(module.requests, "post", return_value=response), \
+                mock.patch.object(task, "_load_user_definition", return_value=persona), \
+                mock.patch.object(task, "_resolve_profile_id", return_value="00ex"), \
+                mock.patch.object(task, "_set_password"):
+            for scratch in (True, False):
+                task.org_config.scratch = scratch
+                logged = self.logged(task._run_task)
+                self.assert_names_no_org(logged)
+                self.assertNotIn("persona@example.com", logged)
+                self.assertIn("for the target org", logged)
+
+    def test_a_rerun_that_finds_the_user_logs_no_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser,
+                         {"definition_file": "def.json", "alias": "pers", "password": "x"})
+        task.org_config.scratch = False
+        found = subprocess.CompletedProcess(
+            [], 0, '{"result": {"records": [{"Id": "005x", "Username": "persona@example.com"}]}}', "")
+        with mock.patch.object(module.subprocess, "run", return_value=found), \
+                mock.patch.object(task, "_load_user_definition",
+                                  return_value={"Username": "persona@example.com"}), \
+                mock.patch.object(task, "_set_password") as set_password:
+            logged = self.logged(task._run_task)
+        set_password.assert_called_once()
+        self.assert_names_no_org(logged)
+        self.assertNotIn("persona@example.com", logged)
+        self.assertIn("already exists in the target org", logged)
+        self.assertIn("Reset the configured password", logged)
+
+    def test_a_configured_password_line_logs_no_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser, {"password": "x"})
+        task.org_config.scratch = False
+        response = mock.Mock(ok=True, status_code=201)
+        response.json.return_value = {"id": "005x"}
+        with mock.patch.object(module.requests, "post", return_value=response), \
+                mock.patch.object(task, "_resolve_profile_id", return_value="00ex"), \
+                mock.patch.object(task, "_set_password"):
+            logged = self.logged(lambda: task._create_production_user(
+                {"Username": "persona@example.com", "profileName": "P", "LastName": "P",
+                 "Email": "persona@example.com", "Alias": "pers", "generatePassword": True},
+                "pers", False))
+        self.assertNotIn("persona@example.com", logged)
+        self.assertIn("Set the configured password for the new user", logged)
+
+    def test_a_missing_profile_is_reported_without_the_username(self):
+        module = load("rlm_create_persona_user")
+        task = make_task(module.CreatePersonaUser)
+        with mock.patch.object(module.subprocess, "run", completed), \
+                self.assertRaises(module.TaskOptionsError) as raised:
+            task._resolve_profile_id("P")
+        self.assertNotIn(USERNAME, str(raised.exception))
+
+
+class ScratchIdentityTest(LogCase):
+    def run_on(self, files):
+        module = load("rlm_fix_scratch_identity")
+        task = make_task(module.FixScratchOrgIdentity)
+        task._raise = False
+        with tempfile.TemporaryDirectory() as root:
+            paths = []
+            for index, text in enumerate(files):
+                folder = Path(root) / str(index)
+                folder.mkdir()
+                paths.append(folder / f"{USERNAME}.json")
+                paths[-1].write_text(text)
+            with mock.patch.object(task, "_find_auth_files", return_value=paths):
+                logged = self.logged(task._run_task)
+        self.assert_names_no_org(logged)
+        self.assertNotIn("devhub@example.com", logged)
+        self.assertIn("target org", logged)
+        return logged
+
+    def test_no_line_names_the_org_or_its_dev_hub(self):
+        broken = '{"isScratch": false, "devHubUsername": "devhub@example.com"}'
+        self.assertIn("identity repaired", self.run_on([broken]))
+        self.assertIn("already correct", self.run_on(['{"isScratch": true}']))
+        self.run_on(['{"isScratch": false}'])
+        self.run_on(['{"isScratch": false, "devHubUsername": "d", "isSandbox": true}'])
+        self.assertIn("PARTIALLY", self.run_on([broken, "not json"]))
+        self.assertIn("NOT verified", self.run_on(["not json"]))
+        self.assertIn("No local SF CLI auth file", self.run_on([]))
+
+
+class RestCallTest(LogCase):
+    """A REST address holds the instance's host; so does a dropped connection's message."""
+
+    URL = f"{INSTANCE}/services/data/v68.0/things"
+    REFUSED = mock.Mock(ok=False, status_code=400, text="refused")
+    TASKS = (
+        ("rlm_refresh_decision_table", "RefreshDecisionTable", "_make_request"),
+        ("rlm_sync_pricing_data", "SyncPricingData", "_make_request"),
+        ("rlm_extend_stdctx", "ExtendStandardContext", "_make_request"),
+        ("rlm_enable_dro_fallout_jeopardy", "EnableDroFalloutJeopardy", "_request"),
+    )
+
+    def dropped(self):
+        import requests
+
+        return requests.exceptions.ConnectionError(f"HTTPSConnectionPool(host='{HOST}', port=443): refused")
+
+    def method_of(self, module_name, class_name, method):
+        module = load(module_name)
+        return module, getattr(make_task(getattr(module, class_name)), method)
+
+    def assert_path_only(self, logged):
+        self.assert_names_no_org(logged)
+        self.assertIn("/services/data/v68.0/things", logged)
+
+    def test_a_refused_request_logs_the_path(self):
+        for module_name, class_name, method in self.TASKS[:3]:
+            with self.subTest(module_name):
+                module, send = self.method_of(module_name, class_name, method)
+                with mock.patch.object(module.requests, "request", return_value=self.REFUSED):
+                    self.assert_path_only(self.logged(lambda: send("get", self.URL)))
+
+    def test_a_dropped_connection_logs_the_path_and_the_error_type(self):
+        import time
+
+        for module_name, class_name, method in (self.TASKS[0], *self.TASKS[2:]):
+            with self.subTest(module_name):
+                module, send = self.method_of(module_name, class_name, method)
+                answered = mock.Mock(ok=True, status_code=204, text="")
+                answered.json.return_value = {}
+                with mock.patch.object(time, "sleep"), \
+                        mock.patch.object(module.requests, "request", side_effect=[self.dropped(), answered]):
+                    logged = self.logged(lambda: send("get", self.URL))
+                self.assert_names_no_org(logged)
+                self.assertIn("ConnectionError", logged)
+
+    def test_the_last_network_error_is_logged_without_the_host(self):
+        import time
+
+        module, send = self.method_of(*self.TASKS[2])
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(module.requests, "request", side_effect=self.dropped()):
+            self.assert_path_only(self.logged(lambda: send("get", self.URL)))
+
+    def test_a_context_service_dry_run_logs_the_path(self):
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        self.assert_path_only(self.logged(lambda: task._make_request("post", self.URL, dry_run=True)))
+
+
+class AgentTaskTest(LogCase):
+    """Each agent task announces its run before the first ``sf`` call."""
+
+    def test_the_agent_tasks_do_not_name_the_org(self):
+        cases = (
+            ("rlm_activate_agents", "ActivateAgents", "_activate"),
+            ("rlm_deactivate_agents", "DeactivateAgents", "_deactivate"),
+            ("rlm_publish_agents", "PublishAgents", "_publish_bundle"),
+        )
+        load("rlm_agents_common")  # before CumulusCI empties the package path
+        for module_name, class_name, per_agent in cases:
+            with self.subTest(module_name):
+                module = load(module_name)
+                task = make_task(getattr(module, class_name))
+                with mock.patch.object(module, "discover_agent_bundles", return_value=["Helper"]), \
+                        mock.patch.object(module, "excluded_bundles_on_disk", return_value=[]), \
+                        mock.patch.object(task, per_agent) as each:
+                    logged = self.logged(task._run_task)
+                self.assertIn(USERNAME, each.call_args[0])  # still passed on
+                self.assert_names_no_org(logged)
+                self.assertIn("for the target org: Helper", logged)
+
+    def test_the_agent_test_run_does_not_name_the_org(self):
+        load("rlm_agents_common")
+        module = load("rlm_test_agents")
+        task = make_task(module.TestAgents)
+        suite = {"name": "quoting", "label": "Quoting", "api_name_prefix": "X"}
+        with mock.patch.object(task, "_resolve_suites", return_value=[suite]), \
+                mock.patch.object(task, "_collect_specs", return_value=[]):
+
+            def run():
+                try:
+                    task._run_task()
+                except module.TaskOptionsError:
+                    pass
+
+            logged = self.logged(run)
+        self.assert_names_no_org(logged)
+        self.assertIn("for the target org: quoting", logged)
+
+
+class AccessReportTest(LogCase):
+    """The report's default folder is named after the org."""
+
+    def test_the_report_folder_is_shown_without_the_org_name(self):
+        module = load("rlm_access_report")
+        task = make_task(module.ReportOrgAccess)
+        report = {"counts": {}, "catalog_names_no_step_assigns": [],
+                  "unnamed_available": {kind: [] for kind in module.KINDS}}
+        with mock.patch.object(module, "attention", return_value=[]):
+            logged = self.logged(lambda: task._log(report, None, None, Path("work/.access") / ORG_NAME))
+            chosen = self.logged(lambda: task._log(report, None, None, Path("work/chosen")))
+        self.assert_names_no_org(logged)
+        self.assertIn(str(Path("work/.access/<org>")), logged)
+        self.assertIn(str(Path("work/chosen")), chosen)
+
+
+class DpeHintTest(LogCase):
+    def test_the_replace_command_leaves_the_alias_to_the_reader(self):
+        module = load("rlm_dpe_definition")
+        task = make_task(module.DeployDpeBundle, {"path": "x.xml"})
+        task.project_config.tasks = {"deploy_x": {"class_path": "tasks.rlm_dpe_definition.DeployDpeBundle",
+                                                  "options": {"path": "x.xml"}}}
+        hint = task._replace_command()
+        self.assert_names_no_org(hint)
+        self.assertIn("cci task run deploy_x --org <cci_alias> -o replace_when_different true", hint)
+
+
+class MissedSinkTest(LogCase):
+    """Org ids and recovery commands. A hint that needs the org prints a placeholder."""
+
+    ORG_ID = "00Dxx0000000001"
+    PLACEHOLDER = "--target-org <sf_alias_or_username>"
+
+    def assert_hint(self, logged):
+        self.assertNotIn(USERNAME, logged)
+        self.assertIn(self.PLACEHOLDER, logged)
+
+    def test_the_approval_email_folder_id_is_not_logged(self):
+        module = load("rlm_create_approval_email_templates")
+        task = make_task(module.CreateApprovalEmailTemplates)
+        task.project_config.repo_root = str(REPO)
+        with mock.patch.object(task, "_read_csv", return_value=[]), \
+                mock.patch.object(task, "_get_org_id", return_value=self.ORG_ID):
+            logged = self.logged(task._run_task)
+        self.assertNotIn(self.ORG_ID, logged)
+        self.assertIn("FolderId", logged)
+
+    def test_the_promotion_state_file_is_shown_without_the_org_id(self):
+        module = load("rlm_promotions")
+        classes = [c for c in vars(module).values()
+                   if isinstance(c, type) and c.__module__ == module.__name__ and hasattr(c, "_apply")]
+        task = make_task(classes[0], org_id=self.ORG_ID)
+        promo = {"Id": "0c9x", "IsActive": True}
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(task, "_resolve", return_value=(
+                    {"name": "L"}, {"code": "P"}, {"name": "M"})), \
+                mock.patch.object(task, "_other_library"):
+            spath = module.state_path(str(Path(root) / "promo.json"), self.ORG_ID)
+            logged = self.logged(lambda: task._apply({"name": "Sale"}, promo, [], None, False, spath))
+            self.assertTrue(spath.exists())
+        self.assertNotIn(self.ORG_ID, logged)
+        self.assertIn(str(Path(root) / "promo.json.<org_id>.state.json"), logged)
+
+    def test_the_pricing_restore_hint_names_no_org(self):
+        module = load("rlm_repair_pricing_schedules")
+        classes = [c for c in vars(module).values()
+                   if isinstance(c, type) and c.__module__ == module.__name__ and hasattr(c, "_restore_hint")]
+        task = make_task(classes[0])
+        with mock.patch.object(task, "_pricing_state", side_effect=KeyboardInterrupt):
+
+            def probe():
+                with self.assertRaises(KeyboardInterrupt):
+                    task._probe_pricing("settings", "waiting")
+
+            self.assert_hint(self.logged(probe))
+
+    def test_the_expression_set_inspect_command_names_no_org(self):
+        module = load("rlm_deploy_expression_sets")
+        task = make_task(module.DeployExpressionSets)
+        task.version_check = "warn"
+        task._deployed_package = b"package"
+        expected = [{"definition": "Proc", "apiName": "Proc_V1", "versionNumber": 1, "status": "Active"}]
+        rows = {"Proc": [{"ApiName": "Proc_V1", "VersionNumber": 1, "IsActive": True, "Rank": 1},
+                         {"ApiName": "Proc_V4", "VersionNumber": 4, "IsActive": True, "Rank": 9}]}
+        with mock.patch.object(module, "deployed_versions", return_value=expected), \
+                mock.patch.object(task, "_org_versions", return_value=rows), \
+                mock.patch.object(task, "_overlay_findings", return_value=[]):
+            self.assert_hint(self.logged(task._check_versions))
+
+    def connect_task(self):
+        module = load("rlm_expression_set_connect")
+        return module, make_task(module.ApplyExpressionSetOverlay)
+
+    def test_the_relabel_command_names_no_org(self):
+        _, task = self.connect_task()
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(tempfile, "tempdir", root), \
+                mock.patch.object(task, "_definition_name", return_value="Proc"):
+            hint = task._relabel_hint("9QAx", {"Id": "9QMv", "ApiName": "Proc_V1", "IsActive": True},
+                                      {"step": "A label"}, None)
+        self.assert_hint(hint)
+
+    def test_the_health_report_restore_command_names_no_org(self):
+        module, task = self.connect_task()
+        with mock.patch.object(module._TaskLifecycle, "_version_state", return_value=False), \
+                mock.patch.object(module._TaskLifecycle, "find_referencing_procedure_plans", return_value=[]):
+            logged = self.logged(lambda: task._report_procedure_health(
+                "9QAx", "9QMv", taken_down=[], version_taken_down=True))
+        self.assert_hint(logged)
+
+
+class AuthErrorTextTest(LogCase):
+    """An OS error quotes and escapes its filename, so the path is not replaced inside it: it is left out."""
+
+    def test_an_unreadable_auth_file_is_reported_without_the_error_filename(self):
+        module = load("rlm_fix_scratch_identity")
+        task = make_task(module.FixScratchOrgIdentity)
+        task._raise = False
+        path = Path("home") / f"{USERNAME}.json"
+        denied = PermissionError(13, "Permission denied", f"C:\\sfdx\\{USERNAME}.json")
+        with mock.patch.object(task, "_find_auth_files", return_value=[path]), \
+                mock.patch.object(Path, "read_text", side_effect=denied):
+            logged = self.logged(task._run_task)
+        self.assertNotIn(USERNAME, logged)
+        self.assertIn("PermissionError: Permission denied", logged)
+
+    def test_a_file_that_is_not_json_keeps_its_reason(self):
+        module = load("rlm_fix_scratch_identity")
+        task = make_task(module.FixScratchOrgIdentity)
+        task._raise = False
+        with mock.patch.object(task, "_find_auth_files", return_value=[Path(f"{USERNAME}.json")]), \
+                mock.patch.object(Path, "read_text", return_value="not json"):
+            logged = self.logged(task._run_task)
+        self.assertNotIn(USERNAME, logged)
+        self.assertIn("JSONDecodeError: auth file is not valid JSON", logged)
+
+
+class SimulationLabelTest(LogCase):
+    """The label comes from the task's option: an org alias can end in ``--simulation``."""
+
+    def announced(self, simulation):
+        sfdmu = load("rlm_sfdmu")
+        task = make_task(sfdmu.LoadSFDMUData, {"simulation": simulation})
+        task.pathtoexportjson = "plan"
+        flag = " --simulation" if simulation else ""
+        with mock.patch.object(task, "_prep_runtime"), \
+                mock.patch.object(task, "_get_command", return_value=f"sf --targetusername x--simulation{flag}"), \
+                mock.patch.object(sfdmu.subprocess, "run", completed):
+            return self.logged(task._run_task)
+
+    def test_a_writing_load_is_not_announced_as_a_simulation(self):
+        self.assertIn("Running the SFDMU load for the target org", self.announced(False))
+        self.assertIn("Running the SFDMU load (simulation) for the target org", self.announced(True))
+
+
+class NetworkReasonTest(LogCase):
+    """A dropped connection's line keeps method, path, attempt and reason, without the host."""
+
+    URL = f"{INSTANCE}/services/data/v68.0/things"
+    REASON = "ConnectionError: HTTPSConnectionPool(host='<instance>', port=443): refused"
+
+    def dropped(self):
+        import requests
+
+        return requests.exceptions.ConnectionError(f"HTTPSConnectionPool(host='{HOST}', port=443): refused")
+
+    def send(self, module_name, class_name, method, outcomes, verb="get"):
+        import time
+
+        module = load(module_name)
+        task = make_task(getattr(module, class_name))
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(module.requests, "request", side_effect=outcomes):
+            logged = self.logged(lambda: getattr(task, method)(verb, self.URL))
+        self.assert_names_no_org(logged)
+        return task, logged
+
+    def test_every_retry_line_has_method_path_attempt_and_reason(self):
+        answered = mock.Mock(ok=True, status_code=204, text="")
+        answered.json.return_value = {}
+        for case in (RestCallTest.TASKS[0], *RestCallTest.TASKS[2:]):
+            with self.subTest(case[0]):
+                _, logged = self.send(*case, [self.dropped(), answered])
+                self.assertIn(f"GET /services/data/v68.0/things failed on attempt 1/3 ({self.REASON})", logged)
+
+    def test_the_last_attempt_and_the_raised_error_keep_the_reason(self):
+        task, logged = self.send(*RestCallTest.TASKS[2], [self.dropped()] * 3)
+        self.assertIn(f"Failed GET request to /services/data/v68.0/things after 3 attempt(s): {self.REASON}", logged)
+        task.context_id = "0ct"
+        module = load("rlm_extend_stdctx")
+        with mock.patch.object(task, "_make_request", return_value=None), \
+                self.assertRaises(module.CumulusCIException) as raised:
+            task._write("patch", self.URL, {}, {}, "update it")
+        self.assertIn(self.REASON, str(raised.exception))
+        self.assertNotIn(HOST, str(raised.exception))
+
+    def test_a_table_that_fails_after_the_retries_is_logged_without_either(self):
+        import time
+
+        module = load("rlm_refresh_decision_table")
+        task = make_task(module.RefreshDecisionTable, {"developerNames": "A_Table"})
+        found = {"a_table": {"DeveloperName": "A_Table", "Status": "Active"}}
+        dropped = module.requests.exceptions.ConnectionError(f"refused for {USERNAME} at {HOST}")
+        task.instance_url, task.access_token = INSTANCE, "tok"
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(task, "_prep_runtime"), \
+                mock.patch.object(task, "_query_decision_table_statuses", return_value=found), \
+                mock.patch.object(module.requests, "request", side_effect=dropped), \
+                self.assertLogs(LOGGER, "DEBUG") as captured, \
+                self.assertRaises(module.CommandException):
+            task._run_task()
+        logged = "\n".join(record.getMessage() for record in captured.records)
+        self.assert_names_no_org(logged)
+        self.assertIn("Exception refreshing Decision Table 'A_Table': "
+                      "ConnectionError: refused for <username> at <instance>", logged)
+
+    def test_a_dropped_put_is_logged_without_either(self):
+        module = load("rlm_enable_dro_fallout_jeopardy")
+        task = make_task(module.EnableDroFalloutJeopardy)
+        active = {name: "Active" for name, _ in module.TABLES}
+        dropped = module.requests.exceptions.ConnectionError(f"refused for {USERNAME} at {HOST}")
+        with mock.patch.object(task, "_tables", side_effect=[{}, active]), \
+                mock.patch.object(module.requests, "request", side_effect=dropped):
+            logged = self.logged(task._run_task)
+        self.assert_names_no_org(logged)
+        self.assertIn("got no answer (ConnectionError: refused for <username> at <instance>)", logged)
+
+    def test_a_reason_that_holds_the_username_shows_neither(self):
+        import requests
+
+        dropped = requests.exceptions.ConnectionError(f"refused for {USERNAME.upper()} at {HOST}")
+        reason = "ConnectionError: refused for <username> at <instance>"
+        answered = mock.Mock(ok=True, status_code=204, text="")
+        answered.json.return_value = {}
+        for case in (RestCallTest.TASKS[0], *RestCallTest.TASKS[2:]):
+            with self.subTest(case[0]):
+                _, logged = self.send(*case, [dropped, answered])
+                self.assertIn(f"failed on attempt 1/3 ({reason})", logged)
+                self.assertNotIn(USERNAME.upper(), logged)
+        task, logged = self.send(*RestCallTest.TASKS[2], [dropped] * 3)
+        self.assertIn(f"after 3 attempt(s): {reason}", logged)
+        self.assertNotIn(USERNAME.upper(), logged)
+        task.context_id = "0ct"
+        module = load("rlm_extend_stdctx")
+        with mock.patch.object(task, "_make_request", return_value=None), \
+                self.assertRaises(module.CumulusCIException) as raised:
+            task._write("patch", self.URL, {}, {}, "update it")
+        self.assertIn(reason, str(raised.exception))
+        self.assertNotIn(USERNAME.upper(), str(raised.exception))
+
+    def test_a_username_that_ends_in_the_host_is_removed_whole(self):
+        reason = load("soql_utils").network_reason(OSError(f"login admin@{HOST}"), self.URL, f"admin@{HOST}")
+        self.assertEqual("OSError: login <username>", reason)
+
+    def test_a_dropped_creation_post_keeps_the_reason_in_the_raised_error(self):
+        module = load("rlm_extend_stdctx")
+        task = make_task(module.ExtendStandardContext, {"developerName": "Ctx"})
+        task.instance_url, task.access_token = INSTANCE, "tok"
+        with mock.patch.object(module.requests, "request", side_effect=self.dropped()), \
+                mock.patch.object(task, "_recover_context_id", return_value=None), \
+                self.assertRaises(RuntimeError) as raised:
+            self.logged(task._extend_context_definition)
+        self.assertIn("connection drop", str(raised.exception))
+        self.assertIn(self.REASON, str(raised.exception))
+        self.assertNotIn(HOST, str(raised.exception))
+
+
+class IdempotencyOrderTest(LogCase):
+    """With no usable target, the task stops before it reads or rewrites the plan."""
+
+    def test_no_usable_target_fails_before_the_plan_is_touched(self):
+        sfdmu = load("rlm_sfdmu")
+        for text in ("not json", '{"orgs": [{"name": "x"}], "objects": [{"query": "SELECT Id FROM Account"}]}'):
+            with self.subTest(text[:8]), tempfile.TemporaryDirectory() as plan:
+                export = Path(plan) / "export.json"
+                export.write_text(text)
+                task = make_task(sfdmu.TestSFDMUIdempotency, {"pathtoexportjson": plan})
+                task.org_config.name = task.org_config.username = None
+                with mock.patch.object(task, "_load_keychain"), \
+                        self.assertRaises(sfdmu.TaskOptionsError):
+                    task._run_task()
+                self.assertEqual(export.read_text(), text)
+
+
+class MalformedAddressTest(LogCase):
+    BAD = "https://[bad/things"
+
+    def test_a_dry_run_with_a_malformed_address_does_not_raise_from_the_log_line(self):
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        logged = self.logged(lambda: task._make_request("post", self.BAD, dry_run=True))
+        self.assertIn("POST <malformed address>", logged)
+
+    def test_the_helpers_give_a_malformed_address_a_placeholder_and_do_not_raise(self):
+        soql_utils = load("soql_utils")
+        self.assertEqual("<malformed address>", soql_utils.url_path(self.BAD))
+        # Nothing to find the host by, so none of the text is kept: requests quotes a part of such an address.
+        reason = soql_utils.network_reason(OSError("Failed to parse: '[bad' is not a valid host"), self.BAD, USERNAME)
+        self.assertEqual("OSError: <malformed address>", reason)
+
+    def test_an_address_that_is_not_one_is_never_shown_and_never_raises(self):
+        soql_utils = load("soql_utils")
+        for address in (f"{HOST}/services/data/v68.0/things", HOST, f"///{HOST}/p", "/next", b"https://x/y", None, 7, ["x"], ""):
+            with self.subTest(address=address):
+                self.assertEqual("<malformed address>", soql_utils.url_path(address))
+                self.assertEqual("OSError: <malformed address>",
+                                 soql_utils.network_reason(OSError(f"at {HOST}"), address, USERNAME))
+        # A username that is not text is still replaced, and the host next to other letters too.
+        self.assertEqual("OSError: <username> failure-<instance>x",
+                         soql_utils.network_reason(OSError(f"7 failure-{HOST.upper()}x"), INSTANCE, 7))
+
+    def test_a_real_request_to_a_malformed_address_keeps_the_original_error(self):
+        import requests
+
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        with self.assertRaises(module.ContextRequestRefused) as raised:
+            task._make_request("get", self.BAD)
+        self.assertIsInstance(raised.exception.__cause__, requests.RequestException)
+        self.assertEqual("GET <malformed address> failed: InvalidURL: <malformed address>", str(raised.exception))
+
+    def test_a_retry_line_for_a_malformed_address_does_not_raise(self):
+        import time
+
+        module = load("rlm_refresh_decision_table")
+        task = make_task(module.RefreshDecisionTable)
+        answered = mock.Mock(ok=True, status_code=204, text="")
+        answered.json.return_value = {}
+        dropped = module.requests.exceptions.ConnectionError(f"no route to {self.BAD}")
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(module.requests, "request", side_effect=[dropped, answered]):
+            logged = self.logged(lambda: task._make_request("get", self.BAD))
+        self.assertIn("GET <malformed address> failed on attempt 1/3 (ConnectionError: <malformed address>)", logged)
+        self.assertNotIn("bad", logged)
+
+
+class ContextRequestRaisedTest(LogCase):
+    """What the context service task raises for a real request is logged by its callers: no host in it."""
+
+    PATH = "/services/data/v68.0/things"
+
+    def task(self):
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        task.instance_url, task.api_version, task.access_token = INSTANCE, "68.0", "tok"
+        return module, task
+
+    def raised(self, **answer):
+        module, task = self.task()
+        with mock.patch.object(module.requests, "request", **answer), \
+                self.assertRaises(module.ContextRequestRefused) as caught:
+            task._make_request("get", RestCallTest.URL)
+        self.assert_names_no_org(str(caught.exception))
+        return str(caught.exception)
+
+    def test_a_dropped_connection_raises_the_path_and_the_cleaned_reason(self):
+        message = self.raised(side_effect=RestCallTest.dropped(self))
+        self.assertEqual(
+            f"GET {self.PATH} failed: ConnectionError: HTTPSConnectionPool(host='<instance>', port=443): refused",
+            message)
+
+    def test_a_dropped_connection_on_a_task_without_an_org_still_raises_the_refusal(self):
+        module, task = self.task()
+        del task.org_config
+        with mock.patch.object(module.requests, "request", side_effect=RestCallTest.dropped(self)), \
+                self.assertRaises(module.ContextRequestRefused) as caught:
+            task._make_request("get", RestCallTest.URL)
+        self.assertNotIn(HOST, str(caught.exception))
+
+    def test_a_dropped_connection_that_names_the_user_raises_neither_name(self):
+        import requests
+
+        dropped = requests.exceptions.ConnectionError(f"{USERNAME.upper()} at {HOST}:443")
+        self.assertEqual(f"GET {self.PATH} failed: ConnectionError: <username> at <instance>:443",
+                         self.raised(side_effect=dropped))
+
+    def test_a_refusal_raises_the_path(self):
+        self.assertEqual(f"GET {self.PATH} was refused (HTTP 400): refused", self.raised(return_value=RestCallTest.REFUSED))
+
+    def test_the_warning_before_the_direct_lookup_names_no_org(self):
+        module, task = self.task()
+        with mock.patch.object(module.requests, "request", side_effect=RestCallTest.dropped(self)), \
+                mock.patch.object(task, "_resolve_context_definition_id_fallback", return_value="0ct"):
+            logged = self.logged(lambda: task._resolve_context_definition_id("Ctx"))
+        self.assert_names_no_org(logged)
+        self.assertIn("Cannot list context definitions; looking up 'Ctx' directly. "
+                      "GET /services/data/v68.0/connect/context-definitions failed: ConnectionError", logged)
+
+    def test_an_answer_without_the_linked_definitions_raises_the_path(self):
+        module, task = self.task()
+        with mock.patch.object(task, "_make_request", return_value={}), \
+                self.assertRaises(module.ContextRequestRefused) as caught:
+            task._warn_linked_transformations("0ctX")
+        self.assert_names_no_org(str(caught.exception))
+        self.assertIn("GET /services/data/v68.0/connect/context-definitions/0ctX/context-transformations answered",
+                      str(caught.exception))
+
+
+class AccessReportRaisedTest(LogCase):
+    """The errors that point at report.json name the folder without the org."""
+
+    def raised(self, options, counts, problems, kind):
+        module = load("rlm_access_report")
+        task = make_task(module.ReportOrgAccess, options, org_type="Developer Edition")
+        task.project_config = types.SimpleNamespace(repo_root=str(REPO), project__custom={}, config={})
+        report = {"counts": counts}
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(module, "read_catalog", return_value=({}, {})), \
+                mock.patch.object(module, "collect_intent", return_value=[]), \
+                mock.patch.object(module, "build_report", return_value=report), \
+                mock.patch.object(module, "attention", return_value=problems), \
+                mock.patch.object(task, "_snapshot", return_value={}), \
+                mock.patch.object(task, "_log"):
+            task.options["output_dir"] = str(Path(root) / ORG_NAME)
+            with self.assertRaises(kind) as raised:
+                task._run_task()
+        message = str(raised.exception)
+        self.assertNotIn(ORG_NAME, message)
+        self.assertIn(str(Path(root) / "<org>"), message)
+
+    def test_a_refused_baseline_and_a_strict_failure(self):
+        module = load("rlm_access_report")
+        self.raised({"write_baseline": "config/access_baselines/log-test.json"}, {"undetermined": 1}, [], module.TaskOptionsError)
+        self.raised({"strict": True}, {}, ["x"], module.CommandException)
+
+
+if __name__ == "__main__":
+    unittest.main()

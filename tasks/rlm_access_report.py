@@ -282,7 +282,7 @@ class ReportOrgAccess(OrgAccessTask):
             if report["counts"].get("undetermined"):
                 raise TaskOptionsError(
                     "Not writing a baseline: the task could not tell whether some steps run "
-                    f"(state undetermined; see {out / 'report.json'}).")
+                    f"(state undetermined; see report.json in {self._shown(out)}).")
             write_file.parent.mkdir(parents=True, exist_ok=True)
             write_file.write_text(json.dumps(to_baseline(report, write_file.stem), indent=1, sort_keys=True) + "\n")
             self.logger.info(f"Baseline written: {write_path}")
@@ -295,7 +295,7 @@ class ReportOrgAccess(OrgAccessTask):
                 f"Org access check failed: {len(problems)} name(s) need attention"
                 + (f", {undetermined} undetermined" if undetermined else "")
                 + (", and the org differs from the baseline" if diff is not None and differs(diff) else "")
-                + f". See {out / 'report.json'}.")
+                + f". See report.json in {self._shown(out)}.")
 
     # --- local files ---
 
@@ -327,6 +327,10 @@ class ReportOrgAccess(OrgAccessTask):
         except OSError as exc:
             raise TaskOptionsError(f"{exc} (or pass -o output_dir <folder>)") from None
         return root / ".access" / self.org_config.name
+
+    def _shown(self, out):
+        """``out`` for the log: the default folder is named after the org, and a CCI name can be an email address."""
+        return out.parent / "<org>" if out.name == self.org_config.name else out
 
     # --- the org ---
 
@@ -405,4 +409,4 @@ class ReportOrgAccess(OrgAccessTask):
             for key, label in labels.items():
                 if diff[key]:
                     self.logger.warning(f"  {label}: {', '.join(diff[key])}")
-        log(f"Written: {out / 'snapshot.json'} and {out / 'report.json'}")
+        log(f"Written: snapshot.json and report.json in {self._shown(out)}")

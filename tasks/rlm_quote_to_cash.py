@@ -51,7 +51,10 @@ class VerifyQuoteToCash(BaseTask):
     def _run_task(self):
         cmd = harness_command(sys.executable, self.org_config.username,
                               self.options.get("config"))
-        self.logger.info("Running: %s", " ".join(cmd[1:]))
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        # The command is not logged, because its arguments name the org.
+        self.logger.info("Running %s for the target org (config: %s)",
+                         cmd[1], self.options.get("config") or "default")
         returncode = subprocess.run(cmd, cwd=self.project_config.repo_root).returncode
         if returncode:
             raise CommandException(
