@@ -1180,11 +1180,14 @@ CHECKS = [
                   "datasets/expression_set_overlays/",
                   "docs/references/expression-set-overlay-examples/",
                   # tests/test_task_log_identifiers.py loads these task modules as `cci` does, so it
-                  # needs CumulusCI too; these are the ones not already named above.
+                  # needs CumulusCI too; these are the ones not already named above. It loads several by
+                  # a name held in a table, which the import-coverage rule cannot read: add a module
+                  # here when a table in that suite gains one.
                   "tests/test_task_log_identifiers.py",
-                  "tasks/rlm_access_report.py", "tasks/rlm_agents_common.py", "tasks/rlm_apex_file.py",
-                  "tasks/rlm_dpe_definition.py", "tasks/rlm_enable_dro_fallout_jeopardy.py",
-                  "tasks/rlm_fix_scratch_identity.py", "tasks/rlm_promotions.py"],
+                  "tasks/rlm_access_report.py", "tasks/rlm_activate_agents.py", "tasks/rlm_agents_common.py",
+                  "tasks/rlm_apex_file.py", "tasks/rlm_deactivate_agents.py", "tasks/rlm_dpe_definition.py",
+                  "tasks/rlm_enable_dro_fallout_jeopardy.py", "tasks/rlm_fix_scratch_identity.py",
+                  "tasks/rlm_promotions.py", "tasks/rlm_quote_to_cash.py", "tasks/rlm_workshop_fixtures.py"],
         # cumulusci too: tests/test_soql_option_hardening.py imports tasks/rlm_extend_stdctx.py,
         # which subclasses CumulusCI's base classes with no fallback.
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
