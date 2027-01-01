@@ -6,6 +6,7 @@ output parsing, and token extraction.
 """
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -542,6 +543,7 @@ def start(tmp_path):
             tool.write_text(STAND_IN_SF.format(python=sys.executable))
             tool.chmod(0o755)
         log.write_text("")
+        (tmp_path / "spec.json").write_text(json.dumps(SPEC))
         env = {**os.environ, "PATH": str(folder), "SF_LOG": str(log), "SF_REFUSES": "1" if refuses else "",
                "SF_ROWS": json.dumps({"FROM Organization": [{"Id": "00D000000000001AAA"}], **(rows or {})})}
         done = subprocess.run([sys.executable, str(SKILL_SCRIPTS / script), *words],
@@ -566,8 +568,18 @@ READERS = {
 }
 
 
-@pytest.mark.parametrize("script", sorted(READERS))
-class TestReadersRefuse:
+SPEC = {"odt": {"Name": "Made", "Type": "Extract"},
+        "items": [{"type": "field_mapping", "OutputFieldName": f"Field{n}", "OutputCreationSequence": 1}
+                  for n in range(1, 6)]}
+# The words each script needs besides the org, for the refusals that all of them share. `start` writes spec.json.
+ODT_SCRIPTS = {
+    **READERS,
+    "docgen_odt_create.py": ["spec.json"],
+}
+
+
+@pytest.mark.parametrize("script", sorted(ODT_SCRIPTS))
+class TestScriptsRefuse:
     @pytest.mark.parametrize("words, says", [
         (["--org", "o"], "--org is now --target-org"),
         (["--target-org", "o", "--target-org", "p"], "--target-org is given more than once"),
@@ -576,22 +588,25 @@ class TestReadersRefuse:
         ([], "--target-org"),
     ])
     def test_wrong_org_option_reaches_no_org(self, start, script, words, says):
-        ran = start(script, *READERS[script], *words)
+        ran = start(script, *ODT_SCRIPTS[script], *words)
         assert (ran.code, ran.calls, ran.out) == (2, [], "")
         assert says in ran.err
 
     def test_no_sf(self, start, script):
-        ran = start(script, *READERS[script], "--target-org", "o", sf=False)
+        ran = start(script, *ODT_SCRIPTS[script], "--target-org", "o", sf=False)
         assert (ran.code, ran.out) == (2, "")
         assert "not on PATH" in ran.err and ran.err.count("\n") == 1
 
     def test_unreadable_org_gets_one_call(self, start, script):
-        ran = start(script, *READERS[script], "--target-org", "o", refuses=True)
+        ran = start(script, *ODT_SCRIPTS[script], "--target-org", "o", refuses=True)
         assert (ran.code, ran.out, len(ran.calls)) == (2, "", 1)
         assert "FROM Organization" in ran.calls[0][3]
         assert ran.err == ("ERROR: the org cannot be read with the Salesforce CLI; check the name and the "
                            "sign-in: o\n")
 
+
+@pytest.mark.parametrize("script", sorted(READERS))
+class TestReadersFail:
     def test_mapper_the_org_does_not_hold(self, start, script):
         ran = start(script, *READERS[script], "--target-org", "o")
         assert ran.code == 1
@@ -674,6 +689,136 @@ class TestInspectOutcome:
         if words == ["--json"]:
             assert json.loads(clean.out)["violations"] == []
             assert [v["severity"] for v in json.loads(mixed.out)["violations"]] == ["high"]
+
+
+# ---------------------------------------------------------------------------
+# document-generation: docgen_odt_create.py, run in this process with a stand-in for `subprocess.run`
+# ---------------------------------------------------------------------------
+import docgen_odt_create
+
+NEW = json.dumps({"id": "0jJ000000000009AAA", "success": True, "errors": []})
+REFUSED = json.dumps([{"errorCode": "MARKER", "message": "MARKER for the org o"}])
+
+
+@pytest.fixture
+def script(monkeypatch, capsys, tmp_path):
+    """Run a script's main(). Each `sf api request` takes the next of `posts`, a text or an error to raise; a query of
+    the formulas or of the mapper gives `rows`, or fails when that is None."""
+    def run(module, *words, posts=(), rows=()):
+        calls, left = [], list(posts)
+
+        def sf(command, **options):
+            calls.append(command)
+            if command[1:3] == ["data", "query"]:
+                if "FROM Organization" in command[4] or rows is not None:
+                    return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps(
+                        {"status": 0, "result": {"records": list(rows or [])}}))
+                return SimpleNamespace(returncode=1, stderr="MARKER", stdout=json.dumps(
+                    {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}))
+            body = Path(command[command.index("--body") + 1][1:]).read_text()
+            calls[-1] = [*command, json.loads(body)]
+            answer = left.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            code, stdout = answer if isinstance(answer, tuple) else (0, answer)
+            return SimpleNamespace(returncode=code, stdout=stdout, stderr="MARKER")
+
+        monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: f"/bin/{name}")
+        monkeypatch.setattr(subprocess, "run", sf)
+        monkeypatch.setattr(sys, "argv", [module.__name__, *map(str, words)])
+        monkeypatch.chdir(tmp_path)
+        code = 0
+        try:
+            module.main()
+        except SystemExit as stopped:
+            code = stopped.code or 0
+        out, err = capsys.readouterr()
+        sent = [call[-1] for call in calls if call[1] == "api"]
+        return SimpleNamespace(code=code, out=out, err=err, calls=calls, sent=sent, unused=left)
+
+    return run
+
+
+class TestCreate:
+    @pytest.fixture
+    def create(self, script, tmp_path):
+        def run(*words, spec=SPEC, **answers):
+            (tmp_path / "spec.json").write_text(spec if isinstance(spec, str) else json.dumps(spec))
+            return script(docgen_odt_create, *(words or ["spec.json", "--target-org", "o"]), **answers)
+        return run
+
+    @pytest.mark.parametrize("spec, says", [
+        ("{", "not JSON"), ([], "'odt' key"), (7, "'odt' key"), ({"items": []}, "'odt' key"), ({"odt": None}, "'odt' key"),
+        ({"odt": {"Type": "Extract"}}, "needs a Name"), ({"odt": {"Name": " ", "Type": "Extract"}}, "needs a Name"),
+        ({"odt": {"Name": "Made"}}, "needs a Type"), ({**SPEC, "items": ["x"]}, "'items'"), ({**SPEC, "items": {}}, "'items'"),
+    ])
+    @pytest.mark.parametrize("words", [["--target-org", "o"], ["--dry-run"]])
+    def test_spec_that_cannot_be_used(self, create, spec, says, words):
+        ran = create("spec.json", *words, spec=spec)
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert ran.err.startswith("ERROR: ") and says in ran.err and ran.err.count("\n") == 1
+
+    def test_missing_spec(self, create):
+        ran = create("other.json", "--target-org", "o")
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert "other.json" in ran.err and ran.err.count("\n") == 1
+
+    def test_no_org(self, create):
+        ran = create("spec.json")
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert ran.err == "ERROR: give the org with --target-org (or use --dry-run)\n"
+
+    def test_help_names_the_read_back(self, create):
+        ran = create("--help")
+        assert (ran.code, ran.calls) == (0, [])
+        assert "docgen_odt_validate.py" in ran.out
+
+    @pytest.mark.parametrize("words", [["spec.json", "--dry-run"], ["--example", "extract"], ["--example", "transform"]])
+    def test_runs_without_an_org(self, create, words):
+        ran = create(*words)
+        assert (ran.code, ran.calls, ran.err) == (0, [], "")
+
+    @pytest.mark.parametrize("answer", [
+        OSError("MARKER"), "", "MARKER", "null", '"MARKER"', "[]", (1, REFUSED), REFUSED, "{}", '{"success": true}',
+        '{"success": true, "id": null}', '{"success": true, "id": ""}', '{"success": false, "errors": ["MARKER"]}', '{"id": "MARKER", "success": false}',
+    ])
+    def test_header_that_was_not_created_sends_no_item(self, create, answer):
+        ran = create(posts=[answer, *[NEW] * 5])
+        assert (ran.code, len(ran.sent)) == (1, 1)
+        assert ran.err.startswith("Org: o\nERROR: creating the ODT failed, and no item was sent: ")
+        assert ran.err.count("\n") == 2
+        assert "MARKER" not in ran.out + ran.err
+
+    def test_failed_items_are_counted_and_the_loop_goes_on(self, create):
+        ran = create(posts=[NEW, NEW, (1, REFUSED), "", OSError("MARKER"), NEW])
+        assert (ran.code, ran.unused) == (1, [])
+        assert [body["OutputFieldName"] for body in ran.sent[1:]] == [f"Field{n}" for n in range(1, 6)]
+        assert "\nDone: 2 created, 3 failed\n" in ran.out
+        assert [line.strip() for line in ran.out.splitlines() if "✗" in line] == [
+            "[2/5] ✗ Field2 — the org refused it",
+            "[3/5] ✗ Field3 — no answer that can be read",
+            "[4/5] ✗ Field4 — the Salesforce CLI could not be started"]
+        assert "MARKER" not in ran.out + ran.err
+
+    def test_all_created(self, create):
+        ran = create(posts=[NEW.replace("jJ", "jI"), *[NEW] * 5])
+        assert (ran.code, ran.unused, ran.err) == (0, [], "Org: o\n")
+        assert "FROM Organization" in ran.calls[0][4]
+        assert all(body["OmniDataTransformationId"] == "0jI000000000009AAA" for body in ran.sent[1:])
+        assert "\nDone: 5 created, 0 failed\n" in ran.out
+        validate = SKILL_SCRIPTS / "docgen_odt_validate.py"
+        assert f"python3 {shlex.quote(str(validate))} 0jI000000000009AAA --target-org <the same org>" in ran.out
+
+    @pytest.mark.parametrize("rows, says", [
+        ([{"FormulaConverted": "x"}], None), (None, f"{QUERY_FAILED[:-1]} (INVALID_FIELD)\n"),
+        ([{"FormulaConverted": None, "FormulaResultPath": "Lines", "FormulaExpression": "ODD(1)"}], "Lines: ODD(1)")])
+    def test_formula_check(self, create, rows, says):
+        spec = {**SPEC, "items": [{"type": "formula", "OutputFieldName": "Formula"}]}
+        ran = create(spec=spec, posts=[NEW, NEW], rows=rows)
+        assert ran.code == 0
+        assert ("WARNING" in ran.out) == bool(rows and not rows[0]["FormulaConverted"])
+        assert (says or "") in ran.out + ran.err
+        assert "MARKER" not in ran.out + ran.err
 
 
 if __name__ == "__main__":
