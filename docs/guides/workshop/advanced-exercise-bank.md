@@ -1000,9 +1000,9 @@ Scope:   read only; do not change an org or any file. Design only.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** the repo scripts in `scripts/docgen/` (for example
-  `docgen_template_extract_tokens.py`, `docgen_odt_inspect_hierarchy.py`) check a template
-  and its mappers. Read their usage first.
+- **Verify in an org:** the repo scripts check a template
+  (`scripts/docgen/docgen_template_extract_tokens.py`) and its mappers
+  (`skills/document-generation/scripts/docgen_odt_inspect_hierarchy.py`). Read their usage first.
 - **A strong answer includes:** a template needs two ODT names (Extract and Transform);
   token syntax `{{Field}}` and `{{#Section}}...{{/Section}}`; ODT names are alphanumeric
   only; deactivate before edits; two multi-record sequences at one level give an N by M

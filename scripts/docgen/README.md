@@ -1,21 +1,10 @@
 # Docgen Script Structure
 
-This directory is organized by two user-facing domains:
-
-- **ODT operations** (`docgen_odt_*`) for OmniDataTransform authoring, validation,
-  comparison, execution, and hierarchy analysis.
-- **Template operations** (`docgen_template_*`) for `.docx` template build/token
-  work, DocumentTemplate lifecycle management, and end-to-end generation.
+This directory holds the **template operations** (`docgen_template_*`): `.docx` template build and token
+work, DocumentTemplate lifecycle management, and end-to-end generation. The ODT scripts (`docgen_odt_*`) are in the
+`document-generation` skill: [toolkit-scripts.md](../../skills/document-generation/references/toolkit-scripts.md).
 
 ## Canonical entrypoints
-
-### ODT
-
-- `docgen_odt_validate.py`
-- `docgen_odt_compare.py`
-- `docgen_odt_create.py`
-- `docgen_odt_execute.py`
-- `docgen_odt_inspect_hierarchy.py`
 
 ### Template
 
@@ -31,11 +20,6 @@ All command logic now lives directly in the canonical entrypoints above
 
 Typical successful output patterns:
 
-- `docgen_odt_validate.py`:
-  - `Validation PASSED: 0 errors, 0 warnings`
-- `docgen_odt_execute.py --count`:
-  - `QuoteLineItems: 7`
-  - `Grants: 5`
 - `docgen_template_manage.py status ...`:
   - `Template: RLM_QuoteProposal (Status: Active)`
   - `ContentDocument: 069XXXXXXXXXXXXAAA`

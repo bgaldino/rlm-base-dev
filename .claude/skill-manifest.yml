@@ -1301,11 +1301,11 @@ foundations:
       sub_skills:
         - skills/odt-authoring/references/org-needs.md
       tooling:
-        - scripts/docgen/docgen_odt_validate.py
-        - scripts/docgen/docgen_odt_compare.py
-        - scripts/docgen/docgen_odt_create.py
-        - scripts/docgen/docgen_odt_execute.py
-        - scripts/docgen/docgen_odt_inspect_hierarchy.py
+        - skills/document-generation/scripts/docgen_odt_validate.py
+        - skills/document-generation/scripts/docgen_odt_compare.py
+        - skills/document-generation/scripts/docgen_odt_create.py
+        - skills/document-generation/scripts/docgen_odt_execute.py
+        - skills/document-generation/scripts/docgen_odt_inspect_hierarchy.py
 
     - id: document-generation
       path: skills/document-generation/SKILL.md
@@ -1325,6 +1325,7 @@ foundations:
         - skills/document-generation/references/quote-line-attributes-and-rep-access.md
         - skills/document-generation/references/large-files-and-limits.md
         - skills/document-generation/references/org-needs.md
+        - skills/document-generation/references/toolkit-scripts.md
       related_skills:
         - data-processing-engine
         - salesforce-contracts
