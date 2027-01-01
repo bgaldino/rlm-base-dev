@@ -163,6 +163,26 @@ def threads(monkeypatch):
     return started
 
 
+@pytest.fixture
+def group_signals(monkeypatch):
+    """Every signal the harness sent to a process group: the group, the signal, whether a process got it, and when.
+
+    Each is really sent, and noted only then: one that is not in the list yet was not sent yet."""
+    sent: list[SimpleNamespace] = []
+    killpg = os.killpg
+
+    def noted(group: int, number: int) -> None:
+        reached = False
+        try:
+            killpg(group, number)
+            reached = True
+        finally:
+            sent.append(SimpleNamespace(group=group, number=number, reached=reached, at=time.monotonic()))
+
+    monkeypatch.setattr(os, "killpg", noted)
+    return sent
+
+
 def _stop_and_wait(stop_event: Event, threads) -> None:
     """From on_line: no further line is reported before the harness has dealt with the stop."""
     stop_event.set()
@@ -486,6 +506,25 @@ def test_what_the_command_started_gets_a_moment_to_follow_it(tmp_path, monkeypat
         on_line=lambda line: stop_event.set() if line == "ready" else None,
     )
     assert done.exists()
+
+
+def test_the_grace_period_that_ships_gives_what_the_command_started_a_second(tmp_path, sigint, group_signals) -> None:
+    """The test above sets a period of its own. A slow machine makes this one longer, never shorter."""
+    command = (
+        "import signal, subprocess, sys, time\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN);"
+        " print(flush=True); time.sleep(30)'], stdout=subprocess.PIPE)\n"
+        "child.stdout.readline(); print('ready', flush=True); time.sleep(30)\n"
+    )
+    stop_event = Event()
+    run_command_stream(
+        [sys.executable, "-c", command], cwd=tmp_path, stop_event=stop_event,
+        on_line=lambda line: stop_event.set() if line == "ready" else None,
+    )
+    command_gone = next(sent for sent in group_signals if sent.number == 0)  # the harness looks for what is left
+    kill = next(sent for sent in group_signals if sent.number == signal.SIGKILL)
+    assert kill.reached, "the child was gone before its time was up, so this measured nothing"
+    assert kill.at - command_gone.at >= 1
 
 
 _DEAF_LOAD = (
