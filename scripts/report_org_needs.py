@@ -27,16 +27,19 @@ It needs this repository's files (a clone or a plugin install), not a skills-onl
 and steps are read with PyYAML; without it they are left out, and the output says so.
 
 Org access: reads.
-Only `sf data query`, and no id, user name or org name from an answer is printed.
+It runs only `sf data query`. The org is printed once, as you typed it. Nothing that `sf` gives back is
+printed, neither a value nor an error: a read that fails is named by its kind. To see the error
+itself, run the need's query from `explain`.
 
 Exit codes:
   0  explain: done. check: every need asked about is present (or none is declared)
-  1  check: a need is not present, a query failed, or a skill named with --skill has no org_needs key
+  1  check: a need is not present or could not be told, or a skill named with --skill has no org_needs key
   2  bad input, the registry or a skill's metadata cannot be used, sf is missing or cannot read the org
 """
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -65,6 +68,10 @@ _GROUPS = {"met": "The org holds what it declares",
 
 class Unusable(Exception):
     """The run cannot give an answer: exit 2, with this as its one line."""
+
+
+class NoAnswer(Exception):
+    """A read that gave nothing to judge by. Its text is one of the kinds `ask` names."""
 
 
 class OneOrg(argparse.Action):
@@ -207,6 +214,28 @@ def explain(root: Path, chosen: list[str], skills: dict, needs: dict) -> None:
         print()
 
 
+def ask(org: str, query: str, read=read_org) -> list:
+    """The rows of one query, or NoAnswer with the kind of failure.
+
+    The shared reader's message holds what `sf` printed, which can name a user, a host, an id or a
+    token, so none of it goes on from here. Anything else it raises comes from an answer it could
+    not take apart.
+    """
+    try:
+        return read(org, query)
+    except Exception as exc:  # noqa: BLE001 - see above
+        cause = exc.__cause__
+        if isinstance(cause, OSError):
+            why = "sf is missing or cannot be started"
+        elif isinstance(cause, subprocess.TimeoutExpired):
+            why = "sf did not answer in time"
+        elif isinstance(exc, Untrusted) and cause is None:
+            why = "sf refused the read or gave no usable answer"
+        else:
+            why = "sf's answer cannot be read"
+    raise NoAnswer(why)
+
+
 def missing_items(kind: str, items: list[dict], rows: list) -> list[str]:
     """What the rows of one query do not show, in words."""
     if kind not in _ROW_KEY:  # a record or a field: any row is the thing
@@ -227,8 +256,8 @@ def read_need(org: str, need: dict, read=read_org) -> tuple[list[str], list[str]
     missing, failed = [], []
     for (kind, items), (query, _) in zip(gen.need_steps(need), gen.need_queries(need)):
         try:
-            rows = read(org, query)
-        except Untrusted as exc:
+            rows = ask(org, query, read)
+        except NoAnswer as exc:
             failed.append(f"{', '.join(map(describe, items))}: {exc}")
         else:
             missing += missing_items(kind, items, [row for row in rows if isinstance(row, dict)])
@@ -237,12 +266,13 @@ def read_need(org: str, need: dict, read=read_org) -> tuple[list[str], list[str]
 
 def check(root: Path, org: str, chosen: list[str], shown: list, needs: dict, read=read_org) -> bool:
     """Print the report for one org. True when every chosen need is present."""
+    print(f"Org: {org}\n")
     if chosen:
         try:
-            read(org, "SELECT Id FROM Organization LIMIT 1")
-        except Untrusted as exc:
-            raise Unusable(f"cannot read the org {org}: {exc}") from exc
-    print(f"Org: {org}\n")
+            ask(org, "SELECT Id FROM Organization LIMIT 1", read)
+        except NoAnswer as exc:
+            raise Unusable(f"cannot read the org given with --target-org: {exc}; check its name "
+                           f"and its sign-in") from None
     answers = {need_id: read_need(org, needs[need_id], read) for need_id in chosen}
     unknown = [n for n, (missing, failed) in answers.items() if failed and not missing]
     absent = [n for n, (missing, _) in answers.items() if missing]

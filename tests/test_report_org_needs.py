@@ -34,6 +34,14 @@ argv = sys.argv[1:]
 with open({log!r}, "a") as log:
     log.write(json.dumps(argv) + "\\n")
 query = argv[argv.index("--query") + 1]
+for text, (stdout, stderr, code) in plan.get("raw", {{}}).items():
+    if text in query:
+        print(stdout)
+        print(stderr, file=sys.stderr)
+        sys.exit(code)
+if plan.get("sleep"):
+    import time
+    time.sleep(plan["sleep"])
 if any(text in query for text in plan.get("fail", [])):
     print(json.dumps({{"status": 1, "message": "the stand-in refuses this"}}))
     sys.exit(1)
@@ -203,7 +211,8 @@ def test_check_finds_what_is_missing():
 def test_check_that_cannot_tell():
     code, out, _, _ = run_check({"fail": ["FROM ApexClass"]}, "--skill", "txn-data-harness")
     check("a query that fails is not counted as present or as missing: exit 1 with the reason",
-          code == 1 and "Could not tell: usage-tools" in out and "the stand-in refuses this" in out
+          code == 1 and "Could not tell: usage-tools" in out
+          and "  Apex class RLM_UsageOrchestrationController: sf refused the read" in out
           and "Not present" not in out and "usage-tools" not in line_of(out, "Present:"), out)
     check("and the skill is sorted so",
           line_of(out, tool._GROUPS["unknown"] + ": txn").endswith("(usage-tools)"), out)
@@ -214,17 +223,62 @@ def test_check_that_cannot_tell():
           and "Could not tell: usage-tools" not in out, out)
     code, out, err, calls = run_check({"fail": ["FROM Organization"]})
     check("an org that cannot be read: exit 2, one line, and no further call",
-          code == 2 and len(calls) == 1 and out == "" and len(err.splitlines()) == 1
-          and f"cannot read the org {ORG}" in err, (code, out, err))
+          code == 2 and len(calls) == 1 and out == f"Org: {ORG}\n\n" and len(err.splitlines()) == 1
+          and "cannot read the org given with --target-org: sf refused" in err, (code, out, err))
     code, out, err, _ = run_check({}, python="/nowhere/python")
     check("an sf that cannot be started: exit 2, one line",
-          code == 2 and out == "" and len(err.splitlines()) == 1 and "can't run sf" in err, (code, err))
+          code == 2 and len(err.splitlines()) == 1 and "sf is missing or cannot be started" in err,
+          (code, err))
+    reader = tool.read_org.__globals__
+    limit, reader["_SF_TIMEOUT"] = reader["_SF_TIMEOUT"], 0.2
+    try:
+        code, out, err, calls = run_check({"sleep": 5})
+    finally:
+        reader["_SF_TIMEOUT"] = limit
+    check("an sf that does not answer in time: exit 2, one line that says so",
+          code == 2 and len(err.splitlines()) == 1 and "sf did not answer in time" in err
+          and "0.2" not in err, (code, err))
     code, out, _, calls = run_check({}, "--skill", "todo-tracker")
     check("a named skill with no key cannot be confirmed: exit 1, not assessed, no call",
           code == 1 and "Not assessed (no org_needs key): todo-tracker" in out and calls == [], out)
     code, out, _, calls = run_check({}, "--skill", "setup")
     check('a named skill with "none": exit 0 and no call',
           code == 0 and "Declares that it needs nothing: setup" in out and calls == [], out)
+
+
+#: What a CLI can say that must not be passed on: a user, a host, an id, a command, free text, a token.
+MARKS = ("mark-user@nowhere.invalid", "mark-host.nowhere.invalid", "00DMARKID0000001", "mark-command",
+         "mark-raw-text", "mark-secret")
+SAID = " ".join(MARKS[:5]) + "\n" + "\n".join(MARKS)
+REPLIES = {
+    "an error payload": (json.dumps({"status": 1, "name": SAID, "message": SAID, "stack": SAID}), SAID, 1),
+    "an error on stderr alone": ("", SAID, 1),
+    "text that is no JSON": (SAID, SAID, 0),
+    "a success with no records": (json.dumps({"status": 0, "result": {
+        "accessToken": MARKS[5], "password": MARKS[5], "said": SAID}}), SAID, 0),
+    "a success from a process that failed": (json.dumps({"status": 0, "warnings": [SAID], "result": {
+        "records": [], "totalSize": 0}}), SAID, 3),
+    "a count that is not the rows'": (json.dumps({"status": 0, "result": {
+        "records": SAID, "totalSize": SAID}}), SAID, 0),
+}
+
+
+def leaks(out, err):
+    """The marks either stream holds, and the org wherever it is not in the one header line."""
+    return [mark for mark in MARKS if mark in out + err] + [
+        line for line in (out + err).splitlines() if ORG in line][1:] + [ORG] * (ORG in err)
+
+
+def test_nothing_the_cli_says_is_passed_on():
+    for label, reply in REPLIES.items():
+        code, out, err, calls = run_check({"raw": {"FROM Organization": reply}})
+        check(f"{label}, on the first read: exit 2, one line, and none of it on either stream",
+              code == 2 and len(calls) == 1 and len(err.splitlines()) == 1 and leaks(out, err) == [],
+              (code, out, err))
+        code, out, err, _ = run_check({"raw": {"FROM ApexClass": reply}}, "--need", "usage-tools")
+        check(f"{label}, on a later read: could not tell, and none of it on either stream",
+              code == 1 and "Could not tell: usage-tools" in out and err == ""
+              and out.startswith(f"Org: {ORG}\n") and leaks(out, err) == [], (code, out, err))
 
 
 def test_build_steps():
@@ -278,6 +332,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=44)
+    harness = Harness("report_org_needs", expected=57)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
