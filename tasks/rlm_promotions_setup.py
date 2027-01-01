@@ -102,6 +102,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
 
     task_options = dict(PROCEDURE_OPTION)
     _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
+    _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
 
     def _unchanged_note(self) -> str:
         """How a refusal ends: at the save's fresh read the procedure is off (switched off, or already off before the run), so say so and how to
@@ -134,7 +135,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
 
     def _refuse_other_context(self, definition: Dict):
         """Raise when the procedure in ``definition``, a Connect graph, is not on the context definition of this
-        flow's library, read now: the platform saves a Promotion Execution step only with a library on the
+        flow's library as read at the start of the run: the platform saves a Promotion Execution step only with a library on the
         procedure's context. Asked by the merge of every save that adds the step, so also by the preflight every setup
         task runs before it writes. With no library yet it compares with the context the flow makes it on."""
         lib = self._our_library()
@@ -255,8 +256,13 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         return "it was last saved before the library was made" if row["LastModifiedDate"] < library["CreatedDate"] else ""
 
     def _libraries(self) -> List[Dict]:
-        return self._query("SELECT Id, ApiName, Name, ContextDefinitionName, CreatedDate FROM RuleLibrary "
-                           f"WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
+        """The org's promotions libraries, read once per run before any write. Every check of the run compares with
+        this read, the save's fresh read after the switch-off too, so no query runs inside the save. A library
+        another person replaces during the run is not seen."""
+        if self._library_rows is None:
+            self._library_rows = self._query("SELECT Id, ApiName, Name, ContextDefinitionName, CreatedDate FROM "
+                                             f"RuleLibrary WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
+        return self._library_rows
 
     def _our_library(self) -> Optional[Dict]:
         return next((l for l in self._libraries() if l["ApiName"] == TRANSACTION_LIBRARY), None)
@@ -345,6 +351,7 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
                 f"Library {TRANSACTION_LIBRARY} has {'an Active version without every tag mapping' if versions else 'no version'}. "
                 "This task never edits an Active library or deletes one; delete it in Setup and rerun.")
         self._finish(lib, versions[0], TRANSACTION_TAG_MAPPINGS)
+        self._library_rows = None  # the read-back reads the library again
         lib = self._our_library()
         if not lib or not self._ours_is_complete(lib):
             raise CommandException(f"After this step {TRANSACTION_LIBRARY} has no Active version with every tag mapping.")

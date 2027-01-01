@@ -473,6 +473,25 @@ class Setup(unittest.TestCase):
             self.assertNotIn(("PATCH",), org.writes, read)
             self.assertEqual(org.writes, [] if read < 4 else [("DEACTIVATE",)], read)
 
+    def test_the_library_is_read_once_per_run_and_never_after_the_switch_off(self):
+        """Every check of a run compares with the library as read at its start: the save's fresh read after the
+        switch-off asks no query, so no query can fail there."""
+        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {}),
+                             (mod.ManagePromotionExecutionStep, {"real_save": True})):
+            org = Org([OURS])
+            real, at = org.api, []  # the number of writes before each library query
+
+            def api(method, path, **kw):
+                if path == "/query/" and "FROM RuleLibrary " in kw["params"]["q"]:
+                    at.append(len(org.writes))
+                return real(method, path, **kw)
+
+            org.api = api
+            self.run_task(org, cls, **options)
+            self.assertEqual(at, [0], (cls, options))
+            if options:
+                self.assertEqual(org.writes, [("DEACTIVATE",), ("PATCH",)])
+
     def test_a_save_the_overlay_task_would_refuse_is_refused_by_the_first_step(self):
         """The check of step 1 is the overlay task's own: a nested anchor, a part of the step, a version with no
         Rank, a second active version. Each is refused there, before the settings and the library are written."""
