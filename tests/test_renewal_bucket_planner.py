@@ -131,6 +131,9 @@ check("augment prorates the source amount", "ProductAmount = delta * perUnitAmou
 GOOD = ["--target-org", "o1", "--accounts", "A", "--selling-model", "Term Annual"]
 
 
+SF_CALLS = []  # each start of the sf CLI: its command line, and where its two outputs go
+
+
 class FixedDate(dt.date):
     """main() reads the clock. Over a 29 February a 365-day far edge is within a 12-month term, and then no start is late."""
 
@@ -139,15 +142,22 @@ class FixedDate(dt.date):
         return cls(TODAY.year, TODAY.month, TODAY.day)
 
 
-def drive(*argv, child=0, builder=None):
-    """Run main() with a stand-in for the builder: (exit code, stderr, the command lines it started)."""
+def drive(*argv, child=0, builder=None, sf=0):
+    """Run main() with stand-ins for the builder and the sf CLI (None: not on PATH): (exit code, stderr, the builder's
+    command lines)."""
     calls, out, err = [], io.StringIO(), io.StringIO()
 
-    def fake(cmd, **_):
+    def fake(cmd, **kw):
+        if cmd[0] == "sf":
+            SF_CALLS.append((cmd, kw.get("stdout"), kw.get("stderr")))
+            if isinstance(sf, Exception):
+                raise sf
+            return SimpleNamespace(returncode=sf)
         calls.append(cmd)
         return SimpleNamespace(stdout="", stderr="", returncode=child)
 
     with mock.patch.object(sys, "argv", ["build_renewal_buckets.py", *argv]), \
+            mock.patch.object(m.shutil, "which", lambda _: None if sf is None else "/bin/sf"), \
             mock.patch.object(m, "dt", SimpleNamespace(date=FixedDate, timedelta=dt.timedelta)), \
             mock.patch.object(m.subprocess, "run", fake), mock.patch.object(m, "BUILDER", builder or m.BUILDER), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -202,7 +212,18 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
     check("outside the repository a file of the builder's name is not run: exit 2, one line",
           (p.returncode, p.stderr.count("\n"), "needs a clone" in p.stderr, ran.exists()), (2, 1, True, False))
 
+    for label, sf, why in (("no sf CLI", None, "not on PATH"), ("an org sf cannot show", 1, "`sf org display` fails for o1"),
+                           ("an sf that does not start", OSError("no"), "`sf org display` fails for o1"),
+                           ("an sf that hangs", subprocess.TimeoutExpired("sf", 1), "`sf org display` fails for o1")):
+        code, err, calls = drive(*GOOD, sf=sf)
+        check(f"{label}: exit 2, one line, no build, no results file",
+              (code, err.count("\n"), why in err, len(calls), list(Path(_tmp).rglob("*.csv"))), (2, 1, True, 0, []))
+    SF_CALLS.clear()
+    check("--dry-run needs no sf CLI", (drive(*GOOD, "--dry-run", sf=None)[0::2], SF_CALLS), ((0, []), []))
+
     code, _, calls = drive(*GOOD)
+    check("the org is looked up once, and what sf prints is discarded",
+          SF_CALLS, [(["sf", "org", "display", "--target-org", "o1"], subprocess.DEVNULL, subprocess.DEVNULL)])
     check("four windows, four builds, exit 0", (code, len(calls)), (0, 4))
     cmd = calls[0] if calls else []
     check("the builder is started by this Python and gets --org",

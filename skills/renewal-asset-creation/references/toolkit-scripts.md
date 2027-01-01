@@ -73,8 +73,10 @@ sf apex run --file augment_asset_lifecycle.apex --target-org <alias>
 
 ## Known gaps
 
-- A missing `sf` CLI or no sign-in ends the driver with 1, not 2: the builder finds it out, so it counts as a failed
-  build. The same holds for a value only the builder can judge, such as an unknown account or SKU.
+- Before the first build the driver looks for the `sf` CLI and runs `sf org display` for the target once; if either
+  fails it exits 2. A sign-in that has expired or was revoked can pass that look, because `sf org display` reads the
+  stored sign-in. The builds then fail and the driver exits 1. The same holds for a value only the builder can judge,
+  such as an unknown account or SKU.
 - The driver starts each remaining build after one fails; it does not stop at the first failure.
 
 ## Provenance

@@ -160,7 +160,7 @@ Run the same command without `--dry-run`, here with `--accounts "Infinitech,King
 logged to one new CSV per run, `logs/renewal_bucket_results_<random>.csv`, under `RLM_OUTPUT_ROOT` if set, else the clone's
 root when started inside it, else your current folder; the final summary prints the path. Total assets = `4 × --per-bucket`.
 
-Exit 0: every build succeeded. Exit 1: one or more failed. Exit 2: bad input, no repository, or no place for the CSV; no build was started.
+Exit 0: every build succeeded. Exit 1: one or more failed. Exit 2: bad input, no repository, `sf` CLI or sign-in, or no place for the CSV; no build was started.
 
 ### 4. (Optional) Layer lifecycle history
 Copy `augment_asset_lifecycle.apex` (and `reset_augment.apex` for a reset) from `<skill_dir>/assets/` to your own folder; edit

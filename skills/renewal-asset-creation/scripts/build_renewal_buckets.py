@@ -66,9 +66,9 @@ Usage
 
 Org access: writes.
 
-Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed, also
-when the sf CLI is missing or nobody is signed in; 2 bad input, no repository around the skill, or no place for the results file,
-and then no build was started.
+Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed;
+2 bad input, no repository around the skill, no sf CLI, `sf org display` fails for the target, or no place
+for the results file, and then no build was started.
 
 Each run writes one new results file, logs/renewal_bucket_results_<random>.csv, under RLM_OUTPUT_ROOT if
 that is set, else under the repository root when started inside the clone, else under the current folder.
@@ -79,6 +79,7 @@ import argparse
 import csv
 import datetime as dt
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -168,6 +169,18 @@ def future_start_rows(plan, today):
     not renewal-ready. Callers reject a plan with any such row.
     """
     return [r for r in plan if dt.date.fromisoformat(r["start"]) > today]
+
+
+def org_problem(target_org):
+    """Why no build can start on the org, or None. What `sf org display` prints can hold a token, so nothing reads it."""
+    if shutil.which("sf") is None:
+        return "the sf CLI is not on PATH"
+    try:
+        shown = subprocess.run(["sf", "org", "display", "--target-org", target_org], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        shown = False
+    return None if shown else f"`sf org display` fails for {target_org}; check the name and sign in"
 
 
 def run_one(args, row):
@@ -332,6 +345,11 @@ def main():
     if not (in_repo and BUILDER.is_file()):
         print(f"FATAL: a real run needs a clone or the full plugin: {BUILDER} is not there, or {REPO} is not "
               "this repository. Nothing was built.", file=sys.stderr)
+        return 2
+
+    problem = org_problem(args.target_org)
+    if problem:
+        print(f"FATAL: {problem}. Nothing was built.", file=sys.stderr)
         return 2
 
     # mkstemp gives each run a file of its own, so concurrent runs do not overwrite each other's.
