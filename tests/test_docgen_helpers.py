@@ -1551,11 +1551,12 @@ class TestTemplateGenerate:
         ran = generate(*self.ORG, "--json", looks=([{**ENDED, "Status": status, "ResponseText": text, "Other": "MARKER"}],))
         assert ran.code == 1
         assert ran.err == f"Org: o\nERROR: the generation failed (status: {status})\n{shown}"
+        assert "DGP Id: 0z3000000000001AAA\n" in ran.out
         assert "org's text" not in ran.out and "ReferenceObject" not in ran.out and "MARKER" not in ran.out
 
     def test_process_that_does_not_end_in_time(self, generate):
         ran = generate(*self.ORG, "--timeout", "10", looks=([RUNNING],))
-        assert (ran.code, ran.waited) == (1, 12)
+        assert (ran.code, ran.waited) == (1, 12) and "DGP Id: 0z3000000000001AAA\n" in ran.out
         assert ran.err == "Org: o\nERROR: Timed out after 10s (last status: InProgress)\n"
 
     def test_process_that_cannot_be_read(self, generate):
@@ -1656,6 +1657,7 @@ def manage(monkeypatch, capsys, tmp_path):
             return send
 
         def sign_in(org):
+            tokens.append(org)
             if auth:
                 raise auth
             return "https://MARKER", "TOKEN"
@@ -1678,7 +1680,7 @@ def manage(monkeypatch, capsys, tmp_path):
             code = stopped.code or 0
         out, err = capsys.readouterr()
         assert "MARKER" not in out + err and "TOKEN" not in out + err
-        return SimpleNamespace(code=code, out=out, err=err, steps=steps, bodies=bodies,
+        return SimpleNamespace(code=code, out=out, err=err, steps=steps, bodies=bodies, tokens=tokens,
                                writes=[step for step in steps if " " in step and not step.startswith("get ")])
 
     return run
@@ -1750,7 +1752,7 @@ class TestTemplateManage:
         for more in ({}, {} if "create" in words else {"DocumentTemplateContentDoc": []}):
             given = {"ContentDocument": [{"Id": "069000000000001AAA", "Title": "It's"}], **rows, **more}
             ran = manage(*words, *self.ORG, "--dry-run", **given)
-            assert (ran.code, ran.err, ran.writes) == (0, "Org: o\n", []) and "[DRY RUN]" in ran.out
+            assert (ran.code, ran.err, ran.writes, ran.tokens) == (0, "Org: o\n", [], []) and "[DRY RUN]" in ran.out
 
     @each_writer
     def test_failed_query_before_the_write(self, manage, words, rows, writes):
@@ -1856,9 +1858,13 @@ class TestTemplateManage:
         for answer, says in (((400, ORG_REFUSES), "HTTP 400 (INVALID_FIELD"), ((0, NO_ANSWER), "is not proven: "), ((200, None), "HTTP 200"),
                              ((302, None), "check the org before running again")):
             ran = manage(*words, rest=[CREATED, CREATED_TEMPLATE, answer], DocumentTemplate=[])
+            assert "ContentVersion 068000000000009AAA\n" in ran.out and "DocumentTemplate: 2dt000000000009AAA\n" in ran.out
             assert (ran.code, ran.writes[-1]) == (1, PATCH) and "created as a Draft; its activation" in ran.err and says in ran.err
         ran = manage(*words, DocumentTemplate=[], ContentVersion=None)
         assert (ran.code, ran.writes) == (1, [POST_FILE, POST_TEMPLATE]) and "do not activate" in ran.err
+        assert "ContentVersion 068000000000009AAA\n" in ran.out and "DocumentTemplate: 2dt000000000009AAA\n" in ran.out
+        ran = manage(*words, rest=[CREATED, (400, ORG_REFUSES)], DocumentTemplate=[])
+        assert ran.code == 1 and "ContentVersion 068000000000009AAA\n" in ran.out
 
     def test_failed_deactivation_sends_no_edit(self, manage):
         for name in ("replace", "update active"):
