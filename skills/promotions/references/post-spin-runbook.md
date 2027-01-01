@@ -149,11 +149,14 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    Promotion Execution step goes after, or when it does not resolve a name the step reads or writes (`IsContracted`,
    `NetUnitPrice` and the others in `datasets/expression_set_overlays/promotion_execution.json`). A name resolves
    when a variable of the version, or a step parameter or condition already in it, uses it (a name used only in a
-   formula is not found); a save that fails would leave the procedure inactive. It stops when it would save
-   the step into a procedure on another context definition than the one the library of step 8 is on, or,
-   before the org has that library, than `RLM_SalesTransactionContext`, which step 8 makes it on: the platform
-   saves the step only with a library on the procedure's context [Platform behaviour, traced]. The save of
-   step 9 compares the two again on each read it builds from ([Known limitations](#known-limitations)).
+   formula is not found); a save that fails would leave the procedure inactive. It stops when the library of
+   step 8 is on another context definition than `RLM_SalesTransactionContext`, which step 8 makes it on, and
+   step 8 stops on that library too. It stops as well when it would save the step into a procedure that is
+   not on `RLM_SalesTransactionContext`: the platform saves the step only with a library on the procedure's
+   context [Platform behaviour, traced]. A procedure whose step is in and right, active and saved after the
+   library was made, needs no save and is not asked its context. The save of step 9 asks the procedure's
+   context again on each read it builds from, against the library as read at the start of its run
+   ([Known limitations](#known-limitations)).
    It stops too when a step has the
    name of a step this flow writes but is another element (another step type, action or parent); the removal
    and step 10 refuse that step as well. The removal takes out the steps that match this flow's on name, step
@@ -646,7 +649,11 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   --expression-set <procedure> --version <Id> --activate --no-cascade --confirm`, with the version Id from the
   DEACTIVATED line above it. `--no-cascade` leaves procedure plans alone: without it other plan versions that use the
   procedure would be activated too. The run restores the plans it switched off, unless a restore command for a plan
-  is printed above the message: run that too. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
+  is printed above the message: run that too. When a restore fails as well, the error shows that failure, then
+  this message. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
+- **The library as read at the start of a run:** each task reads the library once, before it writes, and every
+  check of that run compares with that read, the save's fresh read after the switch-off too. A library that
+  another person deletes or replaces while the run goes on is not seen. [Repo: tasks/rlm_promotions_setup.py]
 - **The context refusal:** not measured on an org; every pricing procedure on the orgs measured was on
   `RLM_SalesTransactionContext`. [Repo: tasks/rlm_promotions_setup.py]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
@@ -665,7 +672,8 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 | "The default pricing procedure on the Revenue Settings page is ..., and N pricing procedures have that label" or "... no pricing procedure on a context definition has that label" | The page's label names several procedures, or none. The task changed no promotions setup; in a flow, earlier steps may have | Give one of them another label, or select the procedure again, and rerun |
 | "... has no step Applybundlebasedadjustments, which the Promotion Execution step goes after" | The selected procedure lacks the step the flow places the Promotion Execution step after. Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
 | "... does not resolve ..., which the Promotion Execution step reads or writes" | No variable of the selected procedure's version and no step parameter or condition in it was found to use those names (a formula is not read). Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand, with names its context definition has: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
-| "... is on the context definition ... (or a context definition whose name could not be read), not on RLM_SalesTransactionContext" | The selected procedure is on another context definition, and the platform saves a Promotion Execution step only with a library on the procedure's context. Nothing of the promotions setup was changed by that task, and this flow cannot set that procedure up | Select a pricing procedure on `RLM_SalesTransactionContext`, or a copy of one, and rerun |
+| "... is on the context definition ... (or on no context definition whose name could be read), not on RLM_SalesTransactionContext" | The selected procedure is on another context definition, and the platform saves a Promotion Execution step only with a library on the procedure's context, so this flow cannot set that procedure up. Refused before the save switched the procedure off, the task changed no promotions setup. Refused at the save's fresh read after the switch-off, the message says the procedure is inactive: its steps are unchanged | Select a pricing procedure on `RLM_SalesTransactionContext`, or a copy of one, and rerun. A procedure left inactive: run the command in the message ([Known limitations](#known-limitations)) |
+| "Rule library RLM_SalesTransactionPromotions is on ..., not on RLM_SalesTransactionContext" | The library of this flow's name is on another context definition, and this flow never changes a library. The task changed no promotions setup | Delete that library and rerun |
 | "enableGlobalPromotionsForRevenueCloud is off, so promotions are switched off" | Somebody switched promotions off, or the org was set up with the `tso` flag on | To have promotions: `cci flow run prepare_promotions --org <cci_alias>` with the `tso` flag off |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |
 | An active promotion is not offered | It is neither automatic nor has a coupon [Measured: 2026-12-28, 264, one Enterprise scratch org] | Create it with `manage_promotions`, which sends a coupon unless the promotion is automatic |
