@@ -13,7 +13,7 @@ Salesforce MCP Server steps (the `tso` off rows below); for the server itself re
 | Invocable access | `RLM_McpSalesTransactions` permission set | `unpackaged/post_mcp_custom/permissionsets/` | `deploy_post_mcp_custom` |
 | Hosted servers | `McpServerAccess` activations | `tasks/rlm_mcp.py` → `CORE_HOSTED`, `PLATFORM_HOSTED` | `configure_mcp_servers` |
 | Salesforce MCP Server (`tso` off) | `McpServerAccess` for `platform_headless`, `platform_sobject_reads`, `industries_pricing_ngp` | `tasks/rlm_mcp.py` → `SALESFORCE_MCP_SERVER` | `configure_salesforce_mcp_server` (`prepare_mcp` step 5); read back Active for `platform_sobject_reads` only [Open: [salesforce-mcp-server.md](salesforce-mcp-server.md#access-billing-and-revenue-cloud-tools)] |
-| Toolkit access (`tso` off) | `HeadlessToolkitManage` for the running user; an org without the set logs a warning | `cumulusci.yml` → `prepare_mcp` step 6 | `assign_permission_sets_if_present` |
+| Toolkit access (`tso` off) | `force__HeadlessToolkitManage` for the running user; an org without the set logs a warning | `cumulusci.yml` → `prepare_mcp` step 6 | `assign_permission_sets_if_present` |
 | Custom server (optional, `mcp_custom_server`) | `McpServerDefinition RLMSalesTransactions` (label `rlm-sales-transactions`) + 2 tools + 2 API bindings + its access | `tasks/rlm_mcp.py` → `CUSTOM_TOOLS` | `configure_mcp_servers` |
 | Per-person auth | PKCE login | `mcp_auth.py` | one browser click |
 | Connector | multiplex proxy + connector config (direct HTTP entry, no proxy, without the custom server) | `mcp_multiplex_proxy.py`, `write_connector_config.py` | local |

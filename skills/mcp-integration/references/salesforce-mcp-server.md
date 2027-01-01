@@ -159,8 +159,9 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   this external client app." [Measured: 2026-12-18, `ent-r0` scratch org] So
   `deploy_post_mcp` logs that one refusal on that component as a warning and the flow goes
   on; any other deploy failure still fails it. [Repo: tasks/rlm_mcp.py] `prepare_mcp` step 6
-  logs a warning when the org has no `HeadlessToolkitManage` set; any other assignment failure
-  fails the step. [Repo: tasks/rlm_mcp.py]
+  passes `force__HeadlessToolkitManage`: it logs a warning when the org has no `HeadlessToolkitManage`
+  set in the `force` namespace, and assigns only that set by its Id (an un-namespaced or other
+  package's set of that Name never); any other assignment failure fails the step. [Repo: tasks/rlm_mcp.py]
 - **`headless-360` in `PLATFORM_HOSTED` retires 2027-03-08.** Its replacement,
   `platform_headless`, is in `SALESFORCE_MCP_SERVER` (`-o salesforce_mcp_server True`), so
   `-o platform_servers True` activates `sobject-all` and `headless-360` only. Of the three rows, `platform_sobject_reads` was read
@@ -191,13 +192,13 @@ Re-check any tool name written into a prompt, a connector config or a skill once
 
 ```bash
 # Does the org have the Toolkit? One row, and the field exists.
-sf data query -q "SELECT Id, Name FROM PermissionSet WHERE Name = 'HeadlessToolkitManage'" \
+sf data query -q "SELECT Id, Name, NamespacePrefix FROM PermissionSet WHERE Name = 'HeadlessToolkitManage'" \
   --target-org <sf_alias_or_username>
 sf sobject describe --sobject PermissionSet --target-org <sf_alias_or_username> --json \
   | jq -e '.result.fields[] | select(.name == "PermissionsHeadlessToolkitAccess") | .name'
 
-# Who has it
-sf data query -q "SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'HeadlessToolkitManage'" \
+# Who has it (the platform's set is namespace force; another package's set of that Name is not it)
+sf data query -q "SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'HeadlessToolkitManage' AND PermissionSet.NamespacePrefix = 'force'" \
   --target-org <sf_alias_or_username>
 
 # The app (no row without HeadlessToolkitAccess; a template-built org can return none even

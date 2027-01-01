@@ -102,7 +102,8 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
    switched on by hand in Setup is gone at the next rebuild unless it is in
    `CORE_HOSTED`, `CORE_HOSTED_PRE_264`, `PLATFORM_HOSTED` or `SALESFORCE_MCP_SERVER` in
    `tasks/rlm_mcp.py`. A TSO gets no `SALESFORCE_MCP_SERVER` row or `HeadlessToolkitManage`, and
-   no flow runs on a spin: run `configure_salesforce_mcp_server` and assign the set if it has one.
+   no flow runs on a spin: run `configure_salesforce_mcp_server` by hand (`tso` stops it only
+   in a flow) and assign the set if it has one.
 10. **From 264.15 the Salesforce MCP Server (`platform/headless`) is the hosted path, and
     it needs a registered agent and the Headless Toolkit.** The toolkit comes with the
     edition licence on an org created on 264.15 or later; there is no scratch feature to
@@ -248,9 +249,10 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   `sf data query --use-tooling-api --target-org <sf_alias_or_username> -q "SELECT DeveloperName, MasterLabel, Active FROM
   McpServerAccess WHERE DeveloperName IN ('platform_sobject_reads','platform_headless','industries_pricing_ngp')"`
   returns each with `Active` true, or the ensure run logged it `NOT OFFERED`. Match on `DeveloperName`; labels may differ.
-- **`HeadlessToolkitManage`** (step 6). `SELECT Assignee.Username FROM PermissionSetAssignment WHERE
-  PermissionSet.Name = 'HeadlessToolkitManage'` lists the running user, or the step warned "Not assigned, no such
-  permission set on this org" and `SELECT Id FROM PermissionSet WHERE Name = 'HeadlessToolkitManage'` returns none.
+- **`force__HeadlessToolkitManage`** (step 6). `SELECT Assignee.Username FROM PermissionSetAssignment WHERE
+  PermissionSet.Name = 'HeadlessToolkitManage' AND PermissionSet.NamespacePrefix = 'force'` lists the running user, or the
+  step warned "Not assigned" and `SELECT NamespacePrefix FROM PermissionSet WHERE Name = 'HeadlessToolkitManage'` has
+  no `force` row (no other set of that Name is assigned).
 - **Gateway behaviour** (`tools/list` returns the tools, a call succeeds): not readable from the task
   or these queries. It needs a signed-in client; report it as unverified: human must read back.
 
