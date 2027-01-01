@@ -426,8 +426,8 @@ with spaces, because one unparsable line stops the whole file from loading. `.en
 tracked, so git overwrites local edits to it, and `direnv allow` is needed again when it changes.
 
 The bytecode default sends Python's compiled files to `.pycache/` at the checkout's root, which git ignores;
-it is a cache, so it can be deleted at any time. It grows: it also keeps the bytecode of what the tests import
-from temporary folders, about 110 MB for one run of the pre-merge gate (measured 2027-01-01). To put it elsewhere, set `PYTHONPYCACHEPREFIX` in `.env.local`
+it is a cache, so it can be deleted at any time. One run of the pre-merge gate fills about 29 MB, most of it
+reused by later runs (measured 2027-01-01). To put it elsewhere, set `PYTHONPYCACHEPREFIX` in `.env.local`
 (an absolute path), or `PYTHONPYCACHEPREFIX=""` there to keep the compiled files beside the source.
 It does not cover a process that runs without the variable: a shell that did not load `.envrc`, a child
 started with an environment of its own, or `python -E` and `-I` still write `__pycache__` folders beside the
