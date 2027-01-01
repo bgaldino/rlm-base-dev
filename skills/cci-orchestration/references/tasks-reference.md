@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**340 tasks** across **8 groups**.
+**342 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*244 task(s)*
+*246 task(s)*
 
 ### `activate_agents`
 
@@ -1395,6 +1395,14 @@
 
 ---
 
+### `assign_permission_sets_if_present`
+
+**Description:** assign_permission_sets, except that a name with no PermissionSet on the org is logged as one warning and left out. Any other assignment failure (a refusal, no licence seat) fails the task.
+
+**Class:** `tasks.rlm_mcp.AssignPermissionSetsIfPresent`
+
+---
+
 ### `assign_personas_sales_rep_psg`
 
 **Description:** Assign RLM_Sales_Representative PSG to the sales-rep-user persona using tolerant assignment.
@@ -1489,7 +1497,7 @@
 
 ### `configure_mcp_servers`
 
-**Description:** Activate the hosted Revenue Cloud MCP servers in the task's list (McpServerAccess; not the GA Salesforce MCP Server, platform/headless, which this task does not activate) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API. McpServerDefinition metadata can carry tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the Tooling writes are a repo choice, while McpServerAccess is Tooling-only. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object; headless-360 is the Beta server that retires 2027-03-08). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
+**Description:** Activate the hosted Revenue Cloud MCP servers in the task's list (McpServerAccess; the GA Salesforce MCP Server rows only with -o salesforce_mcp_server True, as configure_salesforce_mcp_server runs it) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API. McpServerDefinition metadata can carry tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the Tooling writes are a repo choice, while McpServerAccess is Tooling-only. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object; headless-360 is the Beta server that retires 2027-03-08). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
 
 **Class:** `tasks.rlm_mcp.ConfigureMcpServers`
 
@@ -1541,6 +1549,19 @@
 - `outputdir`: `robot/rlm-base/results`
 - `usage_rating_procedure`: `RLM Default Rating Discovery Procedure`
 - `create_orders_flow`: `RLM_CreateOrdersFromQuote`
+
+---
+
+### `configure_salesforce_mcp_server`
+
+**Description:** Activate only the Salesforce MCP Server access rows (McpServerAccess via the Tooling API): platform_headless, platform_sobject_reads and industries_pricing_ngp. No Revenue Cloud, platform or custom server is touched. A row the org is not offered is reported as NOT OFFERED and skipped. metadata_experts and salesforce_api_context are never activated. -o operation list also checks the servers configure_mcp_servers manages. Same class as configure_mcp_servers, with -o salesforce_mcp_server True.
+
+**Class:** `tasks.rlm_mcp.ConfigureMcpServers`
+
+**Options:**
+
+- `operation`: `ensure`
+- `salesforce_mcp_server`: `True`
 
 ---
 
@@ -2284,9 +2305,9 @@
 
 ### `deploy_post_mcp`
 
-**Description:** Deploy the MCP client identity — the RLM_McpClient External Client Application (5 components: app, global OAuth settings, OAuth settings, and the two policy sets). Needed by the build's MCP setup, with or without the custom server; not by the GA Salesforce MCP Server (platform/headless), which authenticates a registered agent. Refused on an org created on 264.15 or later, where a new ECA cannot add the mcp_api scope.
+**Description:** Deploy the MCP client identity — the RLM_McpClient External Client Application (5 components: app, global OAuth settings, OAuth settings, and the two policy sets). Needed by the build's MCP setup, with or without the custom server; not by the GA Salesforce MCP Server (platform/headless), which authenticates a registered agent. Refused on an org created on 264.15 or later, where a new ECA cannot add the mcp_api scope: that one refusal on RLM_McpClient_oauth is logged as a warning and the task goes on; any other deploy failure fails it.
 
-**Class:** `cumulusci.tasks.salesforce.Deploy`
+**Class:** `tasks.rlm_mcp.DeployPostMcp`
 
 **Options:**
 

@@ -1,8 +1,8 @@
 # The Build's MCP Surface: Artifacts, Client Setup and Endpoints
 
 Sub-file of [SKILL.md](../SKILL.md). Read this before editing the `mcp` flag surface or connecting a client to it.
-The commands that stand it up are in SKILL.md, *Standing It Up*. This is the pre-264.15 path; for the Salesforce
-MCP Server read [salesforce-mcp-server.md](salesforce-mcp-server.md).
+The commands that stand it up are in SKILL.md, *Standing It Up*. This is the pre-264.15 path plus the build's two
+Salesforce MCP Server steps (the `tso` off rows below); for the server itself read [salesforce-mcp-server.md](salesforce-mcp-server.md).
 
 ## The Surface
 
@@ -12,6 +12,8 @@ MCP Server read [salesforce-mcp-server.md](salesforce-mcp-server.md).
 | Custom tool backing | `ApexClass RLM_CloneSalesTransaction` (+ `RLM_CloneSalesTransactionTest`), 68.0, with the tracker contract | `unpackaged/post_mcp_custom/classes/` | `deploy_post_mcp_custom` |
 | Invocable access | `RLM_McpSalesTransactions` permission set | `unpackaged/post_mcp_custom/permissionsets/` | `deploy_post_mcp_custom` |
 | Hosted servers | `McpServerAccess` activations | `tasks/rlm_mcp.py` → `CORE_HOSTED`, `PLATFORM_HOSTED` | `configure_mcp_servers` |
+| Salesforce MCP Server (`tso` off) | `McpServerAccess` for `platform_headless`, `platform_sobject_reads`, `industries_pricing_ngp` | `tasks/rlm_mcp.py` → `SALESFORCE_MCP_SERVER` | `configure_salesforce_mcp_server` (`prepare_mcp` step 5); read back Active for `platform_sobject_reads` only [Open: [salesforce-mcp-server.md](salesforce-mcp-server.md#access-billing-and-revenue-cloud-tools)] |
+| Toolkit access (`tso` off) | `HeadlessToolkitManage` for the running user; an org without the set logs a warning | `cumulusci.yml` → `prepare_mcp` step 6 | `assign_permission_sets_if_present` |
 | Custom server (optional, `mcp_custom_server`) | `McpServerDefinition RLMSalesTransactions` (label `rlm-sales-transactions`) + 2 tools + 2 API bindings + its access | `tasks/rlm_mcp.py` → `CUSTOM_TOOLS` | `configure_mcp_servers` |
 | Per-person auth | PKCE login | `mcp_auth.py` | one browser click |
 | Connector | multiplex proxy + connector config (direct HTTP entry, no proxy, without the custom server) | `mcp_multiplex_proxy.py`, `write_connector_config.py` | local |
@@ -31,7 +33,7 @@ deploys of `API_CATALOG`, `CLASSIC` and `CONNECT` tools were each measured to wo
 
 ## Without the custom server
 
-`mcp_custom_server: false` builds only the ECA and the hosted activations: steps 2–3 of `prepare_mcp` skip and
+`mcp_custom_server: false` builds only the ECA, the hosted activations and (with `tso` off) steps 5–6: steps 2–3 of `prepare_mcp` skip and
 `configure_mcp_servers` defaults to `custom_server False`. On the client, `RLM_MCP_CUSTOM_SERVER=0` drops the custom
 server, and `write_connector_config.py` then points the client straight at `revenue-cloud`, without the multiplex proxy.
 Turning the flag off does not delete a custom server an earlier build created.

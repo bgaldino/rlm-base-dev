@@ -471,6 +471,7 @@ The following table shows the sequence of all permission-related steps across th
 | 30.13 | `prepare_manufacturing` > `deploy_post_manufacturing_aaf_permissions` | Deploy the `RLM_MFG_AAF` set | `mfg_aaf` |
 | 30.14 | `prepare_manufacturing` > `assign_permission_sets` | `RLM_MFG_AAF` (running user) — the forecast facts and their three custom fields. Writing the facts also takes the license in `RLM_MFG_scratch` | `mfg_aaf` |
 | 36.3 | `prepare_mcp` > `assign_permission_sets` | `RLM_McpSalesTransactions` (running user) — class access to `RLM_CloneSalesTransaction` only, so a non-admin user authorized on the MCP server can call the CLASSIC-bound clone tool. Every other MCP user needs it assigned separately (`sf org assign permset --on-behalf-of`) | `mcp` + `mcp_custom_server` |
+| 36.6 | `prepare_mcp` > `assign_permission_sets_if_present` | `HeadlessToolkitManage` (running user) — manage the Headless Toolkit for the Salesforce MCP Server; not on a Trialforce source org; an org without the set logs a warning | `mcp`, not `tso` |
 
 ---
 
@@ -765,6 +766,7 @@ longer be needed for the batch create; nothing watches for this.
 | `prm` + `prm_pricing` | -- | -- | `RLM_PRM_Pricing` |
 | `large_stx` | -- | -- | `RLM_LargeSalesTransaction` |
 | `mcp` + `mcp_custom_server` | -- | -- | `RLM_McpSalesTransactions` |
+| `mcp`, not `tso` | -- | -- | `HeadlessToolkitManage` |
 | `mfg_guidedselling` | -- | -- | `RLM_MFG_Guided_Selling` |
 | `mfg_core` | -- | `RLM_MFG_scratch` | -- |
 | `mfg_aaf` | -- | -- | `RLM_MFG_AAF` |
