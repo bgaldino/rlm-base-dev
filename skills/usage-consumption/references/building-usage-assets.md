@@ -21,6 +21,26 @@ Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product 
 `--sku` and `--with-sku` resolve the product by SKU and fail with "No product with SKU …";
 `--anchor-sku` and `--link-commitment` match the account's existing asset by its product's SKU.
 
+## Preview a run with `--dry-run`
+
+Add `--dry-run` to the command you mean to run. For each account it prints the writes a real run would make, in
+order, with `<...>` for a value an earlier write returns, sends none and exits 0. It first makes the existing-asset
+check and, with `--binding-target`, the target checks; a failure there is the real run's `FAILED` line and exit 1.
+
+- Not checked: the account, price book, product, price book entry, billing treatment and `--anchor-sku` asset. The
+  first write's own Apex reads them.
+- It does not know the selling model, so the quote line lists the end date, boundary and billing frequency for every
+  model.
+- Still found only after a write: a malformed `--start` without `--ramp-years` (after the Opportunity; the plan prints
+  it as given), `--require-term-end` with a OneTime or Evergreen model (after the Opportunity), `--ramp-years` on a
+  product that cannot ramp (line ramp, after the quote), and a `--link-commitment` anchor without an asset (last step).
+- `--quantity` is not range-checked.
+
+## Arguments refused before any org call
+
+Each exits 2: an option name that is not written in full; `--target-org` given more than once, blank, or with a control
+character; `--timeout` below 1; `--interval` below 0. A real run with `--interval 0` polls without a pause.
+
 ## The chain, and why each step uses what it does
 
 | Step | Mechanism | Why not something else |
