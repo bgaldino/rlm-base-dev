@@ -103,19 +103,25 @@ def context_refusal(procedure: str, library: Optional[Dict], definition: Optiona
     """Why this flow cannot set up ``procedure``, "" when it can. The platform saves a Promotion Execution step only
     with a library on the procedure's context, and this flow makes its library on TRANSACTION_CONTEXT: so the library
     must be on it, and so must the procedure in ``definition``, a Connect graph (None: not read). No library (None)
-    passes only when ``made_later``, for the steps that run before the flow makes it."""
+    passes only when ``made_later``, for the steps that run before the flow makes it. Every context row of the
+    graph must be an object with a name in non-empty text before any is compared, so a match beside another row
+    refuses; two such names pass when one is the transaction context. A graph or a library that is not an object
+    gets the same refusal."""
     if library is None and not made_later:
         return (f"Rule library {TRANSACTION_LIBRARY} is not on this org. Run create_promotions_transaction_library "
                 "first.")
-    if library and library.get("ContextDefinitionName") != TRANSACTION_CONTEXT:
-        where = library.get("ContextDefinitionName") or "no readable context"
+    if library is not None and (not isinstance(library, dict)
+                                or library.get("ContextDefinitionName") != TRANSACTION_CONTEXT):
+        where = (library.get("ContextDefinitionName") if isinstance(library, dict) else None) or "no readable context"
         return (f"Rule library {TRANSACTION_LIBRARY} is on {where}, not on {TRANSACTION_CONTEXT}, which this flow makes it on, and this flow never changes a library. "
                 f"Delete rule library {TRANSACTION_LIBRARY} and run the flow again.")
     if definition is None:
         return ""
-    rows = definition.get("contextDefinitions")  # a row that is not an object, or a name that is not text: unreadable
-    have = [c["name"] if isinstance(c, dict) and isinstance(c.get("name"), str) else ""
-            for c in (rows if isinstance(rows, list) else [])]
+    rows = definition.get("contextDefinitions") if isinstance(definition, dict) else None
+    rows = rows if isinstance(rows, list) else []
+    have = [c.get("name") if isinstance(c, dict) else None for c in rows]
+    if not all(isinstance(name, str) and name for name in have):
+        have = []  # a row that is not an object, or a name that is not non-empty text: no name could be read
     if TRANSACTION_CONTEXT in have:
         return ""
     where = (f"the context definition {', '.join(sorted(have))}" if have and all(have)
@@ -286,12 +292,13 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         this read, the save's fresh read after the switch-off too, so no query runs inside the save. A library
         another person replaces during the run is not seen."""
         if self._library_rows is None:
-            self._library_rows = self._query("SELECT Id, ApiName, Name, ContextDefinitionName, CreatedDate FROM "
-                                             f"RuleLibrary WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
+            rows = self._query("SELECT Id, ApiName, Name, ContextDefinitionName, CreatedDate FROM "
+                               f"RuleLibrary WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
+            self._library_rows = [row for row in rows if isinstance(row, dict)]  # a row that is not one is no library
         return self._library_rows
 
     def _our_library(self) -> Optional[Dict]:
-        return next((l for l in self._libraries() if l["ApiName"] == TRANSACTION_LIBRARY), None)
+        return next((l for l in self._libraries() if l.get("ApiName") == TRANSACTION_LIBRARY), None)
 
     def _ours_is_complete(self, lib: Dict) -> bool:
         return self._is_complete(lib, [name for name, _ in TRANSACTION_TAG_MAPPINGS])
@@ -308,7 +315,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         make, or has promotions switched off. Every setup task asks this first; the removal does not. A name that is this flow's own is never one, also while its library is not on the org."""
         default = self._default_library()
         if default not in ("", TRANSACTION_LIBRARY, LIBRARY_NAME):
-            if any(l["ApiName"] == default for l in self._libraries()):
+            if any(l.get("ApiName") == default for l in self._libraries()):
                 raise CommandException(
                     f"This org's default promotions library is {default}, which this flow did not make, so the flow "
                     "leaves it alone. To keep it, use manage_promotions on its own. To replace it, first take its "

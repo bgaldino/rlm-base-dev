@@ -494,14 +494,34 @@ class Setup(unittest.TestCase):
         self.refused(Org(), mod.ManagePromotionExecutionStep, f"Rule library {OURS} is not on this org", real_save=True)
 
     def test_odd_context_data_gets_the_ordinary_refusal(self):
-        """A row that is not an object, or a name that is not text, is a context whose name could not be read: the
-        check refuses it in its own words and never raises on it."""
+        """A row that is not an object, or a name that is not non-empty text, is a context whose name could not be
+        read: the check refuses it in its own words and never raises on it. The whole list is asked before any name
+        is compared, so a match beside such a row refuses too. A graph, or a library, that is not an object gets the
+        same refusal."""
         lib = {"ContextDefinitionName": mod.TRANSACTION_CONTEXT}
         unreadable = f"P is on no context definition whose name could be read, not on {mod.TRANSACTION_CONTEXT}"
-        for rows in ([{"name": 12}], [{"name": "My_Context"}, {"name": 12}], ["My_Context"], [None, 7], 5, "x"):
+        match = {"name": mod.TRANSACTION_CONTEXT}
+        for rows in ([{"name": 12}], [{"name": "My_Context"}, {"name": 12}], ["My_Context"], [None, 7], 5, "x",
+                     [{"name": 12}, match], [None, match], [match, "x"], [{"name": ""}, match], [match, {}]):
             self.assertIn(unreadable, mod.context_refusal("P", lib, {"contextDefinitions": rows}), rows)
-        self.assertEqual(mod.context_refusal("P", lib, {"contextDefinitions": [{"name": 12},
-                                                                               {"name": mod.TRANSACTION_CONTEXT}]}), "")
+        for graph in ([], [match], "x", 5):
+            self.assertIn(unreadable, mod.context_refusal("P", lib, graph), graph)
+        for library in ([lib], ["x"], 5, "x"):
+            self.assertIn(f"Rule library {OURS} is on no readable context, not on {mod.TRANSACTION_CONTEXT}",
+                          mod.context_refusal("P", library, {"contextDefinitions": [match]}), library)
+        org = Org([OURS])  # a match beside a malformed row, in a task run: refused before any write
+        org.graph_contexts = lambda: [{"name": 12}, match]
+        self.refused(org, mod.ManagePromotionExecutionStep, unreadable.replace("P", SHIPPED, 1), real_save=True)
+        org = Org([OURS])  # a null row in the library query is no library; the rows beside it are read as ever
+        real = org.api
+        org.api = lambda method, path, **kw: (resp({"records": [None, *org.libs]}) if path == "/query/" and
+                                              "FROM RuleLibrary " in kw["params"]["q"] else real(method, path, **kw))
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.assertEqual([w[0] for w in org.writes], ["OVERLAY"])
+        org = Org()
+        org.api = lambda method, path, **kw: (resp({"records": [None]}) if path == "/query/" and
+                                              "FROM RuleLibrary " in kw["params"]["q"] else Org.api(org, method, path, **kw))
+        self.refused(org, mod.ManagePromotionExecutionStep, f"Rule library {OURS} is not on this org")
         org = Org([OURS])  # at the fresh read after the switch-off: refused with the note, before the PATCH
         org.on_read = {4: lambda _steps: setattr(org, "graph_contexts", lambda: [{"name": 12}, "x"])}
         with self.assertRaisesRegex(Exception, "no context definition whose name could be read.*The procedure is "
