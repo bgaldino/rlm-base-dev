@@ -111,7 +111,9 @@ def context_refusal(procedure: str, library: Optional[Dict], definition: Optiona
                 f"Delete rule library {TRANSACTION_LIBRARY} and run the flow again.")
     if definition is None:
         return ""
-    have = [(c or {}).get("name") or "" for c in definition.get("contextDefinitions") or []]
+    rows = definition.get("contextDefinitions")  # a row that is not an object, or a name that is not text: unreadable
+    have = [c["name"] if isinstance(c, dict) and isinstance(c.get("name"), str) else ""
+            for c in (rows if isinstance(rows, list) else [])]
     if TRANSACTION_CONTEXT in have:
         return ""
     where = (f"the context definition {', '.join(sorted(have))}" if have and all(have)

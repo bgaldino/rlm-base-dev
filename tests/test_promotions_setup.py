@@ -484,6 +484,22 @@ class Setup(unittest.TestCase):
                     t._refuse_other_context(graph)
         self.refused(Org(), mod.ManagePromotionExecutionStep, f"Rule library {OURS} is not on this org", real_save=True)
 
+    def test_odd_context_data_gets_the_ordinary_refusal(self):
+        """A row that is not an object, or a name that is not text, is a context whose name could not be read: the
+        check refuses it in its own words and never raises on it."""
+        lib = {"ContextDefinitionName": mod.TRANSACTION_CONTEXT}
+        unreadable = f"P is on no context definition whose name could be read, not on {mod.TRANSACTION_CONTEXT}"
+        for rows in ([{"name": 12}], [{"name": "My_Context"}, {"name": 12}], ["My_Context"], [None, 7], 5, "x"):
+            self.assertIn(unreadable, mod.context_refusal("P", lib, {"contextDefinitions": rows}), rows)
+        self.assertEqual(mod.context_refusal("P", lib, {"contextDefinitions": [{"name": 12},
+                                                                               {"name": mod.TRANSACTION_CONTEXT}]}), "")
+        org = Org([OURS])  # at the fresh read after the switch-off: refused with the note, before the PATCH
+        org.on_read = {4: lambda _steps: setattr(org, "graph_contexts", lambda: [{"name": 12}, "x"])}
+        with self.assertRaisesRegex(Exception, "no context definition whose name could be read.*The procedure is "
+                                               "inactive.*activate_expression_set.py"):
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
+        self.assertEqual(org.writes, [("DEACTIVATE",)])
+
     def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
         """The graph each read returns is the one compared: a change at the preflight's read stops the save before the
         switch-off, a change at the fresh read after it stops it before the PATCH."""
