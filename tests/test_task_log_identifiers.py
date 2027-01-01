@@ -642,8 +642,20 @@ class MalformedAddressTest(LogCase):
     def test_the_helpers_give_a_malformed_address_a_placeholder_and_do_not_raise(self):
         soql_utils = load("soql_utils")
         self.assertEqual("<malformed address>", soql_utils.url_path(self.BAD))
-        reason = soql_utils.network_reason(OSError(f"Failed to parse: {self.BAD}"), self.BAD, USERNAME)
-        self.assertEqual("OSError: Failed to parse: <malformed address>", reason)
+        # Nothing to find the host by, so none of the text is kept: requests quotes a part of such an address.
+        reason = soql_utils.network_reason(OSError("Failed to parse: '[bad' is not a valid host"), self.BAD, USERNAME)
+        self.assertEqual("OSError: <malformed address>", reason)
+
+    def test_an_address_that_is_not_one_is_never_shown_and_never_raises(self):
+        soql_utils = load("soql_utils")
+        for address in (f"{HOST}/services/data/v68.0/things", HOST, f"///{HOST}/p", "/next", b"https://x/y", None, 7, ["x"], ""):
+            with self.subTest(address=address):
+                self.assertEqual("<malformed address>", soql_utils.url_path(address))
+                self.assertEqual("OSError: <malformed address>",
+                                 soql_utils.network_reason(OSError(f"at {HOST}"), address, USERNAME))
+        # A username that is not text is still replaced, and the host next to other letters too.
+        self.assertEqual("OSError: <username> failure-<instance>x",
+                         soql_utils.network_reason(OSError(f"7 failure-{HOST.upper()}x"), INSTANCE, 7))
 
     def test_a_real_request_to_a_malformed_address_keeps_the_original_error(self):
         import requests
@@ -653,8 +665,7 @@ class MalformedAddressTest(LogCase):
         with self.assertRaises(module.ContextRequestRefused) as raised:
             task._make_request("get", self.BAD)
         self.assertIsInstance(raised.exception.__cause__, requests.RequestException)
-        self.assertIn("GET <malformed address> failed: ", str(raised.exception))
-        self.assertNotIn(self.BAD, str(raised.exception))
+        self.assertEqual("GET <malformed address> failed: InvalidURL: <malformed address>", str(raised.exception))
 
     def test_a_retry_line_for_a_malformed_address_does_not_raise(self):
         import time
@@ -667,8 +678,8 @@ class MalformedAddressTest(LogCase):
         with mock.patch.object(time, "sleep"), \
                 mock.patch.object(module.requests, "request", side_effect=[dropped, answered]):
             logged = self.logged(lambda: task._make_request("get", self.BAD))
-        self.assertIn("GET <malformed address> failed on attempt 1/", logged)
-        self.assertNotIn(self.BAD, logged)
+        self.assertIn("GET <malformed address> failed on attempt 1/3 (ConnectionError: <malformed address>)", logged)
+        self.assertNotIn("bad", logged)
 
 
 class ContextRequestRaisedTest(LogCase):
@@ -703,6 +714,13 @@ class ContextRequestRaisedTest(LogCase):
                 self.assertRaises(module.ContextRequestRefused) as caught:
             task._make_request("get", RestCallTest.URL)
         self.assertNotIn(HOST, str(caught.exception))
+
+    def test_a_dropped_connection_that_names_the_user_raises_neither_name(self):
+        import requests
+
+        dropped = requests.exceptions.ConnectionError(f"{USERNAME.upper()} at {HOST}:443")
+        self.assertEqual(f"GET {self.PATH} failed: ConnectionError: <username> at <instance>:443",
+                         self.raised(side_effect=dropped))
 
     def test_a_refusal_raises_the_path(self):
         self.assertEqual(f"GET {self.PATH} was refused (HTTP 400): refused", self.raised(return_value=RestCallTest.REFUSED))

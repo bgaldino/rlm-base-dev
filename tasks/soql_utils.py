@@ -14,26 +14,39 @@ def soql_quote(value) -> str:
 MALFORMED_ADDRESS = "<malformed address>"
 
 
+def _host_and_path(url):
+    """(host, path) of a full address; (None, None) when it has no host to read (malformed, no scheme, not text)."""
+    if not isinstance(url, str):
+        return None, None
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:  # an unmatched bracket in the address
+        return None, None
+    return (host, parts.path) if host else (None, None)
+
+
 def url_path(url) -> str:
     """An address for the log: its path, without the host (the host names the org, and the log is kept)."""
-    try:
-        return urlsplit(url).path
-    except ValueError:  # an unmatched bracket in the address
-        return MALFORMED_ADDRESS
+    path = _host_and_path(url)[1]
+    return MALFORMED_ADDRESS if path is None else path
 
 
 def network_reason(error, url, username=None) -> str:
     """A failed connection for the log: the error's class and text, with the username and the instance's
-    host replaced where they appear literally (both name the org, and the log is kept)."""
+    host replaced where they appear literally (both name the org, and the log is kept).
+
+    When the address has no host to read, none of the text is kept: the error may quote a part of that
+    address, and there is nothing to find the host by. Error handlers call this, so it never raises.
+    """
+    host = _host_and_path(url)[0]
+    if not host:
+        return f"{type(error).__name__}: {MALFORMED_ADDRESS}"
     text = str(error)
-    try:
-        host = (urlsplit(url).hostname, "<instance>")
-    except ValueError:  # no host to read: the whole address goes, so this never hides the error it reports
-        host = (url, MALFORMED_ADDRESS)
     # The username first: it may hold the host.
-    for literal, label in ((username, "<username>"), host):
+    for literal, label in ((username, "<username>"), (host, "<instance>")):
         if literal:
-            text = re.sub(re.escape(literal), label, text, flags=re.IGNORECASE)
+            text = re.sub(re.escape(str(literal)), label, text, flags=re.IGNORECASE)
     return f"{type(error).__name__}: {text}"
 
 
