@@ -78,7 +78,6 @@ skill's SKILL.md, and count the account's assets before the run, because every r
 import argparse
 import csv
 import datetime as dt
-import os
 import shutil
 import subprocess
 import sys
@@ -357,12 +356,12 @@ def main():
         folder = skill_output_root(HERE.parent) / "logs"
         folder.mkdir(parents=True, exist_ok=True)
         fd, results = tempfile.mkstemp(prefix="renewal_bucket_results_", suffix=".csv", dir=folder)
-    except OSError as exc:
+        fh = open(fd, "w", newline="")
+    except (OSError, RuntimeError) as exc:  # RuntimeError: RLM_OUTPUT_ROOT begins with ~ and a name that is no user's
         print(f"FATAL: no place for the results file: {exc}. Nothing was built.", file=sys.stderr)
         return 2
-    os.close(fd)
     failures = []
-    with open(results, "w", newline="") as fh:
+    with fh:
         w = csv.writer(fh)
         w.writerow(["n", "bucket", "start", "end", "sku", "account", "status"])
         for i, r in enumerate(plan, 1):

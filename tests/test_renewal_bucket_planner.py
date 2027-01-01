@@ -241,8 +241,14 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
     check("a failed build exits 1", drive(*GOOD, child=1)[0], 1)
 
     Path(_tmp, "taken").write_text("")
-    with mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": os.path.join(_tmp, "taken")}):
-        code, _, calls = drive(*GOOD)
-        check("no place for the results file: exit 2, no build", (code, len(calls)), (2, 0))
+    for label, root in (("a file is in its place", os.path.join(_tmp, "taken")), ("a ~ of no user", "~no-such-user-here/out")):
+        with mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": root}):
+            code, err, calls = drive(*GOOD)
+            check(f"no place for the results file, {label}: exit 2, one line, no build",
+                  (code, err.count("\n"), len(calls)), (2, 1, 0))
+    with mock.patch.object(m, "open", mock.Mock(side_effect=PermissionError("no")), create=True):
+        code, err, calls = drive(*GOOD)
+        check("the results file cannot be opened: exit 2, one line, no build",
+              (code, err.count("\n"), len(calls)), (2, 1, 0))
 
 sys.exit(harness.finish())
