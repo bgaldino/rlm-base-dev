@@ -15,8 +15,9 @@ python scripts/build_quote_to_asset.py --target-org <sf-alias> \
     --sku QB-DB --start 2026-06-01 --end 2027-05-31
 ```
 
-A real run whose arguments parsed exits 0 when every account reaches an asset with usage buckets, 1 otherwise. A
-refused argument exits 2 before any account is processed, and a dry run's exit 0 means only that the plan printed.
+A real run whose arguments parsed exits 0 when every account reaches an asset, 1 otherwise. With the default
+verification (no `--skip-usage-verify`), an account counts only if its asset has usage buckets. A refused argument
+exits 2 before any account is processed, and a dry run's exit 0 means only that the plan printed.
 
 Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product you use.
 `--sku` and `--with-sku` resolve the product by SKU and fail with "No product with SKU …";

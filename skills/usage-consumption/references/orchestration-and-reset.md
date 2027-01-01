@@ -82,8 +82,9 @@ period dates can be edited.
 ## Preview with `orchestrate --dry-run`
 
 `python scripts/qb_usage.py orchestrate --target-org <alias> --dry-run` starts nothing. It makes the same check for
-the Apex class and the flow (exit `3` if one is not found), reads the count of pending journals, prints it with the
-`--passes`, `--interval`, `--max-wait` and `--quiet-window` a real run would use, and exits `0`.
+the Apex class and the flow (exit `3` if one is not found), reads the count of pending journals, prints it and exits
+`0`. With `--passes` of 1 or more it also prints the `--passes`, `--interval`, `--max-wait` and `--quiet-window` a
+real run would use.
 
 The plan lists what a real run would attempt with these arguments. Steps marked "if ..." depend on what the org holds,
 and the plan does not predict a step that the real run skips or refuses because of what the org holds.

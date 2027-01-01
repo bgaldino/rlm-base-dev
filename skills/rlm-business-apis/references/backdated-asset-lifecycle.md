@@ -370,8 +370,8 @@ and the plan does not predict a step that the real run skips or refuses because 
 - A malformed `--effective` ends in a traceback, with or without `--dry-run`.
 
 The script refuses, with exit 2 and before any org call: an option name that is not written in full; `--target-org`
-given more than once, blank, or with a control character; and a blank `--asset` or `--order` (empty or spaces), in a
-real run as in a preview.
+given more than once, blank, or with a control character; and a blank value (empty or spaces) for the asset or order
+the run would use, in a real run as in a preview.
 
 - Scenarios: `amend-up`, `amend-down`, `cancel`, `renew-expired`, `renew-early`,
   `billing-frequency`, `transfer`, `swap`, `upgrade`, `downgrade`, `rollback`.

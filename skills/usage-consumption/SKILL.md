@@ -154,7 +154,7 @@ For a real run whose arguments parsed (a refused one exits `2` before any job ch
 | Exit | Meaning |
 |---|---|
 | `0` | Journals aggregated **and** rating jobs finished — safe to verify a period past its wait |
-| `1` | Not ready: journals pending, or rating jobs still running |
+| `1` | Not ready: journals pending, rating jobs still running, or no pass ran |
 | `2` | Stalled, no job running: runs paused, a job failed, or (usually) the period closed before the usage was recorded |
 | `3` | Nothing started: the class or flow it calls was not found; the output names which |
 
