@@ -330,7 +330,7 @@ expect("a group ramp's plan", plan(lines), [
     HEAD, OPPORTUNITY.replace("2028", "2029"), QUOTE.format(end="2027-04-30") + ", in one quote line group",
     *numbered(3, "place <group id> as yearly segment 1 (EditGroup)", "clone segment 1 into segment 2",
               "clone segment 2 into segment 3", "place a RampScheduleGroup on <quote id>, if the quote has none",
-              "update the segments that are not under <ramp schedule group id>",
+              "update the segments that are not under <ramp schedule group id>, if any",
               "place the segment quantities 1.0, 2.0, 3.0", *ORDER)])
 
 code, lines, queries, others = dry_run(*DATES, "--link-commitment", "ANCHOR")
@@ -349,6 +349,16 @@ expect("the plan carries the options a build is given", (code, others, plan(line
 code, lines, queries, others = dry_run(*DATES, "--accounts", "A,B")
 expect("each account gets a plan", (code, len(queries), others, lines.count(HEAD), lines[-1:]),
        (0, 2, [], 2, ["2/2 account(s) planned (--dry-run: nothing was sent)"]))
+
+REPEATED = ("  repeated     if the earlier entry builds its asset, a real run stops at the existing-asset check unless "
+            "--allow-existing-asset")
+code, lines, queries, others = dry_run(*DATES, "--accounts", "A,B,a,A")
+expect("an account named again gets the line that says where a real run stops, and is not in the count",
+       (code, len(queries), others, lines.count(HEAD), lines.count(REPEATED), lines[-1:]),
+       (0, 2, [], 2, 2, ["2/4 account(s) planned (--dry-run: nothing was sent)"]))
+code, lines, queries, others = dry_run(*DATES, "--accounts", "A,A", "--allow-existing-asset")
+expect("with --allow-existing-asset it gets its plan", (code, others, lines.count(HEAD), lines.count(REPEATED), lines[-1:]),
+       (0, [], 2, 0, ["2/2 account(s) planned (--dry-run: nothing was sent)"]))
 
 code, lines, _, others = dry_run(*DATES, rows=[{"Id": "02iA"}])
 expect("an existing asset stops a dry run as it stops a build", (code, others, plan(lines)), (1, [], []))

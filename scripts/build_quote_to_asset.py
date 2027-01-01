@@ -1060,7 +1060,7 @@ def planned_writes(account, args, line_end):
             writes += ["place <group id> as yearly segment 1 (EditGroup)",
                        *(f"clone segment {n - 1} into segment {n}" for n in range(2, args.ramp_years + 1)),
                        "place a RampScheduleGroup on <quote id>, if the quote has none",
-                       "update the segments that are not under <ramp schedule group id>"]
+                       "update the segments that are not under <ramp schedule group id>, if any"]
         else:
             writes.append(f"ramp <quote line id> into {args.ramp_years} yearly segments (ramp-deal-create)")
         writes.append(quantities)
@@ -1407,8 +1407,13 @@ def main():
     print(f"org={args.target_org}  sku={args.sku}  {args.start} -> {args.end}  "
           f"accounts={len(accounts)}")
 
-    failures = []
-    for account in accounts:
+    failures, repeats = [], 0
+    for n, account in enumerate(accounts):
+        if args.dry_run and not args.allow_existing_asset and account.lower() in map(str.lower, accounts[:n]):
+            print(f"\n{'=' * 74}\n{account}\n{'=' * 74}\n  repeated     if the earlier entry builds its asset, a real run "
+                  "stops at the existing-asset check unless --allow-existing-asset")
+            repeats += 1
+            continue
         try:
             build_one(args.target_org, account, args)
         except StepError as exc:
@@ -1419,7 +1424,7 @@ def main():
             failures.append((account, "sf CLI timeout"))
 
     print(f"\n{'=' * 74}")
-    ok = len(accounts) - len(failures)
+    ok = len(accounts) - len(failures) - repeats
     outcome = ("created an asset (usage buckets NOT verified: --skip-usage-verify)"
                if args.skip_usage_verify else "reached an asset with usage buckets")
     if args.dry_run:

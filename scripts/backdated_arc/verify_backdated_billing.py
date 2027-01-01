@@ -866,7 +866,7 @@ def scenario_defaults(scenario, effective, years=1):
 def planned_steps(args, effective, start, end, quantity):
     """What a run of these arguments does after its first reads, in order, for --dry-run."""
     invoice = "generate and post the invoice(s) for the new {} schedules due by " + str(TODAY)
-    activate = "fill the order's billing and shipping fields, then activate it"
+    activate = "if the {} is not Activated: fill its billing and shipping fields, then activate it"
     if args.asset:
         steps = [f"uses --asset {args.asset}: no build and no first invoice"]
     else:
@@ -875,32 +875,32 @@ def planned_steps(args, effective, start, end, quantity):
         steps = [f"build the asset: {shlex.join(command)}", invoice.format("asset's billing")]
     if args.prepare_only:
         return steps
-    on, from_quote = f"effective {effective}", "create an order from the quote"
+    on = f"effective {effective}"
     ramp = f", as a Yearly ramp of {args.renewal_ramp_years} segments" if args.renewal_ramp_years else ""
-    swap = [f"{args.scenario}: to {args.to_sku} ({args.selling_model}), {on}", from_quote]
+    swap = [f"{args.scenario}: to {args.to_sku} ({args.selling_model}), {on}"]
     actions = {
         "amend-up": [f"initiateAmendment: quantity +1, {on}"],
         "amend-down": [f"initiateAmendment: quantity -1, {on}"],
         "rollback": [f"initiateAmendment: quantity +1, {on}"],
         "cancel": [f"initiateCancellation: {on}"],
         "renew-expired": [f"initiateRenewal: {on}"],
-        "renew-early": [f"initiateRenewal: {on}{ramp}", from_quote],
+        "renew-early": [f"initiateRenewal: {on}{ramp}"],
         "billing-frequency": [f"initiateAmendment: quantity 0, {on}",
                               "set the quote line's QuoteAction to FieldAmendment (Apex)",
-                              f"place the quote line with billing frequency {args.to_frequency}", from_quote],
+                              f"place the quote line with billing frequency {args.to_frequency}"],
         "transfer": [f"initiateTransfer: to account {args.target_account!r}, {on}"],
         "swap": swap, "upgrade": swap, "downgrade": swap,
     }
     if args.order:
         steps += [f"uses --order {o}" if o.startswith("801") else f"create an order from quote {o}" for o in args.order]
     else:
-        steps += actions[args.scenario]
+        steps += [*actions[args.scenario], "if the action returns a quote: create an order from it"]
     if args.scenario == "transfer":
-        return steps + ["fill the billing and shipping fields of the source order, then activate it; then the same "
-                        "for the target order", invoice.format("billing") + ", one run per account"]
-    steps += [activate, invoice.format("billing")]
+        return steps + [activate.format("source order"), activate.format("target order"),
+                        invoice.format("billing") + ", one run per account"]
+    steps += [activate.format("order"), invoice.format("billing")]
     if args.scenario == "rollback":
-        steps.append("initiateRollBackLastAction: the run passes if the platform refuses it")
+        steps.append('initiateRollBackLastAction: the run passes only if the refusal says "period has started"')
     return steps
 
 
@@ -943,7 +943,9 @@ def main():
                          "with --asset, the asset; it does not check anything else, such as whether the account already "
                          "has a --sku asset, which stops a real run")
     args = ap.parse_args()
-    for v in [args.asset] + (args.order or []):
+    for option, v in [("--asset", args.asset), *(("--order", o) for o in args.order or [])]:
+        if v is not None and not v.strip():
+            ap.exit(2, f"{ap.prog}: error: {option} is blank, as an unset shell variable gives; give a record id\n")
         if v and not is_record_id(v):
             ap.error(f"{v!r} is not a Salesforce record id")
     if args.renewal_ramp_years and args.scenario != "renew-early":
