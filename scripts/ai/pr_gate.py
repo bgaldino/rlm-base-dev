@@ -1240,6 +1240,8 @@ CHECKS = [
                   # and cumulusci.yml, through the generator and the org reader.
                   "scripts/report_org_needs.py", "scripts/ai/generate_skill_manifest.py",
                   "scripts/verify_org_state.py", "skills/", "tests/test_report_org_needs.py",
+                  # Those two import these when they start.
+                  "scripts/_output_root.py", "scripts/soql_literal.py", "scripts/ai/analyze_agent_tooling.py",
                   "tests/test_prepare_constraints_validation.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
