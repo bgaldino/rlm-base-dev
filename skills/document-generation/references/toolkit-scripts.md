@@ -116,9 +116,11 @@ warn about such a partial match and go on.
 ## Download
 
 Without `--output`, the file is named by the base name of the title in the org, in the current folder (a file without an
-extension gets `.bin`). An existing name, a dangling link too, is exit 2, unless `DOCGEN_FORCE_OVERWRITE` is exactly `1`.
+extension gets `.bin`). The command checks for an existing destination first: an existing name, a dangling link too, is
+exit 2, unless `DOCGEN_FORCE_OVERWRITE` is exactly `1`. A destination that cannot be examined (a folder without search
+permission, for example) is `cannot write the file`, exit 2, before anything is requested.
 The bytes go to a temporary file `.docgen-*` in the destination's folder, which gets its name only when complete: through
-a hard link, or under overwrite by replacing the old file.
+a hard link, or under overwrite by replacing the old file. The saved file has a new file's normal permissions.
 
 ## How the ODT scripts behave
 
@@ -190,8 +192,9 @@ Template scripts:
 - A folder that another user or program can write to during the run is not protected. Inherited access lists are not
   modelled.
 - A refused cleanup, or a kill that Python cannot catch, leaves the temporary `.docgen-*` file.
-- A name that is too long is found after the download (exit 1). A title that ends in `/` gives the bare extension as the
-  file's name.
+- A title that ends in `/` gives the bare extension as the file's name.
+- An interrupt in the instant the temporary file is made can leave it behind.
+- An output name that the terminal's encoding cannot print gives an error from Python, not one line.
 - `download` saves a direct 200 answer as it is; the content is not checked.
 - The REST calls of `manage` have no timeout: a connection that hangs, hangs the command.
 - Ctrl-C during a write gets no line about its outcome: look in the org.
