@@ -2224,15 +2224,16 @@ def test_overlay_multi_version_target_and_name_guard():
     check("CCI overlay refuses before any write while another version is active",
           both["error"] is not None and "rewrite C_V1 while active" in both["error"]
           and both["writes"] == [])
-    check("CCI overlay: the deactivate command names the org's username, never the token",
+    check("CCI overlay: the deactivate command leaves the org to the reader",
           both["error"] is not None and "activate_expression_set.py --target-org "
-          "user@org.test --expression-set C --version C_V1 --deactivate --no-cascade "
-          "--confirm" in both["error"] and "NOT-THIS" not in both["error"])
+          "<sf_alias_or_username> --expression-set C --version C_V1 --deactivate --no-cascade "
+          "--confirm" in both["error"] and "user@org.test" not in both["error"]
+          and "NOT-THIS" not in both["error"])
 
 
 def test_label_restore_failure_prints_a_runnable_relabel_command():
     # A failed CCI label restore prints a relabel_expression_set.py command that
-    # runs as printed: the org's username, the set, the version, and a labels file
+    # runs once the org is filled in: the set, the version, and a labels file
     # holding only the steps the version still has.
     import json as _json
     import logging
@@ -2434,10 +2435,11 @@ def test_delete_refuses_an_active_null_rank_version():
     check("CCI delete: an active null-Rank version is refused before any write",
           error is not None and "Delete refused" in str(error)
           and "Enter a valid rank" in str(error) and task.calls == [])
-    check("CCI delete: the remedy commands name the org's username, never the token",
-          error is not None and "--target-org user@org.test --expression-set ESX "
+    check("CCI delete: the remedy commands leave the org to the reader",
+          error is not None and "--target-org <sf_alias_or_username> --expression-set ESX "
           "--version ESX_V1 --deactivate --no-cascade --confirm" in str(error)
-          and "NOT-THIS" not in str(error) and "<" not in str(error))
+          and "NOT-THIS" not in str(error) and "user@org.test" not in str(error)
+          and "<" not in str(error).replace("<sf_alias_or_username>", ""))
 
     # The lifecycle's own check (a caller that skipped its pre-check) fills them too,
     # reading the set's DeveloperName from the definition.
@@ -2455,10 +2457,10 @@ def test_delete_refuses_an_active_null_rank_version():
         backstop = ""
     except TaskOptionsError as exc:
         backstop = str(exc)
-    check("CCI lifecycle refusal: commands carry the org's username and the set's name",
-          "--target-org user@org.test --expression-set ESX_Set --version ESX_V1 "
+    check("CCI lifecycle refusal: commands carry the set's name and leave the org to the reader",
+          "--target-org <sf_alias_or_username> --expression-set ESX_Set --version ESX_V1 "
           "--deactivate --no-cascade --confirm" in backstop
-          and "sf data update" not in backstop)
+          and "user@org.test" not in backstop and "sf data update" not in backstop)
 
 
 def test_patch_sobject_row_lock_by_error_code():
@@ -2562,10 +2564,11 @@ def test_import_replace_refuses_a_version_rebind():
     single = [{"Id": "9QM1", "ApiName": "RLM_DefaultPricingProcedure_V1", "Name": "P",
                "IsActive": True, "VersionNumber": 1, "Rank": None}]
     error, writes = run(single, "RLM_DefaultPricingProcedure_V1")
-    check("CCI import: a null-Rank refusal names the org's username, the set and "
+    check("CCI import: a null-Rank refusal names the set, a placeholder for the org and "
           "activate_after_import, before any write",
           error is not None and writes == []
-          and "--target-org user@org.test --expression-set RLM_DefaultPricingProcedure "
+          and "user@org.test" not in str(error)
+          and "--target-org <sf_alias_or_username> --expression-set RLM_DefaultPricingProcedure "
           "--version RLM_DefaultPricingProcedure_V1" in str(error)
           and "activate_after_import false" in str(error)
           and "NOT-THIS" not in str(error))

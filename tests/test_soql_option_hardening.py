@@ -1224,7 +1224,7 @@ def linked_warning(answer):
     """What _set_context_active(False) warns for ``answer``, the (HTTP status, body) of the list of linked definitions."""
     t, seen, sent = _ctx.ManageContextDefinition.__new__(_ctx.ManageContextDefinition), [], []
     t.logger = types.SimpleNamespace(info=lambda *a, **k: None, warning=seen.append)
-    t._build_url_and_headers = lambda path: (path, {})
+    t._build_url_and_headers = lambda path: (f"https://x/{path}", {})
     t._deactivated_ids = []
 
     def request(method, url, **k):
