@@ -307,6 +307,8 @@ def test_a_row_without_what_was_asked_for():
             ("an empty license row", "dpe-license", "FROM PermissionSetLicense", [{}]),
             ("a license row with another name", "dpe-license", "FROM PermissionSetLicense",
              [{"DeveloperName": "mark-raw-text"}]),
+            ("a license row whose name has a long s for an s", "dpe-license", "FROM PermissionSetLicense",
+             [{"DeveloperName": "DataProce\u017f\u017fingEnginePsl"}]),
             ("one good license row and one empty one", "contracts-license", "FROM PermissionSetLicense",
              [{"DeveloperName": "ContractManagementUser"}, {}]),
             ("a flow row without IsActive", "usage-tools", "FROM FlowDefinitionView", [{"ApiName": flow}]),
@@ -323,6 +325,14 @@ def test_a_row_without_what_was_asked_for():
         check(f"{label} for the org itself: exit 2, one line, and no further call",
               code == 2 and len(calls) == 1 and len(err.splitlines()) == 1
               and "does not show an org" in err, (code, out, err, calls))
+    for active in (True, False):  # in either order
+        rows = [{"ApiName": flow, "IsActive": active}, {"ApiName": flow, "IsActive": not active}]
+        code, out, _, _ = run_check({"rows": {"FROM FlowDefinitionView": rows}}, "--need", "usage-tools")
+        check(f"two rows for one flow, the first {'' if active else 'not '}active: could not tell",
+              code == 1 and "Could not tell: usage-tools" in out and "rows that disagree" in out
+              and "Not present" not in out, out)
+    check("a Kelvin sign is no k", tool.usable("object", [{"object": "Kit"}], {"QualifiedApiName": "KIT"})
+          and not tool.usable("object", [{"object": "Kit"}], {"QualifiedApiName": "\u212ait"}))
     row = {"DeveloperName": "dataprocessingenginepsl"}
     code, out, _, _ = run_check({"rows": {"FROM PermissionSetLicense": [row]}}, "--need", "dpe-license")
     check("a name in another case is the same name, as in the query", code == 0, out)
@@ -414,6 +424,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=94)
+    harness = Harness("report_org_needs", expected=98)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

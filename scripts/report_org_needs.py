@@ -21,7 +21,7 @@ more than once; without either, every need and every skill.
 It is a report and changes nothing. "Not present" is no fault: an org that this repository did not
 build often lacks its optional parts on purpose. The queries were measured as an admin user; as
 another user, read "not present" as could not tell. A need that is present shows that the thing
-exists, not that the skill will work.
+exists, not that the skill will work, and `check` trusts a well-formed answer from `sf`.
 
 It needs this repository's files (a clone or a plugin install), not a skills-only copy. The tasks
 and steps are read with PyYAML; without it they are left out, and the output says so.
@@ -258,33 +258,37 @@ def ask(org: str, query: str, read=read_org) -> list:
 
 def _name(kind: str, item: dict) -> str:
     """The name an answer's row gives back for one item, in the case `missing_items` compares."""
-    return item[kind].rpartition(".")[2].casefold()
+    return item[kind].rpartition(".")[2].lower()
 
 
 def usable(kind: str, items: list[dict], row: object) -> bool:
     """Whether a row holds what its query selected: the Id of a record, or the name of a thing that
-    was asked for, and for a flow whether it is active."""
+    was asked for, and for a flow whether it is active. API names are ASCII: `lower` alone would
+    take the Kelvin sign for a k."""
     if not isinstance(row, dict):
         return False
     if kind == "record":
         return isinstance(row.get("Id"), str) and bool(_ID.fullmatch(row["Id"]))
     name = row.get(_ROW_KEY[kind])
-    return (isinstance(name, str) and name.casefold() in [_name(kind, item) for item in items]
+    return (isinstance(name, str) and name.isascii() and name.lower() in [_name(kind, item) for item in items]
             and (kind != "flow" or isinstance(row.get("IsActive"), bool)))
 
 
 def missing_items(kind: str, items: list[dict], rows: list) -> list[str]:
-    """What the rows of one query do not show, in words. NoAnswer for a row that cannot be used."""
+    """What the rows of one query do not show, in words. NoAnswer for a row that cannot be used,
+    and for rows that disagree on whether a flow is active."""
     if not all(usable(kind, items, row) for row in rows):
         raise NoAnswer("sf's answer has a row without the values that were asked for")
     if kind == "record":  # any row is the thing
         return [] if rows else [describe(items[0])]
     missing = []
     for item in items:
-        mine = [row for row in rows if row[_ROW_KEY[kind]].casefold() == _name(kind, item)]
+        mine = [row for row in rows if row[_ROW_KEY[kind]].lower() == _name(kind, item)]
         if not mine:
             missing.append(describe(item))
-        elif kind == "flow" and not any(row["IsActive"] for row in mine):
+        elif kind == "flow" and not all(row["IsActive"] for row in mine):
+            if any(row["IsActive"] for row in mine):
+                raise NoAnswer("sf's answer has rows that disagree on whether a flow is active")
             missing.append(f"{describe(item)} (the flow is there, with no active version)")
     return missing
 
