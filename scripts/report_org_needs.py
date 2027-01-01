@@ -98,8 +98,12 @@ def load(root: Path) -> tuple[dict[str, gen.Skill], dict[str, dict]]:
     if not (root / gen.ORG_NEEDS).is_file():
         raise Unusable(f"{gen.ORG_NEEDS} is not here: this needs the repository's files (a clone "
                        f"or a plugin install)")
-    skills, problems = gen.index_skills(root, gen._listed_files(root))
-    needs, found = gen.check_org_needs(root, skills, complete=not problems)
+    try:
+        skills, problems = gen.index_skills(root, gen._listed_files(root))
+        needs, found = gen.check_org_needs(root, skills, complete=not problems)
+    except OSError as exc:  # a SKILL.md that is a folder, or that this user may not read
+        raise Unusable(f"{exc.filename or 'a skill file'} cannot be read "
+                       f"({type(exc).__name__})") from exc
     if problems + found:
         raise Unusable(f"{(problems + found)[0]} (all problems: python "
                        f"scripts/ai/generate_skill_manifest.py --check)")

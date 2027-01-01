@@ -168,6 +168,14 @@ def test_a_registry_the_generator_refuses():
         check("a skill that names an unknown need: exit 2, naming the skill and the generator",
               code == 2 and out == "" and "skills/s/SKILL.md" in err
               and "generate_skill_manifest.py --check" in err, (code, out, err))
+    with TemporaryDirectory() as root:
+        Path(root, "skills/s/SKILL.md").mkdir(parents=True)  # a folder where the file should be
+        Path(root, "config").mkdir()
+        Path(root, gen.ORG_NEEDS).write_text('{"version": 1, "needs": {}}', encoding="utf-8")
+        code, out, err = run("explain", "--root", root)
+        check("a SKILL.md that cannot be opened: exit 2 and one line that names it, no traceback",
+              code == 2 and out == "" and len(err.splitlines()) == 1
+              and "skills/s/SKILL.md cannot be read" in err, (code, out, err))
 
 
 def test_check_on_an_org_that_has_everything():
@@ -431,6 +439,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=108)
+    harness = Harness("report_org_needs", expected=109)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
