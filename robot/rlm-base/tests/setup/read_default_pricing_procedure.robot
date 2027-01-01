@@ -26,7 +26,14 @@ ${PICKER}                               ${STEP}//*[self::select or @role='combob
 Read Default Pricing Procedure
     Set Window Size    1920    1080
     Open Revenue Settings Page
-    Wait Until Page Contains Element    ${TITLE}    timeout=60s
+    ${loaded}=    Run Keyword And Return Status    Wait Until Page Contains Element    ${TITLE}    timeout=60s
+    IF    not ${loaded}
+        # As in configure_revenue_settings.robot: the Setup content frame can stay blank after a load.
+        Capture Page Screenshot
+        Log    The Revenue Settings page did not show its pricing step after 60s; reopening it once.    WARN
+        Open Revenue Settings Page
+        Wait Until Page Contains Element    ${TITLE}    timeout=60s
+    END
     ${selected}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${PILL}    timeout=15s
     IF    not ${selected}
         # A click shows the content of a step with nothing selected; it can also collapse a step that is just late.

@@ -20,7 +20,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-import tasks.robot_utils, tasks.soql_utils  # noqa: E402,F401  (load before cumulusci shadows the tasks namespace)
+import tasks, tasks.robot_utils, tasks.soql_utils  # noqa: E402,F401  (load before cumulusci shadows the tasks namespace)
 import tasks.rlm_configure_revenue_settings as revenue  # noqa: E402
 from tasks.rlm_configure_revenue_settings import (  # noqa: E402
     BASE_CONTEXT,
@@ -69,8 +69,16 @@ def _passes(q, label="P"):
     return True
 
 
-def _task_log():
-    """What the task logs on a successful run, and the Robot command it started."""
+def _task_log(options=None, selected="", read_error=None):
+    """What the task logs on a successful run, and the Robot command it started. ``selected`` is the pricing
+    procedure the Revenue Settings page selects, as the reader returns it; ``read_error`` fails the reader."""
+    logged, cmds, reads, checks = _task_run(options, selected, read_error)
+    return logged, cmds[0]
+
+
+def _task_run(options=None, selected="", read_error=None, seen=None):
+    """Run the task: its log, the Robot commands it started, the reader's calls and the context checks it asked.
+    ``seen``, a dict, gets the commands and checks also when the task raises."""
     repo = pathlib.Path(__file__).resolve().parent.parent
     task = object.__new__(revenue.ConfigureRevenueSettings)
     task.org_config = SimpleNamespace(username="someone@example.com", name="my-scratch", scratch=True)
@@ -87,13 +95,79 @@ def _task_log():
         commands.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
+    reads = []
+
+    def reader(org_config, repo_root, unchanged="This task changed no promotions setup."):
+        reads.append((org_config, repo_root, unchanged))
+        if read_error:
+            raise TaskOptionsError(f"{read_error} {unchanged}")
+        return selected
+
+    # The task imports the reader when it runs; the promotions module that holds it is not loaded here.
+    promotions = SimpleNamespace(read_default_pricing_procedure=reader)
     with tempfile.TemporaryDirectory() as out, mock.patch.object(revenue.subprocess, "run", fake_robot), \
-            mock.patch.object(revenue, "check_pricing_procedure_context"), \
-            mock.patch.object(revenue, "check_urllib3_for_robot"):
-        task.options = {"outputdir": out}
-        task._run_task()
-    task.logger.removeHandler(handler)
-    return "\n".join(records), commands[0]
+            mock.patch.object(revenue, "check_pricing_procedure_context") as checked, \
+            mock.patch.object(revenue, "check_urllib3_for_robot"), \
+            mock.patch.dict(sys.modules, {"tasks.rlm_promotions_setup": promotions}):
+        task.options = {"outputdir": out, **(options or {})}
+        try:
+            task._run_task()
+        finally:
+            task.logger.removeHandler(handler)
+            if seen is not None:
+                seen.update(commands=commands, checks=[c.args[1] for c in checked.call_args_list])
+    return "\n".join(records), commands, reads, [c.args[1] for c in checked.call_args_list]
+
+
+def _own_procedure_checks():
+    """A rebuild leaves the org's own selected pricing procedure alone unless pricing_procedure is passed."""
+    logged, cmds, reads, checks = _task_run(selected="My Pricing Procedure")
+    check("a procedure of the org's own is read from the page once, with the note for this task",
+          len(reads) == 1 and reads[0][2] == "Revenue Settings was not changed.", str(reads))
+    check("a procedure of the org's own is kept: the suite is given it, so it leaves the pill as it is",
+          "PRICING_PROCEDURE:My Pricing Procedure" in cmds[0], str(cmds[0]))
+    check("a procedure of the org's own is not checked against the shipped label", checks == [], str(checks))
+    check("a procedure of the org's own is named in a warning that says it is kept and how to select the shipped one",
+          "'My Pricing Procedure'" in logged and "is kept" in logged
+          and f'-o pricing_procedure "{DEFAULT_PRICING_PROCEDURE}"' in logged, logged)
+    check("a kept procedure is not reported as configured",
+          "Revenue Settings configured: Usage Rating, Instant Pricing, Create Orders Flow." in logged, logged)
+    for selected, what in (("", "none selected"), (DEFAULT_PRICING_PROCEDURE, "the shipped one selected")):
+        logged, cmds, reads, checks = _task_run(selected=selected)
+        # Passed explicitly: a PRICING_PROCEDURE in an inherited ROBOT_OPTIONS must not replace the checked one.
+        check(f"with {what}, the shipped procedure is checked and passed to the suite",
+              checks == [DEFAULT_PRICING_PROCEDURE] and f"PRICING_PROCEDURE:{DEFAULT_PRICING_PROCEDURE}" in cmds[0]
+              and "is kept" not in logged and "configured: Pricing Procedure, " in logged, f"{checks} {cmds[0]}")
+    logged, cmds, reads, checks = _task_run({"pricing_procedure": DEFAULT_PRICING_PROCEDURE},
+                                            selected="My Pricing Procedure")
+    check("an explicit pricing_procedure is set as before: no read, checked, passed to the suite",
+          reads == [] and checks == [DEFAULT_PRICING_PROCEDURE]
+          and f"PRICING_PROCEDURE:{DEFAULT_PRICING_PROCEDURE}" in cmds[0], f"{reads} {checks}")
+    logged, cmds, reads, checks = _task_run({"pricing_procedure": "Another Pricing Procedure"},
+                                            selected="My Pricing Procedure")
+    check("an explicit pricing_procedure that is not the shipped one reaches the suite unchanged, checked, no read",
+          reads == [] and checks == ["Another Pricing Procedure"]
+          and "PRICING_PROCEDURE:Another Pricing Procedure" in cmds[0]
+          and f"PRICING_PROCEDURE:{DEFAULT_PRICING_PROCEDURE}" not in cmds[0], f"{reads} {checks} {cmds[0]}")
+    seen = {}
+    try:
+        _task_run(read_error="The org's default pricing procedure could not be read.", seen=seen)
+        refused = None
+    except TaskOptionsError as exc:
+        refused = str(exc)
+    check("a page that could not be read stops the task before the suite, saying Revenue Settings was not changed",
+          bool(refused) and refused.endswith("Revenue Settings was not changed.")
+          and seen == {"commands": [], "checks": []}, f"{refused} {seen}")
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    tasks.__path__ = [str(repo / "tasks")]  # the CumulusCI import empties it; cci puts it back when it loads the project
+    import inspect
+    from tasks.rlm_promotions_setup import read_default_pricing_procedure as real_reader
+    check("the reader the task imports takes the note the task passes",
+          "unchanged" in inspect.signature(real_reader).parameters, str(inspect.signature(real_reader)))
+    yml = (repo / "cumulusci.yml").read_text()
+    task_block = yml.split("\n  configure_revenue_settings:\n", 1)[1].split("\n\n", 1)[0]
+    check("cumulusci.yml passes no pricing_procedure by default, so a build does not count as passing the option",
+          "pricing_procedure:" not in task_block, task_block)
 
 
 def main():
@@ -104,6 +178,7 @@ def main():
     check("the task logs no org value and no Robot command", not named, str(named))
     check("the task still logs its step and suite",
           f"for the target org: {pathlib.Path(__file__).resolve().parent.parent / revenue.DEFAULT_SUITE}" in logged, logged)
+    _own_procedure_checks()
     check("extension of the base context passes",
           _passes(_runner(["RLM_SalesTransactionContext"],
                           {"RLM_SalesTransactionContext": BASE_CONTEXT})))

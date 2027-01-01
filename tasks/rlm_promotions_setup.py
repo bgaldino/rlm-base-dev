@@ -64,10 +64,12 @@ TSO_WARNING = ("The tso flag is on. Before this org is used as a template source
                + REMOVE_COMMAND)
 
 
-def read_default_pricing_procedure(org_config, repo_root: str) -> str:
+def read_default_pricing_procedure(org_config, repo_root: str,
+                                   unchanged: str = "This task changed no promotions setup.") -> str:
     """Label of the org's default pricing procedure, "" when none is selected. Read in a browser from the Revenue
-    Settings page, because no metadata names it. Raises when the page could not be read. Selects and saves nothing there;
-    the sign-in sets a new password when Salesforce asks the user of a scratch org for one."""
+    Settings page, because no metadata names it. Raises when the page could not be read, with ``unchanged`` last in
+    the message. Selects and saves nothing there; the sign-in sets a new password when Salesforce asks the user of a
+    scratch org for one."""
     check_urllib3_for_robot(task_name="read_default_pricing_procedure")
     root = Path(repo_root)
     out = robot_results_dir(root / "robot/rlm-base/results", Path(DEFAULT_SUITE))
@@ -76,7 +78,7 @@ def read_default_pricing_procedure(org_config, repo_root: str) -> str:
     answer = out / "default-pricing-procedure.txt"
     if result.returncode != 0 or not answer.is_file():
         raise CommandException("The org's default pricing procedure could not be read from the Revenue Settings page (see "
-                               f"{out / 'log.html'}). This task changed no promotions setup.")
+                               f"{out / 'log.html'}). {unchanged}")
     return answer.read_text(encoding="utf-8").strip()
 
 
@@ -140,7 +142,12 @@ def context_refusal(procedure: str, library: Optional[Dict], definition: Optiona
 
 
 class SetupRefused(CommandException):
-    """A refusal of this flow's own checks on a procedure read: its text says what to do."""
+    """A refusal of this flow's own checks on a procedure read: its text says what to do. ``reason`` is that text
+    without the note on what the run changed."""
+
+    def __init__(self, reason: str, note: str):
+        super().__init__(f"{reason} {note}")
+        self.reason = reason
 
 
 class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
@@ -148,23 +155,45 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
 
     task_options = dict(PROCEDURE_OPTION)
     _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
+    _refused_before_patch: Optional[Exception] = None  # a refusal after the save's fresh read, before any PATCH
+    _read_fresh = False  # True once the save's merge has the fresh read after the switch-off
+    _patch_sent = False  # True once the save has sent, or tried to send, its definition PATCH
+    _was_active = True  # whether the version the save works on was active before the run
     _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
     _library_made_later = False  # True for steps 1 and 8, which run before the flow makes its library
+    _health_unread = False  # True once the engine's read of the procedure's health after a failure has failed
 
     def _unchanged_note(self) -> str:
-        """How a refusal ends: at the save's fresh read the procedure is off (switched off, or already off before the run), so say so and how to
-        switch it on again; before that, that nothing changed."""
+        """How a refusal ends when the recovery is confirmed: at the save's fresh read the procedure is off (switched
+        off, or already off before the run), so say so and how to switch it on again; before that, that nothing
+        changed. Any recovery not confirmed by a read in this run ends with _not_confirmed_note instead."""
         if not self._saving:
             return "This task changed no promotions setup."
+        if not self._was_active:
+            return ("The procedure was inactive before this run and stays inactive. No change to its steps was sent, "
+                    "so the 'may have partially applied' and 'half-written' lines above do not apply: no re-import is "
+                    "needed.")
         return ("The procedure is inactive, so pricing with it stops until it is active again. No change to its "
                 "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
-                "re-import is needed. To activate it again "
-                "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
-                f"<sf_alias_or_username> --expression-set {self._pricing_procedure()} --version <the "
-                "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
-                "(without --no-cascade it would also activate other plan versions that use it). The run restores the "
-                "procedure plans it switched off, unless a restore command for a procedure plan is printed above: "
-                "run that too.")
+                f"re-import is needed. To activate it again unchanged, run {self._activate_command()}. The run "
+                "restores the procedure plans it switched off, unless a restore command for a procedure plan is "
+                "printed above: run that too.")
+
+    def _not_confirmed_note(self) -> str:
+        """How a refusal ends when a write of the recovery, or the read after it, failed: one text, whatever the
+        state before the run, since no read in this run shows the state after the last write."""
+        return ("The state of the procedure version and of the procedure plans that use it is not confirmed: check "
+                "both before reading any price. No change to its steps was sent, so the 'may have partially applied' "
+                "and 'half-written' lines above do not apply: no re-import is needed. Only if the version was active "
+                f"before this run and reads inactive now, run {self._activate_command()}. Check each procedure plan "
+                "that uses the procedure, and activate any this run switched off: "
+                "skills/promotions/references/post-spin-runbook.md.")
+
+    def _activate_command(self) -> str:
+        return ("python3 skills/expression-sets/scripts/activate_expression_set.py --target-org <sf_alias_or_username> "
+                f"--expression-set {self._pricing_procedure()} --version <the ExpressionSetVersion Id in the "
+                "DEACTIVATED line above> --activate --no-cascade --confirm (without --no-cascade it would also "
+                "activate other plan versions that use it)")
 
     def _refuse_foreign_steps(self, steps: List[Dict]):
         """Raise when a step has the name of one this flow writes but is another element: no task adds its own then,
@@ -177,8 +206,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 f"{self._pricing_procedure()} has a step named {', '.join(foreign)} that is not the one this flow "
                 "writes (another step type, action or parent), so this flow neither adds its own nor removes that one. "
                 "Rename that step in the pricing procedure builder, move it out of ApplyPromotions if it sits under "
-                "it, and run the task again. "
-                + self._unchanged_note())
+                "it, and run the task again.", self._unchanged_note())
 
     def _refuse_other_context(self, definition: Optional[Dict] = None):
         """Raise when this flow's library, as read at the start of the run, or the procedure in ``definition``, a
@@ -186,12 +214,13 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         before they write, and by the merge of every save that adds the step, on each graph it reads."""
         refusal = context_refusal(self._pricing_procedure(), self._our_library(), definition, self._library_made_later)
         if refusal:
-            raise SetupRefused(f"{refusal} {self._unchanged_note()}")
+            raise SetupRefused(refusal, self._unchanged_note())
 
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
         flow's name that is another element, and, for an add, on a procedure not on RLM_SalesTransactionContext.
         Both reads a save builds from go through it: the preflight's and the fresh one after the switch-off."""
+        self._read_fresh = self._saving
         versions = definition.get("versions") or []
         if versions:
             version = self._find_version(versions, self._overlay_version_api_name(overlay))
@@ -200,20 +229,82 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             self._refuse_other_context(definition)
         return super()._apply_overlay(definition, overlay)
 
+    def _patch_expression_set_via_connect(self, es_id: str, payload: Dict) -> Dict:
+        self._patch_sent = True
+        return super()._patch_expression_set_via_connect(es_id, payload)
+
+    def _report_procedure_health(self, *args, **kwargs):
+        try:
+            return super()._report_procedure_health(*args, **kwargs)
+        except Exception:
+            self._health_unread = True
+            raise
+
     def _run_connect_mutation(self, **kwargs):
-        self._saving = True
+        self._saving, self._refused_before_patch, self._read_fresh, self._patch_sent = True, None, False, False
+        self._health_unread = False
+        self._was_active = bool(kwargs["esv"].get("IsActive"))
+        mutate = kwargs["mutate"]
+
+        def mutate_noting_a_refusal():
+            # A refusal after the fresh read and before the PATCH (the merge's, a missing placement anchor, or the
+            # schema check of the merged graph) sent no change: it is kept for the handler below.
+            try:
+                mutate()
+            except Exception as exc:
+                if self._read_fresh and not self._patch_sent:
+                    self._refused_before_patch = exc
+                raise
+
+        kwargs["mutate"] = mutate_noting_a_refusal
         try:
             super()._run_connect_mutation(**kwargs)
         except Exception as exc:
             # A restore that fails after a refusal raises its own error, with the refusal only as the cause, which
             # the terminal does not show: the refusal's words go into this error, with only the class of the
             # restore's error, which it is chained from.
-            if isinstance(exc.__cause__, SetupRefused) and exc is not exc.__cause__:
+            refusal = self._refused_before_patch
+            if refusal is not None and exc is not refusal and exc.__cause__ is refusal:
                 raise CommandException(f"The recovery after this refusal failed as well ({type(exc).__name__}). "
-                                       f"{exc.__cause__}") from exc
+                                       f"{self._reason(refusal)} {self._not_confirmed_note()}") from exc
+            esv = kwargs["esv"]
+            if exc is refusal and esv.get("IsActive") and kwargs["activate_after"] and not kwargs["dry_run"]:
+                self._reactivate_unchanged(esv["Id"], exc)
+            if exc is refusal and self._health_unread:
+                raise CommandException(f"The read of the procedure's health after this refusal failed. "
+                                       f"{self._reason(exc)} {self._not_confirmed_note()}") from exc
+            if exc is refusal and not self._was_active and not isinstance(exc, SetupRefused):
+                # The merge's own refusal (a missing placement anchor) and the schema check's carry no note: say
+                # what state it left.
+                raise CommandException(f"{self._reason(exc)} {self._unchanged_note()}") from exc
             raise
         finally:
             self._saving = False
+
+    @staticmethod
+    def _reason(refusal: Exception) -> str:
+        return refusal.reason if isinstance(refusal, SetupRefused) else str(refusal)
+
+    def _reactivate_unchanged(self, version_id: str, refusal: Exception):
+        """A refusal after the save's fresh read, before the PATCH, sent no change: the version the run switched off
+        is unchanged, so it is activated again before the refusal is raised. The cycle has restored the procedure plans
+        it switched off with a write and no read: only the health read above shows them, so the message keeps its plan
+        lines. When that read failed, this returns and the caller says the state is not confirmed."""
+        reason = self._reason(refusal)
+        try:
+            self._set_version_active(version_id, True, False)
+            self._wait_for_version_state(version_id, True)
+        except Exception as failed:
+            raise CommandException(f"The reactivation after this refusal failed ({type(failed).__name__}). {reason} "
+                                   f"{self._not_confirmed_note()}") from failed
+        if self._health_unread:  # the plans it restored are not confirmed: the caller says so
+            return
+        raise CommandException(f"{reason} The procedure is active again, unchanged: no change to its steps was sent, "
+                               "so for the ExpressionSetVersion the 'may have partially applied', 'DEACTIVATED', 'still "
+                               "INACTIVE' and 'half-written' lines above, and its restore command there, do not apply: "
+                               "no re-import is needed. A line above about a ProcedurePlanDefinitionVersion (still "
+                               "inactive, or its state not read) still applies: run the command printed for it, or check "
+                               "that plan, before reading any price.") from refusal
 
     def _refuse_unsavable(self, version: Dict, steps: List[Dict]) -> Tuple[Optional[Dict], str]:
         """The overlay the add saves and why, (None, "") when the step is in and right and nothing is saved. Raises
