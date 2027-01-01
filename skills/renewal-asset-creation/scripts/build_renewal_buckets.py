@@ -207,7 +207,11 @@ def run_one(args, row):
         cmd += ["--selling-model", args.selling_model]
     if not args.verify_usage:
         cmd += ["--skip-usage-verify"]
-    p = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError as exc:
+        print(f"the builder could not be started: {exc}")
+        return False
     sys.stdout.write(p.stdout)
     if p.returncode != 0:
         sys.stdout.write(p.stderr)

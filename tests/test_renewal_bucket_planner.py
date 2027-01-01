@@ -143,8 +143,8 @@ class FixedDate(dt.date):
 
 
 def drive(*argv, child=0, builder=None, sf=0):
-    """Run main() with stand-ins for the builder and the sf CLI (None: not on PATH): (exit code, stderr, the builder's
-    command lines)."""
+    """Run main() with stand-ins for the builder (child: its exit code, or one for each build; an exception is raised)
+    and the sf CLI (None: not on PATH): (exit code, stderr, the builder's command lines)."""
     calls, out, err = [], io.StringIO(), io.StringIO()
 
     def fake(cmd, **kw):
@@ -154,7 +154,10 @@ def drive(*argv, child=0, builder=None, sf=0):
                 raise sf
             return SimpleNamespace(returncode=sf)
         calls.append(cmd)
-        return SimpleNamespace(stdout="", stderr="", returncode=child)
+        result = child[len(calls) - 1] if isinstance(child, list) else child
+        if isinstance(result, Exception):
+            raise result
+        return SimpleNamespace(stdout="", stderr="", returncode=result)
 
     with mock.patch.object(sys, "argv", ["build_renewal_buckets.py", *argv]), \
             mock.patch.object(m.shutil, "which", lambda _: None if sf is None else "/bin/sf"), \
@@ -239,6 +242,16 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
     with open(files[0], newline="") if files else io.StringIO() as fh:
         check("the results file has a row for each build", [r["status"] for r in csv.DictReader(fh)], ["OK"] * 4)
     check("a failed build exits 1", drive(*GOOD, child=1)[0], 1)
+
+    for label, child, want in (
+            ("some builds fail", [0, 2, 1, 0], ["OK", "FAIL", "FAIL", "OK"]),
+            ("a build cannot be started", [0, OSError("no"), 0, 0], ["OK", "FAIL", "OK", "OK"])):
+        with tempfile.TemporaryDirectory() as own, mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": own}):
+            code, _, calls = drive(*GOOD, child=child)
+            with open(next(Path(own).rglob("*.csv")), newline="") as fh:
+                rows = [(r["n"], r["status"]) for r in csv.DictReader(fh)]
+            check(f"{label}: the rest still run, each row has its own status, exit 1",
+                  (code, len(calls), rows), (1, 4, [(str(i), s) for i, s in enumerate(want, 1)]))
 
     Path(_tmp, "taken").write_text("")
     for label, root in (("a file is in its place", os.path.join(_tmp, "taken")), ("a ~ of no user", "~no-such-user-here/out")):
