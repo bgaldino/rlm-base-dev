@@ -61,6 +61,8 @@ def resolve_odt(name_or_id, org):
             f"FROM OmniDataTransform WHERE Name = '{escaped}'",
             org,
         )
+    if records is None:  # run_query printed why
+        sys.exit(1)
     if not records:
         print(f"ERROR: ODT '{name_or_id}' not found", file=sys.stderr)
         sys.exit(1)

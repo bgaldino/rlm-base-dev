@@ -680,6 +680,12 @@ class TestCompareOutcome:
         assert ran.code == 1 and _names_the_org_once(ran)
         assert "1 difference(s) found" in ran.out
 
+    def test_failed_mapper_query_is_not_called_not_found(self, start):
+        failed = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={"FROM OmniDataTransform ": None})
+        empty = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={"FROM OmniDataTransform ": []})
+        assert (failed.code, failed.out, failed.err) == (1, "", f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n")
+        assert (empty.code, empty.err) == (1, "Org: o\nERROR: ODT 'A' not found\n")
+
 
 class TestValidateOutcome:
     @staticmethod
@@ -701,6 +707,12 @@ class TestValidateOutcome:
         ran = self.validate(start, [QUERY_ITEM, {**FIELD_ITEM, "InputFieldName": "Quote.Name"}])
         assert ran.code == 1 and _names_the_org_once(ran)
         assert "1 error(s)" in ran.out
+
+    def test_failed_mapper_query_is_not_called_not_found(self, start):
+        failed = start("docgen_odt_validate.py", "A", "--target-org", "o", rows={"FROM OmniDataTransform ": None})
+        empty = start("docgen_odt_validate.py", "A", "--target-org", "o", rows={"FROM OmniDataTransform ": []})
+        assert (failed.code, failed.out, failed.err) == (1, "", f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n")
+        assert (empty.code, empty.err) == (1, "Org: o\nERROR: ODT 'A' not found\n")
 
 
 class TestInspectOutcome:
@@ -724,6 +736,12 @@ class TestInspectOutcome:
         if words == ["--json"]:
             assert json.loads(clean.out)["violations"] == []
             assert [v["severity"] for v in json.loads(mixed.out)["violations"]] == ["high"]
+
+    def test_failed_mapper_query_is_not_called_not_found(self, start):
+        failed = start("docgen_odt_inspect_hierarchy.py", "A", "--target-org", "o", rows={"FROM OmniDataTransform ": None})
+        empty = start("docgen_odt_inspect_hierarchy.py", "A", "--target-org", "o", rows={"FROM OmniDataTransform ": []})
+        assert (failed.code, failed.out, failed.err) == (1, "", f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n")
+        assert (empty.code, empty.err) == (1, "Org: o\nERROR: ODT 'A' not found\n")
 
 
 # ---------------------------------------------------------------------------
