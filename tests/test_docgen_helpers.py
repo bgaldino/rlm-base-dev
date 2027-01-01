@@ -1524,3 +1524,285 @@ if __name__ == "__main__":
     # Hand the file to pytest so `python tests/test_docgen_helpers.py` runs it like the gate does.
     import pytest
     sys.exit(pytest.main(["-q", __file__]))
+
+
+# ---------------------------------------------------------------------------
+# document-generation: docgen_template_manage.py, in-process, with a stand-in for the CLI and for the requests package
+# ---------------------------------------------------------------------------
+import docgen_template_manage
+
+MANAGE = "docgen_template_manage.py"
+DRAFT = {**dict.fromkeys(docgen_template_manage.TEMPLATE_FIELDS), "Id": "2dt000000000001AAA", "Name": "It's", "VersionNumber": 1,
+         "IsActive": False, "Status": "Draft", "Type": "MicrosoftWord"}
+ACTIVE = {**DRAFT, "IsActive": True, "Status": "Active"}
+FILE_ROW = {"Id": "068000000000001AAA", "VersionNumber": "1", "ContentSize": 2048, "CreatedDate": "2027-01-01", "Title": "A/B",
+            "FileExtension": None, "ContentDocumentId": "069000000000001AAA"}
+LINK = {"Id": "0aB000000000001AAA", "ContentDocumentId": "069000000000001AAA"}
+WRITTEN = {"status": 0, "result": {"id": "2dt000000000001AAA", "success": True, "errors": []}}
+CREATED = (201, {"id": "068000000000009AAA", "success": True, "errors": []})
+DOWN, UP = "update IsActive=false Status=Draft", "update IsActive=true Status=Active"
+POST_FILE, POST_TEMPLATE, PATCH = "post ContentVersion", "post DocumentTemplate", "patch DocumentTemplate/068000000000009AAA"
+ORG_REFUSES = [{"errorCode": "INVALID_FIELD", "fields": ["Foo__c"], "message": "MARKER"}]
+NO_ANSWER = object()
+
+
+@pytest.fixture
+def manage(monkeypatch, capsys, tmp_path):
+    """Run main(). A query gives the rows of the object that it names, or fails when they are None. `edits` are the CLI's
+    answers to its writes and `rest` those to the REST calls, each in turn, and then the ones that show success.
+    `steps` has every query's object and every write, in order."""
+    class Lost(Exception):
+        pass
+
+    def run(*words, edits=(), rest=(), sf=True, refuses=False, auth=None, package=True, **rows):
+        rows = {"DocumentTemplate": [DRAFT], "DocumentTemplateContentDoc": [LINK], "ContentVersion": [FILE_ROW],
+                "ContentWorkspace": [{"Id": "058000000000001AAA"}], "ContentDocument": [], **rows}
+        steps, bodies, cli, api = [], [], list(edits), list(rest)
+
+        def answer(command, **options):
+            if command[1:3] != ["data", "query"]:
+                steps.append(f"{command[2]} {command[command.index('--values') + 1]}")
+                code, body = cli.pop(0) if cli else (0, WRITTEN)
+                return SimpleNamespace(returncode=code, stdout=body if isinstance(body, str) else json.dumps(body), stderr="MARKER")
+            query = command[4]
+            source = query.split(" FROM ", 1)[1].split()[0]
+            steps.append(source)
+            found = rows.get(source)
+            if source == "Organization":
+                return SimpleNamespace(returncode=1 if refuses else 0, stdout="MARKER", stderr="MARKER")
+            if source == "ContentDocument" and found and "Title = " in query:
+                found = [row for row in found if row.get("Title") == "It's"]
+            if found is None:
+                return SimpleNamespace(returncode=1, stderr="MARKER", stdout=json.dumps(
+                    {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}))
+            fields = query[len("SELECT "):query.index(" FROM ")].split(", ")
+            return SimpleNamespace(returncode=0, stderr="", stdout=whole(
+                [{field: row[field] for field in fields if field in row} for row in found]))
+
+        def call(method):
+            def send(url, headers, json=None):
+                assert url.startswith("https://MARKER/services/data/v68.0/sobjects/") and headers["Authorization"] == "Bearer TOKEN"
+                steps.append(f"{method} {url.split('/sobjects/')[1]}")
+                bodies.append(json)
+                status, body = api.pop(0) if api else {"post": CREATED, "patch": (204, None), "get": (200, None)}[method]
+                if body is NO_ANSWER:
+                    raise Lost("MARKER TOKEN")
+
+                def parsed():
+                    if body is None:
+                        raise ValueError("MARKER")
+                    return body
+                return SimpleNamespace(status_code=status, text="MARKER", content=b"PK-file", json=parsed)
+            return send
+
+        def sign_in(org):
+            if auth:
+                raise auth
+            return "https://MARKER", "TOKEN"
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "new.docx").write_bytes(b"PK\x03\x04new")
+        (tmp_path / "bad.docx").write_bytes(b"text")
+        monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: f"/bin/{name}" if sf else None)
+        monkeypatch.setattr(subprocess, "run", answer)
+        monkeypatch.setattr(docgen_template_manage, "org_auth", sign_in)
+        monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(
+            RequestException=Lost, **{method: call(method) for method in ("get", "post", "patch")}) if package else None)
+        monkeypatch.setattr(sys, "argv", [MANAGE, *words])
+        code = 0
+        try:
+            docgen_template_manage.main()
+        except SystemExit as stopped:
+            code = stopped.code or 0
+        out, err = capsys.readouterr()
+        assert "MARKER" not in out + err and "TOKEN" not in out + err
+        return SimpleNamespace(code=code, out=out, err=err, steps=steps, bodies=bodies,
+                               writes=[step for step in steps if " " in step and not step.startswith("get ")])
+
+    return run
+
+
+class TestTemplateManage:
+    ORG = ["--target-org", "o"]
+    EDIT = "update UsageType='Invoice'"
+    # the command, the org's rows, and the writes in order
+    WRITERS = {
+        "deactivate": (["deactivate", "T"], {"DocumentTemplate": [ACTIVE]}, [DOWN]),
+        "activate": (["activate", "T"], {}, [UP]),
+        "upload": (["upload", "T", "new.docx"], {}, [POST_FILE]),
+        "upload by title": (["upload", "T", "new.docx"],
+                            {"ContentDocument": [{"Id": "069000000000001AAA", "Title": "It's"}]}, [POST_FILE]),
+        "replace": (["replace", "T", "new.docx"], {"DocumentTemplate": [ACTIVE]}, [DOWN, POST_FILE, UP]),
+        "create": (["create", "T", "new.docx", "--activate"], {"DocumentTemplate": []}, [POST_FILE, POST_TEMPLATE, PATCH]),
+        "update": (["update", "T", "--usage-type", "Invoice"], {}, [EDIT]),
+        "update active": (["update", "T", "--usage-type", "Invoice", "--reactivate"], {"DocumentTemplate": [ACTIVE]},
+                          [DOWN, EDIT, UP]),
+    }
+    each_writer = pytest.mark.parametrize("words, rows, writes", WRITERS.values(), ids=list(WRITERS))
+    COMMANDS = [["list"], ["status", "T"], ["download", "--template", "T"], *(words for words, _, _ in WRITERS.values())]
+
+    def test_help_needs_no_package_and_gives_the_exit_codes(self, manage):
+        ran = manage("--help", package=False)
+        assert (ran.code, ran.err, ran.steps) == (0, "", [])
+        assert "Exit codes: 0 " in ran.out and "\nOrg access: writes.\n" in ran.out and "--target-org dev-scratch" in ran.out
+
+    @pytest.mark.parametrize("words", [["upload", "T", "new.docx"], ["replace", "T", "new.docx"], ["create", "T", "new.docx"],
+                                       ["download", "--template", "T"]])
+    def test_missing_package_gives_one_line(self, manage, words):
+        ran = manage(*words, *self.ORG, package=False)
+        assert (ran.code, ran.steps, ran.out, ran.err.count("\n")) == (2, [], "", 1)
+        assert "the requests package is missing" in ran.err and "scripts/requirements.txt" in ran.err
+        assert "requests>=" in (SKILL_SCRIPTS / "requirements.txt").read_text()
+
+    @pytest.mark.parametrize("words", COMMANDS, ids=lambda words: " ".join(words))
+    def test_org_option_and_the_check_before_any_other_call(self, manage, words):
+        for given, says in ((["--org", "o"], "--org is now --target-org"), ([], "--target-org"),
+                            ([*self.ORG, *self.ORG], "more than once"), (["--target-org", ""], "is blank")):
+            ran = manage(*words, *given)
+            assert (ran.code, ran.steps, ran.out) == (2, [], "") and says in ran.err, given
+        ran = manage(*words, *self.ORG, sf=False)
+        assert (ran.code, ran.steps, ran.out) == (2, [], "") and "not on PATH" in ran.err
+        ran = manage(*words, *self.ORG, refuses=True)
+        assert (ran.code, ran.steps, ran.out) == (2, ["Organization"], "")
+
+    @pytest.mark.parametrize("words, says", [
+        (["upload", "T", "none.docx"], "none.docx"), (["replace", "T", "bad.docx"], "bad.docx"), (["create", "T", "."], ": ."),
+        (["create", "T", "new.docx", "--mapping-method", "ContextService"], "--context-definition"),
+        (["create", "a'b\"c", "new.docx"], "Name cannot hold"), (["update", "T"], "No fields to update"),
+        (["update", "T", "--usage-type", "a'b\"c"], "UsageType cannot hold"), (["download"], "--version-id"),
+        (["download", "--version-id", "069000000000001"], "--version-id")])
+    def test_bad_local_input_gives_one_line_and_reaches_no_org(self, manage, words, says):
+        ran = manage(*words, *self.ORG)
+        assert (ran.code, ran.steps, ran.out, ran.err.count("\n")) == (2, [], "", 1) and says in ran.err
+
+    @each_writer
+    def test_writes_in_order(self, manage, words, rows, writes):
+        ran = manage(*words, *self.ORG, **rows)
+        assert (ran.code, ran.err, ran.writes, ran.steps[0]) == (0, "Org: o\n", writes, "Organization")
+
+    @each_writer
+    def test_dry_run_writes_nothing(self, manage, words, rows, writes):
+        for more in ({}, {} if "create" in words else {"DocumentTemplateContentDoc": []}):
+            given = {"ContentDocument": [{"Id": "069000000000001AAA", "Title": "It's"}], **rows, **more}
+            ran = manage(*words, *self.ORG, "--dry-run", **given)
+            assert (ran.code, ran.err, ran.writes) == (0, "Org: o\n", []) and "[DRY RUN]" in ran.out
+
+    @each_writer
+    def test_failed_query_before_the_write(self, manage, words, rows, writes):
+        sources = ["DocumentTemplate"] + (["ContentWorkspace"] if "new.docx" in words else [])
+        for source in sources + (["DocumentTemplateContentDoc"] if words[0] in ("upload", "replace") else []):
+            ran = manage(*words, *self.ORG, **{**rows, source: None})
+            assert (ran.code, ran.writes) == (1, []), source
+            assert ran.err == f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n", source
+
+    def test_failed_query_of_a_reader(self, manage):
+        for words, sources in ((["list"], ["DocumentTemplate"]),
+                               (["status", "T"], ["ContentWorkspace", "DocumentTemplateContentDoc", "ContentVersion"]),
+                               (["download", "--template", "T"], ["ContentVersion"]),
+                               (["download", "--version-id", "068000000000001"], ["ContentVersion"])):
+            for source in sources:
+                ran = manage(*words, *self.ORG, **{source: None})
+                assert (ran.code, ran.err) == (1, f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n"), (words, source)
+
+    def test_field_of_another_type_is_a_failed_query(self, manage):
+        for field, values in (("IsActive", ["false", 0, None]), ("VersionNumber", ["1", True, None]), ("Id", [5, None]),
+                              ("Name", [None, ["a"]]), ("Status", [0, False]), ("TokenList", [["a"]])):
+            for value in values:
+                for words in (["list"], ["activate", "T"]):
+                    ran = manage(*words, *self.ORG, DocumentTemplate=[{**DRAFT, field: value}])
+                    assert (ran.code, ran.writes, ran.err) == (1, [], f"Org: o\n{QUERY_FAILED}"), (field, value)
+        ran = manage("status", "T", *self.ORG, ContentVersion=[{**FILE_ROW, "ContentSize": "2048"}])
+        assert (ran.code, ran.err) == (1, f"Org: o\n{QUERY_FAILED}")
+
+    @pytest.mark.parametrize("answer, says", [
+        ((1, {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}), "was not updated (INVALID_FIELD)\n"),
+        ((1, WRITTEN), "check the org before running again"), ((0, {**WRITTEN, "status": 1}), "check the org before"),
+        ((0, {**WRITTEN, "status": False}), "check the org before"),
+        ((0, {"status": 0, "result": {"id": "x", "success": True}}), "check the org before"),
+        ((0, {"status": 0, "result": {"success": "true"}}), "was not updated\n"), ((0, "MARKER"), "was not updated\n"),
+        ((0, {"status": 0, "result": {"success": 1}}), "was not updated\n"), ((0, []), "was not updated\n")])
+    def test_answer_that_is_no_proof_of_a_change(self, manage, answer, says):
+        for words, rows, edit in ((["activate", "T"], {}, UP), (["deactivate", "T"], {"DocumentTemplate": [ACTIVE]}, DOWN),
+                                  (["update", "T", "--usage-type", "Invoice"], {}, self.EDIT)):
+            ran = manage(*words, *self.ORG, edits=[answer], **rows)
+            assert (ran.code, ran.writes, ran.err.count("\n")) == (1, [edit], 2) and ran.err.endswith("\n") and says in ran.err
+            assert "Done" not in ran.out
+
+    def test_link_needs_the_new_records_id(self, manage):
+        title = [{"Id": "069000000000001AAA", "Title": "It's"}]
+        link = "create Name=\"It's\" DocumentTemplateId=2dt000000000001AAA ContentDocumentId=069000000000001AAA"
+        for answer in ((0, {"status": 0, "result": {"success": True}}), (1, {"status": 1, "name": "X"})):
+            ran = manage("upload", "T", "new.docx", *self.ORG, edits=[answer], DocumentTemplateContentDoc=[], ContentDocument=title)
+            assert (ran.code, ran.writes) == (1, [link]) and "nothing was uploaded" in ran.err
+
+    @pytest.mark.parametrize("answer, says", [
+        ((400, ORG_REFUSES), "the org refused it, HTTP 400 (INVALID_FIELD, fields: Foo__c)"), ((500, None), "HTTP 500"),
+        ((0, NO_ANSWER), "the request got no answer; it may still have gone through"), ((201, None), "it may exist"),
+        ((201, {"id": "x", "success": True}), "it may exist"), ((201, {"id": "068000000000009AAA", "success": "true"}), "it may exist"),
+        ((200, CREATED[1]), "it may exist"), ((500, CREATED[1]), "it may exist")])
+    def test_post_without_proof_ends_the_command(self, manage, answer, says):
+        for words, rows, rest, writes in (
+                (["upload", "T", "new.docx"], {}, [answer], [POST_FILE]),
+                (["replace", "T", "new.docx"], {"DocumentTemplate": [ACTIVE]}, [answer], [DOWN, POST_FILE, UP]),
+                (["create", "T", "new.docx", "--activate"], {"DocumentTemplate": []}, [answer], [POST_FILE]),
+                (["create", "T", "new.docx", "--activate"], {"DocumentTemplate": []}, [CREATED, answer], [POST_FILE, POST_TEMPLATE])):
+            ran = manage(*words, *self.ORG, rest=rest, **rows)
+            assert (ran.code, ran.writes, ran.err.count("\n")) == (1, writes, 2) and says in ran.err
+
+    def test_create_says_what_it_made_when_a_later_step_fails(self, manage):
+        words = ["create", "T", "new.docx", "--activate", *self.ORG]
+        for answer, says in (((400, ORG_REFUSES), "HTTP 400 (INVALID_FIELD"), ((0, NO_ANSWER), "no answer"), ((200, None), "HTTP 200")):
+            ran = manage(*words, rest=[CREATED, CREATED, answer], DocumentTemplate=[])
+            assert (ran.code, ran.writes[-1]) == (1, PATCH) and "created as a Draft, but activation failed" in ran.err and says in ran.err
+        ran = manage(*words, DocumentTemplate=[], ContentVersion=None)
+        assert (ran.code, ran.writes) == (1, [POST_FILE, POST_TEMPLATE]) and "do not activate" in ran.err
+
+    def test_failed_deactivation_sends_no_edit(self, manage):
+        for name in ("replace", "update active"):
+            words, rows, _ = self.WRITERS[name]
+            ran = manage(*words, *self.ORG, edits=[(1, {"status": 1})], **rows)
+            assert (ran.code, ran.writes) == (1, [DOWN])
+
+    def test_recovery_command_has_the_scripts_path_and_the_new_option(self, monkeypatch, capsys):
+        monkeypatch.setattr(docgen_template_manage, "_sf_update", lambda sobject, record_id, values, org: "false" in values)
+        monkeypatch.setattr(docgen_template_manage, "_rows", lambda *words: [{"IsActive": False, "Status": "Draft"}])
+        with pytest.raises(SystemExit) as stopped, docgen_template_manage._deactivated(ACTIVE, "a b"):
+            pass
+        said = capsys.readouterr().err
+        assert stopped.value.code == 1 and "IsActive=False, Status=Draft" in said
+        assert shlex.split(said.splitlines()[-1]) == ["python3", str(SKILL_SCRIPTS / MANAGE), "activate", ACTIVE["Id"],
+                                                      "--target-org", "a b"]
+
+    def test_no_sign_in_gives_one_line(self, manage):
+        for words, rows, _ in (self.WRITERS["upload"], self.WRITERS["replace"], self.WRITERS["create"],
+                               (["download", "--version-id", "068000000000001"], {}, [])):
+            ran = manage(*words, *self.ORG, auth=docgen_template_manage.SfTokenError("MARKER"), **rows)
+            assert (ran.code, ran.writes, ran.err.count("\n")) == (2, [], 2) and "no address and access token" in ran.err
+
+    def test_partial_title_is_refused_by_the_writers_alone(self, manage):
+        one = {"DocumentTemplateContentDoc": [], "ContentDocument": [{"Id": "069000000000007AAA", "Title": "It's old"}]}
+        two = {**one, "ContentDocument": [*one["ContentDocument"], {"Id": "069000000000008AAA", "Title": "It's older"}]}
+        for words in (["upload", "T", "new.docx"], ["replace", "T", "new.docx"]):
+            for rows in (one, two):
+                for more in ([], ["--dry-run"]):
+                    ran = manage(*words, *self.ORG, *more, **{**rows, "DocumentTemplate": [ACTIVE]})
+                    assert (ran.code, ran.writes, ran.out, ran.err.count("\n")) == (2, [], "", 2)
+                    assert "--content-doc-id" in ran.err and "069000000000007AAA" in ran.err
+        for words in (["status", "T"], ["download", "--template", "T", "-o", "got.docx"]):
+            ran = manage(*words, *self.ORG, **one)
+            assert ran.code == 0 and "WARNING: Exact title match failed" in ran.err
+            Path("got.docx").unlink(missing_ok=True)
+
+    def test_status_of_a_template_without_a_file_is_still_shown(self, manage):
+        ran = manage("status", "T", *self.ORG, DocumentTemplateContentDoc=[])
+        assert ran.code == 0 and "not resolved" in ran.out
+
+    def test_download(self, manage):
+        ran = manage("download", "--template", "T", *self.ORG, "-o", "got.docx")
+        assert (ran.code, ran.writes, Path("got.docx").read_bytes()) == (0, [], b"PK-file")
+        for target, says in (("got.docx", "already exists"), ("none/got.docx", "cannot write the file")):
+            ran = manage("download", "--template", "T", *self.ORG, "-o", target)
+            assert (ran.code, ran.err.count("\n")) == (2, 2) and says in ran.err and target in ran.err
+        for answer, says in (((404, ORG_REFUSES), "HTTP 404 (INVALID_FIELD"), ((0, NO_ANSWER), "got no answer\n")):
+            ran = manage("download", "--template", "T", *self.ORG, "-o", "new.bin", rest=[answer])
+            assert ran.code == 1 and says in ran.err and not Path("new.bin").exists()

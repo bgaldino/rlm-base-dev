@@ -21,6 +21,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "document-generation", "scripts"))
+import requests  # noqa: E402
+
 from _harness import Harness  # noqa: E402
 
 import link_transformation as link  # noqa: E402
@@ -28,6 +30,7 @@ import docgen_template_generate as generate  # noqa: E402
 import docgen_template_manage as manage  # noqa: E402
 from context_service._client import ContextClientError  # noqa: E402
 
+manage.check_org = lambda org: None  # the tests below call the commands without an org
 harness = Harness("docgen-context-tooling")
 check = harness.check
 
@@ -262,7 +265,7 @@ def _tmpl(active):
 
 
 def _update_args(**kw):
-    base = dict(org="o", name="T", template_id=None, extract_odt=None, transform_odt=None, usage_type=None,
+    base = dict(target_org="o", dry_run=False, name="T", template_id=None, extract_odt=None, transform_odt=None, usage_type=None,
                 mechanism=None, mapping_method=None, context_definition=None, context_mapping=None,
                 context_filter=None, context_transformation="TestB4", custom_class=None, reactivate=False)
     base.update(kw)
@@ -323,19 +326,19 @@ def _interrupted(command, *, stop, refuse_up=False, stop_up=0):
     def post(*a, **k):
         posts.append(calls[:])
         if isinstance(stop, int):
-            return types.SimpleNamespace(status_code=stop, text="refused", json=dict)
+            return types.SimpleNamespace(status_code=stop, json=list)
         raise stop
 
     argv = {"update": ["update", "T", "--context-transformation", "D", "--reactivate"],
             "replace": ["replace", "T", __file__], "upload": ["upload", "T", __file__]}[command]
-    with mock.patch.object(manage, "_validate_file", lambda f: 1), mock.patch.object(manage, "_find_library", lambda org: "058"), \
+    with mock.patch.object(manage, "_docx_bytes", lambda f: b"PK"), mock.patch.object(manage, "_find_library", lambda org: "058"), \
             mock.patch.object(manage, "_template_doc_id", lambda *a, **k: "069A"), \
             mock.patch.object(manage, "_ensure_content_link", lambda *a, **k: True), \
             mock.patch.object(manage, "_get_rest_auth", lambda org: ("https://x", "t")), \
             mock.patch.object(manage, "_resolve_template", lambda *a, **k: _tmpl(command != "upload")), \
-            mock.patch.object(manage, "_sf_query", lambda q, org: [{"IsActive": False, "Status": "Draft"}]), \
+            mock.patch.object(manage, "run_query", lambda q, org, keys: [{"IsActive": False, "Status": "Draft"}]), \
             mock.patch.object(manage, "_sf_update", write), mock.patch("requests.post", post), \
-            mock.patch.object(sys, "argv", ["manage", *argv, "--org", "o"]), \
+            mock.patch.object(sys, "argv", ["manage", *argv, "--target-org", "o"]), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         try:
             manage.main()
@@ -348,7 +351,7 @@ def _interrupted(command, *, stop, refuse_up=False, stop_up=0):
 
 
 def test_an_interrupted_edit_does_not_leave_the_template_down():
-    lost = manage.requests.ConnectionError("connection lost")
+    lost = requests.ConnectionError("connection lost")
     for command, stop, want in (("update", KeyboardInterrupt(), 130), ("replace", KeyboardInterrupt(), 130),
                                 ("replace", lost, 1), ("replace", 400, 1)):
         what = f"{command}, {stop if isinstance(stop, int) else type(stop).__name__}"
@@ -358,7 +361,7 @@ def test_an_interrupted_edit_does_not_leave_the_template_down():
               and code == want and "To put it back" not in err, repr((calls, code, err)))
         calls, _, code, err = _interrupted(command, stop=stop, refuse_up=True)
         check(f"{what}: when that fails, the state and the command are printed",
-              code not in (0, None) and "IsActive=False, Status=Draft" in err and "activate 2dt1 --org o" in err, repr((code, err)))
+              code not in (0, None) and "IsActive=False, Status=Draft" in err and "activate 2dt1 --target-org o" in err, repr((code, err)))
 
 
 def test_ctrl_c_during_the_reactivation():
@@ -378,13 +381,13 @@ def test_the_state_decides_and_not_the_answer():
             steps.append(values.split()[0])
             return answers[values.split()[0]]
 
-        def query(q, org):
+        def query(q, org, keys):
             now = left.pop(0)
             if isinstance(now, BaseException):
                 raise now
             return [{"IsActive": now, "Status": "Active" if now else "Draft"}]
 
-        with mock.patch.object(manage, "_sf_update", write), mock.patch.object(manage, "_sf_query", query), \
+        with mock.patch.object(manage, "_sf_update", write), mock.patch.object(manage, "run_query", query), \
                 contextlib.redirect_stderr(err):
             try:
                 with manage._deactivated(_tmpl(True), "o"):
@@ -403,7 +406,7 @@ def test_the_state_decides_and_not_the_answer():
     check("a reactivation that reads back active is no error", code == 0 and "To put it back" not in err, err)
     _, code, err = run({off: True, on: False}, [KeyboardInterrupt()])
     check("Ctrl-C while the state is read still prints the command",
-          code == 1 and "could not be read" in err and "activate 2dt1 --org o" in err, err)
+          code == 1 and "could not be read" in err and "activate 2dt1 --target-org o" in err, err)
 
 
 def test_a_refused_upload_is_a_failure():
@@ -419,7 +422,7 @@ def test_update_inactive_template_is_one_write():
 def _link_run(existing_docs, create_ok=True):
     queries, created = [], []
 
-    def fake_query(q, org):
+    def fake_query(q, org, keys):
         queries.append(q)
         if "ContentDocumentId = " in q:  # read-back after create
             return [{"Id": "x"}] if created else []
@@ -427,10 +430,10 @@ def _link_run(existing_docs, create_ok=True):
 
     def fake_run(cmd, **k):
         created.append(cmd)
-        out = '{"status":0,"result":{"success":%s}}' % ("true" if create_ok else "false")
+        out = '{"status":0,"result":{"id":"0aB000000000001AAA","success":%s}}' % ("true" if create_ok else "false")
         return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
 
-    with mock.patch.object(manage, "_sf_query", fake_query), mock.patch.object(manage.subprocess, "run", fake_run):
+    with mock.patch.object(manage, "run_query", fake_query), mock.patch.object(manage.subprocess, "run", fake_run):
         ok = manage._ensure_content_link("2dt1", "T", "069A", "o")
     return ok, created
 
@@ -453,7 +456,7 @@ def test_a_link_to_another_file_is_never_doubled():
 def test_template_file_is_the_linked_one():
     def doc(linked, override=None):
         rows = None if linked is None else [{"ContentDocumentId": d} for d in linked]
-        with mock.patch.object(manage, "_sf_query", lambda q, org: rows), \
+        with mock.patch.object(manage, "run_query", lambda q, org, keys: rows), \
                 mock.patch.object(manage, "_find_content_doc", lambda *a, **k: "069ByName"):
             try:
                 return manage._template_doc_id({"Id": "2dt1", "Name": "T"}, "058", "o", override)
@@ -488,15 +491,15 @@ def test_generate_uses_the_linked_file():
 
 def _failed_activation(fn, args, template_active):
     def post(url, **k):
-        return types.SimpleNamespace(status_code=201, text="", json=lambda: {"id": "x"})
-    refused = types.SimpleNamespace(status_code=400, text="refused")
-    with mock.patch.object(manage, "_validate_file", lambda f: 1), \
+        return types.SimpleNamespace(status_code=201, json=lambda: {"id": "068000000000001AAA", "success": True})
+    refused = types.SimpleNamespace(status_code=400, json=list)
+    with mock.patch.object(manage, "_docx_bytes", lambda f: b"PK"), \
             mock.patch.object(manage, "_find_library", lambda org: "058"), \
             mock.patch.object(manage, "_template_doc_id", lambda *a, **k: "069A"), \
             mock.patch.object(manage, "_ensure_content_link", lambda *a, **k: True), \
             mock.patch.object(manage, "_get_rest_auth", lambda org: ("https://x", "t")), \
             mock.patch.object(manage, "_resolve_template", lambda *a, **k: {"Id": "2dt1", "Name": "T", "IsActive": template_active}), \
-            mock.patch.object(manage, "_sf_query", lambda q, org: [{"ContentDocumentId": "069A"}] if "ContentVersion" in q else []), \
+            mock.patch.object(manage, "run_query", lambda q, org, keys: [{"ContentDocumentId": "069A"}] if "ContentVersion" in q else []), \
             mock.patch.object(manage, "_sf_update", lambda o, i, v, org: "IsActive=true" not in v), \
             mock.patch("requests.post", post), mock.patch("requests.patch", lambda *a, **k: refused):
         try:
@@ -507,7 +510,7 @@ def _failed_activation(fn, args, template_active):
 
 
 def test_failed_activation_is_a_failure():
-    base = dict(org="o", name="T", file=__file__, template_id=None, content_doc_id=None, mapping_method=None,
+    base = dict(target_org="o", dry_run=False, name="T", file=__file__, template_id=None, content_doc_id=None, mapping_method=None,
                 mechanism=None, extract_odt=None, transform_odt=None, usage_type=None, activate=True)
     args = types.SimpleNamespace(**base, **{attr: None for attr, _ in manage.CONTEXT_OPTIONS})
     check("create --activate exits 1 when activation fails", _failed_activation(manage.cmd_create, args, False) == 1)
@@ -516,9 +519,9 @@ def test_failed_activation_is_a_failure():
 
 def test_create_validates_context_options_before_upload():
     uploaded = []
-    args = types.SimpleNamespace(org="o", name="T", file="f.docx", mapping_method="ContextService",
+    args = types.SimpleNamespace(target_org="o", dry_run=False, name="T", file="f.docx", mapping_method="ContextService",
                                  context_definition=None, context_mapping=None)
-    with mock.patch.object(manage, "_validate_file", lambda f: 1), \
+    with mock.patch.object(manage, "_docx_bytes", lambda f: b"PK"), \
             mock.patch.object(manage, "_find_library", lambda org: "058"), \
             mock.patch("requests.post", lambda *a, **k: uploaded.append(a)):
         try:
@@ -526,14 +529,14 @@ def test_create_validates_context_options_before_upload():
             code = 0
         except SystemExit as exc:
             code = exc.code
-    check("ContextService without definition and mapping exits 1 before any upload", code == 1 and not uploaded)
+    check("ContextService without definition and mapping exits 2 before any upload", code == 2 and not uploaded)
 
 
 def test_upload_and_replace_stop_when_link_unverified():
     for fn in (manage.cmd_upload, manage.cmd_replace):
         posted = []
-        args = types.SimpleNamespace(org="o", name="T", template_id=None, file="f.docx", content_doc_id=None)
-        with mock.patch.object(manage, "_validate_file", lambda f: 1), \
+        args = types.SimpleNamespace(target_org="o", dry_run=False, name="T", template_id=None, file="f.docx", content_doc_id=None)
+        with mock.patch.object(manage, "_docx_bytes", lambda f: b"PK"), \
                 mock.patch.object(manage, "_resolve_template", lambda *a, **k: {"Id": "2dt1", "Name": "T", "IsActive": False}), \
                 mock.patch.object(manage, "_find_library", lambda org: "058"), \
                 mock.patch.object(manage, "_template_doc_id", lambda *a, **k: "069A"), \
