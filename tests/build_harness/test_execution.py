@@ -265,9 +265,10 @@ def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, load, sig
     The step cleans up until that interrupt was sent, and a little longer: one passed on to it would still reach it."""
     command, plan, heard = load
     sent, over = tmp_path / "sent", Event()
+    in_time = []  # asserted below: an error in the thread would not fail the test
 
     def interrupt() -> None:
-        _wait_until(lambda: heard() or over.is_set())  # the failed print has stopped the step by then
+        in_time.append(_wait_until(lambda: heard() or over.is_set()))  # the failed print has stopped the step by then
         if over.is_set():  # the stop ended too early: an interrupt now would end pytest itself
             return
         signal.raise_signal(signal.SIGINT)
@@ -284,6 +285,7 @@ def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, load, sig
             run_command_stream(_cleaning_until(command, sent), cwd=tmp_path, on_line=closed)
         finally:
             over.set()
+            assert all(in_time), "the step heard no stop in 30 seconds, so the interrupt did not come just after it"
     assert plan.read_text(encoding="utf-8") == "clean"
     assert heard() == 1
 
@@ -340,10 +342,11 @@ def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sig
     monkeypatch.setattr("scripts.build_harness.harness.execution.GROUP_EXIT_GRACE_SECONDS", 0.5)
     heard = tmp_path / "child-heard"
     signal_group = execution._signal_group
+    in_time = []  # asserted below: the harness would take an error here for a stop that it could not check
 
     def kill_after_the_note(process, number: int) -> bool:
         if number == signal.SIGKILL:  # a slow child has not noted the interrupt when the grace period ends
-            _wait_until(heard.exists, 10)
+            in_time.append(_wait_until(heard.exists, 10))
         return signal_group(process, number)
 
     monkeypatch.setattr(execution, "_signal_group", kill_after_the_note)
@@ -370,6 +373,7 @@ def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sig
 
     with pytest.raises(KeyboardInterrupt):
         run_command_stream([sys.executable, "-c", command], cwd=tmp_path, on_line=interrupt)
+    assert all(in_time), "the child had not noted the interrupt 10 seconds after the grace period"
     kills = _kills(group_signals, pids[1])
     assert any(kills) if ignores else kills  # the one that stops may be gone by then
     assert heard.exists()
@@ -765,15 +769,20 @@ def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path, threads)
     assert lines[-1] == "row 19999"
 
 
-def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, sigint, threads) -> None:
+@pytest.mark.parametrize("shipped_limit", [False, True])
+def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, sigint, threads, shipped_limit) -> None:
     """A process in a session of its own survives the stop and prints on, so no reported line follows.
 
-    No line is reported after the stop here: whether the last ones are left out does not hang on how far the
-    process is ahead of the harness."""
-    monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", 0)
+    With a limit of 0, no line is reported after the stop: whether the last ones are left out does not hang on how
+    far the process is ahead of the harness. With the limit that ships, the log is slower than the process, which
+    keeps it ahead."""
+    if not shipped_limit:
+        monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", 0)
     script = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}], start_new_session=True).wait()"
     lines: list[str] = []
-    result, seconds = _stop_a_flood(tmp_path, script, lines.append, threads=threads)
+    result, seconds = _stop_a_flood(
+        tmp_path, script, lambda line: (lines.append(line), time.sleep(0.0005 if shipped_limit else 0)), threads=threads
+    )
     assert seconds < 15
     assert "left out here" in lines[-1]
 
