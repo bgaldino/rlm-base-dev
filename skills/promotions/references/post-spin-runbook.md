@@ -644,8 +644,9 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   it is active again. Nothing in it was changed; the message names the command that activates it again,
   `python3 skills/expression-sets/scripts/activate_expression_set.py --target-org <sf_alias_or_username>
   --expression-set <procedure> --version <Id> --activate --no-cascade --confirm`, with the version Id from the
-  DEACTIVATED line above it. `--no-cascade` leaves procedure plans alone: the run already restored its own, and
-  without it other plan versions that use the procedure would be activated too. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
+  DEACTIVATED line above it. `--no-cascade` leaves procedure plans alone: without it other plan versions that use the
+  procedure would be activated too. The run restores the plans it switched off, unless a restore command for a plan
+  is printed above the message: run that too. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
 - **The context refusal:** not measured on an org; every pricing procedure on the orgs measured was on
   `RLM_SalesTransactionContext`. [Repo: tasks/rlm_promotions_setup.py]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the

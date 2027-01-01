@@ -114,8 +114,9 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
                 f"<sf_alias_or_username> --expression-set {self._pricing_procedure()} --version <the "
                 "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
-                "(its procedure plans are already restored; without --no-cascade it would also activate other plan "
-                "versions that use it).")
+                "(without --no-cascade it would also activate other plan versions that use it). The run restores the "
+                "procedure plans it switched off, unless a restore command for a procedure plan is printed above: "
+                "run that too.")
 
     def _refuse_foreign_steps(self, steps: List[Dict]):
         """Raise when a step has the name of one this flow writes but is another element: no task adds its own then,
