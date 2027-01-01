@@ -19,11 +19,12 @@ and the generated file with the line that points to it.
 Run: python tests/test_generate_skill_manifest.py   (stdlib only; no org, no network)
 """
 
+import errno
 import io
 import json
 import os
 import sys
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -1280,6 +1281,157 @@ def test_a_page_that_is_not_utf8_is_named():
               code != 0 and "skills/s/references/r.md" in out and "Traceback" not in out, out)
 
 
+@contextmanager
+def read_fault(path, fails):
+    """The n-th read of `path` raises the error that `fails(n)` numbers, if any. Yields those numbers so far."""
+    reads, real_open, real_read_text = [], open, Path.read_text
+
+    def count(name):
+        if Path(name) == path:
+            reads.append(fails(len(reads) + 1))
+            if reads[-1]:
+                raise OSError(reads[-1], os.strerror(reads[-1]), str(name))
+
+    def opened(name, *args, **kwargs):
+        count(name)
+        return real_open(name, *args, **kwargs)
+
+    def read_text(self, *args, **kwargs):
+        count(self)
+        return real_read_text(self, *args, **kwargs)
+
+    gen.open, Path.read_text = opened, read_text
+    try:
+        yield reads
+    finally:
+        del gen.open
+        Path.read_text = real_read_text
+
+
+def every_file(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in Path(root).rglob("*") if p.is_file()}
+
+
+def changed_files(before, after):
+    """The paths that were added, removed or given other bytes."""
+    return sorted(rel for rel in {*before, *after} if before.get(rel) != after.get(rel))
+
+
+def org_needs_page_tree(root):
+    block_tree(root)
+    index_run("--root", root)
+    index_write(root, "AGENTS.md", f"{gen.BEGIN}\n{gen.END}\n")  # so that there is something to write
+
+
+def skill_tree(root):
+    tree(root, [ALPHA, BETA])
+
+
+#: A declared skill, a new one, a page that only the scans for links and commands read, and an
+#: org needs file, each in a tree that is out of date.
+SKILL_FILES = {"skills/beta/SKILL.md": skill_tree, "skills/delta/SKILL.md": skill_tree,
+               "skills/delta/ref/one.md": skill_tree,
+               "skills/s/references/org-needs.md": org_needs_page_tree}
+NO_PERMISSION = "Permission denied"
+
+
+def test_a_failed_read_of_a_skill_file_stops_the_run():
+    """Whichever read it is: one line, exit 1 and the same files, paths and bytes."""
+    for rel, build in SKILL_FILES.items():
+        for argv in ((), ("--check",)):
+            wrong, nth = [], 0
+            while True:
+                nth += 1
+                with TemporaryDirectory() as root:
+                    build(root)
+                    before = every_file(root)
+                    with read_fault(Path(root, rel), lambda n: n == nth and errno.EACCES) as reads:
+                        try:
+                            code, out = index_run(*argv, "--root", root)
+                        except OSError as exc:
+                            code, out = "traceback", str(exc)
+                    if not any(reads):
+                        break
+                    changed = changed_files(before, every_file(root))
+                    if (code, out, changed) != (1, f"[ERROR] {rel} cannot be read ({NO_PERMISSION})\n", []):
+                        wrong.append((nth, code, out, changed))
+            check(f"whichever read of {rel} fails, {argv or 'write mode'} gives one line and changes no file",
+                  nth > 1 and not wrong, f"{nth - 1} reads; wrong: {wrong}")
+
+
+def test_a_skill_file_that_is_never_readable_is_one_line():
+    def folder(page):
+        page.unlink()
+        page.mkdir()
+
+    def not_utf8(page):
+        page.write_bytes(page.read_bytes() + b"\xff\n")
+
+    for rel, build in SKILL_FILES.items():
+        for reason, spoil in (("Is a directory", folder), ("'utf-8' codec", not_utf8)):
+            if spoil is folder and rel.endswith("one.md"):
+                continue  # a folder is no page, so nothing reads it
+            for argv in ((), ("--check",)):
+                with TemporaryDirectory() as root:
+                    build(root)
+                    spoil(Path(root, rel))
+                    before = every_file(root)
+                    try:
+                        code, out = index_run(*argv, "--root", root)
+                    except OSError as exc:
+                        code, out = "traceback", str(exc)
+                    check(f"one line with the path and the reason, and no file changed: {rel}, {reason}, {argv}",
+                          code == 1 and out.startswith(f"[ERROR] {rel} cannot be read ({reason}")
+                          and out.count("\n") == 1 and changed_files(before, every_file(root)) == [], (code, out))
+
+
+def test_a_run_after_a_failed_read_is_like_a_first_run():
+    for rel, build in SKILL_FILES.items():
+        with TemporaryDirectory() as clean, TemporaryDirectory() as root:
+            build(clean)
+            build(root)
+            want = index_run("--root", clean)
+            with read_fault(Path(root, rel), lambda n: errno.EACCES):
+                try:
+                    failed = index_run("--root", root)[0]
+                except OSError:
+                    failed = "traceback"
+            again = index_run("--root", root)
+            check(f"the next run in the same process succeeds and writes what a first run does: {rel}",
+                  failed == 1 and want[0] == 0 and again == want and every_file(root) == every_file(clean),
+                  (failed, again, want))
+
+
+def test_the_manifest_check_reports_a_failed_read_as_its_own_error():
+    with TemporaryDirectory() as root:
+        skill_tree(root)
+        index_run("--root", root)
+        manifest = {"_manifest_path": str(Path(root, ".claude/skill-manifest.yml")),
+                    "foundations": {"_resolved": type("Resolved", (), {"path": Path(root)})}}
+
+        def audit():
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                try:
+                    ok = skill_manifest._audit_generated(manifest)
+                except OSError as exc:
+                    ok = str(exc)
+            return ok, buf.getvalue()
+
+        page, wrong, nth = Path(root, "skills/beta/SKILL.md"), [], 0
+        while True:
+            nth += 1
+            with read_fault(page, lambda n: n == nth and errno.EACCES) as reads:
+                got = audit()
+            if not any(reads):
+                break
+            if got != (False, f"  [ERROR] skill list cannot be generated: {page} cannot be read ({NO_PERMISSION})\n"):
+                wrong.append((nth, got))
+        check("skill_manifest.py --check: whichever read fails, one line in its own form",
+              nth > 1 and not wrong, wrong)
+        check("and it passes when the file can be read again", audit()[0] is True, audit())
+
+
 def test_a_region_away_from_the_heading_is_rewritten_in_place():
     body = f"# S\n\nIntro.\n\n{gen.NEEDS_BEGIN}\nSTALE-OLD\n{gen.NEEDS_END}\n\nMore.\n"
     with TemporaryDirectory() as root:
@@ -2166,7 +2318,7 @@ def test_org_needs_file():
         code, out = index_run("--root", root)
         check("a path of that name that cannot be read as a file is reported, not taken as "
               "missing, and nothing is written",
-              code == 1 and f"[ERROR] {ORG_FILE}: cannot be read" in out
+              code == 1 and f"[ERROR] {ORG_FILE} cannot be read" in out
               and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
               out)
     with TemporaryDirectory() as root:
@@ -2360,6 +2512,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=516)
+    harness = Harness("generate_skill_manifest", expected=544)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
