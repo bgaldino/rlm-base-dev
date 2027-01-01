@@ -12,6 +12,7 @@ import subprocess
 import sys
 import traceback
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -378,7 +379,9 @@ class UiCheckTest(unittest.TestCase):
                 ("a refused POST", ["set-password", *user, "--confirm"], "POST", [{"Id": "USER_ID"}]),
                 ("no page, shot", ["shot", "--out", "x.png"], "", []), ("no page, user-shot", ["user-shot", *user, "--out", "x.png"], "", [])):
             err = io.StringIO()
-            with self.subTest(label), mock.patch.object(ui_check, "make_driver", return_value=driver), \
+            # Python 3.15 warns on stderr when an HTTPError of this test is collected without a close.
+            with self.subTest(label), warnings.catch_warnings(action="ignore", category=ResourceWarning), \
+                    mock.patch.object(ui_check, "make_driver", return_value=driver), \
                     mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
                     mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=refuse), \
                     mock.patch("shutil.which", return_value="/bin/sf"), mock.patch("subprocess.run", return_value=opened), \
