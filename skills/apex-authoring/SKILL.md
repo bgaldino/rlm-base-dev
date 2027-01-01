@@ -21,16 +21,11 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
-Parent skill for `.cursor/rules/apex-classes.mdc`, the Cursor-only reminder that injects on
-`unpackaged/**/*.cls` and `force-app/**/*.cls`. The rule stays the short trigger surface; this skill is
-the long form any agent can read. [Repo: .cursor/rules/apex-classes.mdc]
-
 ## Quick Rules
 
 1. **Declare a sharing keyword on every class.** Entry points (LWC, Flow, invocable) use `with sharing`;
    a utility called from several contexts uses `inherited sharing`; `without sharing` needs a comment that
    says why (see `RLM_DFOTenantProvisioningCallout.cls` in `force-app/main/default/classes/`).
-   [Repo: .cursor/rules/apex-classes.mdc]
 2. **Validate a client-supplied `String` Id with `Id.valueOf` in a try/catch** before it is bound to SOQL or
    assigned to `Id` in DML. Binding a non-Id string throws `QueryException`.
 3. **Scope client-supplied Id lists to the parent** (`WHERE Id IN :ids AND QuoteId = :qId`) before delete or

@@ -4,96 +4,22 @@ globs: datasets/context_plans/**/*.json
 alwaysApply: false
 ---
 
-# Context Plan JSON Rules
+# Context plan JSON
 
-Repo **plan JSON** consumed by `manage_context_definition` / `apply_context_*`
-(class `rlm_context_service.ManageContextDefinition`) and `ExtendStandardContext`.
-This is our additive format — **not** the MDAPI `.contextDefinition` file format
-(reference-only, pre-264 copies in `docs/references/context-definitions/`, never
-deployed), and not a Salesforce-native artifact. Full guidance: `skills/context-service/SKILL.md`
-(+ `data-model-and-api.md` for the authoritative schema).
+Read `skills/context-service/SKILL.md` before you edit a matching file: it holds the guidance. The plan schema
+is in `skills/context-service/references/data-model-and-api.md`.
 
-## Always
+From `skills/context-service/SKILL.md`:
 
-- **Lint before applying** (offline, no org):
-  `python skills/context-service/scripts/validate_context_plan.py <manifest.json>` — must be 0 errors.
-- If you add/rename a recognized key, update the schema table in
-  `skills/context-service/references/data-model-and-api.md` in the same change
-  (per `skills/doc-consistency/SKILL.md`).
-
-## Format is additive-only
-
-- A plan **adds/upserts** attributes, mappings, and tags onto a base. There is
-  **no per-artifact delete directive** — do not expect one. Deactivation is
-  whole-version (`deactivate_before`), off by default. Teardown (deactivate or
-  hard-delete a definition / custom artifacts) is a **separate, out-of-band**
-  step — `skills/context-service/scripts/delete_context.py`, not the plan
-  format. Deactivate before definition teardown; granular leaf-delete behavior is
-  endpoint-specific, so check the active-version matrix in
-  `skills/context-service/references/authoring-and-lifecycle.md` first.
-- The plan format is **design-time only** — it defines a Context *Definition*.
-  Runtime *hydration* (loading records into a context instance) and *persistence*
-  (writing values back) are **not** expressed in a plan; they are handled at
-  runtime by the consuming engines, and can be exercised for
-  debugging/validation by the runtime helper scripts
-  (`context_session.py`, `build_hydration_data.py`, …) — see
-  `skills/context-service/references/runtime-and-persistence.md`.
-- `deactivate_before` defaults to `false`; **adding new** attributes/tags/nodes
-  applies in place on an active version. But many **modify existing** operations
-  (flipping `isTransient`, re-pointing the default mapping) are blocked while
-  active (`RECORD_UPDATE_FAILED` "Cannot modify/delete an active context
-  definition", live-verified). Set `deactivate_before: true` for a plan that
-  edits existing artifacts, or use
-  `skills/context-service/scripts/mutate_context.py --deactivate-first --reactivate`
-  for a one-off. See the skill before assuming any endpoint's active-version
-  behavior. Deactivating does not protect a hand-written Connect PATCH: on any
-  version, an attribute mapping sent to `context-node-mappings` without
-  `hydrationDetails` loses its field binding, with HTTP 200
-  [Measured: 2026-12-24, 264, scratch].
-
-## Canonical enums (platform schema, v67.0)
-
-- `dataType` ∈ {STRING, NUMBER, BOOLEAN, DATE, DATETIME, PERCENT, PICKLIST,
-  CURRENCY, REFERENCE, DOUBLE, INT, MAP, SELFREFERENCE, LOOKUP}
-- `fieldType` ∈ {INPUT, INPUTOUTPUT, OUTPUT, AGGREGATE}
-- `mappingType` ∈ {SOBJECT, CONTEXT}
-
-## `__c`-suffix rule (scoped)
-
-- Custom attribute/node/tag names added to a **standard/extended base** must end
-  with `__c` (validator ERROR otherwise). This is **platform-enforced at
-  creation**, not just a repo convention — a suffix-less custom artifact POST on
-  an extended base is rejected with `INVALID_API_INPUT` ("… must have an '__c'
-  suffix in an extended context definition"). The validator catches it offline.
-- **Skipped entirely for create-new definitions** (`"create": true`) — their
-  names are author-chosen and collide with nothing inherited.
-- Definition `developerName`s are exempt (legitimately `RLM_*Context`).
-
-## Mapping rules — Connect vs SObject REST
-
-- Simple SOBJECT mapping: `mappingName`, `contextNode`, `contextAttribute`,
-  `mappingType: SOBJECT`, `sObject`, `sObjectField`.
-- **Key-name asymmetry (easy trip):** a `mappingRules` entry names the node with
-  **`contextNode`**, but the matching `contextAttributesByName` entry names the
-  same node with **`nodeName`**. Mixing them up → the validator errors
-  `attribute missing required 'nodeName'`. To bind a new attribute to a field in
-  one plan, supply both: the attribute in `contextAttributesByName` (`nodeName`)
-  and the bind in `mappingRules` (`contextNode`).
-- **Relationship traversals** (`childSObject` / `childSObjectField`) are applied
-  via **SObject REST**, in a step of their own. The task routes these automatically.
-- CONTEXT-to-CONTEXT rules need `sourceContextNode` / `sourceContextAttribute`
-  (+ `mappedContextDefinitionName`); at most **2 distinct referenced definitions**
-  (validator ERROR beyond that). A *referenced definition* is another whole
-  context linked in (e.g. `SalesTransactionContext` references
-  `AssetContext__stdctx`, shown as "Referenced Definitions" in Setup and as
-  `referenceContextDefinitions` in the GET). The link itself rides on
-  `ASSOCIATION`-intent mappings that carry **no** node/field bindings — they let
-  the engine cross between the two contexts (e.g. quote line ↔ asset). Inherited
-  reference links come from the standard base; do not hand-declare them.
-
-## Do not
-
-- Add `primaryDomainObject` / `primaryObject` — the create endpoint returns
-  `JSON_PARSER_ERROR` (validator ERROR).
-- Change a live definition consumed by a pricing procedure / expression set to
-  deactivated — it breaks the consumer (see `authoring-and-lifecycle.md`).
+> - **Preflight before mutating.** `apply_context_*` default to execute + activate + verify, **not** to a dry
+>   run. Lint the plan offline first (`validate_context_plan.py`), then
+>   `manage_context_definition -o validate_only true` (or `-o dry_run true`), then run with `verify` on.
+> - **Deactivation is blocked while an active consumer references the definition** (ExpressionSet, ContextRules,
+>   PricingActionParameters, decision table). Deactivating a definition a pricing procedure uses **breaks that
+>   procedure** — unlink consumers first.
+> - **DO NOT** include `primaryDomainObject` / `primaryObject` on a create payload: the endpoint rejects it
+>   (`JSON_PARSER_ERROR`).
+> - **DO NOT** name a custom artifact without a **`__c`** suffix on a standard/extended base; **DO NOT** reuse a
+>   decision table's label/API name as a context tag; **DO NOT** use spaces or special characters in a
+>   definition `name` (alphanumeric only; use a separate DisplayName).
+> - **DO NOT** change `TransactionType` (or other inherited) mappings — the task skips them.

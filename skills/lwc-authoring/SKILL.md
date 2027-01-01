@@ -19,16 +19,13 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
-Parent skill for `.cursor/rules/lwc-components.mdc`, the Cursor-only reminder that injects on
-`force-app/**/lwc/**/*.{html,js}` and `unpackaged/**/lwc/**/*.{html,js}`. The rule stays the short
-trigger surface; this skill is the long form any agent can read. [Repo: .cursor/rules/lwc-components.mdc]
 Existing bundles can pre-date a rule: `rlmSetUpQuoteHierarchyTree.html` still uses `class:` directives.
 Fix what you touch; do not copy the pattern. [Repo: unpackaged/post_large_stx/lwc/rlmSetUpQuoteHierarchyTree]
 
 ## Quick Rules
 
 1. **Build conditional classes in JS** and bind `class={computed}`. `class:foo={bar}` is not LWC: on API v67
-   it deploys clean and is a silent runtime no-op. [Repo: .cursor/rules/lwc-components.mdc]
+   it deploys clean and is a silent runtime no-op.
 2. **Every custom modal** needs `role="dialog"`, `aria-modal="true"` and `aria-labelledby`, initial focus
    on open and a focus trap while it is open. `rlmDecisionTableManager` is a worked example.
 3. **Never `role="tablist"` without tabs.** A step indicator is a plain `<ol>`/`<ul>` with `aria-label`.
