@@ -402,7 +402,7 @@ for words in (["--target-org", "x", "--target-org", "y"], ["--target-org=x", "--
     expect(f"a second org is refused: {' '.join(words)}", org_refused("is given more than once", *words), True)
 for blank in ("", "  "):
     expect(f"a blank org is refused: {blank!r}", org_refused("is blank", "--target-org", blank), True)
-for char in "\n\t\0":
+for char in "\n\t\0\u2028\u2029":
     words = ("--target-org", f"first{char}second")
     expect(f"a control character in the org is refused: {char!r}", org_refused("holds a control character", *words), True)
     expect(f"and its value is not printed: {char!r}", [w in org_option(*words)[1] for w in ("first", "second")], [False] * 2)

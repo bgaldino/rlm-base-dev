@@ -855,7 +855,7 @@ for command in ("audit", "report", "orchestrate"):
     for blank in ("", "  "):
         check(f"{command}: a blank org is refused: {blank!r}",
               org_refused(command, "is blank", "--target-org", blank))
-    for char in "\n\t\0":
+    for char in "\n\t\0\u2028\u2029":
         words = ("--target-org", f"first{char}second")
         check(f"{command}: a control character in the org is refused: {char!r}",
               org_refused(command, "holds a control character", *words))
