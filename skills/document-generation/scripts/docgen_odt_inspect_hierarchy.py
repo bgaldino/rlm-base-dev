@@ -9,8 +9,8 @@ Queries all items from an Extract ODT and displays:
 
 Org access: reads.
 
-Exit codes: 0 no HIGH depth violation; 1 a HIGH violation, a mapper the org does not hold, or a failed query;
-2 wrong options, no `sf` CLI, or an org that cannot be read.
+Exit codes: 0 when the ODT has no depth violation of HIGH severity; 1 when it has one, for a mapper the org does not
+hold, or after a failed query; 2 wrong options, no `sf` CLI, or an org that cannot be read.
 
 Usage:
   python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org dev-scratch
@@ -358,7 +358,9 @@ def main():
         }
         print(json.dumps(output, indent=2))
         has_high = any(v["severity"] == "high" for v in violations)
-        sys.exit(1 if has_high else 0)
+        if has_high:
+            sys.exit(1)
+        sys.exit(0)
 
     print(f"ODT: {odt['Name']} ({odt['Id']})  Type: {odt['Type']}")
     print(f"Items: {len(object_queries)} queries + {len(field_mappings)} field mappings")
@@ -415,7 +417,9 @@ def main():
             print("  and its 1:1 children produce the same cardinality. Safe unless the")
             print("  child join is actually one-to-many (verify record counts if unsure).")
 
-    sys.exit(1 if high_violations else 0)
+    if high_violations:
+        sys.exit(1)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

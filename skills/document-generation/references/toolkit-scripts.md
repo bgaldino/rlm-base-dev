@@ -39,7 +39,7 @@ Before any other org call each script checks that `sf` is there and queries `Org
 |---|---|---|---|
 | validate | no errors (there may be warnings) | errors found, a mapper the org does not hold, or a failed query | wrong options, no `sf` CLI, or an org that cannot be read |
 | compare | equivalent | differences found, a mapper the org does not hold, or a failed query | the same as validate |
-| inspect_hierarchy | no HIGH depth violation | a HIGH violation, a mapper the org does not hold, or a failed query | the same as validate |
+| inspect_hierarchy | no depth violation of HIGH severity | such a violation, a mapper the org does not hold, or a failed query | the same as validate |
 | execute | the ODT ran and answered | the org holds no ODT of that name, its type could not be told, or the call failed | wrong options, an input file that cannot be used, an ODT of another type, no `sf` CLI, or an org that cannot be read |
 | create | the ODT and all its items were created (or `--dry-run`, `--example`) | the ODT or an item was not created | wrong options, a spec that cannot be used, no `sf` CLI, or an org that cannot be read |
 
@@ -99,7 +99,8 @@ refused call by hand with `sf api request rest` (`--method POST`, the record as 
 - After an unreadable answer to a create, the record may exist in the org.
 - `docgen_odt_execute.py` puts the ODT's name into the endpoint path without URL encoding, and sends `--record-id ""`
   as it is.
-- It trusts the CLI's exit code. [Open: whether `sf api request rest` exits non-zero for every request that the org
-  refuses.]
-- [Open: the shape of a refusal is assumed. If the org names an unknown field only in its message, the line shows the
-  code alone.]
+- It trusts the CLI's exit code. For a refused create of an item with an unknown field, `sf api request rest` exited
+  non-zero and answered with a list that carried an `errorCode`. [Measured: 2026-12-31, 264, scratch, one org]
+  [Open: the exit code for other refused requests, a refused ODT run among them.]
+- For that refusal the script's line showed the code alone, with no field name. [Measured: 2026-12-31, 264, scratch,
+  one org] [Open: the shape of other refusals.]
