@@ -9,6 +9,7 @@ import os
 import shlex
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1188,6 +1189,104 @@ class TestTemplateBuild:
         ran = build(*words, package=True)
         assert (ran.code, ran.err) == (0, "")
         assert says in ran.out
+
+
+# ---------------------------------------------------------------------------
+# document-generation: docgen_template_extract_tokens.py, alone and compared with a Transform mapper
+# ---------------------------------------------------------------------------
+EXTRACT_TOKENS = "docgen_template_extract_tokens.py"
+OUTPUT = {"OutputFieldName": "Title", "OutputObjectName": "json", "FormulaExpression": None}
+
+
+@pytest.fixture
+def tokens(start, tmp_path):
+    """Start the script on a template that holds {{Title}} and {{#Lines}}{{/Lines}}."""
+    def run(*words, mappers=(MAPPER,), items=(OUTPUT,), **options):
+        paragraphs = "".join(f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>" for text in ("{{Title}}", "{{#Lines}}{{/Lines}}"))
+        with zipfile.ZipFile(tmp_path / "a.docx", "w") as made:
+            made.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/'
+                                               f'2006/main"><w:body>{paragraphs}</w:body></w:document>')
+        rows = {"FROM OmniDataTransformItem": items, "FROM OmniDataTransform ": mappers}
+        return start(EXTRACT_TOKENS, "a.docx", *words, rows=rows, **options)
+
+    return run
+
+
+class TestTemplateExtractTokens:
+    COMPARE = ["--validate-transform", "A", "--target-org", "o"]
+    FAILED = f"Org: o\n{QUERY_FAILED}"
+
+    def test_help_gives_the_exit_codes_and_the_org_access(self, start):
+        ran = start(EXTRACT_TOKENS, "--help")
+        assert (ran.code, ran.err, ran.calls) == (0, "", [])
+        assert "Exit codes: 0 " in ran.out and "\nOrg access: reads.\n" in ran.out and "--target-org dev-scratch" in ran.out
+
+    def test_needs_no_org_and_no_cli(self, tokens):
+        ran = tokens(sf=False)
+        assert (ran.code, ran.err, ran.calls) == (0, "", [])
+        assert "Total unique tokens: 3" in ran.out
+        ran = tokens("--json", sf=False)
+        assert (ran.code, ran.err, json.loads(ran.out)["all"]) == (0, "", ["Title", "#Lines", "/Lines"])
+
+    @pytest.mark.parametrize("words, says", [
+        (["--org", "o"], "ERROR: --org is now --target-org"),
+        (["--org=o"], "ERROR: --org is now --target-org"),
+        (["--target-org", "o", "--target-org", "p"], "--target-org is given more than once"),
+        (["--target-org", ""], "--target-org is blank"),
+        (["--target-org", "o\np"], "--target-org holds a control character"),
+        (["--json", "--target-org", "o"], "ERROR: --json has no comparison"),
+    ])
+    def test_wrong_options_reach_no_org_and_give_one_line(self, tokens, words, says):
+        ran = tokens("--validate-transform", "A", *words)
+        assert (ran.code, ran.calls, ran.out, ran.err.count("\n")) == (2, [], "", 1)
+        assert says in ran.err
+
+    def test_comparison_without_an_org(self, tokens):
+        ran = tokens("--validate-transform", "A")
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert ran.err.endswith("error: --validate-transform needs --target-org\n")
+
+    def test_no_sf(self, tokens):
+        ran = tokens(*self.COMPARE, sf=False)
+        assert (ran.code, ran.out) == (2, "")
+        assert "not on PATH" in ran.err and ran.err.count("\n") == 1
+
+    @pytest.mark.parametrize("words", [COMPARE, COMPARE[2:], ["--json", *COMPARE[2:]]])
+    def test_unreadable_org_gets_one_call(self, tokens, words):
+        ran = tokens(*words, refuses=True)
+        assert (ran.code, ran.out, len(ran.calls)) == (2, "", 1)
+        assert "FROM Organization" in ran.calls[0][3]
+        assert ran.err == "ERROR: the org cannot be read with the Salesforce CLI; check the name and the sign-in: o\n"
+
+    def test_differences_are_shown_and_exit_0(self, tokens):
+        ran = tokens(*self.COMPARE, items=[OUTPUT, {**OUTPUT, "OutputFieldName": "Extra:Name", "OutputObjectName": None}])
+        assert ran.code == 0 and _names_the_org_once(ran) and len(ran.calls) == 3
+        assert "Aligned (1): ['Title']" in ran.out
+        assert "Transform doesn't provide (1): ['Lines']" in ran.out
+        assert "template doesn't use (2): ['Extra', 'Extra:Name']" in ran.out
+
+    def test_mapper_the_org_does_not_hold(self, tokens):
+        ran = tokens(*self.COMPARE, mappers=[])
+        assert (ran.code, ran.err) == (1, "Org: o\nERROR: Transform ODT 'A' not found\n")
+
+    @pytest.mark.parametrize("mappers, items", [(None, []), ([MAPPER], None)])
+    def test_failed_query_prints_nothing_the_cli_answered(self, tokens, mappers, items):
+        ran = tokens(*self.COMPARE, mappers=mappers, items=items)
+        assert (ran.code, ran.err) == (1, f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n")
+        assert "MARKER" not in ran.out and "doesn't provide" not in ran.out
+
+    @pytest.mark.parametrize("value", [5, 0, True, False, ["0jI"], {"a": 1}, None, MISSING])
+    def test_mapper_id_that_is_not_text(self, tokens, value):
+        ran = tokens(*self.COMPARE, mappers=[{} if value is MISSING else {"Id": value}])
+        assert (ran.code, ran.err, len(ran.calls)) == (1, self.FAILED, 2)
+
+    @pytest.mark.parametrize("field", sorted(OUTPUT))
+    @pytest.mark.parametrize("value", [5, 0, True, False, ["Title"], {"a": 1}, MISSING])
+    def test_item_field_that_is_neither_text_nor_null(self, tokens, field, value):
+        second = {key: text for key, text in {**OUTPUT, field: value}.items() if text is not MISSING}
+        ran = tokens(*self.COMPARE, items=[OUTPUT, second])
+        assert (ran.code, ran.err) == (1, self.FAILED)
+        assert "Aligned" not in ran.out and "doesn't provide" not in ran.out
 
 
 if __name__ == "__main__":
