@@ -160,7 +160,8 @@ Promotion Execution step on that library. There, `configure_revenue_settings` ru
 option naming another procedure there, such as this repo's: it clears the org's procedure to select the one
 named, and that save is refused when the named one has no step. If the
 default procedure is blank there, select your own procedure again on the Revenue Settings page before you run
-the task: with none selected, it selects this repo's.
+the task: with none selected, it checks this repo's context and then tries to select it, and while Promotions
+for Transactions is on the page refuses that save, as above, since this repo's procedure has no step.
 [Repo: tasks/rlm_configure_revenue_settings.py]
 [Repo: robot/rlm-base/tests/setup/configure_revenue_settings.robot] (read from the task and its suite, not run on such
 an org)

@@ -282,7 +282,8 @@ On an org that prices with a procedure of its own, the deploy leaves that proced
 procedure unchanged]. `configure_revenue_settings` keeps it selected: run without a `pricing_procedure` option,
 as the build runs it, it reads the page first, and when the page selects a procedure other than the shipped one
 it logs a warning that names it, leaves that selection as it is and sets the rest of the page. With none
-selected it selects the shipped procedure, as on a fresh build. [Repo: tasks/rlm_configure_revenue_settings.py]
+selected it checks the shipped procedure's context and then tries to select it, as on a fresh build; while
+Promotions for Transactions is on, the page refuses that save, since the shipped procedure has no step. [Repo: tasks/rlm_configure_revenue_settings.py]
 [Open: a whole rebuild over such an org] The same holds where somebody selected another procedure by hand after
 the flow ran: that one has the step only if it was added to it; one selected while Promotions for Transactions
 was on has it, since the page refuses one without the step then. To switch promotions off later, take the step

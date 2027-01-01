@@ -1531,7 +1531,7 @@
 
 ### `configure_revenue_settings`
 
-**Description:** Configure Revenue Settings page defaults: Pricing Procedure, Usage Rating, Instant Pricing toggle, Create Orders from Quote flow, and optionally Create Contracts from Quote and Manage Assets flows (Robot test). Must run after all data/metadata is deployed and before decision table refresh. The pricing_procedure option must name a SalesTransactionContext-based procedure; the task refuses any other before changing the setting. Without the option, a pricing procedure the page already selects that is not the shipped one is kept, with a warning (read in a browser first); with none selected the shipped one is selected.
+**Description:** Configure Revenue Settings page defaults: Pricing Procedure, Usage Rating, Instant Pricing toggle, Create Orders from Quote flow, and optionally Create Contracts from Quote and Manage Assets flows (Robot test). Must run after all data/metadata is deployed and before decision table refresh. The pricing_procedure option must name a SalesTransactionContext-based procedure; the task refuses any other before changing the setting. Without the option, a pricing procedure the page already selects that is not the shipped one is kept, with a warning (read in a browser first); with none selected the task checks the shipped one's context and then tries to select it, and the page refuses that save while Promotions for Transactions is on and the shipped procedure has no Promotion Execution step.
 
 **Class:** `tasks.rlm_configure_revenue_settings.ConfigureRevenueSettings`
 
