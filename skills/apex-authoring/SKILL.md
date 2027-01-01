@@ -108,7 +108,8 @@ List<UsageResourcePolicy> rows = [SELECT Id FROM UsageResourcePolicy WHERE Bindi
 
 Walk with a frontier set (`WHERE ParentQuoteLineGroupId IN :frontier`, then `frontier = next`); never
 re-query the whole accumulated set each pass. Count per group with
-`SELECT QuoteLineGroupId g, COUNT(Id) n ... GROUP BY QuoteLineGroupId`, not by fetching every row.
+`SELECT QuoteLineGroupId g, COUNT(Id) n ... GROUP BY QuoteLineGroupId`, not by fetching every row: on a large quote
+the rows themselves reach the 50,000-row query limit or the heap limit.
 
 ### Test cases by kind of method
 

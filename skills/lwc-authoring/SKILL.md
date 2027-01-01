@@ -99,7 +99,19 @@ get rowClass() {
 </section>
 ```
 
+Move focus into the modal when it opens: to its first control, or to the dialog element itself (`tabindex="-1"`)
+when the first control is not a good place to start.
+
+### Tabs
+
+A real tab list needs all of it, not only the roles: `role="tablist"` on the list, `role="tab"` on each item,
+`aria-selected="true"` on the selected tab and `"false"` on the others, and keyboard handling that moves between
+the tabs (the arrow keys) and selects one. If you do not need that, use a plain list (Quick Rule 3).
+
 ### Rename trigger
+
+Where a node can be renamed, provide both triggers: the button below for the keyboard, and `ondblclick` for the
+mouse. Do not drop the double-click when you add the button.
 
 ```html
 <lightning-button-icon icon-name="utility:edit" alternative-text="Rename" data-path={row.path}
@@ -114,6 +126,10 @@ get visibleRows() {
     return this._buildRows(pathCounts);         // pass through
 }
 ```
+
+The same holds for the Apex behind a component. Do not call `parseParentsList()` to decide whether to count the CSV
+rows: the counter reads the same `hierarchyJson` itself, and a CSV import can have lines where the hierarchy has no
+parents. [Repo: unpackaged/post_large_stx/classes/RLM_SetUpQuoteLinePreview.cls]
 
 ### Configurator widget (custom LWC in a cloned configurator flow)
 
@@ -147,7 +163,7 @@ integration [Help: ind.product_configurator_integrate_third_party_configurator_u
 
 ```bash
 rg -n "class:[A-Za-z]" -g '*.html' force-app unpackaged   # known: rlmSetUpQuoteHierarchyTree.html
-rg -n 'role="tablist"' -g '*.html' force-app unpackaged   # each hit must have role="tab" children
+rg -n 'role="tablist"' -g '*.html' force-app unpackaged   # each hit: role="tab", aria-selected and key handling
 npm run lint
 npm test
 python scripts/ai/analyze_agent_tooling.py check

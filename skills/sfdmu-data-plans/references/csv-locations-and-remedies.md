@@ -1,6 +1,6 @@
 # Where a Plan's CSVs Live, Empty-CSV Remedies and the Scratch Area
 
-Moved from `SKILL.md`. Which CSV set a plan reads, how to choose an empty-CSV remedy, the gitignored developer scratch area, and how composite key values and variant plans are written.
+Moved from `SKILL.md`. Which CSV set a plan reads, how values and headers are written, how to choose an empty-CSV remedy, the gitignored developer scratch area, and how composite key values and variant plans are written.
 
 ## Where a plan's CSVs live
 
@@ -101,6 +101,17 @@ at runtime. Do not "simplify" a call site back to a plain Python truthiness chec
 the whole point (pinned in `tests/test_sfdmu_export.py`). By the same rule the validator does **not**
 trust value *types* elsewhere either: a present-but-wrong-type `apiVersion` (`null`, a number, a
 list) is reported like a missing one, since SFDMU needs the `"68.0"` **string** to build query URLs.
+
+---
+
+## Values and headers
+
+- Write booleans in lowercase: `true` or `false`.
+- Write a date as `YYYY-MM-DD` and a date and time as `YYYY-MM-DDThh:mm:ss.SSSZ`, where `Z` is the offset: the
+  shipped plans write `+0000`.
+- Fill a lookup column (`Parent.Field`) with the value of the parent's external key, never with a Salesforce Id.
+- A CSV with no rows keeps its header row and the line break after it, so an empty second line follows. It also needs
+  `excluded: true` ([why, and the other remedies](#which-empty-csv-remedy)).
 
 ---
 

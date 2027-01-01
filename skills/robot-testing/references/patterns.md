@@ -175,6 +175,9 @@ Salesforce comboboxes have a 3-level shadow structure:
 
 Options are `lightning-base-combobox-item[role="option"]` with text in their own shadow roots.
 
+Find the combobox by its `data-id`, as below, or by its class where it has none:
+`lightning-combobox.procedure-combobox`. [Repo: robot/rlm-base/tests/setup/configure_core_pricing_setup.robot]
+
 ```robot
 # Step 1: open the dropdown
 ${open_result}=    Execute JavaScript
@@ -236,6 +239,15 @@ _My Helper Keyword
     Should Not Be Equal    ${result}    page_not_ready
     ...    msg=Page LWC components not yet rendered; retrying...
     RETURN    ${result}
+```
+
+Start from these times, and raise them where a page is measured to be slower:
+
+```robot
+# A UI element
+Wait Until Keyword Succeeds    15s    2s    _My Helper Keyword    ${arg}
+# Asynchronous work, such as order activation or asset creation (180s and 10s by default)
+Wait Until Keyword Succeeds    ${ASYNC_TIMEOUT}    ${ASYNC_POLL_INTERVAL}    _My Record Check    ${record_id}
 ```
 
 Return `'page_not_ready'` from JS for: element absent, inner shadow not yet rendered (`lbc_not_found`,

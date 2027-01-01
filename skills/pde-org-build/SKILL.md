@@ -54,7 +54,8 @@ scenarios file with `build-harness` directly.
    behind. The script shows how to find and delete it. For scheduled stops,
    see [pause and resume](../../docs/guides/build-harness.md#pause-at-a-step).
 3. The flags are **build only**. The harness writes them into the run's own copy of
-   `cumulusci.yml`; the one in the checkout is never edited.
+   `cumulusci.yml`; the one in the checkout is never edited. Every other feature flag stays as the
+   branch has it. With `billing_ui=false` the billing pages get the platform's own components.
 4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `4`
    paused at a completed step, `10` build failure, `20` configuration error, `30` resume blocked, `2` unknown option, `130` stopped
    by Ctrl-C or `kill`, `1` built but the generated files could not be reverted), not on the
@@ -161,10 +162,10 @@ scripts/build_pde_dev_r1.sh resume pde-20260101120000-4321
 # The same build on a standard Developer Edition scratch org
 SHAPE=dev-r1 scripts/build_pde_dev_r1.sh
 
-# Choose the run id; the org alias becomes pde-<its last 12 characters>
+# Choose the run id, one not used before; the org alias becomes pde-<its last 12 characters>
 RUN_ID=pde-partnerdemo1 scripts/build_pde_dev_r1.sh
 
-# Another lifetime or alias prefix: edit a copy of the scenarios file
+# Options after the command go to the harness. Another lifetime or alias prefix: edit a copy of the scenarios file
 # (days, org_alias_prefix; keep the scenario ids) and pass it to both commands
 cp scripts/build_harness/scenarios.json /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh --scenarios-file /tmp/pde-scenarios.json
