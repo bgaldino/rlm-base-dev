@@ -346,7 +346,8 @@ def test_a_row_without_what_was_asked_for():
 def test_build_steps():
     item = {"apex_class": "RLM_UsageOrchestrationController", "from": "unpackaged/post_utils"}
     deploy = {"class_path": "cumulusci.tasks.salesforce.Deploy"}
-    build = {"tasks": {"put": {**deploy, "options": {"path": "unpackaged/post_utils/"}},
+    build = tool.build_parts({
+             "tasks": {"put": {**deploy, "options": {"path": "unpackaged/post_utils/"}},
                        "part": {**deploy, "options": {"path": "unpackaged/post_utils/flows"}},
                        "look": {"class_path": "tasks.x.ExtractSFDMUData",
                                 "options": {"pathtoexportjson": "unpackaged/post_utils"}},
@@ -356,7 +357,8 @@ def test_build_steps():
                                               "when": "project_config.project__custom__utils"}}},
                        "prepare_rlm_org": {"steps": {7: {"flow": "inner", "when": "a and b"}}},
                        "aside": {"steps": {1: {"task": "put"}}},
-                       "loop": {"steps": {1: {"flow": "loop"}, 2: {"task": "other"}}}}}
+                       "loop": {"steps": {1: {"flow": "loop"}, 2: {"task": "other"}}},
+                       "bare": None, "hollow": {"steps": {1: None}}}})
     check("only a task that deploys or loads the folder with the file counts",
           tool.provider_tasks(REPO, build, item) == ["put"], tool.provider_tasks(REPO, build, item))
     check("the full build's route is given, outermost step first, each with its own condition",
@@ -372,14 +374,11 @@ def test_build_steps():
     check("and with none, that no flow runs it", tool.provided_by(REPO, build, {"look_for": [item]})
           == ["task put: no flow runs it"])
     check("a flow that calls itself ends", len(tool.build_routes(
-        {"flows": {"loop": {"steps": {1: {"flow": "loop"}, 2: {"task": "t"}}}}}, "task", "t")) == 1)
+        {"flows": {"loop": {1: {"flow": "loop"}, 2: {"task": "t"}}}}, "task", "t")) == 1)
 
 
 def test_build_data_that_cannot_be_read():
     """The steps are left out with the same line, and nothing else changes: no error, no exit code."""
-    good = {"tasks": {"t": {"class_path": "x.Deploy", "options": {"path": "a"}}, "bare": None},
-            "flows": {"f": {"steps": {1: {"task": "t"}, 2: None}}, "bare": None}}
-    check("the good shape, with empty parts, is read", tool._readable(good))
     line = "brought by: not looked up, cumulusci.yml has no tasks or no flows that can be read"
     for label, text in (
             ("a file that is a list", "- a\n"),
@@ -389,7 +388,11 @@ def test_build_data_that_cannot_be_read():
             ("flows that are a string", "tasks: {}\nflows: text\n"),
             ("a flow that is a number", "tasks: {}\nflows: {f: 7}\n"),
             ("steps that are a list", "tasks: {}\nflows: {f: {steps: [{task: t}]}}\n"),
-            ("a step that is a string", "tasks: {}\nflows: {f: {steps: {1: text}}}\n")):
+            ("a step that is a string", "tasks: {}\nflows: {f: {steps: {1: text}}}\n"),
+            ("a task that is false", "tasks: {t: false}\nflows: {}\n"),
+            ("options that are an empty list", "tasks: {t: {options: []}}\nflows: {}\n"),
+            ("flows that are false", "tasks: {}\nflows: false\n"),
+            ("a value the loader itself fails on", 'tasks: {}\nflows: {}\na: !!int ""\n')):
         with TemporaryDirectory() as root:
             for name in ("config", "orgs", "skills", "unpackaged", "force-app", "datasets"):
                 os.symlink(REPO / name, Path(root, name))
@@ -405,12 +408,12 @@ def test_build_data_that_cannot_be_read():
 
 
 def test_build_steps_of_this_repository():
-    build, why_not = tool.load_build(REPO)
-    if not check("cumulusci.yml is read", build is not None, why_not):
+    brought, why_not = tool.look_up(REPO, {
+        f"{need_id}: {tool.describe(item)}": {"look_for": [item]} for need_id, need in NEEDS.items()
+        for item in need["look_for"] if "from" in item})
+    if not check("cumulusci.yml is read", brought and not why_not, why_not):
         return  # without PyYAML there is nothing to look at below
-    unprovided = [f"{need_id}: {tool.describe(item)}" for need_id, need in NEEDS.items()
-                  for item in need["look_for"]
-                  if "from" in item and not tool.provider_tasks(REPO, build, item)]
+    unprovided = [name for name, lines in brought.items() if not lines]
     check("every thing the registry says comes from a folder has a task that brings it",
           unprovided == [], unprovided)
     saved = sys.modules.get("yaml")
@@ -424,6 +427,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=98)
+    harness = Harness("report_org_needs", expected=105)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -117,32 +117,19 @@ def describe(item: dict) -> str:
 
 # --- Which build steps provide a need --------------------------------------------------------
 
-def _readable(build: object) -> bool:
-    """Whether every part of cumulusci.yml read below is a map, or empty where CumulusCI allows it."""
-    def maps(value: object, key: str) -> bool:
-        return isinstance(value, dict) and isinstance(value.get(key) or {}, dict)
-
-    return (isinstance(build, dict)
-            and all(isinstance(build.get(key), dict) for key in ("tasks", "flows"))
-            and all(maps(task or {}, "options") for task in build["tasks"].values())
-            and all(maps(flow or {}, "steps")
-                    and all(isinstance(step or {}, dict) for step in ((flow or {}).get("steps") or {}).values())
-                    for flow in build["flows"].values()))
+def _map(value: object) -> dict:
+    """A part of cumulusci.yml as a map. One left empty is an empty map; anything else is a TypeError."""
+    if value is not None and not isinstance(value, dict):
+        raise TypeError("not a map")
+    return value or {}
 
 
-def load_build(root: Path) -> tuple[dict | None, str]:
-    """(cumulusci.yml, "") or (None, why its tasks and steps are left out)."""
-    try:
-        import yaml
-    except ImportError:
-        return None, "PyYAML is not installed"
-    try:
-        build = yaml.safe_load((root / "cumulusci.yml").read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError, yaml.YAMLError) as exc:
-        return None, f"cumulusci.yml cannot be read ({type(exc).__name__})"
-    if not _readable(build):
-        return None, "cumulusci.yml has no tasks or no flows that can be read"
-    return build, ""
+def build_parts(loaded: dict) -> dict:
+    """The tasks and flows of cumulusci.yml with every part that is read below as a map, or an error."""
+    return {"tasks": {name: {**_map(task), "options": _map(_map(task).get("options"))}
+                      for name, task in loaded["tasks"].items()},
+            "flows": {name: {number: _map(step) for number, step in _map(_map(flow).get("steps")).items()}
+                      for name, flow in loaded["flows"].items()}}
 
 
 def _holds(root: Path, folder: str, item: dict) -> bool:
@@ -154,9 +141,8 @@ def provider_tasks(root: Path, build: dict, item: dict) -> list[str]:
     """The tasks that deploy or load a folder holding this item's file."""
     tasks = []
     for name, task in build["tasks"].items():
-        task = task or {}
         option = _PROVIDERS.get(str(task.get("class_path", "")).rpartition(".")[2])
-        folder = (task.get("options") or {}).get(option) if option else None
+        folder = task["options"].get(option) if option else None
         folder = folder.strip("/") if isinstance(folder, str) else ""
         source = item["from"]
         if folder and f"{folder}/".startswith(f"{source}/") and _holds(root, folder, item):
@@ -174,9 +160,9 @@ def _step(number: object, flow: str, when: object) -> str:
 def build_routes(build: dict, kind: str, name: str, seen: tuple[str, ...] = ()) -> list[list[str]]:
     """Each way the flows reach a task or a flow, outermost step first."""
     routes = []
-    for flow, body in build["flows"].items():
-        for number, step in ((body or {}).get("steps") or {}).items():
-            if not step or step.get(kind) != name or flow in seen:
+    for flow, steps in build["flows"].items():
+        for number, step in steps.items():
+            if step.get(kind) != name or flow in seen:
                 continue
             here = _step(number, flow, step.get("when"))
             above = build_routes(build, "flow", flow, (*seen, flow))
@@ -198,19 +184,35 @@ def provided_by(root: Path, build: dict, need: dict) -> list[str]:
     return lines
 
 
+def look_up(root: Path, needs: dict[str, dict]) -> tuple[dict[str, list[str]], str]:
+    """(the `provided_by` lines of each need, "") or ({}, why they are left out).
+
+    The steps are an extra of the report, so nothing in cumulusci.yml may end it: whatever goes
+    wrong while the file is read or walked leaves them out for every need.
+    """
+    try:
+        import yaml
+        build = build_parts(yaml.safe_load((root / "cumulusci.yml").read_text(encoding="utf-8")))
+        return {need_id: provided_by(root, build, need) for need_id, need in needs.items()}, ""
+    except ImportError:
+        return {}, "PyYAML is not installed"
+    except Exception:  # noqa: BLE001 - see above
+        return {}, "cumulusci.yml has no tasks or no flows that can be read"
+
+
 # --- The two reports -------------------------------------------------------------------------
 
-def origin_lines(root: Path, need: dict, build: dict | None, why_not: str) -> list[str]:
-    """Where a need comes from and what would bring it, one line each."""
+def origin_lines(need: dict, brought: list[str] | None, why_not: str) -> list[str]:
+    """Where a need comes from and what would bring it (`look_up`), one line each."""
     lines = [f"comes from: {need['source']}"]
     folders = list(dict.fromkeys(item["from"] for item in need["look_for"] if "from" in item))
     features = list(dict.fromkeys(item["scratch_feature"] for item in need["look_for"]
                                   if "scratch_feature" in item))
     if folders:
         lines.append(f"in this repository: {', '.join(folders)}")
-        lines += ([f"brought by: {line}" for line in provided_by(root, build, need)]
+        lines += ([f"brought by: {line}" for line in brought]
                   or ["brought by: no deploy or load task of cumulusci.yml names it"]
-                  if build is not None else [f"brought by: not looked up, {why_not}"])
+                  if brought is not None else [f"brought by: not looked up, {why_not}"])
     if features:
         lines.append(f"on a new scratch org: the scratch feature {', '.join(features)}")
     if not folders and not features:
@@ -220,7 +222,7 @@ def origin_lines(root: Path, need: dict, build: dict | None, why_not: str) -> li
 
 
 def explain(root: Path, chosen: list[str], skills: dict, needs: dict) -> None:
-    build, why_not = load_build(root)
+    brought, why_not = look_up(root, {need_id: needs[need_id] for need_id in chosen})
     for need_id in chosen:
         need = needs[need_id]
         print(f"{need_id}: {need['title']}")
@@ -229,7 +231,7 @@ def explain(root: Path, chosen: list[str], skills: dict, needs: dict) -> None:
             print(f"  stands for: {describe(item)}")
         for query, present in gen.need_queries(need):
             print(f"  query: {query}\n    when present: {present}")
-        for line in origin_lines(root, need, build, why_not):
+        for line in origin_lines(need, brought.get(need_id), why_not):
             print(f"  {line}")
         print()
 
@@ -319,14 +321,14 @@ def check(root: Path, org: str, chosen: list[str], shown: list, needs: dict, rea
     unknown = [n for n, (missing, failed) in answers.items() if failed and not missing]
     absent = [n for n, (missing, _) in answers.items() if missing]
     present = [n for n in chosen if n not in unknown and n not in absent]
-    build, why_not = load_build(root) if absent else (None, "")
+    brought, why_not = look_up(root, {n: needs[n] for n in absent}) if absent else ({}, "")
     print(f"Present: {', '.join(present) or 'none'}")
     for need_id in absent:
         missing, failed = answers[need_id]
         print(f"\nNot present: {need_id}, {needs[need_id]['title']}")
         for line in [*(f"not found: {item}" for item in missing),
                      *(f"could not tell: {reason}" for reason in failed),
-                     *origin_lines(root, needs[need_id], build, why_not)]:
+                     *origin_lines(needs[need_id], brought.get(need_id), why_not)]:
             print(f"  {line}")
     for need_id in unknown:
         print(f"\nCould not tell: {need_id}, {needs[need_id]['title']}")
