@@ -28,7 +28,7 @@ sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
-    from _odt_cli import OdtArgumentParser, OneOrg, check_org, filter_text, run_query  # noqa: E402
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query  # noqa: E402
     from _soql import soql_escape  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
@@ -130,7 +130,7 @@ def validate(odt, items):
             item.get("InputObjectQuerySequence"),
             item.get("InputObjectName"),
             item.get("OutputFieldName"),
-            filter_text(item.get("FilterValue")),
+            item.get("FilterValue"),
         )
         seen[key].append(item["Id"])
 
@@ -173,7 +173,7 @@ def validate(odt, items):
     # Check 9: Bare literal FilterValue (silently ignored — no WHERE condition generated)
     for item in obj_queries:
         fv = item.get("FilterValue")
-        if fv and isinstance(fv, str) and ":" not in fv and not fv.startswith("'") and fv != "Id":
+        if fv and ":" not in fv and not fv.startswith("'") and fv != "Id":
             warnings.append(
                 f"Bare literal FilterValue '{fv}' on: {item['Id']} "
                 f"({item.get('InputObjectName', '?')}) — unquoted literals are "

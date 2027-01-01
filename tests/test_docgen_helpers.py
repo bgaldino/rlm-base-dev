@@ -716,6 +716,15 @@ class TestReadersFail:
         assert set(ran.err.splitlines()) == {"Org: o", QUERY_FAILED[:-1]}
         assert not any(verdict in ran.out for verdict in ("equivalent", "No errors", "uniform"))
 
+    @pytest.mark.parametrize("value", [5, 0, True, False, ["Quote:Id"], {"a": 1}])
+    def test_filter_value_that_is_neither_text_nor_null(self, start, script, value):
+        items = [QUERY_ITEM, {**TestInspectOutcome.CHILD, "FilterValue": value}, FIELD_ITEM, TestInspectOutcome.DEEPER]
+        ran = start(script, *READERS[script], "--target-org", "o",
+                    rows={"FROM OmniDataTransformItem": items, "FROM OmniDataTransform ": [MAPPER]})
+        assert ran.code == 1
+        assert set(ran.err.splitlines()) == {"Org: o", QUERY_FAILED[:-1]}
+        assert not any(verdict in ran.out for verdict in ("equivalent", "No errors", "uniform", "likely safe"))
+
     def test_mapper_id_is_escaped_in_the_item_query(self, start, script):
         ran = start(script, *READERS[script], "--target-org", "o", rows={"FROM OmniDataTransform ": [{**MAPPER, "Id": "0jI'x"}]})
         queries = [call[3] for call in ran.calls if "FROM OmniDataTransformItem" in call[3]]
@@ -746,16 +755,6 @@ class TestCompareOutcome:
         assert ran.code == 1 and _names_the_org_once(ran)
         assert "1 difference(s) found" in ran.out
 
-    @pytest.mark.parametrize("value", [["Id"], {"a": 1}])
-    def test_filter_value_that_is_a_list_or_an_object(self, start, value):
-        mapper_b = {**MAPPER, "Id": "0jI000000000002AAA", "Name": "B"}
-        items = [{**QUERY_ITEM, "FilterValue": value}, FIELD_ITEM]
-        ran = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={
-            "Name = 'A'": [MAPPER], "Name = 'B'": [mapper_b],
-            f"= '{MAPPER['Id']}'": items, f"= '{mapper_b['Id']}'": items})
-        assert (ran.code, ran.err) == (0, "Org: o\n")
-        assert "equivalent" in ran.out
-
     def test_failed_mapper_query_is_not_called_not_found(self, start):
         failed = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={"FROM OmniDataTransform ": None})
         empty = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={"FROM OmniDataTransform ": []})
@@ -779,11 +778,11 @@ class TestValidateOutcome:
         assert ran.code == 0
         assert "1 warning(s)" in ran.out
 
-    @pytest.mark.parametrize("value", [5, True, ["Id"], {"a": 1}])
-    def test_filter_value_that_is_no_text(self, start, value):
-        ran = self.validate(start, [{**QUERY_ITEM, "FilterValue": value}, FIELD_ITEM])
+    def test_no_filter_value_and_the_text_none_are_no_duplicates(self, start):
+        ran = self.validate(start, [{**QUERY_ITEM, "FilterValue": None},
+                                    {**QUERY_ITEM, "Id": "0jJ000000000003AAA", "FilterValue": "None"}, FIELD_ITEM])
         assert (ran.code, ran.err) == (0, "Org: o\n")
-        assert "No errors found" in ran.out and "warning" not in ran.out
+        assert "1 warning(s)" in ran.out and "Bare literal FilterValue 'None'" in ran.out
 
     def test_one_item_in_error(self, start):
         ran = self.validate(start, [QUERY_ITEM, {**FIELD_ITEM, "InputFieldName": "Quote.Name"}])
@@ -827,10 +826,6 @@ class TestInspectOutcome:
             assert [query["path"] for query in json.loads(ran.out)["object_queries"]] == ["Quote", None]
         elif not words:
             assert "?  (Seq 2: QuoteLineItem" in ran.out
-
-    def test_filter_value_that_is_no_text(self, start):
-        ran = self.inspect(start, [QUERY_ITEM, {**self.CHILD, "FilterValue": 5}, FIELD_ITEM, self.DEEPER], "--json")
-        assert (ran.code, ran.err) == (0, "Org: o\n")
 
     def test_failed_mapper_query_is_not_called_not_found(self, start):
         failed = start("docgen_odt_inspect_hierarchy.py", "A", "--target-org", "o", rows={"FROM OmniDataTransform ": None})

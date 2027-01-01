@@ -3,8 +3,7 @@ query, and what a failure line shows of a refusal.
 
 A script makes its parser with `OdtArgumentParser(description=__doc__)`, adds `--target-org` with `action=OneOrg`,
 checks its local input, and calls `check_org(args.target_org)` before any other org call. `run_query` runs its SOQL.
-`filter_text` gives a `FilterValue` as text, and `refusal_detail` the codes and fields of a request that the org
-refused.
+`refusal_detail` gives the codes and fields of a request that the org refused.
 """
 import argparse
 import json
@@ -93,7 +92,8 @@ def run_query(soql, target_org, keys=()):
 
     An answer counts only when the CLI exited with 0 and the answer says that these are all the rows. Its `status` and
     `totalSize` must be integers: to Python, JSON's `false` equals 0 and its `true` equals 1.
-    Each row must be an object that holds `keys`, which are the fields that the caller needs.
+    Each row must be an object that holds `keys`, which are the fields that the caller needs. A `FilterValue` is a
+    text field, so a row in which it is neither text nor null is malformed.
     The CLI's own message can name the org, so it is never printed. The error's `name` is, when it is a plain name.
     """
     try:
@@ -108,19 +108,14 @@ def run_query(soql, target_org, keys=()):
     records, status, total = result.get("records"), answer.get("status"), result.get("totalSize")
     if (exit_code == 0 and type(status) is int and status == 0
             and isinstance(records, list)
-            and all(isinstance(row, dict) and all(key in row for key in keys) for row in records)
+            and all(isinstance(row, dict) and all(key in row for key in keys)
+                    and isinstance(row.get("FilterValue"), (str, type(None))) for row in records)
             and result.get("done") is True and type(total) is int and total == len(records)):
         return records
     name = answer.get("name")
     code = f" ({name})" if is_plain_name(name) else ""
     print(f"ERROR: a query to the org failed, or its answer could not be read{code}", file=sys.stderr)
     return None
-
-
-def filter_text(value):
-    """A `FilterValue` as text. The org can answer with a number, a list or an object there, none of which takes a
-    string's methods, and of which a list or an object cannot be part of a lookup key."""
-    return str(value)
 
 
 def refusal_detail(answer):
