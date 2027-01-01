@@ -1261,6 +1261,7 @@ foundations:
       path: skills/mcp-integration/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "The MCP surface on a built org — hosted + custom servers, the ECA, the clone invocable, the proxy, and the GA Salesforce MCP Server (platform/headless, 264.15+) with Headless Toolkit provisioning and registered agents. Foundations owns the whole surface: the org side (post_mcp + optional post_mcp_custom bundles, configure_mcp_servers, prepare_mcp flow) and the client tooling in its scripts/ folder. Carries why server activation (McpServerAccess) is Tooling-only, and the rebuild-drift check"
       consumed_by_pmos: []
       sub_skills:
