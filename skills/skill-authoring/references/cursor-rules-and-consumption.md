@@ -10,8 +10,7 @@ Add a Cursor rule when all of these are true:
 
 1. The guidance is useful exactly when editing a predictable file pattern.
 2. Forgetting the guidance commonly causes review churn or unsafe changes.
-3. The rule can be short and point to a canonical skill or `AGENTS.md` section.
-4. Non-Cursor agents have an equivalent readable source.
+3. A skill page or an `AGENTS.md` section holds the guidance already. If none does, write it there first.
 
 Create `.cursor/rules/<topic>.mdc` with frontmatter like:
 
@@ -24,17 +23,35 @@ alwaysApply: false
 ---
 ```
 
-Then include:
+Then write a heading, one sentence that names the page to read, and the one to five lines of it that an agent
+must not miss, as a quote:
 
-- A short heading.
-- 3-6 quick checks.
-- A link to the canonical skill or `AGENTS.md` section.
+```markdown
+# Apex classes
 
-After adding a rule:
+Read `skills/apex-authoring/SKILL.md` before you edit a matching file: it holds the guidance.
 
-1. Add it to the `skills/README.md` File-Specific Rules table, which is
-   the canonical list. `AGENTS.md` needs no edit.
-2. Confirm it does not replace the skill; it should only route or remind.
+From `skills/apex-authoring/SKILL.md`:
+
+> - **DO NOT** bind a raw `String` to an Id field or do DML with `Id = someString`.
+> - **DO NOT** commit `System.debug` or `TEMP DEBUG` blocks.
+```
+
+The rules for a quote, which `scripts/ai/check_rule_quotes.py` (a `pr_gate` check) enforces:
+
+- **A source line stands above it**: ``From `<path>`:`` on a line of its own. The path is `AGENTS.md` or a file under
+  `skills/`. A rule may quote two pages, each under its own source line.
+- **It is a whole item or paragraph of that page, word for word.** Part of an item fails, because the part left out
+  can be the exception that changes its meaning. If an item is too long to quote, shorten it in the page.
+- **Three differences are ignored:** line wraps and runs of spaces; the item's marker, so `3.` in the page can be `-`
+  in the rule; and a link's target. Write a link as its text alone: a relative link does not resolve from
+  `.cursor/rules/`.
+- **Every rule quotes something.** An exception needs an entry, with its reason, in `NO_QUOTE_NEEDED` in the script.
+
+The check does not read the text outside the quotes. Keep that to where to read, and never to what to do.
+
+After adding a rule, add it to the `skills/README.md` File-Specific Rules table, which is the canonical list, with the
+same file patterns as its `globs`. `AGENTS.md` needs no edit.
 
 ---
 
@@ -78,8 +95,8 @@ client smoke tests below; they do not establish native client discovery.
      confirm a non-Cursor agent can understand the entry conditions, DO NOT
      rules, examples, and validation checks without hidden Cursor context.
 4. **Rule parity**
-   - If a Cursor rule was added, confirm the rule points to the skill and the
-     same guidance is available outside Cursor.
+   - If a page that a Cursor rule quotes changed, run
+     `python scripts/ai/check_rule_quotes.py` and bring the quote into line.
 5. **Doc consistency**
    - Follow `skills/doc-consistency/SKILL.md` before PR.
 

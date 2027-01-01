@@ -97,7 +97,7 @@ python scripts/ai/skill_manifest.py --list-skills foundations
 
 `--check` resolves every path-shaped value in the Foundations section, with one documented
 exemption: `.agents/artifacts/` is a separate **private** repo that the main one gitignores,
-and the analysis-artifacts rule requires generated working documents to live there, so
+and the working-documents rule requires generated working documents to live there, so
 tracked files legitimately cite paths inside it. Those references are audited normally when
 the private tree is present — a typo on a workstation still fails — and **reported as
 unaudited**, with the run passing, when it is absent. Without that split, `--check` failed on
@@ -592,6 +592,26 @@ python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body 
 
 Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
 `tests/test_check_skill_size.py`.
+
+### `check_rule_quotes.py`
+
+Checks that what a Cursor rule quotes still stands in the page it quotes. A rule in `.cursor/rules/` is a
+pointer: it names the page that owns the guidance and repeats a few of its lines as a Markdown quote, under a
+line ``From `<path>`:``. Each quoted list item or paragraph must be a whole item or paragraph of that page,
+word for word. Line wraps, runs of spaces, the item's marker and a link's target are ignored. The format, with
+an example, is in `skill-authoring` (`cursor-rules-and-consumption.md`).
+
+It prints one line for each problem: the rule, the quote and what the page has instead. These also fail: a rule
+that quotes nothing, a quote with no source line above it, more than five quotes in a rule, and a source that is
+missing or is neither `AGENTS.md` nor under `skills/`. It does not read a rule's text outside the quotes, and it
+does not compare a rule's `globs` with the table in `skills/README.md`.
+
+```bash
+python scripts/ai/check_rule_quotes.py
+```
+
+Exit 1 is at least one problem; exit 2 means that there are no rules to read. The `rule_quotes` pr_gate check
+runs it. Tests: `tests/test_check_rule_quotes.py`.
 
 ### `check_skill_coverage.py`
 
@@ -2102,4 +2122,4 @@ check on `main`, `preview/*` and `release/*` (repository settings, applied separ
 
 - `AGENTS.md` — Canonical AI agent instructions (repo root)
 - `skills/` — Per-topic skill guides (plain markdown, any agent)
-- `.cursor/rules/` — File-specific auto-injection rules (Cursor only)
+- `.cursor/rules/` — Pointers to the skills that Cursor attaches by file pattern (Cursor only)

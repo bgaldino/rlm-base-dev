@@ -168,7 +168,7 @@ Read it rather than guessing flags:
 | `scripts/build_stamp/*` | `build-harness` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
 | `scripts/report_org_needs.py` | `setup` (Finish), `skill-authoring` → `front-matter.md` (Org needs) |
-| `scripts/ai/build_skills_zip.py`, `check_script_contract.py`, `check_skill_coverage.py`, `check_skill_packaging.py`, `sync_skill_copies.py` | `skill-authoring` |
+| `scripts/ai/build_skills_zip.py`, `check_rule_quotes.py`, `check_script_contract.py`, `check_skill_coverage.py`, `check_skill_packaging.py`, `sync_skill_copies.py` | `skill-authoring` |
 | `skills/setup-tiers/scripts/*` | `setup-tiers` |
 | `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
 | `skills/implementation-planning/scripts/*` | `implementation-planning` |
@@ -278,14 +278,14 @@ For the full lifecycle checklist, read `skill-authoring/SKILL.md`.
 
 ## File-Specific Rules (Cursor Only)
 
-Rules in `.cursor/rules/` auto-inject when Cursor edits matching files.
-Non-Cursor agents can read these files directly or use the equivalent skill:
-
-This table is the canonical list; `AGENTS.md` does not repeat it.
+Each file in `.cursor/rules/` is a short pointer that Cursor attaches when a matching
+file is in context. Its guidance is quoted from the skill named here, and
+`scripts/ai/check_rule_quotes.py` fails when a quote no longer matches. Agents in other
+tools read that skill before they edit a matching file. This table is the canonical list;
+`AGENTS.md` does not repeat it.
 
 | Rule | Triggers On | Equivalent Skill |
 |------|-------------|------------------|
-| `analysis-artifacts.mdc` | (always applies) | `todo-tracker/references/working-documents.md` |
 | `sfdmu-export-json.mdc` | `**/export.json` | `sfdmu-data-plans/SKILL.md` |
 | `sfdmu-csv-data.mdc` | `datasets/sfdmu/**/*.csv` | `sfdmu-data-plans/SKILL.md` |
 | `cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` |
@@ -295,5 +295,4 @@ This table is the canonical list; `AGENTS.md` does not repeat it.
 | `lwc-components.mdc` | `unpackaged/**/lwc/**/*.{html,js}`, `force-app/**/lwc/**/*.{html,js}` | `lwc-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `ux-templates.mdc` | `templates/**` | `repo-integration/SKILL.md` |
 | `robot-tests.mdc` | `robot/**/*.robot`, `robot/**/*.py` | `robot-testing/SKILL.md` |
-| `doc-review.mdc` | `cumulusci.yml`, `tasks/**/*.py`, `datasets/sfdmu/**/export.json`, `datasets/sfdmu/**/*.csv`, `robot/**/*.robot`, `skills/**/*.md` | `doc-consistency/SKILL.md` |
 | `context-plans.mdc` | `datasets/context_plans/**/*.json` | `context-service/SKILL.md` |

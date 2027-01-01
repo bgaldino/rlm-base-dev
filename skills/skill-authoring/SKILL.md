@@ -47,9 +47,9 @@ agent that can read repository files.
    add matching directory links in `.agents/skills/` and `.claude/skills/`;
    update `.github/copilot-instructions.md` only when Copilot's entry-point
    guidance changes.
-6. **Add Cursor rules only for file-pattern reminders** — rules are for
-   automatic injection on predictable globs; keep the canonical detailed
-   workflow in the skill.
+6. **Keep a Cursor rule a pointer** — for one file pattern, it names the skill and
+   quotes at most five of its lines. When you change a quoted line, change the
+   quote too (`check_rule_quotes.py`).
 7. **Test as a non-Cursor reader** — verify an agent can discover the skill from
    `AGENTS.md` / `skills/README.md`, resolve it through the manifest
    when applicable, and use it without Cursor-only assumptions.
@@ -63,9 +63,8 @@ agent that can read repository files.
   those rules in `AGENTS.md` so every agent sees them before acting.
 - **DO NOT** add sub-files that are not linked from the parent `SKILL.md`; hidden
   files are not discoverable enough for non-Cursor agents.
-- **DO NOT** make a Cursor rule the only source of guidance. Cursor rules are
-  supplemental; non-Cursor agents must be able to read equivalent instructions
-  from `AGENTS.md` or a skill.
+- **DO NOT** put guidance in a Cursor rule that `AGENTS.md` or a skill does not
+  hold: agents in other tools do not read rules.
 - **DO NOT** edit `CLAUDE.md`; it is an entry-point pointer/symlink to
   `AGENTS.md` in this repository pattern.
 - **DO NOT** register PMOS-facing skills in `.claude/skill-manifest.yml` without
@@ -95,7 +94,7 @@ Read this skill before making skill-lifecycle changes, including:
 |------|-----------------|-------|
 | Create a new `skills/<name>/SKILL.md` | Yes | Give it `metadata` front matter, then run `python scripts/ai/generate_skill_manifest.py`, which writes the manifest entry and both skill indexes. |
 | Add a sub-file under an existing skill | Yes | Link it from the parent `SKILL.md`, which is the only place sub-files are registered. Do **not** add it to `AGENTS.md`. |
-| Add or change `.cursor/rules/*.mdc` | Yes | Confirm the rule mirrors a skill or repository-wide source. |
+| Add or change `.cursor/rules/*.mdc` | Yes | Quote the page it names (`cursor-rules-and-consumption.md`). |
 | Add one universal safety guard | Usually no | Put universal rules directly in `AGENTS.md`; update a skill only if the detailed workflow changes. |
 | Add examples/checklists for one task area | Yes | Prefer skill content over `AGENTS.md` detail. |
 | Change cross-repo skill discoverability | Yes | Update `.claude/skill-manifest.yml` and test the resolver. |
@@ -285,7 +284,7 @@ skills."
 Do:
 
 1. Add or update a `.cursor/rules/*.mdc` rule for `skills/**/*.md`.
-2. Keep the rule short and point to this skill plus doc-consistency.
+2. Name this skill in it and quote the lines they forget.
 3. Update the File-Specific Rules table in `skills/README.md` — its sole
    owner. `AGENTS.md` must not regrow a copy.
 4. Verify non-Cursor agents can get the same instructions from this skill.
@@ -298,6 +297,7 @@ For skill-authoring changes, run the applicable checks:
 python scripts/ai/skill_manifest.py --check   # paths resolve; the skill list matches generate_skill_manifest.py
 python scripts/ai/skill_manifest.py --list-skills foundations
 python scripts/ai/check_skill_staleness.py
+python scripts/ai/check_rule_quotes.py       # what Cursor rules quote still stands
 python scripts/ai/check_skill_packaging.py   # plugin manifests, skills.sh.json, no symlinks in a skill
 ```
 
