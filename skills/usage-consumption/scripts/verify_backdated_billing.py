@@ -69,11 +69,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "_shared")]
-from build_quote_to_asset import (  # noqa: E402
-    API, OneOrg, OrgArgumentParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
-    parse_args as parse_builder_args,
-)
-from soql_literal import is_record_id  # noqa: E402
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from build_quote_to_asset import (  # noqa: E402
+        API, OneOrg, OrgArgumentParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
+        parse_args as parse_builder_args,
+    )
+    from soql_literal import is_record_id  # noqa: E402
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
 TODAY = dt.date.today()
 BUILDER = str(HERE / "build_quote_to_asset.py")
