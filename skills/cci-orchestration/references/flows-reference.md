@@ -761,7 +761,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 
 ### `prepare_promotions`
 
-ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Stops first, before any promotions setup is written, on an org whose default pricing procedure is not the shipped one: this release cannot set promotions up on another yet. With no procedure selected it warns and goes on, and selects none: once the step is in the procedure, run configure_revenue_settings. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, runs the setup tasks of prepare_promotions_default (the default library, and the pricing step that applies promotions), then runs manage_promotions (create, activate, and with a quote refresh and verify). WITH THE TSO FLAG ON it leaves out what a template source must not carry: it does not turn on enableGlobalPromotionsForRevenueCloud, and it makes no sales transaction library, pricing step, default library or promotion. Run it with the flag off on an org spun from that one to set up the rest. PRICING IS OFFLINE for a few minutes on the first run, while the step is added. If the flow stops, run it again. Without a definition file it stops at manage_promotions, with the org already set up. Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule libraries and the pricing step in place and the settings on; run it with the manage_promotions task, because this flow sets them up again. Needs a promotion-capable product and selling model on the org. To switch promotions off, run remove_promotion_execution_step first, then switch Promotions for Transactions off on the Revenue Settings page.
+ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Works on the org's default pricing procedure, and stops first, before any promotions setup is written, when that procedure cannot be set up (see check_default_pricing_procedure). With no procedure selected it warns and goes on with the shipped one, and selects none: once the step is in the procedure, run configure_revenue_settings. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, runs the setup tasks of prepare_promotions_default (the default library, and the pricing step that applies promotions), then runs manage_promotions (create, activate, and with a quote refresh and verify). WITH THE TSO FLAG ON it leaves out what a template source must not carry: it does not turn on enableGlobalPromotionsForRevenueCloud, and it makes no sales transaction library, pricing step, default library or promotion. Run it with the flag off on an org spun from that one to set up the rest. PRICING IS OFFLINE for a few minutes on the first run, while the step is added. If the flow stops, run it again. Without a definition file it stops at manage_promotions, with the org already set up. Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule libraries and the pricing step in place and the settings on; run it with the manage_promotions task, because this flow sets them up again. Needs a promotion-capable product and selling model on the org. To switch promotions off, first take the step out of every procedure that carries it with remove_promotion_execution_step, which works on the procedure the page selects, so select each such procedure in turn and run it again; then switch Promotions for Transactions off on the Revenue Settings page.
 
 **Steps:**
 
@@ -774,23 +774,30 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 6. **task** `apply_context_promotions`
 7. **task** `create_promotions_rule_library`
 8. **task** `create_promotions_transaction_library`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 9. **task** `add_promotion_execution_step`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 10. **task** `set_default_promotions_library`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 11. **task** `manage_promotions`  `when: not project_config.project__custom__tso`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 12. **task** `log_promotions_left_for_spin`  `when: project_config.project__custom__tso`
 
 ---
 
 ### `prepare_promotions_default`
 
-ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except with the tso flag on; this flow runs them with the flag on too. Gives an org with the Unified Promotions settings on a working default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the pricing procedure on that org, and that library as the org's default promotions library. PRICING IS OFFLINE for a few minutes while the step is added. A second run changes no promotions setup. Run it again after a rebuild (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step). Refuses an org that already has another default promotions library or Promotion Execution step, whose default pricing procedure is not the shipped one, or where enableGlobalPromotionsForRevenueCloud is off.
+ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except with the tso flag on; this flow runs them with the flag on too. Gives an org with the Unified Promotions settings on a working default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the org's default pricing procedure, and that library as the org's default promotions library. PRICING IS OFFLINE for a few minutes while the step is added. A second run changes no promotions setup. Run it again after a rebuild (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step). Expected, not measured in a rebuild: on an org that priced with its own procedure, configure_revenue_settings saves the shipped one, which the page refuses: that task fails and leaves no procedure selected, so quotes do not price. With none selected, run this flow, which adds the step to the shipped procedure, resume the build, then select your own procedure again on the Revenue Settings page. Refuses an org that already has another default promotions library or Promotion Execution step, whose default pricing procedure cannot be set up (see check_default_pricing_procedure), or where enableGlobalPromotionsForRevenueCloud is off.
 
 **Steps:**
 
 1. **task** `check_default_pricing_procedure`
 2. **task** `create_promotions_transaction_library`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 3. **task** `add_promotion_execution_step`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 4. **task** `set_default_promotions_library`
+   - `pricing_procedure`: `^^check_default_pricing_procedure.pricing_procedure`
 
 ---
 
