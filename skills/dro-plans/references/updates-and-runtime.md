@@ -745,7 +745,7 @@ assigned to them.
    (`FulfillmentStepDefnGroupId`, `ProductId`, `ProductClassificationId`), then the step definitions in that
    group (`FulfillmentStepDefinition.StepDefinitionGroupId`, and `ExecuteOnConditionData`/`ExecuteOnRuleId` for a condition).
    Choose an order whose product decomposes to a product with a scenario in the step's group.
-2. Activate the order. For QB, `scripts/build_quote_to_asset.py --target-org <sf_alias> --accounts "<one account>" --sku <SKU> --start <today> --skip-usage-verify`
+2. Activate the order. For QB, `python scripts/build_quote_to_asset.py --target-org <sf_alias> --accounts "<one account>" --sku <SKU> --start <today> --skip-usage-verify`
    builds quote, order and activation headlessly (its default is two accounts and a 2026-06-01 start; add `--allow-existing-asset` on a rerun). The script assumes a build with
    the qb and scratch sample data: left out, `--sku` is the product `QB-DB` and `--accounts` two sample accounts, so on a catalog of your own pass both; either way the product
    needs a standard price book entry and the org an active billing treatment. Activation is the part

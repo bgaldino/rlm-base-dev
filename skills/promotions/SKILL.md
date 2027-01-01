@@ -52,9 +52,11 @@ libraries, the pricing step, the default library, then `manage_promotions`).
 > there's no active Promotions Rule Library."
 > [The way back](references/post-spin-runbook.md#open-the-configurator-again).
 > **A rebuild deploys the shipped procedure without the step; discounts stop:** rerun
-> `prepare_promotions_default` after it. On an org's own procedure the build stops first, none selected:
+> `prepare_promotions_default` after it. [Measured: 2026-12-28, 29, 31, 264, Enterprise scratch orgs, steps
+> alone]
+> On an org's own procedure the build keeps that one selected, with its step, and warns:
 > [after a rebuild](references/post-spin-runbook.md#after-a-rebuild).
-> [Measured: 2026-12-28, 29, 31, 264, Enterprise scratch orgs, steps alone] [Open: whole rebuild]
+> [Repo: tasks/rlm_configure_revenue_settings.py] [Open: whole rebuild]
 > To switch promotions off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).

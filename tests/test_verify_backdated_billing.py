@@ -21,6 +21,7 @@ import importlib.util
 import io
 import os
 import sys
+import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PATH = os.path.join(_HERE, "..", "scripts", "backdated_arc", "verify_backdated_billing.py")
@@ -492,5 +493,27 @@ expect("ramps have no UI-order mode",
        args_error("--scenario", "cancel", "--asset", A18, "--order", O18, "--ramp-years", "2"), True)
 expect("a no-op Monthly frequency change is refused",
        args_error("--scenario", "billing-frequency", "--to-frequency", "Monthly"), True)
+
+
+# The builder is a child process: the org has to reach it under the builder's own flag.
+def builder_argv(org):
+    sent, rows = [], iter([[], [{"Id": "02i"}]])  # no asset before the build, one after it
+    real_assets, real_subprocess = vb.assets, vb.subprocess
+
+    def fake_run(cmd, **kwargs):
+        sent.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    vb.assets = lambda org, acct, sku: next(rows)
+    vb.subprocess = types.SimpleNamespace(run=fake_run)
+    try:
+        vb.build_asset(org, "Account", "001A", "SKU", dt.date(2026, 7, 1), dt.date(2027, 6, 30), 1)
+    finally:
+        vb.assets, vb.subprocess = real_assets, real_subprocess
+    return sent[0]
+
+
+argv = builder_argv("given-org")
+expect("the builder is called with --target-org and the org", argv[1:4], [vb.BUILDER, "--target-org", "given-org"])
 
 sys.exit(harness.finish())
