@@ -132,6 +132,7 @@ GOOD = ["--target-org", "o1", "--accounts", "A", "--selling-model", "Term Annual
 
 
 SF_CALLS = []  # each start of the sf CLI: its command line, and where its two outputs go
+SF_KWARGS = []  # and how each was started
 
 
 class FixedDate(dt.date):
@@ -150,6 +151,7 @@ def drive(*argv, child=0, builder=None, sf=0):
     def fake(cmd, **kw):
         if cmd[0] == "sf":
             SF_CALLS.append((cmd, kw.get("stdout"), kw.get("stderr")))
+            SF_KWARGS.append(kw)
             if isinstance(sf, Exception):
                 raise sf
             return SimpleNamespace(returncode=sf)
@@ -221,6 +223,14 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
     check("outside the repository a file of the builder's name is not run: exit 2, one line",
           (p.returncode, p.stderr.count("\n"), "needs a clone" in p.stderr, ran.exists()), (2, 1, True, False))
 
+    # The same, with a cumulusci.yml two folders up and the folder above the skill not named skills.
+    (alone / "cumulusci.yml").write_text("")
+    shutil.copytree(Path(_SKILL, "scripts"), alone / "tools" / "renewal-asset-creation" / "scripts")
+    p = subprocess.run([sys.executable, str(alone / "tools/renewal-asset-creation/scripts/build_renewal_buckets.py"), *GOOD],
+                       capture_output=True, text=True, env={**os.environ, "PATH": _tmp})
+    check("a skill folder that is not under skills/ is in no repository: exit 2",
+          (p.returncode, "needs a clone" in p.stderr, ran.exists()), (2, True, False))
+
     for label, sf, why in (("no sf CLI", None, "not on PATH"), ("an org sf cannot show", 1, "`sf org display` fails for o1"),
                            ("an sf that does not start", OSError("no"), "`sf org display` fails for o1"),
                            ("an sf that hangs", subprocess.TimeoutExpired("sf", 1), "`sf org display` fails for o1")):
@@ -230,9 +240,12 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
     SF_CALLS.clear()
     check("--dry-run needs no sf CLI", (drive(*GOOD, "--dry-run", sf=None)[0::2], SF_CALLS), ((0, []), []))
 
+    SF_KWARGS.clear()
     code, _, calls = drive(*GOOD)
     check("the org is looked up once, and what sf prints is discarded",
           SF_CALLS, [(["sf", "org", "display", "--target-org", "o1"], subprocess.DEVNULL, subprocess.DEVNULL)])
+    check("the look-up is limited to 120 seconds", [kw.get("timeout") for kw in SF_KWARGS], [120])
+    check("the look-up reads no input", [kw.get("stdin") for kw in SF_KWARGS], [subprocess.DEVNULL])
     check("four windows, four builds, exit 0", (code, len(calls)), (0, 4))
     cmd = calls[0] if calls else []
     check("the builder is started by this Python and gets --org",
