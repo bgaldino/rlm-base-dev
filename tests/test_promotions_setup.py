@@ -6,6 +6,7 @@
 No org: a stubbed org keeps its libraries, procedure and settings between tasks, so what a read finds is what the
 last write left. Behaviour against a real org is verified live.
 """
+import contextlib
 import html
 import json
 import sys
@@ -29,6 +30,7 @@ except ImportError:
     pass
 tasks.__path__ = [str(REPO / "tasks")]
 from tasks import rlm_promotions_setup as mod  # noqa: E402
+from tasks import rlm_promotions as promo  # noqa: E402
 
 OURS, CART = mod.TRANSACTION_LIBRARY, mod.LIBRARY_NAME
 OVERLAY = json.loads(mod.OVERLAY.read_text())
@@ -36,7 +38,14 @@ STEPS = [s["name"] for s in OVERLAY["addSteps"]]
 BEFORE, AFTER = "2026-01-01T00:00:00.000+0000", "2026-01-03T00:00:00.000+0000"
 MADE = "2026-01-02T00:00:00.000+0000"
 FIELD = mod.DEFAULT_LIBRARY_FIELD
+SHIPPED, SHIPPED_LABEL = promo.DEFAULT_PROCEDURE, promo.DEFAULT_PRICING_PROCEDURE
 GROUPS = ("Parent", "Line Rewards", "Cross Line Rewards", "Cart Rewards")
+# What a refusal of this flow's library on another context says is left to do.
+OTHER_CONTEXT_ADVICE = (r"this flow completes an existing Draft and changes no other library\. Delete that library and "
+                        r"run the flow again if it can be deleted: one that a pricing procedure names, or that ever "
+                        r"held a compiled promotion, cannot be \(skills/promotions/references/post-spin-runbook\.md"
+                        r"#delete-by-hand\)\. Otherwise this flow cannot set promotions up on this "
+                        r"org: leave that library in place and use manage_promotions on its own, with ruleLibraryName")
 
 
 def resp(body=None, status=200):
@@ -45,6 +54,17 @@ def resp(body=None, status=200):
 
 def base_step(name, seq):
     return {"name": name, "stepType": "ListGroup", "sequenceNumber": seq}
+
+
+# The context tags the promotions step reads and writes. Steps of the shipped procedure already use each of them,
+# which is how the setup tells that the procedure resolves them (they are not in the version's variables).
+SHIPPED_TAGS = ("IsContracted", "ItemPricingSource", "ItemNetTotalPrice", "LineItemQuantity", "NetUnitPrice")
+
+
+def anchor_step(tags=SHIPPED_TAGS):
+    """The step the promotions step goes after, with criteria that use ``tags`` as the shipped steps do."""
+    return dict(base_step("Applybundlebasedadjustments", 1), advancedCondition={
+        "criteria": [{"sequenceNumber": i, "operator": "IsNull", "sourceFieldName": t} for i, t in enumerate(tags, 1)]})
 
 
 def promotion_steps(library=OURS):
@@ -60,18 +80,29 @@ def promotion_steps(library=OURS):
 
 class Org:
     def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
-                 procedure=True, default_procedure=mod.DEFAULT_PRICING_PROCEDURE):
+                 procedure=True, default_procedure=SHIPPED_LABEL, procedures=None, tags=SHIPPED_TAGS, variables=(),
+                 procedure_context=mod.TRANSACTION_CONTEXT):
         self.default_procedure = default_procedure
+        self.procedure_context = procedure_context  # the context definition in the procedure's graph; None: none
+        self.variables = [{"name": v, "type": "Constant"} for v in variables]
+        # label -> API names of the pricing procedures on a context definition with that label
+        self.procedures = {SHIPPED_LABEL: [SHIPPED]} if procedures is None else procedures
         self.libs, self.versions, self.maps, self.writes, self.groups = [], {}, {}, [], {}
         for lib in libraries:
             self.add_library(lib)
         self.settings = {"enableGuidedSelling": "true"}
         if default:
             self.settings[FIELD] = default
-        self.steps = [base_step("Applybundlebasedadjustments", 1), *steps]
+        self.steps = [anchor_step(tags), *steps]
         self.active, self.saved, self.transactions = active, saved, transactions
         self.context, self.procedure = context, procedure
         self.ignore_group_writes = False
+        self.rank, self.other_versions = 1, []  # the version's Rank, and the set's other ExpressionSetVersion rows
+        self.page_reads, self.queries = 0, []  # reads of the Revenue Settings page, and the SOQL the tasks sent
+        self.connect_reads, self.on_read = 0, {}  # Connect GETs of the procedure; read number -> change to its steps
+
+    def graph_contexts(self):
+        return [] if self.procedure_context is None else [{"id": "11O", "name": self.procedure_context}]
 
     def add_library(self, name, context=mod.TRANSACTION_CONTEXT, status="Active", complete=True):
         self.libs.append({"Id": f"id-{name}", "ApiName": name, "Name": name, "ContextDefinitionName": context,
@@ -89,6 +120,7 @@ class Org:
             return resp({})
         if path == "/query/":
             q = kw["params"]["q"]
+            self.queries.append(q)
             if "FROM PromotionExecutionEvalGrp" in q:
                 lib, name = q.split("RuleLibraryId = '")[1].split("'")[0], q.split("Name = '")[1].split("'")[0]
                 row = self.groups.get(lib, {}).get(name)
@@ -99,6 +131,14 @@ class Org:
                 return resp({"records": [dict(l) for l in self.libs]})
             if "FROM ContextDefinition" in q:
                 return resp({"records": [{"DeveloperName": "x"}] if self.context else []})
+            if "FROM ExpressionSet WHERE InterfaceSourceType = 'PricingProcedure'" in q:
+                return resp({"records": [{"ExpressionSetDefinitionId": i} for i in
+                                         q.split("IN (")[1].rstrip(")").replace("'", "").split(", ")]})
+            if "FROM ExpressionSetDefinitionContextDefinition" in q:
+                label = q.split("MasterLabel = '")[1][:-1]
+                return resp({"records": [{"ExpressionSetDefinitionId": f"esd-{n}", "ExpressionSetDefinition":
+                                          {"DeveloperName": n}}
+                                         for n in self.procedures.get(label, [])]})
             if "FROM ExpressionSetVersion" in q:
                 return resp({"records": [{"LastModifiedDate": self.saved}]})
         if "context-tag-mappings" in path:
@@ -122,6 +162,10 @@ class Org:
             return resp(None, 204)
         raise AssertionError((method, path))
 
+    def read_page(self, *_args):
+        self.page_reads += 1
+        return self.default_procedure
+
     def read_settings(self, username, cwd, member="ProductDiscovery", label=""):
         return dict(self.settings) if member == "ProductDiscovery" else {mod.TRANSACTIONS_SETTING: self.transactions}
 
@@ -131,7 +175,10 @@ class Org:
 
 
 class Setup(unittest.TestCase):
-    def run_task(self, org, cls, tso=False, **options):
+    def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, restore_error=None, **options):
+        """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
+        then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests. With
+        ``restore_error`` the cycle's restore after a failed mutation fails as the engine reports it."""
         t = cls.__new__(cls)
         t.options, t.logger = dict(options), mock.Mock()
         t.org_config = SimpleNamespace(username="u")
@@ -146,26 +193,65 @@ class Setup(unittest.TestCase):
             return "es"
 
         t._get_expression_set_id = expression_set_id
-        t._resolve_version_by_es_id = lambda _: {"Id": "ver", "ApiName": "V1", "VersionNumber": 1, "IsActive": org.active}
-        t._get_expression_set_via_connect = lambda _: {"versions": [
-            {"apiName": "V1", "versionNumber": 1, "steps": deepcopy(org.steps), "variables": []}]}
+        def version(_es_id=None):
+            return {"Id": "ver", "ApiName": "V1", "VersionNumber": 1, "IsActive": org.active, "Rank": org.rank}
+
+        t._resolve_version_by_es_id = version
+        t._list_versions = lambda _: [version(), *org.other_versions]
+        def connect_get(_es_id):
+            org.connect_reads += 1
+            org.on_read.get(org.connect_reads, lambda steps: None)(org.steps)
+            return {"contextDefinitions": org.graph_contexts(),
+                    "versions": [{"id": "ver", "apiName": "V1", "name": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
+                                  "variables": deepcopy(org.variables)}]}
+
+        t._get_expression_set_via_connect = connect_get
 
         def overlay_task(task):
             """The overlay task's own suite covers its cycle; here its real merge runs on the stubbed procedure."""
             overlay = task._load_overlay()
+            steps = task._apply_overlay({"contextDefinitions": org.graph_contexts(),
+                                         "versions": [{"apiName": "V1", "steps": org.steps}]}, overlay)["versions"][0]["steps"]
             org.writes.append(("OVERLAY", task.options["expression_set_api_name"], overlay))
-            org.steps = task._apply_overlay({"versions": [{"apiName": "V1", "steps": org.steps}]}, overlay)["versions"][0]["steps"]
-            org.active, org.saved = True, AFTER
+            org.steps, org.active, org.saved = steps, True, AFTER
+
+        if real_save:
+            def cycle(**kw):
+                org.writes.append(("DEACTIVATE",))
+                org.active = False
+                try:
+                    kw["mutate"]()
+                except Exception as failure:
+                    if restore_error:  # the engine's words when a restore fails after the mutation failed
+                        raise mod.TaskOptionsError(f"Overlay apply failed, and recovery also failed: {restore_error}"
+                                                   ) from failure
+                    raise
+                org.active = True
+
+            def patch(_es_id, payload):
+                org.writes.append(("PATCH",))
+                org.steps, org.saved = deepcopy(payload["versions"][0]["steps"]), AFTER
+
+            t._get_expression_set_definition_id = lambda _: "esd"
+            t._ensure_resource_initialization_type = lambda *_: None
+            t._capture_step_labels = lambda *_: {}
+            t._run_activation_cycle, t._patch_expression_set_via_connect = cycle, patch
+            t._verify_overlay = lambda *_: None
 
         def activate(_version, active, _dry_run):
             org.writes.append(("ACTIVATE",))
             org.active = active
 
         t._set_version_active, t._wait_for_version_state = activate, lambda *_: None
-        with mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task", overlay_task), \
+        stand_in = contextlib.nullcontext() if real_save else mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task",
+                                                                                 overlay_task)
+        with stand_in, \
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
-                mock.patch.object(mod, "read_default_pricing_procedure", lambda *_: org.default_procedure), \
+                mock.patch.object(mod, "read_default_pricing_procedure", org.read_page), \
+                mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None), \
+                mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_overlay_against_definition",
+                                  cross_check), \
                 mock.patch("tasks.rlm_promotions.read_settings", org.read_settings):
             t._run_task()
         return t
@@ -253,32 +339,394 @@ class Setup(unittest.TestCase):
             # Saved once more, because the step was last saved before its library was made.
             self.assertEqual([w[0] for w in org.writes].count("OVERLAY"), 1, default)
 
-    # --- refusals: another default pricing procedure ------------------------------------------------
-    def test_an_org_that_prices_with_another_procedure_is_refused_at_both_entries(self):
-        for label in ("Mine", mod.DEFAULT_PRICING_PROCEDURE + " Clone"):
-            org = Org([OURS], steps=promotion_steps(), default_procedure=label)
-            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
-                self.refused(org, cls, f"procedure is {label}.*not yet on another. This task changed no promotions setup.*by hand", **options)
+    # --- the procedure pricing uses -----------------------------------------------------------------
+    def test_another_selected_procedure_is_the_one_the_flow_sets_up_and_takes_out(self):
+        org = Org([CART], default_procedure="Mine", procedures={"Mine": ["My_Procedure"], SHIPPED_LABEL: [SHIPPED]})
+        self.flow(org)
+        self.assertWorking(org)
+        self.assertEqual([(w[1], w[2]["expressionSetApiName"]) for w in org.writes if w[0] == "OVERLAY"],
+                         [("My_Procedure", "My_Procedure")])
+        self.assertEqual(org.asked, "My_Procedure")
+        org.writes.clear()
+        self.flow(org)  # the read-back of a second run finds the step in that procedure
+        self.assertEqual(org.writes, [])
+        t = self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+        self.assertEqual([(w[0], w[1]) for w in org.writes], [("OVERLAY", "My_Procedure")])
+        self.assertEqual(org.writes[0][2]["expressionSetApiName"], "My_Procedure")
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+        self.assertIn("My_Procedure", t.logger.info.call_args.args)
 
-    def test_each_setup_task_run_by_itself_refuses_another_procedure(self):
-        """Each org is one on which the task writes when the shipped procedure is the default."""
-        for cls, libraries, steps in ((mod.CreatePromotionsTransactionLibrary, [], []),
-                                      (mod.ManagePromotionExecutionStep, [OURS], []),
-                                      (mod.SetDefaultPromotionsLibrary, [OURS], promotion_steps())):
-            org = Org(libraries, steps=steps)
+    def test_the_messages_name_the_procedure_pricing_uses(self):
+        mine = {"default_procedure": "Mine", "procedures": {"Mine": ["My_Procedure"]}}
+        self.refused(Org([OURS], steps=promotion_steps("Theirs"), **mine), mod.CreatePromotionsTransactionLibrary,
+                     "My_Procedure already runs promotions from another library")
+        self.refused(Org(["Theirs", OURS], default="Theirs", **mine), mod.SetDefaultPromotionsLibrary,
+                     "not only My_Procedure")
+        self.refused(Org([OURS], **mine), mod.SetDefaultPromotionsLibrary, "My_Procedure is not active")
+
+    def test_the_procedure_is_read_once_per_run(self):
+        reads = []
+        org = Org([OURS], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]})
+        real = org.api
+
+        def api(method, path, **kw):
+            if path == "/query/" and "ExpressionSetDefinitionContextDefinition" in kw["params"]["q"]:
+                reads.append(1)
+            return real(method, path, **kw)
+
+        org.api = api
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.assertEqual(len(reads), 1)
+
+    def test_the_first_step_returns_the_procedure_it_named(self):
+        mine = Org([OURS], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]})
+        self.assertEqual(self.run_task(mine, mod.CheckDefaultPricingProcedure).return_values,
+                         {"pricing_procedure": "My_Procedure"})
+        none = Org([OURS], default_procedure="", procedures={})
+        self.assertEqual(self.run_task(none, mod.CheckDefaultPricingProcedure).return_values,
+                         {"pricing_procedure": SHIPPED})
+
+    def test_a_selection_that_changed_after_the_first_step_stops_every_later_step_before_it_writes(self):
+        mine = {"default_procedure": "Mine", "procedures": {"Mine": ["My_Procedure"]}}
+        for cls, options in ((mod.CreatePromotionsTransactionLibrary, {}), (mod.ManagePromotionExecutionStep, {}),
+                             (mod.ManagePromotionExecutionStep, {"operation": "remove"}),
+                             (mod.SetDefaultPromotionsLibrary, {})):
+            for org in (Org([CART], **mine), Org([CART], default_procedure="", procedures={})):
+                self.refused(org, cls, "The first step of this flow named Other_Procedure as the default pricing "
+                             "procedure.*This task changed no promotions setup", pricing_procedure="Other_Procedure", **options)
+        org = Org([CART], **mine)
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            self.run_task(org, cls, pricing_procedure="My_Procedure")  # the same procedure: the step goes on
+        self.assertWorking(org)
+
+    def test_a_label_that_names_no_procedure_asks_nothing_more(self):
+        """With no definition of that label there is no type to ask about: no query with an empty IN list."""
+        org = Org([OURS], default_procedure="Mine", procedures={})
+        self.refused(org, mod.CheckDefaultPricingProcedure, "no pricing procedure on a context definition has that label")
+        self.assertFalse([q for q in org.queries if "InterfaceSourceType" in q])
+        self.assertTrue([q for q in org.queries if "ExpressionSetDefinitionContextDefinition" in q])
+
+    def test_an_empty_selection_is_read_once_per_run(self):
+        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {}),
+                             (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+            org = Org([OURS], default_procedure="", procedures={})
+            self.run_task(org, cls, **options)
+            self.assertEqual(org.page_reads, 1, (cls, options))
+
+    def test_a_label_that_names_no_procedure_or_two_is_refused_by_every_task(self):
+        for procedures, said in (({}, "is Mine, and no pricing procedure on a context definition has that label"),
+                                 ({"Mine": ["A_Mine", "B_Mine"]}, "is Mine, and 2 pricing procedures have that label: "
+                                                                  "A_Mine, B_Mine")):
+            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.CreatePromotionsTransactionLibrary, {}),
+                                 (mod.ManagePromotionExecutionStep, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"}),
+                                 (mod.SetDefaultPromotionsLibrary, {})):
+                org = Org([OURS], steps=promotion_steps(), default_procedure="Mine", procedures=procedures)
+                self.refused(org, cls, f"{said}.*This task changed no promotions setup", **options)
+
+    def test_a_procedure_without_the_anchor_step_is_refused_before_any_write(self):
+        anchor = OVERLAY["addSteps"][0]["placement"]["afterStep"]
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
+            org = Org([] if cls is mod.CreatePromotionsTransactionLibrary else [OURS], default_procedure="Mine",
+                      procedures={"Mine": ["My_Procedure"]})
+            org.steps = [base_step("Other", 1)]
+            self.refused(org, cls, f"My_Procedure has no step {anchor}.*This task changed no promotions setup")
+        org = Org([OURS], steps=promotion_steps())  # once the step is in, its anchor is not asked for
+        org.steps = org.steps[1:]
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+
+    def test_a_procedure_on_another_context_is_refused_before_any_write(self):
+        """The platform saves the step only with a library on the procedure's context: a save would fail and leave the
+        procedure inactive. The merge compares the graph it saves with the library as read then; every setup task's
+        preflight runs that merge before it writes."""
+        for cls in (mod.CheckDefaultPricingProcedure, mod.ManagePromotionExecutionStep):
+            org = Org([OURS], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
+            before = deepcopy(org.steps)
+            self.refused(org, cls, f"My_Procedure is on the context definition My_Context, not on {mod.TRANSACTION_CONTEXT}"
+                         f", which rule library {OURS} is on.*Select a pricing procedure on {mod.TRANSACTION_CONTEXT}"
+                         ".*This task changed no promotions setup")
+            self.assertEqual((org.writes, org.steps), ([], before))
+        for blank in ("", None):
+            org = Org([OURS], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context=blank)
+            self.refused(org, mod.ManagePromotionExecutionStep, "My_Procedure is on no context definition whose name "
+                         f"could be read, not on {mod.TRANSACTION_CONTEXT}.*this flow cannot set it up")
+        # The library of this flow's name on another context: the standalone add is refused before its switch-off.
+        org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]})
+        org.add_library(OURS, "Other_Context")
+        self.refused(org, mod.ManagePromotionExecutionStep, f"Rule library {OURS} is on Other_Context, not on "
+                     f"{mod.TRANSACTION_CONTEXT}.*{OTHER_CONTEXT_ADVICE}", real_save=True)
+        # With no library yet, the first step compares with the context the flow makes it on, before any write.
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary):
+            org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
+            self.refused(org, cls, f"not on {mod.TRANSACTION_CONTEXT}, which this flow makes "
+                         f"rule library {OURS} on.*Select a pricing procedure on {mod.TRANSACTION_CONTEXT}")
+            self.assertEqual((org.writes, org.libs), ([], []))
+        self.run_task(Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}),
+                      mod.CheckDefaultPricingProcedure)  # on the transaction context with no library: passes
+        org = Org([OURS], steps=promotion_steps(), default_procedure="Mine", procedures={"Mine": ["My_Procedure"]},
+                  procedure_context="My_Context")
+        self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")  # a removal needs no library
+        self.assertFalse([s for s in org.steps if s.get("name") == "ExecutePromotions"])
+
+    def test_the_first_step_refuses_what_the_library_step_refuses(self):
+        """Steps 1 and 8 ask one rule: the library, when there is one, and the procedure are both on the context this
+        flow makes the library on. A selected copy and the library on one other context pass neither, with a step
+        still to add or one already in and current."""
+        for steps in ((), promotion_steps()):
+            for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary):
+                org = Org([], steps=steps, default_procedure="Mine", procedures={"Mine": ["My_Procedure"]},
+                          procedure_context="My_Context")
+                org.add_library(OURS, "My_Context")
+                self.refused(org, cls, f"Rule library {OURS} is on My_Context, not on {mod.TRANSACTION_CONTEXT}, "
+                             f"which this flow makes it on; {OTHER_CONTEXT_ADVICE}.*This task changed no "
+                             "promotions setup")
+
+    def test_only_steps_1_and_8_compare_a_library_not_made_yet_with_the_transaction_context(self):
+        """The add needs the library at its one read: with none, its check refuses rather than assume the context
+        the flow would make it on. Steps 1 and 8 run before the library is made, so they assume it. The direct calls pin
+        this rule; in a task run the add's library check refuses first with the same words, so the last line only
+        shows that the run stops there."""
+        graph = {"contextDefinitions": [{"name": mod.TRANSACTION_CONTEXT}]}
+        for cls, allowed in ((mod.CheckDefaultPricingProcedure, True), (mod.CreatePromotionsTransactionLibrary, True),
+                             (mod.ManagePromotionExecutionStep, False)):
+            t = cls.__new__(cls)
+            t._library_rows, t._procedure_name = [], SHIPPED
+            if allowed:
+                t._refuse_other_context(graph)
+            else:
+                with self.assertRaisesRegex(Exception, f"Rule library {OURS} is not on this org. Run "
+                                                       "create_promotions_transaction_library first"):
+                    t._refuse_other_context(graph)
+        self.refused(Org(), mod.ManagePromotionExecutionStep, f"Rule library {OURS} is not on this org", real_save=True)
+
+    def test_odd_context_data_gets_the_ordinary_refusal(self):
+        """A row that is not an object, or a name that is not non-empty text, is a context whose name could not be
+        read: the check refuses it in its own words and never raises on it. The whole list is asked before any name
+        is compared, so a match beside such a row refuses too. A graph, or a library, that is not an object gets the
+        same refusal."""
+        lib = {"ContextDefinitionName": mod.TRANSACTION_CONTEXT}
+        unreadable = f"P is on no context definition whose name could be read, not on {mod.TRANSACTION_CONTEXT}"
+        match = {"name": mod.TRANSACTION_CONTEXT}
+        for rows in ([{"name": 12}], [{"name": "My_Context"}, {"name": 12}], ["My_Context"], [None, 7], 5, "x",
+                     [{"name": 12}, match], [None, match], [match, "x"], [{"name": ""}, match], [match, {}]):
+            self.assertIn(unreadable, mod.context_refusal("P", lib, {"contextDefinitions": rows}), rows)
+        for graph in ([], [match], "x", 5):
+            self.assertIn(unreadable, mod.context_refusal("P", lib, graph), graph)
+        for library in ([lib], ["x"], 5, "x"):
+            self.assertIn(f"Rule library {OURS} is on no readable context, not on {mod.TRANSACTION_CONTEXT}",
+                          mod.context_refusal("P", library, {"contextDefinitions": [match]}), library)
+        org = Org([OURS])  # a match beside a malformed row, in a task run: refused before any write
+        org.graph_contexts = lambda: [{"name": 12}, match]
+        self.refused(org, mod.ManagePromotionExecutionStep, unreadable.replace("P", SHIPPED, 1), real_save=True)
+        org = Org([OURS])  # a null row in the library query is no library; the rows beside it are read as ever
+        real = org.api
+        org.api = lambda method, path, **kw: (resp({"records": [None, *org.libs]}) if path == "/query/" and
+                                              "FROM RuleLibrary " in kw["params"]["q"] else real(method, path, **kw))
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.assertEqual([w[0] for w in org.writes], ["OVERLAY"])
+        org = Org()
+        org.api = lambda method, path, **kw: (resp({"records": [None]}) if path == "/query/" and
+                                              "FROM RuleLibrary " in kw["params"]["q"] else Org.api(org, method, path, **kw))
+        self.refused(org, mod.ManagePromotionExecutionStep, f"Rule library {OURS} is not on this org")
+        org = Org([OURS])  # at the fresh read after the switch-off: refused with the note, before the PATCH
+        org.on_read = {4: lambda _steps: setattr(org, "graph_contexts", lambda: [{"name": 12}, "x"])}
+        with self.assertRaisesRegex(Exception, "no context definition whose name could be read.*The procedure is "
+                                               "inactive.*activate_expression_set.py"):
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
+        self.assertEqual(org.writes, [("DEACTIVATE",)])
+
+    def test_a_refusal_after_the_switch_off_keeps_its_instructions_when_the_restore_fails(self):
+        """The terminal shows the error the cycle raises, not its cause: the refusal's words go into it, with only
+        the class of the recovery's error, which the error is chained from."""
+        for change in ("context", "foreign"):
+            org = Org([OURS], steps=promotion_steps(), active=False)
+            org.on_read = {4: (lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")) if change == "context"
+                           else (lambda steps: next(s for s in steps if s["name"] == "ExecutePromotions")
+                                 .update(actionType="PriceRevision"))}
+            with self.assertRaises(Exception) as caught:
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, restore_error="plan PPV1 stays off")
+            said = str(caught.exception)
+            self.assertNotIn("PPV1", said, change)
+            self.assertIsInstance(caught.exception.__cause__, mod.TaskOptionsError, change)
+            self.assertIn("PPV1", str(caught.exception.__cause__), change)
+            self.assertRegex(said, r"^The recovery after this refusal failed as well \(TaskOptionsError\)\. "
+                                   + ("RLM_DefaultPricingProcedure is on the context definition My_Context"
+                                      if change == "context" else "RLM_DefaultPricingProcedure has a step named "
+                                                                  "ExecutePromotions that is not the one")
+                                   + ".*The procedure is inactive.*activate_expression_set.py", change)
+            self.assertEqual(org.writes, [("DEACTIVATE",)], change)
+
+    def test_a_library_context_that_is_not_text_is_not_shown(self):
+        for odd in ({"x": "MARK"}, ["MARK"], 7):
+            said = mod.context_refusal("P", {"ContextDefinitionName": odd}, None)
+            self.assertIn(f"Rule library {OURS} is on no readable context, not on {mod.TRANSACTION_CONTEXT}", said)
+            self.assertNotIn("MARK", said)
+            self.assertNotIn("7", said)
+
+    def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
+        """The graph each read returns is the one compared: a change at the preflight's read stops the save before the
+        switch-off, a change at the fresh read after it stops it before the PATCH."""
+        for read in (2, 3, 4):  # 2, 3: the two preflights' reads; 4: the fresh one after the switch-off
+            org = Org([OURS])
+            org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
+            said = ("The procedure is inactive, so pricing with it stops.*'half-written' lines above do not apply.*"
+                    "activate_expression_set.py --target-org <sf_alias_or_username> "
+                    "--expression-set RLM_DefaultPricingProcedure --version .* --activate --no-cascade --confirm.*"
+                    "unless a restore command for a procedure plan is printed above" if read == 4
+                    else "This task changed no promotions setup")
+            with self.assertRaisesRegex(Exception, "is on the context definition My_Context.*" + said) as caught:
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
+            self.assertEqual("The procedure is inactive" in str(caught.exception), read == 4, read)
+            self.assertNotIn("--target-org u ", str(caught.exception), read)  # the reader names the org
+            if read == 4:  # the command as printed: the version is the one the engine's line names
+                self.assertIn("run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
+                              "<sf_alias_or_username> --expression-set RLM_DefaultPricingProcedure --version <the "
+                              "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
+                              "(without --no-cascade", str(caught.exception))
+            self.assertNotIn(("PATCH",), org.writes, read)
+            self.assertEqual(org.writes, [] if read < 4 else [("DEACTIVATE",)], read)
+
+    def test_any_context_definition_of_the_procedure_can_be_the_transaction_context(self):
+        """A graph with two context definitions: the transaction context as the second passes, none of them refuses."""
+        org = Org([OURS])
+        org.graph_contexts = lambda: [{"name": "My_Context"}, {"name": mod.TRANSACTION_CONTEXT}]
+        self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
+        self.assertEqual(org.writes, [("DEACTIVATE",), ("PATCH",)])
+        org = Org([OURS])
+        org.graph_contexts = lambda: [{"name": "B_Context"}, {"name": "A_Context"}]
+        self.refused(org, mod.ManagePromotionExecutionStep, "RLM_DefaultPricingProcedure is on the context definition "
+                     f"A_Context, B_Context, not on {mod.TRANSACTION_CONTEXT}", real_save=True)
+
+    def test_a_save_again_without_the_placement_asks_the_context_too(self):
+        """The step is in, and saved again because the version is inactive or older than the library: that save
+        sends the step, so the procedure's context is asked as for a first save."""
+        for active, saved in ((False, AFTER), (True, BEFORE)):
+            org = Org([OURS], steps=promotion_steps(), active=active, saved=saved, procedure_context="My_Context")
+            for cls in (mod.CheckDefaultPricingProcedure, mod.ManagePromotionExecutionStep):
+                self.refused(org, cls, "is on the context definition My_Context, not on "
+                             f"{mod.TRANSACTION_CONTEXT}.*This task changed no promotions setup", real_save=True)
+
+    def test_one_library_read_decides_and_none_runs_after_the_switch_off(self):
+        """Every check of a run compares with the library as read at its start: the save's fresh read after the
+        switch-off asks no query, so no query can fail there. So does a save again without the placement, and a run
+        that finds the step already in and current, or the library already complete."""
+        current, inactive, older = ({"steps": promotion_steps()}, {"steps": promotion_steps(), "active": False},
+                                    {"steps": promotion_steps(), "saved": BEFORE})
+        for cls, org_options, options, writes in (
+                (mod.CheckDefaultPricingProcedure, {}, {}, []), (mod.ManagePromotionExecutionStep, {}, {}, ["OVERLAY"]),
+                (mod.ManagePromotionExecutionStep, {}, {"real_save": True}, ["DEACTIVATE", "PATCH"]),
+                (mod.CreatePromotionsTransactionLibrary, {}, {}, []),
+                (mod.CreatePromotionsTransactionLibrary, current, {}, []),
+                (mod.CheckDefaultPricingProcedure, inactive, {}, []),
+                (mod.ManagePromotionExecutionStep, current, {}, []),
+                (mod.ManagePromotionExecutionStep, inactive, {"real_save": True}, ["DEACTIVATE", "PATCH"]),
+                (mod.ManagePromotionExecutionStep, older, {"real_save": True}, ["DEACTIVATE", "PATCH"])):
+            org = Org([OURS], **org_options)
+            real, at = org.api, []  # the number of writes before each library query
+
+            def api(method, path, **kw):
+                if path == "/query/" and "FROM RuleLibrary " in kw["params"]["q"]:
+                    at.append(len(org.writes))
+                return real(method, path, **kw)
+
+            org.api = api
+            self.run_task(org, cls, **options)
+            self.assertEqual(at, [0], (cls, org_options, options))
+            self.assertEqual([w[0] for w in org.writes], writes, (cls, org_options, options))
+
+    def test_the_library_step_reads_a_finished_draft_again_to_verify_it(self):
+        """One read decides; after the library step completes a Draft, its read-back queries the library again
+        rather than reuse the row it decided on: a library gone by then is not passed as complete."""
+        org = Org()
+        org.add_library(OURS, status="Draft", complete=False)
+        real = org.api
+
+        def api(method, path, **kw):
+            answer = real(method, path, **kw)
+            if method == "PATCH" and "/RuleLibraryVersion/" in path:
+                org.libs.clear()
+            return answer
+
+        org.api = api
+        with self.assertRaisesRegex(Exception, f"After this step {OURS} has no Active version with every tag mapping"):
+            self.run_task(org, mod.CreatePromotionsTransactionLibrary)
+
+    def test_a_save_the_overlay_task_would_refuse_is_refused_by_the_first_step(self):
+        """The check of step 1 is the overlay task's own: a nested anchor, a part of the step, a version with no
+        Rank, a second active version. Each is refused there, before the settings and the library are written."""
+        anchor = OVERLAY["addSteps"][0]["placement"]["afterStep"]
+        nested = Org([OURS])
+        nested.steps = [base_step("Group", 1), dict(anchor_step(), parentStep="Group", sequenceNumber=1)]
+        part = Org([OURS], steps=promotion_steps()[:1])
+        part.steps = part.steps[1:]  # the group only, and no anchor
+        no_rank = Org([OURS])
+        no_rank.rank = None
+        two_active = Org([OURS])
+        # Named in the GET and in its row, so that only the other active version is wrong with this procedure.
+        two_active.other_versions = [{"Id": "v2", "ApiName": "V2", "Name": "V2", "VersionNumber": 2, "IsActive": True,
+                                      "Rank": 2}]
+        for org, said in ((nested, f"would be refused: Placement target step '{anchor}' not found"),
+                          (part, "ExecutePromotions is missing"), (no_rank, "would be refused: .*no Rank"),
+                          (two_active, "would be refused: .*the run deactivates only V1, so it would rewrite V2 while "
+                                       "active.*Nothing was written")):
+            for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
+                        mod.ManagePromotionExecutionStep):
+                copy = deepcopy(org)
+                with self.assertRaisesRegex(Exception, f"{said}.*This task changed no promotions setup") as caught:
+                    self.run_task(copy, cls)
+                self.assertNotIn("--target-org", str(caught.exception))
+                self.assertEqual(copy.writes, [], cls.__name__)
+
+    def test_any_one_of_the_names_on_a_procedure_without_the_anchor_is_refused(self):
+        """No name of this flow on the procedure, one alone included, stands in for the anchor step."""
+        for step in promotion_steps():
+            org = Org([OURS])
+            org.steps = [base_step("Other", 1), dict(step, sequenceNumber=2)]
+            for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
+                        mod.ManagePromotionExecutionStep):
+                with self.assertRaisesRegex(Exception, "This task changed no promotions setup"):
+                    self.run_task(org, cls)
+            self.assertEqual(org.writes, [], step["name"])
+
+    def test_a_complete_step_that_needs_no_save_needs_no_anchor_and_no_version_check(self):
+        org = Org([OURS], steps=promotion_steps())
+        org.steps, org.rank = org.steps[1:], None
+        org.other_versions = [{"Id": "v2", "ApiName": "V2", "VersionNumber": 2, "IsActive": True, "Rank": 2}]
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary,
+                    mod.ManagePromotionExecutionStep):
             self.run_task(org, cls)
-            self.assertTrue(org.writes, cls.__name__)
-            self.refused(Org(libraries, steps=steps, default_procedure="Mine"), cls, "procedure is Mine.*This task changed no promotions setup")
+        self.assertEqual(org.writes, [])
 
-    def test_an_org_with_no_default_procedure_goes_on_with_a_warning(self):
+    def test_a_procedure_that_does_not_resolve_a_name_the_step_uses_is_refused_before_any_write(self):
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
+            org = Org([] if cls is mod.CreatePromotionsTransactionLibrary else [OURS], default_procedure="Mine",
+                      procedures={"Mine": ["My_Procedure"]}, tags=("IsContracted", "NetUnitPrice"))
+            self.refused(org, cls, "My_Procedure does not resolve ItemNetTotalPrice, ItemPricingSource, LineItemQuantity, "
+                                   "which the Promotion Execution step.*This task changed no promotions setup")
+        # A version variable of that name resolves it as well as a step that uses it.
+        org = Org([OURS], tags=("IsContracted", "NetUnitPrice"),
+                  variables=("ItemNetTotalPrice", "ItemPricingSource", "LineItemQuantity"))
+        self.run_task(org, mod.ManagePromotionExecutionStep)
+        self.assertTrue(org.active)
+
+    def test_the_names_asked_for_are_the_ones_the_overlay_uses(self):
+        self.assertEqual(set().union(*(mod.step_references(s) for s in OVERLAY["addSteps"])), set(SHIPPED_TAGS))
+
+    def test_an_org_with_no_default_procedure_goes_on_with_a_warning_on_the_shipped_one(self):
         """A refused save leaves that, and putting the step back is the repair."""
-        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
-            t = self.run_task(Org([OURS], default_procedure=""), cls, **options)
-            self.assertIn("No default pricing procedure is selected", t.logger.warning.call_args.args[0])
-            self.assertIn("does not select one. Once the Promotion Execution step is in the procedure, run configure_revenue_settings, "
-                          "or select %s there; while Promotions for Transactions is on and the step is absent, the page refuses that save.", t.logger.warning.call_args.args[0])
+        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {"operation": "remove"}),
+                             (mod.ManagePromotionExecutionStep, {})):
+            org = Org([OURS], default_procedure="", procedures={})
+            t = self.run_task(org, cls, **options)
+            self.assertEqual(org.asked, SHIPPED)
+            warning = t.logger.warning.call_args_list[0].args
+            self.assertIn("No default pricing procedure is selected", warning[0])
+            self.assertIn("does not select one; quotes do not price until one is. Select %s there once it has the Promotion "
+                          "Execution step, or after Promotions for Transactions is off: while it is on, the page refuses a "
+                          "procedure without the step.", warning[0])
+            self.assertEqual(warning[1], SHIPPED_LABEL)
 
-    def test_the_tasks_take_no_other_procedure(self):
+    def test_the_tasks_take_no_procedure_option(self):
         for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep,
                     mod.SetDefaultPromotionsLibrary):
             self.assertNotIn("expression_set_api_name", cls.task_options)
@@ -308,15 +756,24 @@ class Setup(unittest.TestCase):
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
             self.refused(Org(["Theirs", OURS], default="Theirs", steps=promotion_steps()), cls, "library is Theirs")
 
+    def test_another_default_library_says_to_take_the_step_out_of_every_procedure_first(self):
+        """Taken out of the selected procedure only, the step can stay in another, which keeps discounting after the
+        switch-off: the message names every procedure that carries it, then the switch-off."""
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
+            self.refused(Org(["Theirs", OURS], default="Theirs", steps=promotion_steps()), cls,
+                         f"take its Promotion Execution step out of every procedure that carries it, not only {SHIPPED} "
+                         r"\(skills/promotions/references/post-spin-runbook.md#switch-promotions-off\); then switch "
+                         "Promotions for Transactions off on the Revenue Settings page")
+
     def test_a_step_that_names_another_library_is_refused_by_every_task(self):
         for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep, mod.SetDefaultPromotionsLibrary):
             self.refused(Org([OURS], steps=promotion_steps("Theirs")), cls, "ExecutePromotions names Theirs")
 
-    def test_a_step_that_names_ours_twice_is_not_refused(self):
+    def test_a_step_that_names_ours_twice_is_not_refused_as_another_library(self):
         steps = promotion_steps()
         params = steps[2]["customElement"]["parameters"]
         params.append(dict(params[0]))
-        self.run_task(Org([CART], steps=steps), mod.CreatePromotionsTransactionLibrary)
+        self.run_task(Org([OURS], steps=steps), mod.SetDefaultPromotionsLibrary)
 
     def test_a_create_that_returns_no_id_stops_before_the_strategy_write(self):
         t = mod.CreatePromotionsTransactionLibrary.__new__(mod.CreatePromotionsTransactionLibrary)
@@ -367,7 +824,7 @@ class Setup(unittest.TestCase):
     def test_our_name_on_another_context_is_refused(self):
         org = Org()
         org.add_library(OURS, context="Other")
-        self.refused(org, mod.CreatePromotionsTransactionLibrary, "is on context Other")
+        self.refused(org, mod.CreatePromotionsTransactionLibrary, f"Rule library {OURS} is on Other, not on {mod.TRANSACTION_CONTEXT}.*{OTHER_CONTEXT_ADVICE}")
 
     # --- the step -----------------------------------------------------------------------------------
     def test_the_step_needs_its_library(self):
@@ -430,6 +887,101 @@ class Setup(unittest.TestCase):
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
         self.assertEqual((org.writes, org.active), ([("ACTIVATE",)], True))
 
+    def test_a_step_with_a_name_of_ours_that_is_another_element_is_refused_both_ways(self):
+        """A pricing action renamed to the step's name is not this flow's step: setup and removal stop before a write."""
+        anchor = OVERLAY["addSteps"][0]["placement"]["afterStep"]
+        # Each of this flow's steps with only its step type changed: its name, action and parent are this flow's.
+        same_but_step_type = [{**{k: step[k] for k in ("name", "actionType", "parentStep") if k in step},
+                               "stepType": "OtherStepType", "sequenceNumber": 1} for step in OVERLAY["addSteps"]]
+        for foreign in ({"name": "ExecutePromotions", "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
+                         "parentStep": anchor, "sequenceNumber": 1},
+                        {"name": "ApplyPromotions", "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
+                         "sequenceNumber": 2},
+                        {"name": STEPS[1], "stepType": "AdvancedListFilter", "parentStep": anchor, "sequenceNumber": 1},
+                        *same_but_step_type):
+            for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.CreatePromotionsTransactionLibrary, {}),
+                                 (mod.ManagePromotionExecutionStep, {}),
+                                 (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
+                org = Org([OURS], steps=[dict(foreign)])
+                self.refused(org, cls, f"step named {foreign['name']} that is not the one this flow writes.*"
+                                       "move it out of ApplyPromotions.*This task changed no promotions setup",
+                             **options)
+                self.assertIn(foreign["name"], [s["name"] for s in org.steps])
+
+    def test_a_removal_names_the_step_when_our_group_was_renamed(self):
+        """The group ApplyPromotions renamed: its filter and ExecutePromotions keep their names under another parent.
+        The removal names them before the overlay task's own checks, which would refuse only the emptied group."""
+        steps = [dict(s, **({"name": "MyPromoGroup"} if s["name"] == "ApplyPromotions" else {}),
+                      **({"parentStep": "MyPromoGroup"} if s.get("parentStep") == "ApplyPromotions" else {}))
+                 for s in promotion_steps()]
+        org = Org([OURS], steps=deepcopy(steps))
+        before = deepcopy(org.steps)
+        with self.assertRaisesRegex(Exception, "step named .*ExecutePromotions.* that is not the one this flow writes"
+                                               ".*This task changed no promotions setup"):
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, operation="remove",
+                          cross_check=mock.Mock(side_effect=AssertionError("the overlay task's cross-check ran first")))
+        self.assertEqual((org.writes, org.steps), ([], before))
+
+    def test_a_renamed_group_of_another_library_is_named_before_the_library(self):
+        """The group renamed and its ExecutePromotions on another library: setup names the steps first, since the
+        other-library advice (take the step out with the removal) would only meet the removal's refusal."""
+        steps = [dict(s, **({"name": "MyPromoGroup"} if s["name"] == "ApplyPromotions" else {}),
+                      **({"parentStep": "MyPromoGroup"} if s.get("parentStep") == "ApplyPromotions" else {}))
+                 for s in promotion_steps("Theirs")]
+        for cls in (mod.CreatePromotionsTransactionLibrary, mod.ManagePromotionExecutionStep):
+            self.refused(Org(["Theirs", OURS], steps=deepcopy(steps)), cls,
+                         "step named .*ExecutePromotions.* that is not the one this flow writes")
+
+    def test_a_step_that_turns_into_another_element_on_a_later_read_is_not_removed(self):
+        """The removal's first read finds this flow's step. On the save's preflight read (GET 2), or on its fresh read
+        after the switch-off (GET 3), ExecutePromotions is a price revision of the same name, step type and parent.
+        The merge the save builds its definition with refuses it on that read: no PATCH."""
+        def to_revision(steps):
+            next(s for s in steps if s["name"] == "ExecutePromotions")["actionType"] = "PriceRevision"
+
+        for read, writes, said in ((2, [], "This task changed no promotions setup"),
+                                   (3, [("DEACTIVATE",)], "move it out of ApplyPromotions.*The procedure is inactive.*partially applied' "
+                                                          "and 'half-written' lines above do not apply.*activate_expression_set.py")):
+            org = Org([OURS], steps=promotion_steps())
+            org.on_read = {read: to_revision}
+            with self.assertRaisesRegex(Exception, "step named ExecutePromotions that is not the one this flow writes.*"
+                                                   + said):
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, operation="remove")
+            self.assertEqual(org.writes, writes, read)
+            self.assertIn("ExecutePromotions", [s["name"] for s in org.steps])
+        org = Org([OURS], steps=promotion_steps())  # the same cycle with no change takes the step out
+        self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, operation="remove")
+        self.assertEqual(org.writes, [("DEACTIVATE",), ("PATCH",)])
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+
+    def test_the_default_is_not_set_while_a_name_of_ours_is_another_element(self):
+        """Step 10 on its own: the procedure runs promotions from this flow's library under other names, and a price
+        revision carries one of this flow's names. It is refused before the settings deploy."""
+        renamed = {name: "My" + name for name in STEPS}
+        ours = [dict(s, name=renamed[s["name"]], **({"parentStep": renamed[s["parentStep"]]} if s.get("parentStep") else {}))
+                for s in promotion_steps()]
+        for name in STEPS:
+            revision = {"name": name, "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
+                        "sequenceNumber": 9}
+            org = Org([OURS], steps=deepcopy(ours) + [revision])
+            self.refused(org, mod.SetDefaultPromotionsLibrary,
+                         f"step named {name} that is not the one this flow writes.*This task changed no promotions setup")
+        org = Org([OURS], steps=deepcopy(ours))  # without it, it is set
+        self.run_task(org, mod.SetDefaultPromotionsLibrary)
+        self.assertEqual(org.settings.get(FIELD), OURS)
+        self.assertEqual([w[0] for w in org.writes], ["DEPLOY"])
+
+    def test_a_removal_that_takes_out_another_step_fails_its_read_back(self):
+        org = Org([OURS], steps=promotion_steps())
+        real = org.steps
+
+        def save(task, overlay):
+            org.steps = [s for s in real if s["name"] not in STEPS and s["name"] != "Applybundlebasedadjustments"]
+
+        with mock.patch.object(mod.ManagePromotionExecutionStep, "_save", save):
+            with self.assertRaisesRegex(Exception, "has lost Applybundlebasedadjustments"):
+                self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")
+
     def test_remove_leaves_and_names_a_step_of_another_name(self):
         other = dict(promotion_steps()[2], name="Theirs")
         t = self.run_task(Org(steps=[other]), mod.ManagePromotionExecutionStep, operation="remove")
@@ -457,7 +1009,7 @@ class Setup(unittest.TestCase):
     # --- the shipped overlay ------------------------------------------------------------------------
     def test_the_overlay_names_the_flows_library_and_the_procedure(self):
         self.assertEqual([mod.step_library(s) for s in OVERLAY["addSteps"] if s.get("actionType") == mod.STEP_ACTION], [OURS])
-        self.assertEqual(OVERLAY["expressionSetApiName"], mod.DEFAULT_PROCEDURE)
+        self.assertEqual(OVERLAY["expressionSetApiName"], SHIPPED)
         self.assertNotIn("versionApiName", OVERLAY)
         self.assertEqual(STEPS[0], OVERLAY["addSteps"][1]["parentStep"])
 

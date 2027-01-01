@@ -26,7 +26,7 @@ metadata:
 
 Use this skill to make a promotion real on an org: a `Promotion` whose rule is compiled into the promotions
 rule library, active, and applied to a quote line by the quote recommendation engine, with a query that
-proves it. It is written for workshops and tests, for any consumer of the repo.
+proves it. It is written for workshops and tests.
 
 **Promotion setup is a manual post-spin step and never part of a standard build.** Repo policy [Repo:
 cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have nothing to
@@ -41,20 +41,21 @@ and `Promotion` rows are not known to survive a spin or clone, so run the setup 
 [Open: spin an org from a template of an org with a populated promotions library and count RuleLibrary and
 Promotion rows; control: the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule
-libraries, the pricing step, the default library, then `manage_promotions`). No other flow calls it.
+libraries, the pricing step, the default library, then `manage_promotions`).
 [Repo: cumulusci.yml]
 
 > **`prepare_promotions` changes the org's default pricing procedure, and pricing is offline for a few minutes
-> while it does.** It works on the shipped procedure only; another is refused. Its steps 8 to 10, also the
-> flow `prepare_promotions_default`, give the org a default promotions library and the step that reads it
-> ([setup flow](references/post-spin-runbook.md#setup-flow-prepare_promotions)). Without that default,
+> while it does.** It works on the procedure Revenue Settings selects, else the shipped one. Its steps 8 to 10,
+> also the flow `prepare_promotions_default`, give the org a default promotions library and the step that reads
+> it ([setup flow](references/post-spin-runbook.md#setup-flow-prepare_promotions)). Without that default,
 > Configure stops while `enableGlobalPromotionsForRevenueCloud` is on: "We couldn't show promotions because
 > there's no active Promotions Rule Library."
 > [The way back](references/post-spin-runbook.md#open-the-configurator-again).
-> **A rebuild takes the step out, and discounts stop:** run `prepare_promotions_default` again
-> ([after a rebuild](references/post-spin-runbook.md#after-a-rebuild)). To switch promotions off,
-> [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
-> [Measured: 2026-12-28 and 2026-12-29, 264, two Enterprise scratch orgs]
+> **A rebuild deploys the shipped procedure without the step; discounts stop:** rerun
+> `prepare_promotions_default` after it. On an org's own procedure the build stops first, none selected:
+> [after a rebuild](references/post-spin-runbook.md#after-a-rebuild).
+> [Measured: 2026-12-28, 29, 31, 264, Enterprise scratch orgs, steps alone] [Open: whole rebuild]
+> To switch promotions off, [take the step out first](references/post-spin-runbook.md#switch-promotions-off).
 > **With the `tso` flag on the flow sets up less** and does not turn on the setting that blocks the configurator:
 > [Template orgs](references/post-spin-runbook.md#template-orgs).
 
@@ -216,9 +217,11 @@ Run each query after the write and compare; the task's own "Applied" log line is
   The context definition itself is unverified: human must read back. `QuoteLineItemRecommendation`,
   `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema, so confirm each field with
   `sf sobject describe` on the org before relying on the queries; treat an unknown field as unconfirmed.
-- **Pricing step:** wait until the task has ended. The version must be active:
-  `sf data query -q "SELECT ApiName, IsActive, LastModifiedDate FROM ExpressionSetVersion WHERE ApiName LIKE 'RLM_DefaultPricingProcedure%'" --target-org <sf_alias_or_username>`.
-  `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name RLM_DefaultPricingProcedure --params`
+- **Pricing step:** wait until the task has ended. `<procedure>` is an API name: the one in parentheses
+  in step 1's log line, or `RLM_DefaultPricingProcedure` when step 1 warned that none is selected.
+  Its version must be active:
+  `sf data query -q "SELECT ApiName, IsActive, LastModifiedDate FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>'" --target-org <sf_alias_or_username>`.
+  `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <procedure> --params`
   must show one `PromotionExecution` step whose `RuleLibrary` is `RLM_SalesTransactionPromotions`; none after a remove.
 - **Line Rewards (step 8, a library the run made):** synchronous.
   `sf data query -q "SELECT Name, EvaluationMethod FROM PromotionExecutionEvalGrp WHERE RuleLibraryId = '<Id>'" --target-org <sf_alias_or_username>`

@@ -608,6 +608,16 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                     stubs.append(mock.patch.object(module, "read_settings", return_value={}))
                 if module_name == "rlm_enable_document_builder_toggle":  # it asks git where Playwright is
                     stubs.append(mock.patch.object(module, "check_setup_ui", return_value=(module.MISSING, "absent")))
+                if module_name == "rlm_promotions_setup":  # after the page, it reads the procedure's steps
+                    stubs.append(mock.patch.object(task, "_get_expression_set_id", return_value="es1"))
+                    stubs.append(mock.patch.object(task, "_resolve_version_by_es_id", return_value={}))
+                    stubs.append(mock.patch.object(task, "_preflight_save"))  # the save's own checks read versions
+                    stubs.append(mock.patch.object(task, "_libraries", return_value=[]))  # no library made yet
+                    used = set().union(*(module.step_references(s) for s in
+                                         json.loads(module.OVERLAY.read_text(encoding="utf-8"))["addSteps"]))
+                    stubs.append(mock.patch.object(task, "_get_expression_set_via_connect", return_value={
+                        "versions": [{"steps": [{"name": "Applybundlebasedadjustments"}],
+                                      "variables": [{"name": name} for name in used]}]}))
                 if module_name == "rlm_reorder_app_launcher":
                     stubs.append(mock.patch.object(task, "_build_ordered_app_ids", return_value="app1"))
                 logging.disable(logging.CRITICAL)
