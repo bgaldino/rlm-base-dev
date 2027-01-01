@@ -39,7 +39,7 @@ filter back. The definition needs an active version.
 ```bash
 python3 "<skill_dir>/scripts/manage_context_filter.py" --target-org <sf_alias_or_username> \
   --context <DeveloperName> --create <FilterApiName> --spec spec.json --label "<display name>"
-python scripts/docgen/docgen_template_manage.py update <template> --org <sf_alias_or_username> \
+python skills/document-generation/scripts/docgen_template_manage.py update <template> --org <sf_alias_or_username> \
   --context-filter <FilterApiName> --reactivate
 ```
 

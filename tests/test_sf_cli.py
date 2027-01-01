@@ -280,11 +280,11 @@ def check_more_sites():
         judge(label, " ".join(log.lines))
 
     with mock.patch.object(subprocess, "run", notice):
-        # scripts/docgen (3 sites); the ODT scripts of the document-generation skill print nothing the CLI answered
-        sys.path.insert(0, str(REPO / "scripts" / "docgen"))
-        tgen = load(REPO / "scripts/docgen/docgen_template_generate.py", "t_tgen")
+        # the template scripts (3 sites); the skill's ODT scripts print nothing the CLI answered
+        sys.path.insert(0, str(REPO / "skills" / "document-generation" / "scripts"))
+        tgen = load(REPO / "skills/document-generation/scripts/docgen_template_generate.py", "t_tgen")
         printed("docgen_template_generate sf_api_post", lambda: tgen.sf_api_post("/x", {}, "o"))
-        tman = load(REPO / "scripts/docgen/docgen_template_manage.py", "t_tman")
+        tman = load(REPO / "skills/document-generation/scripts/docgen_template_manage.py", "t_tman")
         printed("docgen_template_manage _sf_query", lambda: tman._sf_query("SELECT Id FROM X", "o"))
         printed("docgen_template_manage _sf_update", lambda: tman._sf_update("X", "a01", "A=1", "o"))
 

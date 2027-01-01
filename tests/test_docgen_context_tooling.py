@@ -2,7 +2,7 @@
 """Offline tests for the Context Service DocGen tooling.
 
 Covers ``skills/context-service/scripts/link_transformation.py`` and the
-Context Service behavior of ``scripts/docgen/docgen_template_manage.py``: file-link repair,
+Context Service behavior of ``docgen_template_manage.py`` of the document-generation skill: file-link repair,
 ``update --reactivate`` and create-time validation. No org is touched.
 
     python tests/test_docgen_context_tooling.py
@@ -20,7 +20,7 @@ from unittest import mock
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
-sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "docgen"))
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "document-generation", "scripts"))
 from _harness import Harness  # noqa: E402
 
 import link_transformation as link  # noqa: E402

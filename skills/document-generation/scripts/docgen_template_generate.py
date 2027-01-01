@@ -10,10 +10,10 @@ Extract + Transform + .docx template produces a valid document, without
 needing to click through the UI.
 
 Usage:
-  python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch
-  python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --title "Test Quote Proposal"
-  python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --json
-  python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --dry-run
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --title "Test Quote Proposal"
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --json
+  python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --dry-run
 
 Options:
   --title       Custom document filename (default: auto-generated)
@@ -30,10 +30,15 @@ import tempfile
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _soql import soql_escape
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_detail  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _soql import soql_escape  # noqa: E402
+    from sf_errors import sf_error_detail  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def sf_api_post(path, body, org):

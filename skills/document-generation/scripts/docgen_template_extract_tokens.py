@@ -10,9 +10,9 @@ Outputs a structured report useful for validating alignment between
 a .docx template and its Transform ODT output keys.
 
 Usage:
-  python scripts/docgen/docgen_template_extract_tokens.py /path/to/template.docx
-  python scripts/docgen/docgen_template_extract_tokens.py /path/to/template.docx --json
-  python scripts/docgen/docgen_template_extract_tokens.py /path/to/template.docx --validate-transform RLMQuoteProposalTransform --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" /path/to/template.docx
+  python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" /path/to/template.docx --json
+  python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" /path/to/template.docx --validate-transform RLMQuoteProposalTransform --org dev-scratch
 """
 import argparse
 import json
@@ -23,8 +23,14 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _soql import soql_escape
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _soql import soql_escape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"

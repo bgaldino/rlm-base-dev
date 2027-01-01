@@ -499,7 +499,7 @@ FK field on the pivot) are always safe regardless of depth mixing.
   using the FilterValue heuristic (HIGH = child-of, LOW = all FK lookups)
 - `python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --record-id <id> --target-org <sf_alias_or_username>` — live execution to
   empirically verify actual output entry count for any Extract + record
-- `python scripts/docgen/docgen_template_generate.py` — full end-to-end
+- `python skills/document-generation/scripts/docgen_template_generate.py` — full end-to-end
   generation (Extract → Transform → .docx → PDF) for template testing
 
 ### Filtering to "Only Parents That Have Children" (No Subquery Support)

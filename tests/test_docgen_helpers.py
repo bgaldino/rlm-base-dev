@@ -1,4 +1,4 @@
-"""Unit tests for pure-logic helpers in scripts/docgen/ and in the document-generation skill's scripts/.
+"""Unit tests for pure-logic helpers in the document-generation skill's scripts/.
 
 Tests functions that don't require org access — hierarchy analysis,
 depth computation, pivot detection, array root extraction, SOQL escaping,
@@ -17,7 +17,7 @@ import pytest
 # Add docgen scripts to path: the template scripts, and the skill's folder with the ODT scripts
 REPO = Path(__file__).resolve().parent.parent
 SKILL_SCRIPTS = REPO / "skills" / "document-generation" / "scripts"
-sys.path[:0] = [str(SKILL_SCRIPTS), str(REPO / "scripts" / "docgen")]
+sys.path.insert(0, str(SKILL_SCRIPTS))
 
 from _soql import soql_escape
 from docgen_template_generate import build_dgp_body
@@ -46,9 +46,6 @@ class TestSoqlEscape:
 
     def test_line_breaks(self):
         assert soql_escape("a\nb\rc") == "a\\nb\\rc"
-
-    def test_both_copies_are_the_same(self):  # until the template scripts move too, and the second copy goes
-        assert (SKILL_SCRIPTS / "_soql.py").read_bytes() == (REPO / "scripts" / "docgen" / "_soql.py").read_bytes()
 
     def test_non_string(self):
         assert soql_escape(123) == "123"

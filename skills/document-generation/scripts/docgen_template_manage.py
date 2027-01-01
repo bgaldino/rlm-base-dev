@@ -5,17 +5,17 @@ Supports the full template lifecycle: list, inspect, activate/deactivate,
 upload/replace binary, create new templates, and download source or output files.
 
 Usage:
-  python scripts/docgen/docgen_template_manage.py list --org dev-scratch
-  python scripts/docgen/docgen_template_manage.py status RLM_QuoteProposal --org dev-scratch
-  python scripts/docgen/docgen_template_manage.py deactivate RLM_QuoteProposal --org dev-scratch
-  python scripts/docgen/docgen_template_manage.py activate RLM_QuoteProposal --org dev-scratch
-  python scripts/docgen/docgen_template_manage.py upload RLM_QuoteProposal template.docx --org dev-scratch
-  python scripts/docgen/docgen_template_manage.py replace RLM_QuoteProposal template.docx --org dev-scratch
-  python scripts/docgen/docgen_template_manage.py create RLM_NewTemplate template.docx --org dev-scratch --extract-odt RLMQuoteProposalExtract --transform-odt RLMQuoteProposalTransform --activate
-  python scripts/docgen/docgen_template_manage.py update RLM_QuoteProposal --org dev-scratch --extract-odt RLMQuoteProposalExtractV2
-  python scripts/docgen/docgen_template_manage.py update RLM_QuoteProposal --org dev-scratch --context-transformation <DpeName> --reactivate
-  python scripts/docgen/docgen_template_manage.py download --template RLM_QuoteProposal --org dev-scratch --output template.docx
-  python scripts/docgen/docgen_template_manage.py download --version-id 068XXXXXXXXXXXXAAA --org dev-scratch --output output.pdf
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" list --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" status RLM_QuoteProposal --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" deactivate RLM_QuoteProposal --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" activate RLM_QuoteProposal --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" upload RLM_QuoteProposal template.docx --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" replace RLM_QuoteProposal template.docx --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" create RLM_NewTemplate template.docx --org dev-scratch --extract-odt RLMQuoteProposalExtract --transform-odt RLMQuoteProposalTransform --activate
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" update RLM_QuoteProposal --org dev-scratch --extract-odt RLMQuoteProposalExtractV2
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" update RLM_QuoteProposal --org dev-scratch --context-transformation <DpeName> --reactivate
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" download --template RLM_QuoteProposal --org dev-scratch --output template.docx
+  python3 "<skill_dir>/scripts/docgen_template_manage.py" download --version-id 068XXXXXXXXXXXXAAA --org dev-scratch --output output.pdf
 
 The platform refuses field edits on an active template, so `update` refuses one too, unless --reactivate is given: it
 then deactivates the template, edits it and activates it again. `replace` does the same around its upload. Both activate
@@ -33,13 +33,18 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _soql import soql_escape, soql_like_prefix
-
 # sf redacts the token in `sf org display` unless SF_TEMP_SHOW_SECRETS is set;
 # the shared helper falls back to `sf org auth show-access-token`.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_token import SfTokenError, org_auth  # noqa: E402
-from sf_errors import sf_error_or_shape  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _soql import soql_escape, soql_like_prefix  # noqa: E402
+    from sf_token import SfTokenError, org_auth  # noqa: E402
+    from sf_errors import sf_error_or_shape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 try:
     import requests
@@ -135,7 +140,7 @@ def _deactivated(template, org):
             if not up and not (now and now["IsActive"]):
                 held = f"IsActive={now['IsActive']}, Status={now['Status']}" if now else "its state could not be read"
                 print(f"ERROR: reactivation failed; {template['Name']} ({template['Id']}): {held}. To put it back:\n"
-                      f"  python scripts/docgen/docgen_template_manage.py activate {template['Id']} --org {org}",
+                      f"  python skills/document-generation/scripts/docgen_template_manage.py activate {template['Id']} --org {org}",
                       file=sys.stderr)
                 sys.exit(1)
             if stopped:

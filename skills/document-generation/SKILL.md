@@ -116,7 +116,7 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 5. All object queries have `InputFieldName` and `FilterGroup` set
 6. Field mapping paths use colons, not dots
 
-Offline: `python scripts/docgen/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
+Offline: `python skills/document-generation/scripts/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
 `.docx` carries, headers and footers included, before anything is uploaded.
 
 ### Org read-back
@@ -125,7 +125,7 @@ Pass the SF CLI alias (`<sf_alias_or_username>`) as `--target-org` (ODT scripts)
 
 - **Template create, replace or activate** (`docgen_template_manage.py create|replace|upload|update|activate`).
   Wait for: none (synchronous). Run
-  `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
+  `python skills/document-generation/scripts/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
   (exact, case-sensitive), `Tokens` is the count you expect. After `create`, `upload` or `replace` the top `ContentVersion` is newer
   than your write, near the new file's size; `update` and `activate` write no file, so there the top

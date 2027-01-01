@@ -647,7 +647,7 @@ for blank in (None, "", "  ", []):
     sent = grab(T, T._run_task)
     check(f"repair_pricing_schedules: schedule_names={blank!r} checks the default schedules",
           any(soql_quote("Standard Price Adjustment Tier") in q for q in sent), repr(sent))
-sys.path.insert(0, str(REPO / "scripts" / "docgen"))
+sys.path.insert(0, str(REPO / "skills" / "document-generation" / "scripts"))
 import _soql as docgen_soql  # noqa: E402
 check("docgen soql_escape escapes line breaks like soql_quote", docgen_soql.soql_escape(NASTY) == soql_quote(NASTY)[1:-1])
 check("docgen soql_like_prefix matches tasks.soql_utils.soql_like_prefix",
