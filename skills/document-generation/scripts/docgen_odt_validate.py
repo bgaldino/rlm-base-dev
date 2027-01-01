@@ -19,8 +19,6 @@ Usage:
   python3 "<skill_dir>/scripts/docgen_odt_validate.py" RLMInvoiceGetDetails --target-org dev-scratch
   python3 "<skill_dir>/scripts/docgen_odt_validate.py" 0jIXXXXXXXXXXXXAAA --target-org dev-scratch
 """
-import json
-import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -30,26 +28,14 @@ sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
-    from _odt_cli import OdtArgumentParser, OneOrg, check_org  # noqa: E402
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query  # noqa: E402
     from _soql import soql_escape  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
 
 
 def sf_query(query, org):
-    result = subprocess.run(
-        ["sf", "data", "query", "-q", query, "--target-org", org, "--json"],
-        capture_output=True, text=True,
-    )
-    try:
-        data = json.loads(result.stdout)
-        if data.get("status") != 0:
-            print(f"ERROR: {data.get('message', '')}", file=sys.stderr)
-            return None
-        return data["result"]["records"]
-    except (json.JSONDecodeError, KeyError):
-        print(f"ERROR: Failed to parse query result", file=sys.stderr)
-        return None
+    return run_query(query, org)
 
 
 def resolve_odt(name_or_id, org):

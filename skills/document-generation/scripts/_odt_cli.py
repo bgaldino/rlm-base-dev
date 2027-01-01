@@ -1,9 +1,12 @@
-"""What the ODT scripts in this folder share: the org option, the parser, and the check before the first org call.
+"""What the ODT scripts in this folder share: the org option, the parser, the check before the first org call, and
+the query.
 
 A script makes its parser with `OdtArgumentParser(description=__doc__)`, adds `--target-org` with `action=OneOrg`,
-checks its local input, and calls `check_org(args.target_org)` before any other org call.
+checks its local input, and calls `check_org(args.target_org)` before any other org call. `run_query` runs its SOQL.
 """
 import argparse
+import json
+import re
 import shutil
 import subprocess
 import sys
@@ -71,3 +74,25 @@ def check_org(target_org):
     if not readable:
         stop(f"the org cannot be read with the Salesforce CLI; check the name and the sign-in: {target_org}")
     print(f"Org: {target_org}", file=sys.stderr)
+
+
+def run_query(soql, target_org):
+    """The records that `sf data query` gives, or None after one fixed line on stderr.
+
+    The CLI's own message can name the org, so it is never printed. The error's `name` is, when it is a plain code.
+    """
+    try:
+        done = subprocess.run(["sf", "data", "query", "-q", soql, "--target-org", target_org, "--json"],
+                              capture_output=True, text=True)
+        answer = json.loads(done.stdout)
+    except (OSError, ValueError):
+        answer = None
+    answer = answer if isinstance(answer, dict) else {}
+    result = answer.get("result")
+    records = result.get("records") if isinstance(result, dict) else None
+    if answer.get("status") == 0 and isinstance(records, list) and all(isinstance(row, dict) for row in records):
+        return records
+    name = answer.get("name")
+    code = f" ({name})" if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_]+", name) else ""
+    print(f"ERROR: a query to the org failed, or its answer could not be read{code}", file=sys.stderr)
+    return None

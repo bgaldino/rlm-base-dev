@@ -280,7 +280,7 @@ def check_more_sites():
         judge(label, " ".join(log.lines))
 
     with mock.patch.object(subprocess, "run", notice):
-        # scripts/docgen and the document-generation skill's scripts (6 sites)
+        # scripts/docgen and the document-generation skill's scripts (5 sites)
         sys.path[:0] = [str(REPO / "skills/document-generation/scripts"), str(REPO / "scripts" / "docgen")]
         odt_create = load(REPO / "skills/document-generation/scripts/docgen_odt_create.py", "t_odt_create")
         printed("docgen_odt_create sf_api", lambda: odt_create.sf_api("POST", "/x", {}, "o"))
@@ -288,8 +288,6 @@ def check_more_sites():
         printed("docgen_odt_execute execute_odt", lambda: odt_execute.execute_odt("n", "001", "o"))
         tgen = load(REPO / "scripts/docgen/docgen_template_generate.py", "t_tgen")
         printed("docgen_template_generate sf_api_post", lambda: tgen.sf_api_post("/x", {}, "o"))
-        hier = load(REPO / "skills/document-generation/scripts/docgen_odt_inspect_hierarchy.py", "t_hier")
-        printed("docgen_odt_inspect_hierarchy sf_query", lambda: hier.sf_query("SELECT Id FROM X", "o"))
         tman = load(REPO / "scripts/docgen/docgen_template_manage.py", "t_tman")
         printed("docgen_template_manage _sf_query", lambda: tman._sf_query("SELECT Id FROM X", "o"))
         printed("docgen_template_manage _sf_update", lambda: tman._sf_update("X", "a01", "A=1", "o"))
@@ -345,7 +343,6 @@ def check_more_sites():
         with mock.patch.object(subprocess, "run", ok_run):
             for label, mod, call in (
                 ("docgen_template_manage _sf_query", tman, lambda: tman._sf_query("SELECT Id FROM X", "o")),
-                ("docgen_odt_inspect_hierarchy sf_query", hier, lambda: hier.sf_query("SELECT Id FROM X", "o")),
                 ("mcp_org _retrieve_consumer_key", mcp_org, lambda: mcp_org._retrieve_consumer_key("al")),
             ):
                 err = io.StringIO()

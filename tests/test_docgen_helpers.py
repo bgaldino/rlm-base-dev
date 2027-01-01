@@ -463,6 +463,47 @@ class TestCheckOrg:
                                         "sign-in: my  org\n")
 
 
+QUERY_FAILED = "ERROR: a query to the org failed, or its answer could not be read\n"
+
+
+class TestRunQuery:
+    @pytest.fixture
+    def answer(self, monkeypatch):
+        """Ask one query of a stand-in `sf` that prints `stdout`, or that raises it."""
+        def ask(stdout, code=0):
+            def run(command, **options):
+                assert command == ["sf", "data", "query", "-q", "SELECT Id FROM X", "--target-org", "o", "--json"]
+                if isinstance(stdout, Exception):
+                    raise stdout
+                return SimpleNamespace(returncode=code, stdout=stdout, stderr="MARKER")
+            monkeypatch.setattr(_odt_cli.subprocess, "run", run)
+            return _odt_cli.run_query("SELECT Id FROM X", "o")
+        return ask
+
+    @pytest.mark.parametrize("records", [[], [{"Id": "1"}, {"Id": "2"}]])
+    def test_records(self, answer, capsys, records):
+        assert answer(json.dumps({"status": 0, "result": {"records": records}})) == records
+        assert capsys.readouterr() == ("", "")
+
+    @pytest.mark.parametrize("stdout", [
+        OSError("MARKER"), UnicodeDecodeError("utf-8", b"MARKER", 0, 1, "MARKER"), "", "MARKER", "null", '["MARKER"]',
+        '{"status": 0}', '{"status": 0, "result": "MARKER"}', '{"status": 0, "result": {"records": null}}',
+        '{"status": 0, "result": {"records": ["MARKER"]}}', '{"result": {"records": []}}',
+    ])
+    def test_unreadable_answer(self, answer, capsys, stdout):
+        assert answer(stdout) is None
+        assert capsys.readouterr() == ("", QUERY_FAILED)
+
+    @pytest.mark.parametrize("name, shown", [
+        ("INVALID_FIELD", " (INVALID_FIELD)"), ("NoOrgFound", " (NoOrgFound)"), ("", ""), (None, ""), (["MARKER"], ""),
+        ("MARKER@example.com", ""), ("MARKER one", ""), ("MARKER\n", ""), ("MARKER-1", ""), ("MARK\u00c9R", ""),
+    ])
+    def test_failed_query_shows_the_plain_code_alone(self, answer, capsys, name, shown):
+        refused = {"status": 1, "name": name, "message": "MARKER for the org", "data": "MARKER"}
+        assert answer(json.dumps(refused), code=1) is None
+        assert capsys.readouterr() == ("", f"{QUERY_FAILED[:-1]}{shown}\n")
+
+
 # ---------------------------------------------------------------------------
 # document-generation: the reading ODT scripts, each started as a command with a stand-in `sf` alone on PATH
 # ---------------------------------------------------------------------------
@@ -480,7 +521,8 @@ for part, rows in json.loads(os.environ["SF_ROWS"]).items():
 else:
     rows = []
 if rows is None:
-    print(json.dumps({{"status": 1, "message": "the query failed"}}))
+    print(json.dumps({{"status": 1, "name": "INVALID_FIELD", "message": "MARKER for the org o", "stack": "MARKER"}}))
+    print("MARKER on stderr", file=sys.stderr)
     sys.exit(1)
 print(json.dumps({{"status": 0, "result": {{"records": rows}}}}))
 """
@@ -509,6 +551,13 @@ def start(tmp_path):
 
     return run
 
+
+MAPPER = {"Id": "0jI000000000001AAA", "Name": "A", "Type": "Extract", "IsActive": True,
+          "InputType": "JSON", "OutputType": "JSON"}
+QUERY_ITEM = {"Id": "0jJ000000000001AAA", "InputObjectName": "Quote", "InputFieldName": "Id", "OutputFieldName": "Quote",
+              "OutputObjectName": "json", "InputObjectQuerySequence": 1, "FilterGroup": 0, "FilterValue": "Id"}
+FIELD_ITEM = {"Id": "0jJ000000000002AAA", "InputFieldName": "Quote:Name", "OutputFieldName": "Title:Name",
+              "OutputObjectName": "json", "OutputCreationSequence": 1}
 
 READERS = {
     "docgen_odt_compare.py": ["A", "B"],
@@ -548,19 +597,13 @@ class TestReadersRefuse:
         assert ran.code == 1
         assert "ODT 'A' not found" in ran.err
 
-    def test_failed_item_query(self, start, script):
+    @pytest.mark.parametrize("mappers, items", [(None, []), ([MAPPER], None)])
+    def test_failed_query_prints_nothing_the_cli_answered(self, start, script, mappers, items):
         ran = start(script, *READERS[script], "--target-org", "o",
-                    rows={"FROM OmniDataTransformItem": None, "FROM OmniDataTransform ": [MAPPER]})
+                    rows={"FROM OmniDataTransformItem": items, "FROM OmniDataTransform ": mappers})
         assert ran.code == 1
-        assert "the query failed" in ran.err
-
-
-MAPPER = {"Id": "0jI000000000001AAA", "Name": "A", "Type": "Extract", "IsActive": True,
-          "InputType": "JSON", "OutputType": "JSON"}
-QUERY_ITEM = {"Id": "0jJ000000000001AAA", "InputObjectName": "Quote", "InputFieldName": "Id", "OutputFieldName": "Quote",
-              "OutputObjectName": "json", "InputObjectQuerySequence": 1, "FilterGroup": 0, "FilterValue": "Id"}
-FIELD_ITEM = {"Id": "0jJ000000000002AAA", "InputFieldName": "Quote:Name", "OutputFieldName": "Title:Name",
-              "OutputObjectName": "json", "OutputCreationSequence": 1}
+        assert ran.err.startswith(f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n")
+        assert "MARKER" not in ran.out + ran.err
 
 
 def _names_the_org_once(ran):
