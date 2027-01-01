@@ -177,14 +177,15 @@ class Org:
 
 class Setup(unittest.TestCase):
     def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, restore_error=None,
-                 real_engine=False, activate_error=None, real_validator=False, patch_error=None, **options):
+                 real_engine=False, activate_error=None, real_validator=False, patch_error=None, confirm_error=None, **options):
         """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
         then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests. With
         ``restore_error`` the cycle's restore after a failed mutation fails as the engine reports it. With
         ``real_engine`` the shared engine runs that cycle, with one procedure plan version PPV1 to switch off and
         on. With ``activate_error`` every switch-on of the version fails with it. With ``real_validator`` the save
         checks the graphs it builds with the overlay task's own schema check. With ``patch_error`` the PATCH of the
-        definition fails with it."""
+        definition fails with it. With ``confirm_error`` the read that confirms a switch-on fails with it, after the
+        switch-on was written."""
         t = cls.__new__(cls)
         t.options, t.logger = dict(options), mock.Mock()
         t.org_config = SimpleNamespace(username="u")
@@ -259,7 +260,11 @@ class Setup(unittest.TestCase):
             org.writes.append(("ACTIVATE",) if active or not real_engine else ("DEACTIVATE",))
             org.active = active
 
-        t._set_version_active, t._wait_for_version_state = activate, lambda *_: None
+        def confirm(_version, active, *_):
+            if active and confirm_error:
+                raise mod.TaskOptionsError(confirm_error)
+
+        t._set_version_active, t._wait_for_version_state = activate, confirm
         stand_in = contextlib.nullcontext() if real_save else mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task",
                                                                                  overlay_task)
         sends = (mock.patch.object(mod.ApplyExpressionSetOverlay, "_patch_expression_set_via_connect", patch)
@@ -598,7 +603,8 @@ class Setup(unittest.TestCase):
         said = str(caught.exception)
         self.assertRegex(said, r"^The reactivation after this refusal failed \(TaskOptionsError\)\. "
                                "RLM_DefaultPricingProcedure is on the context definition My_Context.*The procedure is "
-                               "inactive.*activate_expression_set.py --target-org <sf_alias_or_username>")
+                               "not confirmed active.*activate_expression_set.py --target-org <sf_alias_or_username>")
+        self.assertNotIn("The procedure is inactive", said)
         self.assertNotIn("is active again, unchanged", said)
         self.assertNotIn("--target-org u ", said)  # the reader names the org
         self.assertIn("'may have partially applied' and 'half-written' lines above do not apply", said)
@@ -611,6 +617,24 @@ class Setup(unittest.TestCase):
         self.assertIn("still off", str(caught.exception.__cause__))
         self.assertEqual(org.writes, [("DEACTIVATE",)])
         self.assertFalse(org.active)
+
+    def test_a_reactivation_whose_confirmation_fails_does_not_say_the_procedure_is_inactive(self):
+        """The switch-on was written and only the read that confirms it failed: the state is not known. The message
+        says the procedure is not confirmed active, to check it, and the command for when it is inactive: the same
+        words as when the switch-on itself fails."""
+        org = Org([OURS])
+        org.on_read = {4: lambda _steps: setattr(org, "procedure_context", "My_Context")}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, confirm_error="read timed out")
+        said = str(caught.exception)
+        self.assertEqual(org.writes, [("DEACTIVATE",), ("ACTIVATE",)])
+        self.assertNotIn("The procedure is inactive", said)
+        self.assertNotIn("pricing with it stops until", said.split("not confirmed active")[0])
+        self.assertRegex(said, r"^The reactivation after this refusal failed \(TaskOptionsError\)\. "
+                               "RLM_DefaultPricingProcedure is on the context definition My_Context.*The procedure is "
+                               "not confirmed active: check it.*if it is inactive.*activate_expression_set.py "
+                               "--target-org <sf_alias_or_username>")
+        self.assertIn("read timed out", str(caught.exception.__cause__))
 
     def test_a_refusal_after_the_switch_off_keeps_its_instructions_when_the_restore_fails(self):
         """The terminal shows the error the cycle raises, not its cause: the refusal's words go into it, with only

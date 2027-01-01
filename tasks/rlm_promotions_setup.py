@@ -162,16 +162,20 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
     _library_made_later = False  # True for steps 1 and 8, which run before the flow makes its library
 
-    def _unchanged_note(self) -> str:
-        """How a refusal ends: at the save's fresh read the procedure is off (switched off, or already off before the run), so say so and how to
-        switch it on again; before that, that nothing changed."""
+    def _unchanged_note(self, reactivation_tried: bool = False) -> str:
+        """How a refusal ends: at the save's fresh read the procedure is off (switched off, or already off before the
+        run), so say so and how to switch it on again; before that, that nothing changed. After a reactivation that
+        failed, its write or the read that confirms it, the state is not known: so not confirmed active."""
         if not self._saving:
             return "This task changed no promotions setup."
         if not self._was_active:
             return ("The procedure was inactive before this run and stays inactive. No change to its steps was sent, "
                     "so the 'may have partially applied' and 'half-written' lines above do not apply: no re-import is "
                     "needed.")
-        return ("The procedure is inactive, so pricing with it stops until it is active again. No change to its "
+        state = ("The procedure is not confirmed active: check it, and if it is inactive, pricing with it stops until "
+                 "it is active again." if reactivation_tried
+                 else "The procedure is inactive, so pricing with it stops until it is active again.")
+        return (f"{state} No change to its "
                 "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
                 "re-import is needed. To activate it again "
                 "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
@@ -270,7 +274,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             self._wait_for_version_state(version_id, True)
         except Exception as failed:
             raise CommandException(f"The reactivation after this refusal failed ({type(failed).__name__}). {reason} "
-                                   f"{self._unchanged_note()}") from failed
+                                   f"{self._unchanged_note(reactivation_tried=True)}") from failed
         raise CommandException(f"{reason} The procedure is active again, unchanged: no change to its steps was sent, "
                                "so the 'may have partially applied', 'DEACTIVATED', 'still INACTIVE' and 'half-written' "
                                "lines above, and any restore command for it there, do not apply: no re-import is needed.") from refusal
