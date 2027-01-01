@@ -65,6 +65,12 @@
             </div>
         </template>
 
+        <template if:true={noVisibleRates}>
+            <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_small" data-id="no-visible-rates">
+                No rate cards are visible for this selection.
+            </p>
+        </template>
+
         <!-- ─── Entitlement Grants Section ─── -->
         <template if:true={hasGrants}>
             <div class="slds-m-bottom_small">
