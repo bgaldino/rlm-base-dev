@@ -91,7 +91,8 @@ def is_plain_name(text):
 def run_query(soql, target_org, keys=()):
     """The records that `sf data query` gives, or None after one fixed line on stderr.
 
-    An answer counts only when the CLI exited with 0 and the answer says that these are all the rows.
+    An answer counts only when the CLI exited with 0 and the answer says that these are all the rows. Its `status` and
+    `totalSize` must be integers: to Python, JSON's `false` equals 0 and its `true` equals 1.
     Each row must be an object that holds `keys`, which are the fields that the caller needs.
     The CLI's own message can name the org, so it is never printed. The error's `name` is, when it is a plain name.
     """
@@ -104,11 +105,11 @@ def run_query(soql, target_org, keys=()):
     answer = answer if isinstance(answer, dict) else {}
     result = answer.get("result")
     result = result if isinstance(result, dict) else {}
-    records = result.get("records")
-    if (exit_code == 0 and answer.get("status") == 0
+    records, status, total = result.get("records"), answer.get("status"), result.get("totalSize")
+    if (exit_code == 0 and type(status) is int and status == 0
             and isinstance(records, list)
             and all(isinstance(row, dict) and all(key in row for key in keys) for row in records)
-            and result.get("done") is True and result.get("totalSize") == len(records)):
+            and result.get("done") is True and type(total) is int and total == len(records)):
         return records
     name = answer.get("name")
     code = f" ({name})" if is_plain_name(name) else ""

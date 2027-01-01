@@ -473,9 +473,19 @@ class TestCheckOrg:
 QUERY_FAILED = "ERROR: a query to the org failed, or its answer could not be read\n"
 
 
-def whole(rows, **result):
-    """What `sf data query --json` prints for a query of which these are all the rows."""
-    return json.dumps({"status": 0, "result": {"records": rows, "totalSize": len(rows), "done": True, **result}})
+MISSING = object()
+
+
+def whole(rows, status=0, **result):
+    """What `sf data query --json` prints for a query of which these are all the rows. `result` changes a key of the
+    answer's result, or leaves it out when the value is MISSING."""
+    result = {"records": rows, "totalSize": len(rows), "done": True, **result}
+    return json.dumps({"status": status, "result": {key: value for key, value in result.items() if value is not MISSING}})
+
+
+# One row, and an answer that does not say in the CLI's own form that this is all of them.
+NOT_KNOWN_TO_BE_ALL = [{"totalSize": True}, {"totalSize": 1.0}, {"totalSize": "1"}, {"totalSize": MISSING},
+                       {"status": False}, {"status": 0.0}, {"done": MISSING}, {"done": 1}]
 
 
 class TestRunQuery:
@@ -510,6 +520,7 @@ class TestRunQuery:
         (whole([{"Id": "1"}]), 1), (whole([{"Id": "1"}]), 9), (whole([]), 9),
         (whole([{"Id": "1"}], done=False), 0), (whole([{"Id": "1"}], done="true"), 0), (whole([{"Id": "1"}], done=None), 0),
         (whole([{"Id": "1"}], totalSize=2), 0), (whole([], totalSize=1), 0), (whole([{"Id": "1"}], totalSize=None), 0),
+        (whole([], totalSize=False), 0), *((whole([{"Id": "1"}], **parts), 0) for parts in NOT_KNOWN_TO_BE_ALL),
     ])
     def test_rows_that_may_not_be_all(self, answer, capsys, stdout, code):
         assert answer(stdout, code) is None
@@ -1098,7 +1109,7 @@ class TestExecute:
         assert (ran.code, ran.calls, ran.out) == (2, [], "")
         assert ran.err == f"ERROR: --api-version is two digits, a dot and one digit, such as {self.default}\n"
 
-    @pytest.mark.parametrize("result", [{"totalSize": 2}, {"totalSize": 2, "done": False}])
+    @pytest.mark.parametrize("result", [{"totalSize": 2}, {"totalSize": 2, "done": False}, *NOT_KNOWN_TO_BE_ALL])
     def test_a_type_query_without_all_its_rows_runs_nothing(self, execute, result):
         ran = execute(rows=[self.EXTRACT], posts=["{}"], **result)
         assert (ran.code, ran.sent, ran.out, ran.err) == (1, [], "", f"Org: o\n{QUERY_FAILED}")
