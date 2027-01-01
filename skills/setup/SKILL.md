@@ -263,9 +263,9 @@ Run the detector (or hand checks) once more, then tell the person, briefly:
 3. The check you ran and what it returned.
 4. What they can do now: skills whose Needs line stops at the CLI, Python and the repository's files
    (see [`setup-tiers`](../setup-tiers/SKILL.md) → Reporting). Offer one read-only first task.
-   Before using a skill with an **Org needs** line, run the queries in its `references/org-needs.md`. If asked
-   what this org supports, run `python3 <repository root>/scripts/report_org_needs.py check --target-org <alias>`,
-   else those queries. A skill without one is unchecked, unless it has `org_needs: "none"`.
+   Before a skill with an **Org needs** line, run its `references/org-needs.md` queries. Asked what this org
+   supports: with Python and a clone or plugin, `python3 <repository root>/scripts/report_org_needs.py check --target-org <alias>`;
+   else those queries. No such line: unchecked, unless `org_needs: "none"`.
 5. Anything still missing, and what that rules out. After an install of this library, when its
    skills will be in the list (`references/installs.md`).
 6. What the `build` door would add: creating and building orgs, loading data and running `cci`
