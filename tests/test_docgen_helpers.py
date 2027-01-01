@@ -1734,6 +1734,7 @@ class TestTemplateManage:
         for answer in ((0, {"status": 0, "result": {"success": True}}), (1, {"status": 1, "name": "X"})):
             ran = manage("upload", "T", "new.docx", *self.ORG, edits=[answer], DocumentTemplateContentDoc=[], ContentDocument=title)
             assert (ran.code, ran.writes) == (1, [link]) and "nothing was uploaded" in ran.err
+            assert "the file was not linked to the template" in ran.err and "NOT verified" not in ran.out
 
     @pytest.mark.parametrize("answer, says", [
         ((400, ORG_REFUSES), "the org refused it, HTTP 400 (INVALID_FIELD, fields: Foo__c)"), ((500, None), "HTTP 500"),
