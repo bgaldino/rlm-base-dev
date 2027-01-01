@@ -67,8 +67,10 @@ Usage
 Org access: writes.
 
 Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed;
-2 bad input, no repository around the skill, no sf CLI, `sf org display` fails for the target, or no place
-for the results file, and then no build was started.
+2 no build was started: an option argparse refuses, a --today that is no date or not the real day, no account or
+SKU, no selling model or an Evergreen or OneTime one, --per-bucket, --term-months or --far-bucket-days out of range,
+a start after today, no repository around the skill, no sf CLI, `sf org display` fails for the target, or no place
+for the results file.
 
 Each run writes one new results file, logs/renewal_bucket_results_<random>.csv, under RLM_OUTPUT_ROOT if
 that is set, else under the repository root when started inside the clone, else under the current folder.
