@@ -1836,6 +1836,7 @@ class TestTemplateManage:
         ((400, ORG_REFUSES), "was refused, and nothing was written, HTTP 400 (INVALID_FIELD, fields: Foo__c)\n"),
         ((500, None), "is not proven, HTTP 500: "), ((500, ORG_REFUSES), "is not proven, HTTP 500 (INVALID_FIELD"),
         ((400, None), "is not proven, HTTP 400: "), ((400, []), "is not proven"), ((400, [{"message": "MARKER"}]), "is not proven"),
+        *(((400, [*ORG_REFUSES, {"errorCode": blank}]), "is not proven, HTTP 400") for blank in ("", " \n", None)),
         ((0, NO_ANSWER), "is not proven: "), ((201, None), "is not proven"), ((200, None), "is not proven"), ((204, None), "is not proven"),
         ((201, {"id": "x", "success": True}), "running again\n"), ((302, None), "is not proven, HTTP 302: "),
         ((201, {"id": "068000000000009AAA", "success": "true"}), "; the answer names the id 068000000000009AAA\n"),

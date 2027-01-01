@@ -127,7 +127,8 @@ def _not_proven(what, answer, exit_code=None, http=None):
     else:
         result = body
         refused = (400 <= http < 500 and isinstance(answer, list) and bool(answer)
-                   and all(isinstance(error, dict) and isinstance(error.get("errorCode"), str) for error in answer))
+                   and all(isinstance(error, dict) and isinstance(error.get("errorCode"), str)
+                           and error["errorCode"].strip() for error in answer))
         detail = f", HTTP {http}{refusal_detail(answer)}" if http else ""
     if refused:
         why = f"was refused, and nothing was written{detail}"
