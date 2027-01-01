@@ -44,6 +44,12 @@ class TestSoqlEscape:
     def test_empty_string(self):
         assert soql_escape("") == ""
 
+    def test_line_breaks(self):
+        assert soql_escape("a\nb\rc") == "a\\nb\\rc"
+
+    def test_both_copies_are_the_same(self):  # until the template scripts move too, and the second copy goes
+        assert (SKILL_SCRIPTS / "_soql.py").read_bytes() == (REPO / "scripts" / "docgen" / "_soql.py").read_bytes()
+
     def test_non_string(self):
         assert soql_escape(123) == "123"
 
@@ -1009,6 +1015,7 @@ class TestExecute:
     @pytest.fixture
     def execute(self, script):
         import docgen_odt_execute
+        self.default = docgen_odt_execute.execute_odt.__defaults__[0]
         return lambda *words, **answers: script(docgen_odt_execute, *(words or self.RECORD), **answers)
 
     @pytest.mark.parametrize("text, says", [(None, "missing"), ("{", "not JSON")])
@@ -1025,6 +1032,16 @@ class TestExecute:
         assert (ran.code, ran.sent, ran.err) == (0, [{"Id": "0Q0000000000001AAA"}], "Org: o\n")
         assert "FROM Organization" in ran.calls[0][4] and "Name = 'A'" in ran.calls[1][4]
         assert "Title: T" in ran.out
+
+    def test_empty_input_path_is_no_record_id(self, execute):
+        ran = execute("A", "--input", "", "--target-org", "o", rows=[self.TRANSFORM], posts=["{}"])
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert ran.err == "ERROR: the input file is missing or cannot be read: \n"
+
+    def test_name_is_escaped_in_the_type_query(self, execute):
+        ran = execute("O'B\\", *self.RECORD[1:], rows=[self.EXTRACT], posts=["{}"])
+        assert ran.code == 0
+        assert ran.calls[1][4].endswith(" WHERE Name = 'O\\'B\\\\'")
 
     def test_input_file_is_the_body(self, execute, tmp_path):
         (tmp_path / "in.json").write_text('{"a": [1]}')
@@ -1051,17 +1068,17 @@ class TestExecute:
         ran = execute(*self.RECORD, "--json", rows=[self.EXTRACT], posts=[answer])
         assert (ran.code, json.loads(ran.out), ran.err) == (0, json.loads(answer), "Org: o\n")
 
-    @pytest.mark.parametrize("words, version", [([], "v68.0"), (["--api-version", "v67.0"], "v67.0"), (["--api-version", "67.0"], "v67.0")])
+    @pytest.mark.parametrize("words, version", [([], None), (["--api-version", "v67.0"], "v67.0"), (["--api-version", "67.0"], "v67.0")])
     def test_path(self, execute, words, version):
         ran = execute("A b/c?d#\u00e9", *self.RECORD[1:], *words, rows=[self.EXTRACT], posts=["{}"])
         assert ran.code == 0
-        assert f"/services/data/{version}/omnistudio/dataraptor/A%20b%2Fc%3Fd%23%C3%A9" in ran.calls[-1]
+        assert f"/services/data/{version or self.default}/omnistudio/dataraptor/A%20b%2Fc%3Fd%23%C3%A9" in ran.calls[-1]
 
     @pytest.mark.parametrize("version", ["", "v68", "68", "v68.0/x", "v68.0?x", "v68.0\n", "v168.0", "v68.00", "V68.0", "v\u0666\u0668.0"])
     def test_api_version_of_another_form(self, execute, version):
         ran = execute(*self.RECORD, "--api-version", version)
         assert (ran.code, ran.calls, ran.out) == (2, [], "")
-        assert ran.err == "ERROR: --api-version is two digits, a dot and one digit, such as v68.0\n"
+        assert ran.err == f"ERROR: --api-version is two digits, a dot and one digit, such as {self.default}\n"
 
     @pytest.mark.parametrize("result", [{"totalSize": 2}, {"totalSize": 2, "done": False}])
     def test_a_type_query_without_all_its_rows_runs_nothing(self, execute, result):
