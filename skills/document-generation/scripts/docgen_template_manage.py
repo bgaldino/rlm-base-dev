@@ -254,7 +254,7 @@ def _find_library(org):
 def _resolve_template(name_or_id, org, require_unique=True):
     """Resolve a template by Name or Id. Returns record dict or exits."""
     if name_or_id.startswith("2dt"):
-        if not re.match(r'^[a-zA-Z0-9]{15,18}$', name_or_id):
+        if not _is_id(name_or_id):
             stop(f"Invalid Salesforce Id format: '{name_or_id}'")
         safe_id = soql_escape(name_or_id)
         records = _rows_or_exit(TEMPLATE_FIELDS, f"FROM DocumentTemplate WHERE Id = '{safe_id}' LIMIT 1", org)
@@ -717,21 +717,33 @@ def cmd_download(args):
 
     # The org's text gives a file name and never a folder.
     output_path = args.output or os.path.basename(default_filename)
-    if os.path.exists(output_path) and not os.environ.get("DOCGEN_FORCE_OVERWRITE"):
-        stop(f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path.")
-    print(f"Downloading ContentVersion {cv_id} -> {output_path}")
-
-    status, answer, resp = _rest_call("get", f"ContentVersion/{cv_id}/VersionData", _get_rest_auth(args.target_org),
-                                      "the file was not downloaded")
-    if status != 200:
-        if status is not None:
-            print(f"ERROR: the file was not downloaded: HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
-        sys.exit(1)
-
+    made = None  # the new file, made before the download: an existing path, a dangling link too, is refused
+    if os.environ.get("DOCGEN_FORCE_OVERWRITE") != "1":
+        try:
+            made = open(output_path, "xb")
+        except FileExistsError:
+            stop(f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path.")
+        except OSError as exc:
+            stop(f"cannot write the file ({exc.strerror}): {output_path}")
+    saved = False
     try:
-        Path(output_path).write_bytes(resp.content)
-    except OSError as exc:
-        stop(f"cannot write the file ({exc.strerror}): {output_path}")
+        print(f"Downloading ContentVersion {cv_id} -> {output_path}")
+        status, answer, resp = _rest_call("get", f"ContentVersion/{cv_id}/VersionData", _get_rest_auth(args.target_org),
+                                          "the file was not downloaded")
+        if status != 200:
+            if status is not None:
+                print(f"ERROR: the file was not downloaded: HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
+            sys.exit(1)
+        try:
+            with made or open(output_path, "wb") as output:
+                output.write(resp.content)
+        except OSError as exc:
+            stop(f"cannot write the file ({exc.strerror}): {output_path}")
+        saved = True
+    finally:
+        if made and not saved:  # no empty or partial file is left behind
+            made.close()
+            os.unlink(output_path)
     print(f"  Saved: {output_path} ({len(resp.content) // 1024}KB)")
 
 
@@ -826,9 +838,10 @@ def main():
 
     args = parser.parse_args()
 
-    file_id = getattr(args, "content_doc_id", None)
-    if file_id is not None and not _is_id(file_id):
-        stop(f"--content-doc-id must be a record id, 15 or 18 letters and digits, got: '{file_id}'")
+    for option in ("template_id", "content_doc_id"):
+        value = getattr(args, option, None)
+        if value is not None and not _is_id(value):
+            stop(f"--{option.replace('_', '-')} must be a record id, 15 or 18 letters and digits, got: '{value}'")
 
     commands = {
         "list": cmd_list,

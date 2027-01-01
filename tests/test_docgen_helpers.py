@@ -1890,3 +1890,41 @@ class TestTemplateManage:
                 "ContentDocument": [{"Id": "069000000000001AAA", "Title": "It's"}]}
         ran = manage(command, "T", "new.docx", *self.ORG, auth=docgen_template_manage.SfTokenError("MARKER"), **rows)
         assert (ran.code, ran.writes, ran.err.count("\n")) == (2, [], 2) and "no address and access token" in ran.err
+
+    def test_download_makes_a_new_file_or_none(self, manage, tmp_path):
+        words = ["download", "--version-id", "068000000000001", *self.ORG]
+        link, target = tmp_path / "link.bin", tmp_path / "elsewhere.bin"
+        link.symlink_to(target)
+        ran = manage(*words, "-o", "link.bin")
+        assert (ran.code, ran.steps, ran.out) == (2, ["Organization", "ContentVersion"], "") and "already exists" in ran.err
+        assert link.is_symlink() and not target.exists()
+        for failing in ({"rest": [(404, ORG_REFUSES)]}, {"rest": [(0, NO_ANSWER)]},
+                        {"auth": docgen_template_manage.SfTokenError("MARKER")}):
+            assert manage(*words, "-o", "got.bin", **failing).code in (1, 2) and not (tmp_path / "got.bin").exists()
+
+    def test_download_overwrites_only_for_the_value_1(self, manage, monkeypatch, tmp_path):
+        words, mine = ["download", "--version-id", "068000000000001", *self.ORG, "-o", "got.bin"], tmp_path / "got.bin"
+        mine.write_bytes(b"mine")
+        for value in ("", "0", "true", "11"):
+            monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", value)
+            ran = manage(*words)
+            assert (ran.code, mine.read_bytes()) == (2, b"mine") and "already exists" in ran.err, value
+        monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", "1")
+        assert (manage(*words, rest=[(404, ORG_REFUSES)]).code, mine.read_bytes()) == (1, b"mine")
+        assert (manage(*words).code, mine.read_bytes()) == (0, b"PK-file")
+
+    @pytest.mark.parametrize("words", [["activate", "T"], ["deactivate", "T"], ["upload", "T", "new.docx"],
+                                       ["replace", "T", "new.docx"], ["update", "T", "--usage-type", "Invoice"]])
+    def test_template_id_has_the_form_of_an_id(self, manage, words):
+        for value in ("", " ", "T", "2dt00000000001", "2dt0000000000001", "2dt00000000000001", "2dt000000000001AAA\n"):
+            for more in ([], ["--dry-run"]):
+                ran = manage(*words, *self.ORG, "--template-id", value, *more)
+                assert (ran.code, ran.steps, ran.out, ran.err.count("\n")) == (2, [], "", 1), value
+                assert "--template-id must be a record id" in ran.err
+        for value in ("2dt000000000001", "2dt000000000001AAA"):
+            assert manage(*words, *self.ORG, "--template-id", value, "--dry-run").code == 0
+
+    def test_id_given_as_the_name_has_15_or_18_characters(self, manage):
+        for value in ("2dt0000000000001", "2dt00000000000001", "2dt000000000001\n"):
+            ran = manage("status", value, *self.ORG)
+            assert (ran.code, ran.steps) == (2, ["Organization"]) and "Invalid Salesforce Id format" in ran.err
