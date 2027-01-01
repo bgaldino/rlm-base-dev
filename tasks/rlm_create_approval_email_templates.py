@@ -69,7 +69,7 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
 
         folder_id = self._get_org_id(base_url, session)
 
-        self.logger.info("Using org ID as FolderId (Unfiled Public): %s", folder_id)
+        self.logger.info("Using the target org's ID as FolderId (Unfiled Public).")
 
         self._create_templates(base_url, session, templates, folder_id)
 

@@ -74,7 +74,8 @@ class SalesforceAPI:
             raise AssertionError(str(exc)) from None
         self._access_token = access_token
         self._instance_url = instance_url
-        _logger.info("Authenticated to %s", self._instance_url)
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+        _logger.info("Authenticated for the target org")
 
     def _headers(self):
         """Return HTTP headers for REST API calls."""

@@ -63,8 +63,9 @@ class ActivateAgents(BaseSalesforceTask):
             return
 
         target = self.org_config.username
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
         self.logger.info(
-            f"Activating {len(all_agents)} agent(s) on {target}: " + ", ".join(all_agents)
+            f"Activating {len(all_agents)} agent(s) for the target org: " + ", ".join(all_agents)
         )
 
         for api_name in all_agents:

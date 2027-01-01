@@ -551,6 +551,20 @@ def test_deploy_success(monkeypatch, tmp_path):
     assert int(_arg(cmd, "--wait")) * 60 < kwargs["timeout"]
 
 
+def test_deploy_logs_no_org_and_no_command(monkeypatch, tmp_path, caplog):
+    """The deploy runs inside a build task, whose log is kept: no org name, no command line."""
+    fake = FakeSf({"status": 0, "result": {"status": "Succeeded", "numberComponentsDeployed": 1}})
+    monkeypatch.setattr(_sf.subprocess, "run", fake)
+
+    with caplog.at_level(logging.DEBUG, logger="rlm_ux"):
+        deploy(tmp_path, "user@example.invalid", cwd=REPO_ROOT)
+
+    assert _arg(fake.calls[0][0], "--target-org") == "user@example.invalid"
+    assert "user@example.invalid" not in caplog.text
+    assert "for the target org" in caplog.text
+    assert "sf project deploy start" in caplog.text
+
+
 def test_deploy_limits_to_source_paths(monkeypatch, tmp_path):
     fake = FakeSf({"status": 0, "result": {"status": "Succeeded", "numberComponentsDeployed": 1}})
     monkeypatch.setattr(_sf.subprocess, "run", fake)
