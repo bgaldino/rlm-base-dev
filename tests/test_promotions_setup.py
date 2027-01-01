@@ -477,7 +477,9 @@ class Setup(unittest.TestCase):
 
     def test_only_steps_1_and_8_compare_a_library_not_made_yet_with_the_transaction_context(self):
         """The add needs the library at its one read: with none, its check refuses rather than assume the context
-        the flow would make it on. Steps 1 and 8 run before the library is made, so they assume it."""
+        the flow would make it on. Steps 1 and 8 run before the library is made, so they assume it. The direct calls pin
+        this rule; in a task run the add's library check refuses first with the same words, so the last line only
+        shows that the run stops there."""
         graph = {"contextDefinitions": [{"name": mod.TRANSACTION_CONTEXT}]}
         for cls, allowed in ((mod.CheckDefaultPricingProcedure, True), (mod.CreatePromotionsTransactionLibrary, True),
                              (mod.ManagePromotionExecutionStep, False)):
