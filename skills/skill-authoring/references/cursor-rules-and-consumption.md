@@ -60,14 +60,21 @@ The rules for a quote, which `scripts/ai/check_rule_quotes.py` (a `pr_gate` chec
   not compared, so `3.` in the page can be `-` in the rule. Copy a link with its target, as the page writes it, although
   a relative target does not resolve from `.cursor/rules/`: the line above the quote names the page.
 
-The check is not a Markdown parser. Four limits follow:
+The check is not a Markdown parser: it compares lines and blocks as written, and renders nothing. Five limits follow:
 
 - A run of spaces counts as one inside a code span too, so the check does not see a change there.
 - A wrapped line that begins with a list marker, or with a number and a full stop, is read as a new block. A correct
-  quote then fails; wrap the line at another word.
+  quote can then fail, and a quote of the first part alone can pass without the rest of its bullet; wrap the line at
+  another word.
 - Text in an HTML comment of the page counts as the page's text.
 - A code fence of the page ends only at its closing line. After a fence that is never closed (one that ends with its
-  list item, say), the check can take text for code and code for text. Close every fence.
+  list item, say), the check can take text for code and code for text. The check also measures a closing line's indent
+  from its opening line, where a renderer measures it from the margin, so a run of the fence's characters inside an
+  indented example can end the fence for the check alone, and the example's text then counts as the page's text. Close
+  every fence, and start its closing line in the same column as its opening line.
+- In a rule, a quote counts wherever its line stands, also where a reader sees no quote: inside raw HTML (a `pre`
+  element, say), or after an unusual line separator inside a code span. Write each quote as a plain, visible
+  blockquote, and keep raw HTML out of a rule.
 
 The check looks at the text outside the quotes only for the source lines and for the forms it refuses, so a line such as
 `- >= 5` there is refused too: word it another way. It compares that text with nothing. Keep it to where to read, and
