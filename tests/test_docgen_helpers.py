@@ -403,7 +403,7 @@ class TestOdtArgumentParser:
     @pytest.mark.parametrize("char", ["\n", "\t", "\0"])
     def test_control_character(self, capsys, char):
         err = self.refused(capsys, "x", "--target-org", f"first{char}second")
-        assert err.startswith("ERROR: --target-org holds a control character") and err.count("\n") == 1
+        assert err.startswith("tool: error: --target-org holds a control character") and err.count("\n") == 1
         assert "first" not in err and "second" not in err
 
     def test_no_org(self, capsys):

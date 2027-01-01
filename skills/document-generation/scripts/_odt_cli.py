@@ -12,16 +12,20 @@ import unicodedata
 
 class OneOrg(argparse.Action):
     """Refuse an org option given twice, of which argparse would keep the last without a word, a blank one, and one
-    with a control character in it, such as a line break. That value is not printed."""
+    with a control character in it, such as a line break. That value is not printed. Each error is one line."""
 
     def __call__(self, parser, namespace, value, option_string=None):
         name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+
+        def refuse(why):  # argparse's own form, without the usage text that parser.error() prints first
+            parser.exit(2, f"{parser.prog}: error: {name} {why}\n")
+
         if hasattr(namespace, mark):
-            stop(f"{name} is given more than once; give it once")
+            refuse("is given more than once; give it once")
         if not (value or "").strip():
-            stop(f"{name} is blank, as an unset shell variable gives; name an org")
+            refuse("is blank, as an unset shell variable gives; name an org")
         if any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in value):
-            stop(f"{name} holds a control character, such as a line break or a tab; give the org's alias or username")
+            refuse("holds a control character, such as a line break or a tab; give the org's alias or username")
         setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 
