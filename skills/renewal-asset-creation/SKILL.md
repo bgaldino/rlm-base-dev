@@ -34,8 +34,8 @@ them a multi-year Renewal/Upsell/Downsell **event history** for renewal
 revenue-insights and renewal-quote testing.
 
 `<skill_dir>` is the absolute path of the folder that holds this file. The driver is in `<skill_dir>/scripts/` and the two
-Apex files are in `<skill_dir>/assets/`. The driver starts `scripts/build_quote_to_asset.py` from the repository root, so a real
-build needs a clone; `--dry-run` needs only this folder. Read [toolkit-scripts.md](references/toolkit-scripts.md) for
+Apex files are in `<skill_dir>/assets/`. A real build starts the repository's `scripts/build_quote_to_asset.py`, so
+it needs a clone or the full plugin; `--dry-run` needs only this folder. Read [toolkit-scripts.md](references/toolkit-scripts.md) for
 what each file does, more examples and the known gaps.
 
 ## Quick Rules
@@ -160,7 +160,7 @@ Run the same command without `--dry-run`, here with `--accounts "Infinitech,King
 logged to one new CSV per run, `logs/renewal_bucket_results_<random>.csv`, under `RLM_OUTPUT_ROOT` if set, else the clone's
 root when started inside it, else your current folder; the final summary prints the path. Total assets = `4 × --per-bucket`.
 
-Exit 0: every build succeeded. Exit 1: one or more failed. Exit 2: bad input, no clone, or no place for the CSV; no build was started.
+Exit 0: every build succeeded. Exit 1: one or more failed. Exit 2: bad input, no repository, or no place for the CSV; no build was started.
 
 ### 4. (Optional) Layer lifecycle history
 Copy `augment_asset_lifecycle.apex` (and `reset_augment.apex` for a reset) from `<skill_dir>/assets/` to your own folder; edit

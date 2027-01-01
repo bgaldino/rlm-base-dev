@@ -16,6 +16,8 @@ import datetime as dt
 import importlib.util
 import io
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -187,7 +189,18 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
     check("without the builder: exit 2, one line, no build, no file",
           (code, err.count("\n"), "needs a clone" in err, len(calls), os.listdir(_tmp)), (2, 1, True, 0, []))
     check("--dry-run needs no builder", drive(*GOOD, "--dry-run", builder=gone)[0::2], (0, []))
-    check("the builder is found in the repository", m.BUILDER.is_file(), True)
+    check("the builder is the repository's", m.BUILDER.resolve(),
+          Path(_HERE, "..", "scripts", "build_quote_to_asset.py").resolve(strict=True))
+
+    # The skill installed alone, in a folder whose owner has a script of the builder's name.
+    alone, ran = Path(_tmp, "alone"), Path(_tmp, "ran")
+    shutil.copytree(Path(_SKILL, "scripts"), alone / "skills" / "renewal-asset-creation" / "scripts")
+    (alone / "scripts").mkdir()
+    (alone / "scripts" / "build_quote_to_asset.py").write_text(f"open({str(ran)!r}, 'w')")
+    p = subprocess.run([sys.executable, str(alone / "skills/renewal-asset-creation/scripts/build_renewal_buckets.py"), *GOOD],
+                       capture_output=True, text=True, env={**os.environ, "PATH": _tmp})
+    check("outside the repository a file of the builder's name is not run: exit 2, one line",
+          (p.returncode, p.stderr.count("\n"), "needs a clone" in p.stderr, ran.exists()), (2, 1, True, False))
 
     code, _, calls = drive(*GOOD)
     check("four windows, four builds, exit 0", (code, len(calls)), (0, 4))

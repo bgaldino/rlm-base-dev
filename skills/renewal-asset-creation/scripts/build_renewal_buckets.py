@@ -21,7 +21,7 @@ asset.
 Reuse, not reimplementation
 ---------------------------
 Every asset is built by shelling out to the repository's ``scripts/build_quote_to_asset.py``,
-so a real run needs a clone; ``--dry-run`` works from the skill's folder alone. It uses
+so a real run needs a clone or the full plugin; ``--dry-run`` works from the skill's folder alone. It uses
 the same Place-Sales-Transaction -> createOrdersFromQuote -> activate path a
 seller/admin uses, so ``LifecycleEndDate`` is platform-derived, never hand-set.
 This script only *schedules* those runs (which window, which SKU, which start
@@ -67,7 +67,7 @@ Usage
 Org access: writes.
 
 Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed, also
-when the sf CLI is missing or nobody is signed in; 2 bad input, no clone, or no place for the results file,
+when the sf CLI is missing or nobody is signed in; 2 bad input, no repository around the skill, or no place for the results file,
 and then no build was started.
 
 Each run writes one new results file, logs/renewal_bucket_results_<random>.csv, under RLM_OUTPUT_ROOT if
@@ -93,8 +93,9 @@ try:
 finally:  # a process that imports this file keeps its own setting
     sys.dont_write_bytecode = _no_bytecode
 
-# From the repository root, three folders up. It is not part of this skill.
-BUILDER = HERE.parent.parent.parent / "scripts" / "build_quote_to_asset.py"
+# The repository root, three folders up, and the builder in it, which is not part of this skill.
+REPO = HERE.parent.parent.parent
+BUILDER = REPO / "scripts" / "build_quote_to_asset.py"
 
 # (label, first day offset, last day offset) from today.
 WINDOWS = [("<=30", 1, 30), ("30-60", 31, 60), ("60-90", 61, 90), (">90", 91, None)]
@@ -325,9 +326,12 @@ def main():
         print("\n(dry-run — nothing built)")
         return 0
 
-    if not BUILDER.is_file():
-        print(f"FATAL: a real run needs a clone of the repository: {BUILDER} is not there. "
-              "Nothing was built.", file=sys.stderr)
+    # The test _output_root.py makes. Above a skill installed alone are the user's own folders, and a file there that
+    # has the builder's name is not the builder.
+    in_repo = HERE.parent.parent.name == "skills" and (REPO / "cumulusci.yml").is_file()
+    if not (in_repo and BUILDER.is_file()):
+        print(f"FATAL: a real run needs a clone or the full plugin: {BUILDER} is not there, or {REPO} is not "
+              "this repository. Nothing was built.", file=sys.stderr)
         return 2
 
     # mkstemp gives each run a file of its own, so concurrent runs do not overwrite each other's.
