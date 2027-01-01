@@ -1,7 +1,6 @@
-from urllib.parse import urlsplit
 import requests
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import project_api_version
+from tasks.soql_utils import project_api_version, url_path
 
 from cumulusci.tasks.salesforce import BaseSalesforceTask
 from cumulusci.tasks.sfdx import SFDXBaseTask
@@ -70,7 +69,7 @@ class SyncPricingData(SFDXBaseTask, BaseSalesforceTask):
             return response.json()
         else:
             # No org identifier: the host is the org's instance address, and the log is kept.
-            self.logger.error(f"Failed {method.upper()} request to {urlsplit(url).path}: {response.text}")
+            self.logger.error(f"Failed {method.upper()} request to {url_path(url)}: {response.text}")
             return None
 
     # Abstract method to get the keychain class, needs to be implemented by subclasses

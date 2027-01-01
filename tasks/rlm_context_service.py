@@ -9,13 +9,12 @@ import json
 import os
 import sys
 from abc import abstractmethod
-from urllib.parse import urlsplit
 from typing import Any, Dict, List, Optional
 
 import requests
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
+from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, soql_quote, url_path
 
 from cumulusci.core.keychain import BaseProjectKeychain
 from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -658,12 +657,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         with nothing applied. A write is remembered for the message of a run that fails later, unless
         ``record`` is false.
         """
+        # No org identifier in a log line or a raised message: the host is the org's instance address, a
+        # caller logs what is raised here, and the log is kept.
+        path = url_path(url)
         if dry_run:
-            # No org identifier: the host is the org's instance address, and the log is kept.
-            try:
-                path = urlsplit(url).path
-            except ValueError:  # an unmatched bracket in the address
-                path = "<malformed address>"
             self.logger.info(f"[dry-run] {method.upper()} {path} {kwargs.get('json')}")
             return {}
         # Creating an extension takes longer than the limit for a read (about 40 s on a 264 scratch org).
@@ -671,7 +668,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         try:
             response = requests.request(method, url, **kwargs)
         except requests.RequestException as error:
-            raise ContextRequestRefused(f"{method.upper()} {url} failed: {error}") from error
+            # Read without assuming the org is there: nothing on this line may raise in place of `error`.
+            username = getattr(getattr(self, "org_config", None), "username", None)
+            reason = network_reason(error, url, username)
+            raise ContextRequestRefused(f"{method.upper()} {path} failed: {reason}") from error
         body = None
         if response.ok:
             try:
@@ -683,7 +683,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             except requests.JSONDecodeError:
                 pass  # not an answer of this API: refused below, with its text
         refused = ContextRequestRefused(
-            f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
+            f"{method.upper()} {path} was refused (HTTP {response.status_code}): {response.text}"
         )
         refused.text, refused.body = response.text, body
         refused.answered = 400 <= response.status_code < 500 or body is not None
@@ -1164,7 +1164,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 raise
             answer = exc.body
         if not isinstance(answer, dict) or not isinstance(answer.get("contextDefinitionTransformations"), list):
-            raise ContextRequestRefused(f"GET {url} answered without the list of linked definitions: {answer}")
+            raise ContextRequestRefused(
+                f"GET {url_path(url)} answered without the list of linked definitions: {answer}")
         names = [t.get("name") for t in answer["contextDefinitionTransformations"]]
         if names:
             self.logger.warning(

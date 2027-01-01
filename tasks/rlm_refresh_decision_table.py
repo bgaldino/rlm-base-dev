@@ -1,11 +1,12 @@
 import time
 from abc import abstractmethod
-from urllib.parse import urlsplit
 from typing import List
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote
+from tasks.soql_utils import (
+    network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote, url_path,
+)
 
 # Why: skills/cci-orchestration/references/custom-task-authoring.md → Import Pattern (tasks.* first) and Task Options (no offline process_bool_arg fallback).
 try:
@@ -259,7 +260,7 @@ class RefreshDecisionTable(SFDXBaseTask):
                     raise
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
-                    f"{method.upper()} {urlsplit(url).path} failed on attempt {attempt}/{CONNECTION_ATTEMPTS} "
+                    f"{method.upper()} {url_path(url)} failed on attempt {attempt}/{CONNECTION_ATTEMPTS} "
                     f"({network_reason(exc, url, self.org_config.username)}); retrying"
                 )
                 time.sleep(2 * attempt)
@@ -267,7 +268,7 @@ class RefreshDecisionTable(SFDXBaseTask):
             return response.json()
         else:
             # No org identifier: the host is the org's instance address, and the log is kept.
-            self.logger.error(f"Failed {method.upper()} request to {urlsplit(url).path}: {response.text}")
+            self.logger.error(f"Failed {method.upper()} request to {url_path(url)}: {response.text}")
             return None
 
     # Abstract method to get the keychain class, needs to be implemented by subclasses

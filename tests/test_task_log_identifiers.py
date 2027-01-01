@@ -631,11 +631,99 @@ class IdempotencyOrderTest(LogCase):
 
 
 class MalformedAddressTest(LogCase):
+    BAD = "https://[bad/things"
+
     def test_a_dry_run_with_a_malformed_address_does_not_raise_from_the_log_line(self):
         module = load("rlm_context_service")
         task = make_task(module.ManageContextDefinition)
-        logged = self.logged(lambda: task._make_request("post", "https://[bad/things", dry_run=True))
+        logged = self.logged(lambda: task._make_request("post", self.BAD, dry_run=True))
         self.assertIn("POST <malformed address>", logged)
+
+    def test_the_helpers_give_a_malformed_address_a_placeholder_and_do_not_raise(self):
+        soql_utils = load("soql_utils")
+        self.assertEqual("<malformed address>", soql_utils.url_path(self.BAD))
+        reason = soql_utils.network_reason(OSError(f"Failed to parse: {self.BAD}"), self.BAD, USERNAME)
+        self.assertEqual("OSError: Failed to parse: <malformed address>", reason)
+
+    def test_a_real_request_to_a_malformed_address_keeps_the_original_error(self):
+        import requests
+
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        with self.assertRaises(module.ContextRequestRefused) as raised:
+            task._make_request("get", self.BAD)
+        self.assertIsInstance(raised.exception.__cause__, requests.RequestException)
+        self.assertIn("GET <malformed address> failed: ", str(raised.exception))
+        self.assertNotIn(self.BAD, str(raised.exception))
+
+    def test_a_retry_line_for_a_malformed_address_does_not_raise(self):
+        import time
+
+        module = load("rlm_refresh_decision_table")
+        task = make_task(module.RefreshDecisionTable)
+        answered = mock.Mock(ok=True, status_code=204, text="")
+        answered.json.return_value = {}
+        dropped = module.requests.exceptions.ConnectionError(f"no route to {self.BAD}")
+        with mock.patch.object(time, "sleep"), \
+                mock.patch.object(module.requests, "request", side_effect=[dropped, answered]):
+            logged = self.logged(lambda: task._make_request("get", self.BAD))
+        self.assertIn("GET <malformed address> failed on attempt 1/", logged)
+        self.assertNotIn(self.BAD, logged)
+
+
+class ContextRequestRaisedTest(LogCase):
+    """What the context service task raises for a real request is logged by its callers: no host in it."""
+
+    PATH = "/services/data/v68.0/things"
+
+    def task(self):
+        module = load("rlm_context_service")
+        task = make_task(module.ManageContextDefinition)
+        task.instance_url, task.api_version, task.access_token = INSTANCE, "68.0", "tok"
+        return module, task
+
+    def raised(self, **answer):
+        module, task = self.task()
+        with mock.patch.object(module.requests, "request", **answer), \
+                self.assertRaises(module.ContextRequestRefused) as caught:
+            task._make_request("get", RestCallTest.URL)
+        self.assert_names_no_org(str(caught.exception))
+        return str(caught.exception)
+
+    def test_a_dropped_connection_raises_the_path_and_the_cleaned_reason(self):
+        message = self.raised(side_effect=RestCallTest.dropped(self))
+        self.assertEqual(
+            f"GET {self.PATH} failed: ConnectionError: HTTPSConnectionPool(host='<instance>', port=443): refused",
+            message)
+
+    def test_a_dropped_connection_on_a_task_without_an_org_still_raises_the_refusal(self):
+        module, task = self.task()
+        del task.org_config
+        with mock.patch.object(module.requests, "request", side_effect=RestCallTest.dropped(self)), \
+                self.assertRaises(module.ContextRequestRefused) as caught:
+            task._make_request("get", RestCallTest.URL)
+        self.assertNotIn(HOST, str(caught.exception))
+
+    def test_a_refusal_raises_the_path(self):
+        self.assertEqual(f"GET {self.PATH} was refused (HTTP 400): refused", self.raised(return_value=RestCallTest.REFUSED))
+
+    def test_the_warning_before_the_direct_lookup_names_no_org(self):
+        module, task = self.task()
+        with mock.patch.object(module.requests, "request", side_effect=RestCallTest.dropped(self)), \
+                mock.patch.object(task, "_resolve_context_definition_id_fallback", return_value="0ct"):
+            logged = self.logged(lambda: task._resolve_context_definition_id("Ctx"))
+        self.assert_names_no_org(logged)
+        self.assertIn("Cannot list context definitions; looking up 'Ctx' directly. "
+                      "GET /services/data/v68.0/connect/context-definitions failed: ConnectionError", logged)
+
+    def test_an_answer_without_the_linked_definitions_raises_the_path(self):
+        module, task = self.task()
+        with mock.patch.object(task, "_make_request", return_value={}), \
+                self.assertRaises(module.ContextRequestRefused) as caught:
+            task._warn_linked_transformations("0ctX")
+        self.assert_names_no_org(str(caught.exception))
+        self.assertIn("GET /services/data/v68.0/connect/context-definitions/0ctX/context-transformations answered",
+                      str(caught.exception))
 
 
 class AccessReportRaisedTest(LogCase):

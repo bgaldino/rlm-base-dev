@@ -3,12 +3,11 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import time
-from urllib.parse import urlsplit
 import requests
 from requests.exceptions import ConnectionError, Timeout, ChunkedEncodingError
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version
+from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, url_path
 
 from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
 from cumulusci.core.flowrunner import jinja2_env
@@ -672,7 +671,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     continue
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.error(
-                    f"Failed {method.upper()} request to {urlsplit(url).path}: {response.text}"
+                    f"Failed {method.upper()} request to {url_path(url)}: {response.text}"
                 )
                 self._last_response_status = response.status_code
                 self._last_response_body = response.text
@@ -682,7 +681,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                 if attempt < max_attempts:
                     wait = _RETRY_BACKOFF * (2 ** (attempt - 1))
                     self.logger.warning(
-                        f"      {method.upper()} {urlsplit(url).path} failed on attempt {attempt}/{max_attempts} "
+                        f"      {method.upper()} {url_path(url)} failed on attempt {attempt}/{max_attempts} "
                         f"({network_reason(exc, url, self.org_config.username)}). "
                         f"Retrying in {wait}s..."
                     )
@@ -691,7 +690,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     # No org identifier: the host is the org's instance address, and the log is kept.
                     self._last_network_error = network_reason(last_exc, url, self.org_config.username)
                     self.logger.error(
-                        f"Failed {method.upper()} request to {urlsplit(url).path} "
+                        f"Failed {method.upper()} request to {url_path(url)} "
                         f"after {max_attempts} attempt(s): {self._last_network_error}"
                     )
                     self._last_response_status = None

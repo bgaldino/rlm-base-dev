@@ -11,12 +11,27 @@ def soql_quote(value) -> str:
     return f"'{text}'"
 
 
+MALFORMED_ADDRESS = "<malformed address>"
+
+
+def url_path(url) -> str:
+    """An address for the log: its path, without the host (the host names the org, and the log is kept)."""
+    try:
+        return urlsplit(url).path
+    except ValueError:  # an unmatched bracket in the address
+        return MALFORMED_ADDRESS
+
+
 def network_reason(error, url, username=None) -> str:
     """A failed connection for the log: the error's class and text, with the username and the instance's
     host replaced where they appear literally (both name the org, and the log is kept)."""
     text = str(error)
+    try:
+        host = (urlsplit(url).hostname, "<instance>")
+    except ValueError:  # no host to read: the whole address goes, so this never hides the error it reports
+        host = (url, MALFORMED_ADDRESS)
     # The username first: it may hold the host.
-    for literal, label in ((username, "<username>"), (urlsplit(url).hostname, "<instance>")):
+    for literal, label in ((username, "<username>"), host):
         if literal:
             text = re.sub(re.escape(literal), label, text, flags=re.IGNORECASE)
     return f"{type(error).__name__}: {text}"
