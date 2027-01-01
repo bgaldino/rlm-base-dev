@@ -5,27 +5,43 @@ Supports creating ODTs from scratch — no source ODT required.
 Handles all item types: object queries, field mappings, pass-throughs,
 formulas, and array builders.
 
+Org access: writes.
+
+Exit codes: 0 the ODT and all its items were created (or --dry-run, --example); 1 the ODT or an item was not
+created; 2 wrong options, a spec that cannot be used, no `sf` CLI, or an org that cannot be read.
+
+Each run creates a new ODT. After exit 1 an ODT without all its items may be left in the org.
+Read the result back with docgen_odt_validate.py, in the same folder, once the run ends.
+
 Usage:
-  python scripts/docgen/docgen_odt_create.py spec.json --org dev-scratch
-  python scripts/docgen/docgen_odt_create.py spec.json --org dev-scratch --dry-run
+  python3 "<skill_dir>/scripts/docgen_odt_create.py" spec.json --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_create.py" spec.json --dry-run
 
 Spec file format (see --example for a full template):
-  python scripts/docgen/docgen_odt_create.py --example extract > my_extract_spec.json
-  python scripts/docgen/docgen_odt_create.py --example transform > my_transform_spec.json
+  python3 "<skill_dir>/scripts/docgen_odt_create.py" --example extract > my_extract_spec.json
+  python3 "<skill_dir>/scripts/docgen_odt_create.py" --example transform > my_transform_spec.json
 """
-import argparse
 import json
+import os
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _soql import soql_escape
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_detail  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, refusal_detail, run_query, stop  # noqa: E402
+    from _soql import soql_escape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
+
+RECORD_ID = re.compile(r"[A-Za-z0-9]{15}|[A-Za-z0-9]{18}")
 
 EXTRACT_EXAMPLE = {
     "_comment": "Extract ODT spec — queries org data for a document template",
@@ -129,13 +145,18 @@ TRANSFORM_EXAMPLE = {
 }
 
 
-def sf_api(method, path, body, org, dry_run=False):
-    if dry_run:
-        print(f"  [DRY RUN] {method} {path}")
-        print(f"    Body: {json.dumps(body, indent=2)[:200]}...")
-        return {"id": "DRY_RUN_ID", "success": True}
+def create_record(path, body, org, dry_run=False):
+    """(id, None) for a record that the org created, else (None, why).
 
-    import os
+    Only exit 0, `success` as true and an id in the form of a record's id show a new record. Nothing is sent again.
+    `why` is a fixed text, and for a refusal also the codes and fields that `refusal_detail` gives. Nothing else that
+    the org or the CLI answered is printed.
+    """
+    if dry_run:
+        print(f"  [DRY RUN] POST {path}")
+        print(f"    Body: {json.dumps(body, indent=2)[:200]}...")
+        return "DRY_RUN_ID", None
+
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -144,11 +165,17 @@ def sf_api(method, path, body, org, dry_run=False):
             json.dump(body, f)
             tmp_path = f.name
 
-        result = subprocess.run(
-            ["sf", "api", "request", "rest", "--method", method,
-             "--body", f"@{tmp_path}", path, "--target-org", org],
-            capture_output=True, text=True,
-        )
+        try:
+            result = subprocess.run(
+                ["sf", "api", "request", "rest", "--method", "POST",
+                 "--body", f"@{tmp_path}", path, "--target-org", org],
+                capture_output=True, text=True,
+            )
+            answer = json.loads(result.stdout)
+        except OSError:
+            return None, "the Salesforce CLI could not be started"
+        except ValueError:
+            return None, "no answer that can be read"
     finally:
         if tmp_path:
             try:
@@ -156,14 +183,16 @@ def sf_api(method, path, body, org, dry_run=False):
             except OSError:
                 pass
 
-    try:
-        data = json.loads(result.stdout)
-        return data
-    except json.JSONDecodeError:
-        if result.returncode == 0 and not result.stdout.strip():
-            return {"success": True}
-        print(f"ERROR: {sf_error_detail(result)}", file=sys.stderr)
-        return None
+    if isinstance(answer, list):
+        return None, f"the org refused it{refusal_detail(answer)}"
+    success = isinstance(answer, dict) and answer.get("success") is True
+    if success and result.returncode != 0:
+        return None, ("the Salesforce CLI reported a failure, but its answer looks like a created record: it may exist, "
+                      "so check the org before running again")
+    new_id = answer.get("id") if success else None
+    if not isinstance(new_id, str) or not RECORD_ID.fullmatch(new_id):
+        return None, "the answer does not show a new record"
+    return new_id, None
 
 
 def build_item_body(item_spec, odt_id, odt_name):
@@ -188,8 +217,9 @@ def build_item_body(item_spec, odt_id, odt_name):
                   file=sys.stderr)
             body["OutputCreationSequence"] = 1
 
-    if item_type == "object_query":
-        fv = body.get("FilterValue", "")
+    # A value that is not text, such as a number, is sent as it is: these warnings are about text only.
+    if item_type == "object_query" and isinstance(body.get("FilterValue"), str):
+        fv = body["FilterValue"]
         ifn = body.get("InputFieldName", "")
         ofn = body.get("OutputFieldName", "")
 
@@ -227,23 +257,10 @@ def create_odt(spec, org, dry_run=False):
             odt_body["TargetOutputFileName"] = target
 
     print(f"Creating ODT: {odt_name} (Type={odt_body['Type']})")
-    result = sf_api(
-        "POST", "/services/data/v68.0/sobjects/OmniDataTransform", odt_body, org, dry_run
-    )
-
-    if not result:
-        print("ERROR: Failed to create ODT", file=sys.stderr)
+    odt_id, why = create_record("/services/data/v68.0/sobjects/OmniDataTransform", odt_body, org, dry_run)
+    if odt_id is None:
+        print(f"ERROR: creating the ODT failed, and no item was sent: {why}", file=sys.stderr)
         sys.exit(1)
-
-    if isinstance(result, list):
-        print(f"ERROR: {result}", file=sys.stderr)
-        sys.exit(1)
-    if not result.get("success") and not result.get("id"):
-        errors = result.get("errors") or result
-        print(f"ERROR: {errors}", file=sys.stderr)
-        sys.exit(1)
-
-    odt_id = result.get("id", "DRY_RUN_ID")
     print(f"  Created: {odt_id}")
 
     items = spec.get("items", [])
@@ -257,21 +274,12 @@ def create_odt(spec, org, dry_run=False):
         out_field = item_spec.get("OutputFieldName", "?")
         body = build_item_body(item_spec, odt_id, odt_name)
 
-        result = sf_api(
-            "POST",
-            "/services/data/v68.0/sobjects/OmniDataTransformItem",
-            body,
-            org,
-            dry_run,
-        )
-
-        if result and (result.get("success") or result.get("id")):
-            item_id = result.get("id", "?")
+        item_id, why = create_record("/services/data/v68.0/sobjects/OmniDataTransformItem", body, org, dry_run)
+        if item_id is not None:
             print(f"  [{i}/{len(items)}] ✓ {item_type}: {out_field} ({item_id})")
             success_count += 1
         else:
-            errors = result.get("errors") if result else "No response"
-            print(f"  [{i}/{len(items)}] ✗ {item_type}: {out_field} — {errors}")
+            print(f"  [{i}/{len(items)}] ✗ {out_field} — {why}")
             error_count += 1
 
     print(f"\nDone: {success_count} created, {error_count} failed")
@@ -283,7 +291,8 @@ def create_odt(spec, org, dry_run=False):
         if formula_items and not dry_run:
             _check_formula_converted(odt_id, org)
         print(f"\nNext steps:")
-        print(f"  1. Validate: python scripts/docgen/docgen_odt_validate.py {odt_name} --org {org}")
+        validate_script = shlex.quote(str(HERE / "docgen_odt_validate.py"))
+        print(f"  1. Validate: python3 {validate_script} {shlex.quote(odt_id)} --target-org <the same org>")
         print(f"  2. Re-toggle if editing items later:")
         print(f"     sf api request rest --method PATCH --body @/tmp/p.json ...")
 
@@ -299,29 +308,43 @@ def _check_formula_converted(odt_id, org):
         f"WHERE OmniDataTransformationId = '{escaped_id}' "
         f"AND FormulaExpression != null"
     )
-    result = subprocess.run(
-        ["sf", "data", "query", "-q", query, "--target-org", org, "--json"],
-        capture_output=True, text=True,
-    )
+    bad = [r for r in run_query(query, org) or [] if not r.get("FormulaConverted")]
+    if bad:
+        print(f"\n⚠ WARNING: {len(bad)} formula(s) have null FormulaConverted "
+              f"(unsupported function — will silently produce no output):")
+        for r in bad:
+            print(f"    {r.get('FormulaResultPath','?')}: {r.get('FormulaExpression','?')}")
+
+
+def read_spec(path):
+    """The spec in the file. Exit 2 with one line when it cannot be used, before anything is sent."""
     try:
-        data = json.loads(result.stdout)
-        records = data.get("result", {}).get("records", [])
-        bad = [r for r in records if not r.get("FormulaConverted")]
-        if bad:
-            print(f"\n⚠ WARNING: {len(bad)} formula(s) have null FormulaConverted "
-                  f"(unsupported function — will silently produce no output):")
-            for r in bad:
-                print(f"    {r.get('FormulaResultPath','?')}: {r.get('FormulaExpression','?')}")
-    except (json.JSONDecodeError, KeyError):
-        pass
+        with open(path) as f:
+            spec = json.load(f)
+    except OSError:
+        stop(f"the spec file is missing or cannot be read: {path}")
+    except ValueError:
+        stop(f"the spec file is not JSON: {path}")
+    odt = spec.get("odt") if isinstance(spec, dict) else None
+    if not isinstance(odt, dict):
+        stop("the spec needs an 'odt' key that holds the ODT's fields")
+    for field in ("Name", "Type"):
+        if not isinstance(odt.get(field), str) or not odt[field].strip():
+            stop(f"the spec's 'odt' needs a {field}")
+    items = spec.get("items", [])
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        stop("the spec's 'items' must be a list of objects")
+    for number, item in enumerate(items, 1):
+        if any(key.lower() == "omnidatatransformationid" for key in item):  # the org ignores the case of a field's name
+            stop(f"the spec's item {number} sets OmniDataTransformationId; remove it, as each item goes to the new ODT")
+    return spec
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Create an OmniDataTransform from a JSON spec"
-    )
+    parser = OdtArgumentParser(description=__doc__)
     parser.add_argument("spec", nargs="?", help="Path to spec JSON file")
-    parser.add_argument("--org", help="SF CLI target org alias")
+    parser.add_argument("--target-org", action=OneOrg,
+                        help="sf CLI alias or username of the org; not needed with --dry-run or --example")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -342,24 +365,13 @@ def main():
     if not args.spec:
         parser.error("spec file required (or use --example)")
 
-    if not args.org and not args.dry_run:
-        parser.error("--org required (or use --dry-run)")
+    if not args.target_org and not args.dry_run:
+        stop("give the org with --target-org (or use --dry-run)")
 
-    try:
-        with open(args.spec) as f:
-            spec = json.load(f)
-    except FileNotFoundError:
-        print(f"ERROR: Spec file not found: {args.spec}", file=sys.stderr)
-        sys.exit(1)
-    except json.JSONDecodeError as e:
-        print(f"ERROR: Invalid JSON in spec: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    if "odt" not in spec:
-        print("ERROR: Spec must have an 'odt' key with ODT fields", file=sys.stderr)
-        sys.exit(1)
-
-    create_odt(spec, args.org, args.dry_run)
+    spec = read_spec(args.spec)
+    if not args.dry_run:
+        check_org(args.target_org)
+    create_odt(spec, args.target_org, args.dry_run)
 
 
 if __name__ == "__main__":

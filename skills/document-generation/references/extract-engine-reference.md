@@ -15,6 +15,7 @@ Not yet re-verified on 264.
 
 ## Contents
 
+- [Quick Reference](#quick-reference)
 - [Formula Engine](#formula-engine)
 - [Filter Mechanics](#filter-mechanics)
 - [Extract Hierarchy — How Sequences Produce Output](#extract-hierarchy--how-sequences-produce-output)
@@ -22,6 +23,31 @@ Not yet re-verified on 264.
 - [Architecture Patterns](#architecture-patterns)
 - [Operational Details](#operational-details)
 - [Transform Engine (Live-Verified)](#transform-engine-live-verified)
+
+## Quick Reference
+
+Verified on Release 262, API v67.0; not re-verified on the active release.
+
+### Critical Rules
+
+| Rule | Detail |
+|------|--------|
+| **Internal ≠ Output paths** | Object query `OutputFieldName` (join scope) is decoupled from field mapping `OutputFieldName` (JSON shape). They share colon syntax but are independent namespaces. |
+| **Depth uniformity** | ALL field mappings for the same output array must read from the same internal hierarchy depth. Mixed depths → parent entries leak into child array. |
+| **Redundant join for parent fields** | To get a parent's field at child level without leaking grantless parents, re-join the parent object at the child level (Seq N filtering by child FK). |
+| **Section-as-conditional** | `{{#FieldName}}...{{/FieldName}}` acts as truthy/falsy gate — renders when non-empty string/array/object; skips when absent, null, false, or empty. |
+| **FilterGroup = OR** | Multiple FilterGroups are UNION ALL — on nested sequences this causes N×M×G cartesian explosion. Use only on root queries. |
+| **Literals must be quoted** | `FilterValue: "'Active'"` not `FilterValue: "Active"`. Unquoted literals generate no WHERE clause. |
+| **No subqueries** | Cannot filter "only parents with children." Use child-first hierarchy + redundant join pattern. |
+| **Transform formulas are scalar** | `FormulaResultPath` cannot target per-array-element paths. Use section-as-conditional instead. |
+
+### Formula Quick Reference
+
+Supported: `IF`, `ISBLANK`, `CONCAT`, `SUBSTRING`, `LIST`, `FUNCTION`,
+arithmetic, comparisons, `AND`/`OR`/`NOT`, `ABS`/`ROUND`/`FLOOR`/`CEILING`/`MAX`/`MIN`.
+
+**Not supported** (saves silently, produces no output): `CASE`, `LEN`,
+`UPPER`/`LOWER`, `TEXT`, `FORMAT`, `VALUE`, `MOD`, `POWER`.
 
 ## Formula Engine
 
@@ -330,7 +356,7 @@ data actually exists at that depth.
 parent-child array grouping — the engine flattens everything into
 one-entry-per-child.
 
-**Validation:** Run `python scripts/docgen/docgen_odt_inspect_hierarchy.py`
+**Validation:** Run `python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org <sf_alias_or_username>`
 to detect mixed-depth violations automatically.
 
 ### Mixed Depth — When It's Safe vs Dangerous (Live-Verified)
@@ -469,9 +495,9 @@ FK field on the pivot) are always safe regardless of depth mixing.
   `Pivot:UsageResourceId`). Pattern: "resolve this FK to its target record."
 
 **Automated validation:**
-- `python scripts/docgen/docgen_odt_inspect_hierarchy.py` — static analysis
+- `python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org <sf_alias_or_username>` — static analysis
   using the FilterValue heuristic (HIGH = child-of, LOW = all FK lookups)
-- `python scripts/docgen/docgen_odt_execute.py` — live execution to
+- `python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --record-id <id> --target-org <sf_alias_or_username>` — live execution to
   empirically verify actual output entry count for any Extract + record
 - `python scripts/docgen/docgen_template_generate.py` — full end-to-end
   generation (Extract → Transform → .docx → PDF) for template testing
@@ -661,12 +687,12 @@ sf api request rest --method POST \
 
 **Helper script (wraps the above with summary/count/json modes):**
 ```bash
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract \
-  --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract \
-  --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --json
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract \
-  --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --count
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract \
+  --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract \
+  --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --json
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract \
+  --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --count
 ```
 
 **Response:** Direct JSON — the Extract output array or object. No wrapper envelope.
@@ -707,8 +733,8 @@ this is automatic. For standalone testing, pass the Extract output directly:
 
 ```bash
 # Step 1: Execute Extract
-python scripts/docgen/docgen_odt_execute.py MyExtract \
-  --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --json > /tmp/extract_output.json
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" MyExtract \
+  --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --json > /tmp/extract_output.json
 
 # Step 2: Pass Extract output to Transform
 sf api request rest --method POST \
@@ -936,15 +962,15 @@ Output: {"Products": [{"Label": "W"}]}
 
 ```bash
 # Full pipeline test (Extract → Transform → verify output)
-python scripts/docgen/docgen_odt_execute.py MyExtract \
-  --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --json > /tmp/extract.json
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" MyExtract \
+  --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --json > /tmp/extract.json
 
-python scripts/docgen/docgen_odt_execute.py MyTransform \
-  --input /tmp/extract.json --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" MyTransform \
+  --input /tmp/extract.json --target-org dev-scratch
 
 # With --json for raw output, --count for quick validation
-python scripts/docgen/docgen_odt_execute.py MyTransform \
-  --input /tmp/extract.json --org dev-scratch --json
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" MyTransform \
+  --input /tmp/extract.json --target-org dev-scratch --json
 ```
 
 **Endpoint:** Same as Extract: `POST /services/data/v68.0/omnistudio/dataraptor/<Name>`
