@@ -44,7 +44,8 @@ the long form any agent can read. [Repo: .cursor/rules/apex-classes.mdc]
 7. **Return a structured error or throw `AuraHandledException`** for `@AuraEnabled` methods; do not swallow
    with an empty `catch`. Controllers in `unpackaged/post_billing_ui/classes/` pin this in their tests.
 8. **Ship tests with every new `@InvocableMethod`, `@AuraEnabled` or public static method:** null/empty
-   input, the happy path, the modify path and the error path. Prefer `Assert.*` in new tests.
+   input, the happy path, the modify path and the error path ([the cases by kind](#test-cases-by-kind-of-method)).
+   Prefer `Assert.*` in new tests.
 
 ## DO NOT
 
@@ -111,6 +112,14 @@ List<UsageResourcePolicy> rows = [SELECT Id FROM UsageResourcePolicy WHERE Bindi
 Walk with a frontier set (`WHERE ParentQuoteLineGroupId IN :frontier`, then `frontier = next`); never
 re-query the whole accumulated set each pass. Count per group with
 `SELECT QuoteLineGroupId g, COUNT(Id) n ... GROUP BY QuoteLineGroupId`, not by fetching every row.
+
+### Test cases by kind of method
+
+| Method | Cases |
+|---|---|
+| `@InvocableMethod` | Null or empty input gives a failed output; the create path; the modify path; the error path |
+| `@AuraEnabled` | An invalid Id; valid input; boundary conditions |
+| A hierarchy walk | An empty set; one node; a parent with a child; a chain of several levels |
 
 ### Minimum Quote test fixture
 
