@@ -575,6 +575,7 @@ class TestRefusalDetail:
         ("F" * 80, True), ("F" * 81, False), ("7Field", False), ("_Field", False),
         ("a0B000000000001", False), ("a0B000000000001AAA", False), ("001000000000001AAA", False),
         ("OutputFieldName", True), ("OmniDataTransforms", True), ("Field_000000001", True), ("Line0000000001__c", True),
+        ("Field_000000000001", True),
         ("a0B00000000001", True), ("a0B0000000000011", True)])
     def test_field_form(self, field, shown):
         assert _odt_cli.refusal_detail([{"errorCode": "A", "fields": [field]}]) == (f" (A, fields: {field})" if shown else " (A)")
@@ -783,6 +784,12 @@ class TestValidateOutcome:
                                     {**QUERY_ITEM, "Id": "0jJ000000000003AAA", "FilterValue": "None"}, FIELD_ITEM])
         assert (ran.code, ran.err) == (0, "Org: o\n")
         assert "1 warning(s)" in ran.out and "Bare literal FilterValue 'None'" in ran.out
+
+    def test_item_without_its_converted_formula(self, start):
+        item = {key: value for key, value in FIELD_ITEM.items() if key != "FormulaConverted"}
+        ran = self.validate(start, [QUERY_ITEM, item])
+        assert (ran.code, ran.err) == (1, f"Org: o\n{QUERY_FAILED}")
+        assert "No errors" not in ran.out
 
     def test_one_item_in_error(self, start):
         ran = self.validate(start, [QUERY_ITEM, {**FIELD_ITEM, "InputFieldName": "Quote.Name"}])
@@ -1088,9 +1095,9 @@ class TestExecute:
 
     @pytest.mark.parametrize("words, version", [([], None), (["--api-version", "v67.0"], "v67.0"), (["--api-version", "67.0"], "v67.0")])
     def test_path(self, execute, words, version):
-        ran = execute("A b/c?d#\u00e9", *self.RECORD[1:], *words, rows=[self.EXTRACT], posts=["{}"])
+        ran = execute("A b/c?d#\u00e9'%", *self.RECORD[1:], *words, rows=[self.EXTRACT], posts=["{}"])
         assert ran.code == 0
-        assert f"/services/data/{version or self.default}/omnistudio/dataraptor/A%20b%2Fc%3Fd%23%C3%A9" in ran.calls[-1]
+        assert f"/services/data/{version or self.default}/omnistudio/dataraptor/A%20b%2Fc%3Fd%23%C3%A9%27%25" in ran.calls[-1]
 
     def test_api_version_with_and_without_the_v_is_one_path(self, execute):
         paths = []
@@ -1100,7 +1107,7 @@ class TestExecute:
             paths.append([word for word in ran.calls[-1] if isinstance(word, str) and word.startswith("/services/data/")])
         assert paths == [["/services/data/v68.0/omnistudio/dataraptor/A"]] * 2
 
-    @pytest.mark.parametrize("version", ["", "v68", "68", "v68.0/x", "v68.0?x", "v68.0\n", "v168.0", "v68.00", "V68.0", "v\u0666\u0668.0"])
+    @pytest.mark.parametrize("version", ["", "v68", "68", "vv68.0", "68x0", "v68.0/x", "v68.0?x", "v68.0\n", "v168.0", "v68.00", "V68.0", "v\u0666\u0668.0"])
     def test_api_version_of_another_form(self, execute, version):
         ran = execute(*self.RECORD, "--api-version", version)
         assert (ran.code, ran.calls, ran.out) == (2, [], "")
