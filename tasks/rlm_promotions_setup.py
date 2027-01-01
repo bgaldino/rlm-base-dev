@@ -23,7 +23,9 @@ one when none is selected. CheckDefaultPricingProcedure runs first in both flows
 ask the same first. A label that names no procedure or more than one, a procedure without the step the Promotion
 Execution step goes after, one that does not resolve a name that step reads or writes, or a selected one not on
 RLM_SalesTransactionContext (the context the flow makes its library on), is refused before any promotions setup is
-written; so is a save the overlay task would refuse (its own read-only checks run first). The question opens a page
+written; so is a save the overlay task would refuse (its own read-only checks run first). A procedure that already
+holds the current steps, active and saved after the library was made, needs no save: it is not checked against the
+library or the flow's context, and nothing is written to it. The question opens a page
 in a browser. On a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here.
 """
 import json

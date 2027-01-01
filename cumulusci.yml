@@ -4112,8 +4112,8 @@ tasks:
       writes (no variable of its version and no step parameter or condition in it was found to use the name): a failed save would leave it inactive. It also stops
       when the library RLM_SalesTransactionPromotions is on another context definition than RLM_SalesTransactionContext, which
       the flow makes it on, or when the step is to be saved into a procedure that is not on RLM_SalesTransactionContext. A
-      procedure whose step is in and right, active and saved after the library was made, is not asked its context (not measured
-      on an org). Selects and saves nothing on the page; on a scratch org whose user must set a new
+      procedure that already holds the current steps (in and right, active, saved after the library was made) needs no save,
+      so it is not checked against the library or the flow's context and is left alone (not measured on an org). Selects and saves nothing on the page; on a scratch org whose user must set a new
       password, the sign-in sets one first, as in every browser step here. First step of prepare_promotions (not with the tso flag
       on) and of prepare_promotions_default. The setup tasks and remove_promotion_execution_step ask the same first.
     class_path: tasks.rlm_promotions_setup.CheckDefaultPricingProcedure
@@ -4142,8 +4142,9 @@ tasks:
       fails and leaves no procedure selected, so quotes do not price. With none selected run prepare_promotions_default, resume
       the build, then select your own procedure again. With the tso flag
       on it logs one warning, because a template source must not carry the step. Refuses, before the procedure is switched off, an
-      org without the complete library, and a library or a procedure to be saved that is not on RLM_SalesTransactionContext (not
-      measured on an org). The library is read once, at the start of the run, and a library replaced during the run is not seen. A refusal at the read after the
+      org without the complete library and, when it saves, a library or a procedure that is not on
+      RLM_SalesTransactionContext (not measured on an org). A procedure that already holds the current steps is not checked
+      against the library or the flow's context: nothing is saved, so a rebuild leaves an org's own working procedure alone. The library is read once, at the start of the run, and a library replaced during the run is not seen. A refusal at the read after the
       switch-off leaves the procedure inactive, so pricing with it stops: the message names the activate_expression_set.py
       command that activates it again, unchanged.
       Works on the default pricing procedure the Revenue Settings page selects, or on RLM_DefaultPricingProcedure when none is

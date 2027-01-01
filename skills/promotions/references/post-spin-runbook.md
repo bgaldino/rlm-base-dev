@@ -153,8 +153,9 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    step 8 is on another context definition than `RLM_SalesTransactionContext`, which step 8 makes it on, and
    step 8 stops on that library too. It stops as well when it would save the step into a procedure that is
    not on `RLM_SalesTransactionContext`: the platform saves the step only with a library on the procedure's
-   context [Platform behaviour, traced]. A procedure whose step is in and right, active and saved after the
-   library was made, needs no save and is not asked its context. The save of step 9 asks the procedure's
+   context [Platform behaviour, traced]. A procedure that already holds the current steps (in and right,
+   active, saved after the library was made) needs no save, so it is not checked against the library or the
+   flow's context, and a rebuild leaves the org's own procedure alone. The save of step 9 asks the procedure's
    context again on each read it builds from, against the library as read at the start of its run
    ([Known limitations](#known-limitations)).
    It stops too when a step has the
@@ -654,6 +655,9 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 - **The library as read at the start of a run:** each task reads the library once, before it writes, and every
   check of that run compares with that read, the save's fresh read after the switch-off too. A library that
   another person deletes or replaces while the run goes on is not seen. [Repo: tasks/rlm_promotions_setup.py]
+- **A procedure that already holds the current steps** is not checked against the library or the flow's
+  context: it needs no save, so the tasks write nothing to it and leave an org's own working procedure alone.
+  [Repo: tasks/rlm_promotions_setup.py]
 - **The context refusal:** not measured on an org; every pricing procedure on the orgs measured was on
   `RLM_SalesTransactionContext`. [Repo: tasks/rlm_promotions_setup.py]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
