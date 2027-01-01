@@ -34,20 +34,31 @@ finally:
     sys.dont_write_bytecode = _no_bytecode
 
 
-def sf_query(query, org):
-    return run_query(query, org)
+MAPPER_FIELDS = ["Id", "Name", "Type", "IsActive"]
+ITEM_FIELDS = [
+    "Id", "Name", "InputFieldName", "OutputFieldName", "InputObjectName", "OutputObjectName", "InputObjectQuerySequence",
+    "FilterOperator", "FilterValue", "FilterGroup", "OutputCreationSequence", "FormulaExpression", "FormulaConverted",
+    "FormulaResultPath", "OutputFieldFormat",
+]
+
+
+def sf_query(fields, source, org):
+    """The rows of `SELECT <fields> <source>`; a row without one of the fields is a failed query."""
+    return run_query(f"SELECT {', '.join(fields)} {source}", org, fields)
 
 
 def resolve_odt(name_or_id, org):
     escaped = soql_escape(name_or_id)
     if name_or_id.startswith("0jI") and len(name_or_id) in (15, 18):
         records = sf_query(
-            f"SELECT Id, Name, Type, IsActive FROM OmniDataTransform WHERE Id = '{escaped}'",
+            MAPPER_FIELDS,
+            f"FROM OmniDataTransform WHERE Id = '{escaped}'",
             org,
         )
     else:
         records = sf_query(
-            f"SELECT Id, Name, Type, IsActive FROM OmniDataTransform WHERE Name = '{escaped}'",
+            MAPPER_FIELDS,
+            f"FROM OmniDataTransform WHERE Name = '{escaped}'",
             org,
         )
     if records is None:  # run_query printed why
@@ -60,11 +71,8 @@ def resolve_odt(name_or_id, org):
 
 def get_items(odt_id, org):
     return sf_query(
-        f"SELECT Id, Name, InputFieldName, OutputFieldName, InputObjectName, "
-        f"OutputObjectName, InputObjectQuerySequence, FilterOperator, FilterValue, "
-        f"FilterGroup, OutputCreationSequence, FormulaExpression, FormulaConverted, "
-        f"FormulaResultPath, OutputFieldFormat "
-        f"FROM OmniDataTransformItem WHERE OmniDataTransformationId = '{odt_id}' "
+        ITEM_FIELDS,
+        f"FROM OmniDataTransformItem WHERE OmniDataTransformationId = '{soql_escape(odt_id)}' "
         f"ORDER BY InputObjectQuerySequence, OutputCreationSequence, OutputFieldName",
         org,
     )
@@ -122,7 +130,7 @@ def validate(odt, items):
             item.get("InputObjectQuerySequence"),
             item.get("InputObjectName"),
             item.get("OutputFieldName"),
-            item.get("FilterValue"),
+            str(item.get("FilterValue")),
         )
         seen[key].append(item["Id"])
 
@@ -164,8 +172,8 @@ def validate(odt, items):
 
     # Check 9: Bare literal FilterValue (silently ignored — no WHERE condition generated)
     for item in obj_queries:
-        fv = item.get("FilterValue") or ""
-        if fv and ":" not in fv and not fv.startswith("'") and fv != "Id":
+        fv = item.get("FilterValue")
+        if fv and isinstance(fv, str) and ":" not in fv and not fv.startswith("'") and fv != "Id":
             warnings.append(
                 f"Bare literal FilterValue '{fv}' on: {item['Id']} "
                 f"({item.get('InputObjectName', '?')}) — unquoted literals are "

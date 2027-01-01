@@ -33,8 +33,9 @@ finally:
     sys.dont_write_bytecode = _no_bytecode
 
 
-def sf_query(query, org):
-    return run_query(query, org)
+def sf_query(fields, source, org):
+    """The rows of `SELECT <fields> <source>`; a row without one of the fields is a failed query."""
+    return run_query(f"SELECT {', '.join(fields)} {source}", org, fields)
 
 
 def resolve_odt(name_or_id, org):
@@ -45,7 +46,7 @@ def resolve_odt(name_or_id, org):
         where = f"Name = '{escaped}'"
 
     records = sf_query(
-        f"SELECT Id, Name, Type FROM OmniDataTransform WHERE {where}", org
+        ["Id", "Name", "Type"], f"FROM OmniDataTransform WHERE {where}", org
     )
     if records is None:  # run_query printed why
         sys.exit(1)
@@ -56,14 +57,15 @@ def resolve_odt(name_or_id, org):
 
 
 def get_items(odt_id, org):
-    fields = (
-        "Id, InputObjectName, InputFieldName, OutputFieldName, "
-        "OutputObjectName, InputObjectQuerySequence, OutputCreationSequence, "
-        "FilterOperator, FilterValue, FilterGroup"
-    )
+    fields = [
+        "Id", "InputObjectName", "InputFieldName", "OutputFieldName",
+        "OutputObjectName", "InputObjectQuerySequence", "OutputCreationSequence",
+        "FilterOperator", "FilterValue", "FilterGroup",
+    ]
     escaped_id = soql_escape(odt_id)
     return sf_query(
-        f"SELECT {fields} FROM OmniDataTransformItem "
+        fields,
+        f"FROM OmniDataTransformItem "
         f"WHERE OmniDataTransformationId = '{escaped_id}' "
         f"ORDER BY InputObjectQuerySequence NULLS LAST, OutputCreationSequence, OutputFieldName",
         org,
@@ -87,7 +89,7 @@ def build_hierarchy_tree(object_queries):
     """Build a tree structure from object queries based on OutputFieldName nesting."""
     tree = {}
     for oq in object_queries:
-        path = oq["OutputFieldName"]
+        path = oq["OutputFieldName"] or "?"
         parts = path.split(":")
         node = tree
         for part in parts:
@@ -107,7 +109,7 @@ def compute_depth(input_path, object_queries):
     """
     parts = input_path.split(":")
     oq_paths = sorted(
-        [oq["OutputFieldName"] for oq in object_queries],
+        [oq["OutputFieldName"] for oq in object_queries if oq["OutputFieldName"]],
         key=lambda p: -len(p.split(":"))
     )
 
@@ -219,7 +221,7 @@ def _deeper_oqs_are_many_to_one(pivot_path, mappings, object_queries):
 
     for path in deeper_oq_paths:
         oq = oq_by_path[path]
-        filter_val = oq.get("FilterValue") or ""
+        filter_val = str(oq.get("FilterValue") or "")
         # A many-to-one join filters by a FK field on the pivot:
         #   FilterValue = "PivotPath:SomeFKField" (not ending in :Id)
         # A one-to-many join filters by the pivot's Id:

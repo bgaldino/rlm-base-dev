@@ -79,10 +79,11 @@ def check_org(target_org):
     print(f"Org: {target_org}", file=sys.stderr)
 
 
-def run_query(soql, target_org):
+def run_query(soql, target_org, keys=()):
     """The records that `sf data query` gives, or None after one fixed line on stderr.
 
     An answer counts only when the CLI exited with 0 and the answer says that these are all the rows.
+    Each row must be an object that holds `keys`, which are the fields that the caller needs.
     The CLI's own message can name the org, so it is never printed. The error's `name` is, when it is a plain code.
     """
     try:
@@ -96,7 +97,8 @@ def run_query(soql, target_org):
     result = result if isinstance(result, dict) else {}
     records = result.get("records")
     if (exit_code == 0 and answer.get("status") == 0
-            and isinstance(records, list) and all(isinstance(row, dict) for row in records)
+            and isinstance(records, list)
+            and all(isinstance(row, dict) and all(key in row for key in keys) for row in records)
             and result.get("done") is True and result.get("totalSize") == len(records)):
         return records
     name = answer.get("name")

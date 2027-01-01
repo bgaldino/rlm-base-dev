@@ -604,9 +604,13 @@ def start(tmp_path):
 
 MAPPER = {"Id": "0jI000000000001AAA", "Name": "A", "Type": "Extract", "IsActive": True,
           "InputType": "JSON", "OutputType": "JSON"}
-QUERY_ITEM = {"Id": "0jJ000000000001AAA", "InputObjectName": "Quote", "InputFieldName": "Id", "OutputFieldName": "Quote",
+# Every field that one of the readers asks for: the org gives each, as null when it is empty.
+NO_VALUES = dict.fromkeys(["Name", "InputObjectName", "InputFieldName", "OutputFieldName", "OutputObjectName",
+                           "InputObjectQuerySequence", "OutputCreationSequence", "FilterOperator", "FilterValue",
+                           "FilterGroup", "FormulaExpression", "FormulaConverted", "FormulaResultPath", "OutputFieldFormat"])
+QUERY_ITEM = {**NO_VALUES, "Id": "0jJ000000000001AAA", "InputObjectName": "Quote", "InputFieldName": "Id", "OutputFieldName": "Quote",
               "OutputObjectName": "json", "InputObjectQuerySequence": 1, "FilterGroup": 0, "FilterValue": "Id"}
-FIELD_ITEM = {"Id": "0jJ000000000002AAA", "InputFieldName": "Quote:Name", "OutputFieldName": "Title:Name",
+FIELD_ITEM = {**NO_VALUES, "Id": "0jJ000000000002AAA", "InputFieldName": "Quote:Name", "OutputFieldName": "Title:Name",
               "OutputObjectName": "json", "OutputCreationSequence": 1}
 
 READERS = {
@@ -669,6 +673,21 @@ class TestReadersFail:
         assert ran.err.startswith(f"Org: o\n{QUERY_FAILED[:-1]} (INVALID_FIELD)\n")
         assert "MARKER" not in ran.out + ran.err
 
+    @pytest.mark.parametrize("mappers, items", [
+        ([{}], []), ([{"Id": MAPPER["Id"], "Name": "A"}], []), ([MAPPER], [{}]), ([MAPPER], [{"Id": QUERY_ITEM["Id"]}]),
+        ([MAPPER], [QUERY_ITEM, {key: value for key, value in FIELD_ITEM.items() if key != "OutputFieldName"}])])
+    def test_row_without_a_field_that_was_asked_for(self, start, script, mappers, items):
+        ran = start(script, *READERS[script], "--target-org", "o",
+                    rows={"FROM OmniDataTransformItem": items, "FROM OmniDataTransform ": mappers})
+        assert ran.code == 1
+        assert set(ran.err.splitlines()) == {"Org: o", QUERY_FAILED[:-1]}
+        assert not any(verdict in ran.out for verdict in ("equivalent", "No errors", "uniform"))
+
+    def test_mapper_id_is_escaped_in_the_item_query(self, start, script):
+        ran = start(script, *READERS[script], "--target-org", "o", rows={"FROM OmniDataTransform ": [{**MAPPER, "Id": "0jI'x"}]})
+        queries = [call[3] for call in ran.calls if "FROM OmniDataTransformItem" in call[3]]
+        assert queries and all("OmniDataTransformationId = '0jI\\'x' " in query for query in queries)
+
 
 def _names_the_org_once(ran):
     """The pre-flight is the first call, every call names the org, and `Org:` is on stderr once."""
@@ -717,6 +736,12 @@ class TestValidateOutcome:
         assert ran.code == 0
         assert "1 warning(s)" in ran.out
 
+    @pytest.mark.parametrize("value", [5, True, ["Id"], {"a": 1}])
+    def test_filter_value_that_is_no_text(self, start, value):
+        ran = self.validate(start, [{**QUERY_ITEM, "FilterValue": value}, FIELD_ITEM])
+        assert (ran.code, ran.err) == (0, "Org: o\n")
+        assert "No errors found" in ran.out and "warning" not in ran.out
+
     def test_one_item_in_error(self, start):
         ran = self.validate(start, [QUERY_ITEM, {**FIELD_ITEM, "InputFieldName": "Quote.Name"}])
         assert ran.code == 1 and _names_the_org_once(ran)
@@ -750,6 +775,19 @@ class TestInspectOutcome:
         if words == ["--json"]:
             assert json.loads(clean.out)["violations"] == []
             assert [v["severity"] for v in json.loads(mixed.out)["violations"]] == ["high"]
+
+    @pytest.mark.parametrize("words", [[], ["--validate-only"], ["--json"]])
+    def test_object_query_without_an_output_path(self, start, words):
+        ran = self.inspect(start, [QUERY_ITEM, {**self.CHILD, "OutputFieldName": None}, FIELD_ITEM], *words)
+        assert (ran.code, ran.err) == (0, "Org: o\n")
+        if words == ["--json"]:
+            assert [query["path"] for query in json.loads(ran.out)["object_queries"]] == ["Quote", None]
+        elif not words:
+            assert "?  (Seq 2: QuoteLineItem" in ran.out
+
+    def test_filter_value_that_is_no_text(self, start):
+        ran = self.inspect(start, [QUERY_ITEM, {**self.CHILD, "FilterValue": 5}, FIELD_ITEM, self.DEEPER], "--json")
+        assert (ran.code, ran.err) == (0, "Org: o\n")
 
     def test_failed_mapper_query_is_not_called_not_found(self, start):
         failed = start("docgen_odt_inspect_hierarchy.py", "A", "--target-org", "o", rows={"FROM OmniDataTransform ": None})

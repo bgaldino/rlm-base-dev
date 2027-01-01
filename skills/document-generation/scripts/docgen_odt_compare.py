@@ -41,23 +41,25 @@ COMPARE_FIELDS = [
     "FormulaExpression",
     "OutputFieldFormat",
 ]
+MAPPER_FIELDS = ["Id", "Name", "Type", "IsActive", "InputType", "OutputType"]
 
 
-def sf_query(query, org):
-    return run_query(query, org)
+def sf_query(fields, source, org):
+    """The rows of `SELECT <fields> <source>`; a row without one of the fields is a failed query."""
+    return run_query(f"SELECT {', '.join(fields)} {source}", org, fields)
 
 
 def resolve_odt(name_or_id, org):
     escaped = soql_escape(name_or_id)
     if name_or_id.startswith("0jI") and len(name_or_id) in (15, 18):
         records = sf_query(
-            f"SELECT Id, Name, Type, IsActive, InputType, OutputType "
+            MAPPER_FIELDS,
             f"FROM OmniDataTransform WHERE Id = '{escaped}'",
             org,
         )
     else:
         records = sf_query(
-            f"SELECT Id, Name, Type, IsActive, InputType, OutputType "
+            MAPPER_FIELDS,
             f"FROM OmniDataTransform WHERE Name = '{escaped}'",
             org,
         )
@@ -70,10 +72,9 @@ def resolve_odt(name_or_id, org):
 
 
 def get_items(odt_id, org):
-    fields = ", ".join(["Id", "Name"] + COMPARE_FIELDS)
     return sf_query(
-        f"SELECT {fields} "
-        f"FROM OmniDataTransformItem WHERE OmniDataTransformationId = '{odt_id}' "
+        ["Id", "Name"] + COMPARE_FIELDS,
+        f"FROM OmniDataTransformItem WHERE OmniDataTransformationId = '{soql_escape(odt_id)}' "
         f"ORDER BY InputObjectQuerySequence, OutputCreationSequence, OutputFieldName",
         org,
     )
