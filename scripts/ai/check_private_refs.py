@@ -2,7 +2,7 @@
 """Keep public citations into the private artifacts tree shaped right, and resolvable.
 
 `.agents/artifacts/` is a separate PRIVATE repository that this one gitignores
-(`.cursor/rules/analysis-artifacts.mdc`). Tracked files may cite paths inside it, but a fresh
+(`skills/todo-tracker/references/working-documents.md`). Tracked files may cite paths inside it, but a fresh
 clone and CI never have the tree, so citations can rot unseen: of 16 paths cited in Nov 2026,
 13 no longer resolved, and the manifest audit (which walks one section) saw one of them.
 
@@ -48,7 +48,6 @@ PLACEHOLDER = re.compile(r"\{[^}]*\}|\$\{?\w+\}?|\*+")
 
 # Files whose citations are deliberate examples of a wrong path, with the reason.
 EXEMPT = {
-    ".cursor/rules/analysis-artifacts.mdc": "shows a top-level path as the ❌ example",
     "skills/todo-tracker/references/working-documents.md": "shows a top-level path as the ❌ example",
 }
 

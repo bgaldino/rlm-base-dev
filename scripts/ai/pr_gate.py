@@ -419,6 +419,14 @@ CHECKS = [
         pass_notice="private denylist not loaded",
     ),
     dict(
+        name="rule_quotes",
+        cmd=["python", "scripts/ai/check_rule_quotes.py"],
+        # A Cursor rule quotes lines of a skill page or AGENTS.md, so an edit to either side can
+        # part them. Those two are the only sources the script accepts.
+        triggers=["scripts/ai/check_rule_quotes.py", ".cursor/rules/", "skills/", "AGENTS.md"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="do_not_rules",
         cmd=["python", "scripts/ai/check_do_not_rules.py"],
         # AGENTS.md's DO NOT items 2-7, checked as states of the tree (todo 532): no force-app
@@ -1538,6 +1546,7 @@ STDLIB_SUITES = [
     "tests/test_check_helper_imports.py",
     "tests/test_check_script_contract.py",
     "tests/test_check_release_refs.py",
+    "tests/test_check_rule_quotes.py",
     "tests/test_check_skill_coverage.py",
     "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_size.py",

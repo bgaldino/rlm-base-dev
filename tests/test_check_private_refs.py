@@ -124,9 +124,7 @@ class Shape(Fixture):
 
     def test_tests_and_exempt_files_are_not_scanned(self):
         self.write("tests/fixture.py", "'.agents/artifacts/misplaced.md'\n")
-        for rel in (".cursor/rules/analysis-artifacts.mdc",
-                    "skills/todo-tracker/references/working-documents.md"):
-            self.write(rel, ".agents/artifacts/example.md\n")
+        self.write("skills/todo-tracker/references/working-documents.md", ".agents/artifacts/example.md\n")
         self.assertIn("0 citation(s)", self.run_check().stdout)
 
     def test_only_the_working_documents_page_of_its_skill_is_exempt(self):

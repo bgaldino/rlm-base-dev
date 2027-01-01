@@ -67,7 +67,7 @@
 ## Artifacts
 
 Reports are agent-generated analysis, so they live in the private nested repo, never the
-public tree (`.cursor/rules/analysis-artifacts.mdc`):
+public tree ([working documents](../../todo-tracker/references/working-documents.md)):
 
 ```
 .agents/artifacts/topics/code-reviews/<branch>/code-review-round<N>-<model>.md

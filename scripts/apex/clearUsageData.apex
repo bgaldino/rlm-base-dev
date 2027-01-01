@@ -64,7 +64,7 @@ final Boolean DELETE_ASSET_RATE_CARD_ENTRIES = false;
 // the graph, and it later resurfaces as an unexplained failure on the asset.
 // Logged at the default level on purpose -- LoggingLevel.FINE is hidden by the
 // default log level, which is how these stayed invisible before.
-// Mirrors RLM_AccountUtilities.deleteQuietly(); see .cursor/rules/apex-scripts.mdc.
+// Mirrors RLM_AccountUtilities.deleteQuietly(); see skills/apex-authoring/references/anonymous-scripts.md.
 // NB: instance method, not static -- anonymous Apex treats a declared class as an
 // inner type and rejects "static can only be used on methods of a top level type".
 public class Drain {
