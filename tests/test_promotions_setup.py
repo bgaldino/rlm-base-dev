@@ -443,10 +443,11 @@ class Setup(unittest.TestCase):
         self.refused(org, mod.ManagePromotionExecutionStep, f"not on Other_Context, which rule library {OURS} is on.*"
                      f"Delete rule library {OURS}", real_save=True)
         # With no library yet, the first step compares with the context the flow makes it on, before any write.
-        org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
-        self.refused(org, mod.CheckDefaultPricingProcedure, f"not on {mod.TRANSACTION_CONTEXT}, which this flow makes "
-                     f"rule library {OURS} on.*Select a pricing procedure on {mod.TRANSACTION_CONTEXT}")
-        self.assertEqual(org.writes, [])
+        for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary):
+            org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
+            self.refused(org, cls, f"not on {mod.TRANSACTION_CONTEXT}, which this flow makes "
+                         f"rule library {OURS} on.*Select a pricing procedure on {mod.TRANSACTION_CONTEXT}")
+            self.assertEqual((org.writes, org.libs), ([], []))
         self.run_task(Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}),
                       mod.CheckDefaultPricingProcedure)  # on the transaction context with no library: passes
         org = Org([OURS], steps=promotion_steps(), default_procedure="Mine", procedures={"Mine": ["My_Procedure"]},
