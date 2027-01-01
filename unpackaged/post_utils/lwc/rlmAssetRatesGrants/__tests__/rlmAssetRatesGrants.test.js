@@ -129,6 +129,7 @@ describe('c-rlm-asset-rates-grants', () => {
             const shown = texts(await mount([WITH_BUCKET]))
             expect(shown.filter((t) => t === NO_RATES_TEXT)).toHaveLength(1)
             expect(shown.indexOf(NO_RATES_TEXT)).toBeLessThan(shown.indexOf('7000 remaining'))
+            expect(shown.filter((t) => t === OWN_BALANCE_TEXT)).toHaveLength(1)
             expect(shown).not.toContain(NO_DATA_TEXT)
         })
 

@@ -948,9 +948,10 @@ public with sharing class RLM_UsageUploaderController {
      * covers today. NO bucket has a null ParentId (the term bucket's parent is a UsageEntitlementAccount), so a
      * child is told by its parent's type: its ParentId is another bucket's Id.
      *
-     * The parent need not be in the list, and is not read. Assets bound to one account share a wallet, and only
-     * the first has term buckets: the second's children hang under those (measured on 264). Each asset's figure
-     * stays its own entitlement's bucket, not a total across the wallet.
+     * The parent need not be in the list, and is not read. Assets bound to one account share a wallet. In the
+     * pair measured on 264, for the resources both assets carry, only the first asset had term buckets and the
+     * second's children hung under those. Each asset's figure stays its own entitlement's bucket, not a total
+     * across the wallet.
      */
     @TestVisible
     private static Map<Id, UsageEntitlementBucket> pickCurrentBuckets(
