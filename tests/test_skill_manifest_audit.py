@@ -3,7 +3,7 @@
 
 The audit's claim is that every path-shaped value in the Foundations section resolves in
 the working tree. `.agents/artifacts/` breaks that claim by design: it is a separate
-PRIVATE repo, gitignored by the main one, and the analysis-artifacts rule requires
+PRIVATE repo, gitignored by the main one, and the working-documents rule requires
 generated working documents to live there — so tracked files legitimately cite paths
 inside it. The audit demanded those paths resolve, which made `--check` fail on every
 fresh clone and in CI while passing on the one workstation holding the clone. Found by

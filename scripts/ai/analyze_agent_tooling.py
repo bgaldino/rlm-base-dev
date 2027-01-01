@@ -2293,8 +2293,9 @@ HIGH_RISK_PATHS: tuple[HighRiskPath, ...] = (
 OWNER_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("sfdmu", "SFDMU Data Plans"), ("cci", "CCI Orchestration"), ("apex", "Apex"),
     ("lwc", "Lightning Web Components"), ("ux", "UX Assembly"), ("robot", "Robot Testing"),
-    # Ahead of the generic "doc", which these names contain.
+    # Ahead of the generic "doc", which these names, or a page of theirs (working-documents.md), contain.
     ("revenue-cloud-docs", "Revenue Cloud Docs"), ("document-generation", "Document Generation"),
+    ("todo-tracker", "Todo Tracker"),
     ("doc", "Doc Consistency"), ("schema", "Schema Validation"), ("release", "Release Enablement"),
     ("business", "Business APIs"), ("pmos", "PMOS Integration"),
     ("context", "Context Service"),

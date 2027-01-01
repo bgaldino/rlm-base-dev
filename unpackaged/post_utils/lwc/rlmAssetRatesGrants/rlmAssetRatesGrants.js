@@ -76,6 +76,12 @@ export default class RlmAssetRatesGrants extends LightningElement {
         return !this.isLoading && !this.hasData;
     }
 
+    // Grants show but no rate does. The panel cannot tell why (none exist, the user cannot see
+    // them, or the read failed), so the sentence this shows gives no reason.
+    get noVisibleRates() {
+        return !this.isLoading && this.hasGrants && !this.hasRates;
+    }
+
     /**
      * Rate entries filtered by optional usageResourceId.
      */
@@ -108,6 +114,7 @@ export default class RlmAssetRatesGrants extends LightningElement {
         if (!rates.length) return [];
 
         const grouped = {};
+        const rowsPerEntry = new Map();
         rates.forEach((rate, rateIdx) => {
             const isGlobalRate = rate.usageResourceId === null || rate.usageResourceId === undefined;
             const key = rate.usageResourceId || (this.usageResourceId ? `global-for-${this.usageResourceId}` : `unknown-resource-${rateIdx}`);
@@ -118,7 +125,7 @@ export default class RlmAssetRatesGrants extends LightningElement {
                     cards: []
                 };
             }
-            const cardId = rate.rateCardEntryId || `${key}-${rate.rateCardName || 'rate-card'}-${rateIdx}`;
+            const cardId = this._cardKey(rate, rowsPerEntry) || `${key}-${rate.rateCardName || 'rate-card'}-${rateIdx}`;
             const card = {
                 id: cardId,
                 name: rate.rateCardName || 'Rate Card',
@@ -184,6 +191,17 @@ export default class RlmAssetRatesGrants extends LightningElement {
         });
 
         return Object.values(grouped);
+    }
+
+    // Several rows can be for one rate card entry, and each gets its own card. The rows carry no id of
+    // their own, so the second and later rows of an entry add their count to the entry id. The key only
+    // tells cards apart in one list: it does not identify the row across reads.
+    _cardKey(rate, rowsPerEntry) {
+        const entryId = rate.rateCardEntryId;
+        if (!entryId) return undefined;
+        const count = (rowsPerEntry.get(entryId) || 0) + 1;
+        rowsPerEntry.set(entryId, count);
+        return count === 1 ? entryId : `${entryId}-${count}`;
     }
 
     // ─── Formatting Helpers ───────────────────────────────────────────
