@@ -7,11 +7,13 @@ A CumulusCI org name can be a username, an email address, and a build log is kep
 Every subprocess and HTTP request is stubbed; no org is needed.
 """
 import importlib
+import json
 import logging
 import os
 import subprocess
 import sys
 import tempfile
+import traceback
 import types
 import unittest
 from pathlib import Path
@@ -39,10 +41,10 @@ def make_task(cls, options=None, **org):
 
 
 def load(name):
-    """A module of tasks/, also after CumulusCI has emptied the ``tasks`` package's path."""
-    package = sys.modules.get("tasks")
-    if package is not None:
-        package.__path__ = [str(REPO / "tasks")]
+    """A module of tasks/. CumulusCI empties the ``tasks`` package's path when it is first imported, so it is
+    imported first: otherwise a test that loads a module of several ``tasks`` imports passes only after another."""
+    importlib.import_module("cumulusci.core.config.project_config")
+    sys.modules["tasks"].__path__ = [str(REPO / "tasks")]
     return importlib.import_module(f"tasks.{name}")
 
 
@@ -598,7 +600,8 @@ class NetworkReasonTest(LogCase):
         self.assertNotIn(USERNAME.upper(), str(raised.exception))
 
     def test_a_username_that_ends_in_the_host_is_removed_whole(self):
-        reason = load("soql_utils").network_reason(OSError(f"login admin@{HOST}"), self.URL, f"admin@{HOST}")
+        reason = load("soql_utils").network_reason(
+            OSError(f"login admin@{HOST}"), self.URL, types.SimpleNamespace(username=f"admin@{HOST}"))
         self.assertEqual("OSError: login <username>", reason)
 
     def test_a_dropped_creation_post_keeps_the_reason_in_the_raised_error(self):
@@ -644,7 +647,7 @@ class MalformedAddressTest(LogCase):
         soql_utils = load("soql_utils")
         self.assertEqual("<malformed address>", soql_utils.url_path(self.BAD))
         # Nothing to find the host by, so none of the text is kept: requests quotes a part of such an address.
-        reason = soql_utils.network_reason(OSError("Failed to parse: '[bad' is not a valid host"), self.BAD, USERNAME)
+        reason = soql_utils.network_reason(OSError("Failed to parse: '[bad' is not a valid host"), self.BAD, None)
         self.assertEqual("OSError: <malformed address>", reason)
 
     def test_an_address_that_is_not_one_is_never_shown_and_never_raises(self):
@@ -653,35 +656,23 @@ class MalformedAddressTest(LogCase):
             with self.subTest(address=address):
                 self.assertEqual("<malformed address>", soql_utils.url_path(address))
                 self.assertEqual("OSError: <malformed address>",
-                                 soql_utils.network_reason(OSError(f"at {HOST}"), address, USERNAME))
+                                 soql_utils.network_reason(OSError(f"at {HOST}"), address, None))
         # A username that is not text is still replaced, and the host next to other letters too.
         self.assertEqual("OSError: <username> failure-<instance>x",
-                         soql_utils.network_reason(OSError(f"7 failure-{HOST.upper()}x"), INSTANCE, 7))
-
-    def test_a_real_request_to_a_malformed_address_keeps_the_original_error(self):
-        import requests
-
-        module = load("rlm_context_service")
-        task = make_task(module.ManageContextDefinition)
-        # With a netrc file, requests reads the address for its lookup first and raises a plain ValueError.
-        with tempfile.TemporaryDirectory() as empty, \
-                mock.patch.dict(os.environ, {"NETRC": os.path.join(empty, "netrc")}), \
-                self.assertRaises(module.ContextRequestRefused) as raised:
-            task._make_request("get", self.BAD)
-        self.assertIsInstance(raised.exception.__cause__, requests.RequestException)
-        self.assertEqual("GET <malformed address> failed: InvalidURL: <malformed address>", str(raised.exception))
+                         soql_utils.network_reason(
+                             OSError(f"7 failure-{HOST.upper()}x"), INSTANCE, types.SimpleNamespace(username=7)))
 
     def test_a_retry_line_for_a_malformed_address_does_not_raise(self):
         import time
 
-        module = load("rlm_refresh_decision_table")
-        task = make_task(module.RefreshDecisionTable)
+        module = load("rlm_enable_dro_fallout_jeopardy")  # does not check the address before it sends
+        task = make_task(module.EnableDroFalloutJeopardy)
         answered = mock.Mock(ok=True, status_code=204, text="")
         answered.json.return_value = {}
         dropped = module.requests.exceptions.ConnectionError(f"no route to {self.BAD}")
         with mock.patch.object(time, "sleep"), \
                 mock.patch.object(module.requests, "request", side_effect=[dropped, answered]):
-            logged = self.logged(lambda: task._make_request("get", self.BAD))
+            logged = self.logged(lambda: task._request("get", self.BAD))
         self.assertIn("GET <malformed address> failed on attempt 1/3 (ConnectionError: <malformed address>)", logged)
         self.assertNotIn("bad", logged)
 
@@ -746,6 +737,281 @@ class ContextRequestRaisedTest(LogCase):
         self.assert_names_no_org(str(caught.exception))
         self.assertIn("GET /services/data/v68.0/connect/context-definitions/0ctX/context-transformations answered",
                       str(caught.exception))
+
+
+class OrgAnswerCleanerTest(LogCase):
+    """`without_org`: the values this org is known by, as exact substrings. Probes from two outside reads."""
+
+    ORG_ID = "00Dxx0000000001AAA"
+
+    def clean(self, text, url=None, **org):
+        known = types.SimpleNamespace(**{"username": USERNAME, "instance_url": INSTANCE, "org_id": self.ORG_ID, **org})
+        return load("soql_utils").without_org(text, known, url)
+
+    def test_the_host_is_replaced_next_to_any_character(self):
+        for before, after in (("a", ""), ("7", ""), ("-", ""), ("", "a"), ("", "1"), ("", "-problem"), ("a.", ".more"),
+                              ("https://", ":8443/p"), ("", "."), ("\\n", ""), ("failure-", "x")):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(f"{before}<instance>{after}", self.clean(f"{before}{HOST}{after}"))
+                self.assertEqual(f"{before}<instance>{after}", self.clean(f"{before}{HOST.upper()}{after}"))
+
+    def test_a_host_of_one_label_leaves_ordinary_words_alone(self):
+        self.assertEqual("a test of the testing", self.clean("a test of the testing", instance_url="https://test"))
+
+    def test_the_username_and_both_lengths_of_the_org_id_are_replaced(self):
+        self.assertEqual("x<username>x <org_id> <org_id>.",
+                         self.clean(f"x{USERNAME.upper()}x {self.ORG_ID} {self.ORG_ID[:15]}."))
+
+    def test_a_username_that_ends_in_the_host_is_replaced_whole(self):
+        self.assertEqual("login <username>", self.clean(f"login admin@{HOST}", username=f"admin@{HOST}"))
+
+    def test_the_address_a_task_was_given_counts_beside_the_orgs_own(self):
+        other = "other-domain.my.salesforce.com"
+        self.assertEqual("<instance> <instance>", self.clean(f"{other} {HOST}", f"https://{other}/services"))
+
+    def test_an_answer_that_is_not_text_is_cleaned_as_it_prints(self):
+        self.assertEqual("{'url': '<instance>'}", self.clean({"url": HOST}))
+
+    def test_an_org_that_cannot_be_read_never_takes_over_the_failure(self):
+        class Unreadable:
+            instance_url = INSTANCE
+
+            @property
+            def username(self):
+                raise RuntimeError("no username")
+
+        without_org = load("soql_utils").without_org
+        self.assertEqual("at <instance>", without_org(f"at {HOST}", Unreadable()))
+        self.assertEqual("at <instance>", without_org(f"at {HOST}", None, INSTANCE))
+        self.assertEqual("refused", without_org("refused", None))
+
+
+class OrgAnswerSinkTest(LogCase):
+    """Every place of the five REST tasks that prints what the org answered."""
+
+    URL = f"{INSTANCE}/services/data/v68.0/things"
+    ORG_ID = "00Dxx0000000001AAA"
+    ECHO = f"see {HOST} as {USERNAME} in {ORG_ID}"
+    CLEAN = "see <instance> as <username> in <org_id>"
+
+    def task(self, module_name, class_name, options=None):
+        module = load(module_name)
+        task = make_task(getattr(module, class_name), options, org_id=self.ORG_ID)
+        task.instance_url, task.access_token, task.api_version = INSTANCE, "tok", "68.0"
+        return module, task
+
+    def answer(self, status=200, body=None, text=None):
+        """A response: `body` as JSON, or `text` that is not JSON."""
+        import requests
+
+        response = requests.Response()
+        response.status_code = status
+        response._content = (json.dumps(body) if text is None else text).encode()
+        return response
+
+    def assert_clean(self, text, expected=None):
+        self.assert_names_no_org(text)
+        self.assertNotIn(self.ORG_ID[:15], text)
+        self.assertIn(expected or self.CLEAN, text)
+
+    def raised(self, kind, call):
+        with self.assertRaises(kind) as caught:
+            call()
+        return str(caught.exception)
+
+    def test_a_refused_request_logs_the_cleaned_answer(self):
+        for name, cls, method in RestCallTest.TASKS[:3]:
+            with self.subTest(name):
+                module, task = self.task(name, cls)
+                with mock.patch.object(module.requests, "request", return_value=self.answer(403, text=self.ECHO)):
+                    self.assert_clean(self.logged(lambda: getattr(task, method)("get", self.URL)))
+
+    def test_the_dro_query_and_put_refusals_are_cleaned(self):
+        module, task = self.task("rlm_enable_dro_fallout_jeopardy", "EnableDroFalloutJeopardy")
+        refused = self.answer(403, text=self.ECHO)
+        with mock.patch.object(module.requests, "request", return_value=refused):
+            self.assert_clean(self.raised(module.CommandException, lambda: task._tables("68.0")))
+            with mock.patch.object(task, "_tables", return_value={}):
+                self.assert_clean(self.raised(module.CommandException, task._run_task))
+
+    def test_a_context_refusal_is_cleaned_and_keeps_the_raw_answer_for_decisions(self):
+        module, task = self.task("rlm_context_service", "ManageContextDefinition")
+        for answer in (self.answer(403, text=self.ECHO), self.answer(text=self.ECHO),
+                       self.answer(body={"isSuccess": False, "message": self.ECHO})):
+            with self.subTest(answer.text), mock.patch.object(module.requests, "request", return_value=answer), \
+                    self.assertRaises(module.ContextRequestRefused) as caught:
+                task._make_request("get", self.URL)
+            self.assert_clean(str(caught.exception))
+            self.assertEqual(answer.text, caught.exception.text)
+
+    def test_the_context_tasks_other_answers_are_cleaned(self):
+        module, task = self.task("rlm_context_service", "ManageContextDefinition")
+        refused = module.ContextRequestRefused
+        with mock.patch.object(task, "_make_request", return_value={"detail": self.ECHO}):
+            self.assert_clean(self.logged(lambda: task._create_context_definition_record({"developerName": "Ctx"}, False)))
+            self.assert_clean(self.raised(refused, lambda: task._resolve_context_definition_id_fallback("Ctx")))
+            self.assert_clean(self.raised(refused, lambda: task._warn_linked_transformations("0ctX")))
+        self.assert_clean(self.raised(refused, lambda: task._created_id({"detail": self.ECHO}, "link", "a")))
+
+    def test_a_refresh_the_org_reports_as_failed_is_cleaned(self):
+        for error in ({"message": self.ECHO}, self.ECHO):
+            with self.subTest(type(error).__name__):
+                _, task = self.task("rlm_refresh_decision_table", "RefreshDecisionTable")
+                result = [{"isSuccess": False, "errors": [error]}]
+                with mock.patch.object(task, "_make_request", return_value=result):
+                    logged = self.logged(lambda: self.assertFalse(task._refresh_decision_table("A_Table", False)))
+                self.assert_clean(logged, f"Error: {self.CLEAN}")
+                self.assertIn("Content of response: [{'isSuccess': False", logged)
+
+    def test_a_preview_is_cleaned_before_it_is_cut(self):
+        module, task = self.task("rlm_extend_stdctx", "ExtendStandardContext")
+        for identifier in (HOST, USERNAME, self.ORG_ID):
+            with self.subTest(identifier):
+                text = "x" * (201 - len(identifier)) + identifier  # its last character is the 201st
+                with mock.patch.object(module.requests, "request", return_value=self.answer(text=text)):
+                    logged = self.logged(lambda: task._make_request("get", self.URL))
+                self.assertNotIn(identifier[:-1], logged)
+                self.assertIn("Non-JSON response body on 200", logged)
+
+    def test_a_refused_creation_is_cleaned_in_the_error_the_wrapper_logs_again(self):
+        module, task = self.task("rlm_extend_stdctx", "ExtendStandardContext", {"developerName": "Ctx"})
+        body = json.dumps([{"errorCode": "INVALID_INPUT", "message": self.ECHO}])
+        with mock.patch.object(module.requests, "request", return_value=self.answer(403, text=body)):
+            caught = []
+            logged = self.logged(lambda: caught.append(self.raised(RuntimeError, task._extend_context_definition)))
+        self.assert_clean(logged)
+        self.assert_clean(caught[0])
+        self.assertEqual(body, task._last_response_body)  # the error codes are read from the raw answer
+
+        wrapper = make_task(module.ExtendContextDefinitionsConcurrent, org_id=self.ORG_ID)
+        wrapper._max_workers = None
+        failing = mock.Mock(side_effect=RuntimeError(caught[0]))
+        with mock.patch.object(wrapper, "_enabled_steps", return_value=["create"]), \
+                mock.patch.object(wrapper, "_build_task", return_value=failing):
+            lines = self.logged(lambda: self.assert_clean(self.raised(module.CumulusCIException, wrapper._run_task)))
+        self.assert_clean(lines)
+        self.assertIn("[create] failed", lines)
+
+    def test_a_write_the_org_reports_as_failed_is_cleaned(self):
+        module, task = self.task("rlm_extend_stdctx", "ExtendStandardContext")
+        task.context_id = "0ct"
+        with mock.patch.object(task, "_make_request", return_value={"isSuccess": False, "errors": [self.ECHO]}):
+            self.assert_clean(self.raised(module.CumulusCIException,
+                                          lambda: task._write("patch", self.URL, {}, {}, "update it")))
+
+
+class UnreadableAddressTest(LogCase):
+    """The two REST helpers check the address before they build a request; a programming error stays itself.
+
+    NETRC names an empty synthetic file, so no real one is read: with one, requests raises a plain ValueError for a
+    malformed address.
+    """
+
+    HELPERS = (("rlm_context_service", "ManageContextDefinition", "ContextRequestRefused"),
+               ("rlm_refresh_decision_table", "RefreshDecisionTable", "CommandException"))
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        netrc = Path(folder.name) / "netrc"
+        netrc.write_text("")
+        environ = mock.patch.dict(os.environ, {"NETRC": str(netrc)})
+        environ.start()
+        self.addCleanup(environ.stop)
+
+    def test_a_malformed_address_is_the_tasks_own_error_before_any_request(self):
+        for module_name, class_name, kind in self.HELPERS:
+            with self.subTest(module_name):
+                module = load(module_name)
+                task = make_task(getattr(module, class_name))
+                with mock.patch.object(module.requests, "request") as request, \
+                        self.assertRaises(getattr(module, kind)) as raised:
+                    task._make_request("get", "https://[bad/things")
+                request.assert_not_called()
+                self.assertEqual("GET <malformed address> failed: the address cannot be read", str(raised.exception))
+
+    def test_an_error_in_the_request_itself_is_not_a_refusal(self):
+        for module_name, class_name, _ in self.HELPERS:
+            with self.subTest(module_name):
+                module = load(module_name)
+                task = make_task(getattr(module, class_name))
+                with mock.patch.object(module.requests.Session, "send", side_effect=AssertionError("sent")), \
+                        self.assertRaises(ValueError) as raised:
+                    task._make_request("get", RestCallTest.URL, params=[("bad",)])
+                self.assertIs(ValueError, type(raised.exception))
+
+    def test_the_context_lookup_does_not_swallow_an_error_in_the_request(self):
+        module, task = ContextRequestRaisedTest.task(self)
+        found = mock.Mock(ok=True, status_code=200, text="{}")
+        found.json.return_value = {"contextDefinitionId": "0ctX"}
+        with mock.patch.object(module.requests, "request", side_effect=[ValueError("a bug"), found]), \
+                self.assertRaisesRegex(ValueError, "a bug"):
+            task._resolve_context_definition_id("Ctx")
+
+
+class PromotionStateMessageTest(LogCase):
+    """A raised message names the state file without the org id in its name, and so does its traceback."""
+
+    ORG_ID = "00Dxx0000000001AAA"
+    NOTHING = {"deactivated": [], "activated": False}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.module = load("rlm_promotions")
+        self.task = make_task(self.module.ManagePromotions, org_id=self.ORG_ID)
+        self.name_state_file("promo.json")
+
+    def name_state_file(self, definition):
+        self.path = self.module.state_path(str(self.folder / definition), self.ORG_ID)
+        self.shown = str(self.folder / f"{definition}.<org_id>.state.json")
+
+    def apply(self):
+        with mock.patch.object(self.task, "_resolve", return_value=({"name": "L"}, {"code": "P"}, {"name": "M"})), \
+                mock.patch.object(self.task, "_other_library"):
+            self.task._apply({"name": "Sale"}, {"Id": "0c9x", "IsActive": True}, [], None, False, self.path)
+
+    def revert(self, reactivate=None, active=True):
+        self.task._revert({"name": "Sale"}, {"Id": "0c9x", "IsActive": active}, self.path, reactivate, False, None, False)
+
+    def assert_message(self, call, reason):
+        with self.assertRaises(self.module.CommandException) as raised:
+            call()
+        self.assertNotIn(self.ORG_ID, "".join(traceback.format_exception(raised.exception)))
+        self.assertIn(self.shown, str(raised.exception))
+        self.assertIn(reason, str(raised.exception))
+
+    def test_an_unreadable_state_file(self):
+        self.path.write_text("{not json")
+        self.assert_message(self.revert, "is unreadable")
+
+    def test_a_folder_in_the_place_of_the_file_is_read(self):
+        self.path.mkdir()
+        self.assert_message(self.revert, "Is a directory")
+
+    def test_a_folder_in_the_place_of_the_file_is_written(self):
+        self.path.mkdir()
+        with mock.patch.object(self.module, "state_for", return_value=dict(self.NOTHING, activated=True)):
+            self.assert_message(self.apply, "Is a directory")
+            self.assert_message(lambda: self.revert(active=False), "Is a directory")
+
+    def test_a_name_that_the_suffix_makes_too_long(self):
+        self.name_state_file("d" * 235)
+        self.assert_message(self.revert, "File name too long")
+
+    def test_a_state_file_of_another_promotion(self):
+        self.path.write_text(json.dumps(dict(self.NOTHING, promotion="Other")))
+        self.assert_message(self.revert, "belongs to promotion 'Other'")
+
+    def test_a_revert_without_or_against_the_record(self):
+        self.assert_message(self.revert, "No state file")
+        self.path.write_text(json.dumps({"promotion": "Sale", "deactivated": ["Old"], "activated": True}))
+        self.assert_message(lambda: self.revert("Old"), "records an apply")
+
+    def test_only_the_org_id_is_replaced_in_the_name(self):
+        self.name_state_file("x.backup.state.json")
+        self.assert_message(self.revert, "No state file")
 
 
 class AccessReportRaisedTest(LogCase):

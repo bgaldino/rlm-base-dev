@@ -19,6 +19,7 @@ except ImportError:
     TaskOptionsError = Exception  # type: ignore
 
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
+from tasks.soql_utils import without_org
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/configure_core_pricing_setup.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
@@ -97,8 +98,8 @@ class ConfigureCorePricingSetup(BaseSalesforceTask):
             text=True,
         )
         if result.returncode != 0:
-            self.logger.error("Robot stdout: %s", result.stdout)
-            self.logger.error("Robot stderr: %s", result.stderr)
+            self.logger.error("Robot stdout: %s", without_org(result.stdout, self.org_config))
+            self.logger.error("Robot stderr: %s", without_org(result.stderr, self.org_config))
             raise RuntimeError(
                 f"Configure core pricing setup test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."

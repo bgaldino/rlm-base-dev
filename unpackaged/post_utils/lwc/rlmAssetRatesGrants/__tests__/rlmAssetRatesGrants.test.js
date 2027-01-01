@@ -63,6 +63,7 @@ const SAME_ENTRY_ROWS = [
 ]
 
 const NO_RATES_TEXT = 'No rate cards are visible for this selection.'
+const OWN_BALANCE_TEXT = 'Balances are for this asset only, not the total of a wallet it shares with other assets.'
 const NO_DATA_TEXT = 'No rate cards or entitlement grants found for this asset.'
 
 function create(usageResourceId) {
@@ -116,11 +117,19 @@ describe('c-rlm-asset-rates-grants', () => {
         expect(element.shadowRoot.querySelector('lightning-progress-ring')).toBeNull()
     })
 
+    it('says once, above the grants, that the balances are this asset\'s own, and not at all without a grant', async () => {
+        const shown = texts(await mount([WITH_BUCKET, WITHOUT_BUCKET], [RATE]))
+        expect(shown.filter((t) => t === OWN_BALANCE_TEXT)).toHaveLength(1)
+        expect(shown.indexOf(OWN_BALANCE_TEXT)).toBeLessThan(shown.indexOf('7000 remaining'))
+        expect(texts(await mount([], [RATE]))).not.toContain(OWN_BALANCE_TEXT)
+    })
+
     describe('when no rate is visible', () => {
         it('says so once, above the grants, when grants are visible', async () => {
             const shown = texts(await mount([WITH_BUCKET]))
             expect(shown.filter((t) => t === NO_RATES_TEXT)).toHaveLength(1)
             expect(shown.indexOf(NO_RATES_TEXT)).toBeLessThan(shown.indexOf('7000 remaining'))
+            expect(shown.filter((t) => t === OWN_BALANCE_TEXT)).toHaveLength(1)
             expect(shown).not.toContain(NO_DATA_TEXT)
         })
 
