@@ -97,10 +97,14 @@ def foreign_steps(wanted: List[Dict], steps: List[Dict]) -> List[str]:
     return [s["name"] for s in steps if s.get("name") in kinds and _kind(s) != kinds[s["name"]]]
 
 
-def context_refusal(procedure: str, library: Optional[Dict], definition: Optional[Dict]) -> str:
+def context_refusal(procedure: str, library: Optional[Dict], definition: Optional[Dict], made_later=False) -> str:
     """Why this flow cannot set up ``procedure``, "" when it can. The platform saves a Promotion Execution step only
     with a library on the procedure's context, and this flow makes its library on TRANSACTION_CONTEXT: so the library
-    (None: not made yet) must be on it, and so must the procedure in ``definition``, a Connect graph (None: not read)."""
+    must be on it, and so must the procedure in ``definition``, a Connect graph (None: not read). No library (None)
+    passes only when ``made_later``, for the steps that run before the flow makes it."""
+    if library is None and not made_later:
+        return (f"Rule library {TRANSACTION_LIBRARY} is not on this org. Run create_promotions_transaction_library "
+                "first.")
     if library and library.get("ContextDefinitionName") != TRANSACTION_CONTEXT:
         where = library.get("ContextDefinitionName") or "no readable context"
         return (f"Rule library {TRANSACTION_LIBRARY} is on {where}, not on {TRANSACTION_CONTEXT}, which this flow makes it on, and this flow never changes a library. "
@@ -126,6 +130,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     task_options = dict(PROCEDURE_OPTION)
     _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
     _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
+    _library_made_later = False  # True for steps 1 and 8, which run before the flow makes its library
 
     def _unchanged_note(self) -> str:
         """How a refusal ends: at the save's fresh read the procedure is off (switched off, or already off before the run), so say so and how to
@@ -160,7 +165,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         """Raise when this flow's library, as read at the start of the run, or the procedure in ``definition``, a
         Connect graph, is not on the context the flow makes the library on (context_refusal). Asked by steps 1 and 8
         before they write, and by the merge of every save that adds the step, on each graph it reads."""
-        refusal = context_refusal(self._pricing_procedure(), self._our_library(), definition)
+        refusal = context_refusal(self._pricing_procedure(), self._our_library(), definition, self._library_made_later)
         if refusal:
             raise CommandException(f"{refusal} {self._unchanged_note()}")
 
@@ -323,6 +328,7 @@ class CheckDefaultPricingProcedure(PromotionsSetupTask):
     Returns its API name as pricing_procedure, which the flows pass to each later step."""
 
     task_options = {}
+    _library_made_later = True
 
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
@@ -333,6 +339,8 @@ class CheckDefaultPricingProcedure(PromotionsSetupTask):
 
 class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRuleLibrary):
     """Create the promotions rule library on the sales transaction context with its Active version, or reuse it."""
+
+    _library_made_later = True
 
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)

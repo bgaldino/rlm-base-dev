@@ -468,6 +468,22 @@ class Setup(unittest.TestCase):
                              f"which this flow makes it on.*Delete rule library {OURS}.*This task changed no "
                              "promotions setup")
 
+    def test_only_steps_1_and_8_compare_a_library_not_made_yet_with_the_transaction_context(self):
+        """The add needs the library at its one read: with none, its check refuses rather than assume the context
+        the flow would make it on. Steps 1 and 8 run before the library is made, so they assume it."""
+        graph = {"contextDefinitions": [{"name": mod.TRANSACTION_CONTEXT}]}
+        for cls, allowed in ((mod.CheckDefaultPricingProcedure, True), (mod.CreatePromotionsTransactionLibrary, True),
+                             (mod.ManagePromotionExecutionStep, False)):
+            t = cls.__new__(cls)
+            t._library_rows, t._procedure_name = [], SHIPPED
+            if allowed:
+                t._refuse_other_context(graph)
+            else:
+                with self.assertRaisesRegex(Exception, f"Rule library {OURS} is not on this org. Run "
+                                                       "create_promotions_transaction_library first"):
+                    t._refuse_other_context(graph)
+        self.refused(Org(), mod.ManagePromotionExecutionStep, f"Rule library {OURS} is not on this org", real_save=True)
+
     def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
         """The graph each read returns is the one compared: a change at the preflight's read stops the save before the
         switch-off, a change at the fresh read after it stops it before the PATCH."""
