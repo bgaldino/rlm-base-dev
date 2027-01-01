@@ -211,8 +211,8 @@ class UnreadableSkillFile(ValueError):
     """A failed read of a skill's file. The run then writes nothing: each file is read several
     times, and a later read that works would bring only some of the outputs up to date."""
 
-    def __init__(self, path: Path, cause: OSError | UnicodeError) -> None:
-        self.path = path
+    def __init__(self, path: Path, cause: OSError | UnicodeError, absent: bool) -> None:
+        self.path, self.absent = path, absent
         self.reason = (cause.strerror if isinstance(cause, OSError) else None) or str(cause)
         super().__init__(f"{path} cannot be read ({self.reason})")
 
@@ -221,13 +221,22 @@ class UnreadableSkillFile(ValueError):
         return f"{self.path.relative_to(root).as_posix()} cannot be read ({self.reason})"
 
 
+#: This run's listed pages (every page is listed before it is read), and its failed reads.
+_SEEN: dict[Path, UnreadableSkillFile | None] = {}
+
+
 def _read_skill_file(path: Path, newline: str | None = None) -> str:
-    """The text of a file in a skill's folder; `newline` as in `open`. Raises UnreadableSkillFile."""
+    """The text of a file in a skill's folder; `newline` as in `open`. Raises UnreadableSkillFile,
+    the same one for every later read; `absent` if the file is not there and was not listed."""
+    if failed := _SEEN.get(path):
+        raise failed
     try:
         with open(path, encoding="utf-8", newline=newline) as handle:
             return handle.read()
     except (OSError, UnicodeError) as exc:
-        raise UnreadableSkillFile(path, exc) from exc
+        failed = _SEEN[path] = UnreadableSkillFile(
+            path, exc, absent=isinstance(exc, FileNotFoundError) and path not in _SEEN)
+        raise failed from exc
 
 
 def _scalar(value: str) -> str:
@@ -457,6 +466,8 @@ def _folder_files(root: Path, skill_id: str, excluded: set[str],
     else:
         candidates = [p.relative_to(root).as_posix() for p in (root / prefix).rglob("*.md")
                       if p.is_file()]
+    for rel in candidates:
+        _SEEN.setdefault(root / rel)
     return sorted(rel for rel in candidates if rel != prefix + "SKILL.md" and rel not in excluded)
 
 
@@ -1818,7 +1829,7 @@ def render_indexes(root: Path) -> IndexResult:
         try:
             current = _read_skill_file(root / rel, newline="")
         except UnreadableSkillFile as exc:
-            if not isinstance(exc.__cause__, FileNotFoundError):
+            if not exc.absent:
                 result.problems.append(exc.line(root))
                 continue
             current = None
@@ -1896,6 +1907,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="repository root (default: this script's checkout)")
     args = parser.parse_args(argv)
 
+    _SEEN.clear()
     manifest = args.root / MANIFEST
     text = manifest.read_text(encoding="utf-8")
     result = render(text, args.root)

@@ -1283,14 +1283,14 @@ def test_a_page_that_is_not_utf8_is_named():
 
 @contextmanager
 def read_fault(path, fails):
-    """Reads of `path` raise "Permission denied" when `fails(n)` is true of the n-th. Yields the reads so far."""
+    """The n-th read of `path` raises the error that `fails(n)` numbers, if any. Yields those numbers so far."""
     reads, real_open, real_read_text = [], open, Path.read_text
 
     def count(name):
         if Path(name) == path:
             reads.append(fails(len(reads) + 1))
             if reads[-1]:
-                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(name))
+                raise OSError(reads[-1], os.strerror(reads[-1]), str(name))
 
     def opened(name, *args, **kwargs):
         count(name)
@@ -1312,6 +1312,15 @@ def every_file(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in Path(root).rglob("*") if p.is_file()}
 
 
+def changed_files(before, after):
+    """The paths that were added, removed or given other bytes."""
+    return sorted(rel for rel in {*before, *after} if before.get(rel) != after.get(rel))
+
+
+def error_lines(out):
+    return [line for line in out.splitlines() if line.startswith("[ERROR]")]
+
+
 #: A declared skill, a new one, and a page that only the scans for links and commands read.
 SKILL_FILES = ("skills/beta/SKILL.md", "skills/delta/SKILL.md", "skills/delta/ref/one.md")
 
@@ -1326,15 +1335,14 @@ def test_one_failed_read_of_a_skill_file_writes_nothing():
                 with TemporaryDirectory() as root:
                     tree(root, [ALPHA, BETA])
                     before = every_file(root)
-                    with read_fault(Path(root, rel), lambda n: n == nth) as reads:
+                    with read_fault(Path(root, rel), lambda n: n == nth and errno.EACCES) as reads:
                         try:
                             code, out = index_run(*argv, "--root", root)
                         except OSError as exc:
                             code, out = "traceback", str(exc)
                     if not any(reads):
                         break
-                    errors = [line for line in out.splitlines() if line.startswith("[ERROR]")]
-                    changed = sorted(r for r, data in every_file(root).items() if before.get(r) != data)
+                    errors, changed = error_lines(out), changed_files(before, every_file(root))
                     if (code, errors, changed) != (1, [f"[ERROR] {rel} cannot be read (Permission denied)"], []):
                         wrong.append((nth, code, errors, changed))
             check(f"whichever read of {rel} fails, {argv or 'write mode'} gives one line and changes no file",
@@ -1352,12 +1360,66 @@ def test_a_skill_file_that_can_never_be_read_is_one_line():
                         page.unlink()
                         page.mkdir()
                     before = every_file(root)
-                    with read_fault(page, lambda n: reason == "Permission denied"):
+                    with read_fault(page, lambda n: reason == "Permission denied" and errno.EACCES):
                         code, out = index_run(*argv, "--root", root)
                     check(f"one error line with the path and the reason, and no file changed: {rel}, {reason}, {argv}",
                           code == 1 and every_file(root) == before
-                          and [line for line in out.splitlines() if line.startswith("[ERROR]")]
-                          == [f"[ERROR] {rel} cannot be read ({reason})"], out)
+                          and error_lines(out) == [f"[ERROR] {rel} cannot be read ({reason})"], out)
+
+
+def test_two_reasons_for_one_file_are_one_line():
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        with read_fault(Path(root, SKILL_FILES[0]), lambda n: errno.EACCES if n == 1 else errno.EIO):
+            out = index_run("--root", root)[1]
+        check("a file that fails for another reason in the next pass is one line, with the first reason",
+              error_lines(out) == [f"[ERROR] {SKILL_FILES[0]} cannot be read (Permission denied)"], out)
+
+
+def test_an_org_needs_file_that_was_there_is_never_taken_as_absent():
+    """It can vanish for the one open that decides whose file it is, and be back before the write."""
+    def handwritten(root, body="# S\n\nIntro.\n"):
+        block_tree(root, body=body)
+        index_write(root, ORG_FILE, "# My notes\n")
+        return ORG_FILE
+
+    def handwritten_and_only_listed_before(root):
+        """A root command in SKILL.md ends the command scan before it opens the page."""
+        return handwritten(root, '# S\n\n`python3 "<skill_dir>/../../scripts/x.py"`\n')
+
+    def undeclared_but_all_else_current(root):
+        tree(root, [ALPHA, BETA])
+        index_run("--root", root)
+        rel = f"skills/beta/{gen.ORG_NEEDS_FILE}"
+        index_write(root, rel, "# My notes\n")
+        manifest = ".claude/skill-manifest.yml"
+        index_write(root, manifest, gen.render(index_read(root, manifest), Path(root)).text)
+        return rel
+
+    for build in (handwritten, handwritten_and_only_listed_before, undeclared_but_all_else_current):
+        for argv in ((), ("--check",)):
+            with TemporaryDirectory() as root:
+                rel = build(root)
+                before = every_file(root)
+                with read_fault(Path(root, rel), lambda n: 0) as reads:
+                    refused = index_run(*argv, "--root", root)
+                last = len(reads)
+                if build is handwritten_and_only_listed_before:
+                    check(f"the page is opened once, for its owner: {argv}", last == 1, last)
+                with read_fault(Path(root, rel), lambda n: n == last and errno.ENOENT) as reads:
+                    code, out = index_run(*argv, "--root", root)
+                check(f"a page gone for its last read is a failed read, and no file changes: {build.__name__}, {argv}",
+                      refused[0] == 1 and "cannot be read" not in refused[1] and any(reads)
+                      and code == 1 and error_lines(out) == [f"[ERROR] {rel} cannot be read (No such file or directory)"]
+                      and changed_files(before, every_file(root)) == [], f"{last} reads; {out}")
+    with TemporaryDirectory() as root:
+        block_tree(root, body="# S\n\nIntro.\n")
+        codes = [index_run("--root", root)[0]]
+        first = index_read(root, ORG_FILE)
+        os.remove(Path(root, ORG_FILE))
+        codes.append(index_run("--root", root)[0])
+        check("one that was not there is written, and so is one deleted since the run before",
+              codes == [0, 0] and index_read(root, ORG_FILE) == first, codes)
 
 
 def test_a_region_away_from_the_heading_is_rewritten_in_place():
@@ -2440,6 +2502,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=530)
+    harness = Harness("generate_skill_manifest", expected=540)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
