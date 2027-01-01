@@ -328,6 +328,9 @@ python scripts/ai/pr_review.py handle 213 --comment <id> --body "…" --no-react
 python scripts/ai/pr_review.py verify 213                              # confirm 0 unresolved (exit 1 if any remain)
 ```
 
+A failed thread read (`gh` exits non-zero on any page) stops the command with one line on
+stderr, exit 1 and no thread count.
+
 The *judgment* half stays with the agent: verify each finding against the code,
 classify it real / partial / false-positive, and sweep the whole class before
 resolving (see `AGENTS.md` and `skills/audit-review/SKILL.md`).
