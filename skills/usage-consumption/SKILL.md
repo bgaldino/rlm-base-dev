@@ -8,8 +8,9 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.5.1"
+  version: "3.0.0"
   writes_org: "true"
+  org_needs: "qb-catalog,usage-tools,usage-management-license,rate-management-license"
   min_door: "knowledge"
   full_doors: "build"
 ---
@@ -18,6 +19,8 @@ metadata:
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Covers **metered/consumption products**: the QuantumBit consumption demo and the usage

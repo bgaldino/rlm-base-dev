@@ -155,9 +155,8 @@ state (an overlay applied, a job patched, a procedure active) and a setting no q
 in the skill's own steps. Keep a need coarse: about one per part of a build that skills lean on,
 with one to three things to look for. It is a spot check that the part is there, not a list of
 its contents. `"none"` says you read the skill for this and found nothing; no key says nobody
-has looked. The generator refuses a skill with `writes_org: "true"` and no key. One skill is
-let off for now, by name, in `ORG_NEEDS_NOT_DECLARED_YET` in `generate_skill_manifest.py`; add no
-other. It checks the key, not the prose: a misspelled `writes-org` is an unrelated key to it, and passes unless the skill also has an Org read-back.
+has looked. The generator refuses a skill with `writes_org: "true"` and no key. No skill is
+let off: `ORG_NEEDS_NOT_DECLARED_YET` in `generate_skill_manifest.py` is empty; add none. It checks the key, not the prose: a misspelled `writes-org` is an unrelated key to it, and passes unless the skill also has an Org read-back.
 A skill that only reads an org (no `writes_org`) may declare the key too, by the same two
 rules. Most such skills run nothing against an org and need not.
 
@@ -238,7 +237,6 @@ feature or setting brings those objects; for the first, the `dro-plans` row belo
 was ruled out. The document generation license, `DocumentTemplate` and, through
 the Tooling API, `McpServerDefinition` are present without the scratch features `DocGen` and
 `SalesforceHostedMCP`, so what those two add is not measured]
-[Open: `usage-consumption` has no key yet; it is the skill the generator lets off]
 [Open: whether the `rate` command of `txn-data-harness` also needs Rate Management, which the harness reads no
 object of]
 
@@ -250,6 +248,7 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 
 | Skill | `org_needs` | Why |
 |---|---|---|
+| `usage-consumption` | `"qb-catalog,usage-tools,usage-management-license,rate-management-license"` | Its asset builder and usage script name sample products, its orchestration calls an Apex class of an optional bundle or the flow, and it records, rates and validates usage on the rate card entries that its audit reads. `billing-license` is left out: no step of the skill needs Billing. `build-support` is left out: the skill names the decision table refresh in an example line, without a command |
 | `txn-data-harness` | `"qb-catalog,usage-tools,billing-license,usage-management-license"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. Its default run ends at a Posted invoice and first waits for the billing schedules that activation makes, and its settlement stages and standalone invoices are Billing too. One scenario uploads usage that the rating stage rates, so it needs the Usage Management license. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and, when there is none, stops with instructions at the stage that ingests a Posted invoice |
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-license,omnistudio-license,docgen-bundle"` | Two features the skill is about, and an optional bundle. Help asks for an OmniStudio license to use data mappers and a document generation license to generate [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. Its read-back queries one permission set, which stands in for the bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |

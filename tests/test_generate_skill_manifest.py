@@ -2194,8 +2194,8 @@ def test_the_org_needs_exception_is_still_needed():
     check("every skill in ORG_NEEDS_NOT_DECLARED_YET still writes to an org without the key; "
           "take one listed here out of that set in scripts/ai/generate_skill_manifest.py",
           done == [], done)
-    check("the exceptions do not grow: usage-consumption at most",
-          gen.ORG_NEEDS_NOT_DECLARED_YET <= {"usage-consumption"}, gen.ORG_NEEDS_NOT_DECLARED_YET)
+    check("no skill is let off: the exceptions do not come back",
+          not gen.ORG_NEEDS_NOT_DECLARED_YET, gen.ORG_NEEDS_NOT_DECLARED_YET)
 
 
 BLOCK_NEEDS = {
