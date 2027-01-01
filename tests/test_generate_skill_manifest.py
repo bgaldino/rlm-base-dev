@@ -1280,6 +1280,21 @@ def test_a_page_that_is_not_utf8_is_named():
               code != 0 and "skills/s/references/r.md" in out and "Traceback" not in out, out)
 
 
+def test_a_skill_file_that_cannot_be_read_is_named():
+    for label, skill_id in {"declared": "beta", "new": "delta"}.items():
+        with TemporaryDirectory() as root:
+            tree(root, [ALPHA, BETA])
+            page = Path(root, f"skills/{skill_id}/SKILL.md")
+            page.unlink()
+            page.mkdir()  # a folder where the file should be
+            before = index_read(root, ".claude/skill-manifest.yml")
+            for argv in ((), ("--check",)):
+                code, out = index_run(*argv, "--root", root)
+                check(f"a SKILL.md that is a folder is an error line with its path: {label}, {argv}",
+                      code == 1 and f"[ERROR] skills/{skill_id}/SKILL.md cannot be read (" in out
+                      and index_read(root, ".claude/skill-manifest.yml") == before, out)
+
+
 def test_a_region_away_from_the_heading_is_rewritten_in_place():
     body = f"# S\n\nIntro.\n\n{gen.NEEDS_BEGIN}\nSTALE-OLD\n{gen.NEEDS_END}\n\nMore.\n"
     with TemporaryDirectory() as root:
@@ -2360,6 +2375,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=516)
+    harness = Harness("generate_skill_manifest", expected=520)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

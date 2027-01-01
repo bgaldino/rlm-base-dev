@@ -651,7 +651,7 @@ def _new_entry(skill_id: str, root: Path, problems: list[str],
     """
     try:
         purpose = description(root / SKILLS_DIR / skill_id / "SKILL.md")
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         problems.append(f"{skill_id}: its SKILL.md description cannot be read ({exc}); fix it "
                         f"or add the entry by hand")
         return None
@@ -679,7 +679,7 @@ def _new_entry(skill_id: str, root: Path, problems: list[str],
              "      consumed_by_pmos: []"]
     try:
         return _regenerate_entry(entry, skill_id, root, listed)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         # Same as an existing entry: report it and leave the skill undeclared, rather than
         # aborting the run for every other skill.
         problems.append(f"{skill_id}: not added; {exc}")
@@ -727,7 +727,7 @@ def render(text: str, root: Path) -> Result:
             continue
         try:
             new = _regenerate_entry(body, skill_id, root, listed)
-        except ValueError as exc:
+        except (OSError, ValueError) as exc:
             result.problems.append(f"{skill_id}: left as written; {exc}")
             rendered.append(entry)
             continue
@@ -1580,6 +1580,9 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
         rel = f"{SKILLS_DIR}/{skill_id}/SKILL.md"
         try:
             meta = skill_metadata(root / rel)
+        except OSError as exc:  # a folder of that name, or a file this user may not read
+            problems.append(f"{rel} cannot be read ({exc.strerror})")
+            continue
         except ValueError as exc:
             problems.append(f"{rel}: its metadata cannot be read ({exc})")
             continue

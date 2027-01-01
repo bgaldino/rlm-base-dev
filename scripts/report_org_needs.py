@@ -101,7 +101,7 @@ def load(root: Path) -> tuple[dict[str, gen.Skill], dict[str, dict]]:
     try:
         skills, problems = gen.index_skills(root, gen._listed_files(root))
         needs, found = gen.check_org_needs(root, skills, complete=not problems)
-    except OSError as exc:  # a SKILL.md that is a folder, or that this user may not read
+    except OSError as exc:  # one that the generator does not report as a problem itself
         raise Unusable(f"{exc.filename or 'a skill file'} cannot be read "
                        f"({type(exc).__name__})") from exc
     if problems + found:
