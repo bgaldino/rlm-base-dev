@@ -228,12 +228,14 @@ class RuleQuotes(unittest.TestCase):
 
     def test_a_code_fence_in_a_quote_is_refused(self):
         self.refused("> - Never edit the output.\n>\n> ```\n> made up\n", 3, "code fence")
+        self.refused("> - Never edit the output.\n>\n> - ```\n> made up\n", 3, "code fence")
 
     def test_text_in_a_fence_of_the_page_is_no_match(self):
         # A blank line ends the item, so only the fence can keep it from matching.
         item = "\n- Never edit the output.\n\n"
         fenced = (f"```markdown\n{item}```\n", f"~~~\n{item}~~~\n", f"````\n```\n{item}```\n{item}````\n",
-                  "- Like this:\n\n  ```\n  - Never edit the output.\n\n  ```\n")
+                  "- Like this:\n\n  ```\n  - Never edit the output.\n\n  ```\n",
+                  f"- ```\n{item}  ```\n", f"2. ~~~\n{item}   ~~~\n")
         self.rule("- Never edit the output.")
         for example in fenced:
             with self.subTest(example=example):

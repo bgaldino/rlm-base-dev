@@ -46,7 +46,8 @@ SOURCE_LINE = re.compile(r"From `([^`]+)`:\s*")
 MARKER = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+")
 # A heading or a table row is a line of its own.
 OTHER_BLOCK = re.compile(r"\s*(?:#{1,6}\s|\|)")
-FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+# A code fence may open on the line of a list marker.
+FENCE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})")
 # A quote marker that is not in column one: indented, or inside a list item.
 INDENTED_QUOTE = re.compile(r"(?:\s|[-*+]\s|\d+[.)]\s)+>")
 EMPTY_ITEM = re.compile(r">\s*(?:[-*+]|\d+[.)])\s*")
