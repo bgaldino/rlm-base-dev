@@ -15,7 +15,9 @@ starts with the template's name; 130 stopped with Ctrl-C.
 Requires: the requests package, listed in requirements.txt beside this script, for create, upload, replace and download.
 
 `--dry-run` of a writing command reads the org, prints the change it would make and writes nothing. After a write, read
-the template back with `status`. No write is sent a second time: where a line says that a record may exist, look first.
+the template back with `status`. No write is sent a second time, with one exception: an activation that Ctrl-C interrupts
+in `update --reactivate` or `replace` is sent again when the template reads inactive. Where a line says that a record may
+exist, look first.
 A line says that nothing was written only when the REST API refused a create, an upload or the activation in `create`;
 after a write that the `sf` CLI reports as failed, the line says to check the org.
 

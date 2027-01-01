@@ -2078,6 +2078,11 @@ class TestTemplateManage:
             assert manage("download", "--template", "T", *self.ORG, "-o", "new.bin").code == 0
             assert (tmp_path / "new.bin").stat().st_mode == (tmp_path / "any").stat().st_mode
 
+    def test_help_names_the_one_write_that_is_sent_again(self, manage):
+        text = " ".join(manage("--help").out.split())
+        assert "No write is sent a second time, with one exception: an activation that Ctrl-C interrupts" in text
+        assert "is sent again when the template reads inactive" in text
+
     def test_id_given_as_the_name_has_15_or_18_characters(self, manage):
         for value in ("2dt0000000000001", "2dt00000000000001", "2dt000000000001\n"):
             ran = manage("status", value, *self.ORG)
