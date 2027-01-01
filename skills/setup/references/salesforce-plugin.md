@@ -78,9 +78,8 @@ relies on, as found there [Read: 2027-01-01, a clone; nothing from it run or ins
 | Its `setup` and `login` commands | In that plugin's `commands/` folder |
 | `platform-data-manage` | In that plugin and in `skills/` |
 
-`platform-soql-query` is also named, in
-[the MCP Server page](../../mcp-integration/references/mcp-door.md#reads-soql-on-the-rest-query-path), as a
-skill entry that server returns. That is not an install of the plugin, and the record does not cover it.
+This library's text also names `platform-soql-query`, as a skill entry that the Salesforce MCP Server returns.
+That is not an install of the plugin, and the record does not cover it.
 
 **What the record does not cover:**
 

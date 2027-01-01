@@ -1425,6 +1425,7 @@ foundations:
       related_skills:
         - decision-tables
         - setup-tiers
+        - sfdmu-data-plans
         - toolchain
 
     - id: pricing-debug
