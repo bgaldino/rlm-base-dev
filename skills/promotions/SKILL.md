@@ -218,7 +218,7 @@ Run each query after the write and compare; the task's own "Applied" log line is
   `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema, so confirm each field with
   `sf sobject describe` on the org before relying on the queries; treat an unknown field as unconfirmed.
 - **Pricing step:** wait until the task has ended. The version of `<procedure>`, the one step 1 logged, must be active:
-  `sf data query -q "SELECT ApiName, IsActive, LastModifiedDate FROM ExpressionSetVersion WHERE ApiName LIKE '<procedure>%'" --target-org <sf_alias_or_username>`.
+  `sf data query -q "SELECT ApiName, IsActive, LastModifiedDate FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>'" --target-org <sf_alias_or_username>`.
   `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <procedure> --params`
   must show one `PromotionExecution` step whose `RuleLibrary` is `RLM_SalesTransactionPromotions`; none after a remove.
 - **Line Rewards (step 8, a library the run made):** synchronous.
