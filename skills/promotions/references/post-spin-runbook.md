@@ -163,9 +163,13 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    and step 10 refuse that step as well. The removal takes out the steps that match this flow's on name, step
    type, action and parent, so a group built by hand that matches them is taken out too. The save of step 9
    and of the removal asks again on each read it builds from, its fresh read after switching the procedure off
-   included: a step that has become another element by then is refused before the PATCH, and the procedure is
-   left inactive ([Known limitations](#known-limitations)); the overlay's "may have partially applied" and
-   "half-written" lines do not apply then (no change to its steps was sent, so no re-import is needed). Rename such a step, and move it out of `ApplyPromotions` if it sits under it.
+   included: a step that has become another element by then is refused before the PATCH, and the task activates
+   the procedure again, unchanged, before it stops, when it was active before the run
+   ([Known limitations](#known-limitations)); the overlay's "may have partially applied" and "half-written"
+   lines do not apply then, nor, once it is active again, its "DEACTIVATED" and "still INACTIVE" lines for the
+   version (no change to its steps was sent, so no re-import is needed). A line about a procedure plan (still
+   inactive, or its state not read) still applies: run the command printed for it, or check that plan. Rename
+   such a step, and move it out of `ApplyPromotions` if it sits under it.
    [Repo: tasks/rlm_promotions_setup.py] It runs the checks the save of step 9 runs before its first write,
    through the same code: a part of the step or a changed one, an anchor step that is not at the top level, a
    version with no Rank, or a second active version stops the flow here. A
@@ -275,18 +279,27 @@ one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricin
 shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
 second run of the flow; 264, one Enterprise scratch org each] [Open: a whole rebuild]
 
-On an org that prices with a procedure of its own, the deploy leaves that procedure and its step alone, but
-`configure_revenue_settings` clears the selection and then saves the shipped procedure. While Promotions for
-Transactions is on and the shipped procedure lacks the step, the page refuses that save: the task ends with exit 1
-and **no pricing procedure is selected**, so quotes do not price. To go on, in this order (expected, not
-measured): with no procedure selected, run `prepare_promotions_default`, which then adds the step to the shipped
-procedure; resume the build;
-then select your own procedure again on the Revenue Settings page. It still has its step. The warning of
-`activate_and_deploy_expression_sets` says the same. [Measured: 2026-12-31, 264, Enterprise scratch org, the
-deploy task after a hand deactivation, then `configure_revenue_settings`; the read-back showed the selection empty
-and your own procedure unchanged] [Open: a whole rebuild; control: a rebuild over an org on the shipped one] The same
-holds where somebody selected another procedure by hand after the flow ran. Both procedures then have the step: to
-switch promotions off later, take it out of each ([switch promotions off](#switch-promotions-off), step 1).
+On an org that prices with a procedure of its own, the deploy leaves that procedure and its step alone
+[Measured: 2026-12-31, 264, Enterprise scratch org, the deploy task after a hand deactivation: your own
+procedure unchanged]. `configure_revenue_settings` keeps it selected: run without a `pricing_procedure` option,
+as the build runs it, it reads the page first, and when the page selects a procedure other than the shipped one
+it logs a warning that names it, leaves that selection as it is and sets the rest of the page. With none
+selected it checks the shipped procedure's context and then tries to select it, as on a fresh build; while
+Promotions for Transactions is on, the page refuses that save, since the shipped procedure has no step
+(measured above). [Repo: tasks/rlm_configure_revenue_settings.py]
+[Open: a whole rebuild over such an org] The same holds where somebody selected another procedure by hand after
+the flow ran: that one has the step only if it was added to it; one selected while Promotions for Transactions
+was on has it, since the page refuses one without the step then. To switch promotions off later, take the step
+out of each procedure that carries it ([switch promotions off](#switch-promotions-off), step 1).
+
+To select the shipped procedure there instead: while Promotions for Transactions is on, the page refuses it
+without the step, so clear the selection on the page, run `prepare_promotions_default` (with none selected it
+adds the step to the shipped procedure), then `configure_revenue_settings`, which then selects it; quotes do not
+price while none is selected. With Promotions for Transactions off, pass the option:
+
+```bash
+cci task run configure_revenue_settings --org <cci_alias> -o pricing_procedure "RLM Revenue Management Default Pricing Procedure"
+```
 
 ### How the libraries are made
 
@@ -396,12 +409,12 @@ refuses until the setting is on again. [Measured: 2026-12-28 and 2026-12-30, 264
    cci task run remove_promotion_execution_step --org <cci_alias>
    ```
 
-   The task takes the step out of the procedure the page selects only. After the recovery in
-   [after a rebuild](#after-a-rebuild) the shipped procedure has it too, and pricing set up apart from that page can
-   still use it. Select the shipped procedure on the Revenue Settings page (it still has the step, so the page saves
-   it) and run the task once more. Select yours again only after step 2: while Promotions for Transactions is on,
-   the page refuses a procedure without the step. Do not clear the selection instead: quotes do not price while
-   none is selected.
+   The task takes the step out of the procedure the page selects only. Another procedure can carry it too (the
+   shipped one, when the flow ran while it was selected), and pricing set up apart from that page can still use
+   it. Select that procedure on the Revenue Settings page (while it has the step, the page saves it) and run the
+   task once more. Select yours again only after step 2: while Promotions for Transactions is on, the page
+   refuses a procedure without the step. Do not clear the selection instead: quotes do not price while none is
+   selected.
 
 2. On the Revenue Settings page, switch **Promotions for Transactions** off, reload, and check that it stayed off. That
    also clears the default library, which no deploy can do. Do this right after step 1: until then the page refuses to
@@ -643,15 +656,30 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   definition skips the step. [Repo: tasks/rlm_promotions.py] [Measured: 2026-12-31, 264, one Enterprise scratch
   org (fresh harness build): with a copy of the shipped procedure selected, it was refused while the copy had no
   step and applied once the copy had it; the same quote applied and reverted with the shipped one selected]
-- **A refusal after the switch-off leaves the procedure inactive:** when the save's fresh read after switching the
-  procedure off is refused (a step that has become another element, or another context), pricing with it stops until
-  it is active again. Nothing in it was changed; the message names the command that activates it again,
+- **A refusal after the switch-off:** when the save's fresh read after switching the procedure off is refused
+  (any refusal while the change is worked out, before the PATCH: a step that has become another element,
+  another context, a missing placement anchor, or the local check of the merged definition), no change was
+  sent. The run restores the procedure plans it switched off, then the task activates the procedure again,
+  unchanged, and stops with the refusal, which says the procedure is active again. The restore of a plan is a
+  write with no read: only the read of the procedure's health shows the plans, and a line from it about a plan
+  (still inactive, or its state not read) still applies, as that message says. A procedure that was
+  inactive before the run stays inactive, and the message says so, with no command. Both hold only when a read
+  in the run confirms each write of that recovery. When a write of it, or the read after it, fails (the
+  switch-off, the restore of a plan, the activation, or the read of the procedure's health), the message names
+  that failure (with an error class, except for the health read) and the refusal, whatever the state before
+  the run, and says that the state of the procedure version and of the procedure plans that use it is not
+  confirmed: check both. It gives the command that activates the procedure,
   `python3 skills/expression-sets/scripts/activate_expression_set.py --target-org <sf_alias_or_username>
   --expression-set <procedure> --version <Id> --activate --no-cascade --confirm`, with the version Id from the
-  DEACTIVATED line above it. `--no-cascade` leaves procedure plans alone: without it other plan versions that use the
-  procedure would be activated too. The run restores the plans it switched off, unless a restore command for a plan
-  is printed above the message: run that too. When a restore fails as well, the error names only the class of
-  that failure, then this message. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
+  DEACTIVATED line above it, to run only if the version was active before the run and reads inactive now.
+  `--no-cascade` leaves procedure plans alone: without it other plan versions that use the procedure would be
+  activated too. Then check the procedure plans that use the procedure, and activate any the run switched off:
+  a restore command for a plan printed above comes from the read of the procedure's health after the failure,
+  and when that read fails as well, the lines above say so and no plan command is printed. Not measured on an
+  org. [Repo: tasks/rlm_promotions_setup.py] The fresh read itself failing is not a refusal: the procedure
+  stays inactive, as before, and the overlay's lines above name the version. Nor is a failure once the PATCH
+  was tried: the procedure is not activated.
+  [Repo: tasks/rlm_promotions_setup.py]
 - **The library as read at the start of a run:** one read, before a task writes, decides, and every check of
   that run compares with that read, the save's fresh read after the switch-off too; step 8 reads again to verify
   what it made. A library that
@@ -671,13 +699,13 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 |---------|-------|-----|
 | Configure stops with "there's no active Promotions Rule Library" | `enableGlobalPromotionsForRevenueCloud` is on and no default library is set | [Open the configurator again](#open-the-configurator-again) |
 | Configure hangs behind a spinner | The default library is on the cart context | The same section |
-| Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>`; on an org on its own procedure, where the build stopped, see [after a rebuild](#after-a-rebuild) |
+| Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>`; on an org on its own procedure the build keeps it selected, with its step: see [after a rebuild](#after-a-rebuild) |
 | Prices keep a discount although promotions are off | The pricing step is still there | [Switch promotions off](#switch-promotions-off), step 1 |
 | "which this flow did not make" or "already runs promotions from another library" | The org has its own promotions setup | Use `manage_promotions` on its own, or follow the message to replace it |
 | "The default pricing procedure on the Revenue Settings page is ..., and N pricing procedures have that label" or "... no pricing procedure on a context definition has that label" | The page's label names several procedures, or none. The task changed no promotions setup; in a flow, earlier steps may have | Give one of them another label, or select the procedure again, and rerun |
 | "... has no step Applybundlebasedadjustments, which the Promotion Execution step goes after" | The selected procedure lacks the step the flow places the Promotion Execution step after. Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
 | "... does not resolve ..., which the Promotion Execution step reads or writes" | No variable of the selected procedure's version and no step parameter or condition in it was found to use those names (a formula is not read). Nothing of the promotions setup was changed by that task | Add the step to that procedure by hand, with names its context definition has: [what the step needs](promotion-execution-and-side-panel.md#promotion-execution-step-path) |
-| "... is on the context definition ... (or on no context definition whose name could be read), not on RLM_SalesTransactionContext" | The selected procedure is on another context definition (or one of its context rows has no name in text, which refuses also beside `RLM_SalesTransactionContext`; of two readable names, one `RLM_SalesTransactionContext` passes), and the platform saves a Promotion Execution step only with a library on the procedure's context, so this flow cannot set that procedure up. Refused before the save switched the procedure off, the task changed no promotions setup. Refused at the save's fresh read after the switch-off, the message says the procedure is inactive: its steps are unchanged | Select a pricing procedure on `RLM_SalesTransactionContext`, or a copy of one, and rerun. A procedure left inactive: run the command in the message ([Known limitations](#known-limitations)) |
+| "... is on the context definition ... (or on no context definition whose name could be read), not on RLM_SalesTransactionContext" | The selected procedure is on another context definition (or one of its context rows has no name in text, which refuses also beside `RLM_SalesTransactionContext`; of two readable names, one `RLM_SalesTransactionContext` passes), and the platform saves a Promotion Execution step only with a library on the procedure's context, so this flow cannot set that procedure up. Refused before the save switched the procedure off, the task changed no promotions setup. Refused at the save's fresh read after the switch-off, the message says the procedure is active again: its steps are unchanged | Select a pricing procedure on `RLM_SalesTransactionContext`, or a copy of one, and rerun. A procedure left inactive (the restore of a procedure plan failed), or not confirmed active (its activation after the refusal, or the read that confirms it, failed): check it, and if it is inactive, run the command in the message ([Known limitations](#known-limitations)) |
 | "Rule library RLM_SalesTransactionPromotions is on ..., not on RLM_SalesTransactionContext" | The library of this flow's name is on another context definition; this flow completes an existing Draft and changes no other library. The task changed no promotions setup | Delete that library and rerun, if it can be deleted: one that a pricing procedure names, or that ever held a compiled promotion, cannot be ([Delete (by hand)](#delete-by-hand)). Otherwise this flow cannot set promotions up on that org: leave the library in place and use `manage_promotions` on its own, with `ruleLibraryName` |
 | "enableGlobalPromotionsForRevenueCloud is off, so promotions are switched off" | Somebody switched promotions off, or the org was set up with the `tso` flag on | To have promotions: `cci flow run prepare_promotions --org <cci_alias>` with the `tso` flag off |
 | "has a part of the promotions step, or a changed one" | An earlier run was interrupted, or somebody edited the step | `cci task run remove_promotion_execution_step --org <cci_alias>`, then the flow |

@@ -429,7 +429,6 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `access_set`: `core_groups`
 10. **task** `assign_org_access`
    - `access_set`: `core_groups`
-   - `tolerant`: `True`
 12. **task** `assign_org_access`
    - `access_set`: `tso_member_permission_sets`
    - `tolerant`: `True`
@@ -787,7 +786,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 
 ### `prepare_promotions_default`
 
-ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except with the tso flag on; this flow runs them with the flag on too. Gives an org with the Unified Promotions settings on a working default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the org's default pricing procedure, and that library as the org's default promotions library. PRICING IS OFFLINE for a few minutes while the step is added. A second run changes no promotions setup. Run it again after a rebuild (activate_and_deploy_expression_sets deploys the shipped procedure, which never has the step). Expected, not measured in a rebuild: on an org that priced with its own procedure, configure_revenue_settings saves the shipped one, which the page refuses: that task fails and leaves no procedure selected, so quotes do not price. With none selected, run this flow, which adds the step to the shipped procedure, resume the build, then select your own procedure again on the Revenue Settings page. Refuses an org that already has another default promotions library or Promotion Execution step, whose default pricing procedure cannot be set up (see check_default_pricing_procedure), or where enableGlobalPromotionsForRevenueCloud is off.
+ON DEMAND ONLY; no flow runs it. prepare_promotions runs the same tasks, except with the tso flag on; this flow runs them with the flag on too. Gives an org with the Unified Promotions settings on a working default: a promotions rule library on RLM_SalesTransactionContext, the Promotion Execution step in the org's default pricing procedure, and that library as the org's default promotions library. PRICING IS OFFLINE for a few minutes while the step is added. A second run changes no promotions setup. Run it again after a rebuild on the shipped procedure (activate_and_deploy_expression_sets deploys it, and it never has the step). On an org that priced with its own procedure, a rebuild leaves that procedure and its step alone, and configure_revenue_settings keeps it selected, with a warning. Refuses an org that already has another default promotions library or Promotion Execution step, whose default pricing procedure cannot be set up (see check_default_pricing_procedure), or where enableGlobalPromotionsForRevenueCloud is off.
 
 **Steps:**
 

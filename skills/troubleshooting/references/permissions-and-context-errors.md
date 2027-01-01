@@ -17,9 +17,10 @@ then polls. If it times out:
 
 ### Core group refused: "The user license doesn't allow the permission: UseTemplatedApp"
 
-**Symptom:** `core_groups` logs `2 refused` for `RLM_RCB` and `RLM_RMI` and the build goes on, then
-`deploy_post_billing` fails because an action such as
-`createBillingSchedulesFromBillingTransaction` cannot be found.
+**Symptom:** `core_groups` logs `2 refused` for `RLM_RCB` and `RLM_RMI` and the build stops at
+`prepare_core` step 10. A build from before that step failed on a refusal went on, and stopped at
+`deploy_post_billing` because an action such as `createBillingSchedulesFromBillingTransaction`
+cannot be found.
 **Cause:** the user had no license that allows `UseTemplatedApp`, which the platform adds to both
 groups. `assign_feature_psls` step 3 assigns `EinsteinAnalyticsPlusPsl` for this on every build; a
 build from before that change skipped it with `analytics` off.
