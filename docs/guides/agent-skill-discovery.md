@@ -181,7 +181,7 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 Checked on 2026-12-22 and 2026-12-23, after the move. The library held 53 skills, and 54 (with
 `setup`) for the two rows that say "during a session". Those two rows are also the only ones that loaded a
 skill in a session, in Claude Code; the others cover installing, updating and listing. From a clone, a skill was loaded in
-Cursor only ([verification coverage](#verification-coverage)). For a short time after
+Cursor and, on 2027-01-01, in the GitHub Copilot CLI ([verification coverage](#verification-coverage)). For a short time after
 the move the repository kept a link to `skills/` at the old path, `.cursor/skills`. The two
 `npx skills update` results that compare all 53 skills come from the repository without that link; the plugin,
 `npx skills add` and `--discover` results come from when it was there, except the two "during a session" rows.
