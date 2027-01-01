@@ -1776,8 +1776,9 @@ tasks:
       as NOT OFFERED and skipped. metadata_experts and salesforce_api_context are never
       activated. -o operation list also checks the servers configure_mcp_servers manages.
       In a flow with the tso flag on, ensure is refused, whatever options the flow passes; list
-      and dry run still run. Run by hand outside a flow, it ensures the rows whatever the tso flag. Same class as configure_mcp_servers, with -o salesforce_mcp_server True.
-    class_path: tasks.rlm_mcp.ConfigureMcpServers
+      and dry run still run. Run by hand outside a flow, it ensures the rows whatever the tso flag. It is
+      configure_mcp_servers bound to -o salesforce_mcp_server True: a false value is refused.
+    class_path: tasks.rlm_mcp.ConfigureSalesforceMcpServer
     options:
       operation: ensure
       salesforce_mcp_server: true

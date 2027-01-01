@@ -947,6 +947,26 @@ class ConfigureMcpServers(BaseTask):
         return record_id
 
 
+class ConfigureSalesforceMcpServer(ConfigureMcpServers):
+    """configure_salesforce_mcp_server: ConfigureMcpServers bound to salesforce_mcp_server True, so no
+    option can switch it to another write set. A false value is refused before any request; blank is
+    unset and keeps the mode."""
+
+    task_options = dict(ConfigureMcpServers.task_options, salesforce_mcp_server={
+        "description": "Always true for this task; blank is unset, and any other value is refused.",
+        "required": False,
+    })
+
+    def _run_task(self):
+        given = option_text(self.options.get("salesforce_mcp_server"), "salesforce_mcp_server", TaskOptionsError)
+        if given is not None and not option_flag(given, "salesforce_mcp_server", TaskOptionsError):
+            raise TaskOptionsError(
+                "configure_salesforce_mcp_server always runs with salesforce_mcp_server True; use "
+                "configure_mcp_servers for the other servers.")
+        self.options["salesforce_mcp_server"] = True
+        super()._run_task()
+
+
 # ─── prepare_mcp steps 1 and 6 ──────────────────────────────────────────────
 
 # The one refusal deploy_post_mcp tolerates, with its two dependents below: on an org

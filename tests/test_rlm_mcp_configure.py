@@ -1375,6 +1375,78 @@ def test_toolkit_assignment_read_back_passes_when_the_org_kept_it():
     assert any("FROM PermissionSetAssignment WHERE" in q for q in sf.queries), sf.queries
 
 
+
+# ─── configure_salesforce_mcp_server is bound to the three rows ──────────────
+
+def _named_task_run(task_name, overrides):
+    """Run the cumulusci.yml task's class with its options merged under `overrides`, as CCI merges
+    runtime options over task defaults. Returns (error or None, calls)."""
+    import importlib
+    config, _ = _prepare_mcp_steps()
+    entry = config["tasks"][task_name]
+    module, cls = entry["class_path"].rsplit(".", 1)
+    base = getattr(importlib.import_module(module), cls)
+    calls = []
+
+    class T(FakeTask, base):
+        def _preflight(self):
+            calls.append("preflight")
+
+        def _preflight_custom(self):
+            calls.append("preflight_custom")
+
+        def _ensure_hosted(self, wanted):
+            calls.append(("hosted", [n for n, _ in wanted]))
+
+        def _ensure_custom_server(self):
+            calls.append("custom")
+
+        def _report(self):
+            pass
+
+    t = T()
+    t.options = dict(entry.get("options", {}), **overrides)
+    t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
+    t.project_config = type("P", (), {"project__custom__mcp_custom_server": False,
+                                      "project__custom__tso": True})()
+    t.flow = object()
+    try:
+        t._run_task()
+    except Exception as e:
+        return str(e), calls
+    return None, calls
+
+
+def test_salesforce_only_task_refuses_an_override_to_another_write_set():
+    for value in (False, "false", "0"):
+        err, calls = _named_task_run("configure_salesforce_mcp_server", {"salesforce_mcp_server": value})
+        assert err and "salesforce_mcp_server" in err and calls == [], (value, err, calls)
+    # Blank is unset, so the task keeps its one mode: in a tso flow, refused like the default.
+    for value in ("", "  ", None):
+        err, calls = _named_task_run("configure_salesforce_mcp_server", {"salesforce_mcp_server": value})
+        assert err and "tso" in err and calls == [], (value, err, calls)
+
+
+def test_salesforce_only_task_writes_only_the_three_rows_whatever_else_is_passed():
+    import importlib
+    config, _ = _prepare_mcp_steps()
+    module, cls = config["tasks"]["configure_salesforce_mcp_server"]["class_path"].rsplit(".", 1)
+    base = getattr(importlib.import_module(module), cls)
+    for overrides in ({"salesforce_mcp_server": "  "}, {"custom_server": "True", "platform_servers": "True"}):
+        t = type("T", (FakeTask, base), {"_preflight": lambda self: None, "_report": lambda self: None})()
+        t.options = dict(config["tasks"]["configure_salesforce_mcp_server"]["options"], **overrides)
+        t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
+        t._run_task()  # no flow: tso does not stop it
+        assert [b["DeveloperName"] for _, b in t.creates] == SF_SERVERS, (overrides, t.creates)
+
+
+def test_configure_mcp_servers_keeps_the_opt_in_option():
+    err, calls = _named_task_run("configure_mcp_servers", {"salesforce_mcp_server": "True", "dry_run": "True"})
+    assert err is None and calls == ["preflight", ("hosted", SF_SERVERS)], (err, calls)
+    err, calls = _named_task_run("configure_mcp_servers", {})
+    assert err is None and calls == ["preflight", ("hosted", [n for n, _ in rlm_mcp.CORE_HOSTED])], (err, calls)
+
+
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 if __name__ == "__main__":

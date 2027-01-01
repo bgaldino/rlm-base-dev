@@ -1554,9 +1554,9 @@
 
 ### `configure_salesforce_mcp_server`
 
-**Description:** Activate only the Salesforce MCP Server access rows (McpServerAccess via the Tooling API): platform_headless, platform_sobject_reads and industries_pricing_ngp. No Revenue Cloud, platform or custom server is touched. A row the org is not offered is reported as NOT OFFERED and skipped. metadata_experts and salesforce_api_context are never activated. -o operation list also checks the servers configure_mcp_servers manages. In a flow with the tso flag on, ensure is refused, whatever options the flow passes; list and dry run still run. Run by hand outside a flow, it ensures the rows whatever the tso flag. Same class as configure_mcp_servers, with -o salesforce_mcp_server True.
+**Description:** Activate only the Salesforce MCP Server access rows (McpServerAccess via the Tooling API): platform_headless, platform_sobject_reads and industries_pricing_ngp. No Revenue Cloud, platform or custom server is touched. A row the org is not offered is reported as NOT OFFERED and skipped. metadata_experts and salesforce_api_context are never activated. -o operation list also checks the servers configure_mcp_servers manages. In a flow with the tso flag on, ensure is refused, whatever options the flow passes; list and dry run still run. Run by hand outside a flow, it ensures the rows whatever the tso flag. It is configure_mcp_servers bound to -o salesforce_mcp_server True: a false value is refused.
 
-**Class:** `tasks.rlm_mcp.ConfigureMcpServers`
+**Class:** `tasks.rlm_mcp.ConfigureSalesforceMcpServer`
 
 **Options:**
 
