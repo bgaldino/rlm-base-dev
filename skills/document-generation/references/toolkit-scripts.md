@@ -74,7 +74,7 @@ it, and options are spelled out in full.
 | execute | the ODT ran and answered | the org holds no ODT of that name, its type could not be told, or the call failed | wrong options, an input file that cannot be used, an ODT of another type, no `sf` CLI, or an org that cannot be read |
 | create | the ODT and all its items were created (or `--dry-run`, `--example`) | the ODT or an item is not shown to be created | wrong options, a spec that cannot be used, no `sf` CLI, or an org that cannot be read |
 
-| template_manage | done, `--dry-run`, or nothing to change | a failed query, a template or a file that the org does not hold, a write that the org refused or that is not proven, a download into a folder whose file system takes no hard link | wrong options, a local file that is missing, not a `.docx`, not writable or already there, no `sf` CLI, no `requests` package, an org that cannot be read, or `upload`/`replace` with a library file whose title only starts with the template's name |
+| template_manage | done, `--dry-run`, or nothing to change | a failed query, a template, or a file to download, that the org does not hold, a write that the org refused or that is not proven, a download into a folder whose file system takes no hard link | wrong options, a local file that is missing, not a `.docx`, not writable or already there, no `sf` CLI, no `requests` package, an org that cannot be read, or `upload`/`replace` with a library file whose title only starts with the template's name |
 | template_generate | the document was generated (or `--dry-run`) | a template the org does not hold, a failed query, a process that is not shown to be created, that ended in failure, or that did not end within `--timeout` | wrong options, no `sf` CLI, or an org that cannot be read |
 | template_extract_tokens | done, also when the template and the mapper differ | a mapper the org does not hold, or a failed query | wrong options, a template that is missing or not a readable `.docx`, no `sf` CLI, or an org that cannot be read |
 | template_build | done | the work failed | wrong options or no command, a layout file or a `.docx` that is missing or cannot be read, a layout or `--tokens` that is not a JSON object, or no `python-docx` package |
@@ -111,8 +111,9 @@ HTTP status, code and fields. No REST call follows a redirect. `docgen_template_
 text for a process that ended in failure.
 
 `upload` and `replace` make the template's link to its file when it is missing. A library file whose title only starts
-with the template's name is exit 2, with its id: give it as `--content-doc-id` if it is the one. `status` and `download`
-warn about such a partial match and go on.
+with the template's name is exit 2, with its id: give it as `--content-doc-id` if it is the one. With no link,
+`status` and `download` use a single partial match, with a warning; with two or more, `download` exits 1 before any token
+request. With no link and no library file, `status` prints "not resolved" and exits 0.
 
 `docgen_template_generate.py --dry-run` prints the template, the record, the type and `Dry-run DGP payload:` with the
 JSON it would send, and creates no process. Without it, the process counts as created when the CLI exits 0 and its answer
