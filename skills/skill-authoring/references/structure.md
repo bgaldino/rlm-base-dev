@@ -169,9 +169,11 @@ runs the code block below as it stands, in the main parser and in subcommands.
 out alone, and run the script from there, started from an empty folder. A plugin install does not do: it is a copy of
 the whole repository, so a file that is missing from the skill is found there. The PR names the commands that were
 run, says where every file landed, and says that nothing was written outside the output folder, except to a path
-given on the command line. The run does the script's real work, not only `--help`, with `PYTHONDONTWRITEBYTECODE` not
-set, and the PR says that the skill's folder is as it was before. The reviewer checks this, and the PR does not merge
-without it. A script that says it needs a clone is run in one instead, started from an empty folder outside it.
+given on the command line. The run does the script's real work, not only `--help`, with `PYTHONDONTWRITEBYTECODE` and
+`PYTHONPYCACHEPREFIX` both not set (the repository's `.envrc` sets the second, so start it with
+`env -u PYTHONDONTWRITEBYTECODE -u PYTHONPYCACHEPREFIX`): with either one, bytecode that the script would leave in the
+skill does not show. The PR says that the skill's folder is as it was before. The reviewer checks this, and the PR does
+not merge without it. A script that says it needs a clone is run in one instead, started from an empty folder outside it.
 
 **Known gaps.** The three scripts that were in skills before this contract, and the MCP scripts, do not meet every row, and the lint
 has two limits to know about when a script moves. The changes to `ledger.py` and `org_truth.py` are tracked.

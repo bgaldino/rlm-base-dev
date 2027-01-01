@@ -806,7 +806,9 @@ CHECKS = [
         # Every file that names the Node major line, so bumping any one alone runs the check that
         # they still agree with .nvmrc. Its own check rather than a STDLIB_SUITES entry: a Dockerfile
         # or workflow edit should cost this sub-second suite, not the whole offline bundle.
-        triggers=[".nvmrc", ".envrc", "package.json", "docker/Dockerfile", ".github/workflows/",
+        # .gitignore: it also checks that the bytecode cache .envrc sets up is ignored.
+        triggers=[".nvmrc", ".envrc", ".gitignore", "package.json", "docker/Dockerfile",
+                  ".github/workflows/",
                   "scripts/bash/update-toolchain.sh", "tests/test_node_line.py",
                   # The instructions that name the line, which the suite also compares. Every
                   # guide, since the suite also checks none of them loads nvm a second way or
