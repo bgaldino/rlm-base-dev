@@ -40,7 +40,7 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 - **DO NOT** use standard `input_text` for LWC inputs — use native setter pattern
 - **DO NOT** put an authenticated (`sf org open --url-only`) URL in a Robot variable, keyword argument, return value or `Go To` — it carries a live session that lands in `output.xml`/`log.html`. Navigate with `Go To Authenticated Page` (`SessionUrlGuard.py`); see **Session URLs** below
 - **DO NOT** commit a behavioral robot change (keywords, locators, `Execute JavaScript`/DOM logic, click targets, wait/assert flow) **or** its Python task wrapper as verified — or merge it — on `robot --dryrun` alone. Run the affected suite against a live scratch org first. Dryrun never launches a browser. Exempt: comment/`[Documentation]`-only edits, and resource files with no behavioral change.
-- **DO NOT** put a raw value in SOQL in `SalesforceAPI.py`: pass an Id through `_validate_salesforce_id`, text through `_soql_escape`
+- **DO NOT** put a raw value in SOQL in `SalesforceAPI.py`: pass an Id through `_validate_salesforce_id`, text through `_soql_escape`. That handles apostrophes only, so never text that can hold a backslash or a line break
 - **DO NOT** run `ui_check.py set-password --confirm` for a user who is not a test user: it overwrites the password, and the old one cannot be put back
 
 ## Session URLs — never in Robot results
