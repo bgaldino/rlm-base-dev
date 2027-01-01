@@ -21,10 +21,10 @@ Promotions for Transactions is off; only the removal works there.
 All of it works on one procedure: the default pricing procedure selected on the Revenue Settings page, or the shipped
 one when none is selected. CheckDefaultPricingProcedure runs first in both flows, and each setup task and the removal
 ask the same first. A label that names no procedure or more than one, a procedure without the step the Promotion
-Execution step goes after, one that does not resolve a name that step reads or writes, or a selected one on another
-context definition than the library's, is refused before any promotions setup is written; so is a save the overlay
-task would refuse (its own read-only checks run first). The question opens a page in a
-browser. On a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here.
+Execution step goes after, one that does not resolve a name that step reads or writes, or a selected one not on
+RLM_SalesTransactionContext (the context the flow makes its library on), is refused before any promotions setup is
+written; so is a save the overlay task would refuse (its own read-only checks run first). The question opens a page
+in a browser. On a scratch org whose user must set a new password, the sign-in sets one first, as in every browser step here.
 """
 import json
 import subprocess
@@ -177,7 +177,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
 
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
-        flow's name that is another element, and, for an add, on a procedure on another context than the library's.
+        flow's name that is another element, and, for an add, on a procedure not on RLM_SalesTransactionContext.
         Both reads a save builds from go through it: the preflight's and the fresh one after the switch-off."""
         versions = definition.get("versions") or []
         if versions:
