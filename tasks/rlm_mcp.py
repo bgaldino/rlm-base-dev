@@ -7,7 +7,8 @@ server only) the ``RLM_CloneSalesTransaction`` invocable and its
 ``RLM_McpSalesTransactions`` permission set. This task writes, through the Tooling API:
 
   * the activations of the hosted servers in the lists below (``McpServerAccess``); the GA
-    Salesforce MCP Server (``platform_headless``) is not among them
+    Salesforce MCP Server rows (``platform_headless`` and two others) are activated only
+    by ``-o salesforce_mcp_server True``, alone
   * the custom ``RLMSalesTransactions`` server: ``McpServerDefinition``,
     its ``McpServerToolDefinition`` tools, and their
     ``McpServerToolApiDefinition`` bindings, plus its own access record
@@ -49,10 +50,14 @@ from tasks.soql_utils import option_flag, option_text, project_api_version, soql
 try:
     from cumulusci.core.tasks import BaseTask
     from cumulusci.core.exceptions import TaskOptionsError, CommandException
+    from cumulusci.salesforce_api.exceptions import MetadataApiError
+    from cumulusci.tasks.salesforce import Deploy
+    from cumulusci.tasks.salesforce.users.permsets import AssignPermissionSets
 except ImportError:  # pragma: no cover - offline import path
-    BaseTask = object
+    BaseTask = Deploy = AssignPermissionSets = object
     TaskOptionsError = Exception
     CommandException = Exception
+    MetadataApiError = Exception
 
 
 # Hosted servers the Revenue Cloud MCP path needs. DeveloperName is the registered
@@ -88,19 +93,50 @@ def core_hosted(api_version: Any) -> Tuple[Tuple[str, str], ...]:
 # sobject-all exposes read/write across every object in the org, which is a wider
 # grant than the Revenue Cloud servers above and should be a deliberate choice.
 # headless-360 (Beta) retires 2027-03-08; its GA replacement, the Salesforce MCP Server
-# (platform_headless, 264.15+), needs a registered agent and is not managed here yet.
+# (platform_headless), is in SALESFORCE_MCP_SERVER below, not here.
 PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
     ("platform_sobject_all", "sobject-all"),
     ("platform_headless_360", "headless-360"),
 )
 
+# The GA Salesforce MCP Server access rows, activated alone by `-o salesforce_mcp_server True`
+# (prepare_mcp, mcp on and tso off). The platform_headless label is the one Setup shows
+# [Repo: skills/mcp-integration/references/salesforce-mcp-server.md]; the other two labels
+# are taken from their names [inferred], and a differing label only warns. platform_sobject_reads
+# was activated this way and read back Active; industries_pricing_ngp is the DeveloperName
+# recorded on the same org. [Measured: 2026-12-27 PST, 264.15 scratch org]
+SALESFORCE_MCP_SERVER: Tuple[Tuple[str, str], ...] = (
+    ("platform_headless", "headless"),
+    ("platform_sobject_reads", "sobject-reads"),
+    ("industries_pricing_ngp", "pricing-ngp"),
+)
+
+# Servers this task never activates, whatever its lists or options say: a DeveloperName
+# containing one of these (any case, any prefix) is dropped with a log line.
+NEVER_ACTIVATED: Tuple[str, ...] = ("metadata_experts", "salesforce_api_context")
+
+
+def never_activated(developer_name: str) -> bool:
+    name = developer_name.lower()
+    return any(blocked in name for blocked in NEVER_ACTIVATED)
+
 # Rejections that say a registered hosted server is not offered to this org. A name the
 # platform does not register is NOT here: it reads as a custom server ("McpServerId is
-# required"), which means the core_hosted list is wrong and must fail.
+# required"), which means the core_hosted list is wrong and must fail (the
+# SALESFORCE_MCP_SERVER rows are the one exception, below).
 # [Platform behaviour, traced] [Measured: 2026-11-28, 264, fresh scratch org]
 HOSTED_UNAVAILABLE_MARKS: Tuple[str, ...] = (
     "FUNCTIONALITY_NOT_ENABLED",
     "isn't available to your org",
+)
+
+# The reply to a name the platform does not register. For SALESFORCE_MCP_SERVER rows only,
+# it is NOT OFFERED as well: a 264 patch before 264.15 does not register them, and the build
+# goes on without them. That such an org returns this reply is read from the comments above,
+# not measured on one. [Repo: tasks/rlm_mcp.py] [inferred] For any other row it still fails.
+UNREGISTERED_NAME_MARK = "McpServerId is required"
+SALESFORCE_MCP_SERVER_UNAVAILABLE_MARKS: Tuple[str, ...] = HOSTED_UNAVAILABLE_MARKS + (
+    UNREGISTERED_NAME_MARK,
 )
 
 # From the Tooling API rejection `No "<id>" identifier found for source "CONNECT"`:
@@ -166,6 +202,16 @@ class ConfigureMcpServers(BaseTask):
             ),
             "required": False,
         },
+        "salesforce_mcp_server": {
+            "description": (
+                "If true, activate only the Salesforce MCP Server access rows "
+                f"({', '.join(name for name, _ in SALESFORCE_MCP_SERVER)}): no Revenue Cloud, "
+                "platform or custom server. With operation list it also checks the servers "
+                "configure_mcp_servers manages. Defaults to false; blank is unset, and a list or an "
+                "unparseable value is refused."
+            ),
+            "required": False,
+        },
         "custom_server": {
             "description": (
                 "If false, skip the custom RLMSalesTransactions server and configure "
@@ -213,7 +259,11 @@ class ConfigureMcpServers(BaseTask):
         self.warnings: List[str] = []
 
         wanted_hosted = list(core_hosted(self.api_version))
-        if option_flag(self.options.get("platform_servers"), "platform_servers", TaskOptionsError):
+        platform = option_flag(self.options.get("platform_servers"), "platform_servers", TaskOptionsError)
+        salesforce_only = option_flag(
+            self.options.get("salesforce_mcp_server"), "salesforce_mcp_server", TaskOptionsError
+        )
+        if platform:
             wanted_hosted.extend(PLATFORM_HOSTED)
 
         # Absent flag counts as on, the historical default. prepare_mcp's `when:` reads an
@@ -228,8 +278,19 @@ class ConfigureMcpServers(BaseTask):
         self._preflight()
 
         if operation == "list":
+            # The three rows are reported alongside what configure_mcp_servers manages.
+            if salesforce_only:
+                wanted_hosted.extend(SALESFORCE_MCP_SERVER)
             self._list_surface(wanted_hosted, want_custom)
             return
+
+        if salesforce_only:
+            given = [name for name in ("platform_servers", "custom_server")
+                     if option_text(self.options.get(name), name, TaskOptionsError) is not None]
+            if given:
+                self.logger.info(f"salesforce_mcp_server is on, so {', '.join(given)} ignored")
+            wanted_hosted = list(SALESFORCE_MCP_SERVER)
+            want_custom = False
 
         # Resolve every prerequisite before the first write, so a missing one leaves
         # the org untouched instead of half-configured.
@@ -239,7 +300,7 @@ class ConfigureMcpServers(BaseTask):
         self._ensure_hosted(wanted_hosted)
         if want_custom:
             self._ensure_custom_server()
-        else:
+        elif not salesforce_only:
             self.logger.info("Skipping custom server (custom_server=False)")
 
         self._report()
@@ -276,8 +337,12 @@ class ConfigureMcpServers(BaseTask):
     def _ensure_hosted(self, wanted: List[Tuple[str, str]]):
         self.logger.info("Hosted MCP servers")
         existing = self._existing_access()
+        salesforce_rows = {name for name, _ in SALESFORCE_MCP_SERVER}
 
         for developer_name, label in wanted:
+            if never_activated(developer_name):
+                self.logger.warning(f"  dropped   {developer_name}: never activated by this task")
+                continue
             self._ensure_access(
                 existing.get(developer_name),
                 {
@@ -286,7 +351,11 @@ class ConfigureMcpServers(BaseTask):
                     "Active": True,
                 },
                 label,
-                soft_error=HOSTED_UNAVAILABLE_MARKS,
+                soft_error=(
+                    SALESFORCE_MCP_SERVER_UNAVAILABLE_MARKS
+                    if developer_name in salesforce_rows
+                    else HOSTED_UNAVAILABLE_MARKS
+                ),
             )
 
     def _ensure_access(
@@ -572,6 +641,8 @@ class ConfigureMcpServers(BaseTask):
                     note = "managed"
                 elif developer_name in optional:
                     note = "opt-in — pass platform_servers True to manage it"
+                elif developer_name in {n for n, _ in SALESFORCE_MCP_SERVER}:
+                    note = "opt-in — pass salesforce_mcp_server True to manage it"
                 elif developer_name == CUSTOM_SERVER_DEVELOPER_NAME:
                     note = "custom server (custom_server off; not removed)"
                 elif developer_name in {n for n, _ in CORE_HOSTED_PRE_264} - {
@@ -799,3 +870,57 @@ class ConfigureMcpServers(BaseTask):
         self.created.append(label)
         self.logger.info(f"  created   {label}  {record_id}")
         return record_id
+
+
+# ─── prepare_mcp steps 1 and 6 ──────────────────────────────────────────────
+
+# The one refusal deploy_post_mcp tolerates: on an org created on 264.15 or later a new
+# External Client App cannot add the mcp_api scope, so the platform refuses this component
+# and rolls the deploy back. [Measured: 2026-12-18, 264, scratch]
+# (skills/mcp-integration/references/salesforce-mcp-server.md)
+MCP_SCOPE_COMPONENT = "ExtlClntAppOauthSettings RLM_McpClient_oauth"
+MCP_SCOPE_REFUSAL = "You can't add the MCP OAuth scope to this external client app."
+
+
+def mcp_scope_refused(message: str) -> bool:
+    """True only when every component failure is that refusal on that component."""
+    failures = [f.strip().replace("\u2019", "'") for f in str(message).split("\n\n") if f.strip()]
+    return bool(failures) and all(
+        f" of {MCP_SCOPE_COMPONENT}:" in f and MCP_SCOPE_REFUSAL in f for f in failures
+    )
+
+
+class DeployPostMcp(Deploy):
+    """Deploy, except that the mcp_api scope refusal above is a warning, not a failure."""
+
+    def _run_task(self):
+        try:
+            return super()._run_task()
+        except MetadataApiError as e:
+            # CCI wraps the component failure in MetadataParseError, so match the text.
+            if not mcp_scope_refused(str(e)):
+                raise
+            self.logger.warning(
+                "Nothing in unpackaged/post_mcp deployed, so this org has no RLM_McpClient: "
+                "the Failed line above is the platform refusing the mcp_api scope on a new "
+                "External Client App (an org created on 264.15 or later). The hosted and custom "
+                "servers this flow activates have no client app on this org; the Salesforce MCP "
+                "Server authenticates a registered agent instead."
+            )
+
+
+class AssignPermissionSetsIfPresent(AssignPermissionSets):
+    """assign_permission_sets, except that a name the org has no PermissionSet for is
+    logged once and left out. Any assignment failure still fails the task."""
+
+    def _run_task(self):
+        names = self.options["api_names"]
+        quoted = ", ".join(soql_quote(n) for n in names)
+        found = {r["Name"] for r in self.sf.query(
+            f"SELECT Name FROM PermissionSet WHERE Name IN ({quoted})")["records"]}
+        absent = [n for n in names if n not in found]
+        if absent:
+            self.logger.warning(f"Not assigned, no such permission set on this org: {', '.join(absent)}")
+        self.options["api_names"] = [n for n in names if n in found]
+        if self.options["api_names"]:
+            super()._run_task()

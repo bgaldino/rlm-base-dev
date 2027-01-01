@@ -15,7 +15,9 @@ the tools that depend on it, (7) a binding to a legacy identifier is rebound,
 (8) a tool the task does not define is removed if unbound and reported if bound,
 (9) the real create/update/delete/report paths, run against a stubbed requests,
 including a hosted server the org refuses on create or on reactivation (NOT
-OFFERED, not FAILED), and (10) `list` wording for a missing hosted server.
+OFFERED, not FAILED), (10) `list` wording for a missing hosted server, and (11) the
+Salesforce MCP Server steps of prepare_mcp: every step needs `mcp`, the two new steps skip
+with `tso` on, and metadata_experts / salesforce_api_context are never activated.
 """
 import logging
 import sys
@@ -729,6 +731,302 @@ def test_run_task_wants_the_server_name_of_its_api_version():
 
 def test_no_overlay_class_remains():
     assert not hasattr(rlm_mcp, "DeployMcpOverlay")
+
+
+# ─── Salesforce MCP Server access (prepare_mcp, mcp on and tso off) ──────────
+
+SF_SERVERS = ["platform_headless", "platform_sobject_reads", "industries_pricing_ngp"]
+NEVER = ["metadata_experts", "platform_metadata_experts", "salesforce_api_context",
+         "platform_salesforce_api_context", "Platform_Metadata_Experts"]
+
+
+def _prepare_mcp_steps():
+    import yaml
+    config = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
+    return config, config["flows"]["prepare_mcp"]["steps"]
+
+
+def _runs(step, **flags):
+    """Evaluate a step's `when` with the given feature flags (every other flag on)."""
+    class Project:
+        def __getattr__(self, name):
+            return flags.get(name.replace("project__custom__", ""), True)
+    return bool(eval(step["when"], {}, {"project_config": Project()}))
+
+
+def _salesforce_mcp_steps():
+    config, steps = _prepare_mcp_steps()
+    activate = [s for s in steps.values()
+                if config["tasks"].get(s.get("task"), {}).get("options", {}).get("salesforce_mcp_server")]
+    assign = [s for s in steps.values() if "assign_permission_sets" in s.get("task", "")
+              and "HeadlessToolkitManage" in s.get("options", {}).get("api_names", [])]
+    assert len(activate) == 1 and len(assign) == 1, (activate, assign)
+    return activate[0], assign[0]
+
+
+def test_prepare_mcp_runs_no_step_with_mcp_off():
+    _, steps = _prepare_mcp_steps()
+    for number, step in steps.items():
+        assert "when" in step, number
+        assert not _runs(step, mcp=False, tso=False), number
+        assert not _runs(step, mcp=False, tso=True), number
+
+
+def test_salesforce_mcp_steps_run_with_mcp_on_and_tso_off():
+    for step in _salesforce_mcp_steps():
+        assert _runs(step, mcp=True, tso=False), step
+
+
+def test_salesforce_mcp_steps_skip_with_tso_and_mcp_both_on():
+    # Owner decision: a Trialforce source org gets neither the three activations nor the
+    # HeadlessToolkitManage assignment, even with mcp on.
+    activate, assign = _salesforce_mcp_steps()
+    assert not _runs(activate, mcp=True, tso=True), activate
+    assert not _runs(assign, mcp=True, tso=True), assign
+    # The steps that predate them still run with tso on.
+    _, steps = _prepare_mcp_steps()
+    others = [s for s in steps.values() if s not in (activate, assign)]
+    assert others and all(_runs(s, mcp=True, tso=True) for s in others), others
+
+
+def test_salesforce_mcp_server_option_activates_only_the_three_servers():
+    seen = []
+
+    class T(FakeTask):
+        def _preflight(self):
+            pass
+
+        def _preflight_custom(self):
+            seen.append("preflight_custom")
+
+        def _ensure_hosted(self, wanted):
+            seen.append([name for name, _ in wanted])
+
+        def _ensure_custom_server(self):
+            seen.append("custom")
+
+    for given, ignored in (({"platform_servers": "True", "custom_server": "True"}, True),
+                           ({"custom_server": "False"}, True), ({}, False)):
+        seen.clear()
+        lines = []
+        t = T()
+        t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                                  "warning": lambda self, m: lines.append(m)})()
+        t.options = dict(given, salesforce_mcp_server="True")
+        t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
+        t._report = lambda: None
+        t._run_task()
+        assert seen == [SF_SERVERS], (given, seen)
+        said = [m for m in lines if "ignored" in m]
+        assert len(said) == int(ignored), (given, lines)
+        if ignored:
+            assert all(name in said[0] for name in given), (given, said)
+
+
+def test_list_with_salesforce_mcp_server_manages_the_build_servers_too():
+    # list reports what configure_mcp_servers manages plus the three rows: the Revenue Cloud
+    # servers and the custom server are not UNMANAGED.
+    class T(FakeTask):
+        def _preflight(self):
+            pass
+
+        def _custom_server_id(self):
+            return None
+
+    rows = [{"DeveloperName": name, "MasterLabel": name, "Active": True}
+            for name in [n for n, _ in rlm_mcp.CORE_HOSTED] + SF_SERVERS
+            + [rlm_mcp.CUSTOM_SERVER_DEVELOPER_NAME]]
+    t = T(access=rows)
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m)})()
+    t.options = {"salesforce_mcp_server": "True", "operation": "list"}
+    t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
+    t._run_task()
+    for row in rows:
+        line = [m for m in lines if m.strip().startswith(row["MasterLabel"])]
+        assert line and "managed" in line[0] and "UNMANAGED" not in line[0], (row, lines)
+
+
+def test_no_prepare_mcp_step_ignores_failure():
+    # Step 6 tolerates only an org without the set (below), not every failure.
+    config, steps = _prepare_mcp_steps()
+    assert [n for n, s in steps.items() if s.get("ignore_failure")] == [], steps
+    _, assign = _salesforce_mcp_steps()
+    assert config["tasks"][assign["task"]]["class_path"] == "tasks.rlm_mcp.AssignPermissionSetsIfPresent"
+
+
+class _Sf:
+    """Stub of CCI's simple_salesforce client for AssignPermissionSets."""
+    def __init__(self, perms, results):
+        self.perms, self.results, self.posted = perms, results, []
+
+    def query(self, soql):
+        if "FROM PermissionSet " in soql:
+            records = [{"Id": f"0PS{i}", "Name": n} for i, n in enumerate(self.perms)]
+        else:
+            records = [{"Id": "005U", "PermissionSetAssignments": None}]
+        return {"totalSize": len(records), "records": records}
+
+    def restful(self, path, method=None, data=None):
+        self.posted.append(data)
+        return self.results
+
+
+def _assign_task(sf):
+    t = rlm_mcp.AssignPermissionSetsIfPresent.__new__(rlm_mcp.AssignPermissionSetsIfPresent)
+    t.options = {"api_names": ["HeadlessToolkitManage"], "user_alias": []}
+    t.org_config = type("O", (), {"username": "u@example.com"})()
+    t.sf = sf
+    t.lines = []
+    t.logger = type("L", (), {"info": lambda self, m: t.lines.append(("info", m)),
+                              "warning": lambda self, m: t.lines.append(("warning", m))})()
+    return t
+
+
+def test_headless_toolkit_absent_warns_once_and_goes_on():
+    sf = _Sf(perms=[], results=[])
+    t = _assign_task(sf)
+    t._run_task()
+    warned = [m for level, m in t.lines if level == "warning"]
+    assert len(warned) == 1 and "HeadlessToolkitManage" in warned[0], t.lines
+    assert sf.posted == [], sf.posted
+
+
+def test_headless_toolkit_present_but_refused_fails_the_step():
+    refused = [{"success": False, "errors": [{"message": "No license seat available"}]}]
+    sf = _Sf(perms=["HeadlessToolkitManage"], results=refused)
+    t = _assign_task(sf)
+    try:
+        t._run_task()
+    except Exception as e:
+        assert "were saved" in str(e), e
+    else:
+        raise AssertionError("an assignment refusal must fail the step")
+    assert len(sf.posted) == 1, sf.posted
+
+
+# ─── deploy_post_mcp on an org that refuses the mcp_api scope ────────────────
+
+REFUSAL = "You can't add the MCP OAuth scope to this external client app."
+
+
+def _failure_xml(failures):
+    """A checkDeployStatus response with one componentFailures entry per (type, name, problem)."""
+    from xml.sax.saxutils import escape
+    entries = "".join(
+        f"<componentFailures><created>true</created><deleted>false</deleted>"
+        f"<componentType>{kind}</componentType><fullName>{name}</fullName>"
+        f"<problem>{escape(problem)}</problem><problemType>Error</problemType></componentFailures>"
+        for kind, name, problem in failures)
+    return (f"<?xml version='1.0' encoding='UTF-8'?><soapenv:Envelope "
+            f"xmlns:soapenv='http://schemas.xmlsoap.org/soap/envelope/'><soapenv:Body><result>"
+            f"<details>{entries}</details><done>true</done><status>Failed</status>"
+            f"</result></soapenv:Body></soapenv:Envelope>").encode()
+
+
+def _deploy_with(failures):
+    """Run DeployPostMcp over CCI's real ApiDeploy response handling, so the error reaches the
+    task wrapped the way a live deploy wraps it."""
+    from unittest import mock
+    from cumulusci.salesforce_api.metadata import ApiDeploy
+    config, _ = _prepare_mcp_steps()
+    assert config["tasks"]["deploy_post_mcp"]["class_path"] == "tasks.rlm_mcp.DeployPostMcp"
+    t = rlm_mcp.DeployPostMcp.__new__(rlm_mcp.DeployPostMcp)
+    t.lines = []
+    t.logger = type("L", (), {"info": lambda self, m: t.lines.append(("info", m)),
+                              "warning": lambda self, m: t.lines.append(("warning", m)),
+                              "error": lambda self, m: t.lines.append(("error", m))})()
+    api = ApiDeploy.__new__(ApiDeploy)
+    api.task, api.status, api.check_num = t, None, 1
+    response = type("R", (), {"content": _failure_xml(failures), "text": ""})()
+    with mock.patch.object(ApiDeploy, "_get_response", lambda self: response), \
+            mock.patch.object(rlm_mcp.Deploy, "_run_task", lambda self: api()):
+        t._run_task()
+    return t
+
+
+def test_deploy_post_mcp_scope_refusal_warns_and_continues():
+    for text in (REFUSAL, REFUSAL.replace("'", "\u2019")):
+        t = _deploy_with([("ExtlClntAppOauthSettings", "RLM_McpClient_oauth", text)])
+        warned = [m for level, m in t.lines if level == "warning"]
+        assert len(warned) == 1 and "RLM_McpClient" in warned[0], t.lines
+        # Nothing in the bundle deployed, the servers this flow activates have no client app,
+        # and the Failed line CCI logged just above is this refusal.
+        for said in ("post_mcp", "no client app", "Failed"):
+            assert said in warned[0], (said, warned[0])
+
+
+def test_deploy_post_mcp_other_failures_still_fail():
+    from cumulusci.salesforce_api.exceptions import MetadataApiError
+    oauth = ("ExtlClntAppOauthSettings", "RLM_McpClient_oauth")
+    for failures in (
+        [oauth + ("Invalid callback URL.",)],
+        [("ExternalClientApplication", "RLM_McpClient", REFUSAL)],
+        [oauth + (REFUSAL,), ("ExternalClientApplication", "RLM_McpClient", "Required field is missing.")],
+    ):
+        try:
+            _deploy_with(failures)
+        except MetadataApiError:
+            continue
+        raise AssertionError(f"must fail: {failures}")
+
+
+def test_never_activated_servers_cannot_enter_the_activation_list():
+    # Whatever reaches _ensure_hosted, a metadata_experts or salesforce_api_context name is
+    # dropped with a log line: not created, and an inactive record is not reactivated.
+    wanted = [(name, name) for name in NEVER] + [("platform_headless", "headless")]
+    inactive = [{"Id": f"X{i}", "DeveloperName": name, "Active": False} for i, name in enumerate(NEVER)]
+    for access in ([], inactive):
+        t = FakeTask(access=access)
+        lines = []
+        t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                                  "warning": lambda self, m: lines.append(m)})()
+        t._ensure_hosted(wanted)
+        assert [c[1]["DeveloperName"] for c in t.creates] == ["platform_headless"], t.creates
+        assert t.updates == [], t.updates
+        for name in NEVER:
+            assert any(name in m and "never activated" in m for m in lines), (name, lines)
+    for name, _ in rlm_mcp.SALESFORCE_MCP_SERVER + rlm_mcp.PLATFORM_HOSTED + rlm_mcp.CORE_HOSTED:
+        assert not rlm_mcp.never_activated(name), name
+
+
+def test_salesforce_mcp_server_not_offered_is_reported_and_offered_is_activated():
+    disabled = '[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]'
+    t = HttpTask(None)
+    replies = {"platform_headless": _Resp(201, '{"id": "NEW"}'),
+               "platform_sobject_reads": _Resp(201, '{"id": "NEW"}'),
+               "industries_pricing_ngp": _Resp(400, disabled)}
+    real_post = rlm_mcp.requests.post
+    rlm_mcp.requests.post = lambda url, headers=None, json=None: replies[json["DeveloperName"]]
+    try:
+        t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER))
+    finally:
+        rlm_mcp.requests.post = real_post
+    labels = dict(rlm_mcp.SALESFORCE_MCP_SERVER)
+    assert t.created == [labels["platform_headless"], labels["platform_sobject_reads"]], t.created
+    assert t.unavailable == [labels["industries_pricing_ngp"]] and t.failed == [], (t.unavailable, t.failed)
+    t._report()  # not offered does not fail the build
+
+
+UNREGISTERED = '[{"message":"McpServerId is required for custom server access records"}]'
+
+
+def test_salesforce_mcp_server_unregistered_on_this_org_is_not_offered():
+    # A 264 patch before 264.15 does not register these names, so the create is read as a
+    # custom server; for these rows only, that is NOT OFFERED, not a failed build.
+    t = HttpTask(_Resp(400, UNREGISTERED))
+    _with_requests(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)))
+    labels = [label for _, label in rlm_mcp.SALESFORCE_MCP_SERVER]
+    assert t.unavailable == labels and t.failed == [], (t.unavailable, t.failed)
+    t._report()  # must not raise
+
+
+def test_unregistered_reply_on_another_hosted_row_still_fails():
+    for row in rlm_mcp.CORE_HOSTED + rlm_mcp.PLATFORM_HOSTED:
+        t = HttpTask(_Resp(400, UNREGISTERED))
+        _with_requests(t, lambda: t._ensure_hosted([row]))
+        assert t.unavailable == [] and len(t.failed) == 1, (row, t.unavailable, t.failed)
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

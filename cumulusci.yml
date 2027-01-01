@@ -151,7 +151,7 @@ project:
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; check_flag_rules stops a build with utils off, where its deploy would fail): Amend Assets on Opportunity, Add Filtered Assets on Quote, Amend/Renew/Cancel on the Asset record, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
-    mcp: false                # The build's own MCP surface (post_mcp), which predates the GA Salesforce MCP Server (platform/headless, 264.15+; not activated by the build): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
+    mcp: false                # The build's own MCP surface (post_mcp), which predates the GA Salesforce MCP Server (platform/headless, 264.15+; with tso off the build activates its access rows and assigns HeadlessToolkitManage [Open: live read-back of all but platform_sobject_reads]; with tso on it does neither): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. On an org created on 264.15+ the ECA's mcp_api scope is refused: deploy_post_mcp logs a warning and the flow goes on (mcp-integration skill, Quick Rule 1).
     mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
     # ── Data & UX ──────────────────────────────────────────────────────────────
@@ -1712,10 +1712,20 @@ tasks:
       the two policy sets). Needed by the build's MCP setup, with or without the
       custom server; not by the GA Salesforce MCP Server (platform/headless), which
       authenticates a registered agent. Refused on an org created on 264.15 or
-      later, where a new ECA cannot add the mcp_api scope.
-    class_path: cumulusci.tasks.salesforce.Deploy
+      later, where a new ECA cannot add the mcp_api scope: that one refusal on
+      RLM_McpClient_oauth is logged as a warning and the task goes on; any other
+      deploy failure fails it.
+    class_path: tasks.rlm_mcp.DeployPostMcp
     options:
       path: unpackaged/post_mcp
+
+  assign_permission_sets_if_present:
+    group: Revenue Lifecycle Management
+    description: >
+      assign_permission_sets, except that a name with no PermissionSet on the org is
+      logged as one warning and left out. Any other assignment failure (a refusal, no
+      licence seat) fails the task.
+    class_path: tasks.rlm_mcp.AssignPermissionSetsIfPresent
 
   deploy_post_mcp_custom:
     group: Revenue Lifecycle Management
@@ -1733,8 +1743,8 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Activate the hosted Revenue Cloud MCP servers in the task's list
-      (McpServerAccess; not the GA Salesforce MCP Server, platform/headless, which
-      this task does not activate) and build the
+      (McpServerAccess; the GA Salesforce MCP Server rows only with
+      -o salesforce_mcp_server True, as configure_salesforce_mcp_server runs it) and build the
       custom RLMSalesTransactions server — McpServerDefinition plus two
       McpServerToolDefinition tools and their McpServerToolApiDefinition
       bindings — via the Tooling API. McpServerDefinition metadata can carry
@@ -1751,6 +1761,20 @@ tasks:
     class_path: tasks.rlm_mcp.ConfigureMcpServers
     options:
       operation: ensure
+
+  configure_salesforce_mcp_server:
+    group: Revenue Lifecycle Management
+    description: >
+      Activate only the Salesforce MCP Server access rows (McpServerAccess via the Tooling
+      API): platform_headless, platform_sobject_reads and industries_pricing_ngp. No Revenue
+      Cloud, platform or custom server is touched. A row the org is not offered is reported
+      as NOT OFFERED and skipped. metadata_experts and salesforce_api_context are never
+      activated. -o operation list also checks the servers configure_mcp_servers manages.
+      Same class as configure_mcp_servers, with -o salesforce_mcp_server True.
+    class_path: tasks.rlm_mcp.ConfigureMcpServers
+    options:
+      operation: ensure
+      salesforce_mcp_server: true
 
   deploy_post_commerce:
     description: Deploy Commerce Metadata (e.g. Commerce decision table flows). Run deploy_post_build_support first; the Commerce refresh flow calls RLM_Refresh_Decision_Tables_Bulk
@@ -5191,10 +5215,11 @@ flows:
   prepare_mcp:
     group: Revenue Lifecycle Management
     description: >
-      Stand up the build's org-side MCP surface, which predates the GA Salesforce
-      MCP Server (platform/headless) and does not activate it: deploy the ECA, then (with the
+      Stand up the build's org-side MCP surface: deploy the ECA, then (with the
       mcp_custom_server flag on) the clone invocable and its permission set,
       assign that permission set to the running user, and activate the servers.
+      With tso off it also activates the Salesforce MCP Server access rows and assigns
+      HeadlessToolkitManage to the running user.
       Every step is gated on the mcp feature flag. This leaves one manual step per
       person — the browser OAuth login — which no flow can do for them; see
       skills/mcp-integration/SKILL.md.
@@ -5216,6 +5241,19 @@ flows:
       4:
         task: configure_mcp_servers
         when: project_config.project__custom__mcp
+      5:
+        # Not on a Trialforce source org (tso): the template gets neither these activations
+        # nor step 6's assignment.
+        task: configure_salesforce_mcp_server
+        when: project_config.project__custom__mcp and not project_config.project__custom__tso
+      6:
+        # Running user only; see skills/mcp-integration/references/salesforce-mcp-server.md.
+        # An org without the set logs one warning and goes on; any other failure fails the step.
+        task: assign_permission_sets_if_present
+        when: project_config.project__custom__mcp and not project_config.project__custom__tso
+        options:
+          api_names:
+            - HeadlessToolkitManage
 
   upsert_fulfillment_scope_cnfg:
     group: Revenue Lifecycle Management
