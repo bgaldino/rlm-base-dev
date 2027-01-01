@@ -154,7 +154,7 @@ Setup shows the records under **Setup > Custom Metadata Types > RLM Build Info >
 
 ## Record format
 
-Parsers can rely on the examples below: a test (`tests/test_stamp_doc_examples.py`) fails when a block here differs from its file in `tests/fixtures/build_stamp/`.
+Parsers can rely on the examples below: a test (`tests/build_stamp/test_stamp_doc_examples.py`) fails when a block here differs from its file in `tests/fixtures/build_stamp/`.
 
 ### v1 (before schema versions)
 
