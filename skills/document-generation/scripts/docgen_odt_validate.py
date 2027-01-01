@@ -9,20 +9,31 @@ Checks for:
   - Duplicate object query items
   - Items with empty required fields
 
+Org access: reads.
+
+Exit codes: 0 no errors (there may be warnings); 1 errors found, a mapper the org does not hold, or a failed
+query; 2 wrong options, no `sf` CLI, or an org that cannot be read.
+
 Usage:
-  python scripts/docgen/docgen_odt_validate.py <odt_name_or_id> --org dev-scratch
-  python scripts/docgen/docgen_odt_validate.py RLMInvoiceGetDetails --org dev-scratch
-  python scripts/docgen/docgen_odt_validate.py 0jIXXXXXXXXXXXXAAA --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_validate.py" <odt_name_or_id> --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_validate.py" RLMInvoiceGetDetails --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_validate.py" 0jIXXXXXXXXXXXXAAA --target-org dev-scratch
 """
-import argparse
 import json
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _soql import soql_escape
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org  # noqa: E402
+    from _soql import soql_escape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def sf_query(query, org):
@@ -212,16 +223,17 @@ def validate(odt, items):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Validate an OmniDataTransform")
+    parser = OdtArgumentParser(description=__doc__)
     parser.add_argument("odt", help="ODT Name or Id")
-    parser.add_argument("--org", required=True, help="SF CLI target org alias")
+    parser.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username of the org")
     args = parser.parse_args()
+    check_org(args.target_org)
 
-    odt = resolve_odt(args.odt, args.org)
+    odt = resolve_odt(args.odt, args.target_org)
     print(f"Validating: {odt['Name']} ({odt['Id']})")
     print(f"  Type: {odt['Type']}  Active: {odt['IsActive']}")
 
-    items = get_items(odt["Id"], args.org)
+    items = get_items(odt["Id"], args.target_org)
     if items is None:
         sys.exit(1)
 

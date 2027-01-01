@@ -7,23 +7,32 @@ Queries all items from an Extract ODT and displays:
   3. Depth validation — flags when mappings to the same output array read
      from different hierarchy depths (the #1 cause of phantom array entries)
 
+Org access: reads.
+
+Exit codes: 0 no HIGH depth violation; 1 a HIGH violation, a mapper the org does not hold, or a failed query;
+2 wrong options, no `sf` CLI, or an org that cannot be read.
+
 Usage:
-  python scripts/docgen/docgen_odt_inspect_hierarchy.py <odt_name_or_id> --org dev-scratch
-  python scripts/docgen/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --org dev-scratch --validate-only
-  python scripts/docgen/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --org dev-scratch --json
+  python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" RLMQuoteProposalExtract --target-org dev-scratch --validate-only
+  python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" RLMQuoteProposalExtract --target-org dev-scratch --json
 """
-import argparse
 import json
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _soql import soql_escape
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_or_shape  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org  # noqa: E402
+    from _soql import soql_escape  # noqa: E402
+    from sf_errors import sf_error_or_shape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def sf_query(query, org):
@@ -313,11 +322,9 @@ def print_output_analysis(field_mappings, object_queries):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Inspect Extract ODT hierarchy and validate depth uniformity"
-    )
+    parser = OdtArgumentParser(description=__doc__)
     parser.add_argument("odt", help="ODT Name or Id (0jI prefix)")
-    parser.add_argument("--org", required=True, help="SF CLI target org alias")
+    parser.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username of the org")
     parser.add_argument(
         "--validate-only", action="store_true",
         help="Only run depth validation (skip tree display)"
@@ -327,9 +334,10 @@ def main():
         help="Output as JSON (hierarchy + violations)"
     )
     args = parser.parse_args()
+    check_org(args.target_org)
 
-    odt = resolve_odt(args.odt, args.org)
-    items = get_items(odt["Id"], args.org)
+    odt = resolve_odt(args.odt, args.target_org)
+    items = get_items(odt["Id"], args.target_org)
     if items is None:
         sys.exit(1)
 

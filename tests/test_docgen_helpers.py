@@ -522,6 +522,8 @@ def start(tmp_path):
 
 READERS = {
     "docgen_odt_compare.py": ["A", "B"],
+    "docgen_odt_inspect_hierarchy.py": ["A"],
+    "docgen_odt_validate.py": ["A"],
 }
 
 
@@ -592,6 +594,51 @@ class TestCompareOutcome:
         ran = self.compare(start, [QUERY_ITEM, {**FIELD_ITEM, "OutputFieldFormat": "Integer"}])
         assert ran.code == 1 and _names_the_org_once(ran)
         assert "1 difference(s) found" in ran.out
+
+
+class TestValidateOutcome:
+    @staticmethod
+    def validate(start, items, **mapper):
+        return start("docgen_odt_validate.py", "A", "--target-org", "o", rows={
+            "FROM OmniDataTransformItem": items, "FROM OmniDataTransform ": [{**MAPPER, **mapper}]})
+
+    def test_clean(self, start):
+        ran = self.validate(start, [QUERY_ITEM, FIELD_ITEM])
+        assert ran.code == 0 and _names_the_org_once(ran)
+        assert "No errors found" in ran.out
+
+    def test_warning_alone(self, start):
+        ran = self.validate(start, [QUERY_ITEM, FIELD_ITEM], IsActive=False)
+        assert ran.code == 0
+        assert "1 warning(s)" in ran.out
+
+    def test_one_item_in_error(self, start):
+        ran = self.validate(start, [QUERY_ITEM, {**FIELD_ITEM, "InputFieldName": "Quote.Name"}])
+        assert ran.code == 1 and _names_the_org_once(ran)
+        assert "1 error(s)" in ran.out
+
+
+class TestInspectOutcome:
+    # A child query joined on the parent's Id: a parent without children gives phantom entries.
+    CHILD = {**QUERY_ITEM, "Id": "0jJ000000000003AAA", "InputObjectName": "QuoteLineItem",
+             "OutputFieldName": "Quote:Line", "InputObjectQuerySequence": 2, "FilterValue": "Quote:Id"}
+    DEEPER = {**FIELD_ITEM, "Id": "0jJ000000000004AAA", "InputFieldName": "Quote:Line:Name",
+              "OutputFieldName": "Title:Line"}
+
+    @staticmethod
+    def inspect(start, items, *words):
+        return start("docgen_odt_inspect_hierarchy.py", "A", "--target-org", "o", *words, rows={
+            "FROM OmniDataTransformItem": items, "FROM OmniDataTransform ": [MAPPER]})
+
+    @pytest.mark.parametrize("words", [[], ["--validate-only"], ["--json"]])
+    def test_high_violation_and_clean(self, start, words):
+        clean = self.inspect(start, [QUERY_ITEM, self.CHILD, FIELD_ITEM], *words)
+        mixed = self.inspect(start, [QUERY_ITEM, self.CHILD, FIELD_ITEM, self.DEEPER], *words)
+        assert (clean.code, mixed.code) == (0, 1)
+        assert _names_the_org_once(clean) and _names_the_org_once(mixed)
+        if words == ["--json"]:
+            assert json.loads(clean.out)["violations"] == []
+            assert [v["severity"] for v in json.loads(mixed.out)["violations"]] == ["high"]
 
 
 if __name__ == "__main__":
