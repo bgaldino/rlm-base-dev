@@ -379,6 +379,13 @@ def org_option(*words):
     return code, err.getvalue(), seen
 
 
+for option in ("--timeout", "--interval"):
+    for value in ("0", "-1"):
+        expect(f"{option} {value} ends exit 2 with one line before any org call",
+               org_option("--target-org", "x", option, value),
+               (2, f"build_quote_to_asset.py: error: {option} must be 1 or more, got {value}\n", []))
+expect("--timeout 1 and --interval 1 are fine",
+       org_option("--target-org", "x", "--timeout", "1", "--interval", "1")[2], [("x", "x")])
 expect("--target-org names the org each account is built in", org_option("--target-org", "x")[2], [("x", "x")])
 for words in (["--org", "x"], ["--org=x"], ["--target-org", "x", "--org", "y"]):
     expect(f"{' '.join(words)} ends exit 2 with one line naming --target-org", org_option(*words),
