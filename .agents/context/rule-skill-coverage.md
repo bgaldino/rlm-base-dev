@@ -14,9 +14,9 @@
 
 | Rule file path | Glob pattern | Equivalent skill path | Has DO NOT section | Listed in skill README | Recommended owner/domain |
 |---|---|---|---|---|---|
-| `.cursor/rules/analysis-artifacts.mdc` | — | (stand-alone) | No | Yes | Repository Integration |
+| `.cursor/rules/analysis-artifacts.mdc` | — | `todo-tracker/references/working-documents.md` | No | Yes | Doc Consistency |
 | `.cursor/rules/apex-classes.mdc` | `unpackaged/**/*.cls`<br>`force-app/**/*.cls` | `apex-authoring/SKILL.md` | Yes | Yes | Apex |
-| `.cursor/rules/apex-scripts.mdc` | `scripts/apex/**/*.apex` | `troubleshooting/SKILL.md` | Yes | Yes | Apex |
+| `.cursor/rules/apex-scripts.mdc` | `scripts/apex/**/*.apex` | `apex-authoring/references/anonymous-scripts.md` | Yes | Yes | Apex |
 | `.cursor/rules/cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/references/custom-task-authoring.md` | Yes | Yes | CCI Orchestration |
 | `.cursor/rules/cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` | Yes | Yes | CCI Orchestration |
 | `.cursor/rules/context-plans.mdc` | `datasets/context_plans/**/*.json` | `context-service/SKILL.md` | Yes | Yes | Context Service |
@@ -55,5 +55,5 @@
 
 ## Notes
 
-- `Listed in skill README` is true when the rule filename is present in the File-Specific Rules table in `skills/README.md`, which is the sole owner of that table. `AGENTS.md` only points at it and is not parsed here.
+- `Listed in skill README` is true when the rule filename is present in the File-Specific Rules table in `skills/README.md`, which is the sole owner of that table. `AGENTS.md` has no copy and is not parsed here.
 - High-risk path coverage is satisfied by either a matching `.cursor/rules/*.mdc` glob or an explicit analyzer/validator script listed in this report.

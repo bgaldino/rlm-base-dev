@@ -103,9 +103,13 @@ def _interrupt_once_ready(line: str) -> None:
         signal.raise_signal(signal.SIGINT)
 
 
+# What a command does until it is stopped. Not one long sleep or wait: Python misses an interrupt that comes just before
+# such a call blocks until the call ends, and the stop then takes that long. It ends by itself, should no stop come.
+_IDLE = "[time.sleep(0.05) for _ in range(1200)]"
+
 # A step that notes every interrupt it hears and, stopped, takes a moment to put its file back: the seconds in its
 # third argument, or less, until the file named by a fourth exists.
-_LOAD = """
+_LOAD = f"""
 import os, signal, sys, time
 plan, heard, cleanup, until = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4:]
 def interrupted(*_):
@@ -114,7 +118,7 @@ def interrupted(*_):
 signal.signal(signal.SIGINT, interrupted)
 open(plan, "w").write("token")
 try:
-    print("ready", flush=True); time.sleep(60)
+    print("ready", flush=True); {_IDLE}
 finally:
     deadline = time.monotonic() + cleanup
     while time.monotonic() < deadline and not (until and os.path.exists(until[0])): time.sleep(0.02)
@@ -323,7 +327,7 @@ def test_a_process_that_keeps_the_output_open_does_not_hold_up_the_stop(tmp_path
     script = (
         "import subprocess, sys, time\n"
         "child = subprocess.Popen(['sleep', '120'], start_new_session=True)\n"
-        "print(child.pid, flush=True); time.sleep(30)\n"
+        f"print(child.pid, flush=True); {_IDLE}\n"
     )
     pids = []
     stop_event = Event()
@@ -368,7 +372,7 @@ def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sig
         "import signal, subprocess, sys, time\n"
         "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
         f"child = subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.PIPE)\n"
-        "child.stdout.readline(); print(child.pid, flush=True); time.sleep(60)\n"
+        f"child.stdout.readline(); print(child.pid, flush=True); {_IDLE}\n"
     )
     pids = []
 
@@ -397,7 +401,7 @@ def test_an_interrupt_while_the_command_starts_does_not_leave_it_running(tmp_pat
 
     monkeypatch.setattr("scripts.build_harness.harness.execution.subprocess.Popen", interrupted_start)
     with pytest.raises(KeyboardInterrupt):
-        run_command_stream([sys.executable, "-c", "import time; time.sleep(60)"], cwd=tmp_path)
+        run_command_stream([sys.executable, "-c", f"import time; {_IDLE}"], cwd=tmp_path)
     assert started[0].returncode is not None
 
 
@@ -516,12 +520,12 @@ def test_what_the_command_started_gets_a_moment_to_follow_it(tmp_path, monkeypat
         "    while os.getppid() == command: time.sleep(0.02)\n"
         f"    time.sleep(0.5); open({str(done)!r}, 'w').close(); sys.exit()\n"
         "signal.signal(signal.SIGINT, interrupted)\n"
-        "print('up', flush=True); time.sleep(30)\n"
+        f"print('up', flush=True); {_IDLE}\n"
     )
     command = (
         "import signal, subprocess, sys, time\n"
         f"child = subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.PIPE)\n"
-        "child.stdout.readline(); print('ready', flush=True); time.sleep(30)\n"
+        f"child.stdout.readline(); print('ready', flush=True); {_IDLE}\n"
     )
     stop_event = Event()
     run_command_stream(
@@ -537,7 +541,7 @@ def test_the_grace_period_that_ships_gives_what_the_command_started_a_second(tmp
         "import signal, subprocess, sys, time\n"
         "child = subprocess.Popen([sys.executable, '-c', 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN);"
         " print(flush=True); time.sleep(30)'], stdout=subprocess.PIPE)\n"
-        "child.stdout.readline(); print('ready', flush=True); time.sleep(30)\n"
+        f"child.stdout.readline(); print('ready', flush=True); {_IDLE}\n"
     )
     stop_event = Event()
     run_command_stream(
@@ -706,6 +710,11 @@ def _stop_a_flood(tmp_path, script: str, on_line, *, once=lambda: True, threads=
     return result, time.monotonic() - stopped_at[0]
 
 
+def _number_left_out(lines: list[str]) -> int:
+    """How many lines of output the harness says it left out."""
+    return sum(int(line.split()[1]) for line in lines if "left out here" in line)
+
+
 @pytest.mark.parametrize("script", [
     _FLOOD,
     f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}])",  # it outlives its parent
@@ -720,20 +729,19 @@ def test_output_without_end_does_not_hold_up_the_stop(tmp_path, sigint, script) 
 
 
 def test_a_stop_leaves_out_most_of_the_output_that_still_waits(tmp_path, sigint, threads) -> None:
-    """The log takes 1 ms a line here, so all of it would take a minute. The end is kept: it says how the step stopped."""
+    """Else the stop takes as long as the log needs for all of it. The end is kept: it says how the step stopped."""
     printed = tmp_path / "printed"
     script = (
         "import time\ntry:\n    for number in range(60_000): print('row', number)\n"
-        f"    print(end='', flush=True); open({str(printed)!r}, 'w').close(); time.sleep(60)\n"
+        f"    print(end='', flush=True); open({str(printed)!r}, 'w').close(); {_IDLE}\n"
         "except KeyboardInterrupt: print('cleaned up')\n"
     )
     lines: list[str] = []
-    result, seconds = _stop_a_flood(
-        tmp_path, script, lambda line: (lines.append(line), time.sleep(0.001)), once=printed.exists, threads=threads
-    )
+    result, seconds = _stop_a_flood(tmp_path, script, lines.append, once=printed.exists, threads=threads)
     assert seconds < 20
     left_out = [line for line in lines if "left out here" in line]
-    assert sum(int(line.split()[1]) for line in left_out) > 30_000
+    assert _number_left_out(lines) > 30_000
+    assert _number_left_out(lines) + sum(line.startswith("row") for line in lines) == 60_000
     assert "cleaned up" in lines[lines.index(left_out[0]):]
     assert "cleaned up" in result["tail"]
 
@@ -751,7 +759,7 @@ def test_the_command_is_stopped_while_the_terminal_takes_no_output(tmp_path, sig
             time.sleep(0.05)
         gone.append(_gone(pid[0]))
 
-    script = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+    script = f"import os, time; print(os.getpid(), flush=True); {_IDLE}"
     run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
     assert gone == [True]
 
@@ -765,31 +773,141 @@ def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path, threads)
         """The command is gone, and all of its output has been read."""
         return not threads["_read_stdout"].is_alive() and _gone(int(pid.read_text(encoding="utf-8")))
 
-    result, seconds = _stop_a_flood(
-        tmp_path, script, lambda line: (lines.append(line), time.sleep(0.001)), once=ended, threads=threads
-    )
+    result, seconds = _stop_a_flood(tmp_path, script, lines.append, once=ended, threads=threads)
     assert seconds < 10
     assert result["exit_code"] == 0
-    assert any("left out here" in line for line in lines)
+    reported = 1 + execution.LINES_REPORTED_AFTER_STOP  # the first one came before the stop
+    assert sum(line.startswith("row") for line in lines) == reported
+    assert _number_left_out(lines) == 20_000 - reported
     assert lines[-1] == "row 19999"
 
 
-@pytest.mark.parametrize("shipped_limit", [False, True])
-def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, sigint, threads, shipped_limit) -> None:
-    """A process in a session of its own survives the stop and prints on, so no reported line follows.
+@pytest.mark.parametrize("limit", [0, execution.LINES_REPORTED_AFTER_STOP])
+def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, sigint, threads, limit) -> None:
+    """A process in a session of its own survives the stop and prints on, far faster than its lines are taken.
 
-    With a limit of 0, no line is reported after the stop: whether the last ones are left out does not hang on how
-    far the process is ahead of the harness. With the limit that ships, the log is slower than the process, which
-    keeps it ahead."""
-    if not shipped_limit:
-        monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", 0)
-    script = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}], start_new_session=True).wait()"
-    lines: list[str] = []
-    result, seconds = _stop_a_flood(
-        tmp_path, script, lambda line: (lines.append(line), time.sleep(0.0005 if shipped_limit else 0)), threads=threads
+    They cost a moment each here, as on a busy machine: the stop must not last longer the more of them wait."""
+    monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", limit)
+    slow_until = time.monotonic() + 20  # so that a stop that takes them one by one fails, instead of hanging
+
+    class SlowToTake(execution.Queue):
+        def get_nowait(self) -> str:
+            if time.monotonic() < slow_until:
+                time.sleep(0.001)
+            return super().get_nowait()
+
+    monkeypatch.setattr(execution, "Queue", SlowToTake)
+    numbers = (
+        "import time; end = time.monotonic() + 20; number = 0\n"
+        "while time.monotonic() < end: print(number, flush=True); number += 1"
     )
+    script = (
+        "import subprocess, sys, time\ntry:\n"
+        f"    subprocess.Popen([sys.executable, '-c', {numbers!r}], start_new_session=True); {_IDLE}\n"
+        "except KeyboardInterrupt: pass  # a traceback would count as output too"
+    )
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lines.append, threads=threads)
     assert seconds < 15
-    assert "left out here" in lines[-1]
+    printed = int(result["tail"][-1]) + 1  # when the harness left
+    left_out = _number_left_out(lines)
+    assert left_out > 0
+    assert lines == [
+        "0",  # the stop came with it
+        "[harness] Stopping: waiting up to 30 seconds for the step to clean up.",
+        f"[harness] {left_out} lines of output left out here, to end the stop.",
+        *map(str, range(printed - limit, printed)),
+    ]
+    assert 1 + left_out + limit == printed
+
+
+@pytest.mark.parametrize("limit", [0, execution.LINES_REPORTED_AFTER_STOP])
+def test_a_line_taken_while_the_stop_ends_counts_as_waiting(tmp_path, monkeypatch, threads, limit) -> None:
+    """The stop ends after the harness decided to take the second line, and before it has it."""
+    monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", limit)
+    stop_event, takes = Event(), []
+
+    class StopsDuringTheSecondTake(execution.Queue):
+        def get_nowait(self) -> str:
+            takes.append(None)
+            if len(takes) == 2:
+                threads["_read_stdout"].join(timeout=30)  # all of the output waits
+                _stop_and_wait(stop_event, threads)
+            return super().get_nowait()
+
+    monkeypatch.setattr(execution, "Queue", StopsDuringTheSecondTake)
+    lines: list[str] = []
+    command = [sys.executable, "-c", "for number in range(4000): print(number)"]
+    run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lines.append)
+    assert [line for line in lines if "Stopping" not in line] == [  # there is something to stop until the command is gone
+        "0",
+        f"[harness] {3999 - limit} lines of output left out here, to end the stop.",
+        *map(str, range(4000 - limit, 4000)),
+    ]
+
+
+def test_output_after_the_stop_is_redacted_and_let_go(tmp_path, monkeypatch, sigint, threads) -> None:
+    """It comes from a process that survives the stop and holds the output open. The password is the last line."""
+    queues: list[execution.Queue] = []
+
+    class Kept(execution.Queue):
+        def __init__(self) -> None:
+            super().__init__()
+            queues.append(self)
+
+    monkeypatch.setattr(execution, "Queue", Kept)
+    row = _ORG_TABLE.splitlines()[3]
+    survivor = (
+        "import os, time\ndef burst_once(happened):\n"
+        "    for _ in range(1500): os.path.exists(happened) or time.sleep(0.02)\n"
+        f"    print(*range(4999), {row!r}, sep='\\n', flush=True)\n"
+        "print('ready', flush=True); burst_once('stopped'); burst_once('returned')"
+    )
+    script = (
+        "import subprocess, sys, time\ntry:\n"
+        f"    subprocess.Popen([sys.executable, '-c', {survivor!r}], start_new_session=True); {_IDLE}\n"
+        "except KeyboardInterrupt: pass"
+    )
+    lines: list[str] = []
+
+    def on_line(line: str) -> None:
+        lines.append(line)
+        if line == "ready":
+            (tmp_path / "stopped").touch()
+            assert _wait_until(lambda: queues[0].qsize() == 5000)
+
+    result, _seconds = _stop_a_flood(tmp_path, script, on_line, threads=threads)
+    waiting = queues[0].qsize()
+    (tmp_path / "returned").touch()
+    threads["_read_stdout"].join(timeout=30)
+    assert not threads["_read_stdout"].is_alive()
+    assert (waiting, queues[0].qsize()) == (0, 0)
+    masked = row.replace(_PASSWORD, "<redacted>")
+    assert lines[-1001:] == ["[harness] 4000 lines of output left out here, to end the stop.", *map(str, range(4000, 4999)), masked]
+    assert result["tail"][-2:] == ["4998", masked]
+    assert result["failure_signature"] == masked.strip()
+
+
+def test_the_end_of_the_output_is_read_after_a_stop_during_a_slow_line(tmp_path, monkeypatch, sigint, threads) -> None:
+    """The command is gone once the log has taken the line, and what it printed last is still being read."""
+    logged = Event()
+
+    class ReadsLate(execution._OrgPasswordRedactor):
+        def __call__(self, line: str) -> str:
+            if line == "cleaned up":
+                logged.wait(30)
+                time.sleep(0.3)
+            return super().__call__(line)
+
+    def slow_log(line: str) -> None:
+        if line == "ready":
+            time.sleep(1.1)  # longer than the harness waits for output that somebody else keeps open
+            logged.set()
+
+    monkeypatch.setattr(execution, "_OrgPasswordRedactor", ReadsLate)
+    script = f"import time\ntry: print('ready', flush=True); {_IDLE}\nexcept KeyboardInterrupt: print('cleaned up')"
+    result, _seconds = _stop_a_flood(tmp_path, script, slow_log, threads=threads)
+    assert result["tail"] == ["ready", "cleaned up"]
 
 
 def test_a_stop_that_could_not_be_checked_does_not_count_as_clean(tmp_path, monkeypatch, load) -> None:

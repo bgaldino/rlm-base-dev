@@ -348,9 +348,12 @@ check("a harness change selects the harness suites",
       "harness_suites" in selected_names(["skills/txn-data-harness/scripts/txn_data_harness/auth.py"]))
 # scripts/sf_errors.py is imported by the docgen scripts, the harness probe and the tasks, so an
 # edit to it must run every suite that exercises one of its callers.
-check("the shared sf error helper selects every suite whose code imports it",
+check("the shared sf error helper selects every suite whose code imports it, and the docgen scripts theirs",
       {"docgen_suite", "harness_suites", "requests_offline_suites", "stdlib_offline_suites"}
-      <= selected_names(["scripts/sf_errors.py"]),
+      <= selected_names(["scripts/sf_errors.py"])
+      and all({"docgen_suite", "requests_offline_suites"} <= selected_names([f]) for f in (
+          "skills/document-generation/scripts/docgen_template_manage.py",
+          "skills/document-generation/scripts/docgen_odt_create.py")),
       selected_names(["scripts/sf_errors.py"]))
 check("an empty change set selects nothing", selected_names([]) == set())
 # Triggers are path prefixes, not substrings: a vendored or nested lookalike must not

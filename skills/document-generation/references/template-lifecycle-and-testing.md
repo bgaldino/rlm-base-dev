@@ -59,26 +59,26 @@ generation will run, and its clause tokens stay blank until the token list is sa
 
 ```bash
 # List all templates in an org
-python scripts/docgen/docgen_template_manage.py list --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_template_manage.py" list --target-org dev-scratch
 
 # Show detail for a specific template
-python scripts/docgen/docgen_template_manage.py status RLM_QuoteProposal --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_template_manage.py" status RLM_QuoteProposal --target-org dev-scratch
 
-# Full replace lifecycle (deactivate → upload → reactivate)
-python scripts/docgen/docgen_template_manage.py replace RLM_QuoteProposal template.docx --org dev-scratch
+# Replace the file (an active template is deactivated, then reactivated; a Draft stays Draft)
+python3 "<skill_dir>/scripts/docgen_template_manage.py" replace RLM_QuoteProposal template.docx --target-org dev-scratch
 
 # Download template source .docx
-python scripts/docgen/docgen_template_manage.py download --template RLM_QuoteProposal --org dev-scratch -o out.docx
+python3 "<skill_dir>/scripts/docgen_template_manage.py" download --template RLM_QuoteProposal --target-org dev-scratch -o out.docx
 
 # Download generated output by ContentVersion ID (from DGP ResponseText)
-python scripts/docgen/docgen_template_manage.py download --version-id 068XXXXXXXXXXXXAAA --org dev-scratch -o out.pdf
+python3 "<skill_dir>/scripts/docgen_template_manage.py" download --version-id 068XXXXXXXXXXXXAAA --target-org dev-scratch -o out.pdf
 
 # Create new template with ODT wiring (creates a Draft with its content link)
-python scripts/docgen/docgen_template_manage.py create RLM_NewProposal template.docx --org dev-scratch \
+python3 "<skill_dir>/scripts/docgen_template_manage.py" create RLM_NewProposal template.docx --target-org dev-scratch \
   --extract-odt RLMQuoteProposalExtract --transform-odt RLMQuoteProposalTransform \
   --usage-type Revenue_Lifecycle_Management
 # save the clause token list if used, and only then:
-python scripts/docgen/docgen_template_manage.py activate RLM_NewProposal --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_template_manage.py" activate RLM_NewProposal --target-org dev-scratch
 ```
 
 An active status does not prove that the template can generate: generate a document to check.
@@ -149,14 +149,14 @@ Lightning session needed). Works for both Extracts and Transforms:
 
 ```bash
 # Execute an Extract against a record
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch
 
 # Execute a Transform (pass Extract output as input)
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalTransform --input extract_output.json --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalTransform --input extract_output.json --target-org dev-scratch
 
 # Pipeline: Extract → Transform (--json pipes output)
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --json > /tmp/e.json
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalTransform --input /tmp/e.json --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --json > /tmp/e.json
+python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalTransform --input /tmp/e.json --target-org dev-scratch
 
 # Full end-to-end generation: see the docgen_template_generate.py examples under Helper scripts below
 ```
@@ -174,13 +174,13 @@ have a record to execute against:
 
 ```bash
 # Lint one ODT's items: null fields, duplicate keys, malformed dot notation
-python scripts/docgen/docgen_odt_validate.py RLMQuoteProposalExtract --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_validate.py" RLMQuoteProposalExtract --target-org dev-scratch
 
 # Diff two ODTs item-by-item — the fastest way to find what a clone lost
-python scripts/docgen/docgen_odt_compare.py RLMQuoteProposalExtract RLMInvoiceExtract --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_compare.py" RLMQuoteProposalExtract RLMInvoiceExtract --target-org dev-scratch
 
 # Create an ODT from a JSON spec (--example extract|transform emits a starter spec)
-python scripts/docgen/docgen_odt_create.py spec.json --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_odt_create.py" spec.json --target-org dev-scratch
 ```
 
 `docgen_odt_create.py`'s spec format, cloning patterns, and shell-escaping
@@ -193,29 +193,46 @@ output and you want to rule out the mapper before blaming the data, and for
 this skill recommends (see `data-mapper-authoring.md`), and a silent item drop
 during a clone is its characteristic failure.
 
+## Adding a new field to an existing template
+
+1. **Template**: Add `{{NewField}}` token in the `.docx`
+2. **Extract**: Add field mapping item — `InputFieldName: "Object:FieldApiName"`,
+   `OutputFieldName: "NewField"`, `OutputObjectName: "json"`
+3. **Transform**: Add pass-through — `InputFieldName: "NewField"`,
+   `OutputFieldName: "NewField"`, `OutputObjectName: "json"`
+4. **If field is on a new object**: Add object query item first (with proper
+   Seq, InputFieldName, FilterValue, FilterGroup)
+5. **Re-toggle** both ODTs (`IsActive` false → true)
+6. **Upload** new `.docx` (deactivate template → replace file → reactivate)
+7. **Generate** as the target persona, then as an administrator, then as the persona again, and read all three
+   documents; only the last shows whether the persona can read the new field (*Runtime permissions* in [SKILL.md](../SKILL.md))
+
+A complete Extract + Transform pipeline with all items, through the API: [data-mapper-authoring.md](data-mapper-authoring.md).
+
 ## Helper scripts
 
-Scripts in `scripts/docgen/` support document generation workflows.
-Install deps first: `pip install -r scripts/docgen/requirements.txt`
+The ODT and template scripts are in this skill: options, exit codes, dry runs and limits are in
+[toolkit-scripts.md](toolkit-scripts.md). `manage` needs `requests` for `create`, `upload`, `replace` and `download`,
+and `build` needs `python-docx`: `pip install -r "<skill_dir>/scripts/requirements.txt"`
 
 ```bash
 # ODT workflows are covered by ../../odt-authoring/SKILL.md (docgen_odt_* commands).
 
 # Extract all mustache tokens from a .docx template
-python scripts/docgen/docgen_template_extract_tokens.py template.docx
-python scripts/docgen/docgen_template_extract_tokens.py template.docx --validate-transform RLMQuoteProposalTransform --org dev-scratch
+python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" template.docx
+python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" template.docx --validate-transform RLMQuoteProposalTransform --target-org dev-scratch
 
 # Build/modify .docx templates programmatically (requires python-docx)
 # NOTE: replace/audit operate on body + tables only — headers/footers NOT searched.
 # Use docgen_template_extract_tokens.py for full-template token inventory (includes headers/footers).
-python scripts/docgen/docgen_template_build.py create layout.json --output template.docx
-python scripts/docgen/docgen_template_build.py replace template.docx --tokens '{"Old": "New"}'
-python scripts/docgen/docgen_template_build.py audit template.docx
-python scripts/docgen/docgen_template_build.py --example > layout.json   # generate layout spec
+python3 "<skill_dir>/scripts/docgen_template_build.py" create layout.json --output template.docx
+python3 "<skill_dir>/scripts/docgen_template_build.py" replace template.docx --tokens '{"Old": "New"}'
+python3 "<skill_dir>/scripts/docgen_template_build.py" audit template.docx
+python3 "<skill_dir>/scripts/docgen_template_build.py" --example > layout.json   # generate layout spec
 
 # Full document generation (DGP): Extract → Transform → .docx → PDF
-python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch
-python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --no-convert  # .docx only
-python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --title "Custom Name"
-python scripts/docgen/docgen_template_generate.py --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --org dev-scratch --dry-run
+python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch
+python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch --no-convert  # .docx only
+python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch --title "Custom Name"
+python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA --target-org dev-scratch --dry-run
 ```

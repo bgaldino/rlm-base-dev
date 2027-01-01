@@ -175,7 +175,19 @@ def test_a_registry_the_generator_refuses():
         code, out, err = run("explain", "--root", root)
         check("a SKILL.md that cannot be opened: exit 2 and one line that names it, no traceback",
               code == 2 and out == "" and len(err.splitlines()) == 1
-              and "skills/s/SKILL.md cannot be read" in err, (code, out, err))
+              and "skills/s/SKILL.md cannot be read (Is a directory)" in err, (code, out, err))
+        Path(root, "skills/s/SKILL.md").rmdir()
+        Path(root, "skills/s/SKILL.md").write_bytes(b"---\nname: s\xff\n---\n")
+        code, out, err = run("explain", "--root", root)
+        check("one that is not UTF-8: the same",
+              code == 2 and out == "" and len(err.splitlines()) == 1
+              and "skills/s/SKILL.md cannot be read ('utf-8' codec" in err, (code, out, err))
+        shutil.copy(REPO / "skills/setup/SKILL.md", Path(root, "skills/s/SKILL.md"))
+        try:
+            skills = list(tool.load(Path(root))[0])
+        except tool.Unusable as exc:
+            skills = str(exc)
+        check("a second load in the same process, once the file can be read, succeeds", skills == ["s"], skills)
 
 
 def test_check_on_an_org_that_has_everything():
@@ -439,6 +451,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=109)
+    harness = Harness("report_org_needs", expected=111)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

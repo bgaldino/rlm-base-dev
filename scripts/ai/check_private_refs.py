@@ -49,6 +49,7 @@ PLACEHOLDER = re.compile(r"\{[^}]*\}|\$\{?\w+\}?|\*+")
 # Files whose citations are deliberate examples of a wrong path, with the reason.
 EXEMPT = {
     ".cursor/rules/analysis-artifacts.mdc": "shows a top-level path as the ❌ example",
+    "skills/todo-tracker/references/working-documents.md": "shows a top-level path as the ❌ example",
 }
 
 # A path ends at whitespace, quoting or bracketing punctuation (typographic dashes and quotes

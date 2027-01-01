@@ -18,7 +18,7 @@ metadata:
 # OmniDataTransform (ODT) Authoring
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 
 **Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
@@ -70,13 +70,13 @@ DocumentTemplate lifecycle, token rendering, or final output verification.
 
 ## Validation Checks
 
-After creating or editing an ODT:
+After creating or editing an ODT, run from the repository root (these are the `document-generation` skill's scripts):
 
-1. `python "<skill_dir>/../../scripts/docgen/docgen_odt_validate.py" <name> --org <sf_alias_or_username>` — catches
+1. `python3 skills/document-generation/scripts/docgen_odt_validate.py <name> --target-org <sf_alias_or_username>` — catches
    null fields, duplicate sequences, dot-notation misuse
-2. `python "<skill_dir>/../../scripts/docgen/docgen_odt_inspect_hierarchy.py" <name> --org <sf_alias_or_username>` —
+2. `python3 skills/document-generation/scripts/docgen_odt_inspect_hierarchy.py <name> --target-org <sf_alias_or_username>` —
    visualizes hierarchy tree, validates depth uniformity
-3. `python "<skill_dir>/../../scripts/docgen/docgen_odt_execute.py" <name> --record-id <id> --org <sf_alias_or_username>` —
+3. `python3 skills/document-generation/scripts/docgen_odt_execute.py <name> --record-id <id> --target-org <sf_alias_or_username>` —
    runs Extract against live data; confirms output shape
 
 ### Org read-back
@@ -102,12 +102,14 @@ edit, re-toggle `IsActive` first (`document-generation/references/data-mapper-au
 
 ## Canonical ODT Scripts
 
+Run from the repository root; their options, exit codes and limits are in the `document-generation` skill.
+
 ```bash
-python "<skill_dir>/../../scripts/docgen/docgen_odt_validate.py" RLMQuoteProposalExtract --org dev-scratch
-python "<skill_dir>/../../scripts/docgen/docgen_odt_compare.py" RLMQuoteProposalExtract RLMQuoteProposalExtractV2 --org dev-scratch
-python "<skill_dir>/../../scripts/docgen/docgen_odt_create.py" spec.json --org dev-scratch
-python "<skill_dir>/../../scripts/docgen/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch
-python "<skill_dir>/../../scripts/docgen/docgen_odt_inspect_hierarchy.py" RLMQuoteProposalExtract --org dev-scratch
+python3 skills/document-generation/scripts/docgen_odt_validate.py RLMQuoteProposalExtract --target-org dev-scratch
+python3 skills/document-generation/scripts/docgen_odt_compare.py RLMQuoteProposalExtract RLMQuoteProposalExtractV2 --target-org dev-scratch
+python3 skills/document-generation/scripts/docgen_odt_create.py spec.json --target-org dev-scratch
+python3 skills/document-generation/scripts/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch
+python3 skills/document-generation/scripts/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --target-org dev-scratch
 ```
 
 ## Deep References

@@ -11,7 +11,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.3.1"
+  version: "2.4.0"
   writes_org: "true"
   destructive: "true"
   min_door: "knowledge"
@@ -205,7 +205,8 @@ anchors: they are the `sets` of `config/access_catalog.yml`, which a step names 
 Name a new task by its job, such as `insert_`, `delete_`, `extract_`, `activate_` or `refresh_dt_`: see the
 [naming convention](references/project-configuration.md#task-names).
 
-Every task must have a `group` and `description`. The `class_path` points to
+Every task must have a `group` and `description`: [which group, and what a description
+leaves out](references/project-configuration.md#groups-and-descriptions). The `class_path` points to
 either a built-in CCI class or a custom class in `tasks/`.
 
 > For the complete task listing by group with descriptions and options, read
@@ -282,7 +283,7 @@ CCI evaluates `when:` as a Python expression at runtime. Available variables:
 | `project_config.project__custom__<flag>` | varies | Feature flag from `project.custom` |
 | `org_config.scratch` | bool | `True` if the target org is a scratch org |
 
-Operators: `and`, `or`, `not`, parentheses for grouping.
+Operators: `and`, `or`, `not`, parentheses for grouping. No `$$` syntax: it is a syntax error here.
 
 Examples:
 ```yaml
@@ -368,7 +369,7 @@ and `<sf_alias_or_username>` with `sf`. Three writes belong here:
   aliases/defaults, or residual `.sf`/`.sfdx` files. Drives `scripts/ai/org_cleanup.py`.
 - `references/custom-task-authoring.md` — read before writing Python CCI tasks.
 - [`project-configuration.md`](references/project-configuration.md) — this project's scratch org configs, common flags and the
-  rules between them, YAML anchors, task names and custom task classes by category.
+  rules between them, YAML anchors, task names, groups and descriptions, and custom task classes by category.
 - `references/common-workflows.md` — command recipes for the usual tasks and flows; connecting an org that is not a scratch org.
 - `references/recycle-bin.md` — read before previewing or purging an org's Recycle Bin. Drives
   `python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias>`, a preview without `--execute`. `<skill_dir>` is

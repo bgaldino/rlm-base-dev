@@ -647,14 +647,14 @@ for blank in (None, "", "  ", []):
     sent = grab(T, T._run_task)
     check(f"repair_pricing_schedules: schedule_names={blank!r} checks the default schedules",
           any(soql_quote("Standard Price Adjustment Tier") in q for q in sent), repr(sent))
-sys.path.insert(0, str(REPO / "scripts" / "docgen"))
+sys.path.insert(0, str(REPO / "skills" / "document-generation" / "scripts"))
 import _soql as docgen_soql  # noqa: E402
 check("docgen soql_escape escapes line breaks like soql_quote", docgen_soql.soql_escape(NASTY) == soql_quote(NASTY)[1:-1])
 check("docgen soql_like_prefix matches tasks.soql_utils.soql_like_prefix",
       all(docgen_soql.soql_like_prefix(v) == soql_like_prefix(v) for v in (NASTY, "a_b%c", "o'x\\y")))
 import docgen_template_manage as docgen_manage  # noqa: E402
 sent = []
-with mock.patch.object(docgen_manage, "_sf_query", lambda soql, org: sent.append(soql) or []):
+with mock.patch.object(docgen_manage, "run_query", lambda soql, org, keys: sent.append(soql) or []):
     try:
         docgen_manage._find_content_doc("Quote_Doc%", NASTY, "org")
     except SystemExit:  # no document found: the script exits after both queries
@@ -671,7 +671,8 @@ def _docgen_no_network(*a, **k):
 
 
 sent = []
-with mock.patch.object(docgen_manage, "_sf_query", lambda soql, org: sent.append(soql) or []), \
+with mock.patch.object(docgen_manage, "run_query", lambda soql, org, keys: sent.append(soql) or []), \
+        mock.patch.object(docgen_manage, "check_org", lambda org: None), \
         mock.patch.object(docgen_manage, "_find_library", lambda org: "058"), \
         mock.patch.object(docgen_manage, "_resolve_template", lambda *a, **k: {"Id": "2dt", "Name": "T", "VersionNumber": 1,
                                                                                 "Status": "Active", "IsActive": True, "Type": "t",
@@ -680,12 +681,12 @@ with mock.patch.object(docgen_manage, "_sf_query", lambda soql, org: sent.append
         mock.patch.object(docgen_manage, "_find_content_doc", lambda *a, **k: NASTY), \
         mock.patch.object(docgen_manage, "_get_rest_auth", lambda org: ("https://x", "t")):
     try:
-        docgen_manage.cmd_status(types.SimpleNamespace(org="org", name="T", json_output=False))
+        docgen_manage.cmd_status(types.SimpleNamespace(target_org="org", name="T", json_output=False))
     except (SystemExit, Exception):  # noqa: BLE001 -- only the query text matters
         pass
     for given in ({"version_id": "068" + NASTY}, {"version_id": "068x' OR Title != '"}, {"template": "T"}):
         try:
-            docgen_manage.cmd_download(types.SimpleNamespace(**{"org": "org", "version_id": None, "template": None,
+            docgen_manage.cmd_download(types.SimpleNamespace(**{"target_org": "org", "version_id": None, "template": None,
                                                                 "output": None, **given}))
         except (SystemExit, Exception):  # noqa: BLE001 -- only the query text matters
             pass

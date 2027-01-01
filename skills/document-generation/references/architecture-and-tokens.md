@@ -68,7 +68,7 @@ Read when mapping a template token to its Transform output, or tracing a generat
 ```
 
 **Testable at each stage:**
-- Stage 2: `python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch`
+- Stage 2: `python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch`
 - Stage 3: `sf api request rest --method POST --body @extract_output.json /services/data/v68.0/omnistudio/dataraptor/RLMQuoteProposalTransform --target-org dev-scratch`
 - Full pipeline: `docgen_template_generate.py`, examples in [template-lifecycle-and-testing.md](template-lifecycle-and-testing.md)
 

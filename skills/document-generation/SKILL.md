@@ -84,8 +84,11 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 
 ## Where the depth lives
 
+`<skill_dir>` is the absolute path of the folder that holds this file.
+
 | Task | Read |
 |---|---|
+| The five ODT scripts: commands, what they need, exit codes, limits | [toolkit-scripts.md](references/toolkit-scripts.md) |
 | List, replace, create or download a template; execute an Extract or Transform; lint or diff ODTs; generate end to end; helper scripts; Context Service DGP fields | [template-lifecycle-and-testing.md](references/template-lifecycle-and-testing.md) |
 | Stage-by-stage data flow; token syntax (scalar, section, IF_, IMG_, HYP_, RTB_); page-break rules | [architecture-and-tokens.md](references/architecture-and-tokens.md) |
 | Extract and Transform item fields; the DocumentTemplate record | [item-types-and-template-record.md](references/item-types-and-template-record.md) |
@@ -113,36 +116,36 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 5. All object queries have `InputFieldName` and `FilterGroup` set
 6. Field mapping paths use colons, not dots
 
-Offline: `python scripts/docgen/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
+Offline: `python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" <template.docx>` lists the tokens a
 `.docx` carries, headers and footers included, before anything is uploaded.
 
 ### Org read-back
 
-Pass the SF CLI alias (`<sf_alias_or_username>`) as `--org`/`--target-org`; a script's success line is not the check.
+Pass the SF CLI alias (`<sf_alias_or_username>`) as `--target-org`; a script's success line is not the check.
 
 - **Template create, replace or activate** (`docgen_template_manage.py create|replace|upload|update|activate`).
   Wait for: none (synchronous). Run
-  `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
+  `python3 "<skill_dir>/scripts/docgen_template_manage.py" status <name> --target-org <sf_alias_or_username>`: `IsActive`
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
   (exact, case-sensitive), `Tokens` is the count you expect. After `create`, `upload` or `replace` the top `ContentVersion` is newer
   than your write, near the new file's size; `update` and `activate` write no file, so there the top
-  `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --org <sf_alias_or_username> -o <out.docx>`
+  `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --target-org <sf_alias_or_username> -o <out.docx>`
   and compare it with the source (`cmp`, or diff the `docgen_template_extract_tokens.py` lists).
 - **Template deploy or redeploy** (`sf project deploy start` of `.dt` files). Wait for: none (synchronous).
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
   Record the rows before the deploy (N rows). Afterwards expect either the same N rows unchanged, or N+1 rows
   with the new version `Draft`, `IsActive` false and the earlier rows untouched. Activating the new version with
-  `docgen_template_manage.py activate <name> --org <alias> --template-id <Id of N+1>` (the name matches several versions after a redeploy; the measured path, which sets `IsActive` and `Status`) makes N+1
+  `docgen_template_manage.py activate <name> --target-org <alias> --template-id <Id of N+1>` (the name matches several versions after a redeploy; the measured path, which sets `IsActive` and `Status`) makes N+1
   `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex`) sets only
   `IsActive`; the same update in `activate_mfg_docgen_templates` gave the same result [Measured: 2026-12-25, 264, scratch org]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'` (fields confirmed by describe on a 264.15.6 org; `UniqueName` on `DocumentTemplate` returned in the query above)
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
   must equal the MD5 of the `.dt` file; a mismatch fails the read-back. See `references/template-lifecycle-and-testing.md`.
 - **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).
   Wait for: none. `sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Type, IsActive FROM OmniDataTransform WHERE Name IN ('<extract>','<transform>')"`
-  must return one row each with `IsActive` true, then `python scripts/docgen/docgen_odt_validate.py <odt> --org <sf_alias_or_username>`
+  must return one row each with `IsActive` true, then `python3 "<skill_dir>/scripts/docgen_odt_validate.py" <odt> --target-org <sf_alias_or_username>`
   reports no null or duplicate items. The lint reads the org only and does not compare items with
   the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file in its
-  bundle's `omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
+  bundle's `omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--target-org`, not two).
 - **`prepare_docgen`** (deploy, ODT seed, template activation, binary fix, context apply). Wait for:
   none. Also run `python skills/context-service/scripts/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user (and the sales rep persona user once `prepare_personas` has run). Run the template and ODT checks above for each template and ODT the flow ships; the
@@ -163,18 +166,8 @@ Verified on Release 262, API v67.0; not re-verified on the active release. Key c
 [`extract-engine-reference.md`](references/extract-engine-reference.md) for complex
 Extracts (hierarchy, arrays, Preview API).
 
-### Critical Rules (quick reference)
-
-| Rule | Detail |
-|------|--------|
-| **Internal ≠ Output paths** | Object query `OutputFieldName` (join scope) is decoupled from field mapping `OutputFieldName` (JSON shape). They share colon syntax but are independent namespaces. |
-| **Depth uniformity** | ALL field mappings for the same output array must read from the same internal hierarchy depth. Mixed depths → parent entries leak into child array. |
-| **Redundant join for parent fields** | To get a parent's field at child level without leaking grantless parents, re-join the parent object at the child level (Seq N filtering by child FK). |
-| **Section-as-conditional** | `{{#FieldName}}...{{/FieldName}}` acts as truthy/falsy gate — renders when non-empty string/array/object; skips when absent, null, false, or empty. |
-| **FilterGroup = OR** | Multiple FilterGroups are UNION ALL — on nested sequences this causes N×M×G cartesian explosion. Use only on root queries. |
-| **Literals must be quoted** | `FilterValue: "'Active'"` not `FilterValue: "Active"`. Unquoted literals generate no WHERE clause. |
-| **No subqueries** | Cannot filter "only parents with children." Use child-first hierarchy + redundant join pattern. |
-| **Transform formulas are scalar** | `FormulaResultPath` cannot target per-array-element paths. Use section-as-conditional instead. |
+The critical rules and the supported formulas, in short:
+[Quick reference](references/extract-engine-reference.md#quick-reference).
 
 ### Runtime permissions (owner decision, 2026-11-25)
 
@@ -192,35 +185,14 @@ not a sales rep on the quote mappers in requests through the API
 That run also hides the fault, so test the persona before it:
 [When the first document is empty](references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
-### Formula Quick Reference
-
-Supported: `IF`, `ISBLANK`, `CONCAT`, `SUBSTRING`, `LIST`, `FUNCTION`,
-arithmetic, comparisons, `AND`/`OR`/`NOT`, `ABS`/`ROUND`/`FLOOR`/`CEILING`/`MAX`/`MIN`.
-
-**Not supported** (saves silently, produces no output): `CASE`, `LEN`,
-`UPPER`/`LOWER`, `TEXT`, `FORMAT`, `VALUE`, `MOD`, `POWER`.
-
 ### ODT Naming
 
 Alphanumeric only (no underscores/spaces). Use camelCase: `RLMQuoteExtractBasic`.
 
 ## Examples
 
-A complete Extract + Transform pipeline with all items, through the API: `references/data-mapper-authoring.md`.
-
-### Adding a new field to an existing template
-
-1. **Template**: Add `{{NewField}}` token in the `.docx`
-2. **Extract**: Add field mapping item — `InputFieldName: "Object:FieldApiName"`,
-   `OutputFieldName: "NewField"`, `OutputObjectName: "json"`
-3. **Transform**: Add pass-through — `InputFieldName: "NewField"`,
-   `OutputFieldName: "NewField"`, `OutputObjectName: "json"`
-4. **If field is on a new object**: Add object query item first (with proper
-   Seq, InputFieldName, FilterValue, FilterGroup)
-5. **Re-toggle** both ODTs (`IsActive` false → true)
-6. **Upload** new `.docx` (deactivate template → replace file → reactivate)
-7. **Generate** as the target persona, then as an administrator, then as the persona again, and read all three
-   documents; only the last shows whether the persona can read the new field (*Runtime permissions*)
+To add a field to a template: token in the `.docx`, Extract item, Transform item, upload, generate
+([the steps](references/template-lifecycle-and-testing.md#adding-a-new-field-to-an-existing-template)).
 
 ## Deployment & Repo Integration
 

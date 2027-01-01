@@ -53,7 +53,8 @@ The claim and closeout rules below apply when participating in this tracker.
    a TODO comment — none of these outlive the session. The pack does.
 7. **File evidence inside a tier, never at the tracker's top level.** Evidence for one
    pack goes in `todos/attachments/<id>/`; evidence shared by packs goes in an existing
-   `topics/<slug>/`, else `inbox/` (placement rule: `.cursor/rules/analysis-artifacts.mdc`).
+   `topics/<slug>/`, else `inbox/`. Read [`working-documents.md`](references/working-documents.md)
+   for the whole placement rule.
 8. **A path a pack cites that no longer resolves was moved.** Find it with
    `python .agents/artifacts/tools/where.py <path>`.
 
@@ -190,6 +191,12 @@ retrying.
 - A release represents an actual ownership handoff or explicit parking decision, recorded
   in the log; a turn boundary or completed review round is not sufficient.
 - Nothing you intend to survive this session exists only in a session task list.
+
+## Sub-files
+
+- [`working-documents.md`](references/working-documents.md): read before you save an analysis, audit, research,
+  handoff or scratch document, or cite a private path from a tracked file. It binds every agent, also one with no
+  access to the tracker: where such documents go, and what to do when `.agents/artifacts/` is not there.
 
 ## Related
 

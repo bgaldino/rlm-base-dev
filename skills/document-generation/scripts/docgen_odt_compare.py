@@ -4,19 +4,28 @@ Compare two OmniDataTransforms item-by-item to find differences.
 Useful for debugging cloned ODTs or verifying a new ODT matches
 its source after modifications.
 
+Org access: reads.
+
+Exit codes: 0 equivalent; 1 differences found, a mapper the org does not hold, or a failed query;
+2 wrong options, no `sf` CLI, or an org that cannot be read.
+
 Usage:
-  python scripts/docgen/docgen_odt_compare.py <source_name_or_id> <target_name_or_id> --org dev-scratch
-  python scripts/docgen/docgen_odt_compare.py BillingDocumentGenerationGetInvoiceDetails RLMInvoiceGetDetails --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_compare.py" <source_name_or_id> <target_name_or_id> --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_compare.py" BillingDocumentGenerationGetInvoiceDetails RLMInvoiceGetDetails --target-org dev-scratch
 """
-import argparse
-import json
-import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _soql import soql_escape
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query  # noqa: E402
+    from _soql import soql_escape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 COMPARE_FIELDS = [
@@ -32,38 +41,30 @@ COMPARE_FIELDS = [
     "FormulaExpression",
     "OutputFieldFormat",
 ]
+MAPPER_FIELDS = ["Id", "Name", "Type", "IsActive", "InputType", "OutputType"]
 
 
-def sf_query(query, org):
-    result = subprocess.run(
-        ["sf", "data", "query", "-q", query, "--target-org", org, "--json"],
-        capture_output=True, text=True,
-    )
-    try:
-        data = json.loads(result.stdout)
-        if data.get("status") != 0:
-            print(f"ERROR: {data.get('message', '')}", file=sys.stderr)
-            return None
-        return data["result"]["records"]
-    except (json.JSONDecodeError, KeyError):
-        print(f"ERROR: Failed to parse query result", file=sys.stderr)
-        return None
+def sf_query(fields, source, org):
+    """The rows of `SELECT <fields> <source>`; a row without one of the fields is a failed query."""
+    return run_query(f"SELECT {', '.join(fields)} {source}", org, fields)
 
 
 def resolve_odt(name_or_id, org):
     escaped = soql_escape(name_or_id)
     if name_or_id.startswith("0jI") and len(name_or_id) in (15, 18):
         records = sf_query(
-            f"SELECT Id, Name, Type, IsActive, InputType, OutputType "
+            MAPPER_FIELDS,
             f"FROM OmniDataTransform WHERE Id = '{escaped}'",
             org,
         )
     else:
         records = sf_query(
-            f"SELECT Id, Name, Type, IsActive, InputType, OutputType "
+            MAPPER_FIELDS,
             f"FROM OmniDataTransform WHERE Name = '{escaped}'",
             org,
         )
+    if records is None:  # run_query printed why
+        sys.exit(1)
     if not records:
         print(f"ERROR: ODT '{name_or_id}' not found", file=sys.stderr)
         sys.exit(1)
@@ -71,10 +72,9 @@ def resolve_odt(name_or_id, org):
 
 
 def get_items(odt_id, org):
-    fields = ", ".join(["Id", "Name"] + COMPARE_FIELDS)
     return sf_query(
-        f"SELECT {fields} "
-        f"FROM OmniDataTransformItem WHERE OmniDataTransformationId = '{odt_id}' "
+        ["Id", "Name"] + COMPARE_FIELDS,
+        f"FROM OmniDataTransformItem WHERE OmniDataTransformationId = '{soql_escape(odt_id)}' "
         f"ORDER BY InputObjectQuerySequence, OutputCreationSequence, OutputFieldName",
         org,
     )
@@ -87,7 +87,7 @@ def item_key(item):
         item.get("OutputFieldName") or "",
         item.get("InputObjectName") or "",
         item.get("InputFieldName") or "",
-        item.get("FilterValue") or "",
+        item.get("FilterValue"),
         item.get("FilterGroup"),
     )
 
@@ -170,14 +170,15 @@ def format_item(item):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compare two ODTs")
+    parser = OdtArgumentParser(description=__doc__)
     parser.add_argument("source", help="Source ODT Name or Id")
     parser.add_argument("target", help="Target ODT Name or Id")
-    parser.add_argument("--org", required=True, help="SF CLI target org alias")
+    parser.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username of the org")
     args = parser.parse_args()
+    check_org(args.target_org)
 
-    source = resolve_odt(args.source, args.org)
-    target = resolve_odt(args.target, args.org)
+    source = resolve_odt(args.source, args.target_org)
+    target = resolve_odt(args.target, args.target_org)
 
     print(f"Source: {source['Name']} ({source['Id']})")
     print(f"Target: {target['Name']} ({target['Id']})")
@@ -188,8 +189,8 @@ def main():
         for field, sv, tv in header_diffs:
             print(f"  {field}: source={sv} → target={tv}")
 
-    source_items = get_items(source["Id"], args.org)
-    target_items = get_items(target["Id"], args.org)
+    source_items = get_items(source["Id"], args.target_org)
+    target_items = get_items(target["Id"], args.target_org)
 
     if source_items is None or target_items is None:
         sys.exit(1)

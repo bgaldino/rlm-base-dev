@@ -76,7 +76,12 @@ The task sees that by comparing their figures with the files. If some are gone, 
 **Measured** on a scratch org (264, 2026-12-26): a first load with the default wrote all 200 facts around the current quarter,
 `FQ4 FY 2026`, which is also the file's, and the org calculated every average. A load placed in `FQ1 FY 2027` with `last_orders_quarter` wrote all 200 facts one
 quarter on. A second load without the option left every record unchanged, and after 40 facts were deleted, a third put them back in
-their quarters. Loads on both sides of a real change of quarter have not been run; the tests cover them.
+their quarters.
+
+**Measured across a change of quarter** on the same org (264, 2027-01-01, the current quarter now `FQ1 FY 2027`): three reloads with the
+default kept the forecast loaded in December in `FQ4 FY 2026` and changed no record. A first load of a new forecast put its last orders
+in `FQ1 FY 2027` and ran to `FQ1 FY 2030`, with every average calculated. Ten facts of that last quarter that a December load had left at
+0 got their averages when they were saved unchanged.
 
 **To choose the quarter,** for example for a guide that names quarters, set `last_orders_quarter`:
 
@@ -156,8 +161,9 @@ comes into the range **and** the fact is saved again.
 
 - **What you see:** with `last_orders_quarter` one quarter ahead of the current one, the last loaded quarter shows Forecasted
   Revenue and Quantity 0 for all ten products. The other nineteen quarters show the average.
-- **A load with the default** ends at the last quarter of the range, so all twenty show the average. That was measured in one
-  quarter only, October to December 2026. If the last quarter shows 0 after a load in a later one, the range has not moved yet.
+- **A load with the default** ends at the last quarter of the range, so all twenty show the average. That was measured in two
+  quarters, October to December 2026 and on 1 January 2027, when the range had moved on by one quarter. If the last quarter shows 0
+  after a load in a later one, the range has not moved yet.
 - **What to do:** wait until the quarter you chose is the current one, then save the facts that hold 0 once, unchanged:
   [step 5](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
 

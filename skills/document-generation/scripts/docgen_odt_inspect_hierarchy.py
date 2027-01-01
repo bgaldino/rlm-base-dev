@@ -7,39 +7,35 @@ Queries all items from an Extract ODT and displays:
   3. Depth validation — flags when mappings to the same output array read
      from different hierarchy depths (the #1 cause of phantom array entries)
 
+Org access: reads.
+
+Exit codes: 0 when the ODT has no depth violation of HIGH severity; 1 when it has one, for a mapper the org does not
+hold, or after a failed query; 2 wrong options, no `sf` CLI, or an org that cannot be read.
+
 Usage:
-  python scripts/docgen/docgen_odt_inspect_hierarchy.py <odt_name_or_id> --org dev-scratch
-  python scripts/docgen/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --org dev-scratch --validate-only
-  python scripts/docgen/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --org dev-scratch --json
+  python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" RLMQuoteProposalExtract --target-org dev-scratch --validate-only
+  python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" RLMQuoteProposalExtract --target-org dev-scratch --json
 """
-import argparse
 import json
-import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _soql import soql_escape
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query  # noqa: E402
+    from _soql import soql_escape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_or_shape  # noqa: E402
 
-
-def sf_query(query, org):
-    result = subprocess.run(
-        ["sf", "data", "query", "-q", query, "--target-org", org, "--json"],
-        capture_output=True, text=True,
-    )
-    try:
-        data = json.loads(result.stdout)
-        if data.get("status") != 0:
-            print(f"ERROR: {data.get('message', '')}", file=sys.stderr)
-            return None
-        return data["result"]["records"]
-    except (json.JSONDecodeError, KeyError):
-        print(f"ERROR: Failed to parse query result: {sf_error_or_shape(result)}", file=sys.stderr)
-        return None
+def sf_query(fields, source, org):
+    """The rows of `SELECT <fields> <source>`; a row without one of the fields is a failed query."""
+    return run_query(f"SELECT {', '.join(fields)} {source}", org, fields)
 
 
 def resolve_odt(name_or_id, org):
@@ -50,8 +46,10 @@ def resolve_odt(name_or_id, org):
         where = f"Name = '{escaped}'"
 
     records = sf_query(
-        f"SELECT Id, Name, Type FROM OmniDataTransform WHERE {where}", org
+        ["Id", "Name", "Type"], f"FROM OmniDataTransform WHERE {where}", org
     )
+    if records is None:  # run_query printed why
+        sys.exit(1)
     if not records:
         print(f"ERROR: ODT '{name_or_id}' not found", file=sys.stderr)
         sys.exit(1)
@@ -59,14 +57,15 @@ def resolve_odt(name_or_id, org):
 
 
 def get_items(odt_id, org):
-    fields = (
-        "Id, InputObjectName, InputFieldName, OutputFieldName, "
-        "OutputObjectName, InputObjectQuerySequence, OutputCreationSequence, "
-        "FilterOperator, FilterValue, FilterGroup"
-    )
+    fields = [
+        "Id", "InputObjectName", "InputFieldName", "OutputFieldName",
+        "OutputObjectName", "InputObjectQuerySequence", "OutputCreationSequence",
+        "FilterOperator", "FilterValue", "FilterGroup",
+    ]
     escaped_id = soql_escape(odt_id)
     return sf_query(
-        f"SELECT {fields} FROM OmniDataTransformItem "
+        fields,
+        f"FROM OmniDataTransformItem "
         f"WHERE OmniDataTransformationId = '{escaped_id}' "
         f"ORDER BY InputObjectQuerySequence NULLS LAST, OutputCreationSequence, OutputFieldName",
         org,
@@ -90,7 +89,7 @@ def build_hierarchy_tree(object_queries):
     """Build a tree structure from object queries based on OutputFieldName nesting."""
     tree = {}
     for oq in object_queries:
-        path = oq["OutputFieldName"]
+        path = oq["OutputFieldName"] or "?"
         parts = path.split(":")
         node = tree
         for part in parts:
@@ -110,7 +109,7 @@ def compute_depth(input_path, object_queries):
     """
     parts = input_path.split(":")
     oq_paths = sorted(
-        [oq["OutputFieldName"] for oq in object_queries],
+        [oq["OutputFieldName"] for oq in object_queries if oq["OutputFieldName"]],
         key=lambda p: -len(p.split(":"))
     )
 
@@ -313,11 +312,9 @@ def print_output_analysis(field_mappings, object_queries):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Inspect Extract ODT hierarchy and validate depth uniformity"
-    )
+    parser = OdtArgumentParser(description=__doc__)
     parser.add_argument("odt", help="ODT Name or Id (0jI prefix)")
-    parser.add_argument("--org", required=True, help="SF CLI target org alias")
+    parser.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username of the org")
     parser.add_argument(
         "--validate-only", action="store_true",
         help="Only run depth validation (skip tree display)"
@@ -327,9 +324,10 @@ def main():
         help="Output as JSON (hierarchy + violations)"
     )
     args = parser.parse_args()
+    check_org(args.target_org)
 
-    odt = resolve_odt(args.odt, args.org)
-    items = get_items(odt["Id"], args.org)
+    odt = resolve_odt(args.odt, args.target_org)
+    items = get_items(odt["Id"], args.target_org)
     if items is None:
         sys.exit(1)
 
@@ -362,7 +360,9 @@ def main():
         }
         print(json.dumps(output, indent=2))
         has_high = any(v["severity"] == "high" for v in violations)
-        sys.exit(1 if has_high else 0)
+        if has_high:
+            sys.exit(1)
+        sys.exit(0)
 
     print(f"ODT: {odt['Name']} ({odt['Id']})  Type: {odt['Type']}")
     print(f"Items: {len(object_queries)} queries + {len(field_mappings)} field mappings")
@@ -406,7 +406,7 @@ def main():
             print("  See: extract-engine-reference.md\n")
 
         if low_violations:
-            print(f"  ℹ {len(low_violations)} LOW — mixed depths but shared pivot (likely safe):\n")
+            print(f"  ℹ {len(low_violations)} LOW — mixed depths but shared pivot:\n")
             for v in low_violations:
                 pivot = v.get("pivot_path", "?")
                 print(f"  Array: {v['array_root']}  (pivot: {pivot})")
@@ -419,7 +419,9 @@ def main():
             print("  and its 1:1 children produce the same cardinality. Safe unless the")
             print("  child join is actually one-to-many (verify record counts if unsure).")
 
-    sys.exit(1 if high_violations else 0)
+    if high_violations:
+        sys.exit(1)
+    sys.exit(0)
 
 
 if __name__ == "__main__":
