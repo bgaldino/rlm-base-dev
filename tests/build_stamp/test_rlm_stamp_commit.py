@@ -2,11 +2,11 @@
 """
 Offline tests for tasks/rlm_stamp_commit.StampGitCommit, a thin wrapper over scripts/build_stamp.
 
-    python tests/test_rlm_stamp_commit.py
-    python -m unittest tests.test_rlm_stamp_commit
+    python tests/build_stamp/test_rlm_stamp_commit.py
+    python -m unittest tests.build_stamp.test_rlm_stamp_commit
 
 The git, dirty-tree, flag, XML and deploy logic lives in scripts/build_stamp and is tested in
-tests/test_build_stamp.py. Here `collect_stamp` and `write_stamp` are faked, so the suite checks
+tests/build_stamp/test_build_stamp.py. Here `collect_stamp` and `write_stamp` are faked, so the suite checks
 only what the wrapper decides: the arguments it passes, the verdict log, the attempt receipt,
 and when a problem is a warning or an error. CumulusCI is optional; the module's no-CumulusCI
 fallback is loaded on purpose in one case. No git, no `sf`, no org.
@@ -22,7 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from tasks import rlm_stamp_commit as mod  # noqa: E402

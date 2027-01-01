@@ -1223,8 +1223,8 @@ CHECKS = [
              "tests/test_flag_rules.py",
              "tests/test_load_order.py",
              "tests/test_audit_data_plans.py",
-             "tests/test_build_stamp.py",
-             "tests/test_stamp_doc_examples.py"],  # run in sequence
+             "tests/build_stamp/test_build_stamp.py",
+             "tests/build_stamp/test_stamp_doc_examples.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1281,8 +1281,8 @@ CHECKS = [
                   # scans every module of the package; the second one compares the page's examples
                   # with the fixtures. The stamp records the API version of sfdx-project.json, and
                   # both import the package through scripts/__init__.py.
-                  "scripts/__init__.py", "scripts/build_stamp/", "tests/fixtures/build_stamp/", "tests/test_build_stamp.py", "sfdx-project.json",
-                  "docs/features/git-commit-stamping.md", "tests/test_stamp_doc_examples.py",
+                  "scripts/__init__.py", "scripts/build_stamp/", "tests/fixtures/build_stamp/", "tests/build_stamp/test_build_stamp.py", "sfdx-project.json",
+                  "docs/features/git-commit-stamping.md", "tests/build_stamp/test_stamp_doc_examples.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
@@ -1532,8 +1532,8 @@ STDLIB_SUITES = [
     "tests/test_billing_ledger_rules.py",
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
-    "tests/test_build_info_metadata.py",
-    "tests/test_rlm_stamp_commit.py",
+    "tests/build_stamp/test_build_info_metadata.py",
+    "tests/build_stamp/test_rlm_stamp_commit.py",
     "tests/test_build_quote_ramp_args.py",
     "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",
