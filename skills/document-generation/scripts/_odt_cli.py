@@ -3,7 +3,8 @@ query, and what a failure line shows of a refusal.
 
 A script makes its parser with `OdtArgumentParser(description=__doc__)`, adds `--target-org` with `action=OneOrg`,
 checks its local input, and calls `check_org(args.target_org)` before any other org call. `run_query` runs its SOQL.
-`refusal_detail` gives the codes and fields of a request that the org refused.
+`filter_text` gives a `FilterValue` as text, and `refusal_detail` the codes and fields of a request that the org
+refused.
 """
 import argparse
 import json
@@ -113,6 +114,12 @@ def run_query(soql, target_org, keys=()):
     code = f" ({name})" if is_plain_name(name) else ""
     print(f"ERROR: a query to the org failed, or its answer could not be read{code}", file=sys.stderr)
     return None
+
+
+def filter_text(value):
+    """A `FilterValue` as text. The org can answer with a number, a list or an object there, none of which takes a
+    string's methods, and of which a list or an object cannot be part of a lookup key."""
+    return str(value)
 
 
 def refusal_detail(answer):

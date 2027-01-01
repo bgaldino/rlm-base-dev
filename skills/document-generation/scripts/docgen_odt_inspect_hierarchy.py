@@ -27,7 +27,7 @@ sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
-    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query  # noqa: E402
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, filter_text, run_query  # noqa: E402
     from _soql import soql_escape  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
@@ -221,7 +221,7 @@ def _deeper_oqs_are_many_to_one(pivot_path, mappings, object_queries):
 
     for path in deeper_oq_paths:
         oq = oq_by_path[path]
-        filter_val = str(oq.get("FilterValue") or "")
+        filter_val = filter_text(oq.get("FilterValue") or "")
         # A many-to-one join filters by a FK field on the pivot:
         #   FilterValue = "PivotPath:SomeFKField" (not ending in :Id)
         # A one-to-many join filters by the pivot's Id:

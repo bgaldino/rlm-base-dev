@@ -735,6 +735,16 @@ class TestCompareOutcome:
         assert ran.code == 1 and _names_the_org_once(ran)
         assert "1 difference(s) found" in ran.out
 
+    @pytest.mark.parametrize("value", [["Id"], {"a": 1}])
+    def test_filter_value_that_is_a_list_or_an_object(self, start, value):
+        mapper_b = {**MAPPER, "Id": "0jI000000000002AAA", "Name": "B"}
+        items = [{**QUERY_ITEM, "FilterValue": value}, FIELD_ITEM]
+        ran = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={
+            "Name = 'A'": [MAPPER], "Name = 'B'": [mapper_b],
+            f"= '{MAPPER['Id']}'": items, f"= '{mapper_b['Id']}'": items})
+        assert (ran.code, ran.err) == (0, "Org: o\n")
+        assert "equivalent" in ran.out
+
     def test_failed_mapper_query_is_not_called_not_found(self, start):
         failed = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={"FROM OmniDataTransform ": None})
         empty = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={"FROM OmniDataTransform ": []})
@@ -1073,6 +1083,14 @@ class TestExecute:
         ran = execute("A b/c?d#\u00e9", *self.RECORD[1:], *words, rows=[self.EXTRACT], posts=["{}"])
         assert ran.code == 0
         assert f"/services/data/{version or self.default}/omnistudio/dataraptor/A%20b%2Fc%3Fd%23%C3%A9" in ran.calls[-1]
+
+    def test_api_version_with_and_without_the_v_is_one_path(self, execute):
+        paths = []
+        for version in ("68.0", "v68.0"):
+            ran = execute(*self.RECORD, "--api-version", version, rows=[self.EXTRACT], posts=["{}"])
+            assert ran.code == 0
+            paths.append([word for word in ran.calls[-1] if isinstance(word, str) and word.startswith("/services/data/")])
+        assert paths == [["/services/data/v68.0/omnistudio/dataraptor/A"]] * 2
 
     @pytest.mark.parametrize("version", ["", "v68", "68", "v68.0/x", "v68.0?x", "v68.0\n", "v168.0", "v68.00", "V68.0", "v\u0666\u0668.0"])
     def test_api_version_of_another_form(self, execute, version):

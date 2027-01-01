@@ -69,8 +69,8 @@ All five:
   row.
 - A row without a field that the script asked for is a failed query: exit 1, where the script before ended with a
   traceback or gave a clean result.
-- Validate and inspect no longer end with a traceback on a `FilterValue` that is not text. Inspect shows an object query
-  without an output path as `?` in its tree (`null` with `--json`).
+- Validate, compare and inspect no longer end with a traceback on a `FilterValue` that is not text. Inspect shows an
+  object query without an output path as `?` in its tree (`null` with `--json`).
 
 `docgen_odt_create.py`:
 
