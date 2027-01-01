@@ -462,7 +462,7 @@ class Setup(unittest.TestCase):
             org = Org([OURS])
             org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
             said = ("The procedure is inactive, so pricing with it stops.*'half-written' lines above do not apply.*"
-                    "activate_expression_set.py .*"
+                    "activate_expression_set.py --target-org u "
                     "--expression-set RLM_DefaultPricingProcedure --version .* --activate --no-cascade --confirm.*"
                     "unless a restore command for a procedure plan is printed above" if read == 4
                     else "This task changed no promotions setup")
