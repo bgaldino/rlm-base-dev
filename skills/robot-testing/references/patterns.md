@@ -80,7 +80,8 @@ robot/rlm-base/
 | `enable_timeline` | `EnableTimeline` | `robot/rlm-base/tests/setup/enable_timeline.robot` |
 | `reorder_app_launcher` | `ReorderAppLauncher` | `robot/rlm-base/tests/setup/reorder_app_launcher.robot` |
 
-On demand, in no build: `check_default_pricing_procedure` (`CheckDefaultPricingProcedure`), the three promotions setup tasks and
+`configure_revenue_settings` (in every build, when no `pricing_procedure` option is passed) and, on demand,
+`check_default_pricing_procedure` (`CheckDefaultPricingProcedure`), the three promotions setup tasks and
 `remove_promotion_execution_step` read the default pricing procedure with `robot/rlm-base/tests/setup/read_default_pricing_procedure.robot`.
 
 ### E2E tasks (run on demand)

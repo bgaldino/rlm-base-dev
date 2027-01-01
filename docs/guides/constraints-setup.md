@@ -178,7 +178,7 @@ In addition to the constraints-specific settings above, the `prepare_rlm_org` fl
 
 Runs inside `prepare_revenue_settings` and automates general Revenue Settings page configuration via Robot Framework:
 
-- **Pricing Procedure** -- set to `RLM Revenue Management Default Pricing Procedure` (combobox-recipe, `<li>`-scoped)
+- **Pricing Procedure** -- set to `RLM Revenue Management Default Pricing Procedure` (combobox-recipe, `<li>`-scoped); a different procedure already selected there is kept, with a warning, unless the `pricing_procedure` option is passed
 - **Usage Rating Procedure** -- set to `RLM Default Rating Discovery Procedure` (combobox-recipe, `<li>`-scoped; page reload between Pricing and Usage Rating ensures clean dropdown state)
 - **Instant Pricing** toggle -- enabled (shadow DOM toggle via JavaScript)
 - **Create Orders Flow** -- set to `RLM_CreateOrdersFromQuote` (text input)

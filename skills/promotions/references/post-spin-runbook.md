@@ -275,18 +275,25 @@ one ([why](promotion-execution-and-side-panel.md#what-the-default-does-to-pricin
 shipped steps over the procedure, and 2026-12-29, by the two expression set steps of the build, with the warning and the
 second run of the flow; 264, one Enterprise scratch org each] [Open: a whole rebuild]
 
-On an org that prices with a procedure of its own, the deploy leaves that procedure and its step alone, but
-`configure_revenue_settings` clears the selection and then saves the shipped procedure. While Promotions for
-Transactions is on and the shipped procedure lacks the step, the page refuses that save: the task ends with exit 1
-and **no pricing procedure is selected**, so quotes do not price. To go on, in this order (expected, not
-measured): with no procedure selected, run `prepare_promotions_default`, which then adds the step to the shipped
-procedure; resume the build;
-then select your own procedure again on the Revenue Settings page. It still has its step. The warning of
-`activate_and_deploy_expression_sets` says the same. [Measured: 2026-12-31, 264, Enterprise scratch org, the
-deploy task after a hand deactivation, then `configure_revenue_settings`; the read-back showed the selection empty
-and your own procedure unchanged] [Open: a whole rebuild; control: a rebuild over an org on the shipped one] The same
-holds where somebody selected another procedure by hand after the flow ran. Both procedures then have the step: to
-switch promotions off later, take it out of each ([switch promotions off](#switch-promotions-off), step 1).
+On an org that prices with a procedure of its own, the deploy leaves that procedure and its step alone
+[Measured: 2026-12-31, 264, Enterprise scratch org, the deploy task after a hand deactivation: your own
+procedure unchanged]. `configure_revenue_settings` keeps it selected: run without a `pricing_procedure` option,
+as the build runs it, it reads the page first, and when the page selects a procedure other than the shipped one
+it logs a warning that names it, leaves that selection as it is and sets the rest of the page. With none
+selected it selects the shipped procedure, as on a fresh build. [Repo: tasks/rlm_configure_revenue_settings.py]
+[Open: a whole rebuild over such an org] The same holds where somebody selected another procedure by hand after
+the flow ran: that one has the step only if it was added to it; one selected while Promotions for Transactions
+was on has it, since the page refuses one without the step then. To switch promotions off later, take the step
+out of each procedure that carries it ([switch promotions off](#switch-promotions-off), step 1).
+
+To select the shipped procedure there instead: while Promotions for Transactions is on, the page refuses it
+without the step, so clear the selection on the page, run `prepare_promotions_default` (with none selected it
+adds the step to the shipped procedure), then `configure_revenue_settings`, which then selects it; quotes do not
+price while none is selected. With Promotions for Transactions off, pass the option:
+
+```bash
+cci task run configure_revenue_settings --org <cci_alias> -o pricing_procedure "RLM Revenue Management Default Pricing Procedure"
+```
 
 ### How the libraries are made
 
@@ -396,12 +403,12 @@ refuses until the setting is on again. [Measured: 2026-12-28 and 2026-12-30, 264
    cci task run remove_promotion_execution_step --org <cci_alias>
    ```
 
-   The task takes the step out of the procedure the page selects only. After the recovery in
-   [after a rebuild](#after-a-rebuild) the shipped procedure has it too, and pricing set up apart from that page can
-   still use it. Select the shipped procedure on the Revenue Settings page (it still has the step, so the page saves
-   it) and run the task once more. Select yours again only after step 2: while Promotions for Transactions is on,
-   the page refuses a procedure without the step. Do not clear the selection instead: quotes do not price while
-   none is selected.
+   The task takes the step out of the procedure the page selects only. Another procedure can carry it too (the
+   shipped one, when the flow ran while it was selected), and pricing set up apart from that page can still use
+   it. Select that procedure on the Revenue Settings page (while it has the step, the page saves it) and run the
+   task once more. Select yours again only after step 2: while Promotions for Transactions is on, the page
+   refuses a procedure without the step. Do not clear the selection instead: quotes do not price while none is
+   selected.
 
 2. On the Revenue Settings page, switch **Promotions for Transactions** off, reload, and check that it stayed off. That
    also clears the default library, which no deploy can do. Do this right after step 1: until then the page refuses to
@@ -671,7 +678,7 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
 |---------|-------|-----|
 | Configure stops with "there's no active Promotions Rule Library" | `enableGlobalPromotionsForRevenueCloud` is on and no default library is set | [Open the configurator again](#open-the-configurator-again) |
 | Configure hangs behind a spinner | The default library is on the cart context | The same section |
-| Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>`; on an org on its own procedure, where the build stopped, see [after a rebuild](#after-a-rebuild) |
+| Discounts from promotions stopped, or a build printed "was just deployed without the Promotion Execution step" | A rebuild took the pricing step out | `cci flow run prepare_promotions_default --org <cci_alias>`; on an org on its own procedure the build keeps it selected, with its step: see [after a rebuild](#after-a-rebuild) |
 | Prices keep a discount although promotions are off | The pricing step is still there | [Switch promotions off](#switch-promotions-off), step 1 |
 | "which this flow did not make" or "already runs promotions from another library" | The org has its own promotions setup | Use `manage_promotions` on its own, or follow the message to replace it |
 | "The default pricing procedure on the Revenue Settings page is ..., and N pricing procedures have that label" or "... no pricing procedure on a context definition has that label" | The page's label names several procedures, or none. The task changed no promotions setup; in a flow, earlier steps may have | Give one of them another label, or select the procedure again, and rerun |

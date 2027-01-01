@@ -12,7 +12,7 @@ Robot Framework tests that configure Salesforce Setup page options in the browse
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
 | `configure_core_pricing_setup.robot` | `configure_core_pricing_setup` | Set default Pricing Procedure on Salesforce Pricing Setup page (CorePricingSetup) |
 | `configure_product_discovery_settings.robot` | `configure_product_discovery_settings` | Turn on optional toggles on Product Discovery Settings (`/lightning/setup/ProductDiscoverySettings/home`) via JS shadow-DOM traversal. The task sets the Default Catalog itself, by a settings deploy, and runs this suite only when a toggle is asked for: in a build, with `index_and_search` on and `project__custom__qb` or `project__custom__mfg` |
-| `read_default_pricing_procedure.robot` | `check_default_pricing_procedure`, `create_promotions_transaction_library`, `add_promotion_execution_step`, `set_default_promotions_library`, `remove_promotion_execution_step` | Read the default Pricing Procedure from Revenue Settings, for the on-demand promotions setup. Selects and saves nothing on the page; a "Change Your Password" page is handled as below |
+| `read_default_pricing_procedure.robot` | `configure_revenue_settings` (without `pricing_procedure`, so in every build), `check_default_pricing_procedure`, `create_promotions_transaction_library`, `add_promotion_execution_step`, `set_default_promotions_library`, `remove_promotion_execution_step` | Read the default Pricing Procedure from Revenue Settings, for the promotions setup and for `configure_revenue_settings`, which keeps another procedure selected there. Selects and saves nothing on the page; a "Change Your Password" page is handled as below |
 
 ## Prerequisites
 
@@ -123,7 +123,7 @@ With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose fron
 
 | Variable | Description |
 |----------|-------------|
-| `PRICING_PROCEDURE` | Default pricing procedure name (default: "RLM Revenue Management Default Pricing Procedure"). Must be a SalesTransactionContext-based procedure: the platform refuses any other, so the `configure_revenue_settings` task checks its context definition first and fails before the pill is cleared. |
+| `PRICING_PROCEDURE` | Default pricing procedure name (default: "RLM Revenue Management Default Pricing Procedure"). Must be a SalesTransactionContext-based procedure: the platform refuses any other, so the `configure_revenue_settings` task checks its context definition first and fails before the pill is cleared. Without its `pricing_procedure` option the task passes the procedure the page already selects, when that is a different one, so the suite keeps it. |
 | `USAGE_RATING_PROCEDURE` | Default usage rating procedure name (default: "RLM Default Rating Discovery Procedure"). |
 | `CREATE_ORDERS_FLOW` | API name of the Create Orders from Quotes flow (default: "RLM_CreateOrdersFromQuote"). |
 | `CREATE_CONTRACTS_FLOW` | API name of the Create Contracts from Quotes flow. Empty by default; `prepare_revenue_settings` sets it to `RLM_CreateContractFromQuote` when `utils` is on. |

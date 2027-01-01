@@ -64,10 +64,12 @@ TSO_WARNING = ("The tso flag is on. Before this org is used as a template source
                + REMOVE_COMMAND)
 
 
-def read_default_pricing_procedure(org_config, repo_root: str) -> str:
+def read_default_pricing_procedure(org_config, repo_root: str,
+                                   unchanged: str = "This task changed no promotions setup.") -> str:
     """Label of the org's default pricing procedure, "" when none is selected. Read in a browser from the Revenue
-    Settings page, because no metadata names it. Raises when the page could not be read. Selects and saves nothing there;
-    the sign-in sets a new password when Salesforce asks the user of a scratch org for one."""
+    Settings page, because no metadata names it. Raises when the page could not be read, with ``unchanged`` last in
+    the message. Selects and saves nothing there; the sign-in sets a new password when Salesforce asks the user of a
+    scratch org for one."""
     check_urllib3_for_robot(task_name="read_default_pricing_procedure")
     root = Path(repo_root)
     out = robot_results_dir(root / "robot/rlm-base/results", Path(DEFAULT_SUITE))
@@ -76,7 +78,7 @@ def read_default_pricing_procedure(org_config, repo_root: str) -> str:
     answer = out / "default-pricing-procedure.txt"
     if result.returncode != 0 or not answer.is_file():
         raise CommandException("The org's default pricing procedure could not be read from the Revenue Settings page (see "
-                               f"{out / 'log.html'}). This task changed no promotions setup.")
+                               f"{out / 'log.html'}). {unchanged}")
     return answer.read_text(encoding="utf-8").strip()
 
 
