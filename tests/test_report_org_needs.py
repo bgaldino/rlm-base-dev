@@ -303,6 +303,8 @@ def test_a_row_without_what_was_asked_for():
             ("a record row with no Id", "qb-catalog", "FROM Product2", [{}]),
             ("a record row whose Id is null", "qb-catalog", "FROM Product2", [{"Id": None}]),
             ("a record row whose Id is no id", "qb-catalog", "FROM Product2", [{"Id": "x"}]),
+            ("a record row whose Id has the length of one and a hyphen", "qb-catalog", "FROM Product2",
+             [{"Id": "01t-00000000001AAA"}]),
             ("a number for a row", "qb-catalog", "FROM Product2", [7]),
             ("an empty license row", "dpe-license", "FROM PermissionSetLicense", [{}]),
             ("a license row with another name", "dpe-license", "FROM PermissionSetLicense",
@@ -320,6 +322,8 @@ def test_a_row_without_what_was_asked_for():
               and line_of(out, "Present:") == "Present: none" and "Not present" not in out
               and leaks(out, err) == [], (code, out, err))
     for label, rows in (("no row", []), ("an empty row", [{}]), ("a number for a row", [7]),
+                        ("a good row and then a number", [{"Id": "00D000000000001AAA"}, 7]),
+                        ("an Id with a hyphen", [{"Id": "00D-00000000001AAA"}]),
                         ("two good rows", [{"Id": "00D000000000001AAA"}, {"Id": "00D000000000002AAA"}])):
         code, out, err, calls = run_check({"rows": {"FROM Organization": rows}})
         check(f"{label} for the org itself: exit 2, one line, and no further call",
@@ -427,6 +431,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=105)
+    harness = Harness("report_org_needs", expected=108)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
