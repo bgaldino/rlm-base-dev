@@ -61,8 +61,8 @@ Two packages from [requirements.txt](../scripts/requirements.txt) (`pip install 
 The five ODT scripts need neither. Before any other org call, a script that reaches the org checks that `sf` is there
 and queries `Organization`; a failure is exit 2. `Org: <target>` goes to stderr once.
 
-`--target-org` is the only option for the org: `--org` is refused with one line that names it. Options are spelled out in
-full.
+In the scripts that take an org, `--target-org` is the only option for it: `--org` is refused with one line that names
+it, and options are spelled out in full.
 
 ## Exit codes
 
