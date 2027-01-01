@@ -39,7 +39,6 @@ scenarios file with `build-harness` directly.
 
 - Script: `scripts/build_pde_dev_r1.sh`
 - Shape, flags and lifetime: the `pde` and `pde-dev-r1` profiles in `scripts/build_harness/scenarios.json`
-- Command / Cloud-Agent prompt: `.cursor/commands/build-pde-dev-r1.md`
 
 ## Quick Rules
 

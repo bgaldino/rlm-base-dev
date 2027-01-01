@@ -18,8 +18,9 @@ project contract for every task in this repository.
 - **Task-specific skills:** pick a skill by task in the router,
   `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
   area), then read the relevant `skills/**` Markdown files. These files are tool-neutral.
-- **File-specific guidance:** when editing file types covered by
-  `.cursor/rules/*.mdc`, read the matching rule file as reusable guidance.
+- **File-specific guidance:** before you edit a file, read the skill that the
+  File-Specific Rules table in `skills/README.md` gives for its pattern. The
+  `.cursor/rules/*.mdc` files it lists only point Cursor at those skills.
 - **Cross-repo discovery:** use `.claude/skill-manifest.yml` and
   `scripts/ai/skill_manifest.py` when a task needs PMOS/Foundation skill or
   artifact resolution.
@@ -31,7 +32,6 @@ project contract for every task in this repository.
 
 1. `AGENTS.md`
 2. Relevant `skills/**` files
-3. Relevant `.cursor/rules/*.mdc` files
-4. `.claude/skill-manifest.yml` for cross-repo skill resolution
+3. `.claude/skill-manifest.yml` for cross-repo skill resolution
 
 This adapter is only a routing note; it does not override `AGENTS.md`.
