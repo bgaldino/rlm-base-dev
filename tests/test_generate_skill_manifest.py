@@ -19,11 +19,12 @@ and the generated file with the line that points to it.
 Run: python tests/test_generate_skill_manifest.py   (stdlib only; no org, no network)
 """
 
+import errno
 import io
 import json
 import os
 import sys
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -1280,19 +1281,83 @@ def test_a_page_that_is_not_utf8_is_named():
               code != 0 and "skills/s/references/r.md" in out and "Traceback" not in out, out)
 
 
-def test_a_skill_file_that_cannot_be_read_is_named():
-    for label, skill_id in {"declared": "beta", "new": "delta"}.items():
-        with TemporaryDirectory() as root:
-            tree(root, [ALPHA, BETA])
-            page = Path(root, f"skills/{skill_id}/SKILL.md")
-            page.unlink()
-            page.mkdir()  # a folder where the file should be
-            before = index_read(root, ".claude/skill-manifest.yml")
+@contextmanager
+def read_fault(path, fails):
+    """Reads of `path` raise "Permission denied" when `fails(n)` is true of the n-th. Yields the reads so far."""
+    reads, real_open, real_read_text = [], open, Path.read_text
+
+    def count(name):
+        if Path(name) == path:
+            reads.append(fails(len(reads) + 1))
+            if reads[-1]:
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(name))
+
+    def opened(name, *args, **kwargs):
+        count(name)
+        return real_open(name, *args, **kwargs)
+
+    def read_text(self, *args, **kwargs):
+        count(self)
+        return real_read_text(self, *args, **kwargs)
+
+    gen.open, Path.read_text = opened, read_text
+    try:
+        yield reads
+    finally:
+        del gen.open
+        Path.read_text = real_read_text
+
+
+def every_file(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in Path(root).rglob("*") if p.is_file()}
+
+
+#: A declared skill, a new one, and a page that only the scans for links and commands read.
+SKILL_FILES = ("skills/beta/SKILL.md", "skills/delta/SKILL.md", "skills/delta/ref/one.md")
+
+
+def test_one_failed_read_of_a_skill_file_writes_nothing():
+    """Any one of them: the file may be readable again for the next pass, which would then write its part."""
+    for rel in SKILL_FILES:
+        for argv in ((), ("--check",)):
+            wrong, nth = [], 0
+            while True:
+                nth += 1
+                with TemporaryDirectory() as root:
+                    tree(root, [ALPHA, BETA])
+                    before = every_file(root)
+                    with read_fault(Path(root, rel), lambda n: n == nth) as reads:
+                        try:
+                            code, out = index_run(*argv, "--root", root)
+                        except OSError as exc:
+                            code, out = "traceback", str(exc)
+                    if not any(reads):
+                        break
+                    errors = [line for line in out.splitlines() if line.startswith("[ERROR]")]
+                    changed = sorted(r for r, data in every_file(root).items() if before.get(r) != data)
+                    if (code, errors, changed) != (1, [f"[ERROR] {rel} cannot be read (Permission denied)"], []):
+                        wrong.append((nth, code, errors, changed))
+            check(f"whichever read of {rel} fails, {argv or 'write mode'} gives one line and changes no file",
+                  nth > 2 and not wrong, f"{nth - 1} reads; wrong: {wrong}")
+
+
+def test_a_skill_file_that_can_never_be_read_is_one_line():
+    for rel in SKILL_FILES[:2]:
+        for reason in ("Is a directory", "Permission denied"):
             for argv in ((), ("--check",)):
-                code, out = index_run(*argv, "--root", root)
-                check(f"a SKILL.md that is a folder is an error line with its path: {label}, {argv}",
-                      code == 1 and f"[ERROR] skills/{skill_id}/SKILL.md cannot be read (" in out
-                      and index_read(root, ".claude/skill-manifest.yml") == before, out)
+                with TemporaryDirectory() as root:
+                    tree(root, [ALPHA, BETA])
+                    page = Path(root, rel)
+                    if reason == "Is a directory":
+                        page.unlink()
+                        page.mkdir()
+                    before = every_file(root)
+                    with read_fault(page, lambda n: reason == "Permission denied"):
+                        code, out = index_run(*argv, "--root", root)
+                    check(f"one error line with the path and the reason, and no file changed: {rel}, {reason}, {argv}",
+                          code == 1 and every_file(root) == before
+                          and [line for line in out.splitlines() if line.startswith("[ERROR]")]
+                          == [f"[ERROR] {rel} cannot be read ({reason})"], out)
 
 
 def test_a_region_away_from_the_heading_is_rewritten_in_place():
@@ -2181,7 +2246,7 @@ def test_org_needs_file():
         code, out = index_run("--root", root)
         check("a path of that name that cannot be read as a file is reported, not taken as "
               "missing, and nothing is written",
-              code == 1 and f"[ERROR] {ORG_FILE}: cannot be read" in out
+              code == 1 and f"[ERROR] {ORG_FILE} cannot be read" in out
               and (skill_text(root), index_read(root, ".claude/skill-manifest.yml")) == before,
               out)
     with TemporaryDirectory() as root:
@@ -2375,6 +2440,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=520)
+    harness = Harness("generate_skill_manifest", expected=530)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
