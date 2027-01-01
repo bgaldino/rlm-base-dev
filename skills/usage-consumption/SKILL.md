@@ -10,7 +10,7 @@ metadata:
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
   version: "3.0.0"
   writes_org: "true"
-  org_needs: "qb-catalog,usage-tools,usage-management-license,rate-management-license"
+  org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license,rate-management-license"
   min_door: "knowledge"
   full_doors: "build"
 ---
