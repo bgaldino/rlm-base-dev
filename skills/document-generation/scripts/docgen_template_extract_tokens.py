@@ -25,7 +25,6 @@ import json
 import re
 import sys
 import zipfile
-import zlib
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -90,11 +89,13 @@ def extract_tokens_from_docx(docx_path):
                 stop(f"'{docx_path}' is not a valid .docx file: it has no word/document.xml")
             all_text = ""
             for part in parts:
-                content = z.read(part)
-                paragraphs = extract_paragraphs_from_xml(content)
+                try:
+                    paragraphs = extract_paragraphs_from_xml(z.read(part))
+                except Exception:  # damaged, encrypted, packed in an unknown way, no XML, an unknown encoding
+                    stop(f"'{docx_path}' is not a valid .docx file")
                 all_text += "\n".join(paragraphs) + "\n"
 
-    except (zipfile.BadZipFile, zlib.error, ET.ParseError, LookupError, ValueError):  # the last two: an encoding
+    except (zipfile.BadZipFile, ValueError):  # the second: a name in the archive that cannot be decoded
         stop(f"'{docx_path}' is not a valid .docx file")
     except OSError:
         stop(f"the .docx file is missing or cannot be read: {docx_path}")
