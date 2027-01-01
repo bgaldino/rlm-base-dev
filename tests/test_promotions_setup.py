@@ -101,6 +101,7 @@ class Org:
         self.rank, self.other_versions = 1, []  # the version's Rank, and the set's other ExpressionSetVersion rows
         self.page_reads, self.queries = 0, []  # reads of the Revenue Settings page, and the SOQL the tasks sent
         self.connect_reads, self.on_read = 0, {}  # Connect GETs of the procedure; read number -> change to its steps
+        self.switches, self.confirms = [], []  # (version Id, active) of each switch of a version, and of each wait
 
     def graph_contexts(self):
         return [] if self.procedure_context is None else [{"id": "11O", "name": self.procedure_context}]
@@ -254,13 +255,15 @@ class Setup(unittest.TestCase):
                 t._run_activation_cycle = cycle
             t._verify_overlay = lambda *_: None
 
-        def activate(_version, active, _dry_run, force=False):
+        def activate(version_id, active, _dry_run, force=False):
+            org.switches.append((version_id, active))
             if active and activate_error:
                 raise mod.TaskOptionsError(activate_error)
             org.writes.append(("ACTIVATE",) if active or not real_engine else ("DEACTIVATE",))
             org.active = active
 
-        def confirm(_version, active, *_):
+        def confirm(version_id, active, *_):
+            org.confirms.append((version_id, active))
             if active and confirm_error:
                 raise mod.TaskOptionsError(confirm_error)
 
@@ -583,6 +586,8 @@ class Setup(unittest.TestCase):
             self.assertEqual(org.writes, [("PLAN OFF",), ("DEACTIVATE",), ("DEACTIVATE",), ("PLAN ON", "PPV1"),
                                           ("ACTIVATE",)], change)
             self.assertTrue(org.active, change)
+            # the version switched on and waited for is the one that was active, not another
+            self.assertEqual((org.switches[-1], org.confirms[-1]), (("ver", True), ("ver", True)), change)
         org = Org([OURS], active=False)  # a version inactive before the run stays as it was, and is not switched on
         org.on_read = {4: drop_anchor}
         with self.assertRaisesRegex(Exception, "not found in definition") as caught:

@@ -143,6 +143,12 @@ def _own_procedure_checks():
     check("an explicit pricing_procedure is set as before: no read, checked, passed to the suite",
           reads == [] and checks == [DEFAULT_PRICING_PROCEDURE]
           and f"PRICING_PROCEDURE:{DEFAULT_PRICING_PROCEDURE}" in cmds[0], f"{reads} {checks}")
+    logged, cmds, reads, checks = _task_run({"pricing_procedure": "Another Pricing Procedure"},
+                                            selected="My Pricing Procedure")
+    check("an explicit pricing_procedure that is not the shipped one reaches the suite unchanged, checked, no read",
+          reads == [] and checks == ["Another Pricing Procedure"]
+          and "PRICING_PROCEDURE:Another Pricing Procedure" in cmds[0]
+          and f"PRICING_PROCEDURE:{DEFAULT_PRICING_PROCEDURE}" not in cmds[0], f"{reads} {checks} {cmds[0]}")
     seen = {}
     try:
         _task_run(read_error="The org's default pricing procedure could not be read.", seen=seen)
