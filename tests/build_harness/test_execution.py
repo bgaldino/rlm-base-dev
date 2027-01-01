@@ -61,11 +61,13 @@ def test_run_command_stream_emits_output(tmp_path) -> None:
 def test_run_command_stream_honors_stop_event(tmp_path, sigint) -> None:
     stop_event = Event()
     seen = {"count": 0}
+    stopped_at = []
 
     def _on_line(line: str) -> None:
         if "tick-" in line:
             seen["count"] += 1
             if seen["count"] == 1:
+                stopped_at.append(time.monotonic())
                 stop_event.set()
 
     result = run_command_stream(
@@ -84,6 +86,7 @@ def test_run_command_stream_honors_stop_event(tmp_path, sigint) -> None:
         on_line=_on_line,
     )
     assert seen["count"] >= 1
+    assert time.monotonic() - stopped_at[0] < 5, "the harness looks for a stop too seldom"
     assert result["exit_code"] != 0
 
 
@@ -322,8 +325,10 @@ def test_a_process_that_keeps_the_output_open_does_not_hold_up_the_stop(tmp_path
             pids.append(int(line))
             stop_event.set()
 
+    started = time.monotonic()
     try:
         run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+        assert time.monotonic() - started < 15
         assert not _gone(pids[0]), "the stop waited until that process had closed the output"
     finally:
         os.kill(pids[0], signal.SIGKILL)
