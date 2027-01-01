@@ -83,8 +83,8 @@ sf apex run --file augment_asset_lifecycle.apex --target-org <alias>
   fails it exits 2. A sign-in that has expired or was revoked can pass that look, because `sf org display` reads the
   stored sign-in. The builds then fail and the driver exits 1. The same holds for a value only the builder can judge,
   such as an unknown account or SKU.
-- An empty `--today` counts as not given. `--timeout` and `--interval` go to the builder unchecked: with a timeout of 0
-  or a negative interval a build can fail after its quote was placed.
+- An empty `--today` counts as not given. The driver does not check `--timeout` or `--interval`; the builder refuses
+  a timeout below 1 or a negative interval before any org call, so every build fails and the driver exits 1.
 - The driver starts each remaining build after one fails; it does not stop at the first failure.
 
 ## Provenance
