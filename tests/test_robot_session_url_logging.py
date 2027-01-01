@@ -603,6 +603,8 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                 stubs = [mock.patch.object(module.subprocess, "run", fake_robot)]
                 if module_name == "rlm_configure_revenue_settings":
                     stubs.append(mock.patch.object(module, "check_pricing_procedure_context"))
+                    # It first reads the page with another suite; none selected, so it selects the shipped one.
+                    stubs.append(mock.patch.object(task, "_own_pricing_procedure", return_value=""))
                 if module_name == "rlm_configure_product_discovery_settings":
                     stubs.append(mock.patch.object(module, "set_default_catalog", return_value=False))
                     stubs.append(mock.patch.object(module, "read_settings", return_value={}))
