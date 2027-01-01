@@ -157,7 +157,8 @@ with one to three things to look for. It is a spot check that the part is there,
 its contents. `"none"` says you read the skill for this and found nothing; no key says nobody
 has looked. The generator refuses a skill with `writes_org: "true"` and no key. One skill is
 let off for now, by name, in `ORG_NEEDS_NOT_DECLARED_YET` in `generate_skill_manifest.py`; add no
-other. A skill that only reads an org (no `writes_org`) may declare the key too, by the same two
+other. It checks the key, not the prose: a misspelled `writes-org` is an unrelated key to it, and passes unless the skill also has an Org read-back.
+A skill that only reads an org (no `writes_org`) may declare the key too, by the same two
 rules. Most such skills run nothing against an org and need not.
 
 Three kinds of case come up that the two rules do not settle on their own. They are

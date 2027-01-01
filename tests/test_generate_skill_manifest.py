@@ -1829,6 +1829,24 @@ def test_org_needs_are_required_of_a_skill_that_writes():
               [p.split(":")[0] for p in problems] == ["skills/other/SKILL.md"], problems)
 
 
+def test_a_comment_does_not_hide_a_key():
+    for indent in ("", "  ", "      "):
+        for label, key, text in (
+                ("writes_org", 'writes_org: "true"', "org_needs is missing"),
+                ("an unknown org_needs id", 'org_needs: "unknown-id"', "names 'unknown-id'")):
+            with TemporaryDirectory() as root:
+                org_tree(root, {}, declared=None)
+                index_skill(root, "w", ['area: "knowledge"', 'title: "W"', 'router: "R"',
+                                        *DOORS_META, "@", key])
+                page = Path(root, "skills/w/SKILL.md")
+                page.write_text(page.read_text(encoding="utf-8").replace("  @\n", f"{indent}# note\n"),
+                                encoding="utf-8")
+                for mode in ((), ("--check",)):
+                    code, out = index_run(*mode, "--root", root)
+                    check(f"{label} under a comment with {len(indent)} spaces before it is still read "
+                          f"({mode or 'write'})", code == 1 and text in out, (code, out))
+
+
 def test_the_org_needs_exception_is_still_needed():
     done = []
     for skill_id in sorted(gen.ORG_NEEDS_NOT_DECLARED_YET):
@@ -2331,6 +2349,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=500)
+    harness = Harness("generate_skill_manifest", expected=512)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

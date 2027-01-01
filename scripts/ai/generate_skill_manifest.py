@@ -985,7 +985,7 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
     Only the keys the indexes, the manifest's `version`, the section check
     (`writes_org`), the script contract check (`destructive`, which like `writes_org` has
     "true" as its only value) and the org needs file (`org_needs`) use are decoded; others must
-    still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
+    still be one-line `  key: value` lines. Comment lines are skipped. No map gives {}. Raises ValueError, naming the
     line, for anything else.
     """
     lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
@@ -1002,8 +1002,8 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
         return {}
     found: dict[str, str] = {}
     for line in front[starts[0] + 1:]:
-        if not line.strip():
-            continue
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue  # a comment, at any indent, does not end the map: YAML reads on below it
         if not line[0].isspace():
             break
         match = _METADATA_KEY.match(line)
