@@ -4158,6 +4158,9 @@ tasks:
       saved. This is the first step to switch promotions off: take the step out of every procedure that carries it (the task works
       on the one the page selects, so select each such procedure in turn and run it again), then switch Promotions for
       Transactions off on the Revenue Settings page. In the other order prices keep the discount, and nobody can see or manage the promotions behind it. Also run it before an org is used as a template source.
+      A refusal at the read after the switch-off (a step of this flow's name that has become another element) leaves the
+      procedure inactive, so pricing with it stops: the message names the activate_expression_set.py command that activates
+      it again, unchanged.
     class_path: tasks.rlm_promotions_setup.ManagePromotionExecutionStep
     options:
       operation: remove
