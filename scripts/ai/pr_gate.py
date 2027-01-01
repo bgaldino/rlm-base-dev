@@ -1178,7 +1178,13 @@ CHECKS = [
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tests/data/expression_set/",
                   "datasets/expression_set_overlays/",
-                  "docs/references/expression-set-overlay-examples/"],
+                  "docs/references/expression-set-overlay-examples/",
+                  # tests/test_task_log_identifiers.py loads these task modules as `cci` does, so it
+                  # needs CumulusCI too; these are the ones not already named above.
+                  "tests/test_task_log_identifiers.py",
+                  "tasks/rlm_access_report.py", "tasks/rlm_agents_common.py", "tasks/rlm_apex_file.py",
+                  "tasks/rlm_dpe_definition.py", "tasks/rlm_enable_dro_fallout_jeopardy.py",
+                  "tasks/rlm_fix_scratch_identity.py", "tasks/rlm_promotions.py"],
         # cumulusci too: tests/test_soql_option_hardening.py imports tasks/rlm_extend_stdctx.py,
         # which subclasses CumulusCI's base classes with no fallback.
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
@@ -1590,7 +1596,6 @@ STDLIB_SUITES = [
     "tests/test_snapshot_help.py",
     "tests/test_snapshot_site_guide.py",
     "tests/test_sync_skill_copies.py",
-    "tests/test_task_log_identifiers.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
     "tests/test_update_toolchain_cci.py",
@@ -1622,6 +1627,7 @@ REQUESTS_SUITES = [
     "tests/test_rlm_mcp_configure.py",
     "tests/test_sf_cli.py",
     "tests/test_soql_option_hardening.py",
+    "tests/test_task_log_identifiers.py",
 ]
 
 # Which check runs which spliced list — named once, read by both `resolve()` (to build the argv) and
