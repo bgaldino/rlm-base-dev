@@ -15,7 +15,8 @@ python scripts/build_quote_to_asset.py --target-org <sf-alias> \
     --sku QB-DB --start 2026-06-01 --end 2027-05-31
 ```
 
-Exits 0 when every account reaches an asset with usage buckets, 1 otherwise.
+A real run whose arguments parsed exits 0 when every account reaches an asset with usage buckets, 1 otherwise. A
+refused argument exits 2 before any account is processed, and a dry run's exit 0 means only that the plan printed.
 
 Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product you use.
 `--sku` and `--with-sku` resolve the product by SKU and fail with "No product with SKU …";
@@ -23,9 +24,16 @@ Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product 
 
 ## Preview a run with `--dry-run`
 
-Add `--dry-run` to the command you mean to run. For each account it prints the writes a real run would make, in
+Add `--dry-run` to the command you mean to run. For each account it prints the writes a real run would attempt, in
 order, with `<...>` for a value an earlier write returns, sends none and exits 0. It first makes the existing-asset
 check and, with `--binding-target`, the target checks; a failure there is the real run's `FAILED` line and exit 1.
+
+The plan lists what a real run would attempt with these arguments. Steps marked "if ..." depend on what the org holds,
+and the plan does not predict a step that the real run skips or refuses because of what the org holds.
+
+An account named twice (names compared without case) is planned once and not counted again: the later entry says that a
+real run stops at the existing-asset check if the earlier one builds its asset. With `--allow-existing-asset`, each entry
+gets its own plan and count.
 
 - Not checked: the account, price book, product, price book entry, billing treatment and `--anchor-sku` asset. The
   first write's own Apex reads them.

@@ -85,16 +85,24 @@ period dates can be edited.
 the Apex class and the flow (exit `3` if one is not found), reads the count of pending journals, prints it with the
 `--passes`, `--interval`, `--max-wait` and `--quiet-window` a real run would use, and exits `0`.
 
+The plan lists what a real run would attempt with these arguments. Steps marked "if ..." depend on what the org holds,
+and the plan does not predict a step that the real run skips or refuses because of what the org holds.
+
 - It does not predict whether the journals will move, and does not look at running jobs.
-- It still writes a local temp file, the Apex a real run would send, and removes it. Nothing is sent from it.
-- `--passes`, `--quiet-window` and `--max-wait` are not range-checked.
+- It still writes a local temp file, the Apex a real run would send, removed on a normal return and on a failed read.
+  Nothing is sent from it.
+- `--passes`, `--quiet-window` and `--max-wait` are not range-checked. With `--passes` below 1, the plan says that no pass
+  would run: a real run starts no orchestration and exits `1`.
 
 The script refuses, with exit `2` and before any org call: an option name that is not written in full, on any of its
 subcommands; `--target-org` given more than once, blank, or with a control character; and `orchestrate --interval`
 below 0. Such an exit `2` prints an `error:` line and is not a stall. A real run with `--interval 0` polls without a
-pause.
+pause between passes; the quiet window still waits (`--quiet-window`).
 
 ## How `orchestrate` decides it is done
+
+The exit codes here are those of a real run whose arguments parsed. A refused argument exits `2` before any job is
+checked, and a dry run's exit `0` means only that the plan printed.
 
 The command polls the rating jobs itself, so exit `0` already covers them (the jobs only: a period still inside its wait can stay `InProgress` after an exit `0`); treat exit
 `1` as "check again", not as a failed run, unless it comes with a traceback, usually naming

@@ -355,20 +355,23 @@ amend-up/renew-expired, only − for amend-down/cancel, one − and one + for tr
 upgrade, downgrade and billing-frequency, one − refund and at least one + for renew-early), and a
 transfer's target order is on another account.
 
-**Preview first.** Add `--dry-run`: it prints the steps a real run would take, in order, sends nothing and exits 0.
+**Preview first.** Add `--dry-run`: it prints the steps a real run would attempt, in order, sends nothing and exits 0.
 It reads the account and, with `--asset`, that the asset is on it; a failure there is the real run's `FAIL` line and
-exit 1. `--prepare-only` with `--dry-run` also sends nothing.
+exit 1. `--prepare-only` with `--dry-run` also sends nothing. Where the preview would build an asset and the builder
+refuses those build arguments, the preview exits 2, while a real run reports a failed build and exits 1.
+
+The plan lists what a real run would attempt with these arguments. Steps marked "if ..." depend on what the org holds,
+and the plan does not predict a step that the real run skips or refuses because of what the org holds.
 
 - Not checked: that the account has no `--sku` asset already, which stops a real run before its first write.
 - Not checked: that `--target-account`, `--to-sku` or `--selling-model` exists. A real run finds a wrong one after it
   has built the asset and posted the base invoice.
-- Where the plan lists no order step after an action, it assumes the action returns an order; a real run also handles
-  a quote, and then creates the order from it.
-- An `--order` id is checked only for its shape; an order already active is not activated again.
+- An `--order` id is checked only for its shape.
 - A malformed `--effective` ends in a traceback, with or without `--dry-run`.
 
-The script refuses, with exit 2 and before any org call: an option name that is not written in full, and `--target-org`
-given more than once, blank, or with a control character.
+The script refuses, with exit 2 and before any org call: an option name that is not written in full; `--target-org`
+given more than once, blank, or with a control character; and a blank `--asset` or `--order` (empty or spaces), in a
+real run as in a preview.
 
 - Scenarios: `amend-up`, `amend-down`, `cancel`, `renew-expired`, `renew-early`,
   `billing-frequency`, `transfer`, `swap`, `upgrade`, `downgrade`, `rollback`.

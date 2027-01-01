@@ -149,6 +149,8 @@ Rating is asynchronous and multi-stage, and zero pending journals means
 **aggregated, not rated** — rating finishes afterwards in Data Processing Engine
 jobs. **Branch on the exit code, not on the last line of output:**
 
+For a real run whose arguments parsed (a refused one exits `2` before any job check); a dry run's `0` means only that the plan printed.
+
 | Exit | Meaning |
 |---|---|
 | `0` | Journals aggregated **and** rating jobs finished — safe to verify a period past its wait |
