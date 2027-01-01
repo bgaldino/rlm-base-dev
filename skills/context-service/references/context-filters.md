@@ -39,8 +39,8 @@ filter back. The definition needs an active version.
 ```bash
 python3 "<skill_dir>/scripts/manage_context_filter.py" --target-org <sf_alias_or_username> \
   --context <DeveloperName> --create <FilterApiName> --spec spec.json --label "<display name>"
-python skills/document-generation/scripts/docgen_template_manage.py update <template> --org <sf_alias_or_username> \
-  --context-filter <FilterApiName> --reactivate
+# Then point the template at the filter: the document-generation skill's template script, `update` with
+# `--context-filter <FilterApiName> --reactivate`
 ```
 
 - **Operators** that the API takes: `EQUALS`, `NOT_EQUALS`, `IN`, `GT`, `GT_EQ`, `LT`, `LT_EQ`. `CONTAINS` and `NOT_IN`

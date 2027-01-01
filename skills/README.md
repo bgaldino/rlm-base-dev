@@ -150,7 +150,7 @@ Read it rather than guessing flags:
 | Scripts | Owning skill |
 |---------|--------------|
 | `scripts/build_harness/*` (local and isolated builds, CLI and TUI) | `build-harness` |
-| `scripts/docgen/*` (template scripts; install its `requirements.txt` first) | `document-generation` |
+| `skills/document-generation/scripts/*` (install its `requirements.txt` first for `build` and for `manage`'s file commands) | `document-generation` |
 | `skills/document-generation/scripts/*` (ODT scripts) | `document-generation` |
 | `scripts/erd/*` | `schema-validation` |
 | `skills/context-service/scripts/*` | `context-service` |

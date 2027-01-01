@@ -13,7 +13,7 @@ Exercises that run or need something more include:
 
 - **Repository scripts (P4, C2, X1's Go further):** the Salesforce CLI signed in to your
   org, Python and the repository's files from a plugin install or a clone (`workstation`).
-  Some `scripts/docgen` scripts also need the packages in `scripts/docgen/requirements.txt`. X3's `sf`
+  Some `document-generation` scripts also need the packages in `skills/document-generation/scripts/requirements.txt`. X3's `sf`
   checks use the same CLI and org; U2 names an Apex script from the repository's files.
 - **CumulusCI tasks (D4's `validate_cml`, X3's `validate_setup`):** a clone with the build
   toolchain (`build`).
@@ -1001,7 +1001,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** the repo scripts check a template
-  (`scripts/docgen/docgen_template_extract_tokens.py`) and its mappers
+  (`skills/document-generation/scripts/docgen_template_extract_tokens.py`) and its mappers
   (`skills/document-generation/scripts/docgen_odt_inspect_hierarchy.py`). Read their usage first.
 - **A strong answer includes:** a template needs two ODT names (Extract and Transform);
   token syntax `{{Field}}` and `{{#Section}}...{{/Section}}`; ODT names are alphanumeric

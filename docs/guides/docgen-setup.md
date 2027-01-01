@@ -453,9 +453,9 @@ cci task run manage_context_definition \
   --org beta
 
 # Inspect a DGP payload without creating it
-python scripts/docgen/docgen_template_generate.py \
+python skills/document-generation/scripts/docgen_template_generate.py \
   --record-id 0Q0XXXXXXXXXXXXAAA --template-id 2dtXXXXXXXXXXXXAAA \
-  --org rlm-base__beta --dry-run
+  --target-org rlm-base__beta --dry-run
 ```
 
 ---
