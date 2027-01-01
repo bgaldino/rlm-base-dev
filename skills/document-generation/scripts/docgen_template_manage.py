@@ -107,11 +107,11 @@ def _is_id(value):
     return isinstance(value, str) and bool(RECORD_ID.fullmatch(value))
 
 
-def _sf_write(words, what, org):
+def _sf_write(words, what, org, changes=None):
     """Whether `sf data <words>` is proven to have written; if not, one line on stderr that starts with `what`.
 
-    Proof is exit 0, `status` 0, `success` as true and the record's id: a new record's always, a changed one's where the
-    answer has it. Nothing is sent again, and the CLI's own message is not printed.
+    Proof is exit 0, `status` 0, `success` as true and the record's id: for an update, the id of the record that it
+    `changes`. Nothing is sent again, and the CLI's own message is not printed.
     """
     try:
         done = subprocess.run(["sf", "data", *words, "--target-org", org, "--json"], capture_output=True, text=True)
@@ -122,7 +122,8 @@ def _sf_write(words, what, org):
     result = answer.get("result")
     result = result if isinstance(result, dict) else {}
     status, success = answer.get("status"), result.get("success") is True
-    id_shown = _is_id(result.get("id")) or ("id" not in result and words[0] == "update")
+    # 15 characters name the record; an id of 18 adds only a checksum
+    id_shown = _is_id(result.get("id")) and (changes is None or result["id"][:15] == changes[:15])
     if exit_code == 0 and type(status) is int and status == 0 and success and id_shown:
         return True
     if success:
@@ -137,7 +138,7 @@ def _sf_write(words, what, org):
 def _sf_update(sobject, record_id, values_str, org):
     """Update a record via sf data update record. Returns True on success."""
     return _sf_write(["update", "record", "--sobject", sobject, "--record-id", record_id, "--values", values_str],
-                     f"the {sobject} was not updated", org)
+                     f"the {sobject} was not updated", org, changes=record_id)
 
 
 def _rest_call(method, path, auth, what, body=None):

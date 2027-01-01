@@ -1578,9 +1578,11 @@ FILE_ROW = {"Id": "068000000000001AAA", "VersionNumber": "1", "ContentSize": 204
             "FileExtension": None, "ContentDocumentId": "069000000000001AAA"}
 LINK = {"Id": "0aB000000000001AAA", "ContentDocumentId": "069000000000001AAA"}
 WRITTEN = {"status": 0, "result": {"id": "2dt000000000001AAA", "success": True, "errors": []}}
+LINKED = {"status": 0, "result": {"id": "0aB000000000009AAA", "success": True, "errors": []}}
 CREATED = (201, {"id": "068000000000009AAA", "success": True, "errors": []})
+CREATED_TEMPLATE = (201, {"id": "2dt000000000009AAA", "success": True, "errors": []})
 DOWN, UP = "update IsActive=false Status=Draft", "update IsActive=true Status=Active"
-POST_FILE, POST_TEMPLATE, PATCH = "post ContentVersion", "post DocumentTemplate", "patch DocumentTemplate/068000000000009AAA"
+POST_FILE, POST_TEMPLATE, PATCH = "post ContentVersion", "post DocumentTemplate", "patch DocumentTemplate/2dt000000000009AAA"
 ORG_REFUSES = [{"errorCode": "INVALID_FIELD", "fields": ["Foo__c"], "message": "MARKER"}]
 NO_ANSWER = object()
 
@@ -1601,7 +1603,7 @@ def manage(monkeypatch, capsys, tmp_path):
         def answer(command, **options):
             if command[1:3] != ["data", "query"]:
                 steps.append(f"{command[2]} {command[command.index('--values') + 1]}")
-                code, body = cli.pop(0) if cli else (0, WRITTEN)
+                code, body = cli.pop(0) if cli else (0, WRITTEN if command[2] == "update" else LINKED)
                 return SimpleNamespace(returncode=code, stdout=body if isinstance(body, str) else json.dumps(body), stderr="MARKER")
             query = command[4]
             source = query.split(" FROM ", 1)[1].split()[0]
@@ -1623,8 +1625,9 @@ def manage(monkeypatch, capsys, tmp_path):
                 assert allow_redirects is False
                 assert url.startswith("https://MARKER/services/data/v68.0/sobjects/") and headers["Authorization"] == "Bearer TOKEN"
                 steps.append(f"{method} {url.split('/sobjects/')[1]}")
+                created = CREATED_TEMPLATE if steps[-1] == POST_TEMPLATE else CREATED
                 bodies.append(json)
-                status, body = api.pop(0) if api else {"post": CREATED, "patch": (204, None), "get": (200, None)}[method]
+                status, body = api.pop(0) if api else {"post": created, "patch": (204, None), "get": (200, None)}[method]
                 if body is NO_ANSWER:
                     raise Lost("MARKER TOKEN")
 
@@ -1759,6 +1762,9 @@ class TestTemplateManage:
         ((1, WRITTEN), "check the org before running again"), ((0, {**WRITTEN, "status": 1}), "check the org before"),
         ((0, {**WRITTEN, "status": False}), "check the org before"),
         ((0, {"status": 0, "result": {"id": "x", "success": True}}), "check the org before"),
+        ((0, {"status": 0, "result": {"success": True}}), "check the org before"),
+        ((0, {"status": 0, "result": {"id": "", "success": True}}), "check the org before"),
+        ((0, {"status": 0, "result": {"id": "2dt000000000002AAA", "success": True}}), "check the org before"),
         ((0, {"status": 0, "result": {"success": "true"}}), "was not updated\n"), ((0, "MARKER"), "was not updated\n"),
         ((0, {"status": 0, "result": {"success": 1}}), "was not updated\n"), ((0, []), "was not updated\n")])
     def test_answer_that_is_no_proof_of_a_change(self, manage, answer, says):
@@ -1767,6 +1773,10 @@ class TestTemplateManage:
             ran = manage(*words, *self.ORG, edits=[answer], **rows)
             assert (ran.code, ran.writes, ran.err.count("\n")) == (1, [edit], 2) and ran.err.endswith("\n") and says in ran.err
             assert "Done" not in ran.out
+
+    def test_id_of_15_characters_is_the_same_record(self, manage):
+        ran = manage("activate", "T", *self.ORG, edits=[(0, {"status": 0, "result": {"id": ACTIVE["Id"][:15], "success": True}})])
+        assert (ran.code, ran.writes) == (0, [UP]) and "Done" in ran.out
 
     def test_link_needs_the_new_records_id(self, manage):
         title = [{"Id": "069000000000001AAA", "Title": "It's"}]
@@ -1810,7 +1820,7 @@ class TestTemplateManage:
         words = ["create", "T", "new.docx", "--activate", *self.ORG]
         for answer, says in (((400, ORG_REFUSES), "HTTP 400 (INVALID_FIELD"), ((0, NO_ANSWER), "no answer"), ((200, None), "HTTP 200"),
                              ((302, None), "check the org before running again")):
-            ran = manage(*words, rest=[CREATED, CREATED, answer], DocumentTemplate=[])
+            ran = manage(*words, rest=[CREATED, CREATED_TEMPLATE, answer], DocumentTemplate=[])
             assert (ran.code, ran.writes[-1]) == (1, PATCH) and "created as a Draft, but activation failed" in ran.err and says in ran.err
         ran = manage(*words, DocumentTemplate=[], ContentVersion=None)
         assert (ran.code, ran.writes) == (1, [POST_FILE, POST_TEMPLATE]) and "do not activate" in ran.err
