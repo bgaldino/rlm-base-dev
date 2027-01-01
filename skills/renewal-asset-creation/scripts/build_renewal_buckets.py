@@ -67,12 +67,13 @@ Usage
 Org access: writes.
 
 Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed;
-2 no build was started: an option argparse refuses, a --today that is no date or not the real day, no account or
-SKU, no selling model or an Evergreen or OneTime one, --per-bucket, --term-months or --far-bucket-days out of range,
-a start after today, no repository around the skill, no sf CLI, `sf org display` fails for the target, or no place
-for the results file.
+2 no build was started: an option argparse refuses, a --today that is no date (or, without --dry-run, not the real
+day), no account or SKU, no selling model or an Evergreen or OneTime one, --per-bucket, --term-months or
+--far-bucket-days out of range, a start after today, no repository around the skill, no sf CLI, `sf org display` fails
+for the target, or no place for the results file.
 
-Each run writes one new results file, logs/renewal_bucket_results_<random>.csv, under RLM_OUTPUT_ROOT if
+A --dry-run writes no results file and does not check the date against today. An empty --today is read as not given.
+Each real run writes one new results file, logs/renewal_bucket_results_<random>.csv, under RLM_OUTPUT_ROOT if
 that is set, else under the repository root when started inside the clone, else under the current folder.
 Read back: the results file and the exit code are not the check. Run the queries under "Org read-back" in the
 skill's SKILL.md, and count the account's assets before the run, because every run adds new ones.

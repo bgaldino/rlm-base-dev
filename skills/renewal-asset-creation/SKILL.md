@@ -33,10 +33,10 @@ renewal **expiry windows** (≤30 / 30-60 / 60-90 / >90 days), and optionally gi
 them a multi-year Renewal/Upsell/Downsell **event history** for renewal
 revenue-insights and renewal-quote testing.
 
-`<skill_dir>` is the absolute path of the folder that holds this file. The driver is in `<skill_dir>/scripts/` and the two
-Apex files are in `<skill_dir>/assets/`. A real build starts the repository's `scripts/build_quote_to_asset.py`, so
-it needs a clone or the full plugin; `--dry-run` needs only this folder. Read [toolkit-scripts.md](references/toolkit-scripts.md) for
-what each file does, more examples and the known gaps.
+`<skill_dir>` is the absolute path of the folder that holds this file. Driver: `<skill_dir>/scripts/`; Apex files:
+`<skill_dir>/assets/`. A real run starts the `scripts/build_quote_to_asset.py` of the repository around this folder
+(above `skills/`, with a `cumulusci.yml`) and does not check whose file it is; `--dry-run` needs only this folder.
+Files, examples, known gaps: [toolkit-scripts.md](references/toolkit-scripts.md).
 
 ## Quick Rules
 

@@ -7,7 +7,9 @@ Standalone `sf`-CLI toolkit (no CCI) for producing renewal-ready Revenue Cloud
 is the file-level reference.
 
 The core Quote → Order → Activation flow is **not** reimplemented here: it is
-`scripts/build_quote_to_asset.py`, from the repository root, so a real build needs a clone or the full plugin. This skill adds the two things that script
+`scripts/build_quote_to_asset.py`. A real run starts the file of that name in the repository the skill folder sits in
+(the folder above `skills/` that holds a `cumulusci.yml`) and does not check whose file that is.
+This skill adds the two things that script
 does not do — spreading assets across the four renewal expiry windows, and
 layering a Renewal/Upsell/Downsell event history onto assets that already exist.
 
