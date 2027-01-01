@@ -69,7 +69,8 @@ scenarios file with `build-harness` directly.
    `orgs/tfid/README.md`). `SHAPE=dev-r1` needs no
    template, but the shape pins an instance your dev hub must be able to create orgs on.
 7. Run one PDE build per checkout at a time. Each gets its own org, but they share
-   the two paths above, and the first to finish reverts them under the other.
+   the two paths above, and the first to finish reverts them under the other. Give each
+   scheduled run its own checkout.
 
 ## DO NOT
 
@@ -93,6 +94,29 @@ scenarios file with `build-harness` directly.
 | Build another org type with build-only flags | No | Use `build-harness/SKILL.md` (profiles, `--scenarios-file`). |
 | General CCI tasks / flows / flag semantics | No | Use `cci-orchestration/SKILL.md`. |
 | Debug a failed build step | Pair | Use with `troubleshooting/SKILL.md`. |
+
+## What an Agent Does During a Run
+
+1. On 264, before a build, tell the person who asked for it that the default shape stops at step 3 and what
+   `SHAPE=dev-r1` changes (the note at the top), and let them choose the shape.
+2. Run `scripts/build_pde_dev_r1.sh` from the root of a clone or a registered linked worktree (a linked worktree is
+   not yet verified live), and note the run id it prints.
+3. Follow `.harness/runs/<run-id>/scenarios/<profile>/scenario.log` until the script exits; do not assume success.
+   If the build fails, report the failing step and read `troubleshooting`. Then use `resume <run-id>`, not a new
+   build, unless the script says there is nothing to resume.
+4. When it has ended, check that `git status` shows no change you did not make. If the script was killed before it
+   could revert, follow `build-harness` → **Stopping a run**.
+5. Read the org back ([Org read-back](#org-read-back)).
+6. Report the run id, the org alias from the run's report, the result, and the sf alias (`rlm-base__<alias>`) that
+   opens the org.
+
+### Scheduled runs
+
+Give the scheduled agent this prompt: "Build a PDE org as `skills/pde-org-build/SKILL.md` says, and report the
+result", with the shape you chose. Each run makes a new org and needs its own checkout (Quick Rule 7). Let a later
+step, such as a pull request or a notification, depend on the exit code (Quick Rule 4). The orgs expire on their own
+after 30 days, but their local aliases stay: clear those as `cci-orchestration` → `org-cleanup.md` says, which removes
+only what a Dev Hub shows is gone.
 
 ## How It Works
 
@@ -147,11 +171,14 @@ cp scripts/build_harness/scenarios.json /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh --scenarios-file /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh resume <run-id> --scenarios-file /tmp/pde-scenarios.json
 
+# Another interpreter for the harness; it needs PyYAML (default: .venv/bin/python, else python3)
+PYTHON=<path> scripts/build_pde_dev_r1.sh
+
 # Keep the regenerated post_ux files for inspection
 CLEAN_BUILD_ARTIFACTS=false scripts/build_pde_dev_r1.sh
 ```
 
-To schedule it, make a Cursor Cloud Agent from `.cursor/commands/build-pde-dev-r1.md`.
+To schedule it, see [Scheduled runs](#scheduled-runs).
 
 ## Validation Checks
 

@@ -124,8 +124,17 @@ class Shape(Fixture):
 
     def test_tests_and_exempt_files_are_not_scanned(self):
         self.write("tests/fixture.py", "'.agents/artifacts/misplaced.md'\n")
-        self.write(".cursor/rules/analysis-artifacts.mdc", ".agents/artifacts/example.md\n")
+        for rel in (".cursor/rules/analysis-artifacts.mdc",
+                    "skills/todo-tracker/references/working-documents.md"):
+            self.write(rel, ".agents/artifacts/example.md\n")
         self.assertIn("0 citation(s)", self.run_check().stdout)
+
+    def test_only_the_working_documents_page_of_its_skill_is_exempt(self):
+        self.write("skills/todo-tracker/SKILL.md", ".agents/artifacts/example.md\n")
+        self.write("skills/todo-tracker/references/other.md", ".agents/artifacts/example.md\n")
+        proc = self.run_check()
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("2 error(s)", proc.stdout)
 
     def test_gating_off_reports_warnings_only(self):
         # The switch PR-B turned on: off, the same findings warn and the run passes.

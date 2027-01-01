@@ -287,7 +287,7 @@ Do:
 1. Add or update a `.cursor/rules/*.mdc` rule for `skills/**/*.md`.
 2. Keep the rule short and point to this skill plus doc-consistency.
 3. Update the File-Specific Rules table in `skills/README.md` — its sole
-   owner. `AGENTS.md` only points at it and must not regrow a copy.
+   owner. `AGENTS.md` must not regrow a copy.
 4. Verify non-Cursor agents can get the same instructions from this skill.
 
 ## Validation Checks

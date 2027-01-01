@@ -1973,7 +1973,7 @@ def extract_rule_mappings(
     """Map each ``.cursor/rules/*.mdc`` to its equivalent skill.
 
     The canonical table lives in ``skills/README.md``; ``AGENTS.md``
-    only points at it. Pass ``None`` to signal the section could not be found,
+    has no copy. Pass ``None`` to signal the section could not be found,
     which is reported distinctly from a rule genuinely lacking a row.
     """
     if rules_table_markdown is None:
@@ -2456,7 +2456,7 @@ def glob_covers(rules: list[RuleInfo], candidate: str) -> bool:
 
 def collect_rules(root: Path) -> list[RuleInfo]:
     # `skills/README.md` is the sole owner of the File-Specific Rules
-    # table; AGENTS.md only points at it and is not parsed for rule rows.
+    # table; AGENTS.md has no copy and is not parsed for rule rows.
     readme_rules = parse_rule_table(read_text(root / SKILLS_README))
     rules_dir = root / RULES_ROOT
 
@@ -2570,7 +2570,7 @@ def render_coverage_markdown(root: Path) -> str:
         "", "## Notes", "",
         "- `Listed in skill README` is true when the rule filename is present in the "
         "File-Specific Rules table in `skills/README.md`, which is the sole "
-        "owner of that table. `AGENTS.md` only points at it and is not parsed here.",
+        "owner of that table. `AGENTS.md` has no copy and is not parsed here.",
         "- High-risk path coverage is satisfied by either a matching `.cursor/rules/*.mdc` "
         "glob or an explicit analyzer/validator script listed in this report.",
         "",
