@@ -461,13 +461,13 @@ class Setup(unittest.TestCase):
         for read in (2, 3, 4):  # 2, 3: the two preflights' reads; 4: the fresh one after the switch-off
             org = Org([OURS])
             org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
-            said = ("The procedure is now inactive, so pricing with it stops.*'half-written' lines above do not apply.*"
+            said = ("The procedure is inactive, so pricing with it stops.*'half-written' lines above do not apply.*"
                     "activate_expression_set.py .*"
                     "--expression-set RLM_DefaultPricingProcedure --version .* --activate --no-cascade --confirm" if read == 4
                     else "This task changed no promotions setup")
             with self.assertRaisesRegex(Exception, "is on the context definition My_Context.*" + said) as caught:
                 self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
-            self.assertEqual("now inactive" in str(caught.exception), read == 4, read)
+            self.assertEqual("The procedure is inactive" in str(caught.exception), read == 4, read)
             self.assertNotIn(("PATCH",), org.writes, read)
             self.assertEqual(org.writes, [] if read < 4 else [("DEACTIVATE",)], read)
 
@@ -760,7 +760,7 @@ class Setup(unittest.TestCase):
             next(s for s in steps if s["name"] == "ExecutePromotions")["actionType"] = "PriceRevision"
 
         for read, writes, said in ((2, [], "This task changed no promotions setup"),
-                                   (3, [("DEACTIVATE",)], "move it out of ApplyPromotions.*now inactive.*partially applied' "
+                                   (3, [("DEACTIVATE",)], "move it out of ApplyPromotions.*The procedure is inactive.*partially applied' "
                                                           "and 'half-written' lines above do not apply.*activate_expression_set.py")):
             org = Org([OURS], steps=promotion_steps())
             org.on_read = {read: to_revision}

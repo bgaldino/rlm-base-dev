@@ -104,11 +104,11 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
 
     def _unchanged_note(self) -> str:
-        """How a refusal ends: at the save's fresh read the procedure is already switched off, so say so and how to
+        """How a refusal ends: at the save's fresh read the procedure is off (switched off, or already off before the run), so say so and how to
         switch it on again; before that, that nothing changed."""
         if not self._saving:
             return "This task changed no promotions setup."
-        return ("The procedure is now inactive, so pricing with it stops until it is active again. No change to its "
+        return ("The procedure is inactive, so pricing with it stops until it is active again. No change to its "
                 "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
                 "re-import is needed. To activate it again "
                 "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
