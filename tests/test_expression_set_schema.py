@@ -3385,7 +3385,7 @@ def test_the_check_is_silent_and_leaves_its_folder_alone():
                     "o = {'addSteps': [{'name': 'G', 'stepType': 'ListGroup'}]}\n"
                     "print(validate_overlay(o).passed, validate_overlay_against_definition(o, {'versions': [{'steps': []}]}).passed)\n"
                     "print(sys.pycache_prefix, sys.dont_write_bytecode)")
-            # With either one set, a late import writes nothing here, and the check below sees no folder.
+            # A prefix from this shell would send a late import's bytecode elsewhere, and the check below would see no folder.
             env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
             done = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(tmp, "scripts"), env=env, capture_output=True, text=True)
             left = [d for d, _, _ in os.walk(tmp) if d.endswith("__pycache__")]

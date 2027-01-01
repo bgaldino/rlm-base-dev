@@ -171,8 +171,8 @@ the whole repository, so a file that is missing from the skill is found there. T
 run, says where every file landed, and says that nothing was written outside the output folder, except to a path
 given on the command line. The run does the script's real work, not only `--help`, with `PYTHONDONTWRITEBYTECODE` and
 `PYTHONPYCACHEPREFIX` both not set (the repository's `.envrc` sets the second, so start it with
-`env -u PYTHONDONTWRITEBYTECODE -u PYTHONPYCACHEPREFIX`): with either one, bytecode that the script would leave in the
-skill does not show. The PR says that the skill's folder is as it was before. The reviewer checks this, and the PR does
+`env -u PYTHONDONTWRITEBYTECODE -u PYTHONPYCACHEPREFIX`): with either one nonempty, bytecode that the script would leave
+in the skill does not show. The PR says that the skill's folder is as it was before. The reviewer checks this, and the PR does
 not merge without it. A script that says it needs a clone is run in one instead, started from an empty folder outside it.
 
 **Known gaps.** The three scripts that were in skills before this contract, and the MCP scripts, do not meet every row, and the lint

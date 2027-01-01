@@ -153,7 +153,8 @@ def test_links_and_gaps_refused():
     expect("a listed file missing from disk", "missing from disk", mutate_tree=gap)
     def non_git(root):
         __import__("shutil").rmtree(Path(root, ".git"))
-    expect("a tree git cannot list", "cannot list", mutate_tree=non_git)
+        Path(root, ".git").write_text("gitdir: nowhere\n")  # so git stops here, whatever holds the temp folder
+    expect("a tree git cannot list", "cannot list skills with git", mutate_tree=non_git)
 
 
 def test_tracked_file_replaced_by_a_folder_refused():
@@ -281,12 +282,19 @@ def test_plugin_refuses_tracked_bytecode_outside_skills():
 
 
 def test_plugin_check_fails_when_git_cannot_list():
+    """Only the listing of the whole repository fails; the earlier ones, of skills/, go through."""
+    run = subprocess.run
+
+    def failing(cmd, *args, **kwargs):
+        if cmd[3:] == ["ls-files", "--cached", "-z"]:
+            raise subprocess.CalledProcessError(128, cmd)
+        return run(cmd, *args, **kwargs)
     with TemporaryDirectory() as root:
-        Path(root, ".git").mkdir()  # build() makes no repository then
-        build(root)
-        found = csp.check(Path(root))
-        check("no listing of the tracked files is a problem, not a pass",
-              any(p.startswith("cannot list the tracked files with git") for p in found), found)
+        staged(root)
+        with mock.patch.object(subprocess, "run", failing):
+            found = csp.check(Path(root))
+        check("no listing of the tracked files is the one problem, not a pass",
+              len(found) == 1 and found[0].startswith("cannot list the tracked files with git"), found)
 
 
 def test_ignored_local_cache_is_allowed():
