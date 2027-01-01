@@ -187,7 +187,8 @@ org on the PRs that touch them:
 - `tests/test_erd_doc_counts.py` (revenue-cloud-data-model and schema-validation only): the ERD object
   counts those skills quote, against `erd-data.json`.
 
-No check reads rules (`.cursor/rules/*.mdc`) for release facts, though some carry release claims.
+A rule (`.cursor/rules/*.mdc`) quotes its lines from a skill page or `AGENTS.md`, and `check_rule_quotes.py` fails when one no
+longer matches, so correct a release fact in the page first and then in the rule.
 
 For plan READMEs, `pr_gate`'s `plan_readme_consistency` (`check_plan_readme_consistency.py --strict`,
 run when `datasets/sfdmu/` changes) checks the README's object table and file listing (objects, operations,

@@ -27,8 +27,8 @@ metadata:
 > the single highest-value preparation for the Salesforce audit that `main`
 > mirrors through.
 >
-> Complements the Cursor reminder `.cursor/rules/apex-classes.mdc` (a file-pattern
-> nudge); this skill is the canonical detailed procedure. For placement of new
+> `apex-authoring` covers writing classes and tests in general; this skill is the
+> canonical detailed procedure for access enforcement. For placement of new
 > Apex, see `repo-integration/SKILL.md`.
 
 ## Quick Rules

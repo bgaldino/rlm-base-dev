@@ -59,7 +59,7 @@ except Exception:
 
 MANIFEST_FILENAME = ".claude/skill-manifest.yml"
 
-# The private nested artifacts repo. The main repo gitignores it, and the analysis-artifacts
+# The private nested artifacts repo. The main repo gitignores it, and the working-documents
 # rule requires generated working documents to live there, so tracked files legitimately
 # cite paths inside it — paths a fresh clone and CI cannot have. See `auditable()` in
 # `_audit_foundations` for how references into it are treated.
@@ -1024,7 +1024,7 @@ def _audit_foundations(manifest: dict[str, Any]) -> bool:
         """False only for a path this checkout cannot possibly have.
 
         `.agents/artifacts/` is a separate PRIVATE repo, gitignored by the main one
-        (`.gitignore`), and the analysis-artifacts rule requires generated working
+        (`.gitignore`), and the working-documents rule requires generated working
         documents to live there — so tracked files legitimately cite paths inside it.
         A fresh clone and CI have no such tree, and demanding those paths resolve made
         `--check` fail for everyone but the workstation that happened to hold the clone.

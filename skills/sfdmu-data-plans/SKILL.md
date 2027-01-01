@@ -233,8 +233,8 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
 - [`reload-and-status-objects.md`](references/reload-and-status-objects.md): read before re-running a plan into an org that already
   holds data (*Reloading a Plan Into a Live Org*, by operation), for how status-bearing objects and their child lookups reload
   (*Reload-Safe Status Objects and Child Lookups*), and before scoping a delete
-- [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): *Where a plan's CSVs live* and which set a plan reads;
-  *Which empty-CSV remedy* a plan needs; the gitignored *Developer scratch area*; composite key values and variant plans
+- [`csv-locations-and-remedies.md`](references/csv-locations-and-remedies.md): *Where a plan's CSVs live*; CSV *Values and headers*;
+  *Which empty-CSV remedy* a plan needs; the *Developer scratch area*; composite key values and variant plans
 - [`self-lookup-and-multipass.md`](references/self-lookup-and-multipass.md): the *Self-Lookup Edge Case*: how a self-referencing lookup loads; *Multi-Pass
   Architecture*: one effective pass per object declaration
 - [`v5-bugs.md`](references/v5-bugs.md): Bug 4, #1218 and the four fixed bugs
