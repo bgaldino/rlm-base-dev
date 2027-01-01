@@ -892,6 +892,8 @@ class TestCreate:
         ("{", "not JSON"), ([], "'odt' key"), (7, "'odt' key"), ({"items": []}, "'odt' key"), ({"odt": None}, "'odt' key"),
         ({"odt": {"Type": "Extract"}}, "needs a Name"), ({"odt": {"Name": " ", "Type": "Extract"}}, "needs a Name"),
         ({"odt": {"Name": "Made"}}, "needs a Type"), ({**SPEC, "items": ["x"]}, "'items'"), ({**SPEC, "items": {}}, "'items'"),
+        ({**SPEC, "items": [{}, {"OmniDataTransformationId": "0jI000000000002AAA"}]}, "item 2 sets OmniDataTransformationId"),
+        ({**SPEC, "items": [{"omnidatatransformationid": "0jI000000000002AAA"}]}, "item 1 sets OmniDataTransformationId"),
     ])
     @pytest.mark.parametrize("words", [["--target-org", "o"], ["--dry-run"]])
     def test_spec_that_cannot_be_used(self, create, spec, says, words):

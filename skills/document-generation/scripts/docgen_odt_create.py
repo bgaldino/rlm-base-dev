@@ -334,6 +334,9 @@ def read_spec(path):
     items = spec.get("items", [])
     if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
         stop("the spec's 'items' must be a list of objects")
+    for number, item in enumerate(items, 1):
+        if any(key.lower() == "omnidatatransformationid" for key in item):  # the org ignores the case of a field's name
+            stop(f"the spec's item {number} sets OmniDataTransformationId; remove it, as each item goes to the new ODT")
     return spec
 
 
