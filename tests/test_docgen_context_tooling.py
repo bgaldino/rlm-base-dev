@@ -331,7 +331,7 @@ def _interrupted(command, *, stop, refuse_up=False, stop_up=0):
     def post(*a, **k):
         posts.append(calls[:])
         if isinstance(stop, int):
-            return types.SimpleNamespace(status_code=stop, json=list)
+            return types.SimpleNamespace(status_code=stop, json=lambda: [{"errorCode": "X"}])
         raise stop
 
     argv = {"update": ["update", "T", "--context-transformation", "D", "--reactivate"],

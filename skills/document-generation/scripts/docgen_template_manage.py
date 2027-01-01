@@ -107,8 +107,34 @@ def _is_id(value):
     return isinstance(value, str) and bool(RECORD_ID.fullmatch(value))
 
 
+def _not_proven(what, answer, exit_code=None, http=None):
+    """Print the one line for a write that was sent and is not proven. There are two kinds of answer, and no third.
+
+    A refusal says that nothing was written: a REST status of 4xx with a list of error codes, or a CLI exit other than 0
+    with a failure's `status` and `name`. After any other answer, or none, the record may exist or be changed; an id in
+    the answer is then shown.
+    """
+    body = answer if isinstance(answer, dict) else {}
+    if http is None:
+        result = body.get("result") if isinstance(body.get("result"), dict) else {}
+        refused = (exit_code not in (None, 0) and type(body.get("status")) is int and body["status"] != 0
+                   and isinstance(body.get("name"), str) and result.get("success") is not True)
+        detail = f" ({body['name']})" if is_plain_name(body.get("name")) else ""
+    else:
+        result = body
+        refused = (400 <= http < 500 and isinstance(answer, list) and bool(answer)
+                   and all(isinstance(error, dict) and isinstance(error.get("errorCode"), str) for error in answer))
+        detail = f", HTTP {http}{refusal_detail(answer)}" if http else ""
+    if refused:
+        why = f"was refused, and nothing was written{detail}"
+    else:
+        named = f"; the answer names the id {result['id']}" if _is_id(result.get("id")) else ""
+        why = (f"is not proven{detail}: the record may exist or be changed, so check the org before running again{named}")
+    print(f"ERROR: {what} {why}", file=sys.stderr)
+
+
 def _sf_write(words, what, org, changes=None):
-    """Whether `sf data <words>` is proven to have written; if not, one line on stderr that starts with `what`.
+    """Whether `sf data <words>` is proven to have written; if not, one line on stderr that names it as `what`.
 
     Proof is exit 0, `status` 0, `success` as true and the record's id: for an update, the id of the record that it
     `changes`. Nothing is sent again, and the CLI's own message is not printed.
@@ -116,29 +142,26 @@ def _sf_write(words, what, org, changes=None):
     try:
         done = subprocess.run(["sf", "data", *words, "--target-org", org, "--json"], capture_output=True, text=True)
         answer, exit_code = json.loads(done.stdout), done.returncode
-    except (OSError, ValueError):
+    except OSError:
+        print(f"ERROR: {what} was not sent: the Salesforce CLI could not be started", file=sys.stderr)
+        return False
+    except ValueError:
         answer, exit_code = None, None
-    answer = answer if isinstance(answer, dict) else {}
-    result = answer.get("result")
-    result = result if isinstance(result, dict) else {}
-    status, success = answer.get("status"), result.get("success") is True
+    body = answer if isinstance(answer, dict) else {}
+    result = body.get("result") if isinstance(body.get("result"), dict) else {}
+    status, success = body.get("status"), result.get("success") is True
     # 15 characters name the record; an id of 18 adds only a checksum
     id_shown = _is_id(result.get("id")) and (changes is None or result["id"][:15] == changes[:15])
     if exit_code == 0 and type(status) is int and status == 0 and success and id_shown:
         return True
-    if success:
-        why = (": the answer is no proof, but it looks like a write that went through: the record may exist or be changed, "
-               "so check the org before running again")
-    else:
-        why = f" ({answer['name']})" if is_plain_name(answer.get("name")) else ""
-    print(f"ERROR: {what}{why}", file=sys.stderr)
+    _not_proven(what, answer, exit_code=exit_code)
     return False
 
 
 def _sf_update(sobject, record_id, values_str, org):
     """Update a record via sf data update record. Returns True on success."""
     return _sf_write(["update", "record", "--sobject", sobject, "--record-id", record_id, "--values", values_str],
-                     f"the {sobject} was not updated", org, changes=record_id)
+                     f"the update of the {sobject}", org, changes=record_id)
 
 
 def _rest_call(method, path, auth, what, body=None):
@@ -153,8 +176,10 @@ def _rest_call(method, path, auth, what, body=None):
     try:
         response = getattr(requests, method)(f"{instance_url}/services/data/v68.0/sobjects/{path}", **options)
     except requests.RequestException:
-        unknown = "" if method == "get" else "; it may still have gone through, so check the org before running again"
-        print(f"ERROR: {what}: the request got no answer{unknown}", file=sys.stderr)
+        if method == "get":
+            print(f"ERROR: {what}: the request got no answer", file=sys.stderr)
+        else:
+            _not_proven(what, None, http=0)
         return None, None, None
     try:
         answer = None if method == "get" and response.status_code == 200 else response.json()  # that one is a file
@@ -164,22 +189,16 @@ def _rest_call(method, path, auth, what, body=None):
 
 
 def _rest_create(sobject, body, auth, what):
-    """The id of the record that a POST created, or None after one line on stderr that starts with `what`.
+    """The id of the record that a POST created, or None after one line on stderr that names it as `what`.
 
     Proof is status 201, `success` as true and an id in the form of a record's id.
     """
     status, answer, _ = _rest_call("post", sobject, auth, what, body)
     if status is None:
         return None
-    success = isinstance(answer, dict) and answer.get("success") is True
-    if status == 201 and success and _is_id(answer.get("id")):
+    if status == 201 and isinstance(answer, dict) and answer.get("success") is True and _is_id(answer.get("id")):
         return answer["id"]
-    if status == 201 or success or 300 <= status < 400:
-        why = ("the answer is no proof of a new record, but it looks like one: it may exist, so check the org before "
-               "running again")
-    else:
-        why = f"the org refused it, HTTP {status}{refusal_detail(answer)}"
-    print(f"ERROR: {what}: {why}", file=sys.stderr)
+    _not_proven(what, answer, http=status)
     return None
 
 
@@ -215,7 +234,7 @@ def _deactivated(template, org):
     down = True  # from the moment the request goes out: an answer that is lost says nothing
     try:
         if not _sf_update("DocumentTemplate", template["Id"], "IsActive=false Status=Draft", org):
-            print("ERROR: Deactivation failed, aborting.", file=sys.stderr)
+            print("ERROR: the deactivation is not proven, so nothing more is changed.", file=sys.stderr)
             down = not (state() or {}).get("IsActive")
             sys.exit(1)
         yield
@@ -372,7 +391,7 @@ def _ensure_content_link(template_id, template_name, doc_id, org):
         return False
     if not _sf_write(["create", "record", "--sobject", "DocumentTemplateContentDoc",
                       "--values", f"{_field('Name', template_name)} DocumentTemplateId={template_id} "
-                                  f"ContentDocumentId={doc_id}"], "the file was not linked to the template", org):
+                                  f"ContentDocumentId={doc_id}"], "the link of the file to the template", org):
         return False
     rows = _rows({"Id": TEXT}, "FROM DocumentTemplateContentDoc "
                  f"WHERE DocumentTemplateId = '{soql_escape(template_id)}' "
@@ -531,7 +550,7 @@ def cmd_upload(args):
     print(f"  File: {args.file} ({len(content) // 1024}KB)")
 
     cv_id = _rest_create("ContentVersion", _version_body(template["Name"], content, ContentDocumentId=doc_id), auth,
-                         "the file was not uploaded")
+                         "the upload of the file")
     if cv_id is None:
         sys.exit(1)
     print(f"  Created ContentVersion: {cv_id}")
@@ -584,11 +603,11 @@ def cmd_create(args):
 
     auth = _get_rest_auth(args.target_org)
     cv_id = _rest_create("ContentVersion", _version_body(args.name, content, FirstPublishLocationId=library_id), auth,
-                         "the file was not uploaded")
+                         "the upload of the file")
     if cv_id is None:
         sys.exit(1)
     print(f"  Uploaded to library: ContentVersion {cv_id}")
-    dt_id = _rest_create("DocumentTemplate", dt_body, auth, "the DocumentTemplate was not created")
+    dt_id = _rest_create("DocumentTemplate", dt_body, auth, "the creation of the DocumentTemplate")
     if dt_id is None:
         sys.exit(1)
     print(f"  Created DocumentTemplate: {dt_id}")
@@ -601,13 +620,11 @@ def cmd_create(args):
 
     if args.activate:
         print(f"  Activating...")
-        failed = "the template was created as a Draft, but activation failed"
-        status, answer, _ = _rest_call("patch", f"DocumentTemplate/{dt_id}", auth, failed, {"IsActive": True, "Status": "Active"})
+        what = "the template was created as a Draft; its activation"
+        status, answer, _ = _rest_call("patch", f"DocumentTemplate/{dt_id}", auth, what, {"IsActive": True, "Status": "Active"})
         if status != 204:  # 204 and no body is what the API documents for a changed record
             if status is not None:
-                why = ("a redirect is no proof, but it may be active, so check the org before running again"
-                       if 300 <= status < 400 else "the org refused it")
-                print(f"ERROR: {failed}: {why}, HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
+                _not_proven(what, answer, http=status)
             sys.exit(1)
         print("  Status: Active")
     else:
@@ -692,7 +709,7 @@ def cmd_replace(args):
     print("  Deactivating, uploading, reactivating..." if was_active else "  Already inactive; uploading...")
     with _deactivated(template, args.target_org):
         cv_id = _rest_create("ContentVersion", _version_body(template["Name"], content, ContentDocumentId=doc_id), auth,
-                             "the file was not uploaded")
+                             "the upload of the file")
         if cv_id is None:
             sys.exit(1)
         print(f"    ContentVersion: {cv_id}")

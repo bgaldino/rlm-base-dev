@@ -1604,6 +1604,8 @@ def manage(monkeypatch, capsys, tmp_path):
             if command[1:3] != ["data", "query"]:
                 steps.append(f"{command[2]} {command[command.index('--values') + 1]}")
                 code, body = cli.pop(0) if cli else (0, WRITTEN if command[2] == "update" else LINKED)
+                if isinstance(body, Exception):
+                    raise body
                 return SimpleNamespace(returncode=code, stdout=body if isinstance(body, str) else json.dumps(body), stderr="MARKER")
             query = command[4]
             source = query.split(" FROM ", 1)[1].split()[0]
@@ -1758,21 +1760,30 @@ class TestTemplateManage:
         assert (ran.code, ran.err) == (1, f"Org: o\n{QUERY_FAILED}")
 
     @pytest.mark.parametrize("answer, says", [
-        ((1, {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}), "was not updated (INVALID_FIELD)\n"),
+        ((1, {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}), "was refused, and nothing was written (INVALID_FIELD)\n"),
+        ((1, {**WRITTEN, "status": 1, "name": "X"}), "is not proven (X)"), ((1, "MARKER"), "check the org before"),
+        ((0, UnicodeDecodeError("utf-8", b"x", 0, 1, "MARKER")), "check the org before"),
+        ((1, {"status": 1}), "check the org before"), ((1, {"status": 0, "name": "X"}), "check the org before"),
+        ((0, {"status": 1, "name": "X"}), "check the org before"),
+        ((1, WRITTEN), "; the answer names the id 2dt000000000001AAA\n"),
         ((1, WRITTEN), "check the org before running again"), ((0, {**WRITTEN, "status": 1}), "check the org before"),
         ((0, {**WRITTEN, "status": False}), "check the org before"),
         ((0, {"status": 0, "result": {"id": "x", "success": True}}), "check the org before"),
         ((0, {"status": 0, "result": {"success": True}}), "check the org before"),
         ((0, {"status": 0, "result": {"id": "", "success": True}}), "check the org before"),
         ((0, {"status": 0, "result": {"id": "2dt000000000002AAA", "success": True}}), "check the org before"),
-        ((0, {"status": 0, "result": {"success": "true"}}), "was not updated\n"), ((0, "MARKER"), "was not updated\n"),
-        ((0, {"status": 0, "result": {"success": 1}}), "was not updated\n"), ((0, []), "was not updated\n")])
+        ((0, {"status": 0, "result": {"success": "true"}}), "check the org before"), ((0, "MARKER"), "check the org before"),
+        ((0, {"status": 0, "result": {"success": 1}}), "check the org before"), ((0, []), "check the org before")])
     def test_answer_that_is_no_proof_of_a_change(self, manage, answer, says):
         for words, rows, edit in ((["activate", "T"], {}, UP), (["deactivate", "T"], {"DocumentTemplate": [ACTIVE]}, DOWN),
                                   (["update", "T", "--usage-type", "Invoice"], {}, self.EDIT)):
             ran = manage(*words, *self.ORG, edits=[answer], **rows)
             assert (ran.code, ran.writes, ran.err.count("\n")) == (1, [edit], 2) and ran.err.endswith("\n") and says in ran.err
-            assert "Done" not in ran.out
+            assert "Done" not in ran.out and ("nothing was written" in ran.err) != ("check the org before running again" in ran.err)
+
+    def test_cli_that_does_not_start_has_sent_nothing(self, manage):
+        ran = manage("activate", "T", *self.ORG, edits=[(0, OSError("MARKER"))])
+        assert (ran.code, ran.err.count("\n")) == (1, 2) and "was not sent" in ran.err and "check the org" not in ran.err
 
     def test_id_of_15_characters_is_the_same_record(self, manage):
         ran = manage("activate", "T", *self.ORG, edits=[(0, {"status": 0, "result": {"id": ACTIVE["Id"][:15], "success": True}})])
@@ -1784,13 +1795,16 @@ class TestTemplateManage:
         for answer in ((0, {"status": 0, "result": {"success": True}}), (1, {"status": 1, "name": "X"})):
             ran = manage("upload", "T", "new.docx", *self.ORG, edits=[answer], DocumentTemplateContentDoc=[], ContentDocument=title)
             assert (ran.code, ran.writes) == (1, [link]) and "nothing was uploaded" in ran.err
-            assert "the file was not linked to the template" in ran.err and "NOT verified" not in ran.out
+            assert "the link of the file to the template" in ran.err and "NOT verified" not in ran.out
 
     @pytest.mark.parametrize("answer, says", [
-        ((400, ORG_REFUSES), "the org refused it, HTTP 400 (INVALID_FIELD, fields: Foo__c)"), ((500, None), "HTTP 500"),
-        ((0, NO_ANSWER), "the request got no answer; it may still have gone through"), ((201, None), "it may exist"),
-        ((201, {"id": "x", "success": True}), "it may exist"), ((201, {"id": "068000000000009AAA", "success": "true"}), "it may exist"),
-        ((200, CREATED[1]), "it may exist"), ((500, CREATED[1]), "it may exist"), ((302, None), "it may exist")])
+        ((400, ORG_REFUSES), "was refused, and nothing was written, HTTP 400 (INVALID_FIELD, fields: Foo__c)\n"),
+        ((500, None), "is not proven, HTTP 500: "), ((500, ORG_REFUSES), "is not proven, HTTP 500 (INVALID_FIELD"),
+        ((400, None), "is not proven, HTTP 400: "), ((400, []), "is not proven"), ((400, [{"message": "MARKER"}]), "is not proven"),
+        ((0, NO_ANSWER), "is not proven: "), ((201, None), "is not proven"), ((200, None), "is not proven"), ((204, None), "is not proven"),
+        ((201, {"id": "x", "success": True}), "running again\n"), ((302, None), "is not proven, HTTP 302: "),
+        ((201, {"id": "068000000000009AAA", "success": "true"}), "; the answer names the id 068000000000009AAA\n"),
+        ((200, CREATED[1]), "; the answer names the id 068000000000009AAA\n"), ((500, CREATED[1]), "is not proven")])
     def test_post_without_proof_ends_the_command(self, manage, answer, says):
         for words, rows, rest, writes in (
                 (["upload", "T", "new.docx"], {}, [answer], [POST_FILE]),
@@ -1799,6 +1813,7 @@ class TestTemplateManage:
                 (["create", "T", "new.docx", "--activate"], {"DocumentTemplate": []}, [CREATED, answer], [POST_FILE, POST_TEMPLATE])):
             ran = manage(*words, *self.ORG, rest=rest, **rows)
             assert (ran.code, ran.writes, ran.err.count("\n")) == (1, writes, 2) and says in ran.err
+            assert ("nothing was written" in ran.err) != ("check the org before running again" in ran.err)
 
     @pytest.mark.parametrize("method, status", [("post", 307), ("post", 308), ("patch", 302), ("patch", 307), ("get", 302)])
     def test_redirect_is_not_followed(self, monkeypatch, method, status):
@@ -1818,10 +1833,10 @@ class TestTemplateManage:
 
     def test_create_says_what_it_made_when_a_later_step_fails(self, manage):
         words = ["create", "T", "new.docx", "--activate", *self.ORG]
-        for answer, says in (((400, ORG_REFUSES), "HTTP 400 (INVALID_FIELD"), ((0, NO_ANSWER), "no answer"), ((200, None), "HTTP 200"),
+        for answer, says in (((400, ORG_REFUSES), "HTTP 400 (INVALID_FIELD"), ((0, NO_ANSWER), "is not proven: "), ((200, None), "HTTP 200"),
                              ((302, None), "check the org before running again")):
             ran = manage(*words, rest=[CREATED, CREATED_TEMPLATE, answer], DocumentTemplate=[])
-            assert (ran.code, ran.writes[-1]) == (1, PATCH) and "created as a Draft, but activation failed" in ran.err and says in ran.err
+            assert (ran.code, ran.writes[-1]) == (1, PATCH) and "created as a Draft; its activation" in ran.err and says in ran.err
         ran = manage(*words, DocumentTemplate=[], ContentVersion=None)
         assert (ran.code, ran.writes) == (1, [POST_FILE, POST_TEMPLATE]) and "do not activate" in ran.err
 
