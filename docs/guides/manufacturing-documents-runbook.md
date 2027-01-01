@@ -36,7 +36,7 @@ Word file and a PDF, under **Notes & Attachments** at the bottom of its **Relate
 4. <a id="step-contract-4"></a>Generate the document:
 
    ```bash
-   python scripts/docgen/docgen_template_generate.py --record-id <contract_id> --template-id <template_id> --org <sf_alias_or_username>
+   python skills/document-generation/scripts/docgen_template_generate.py --record-id <contract_id> --template-id <template_id> --target-org <sf_alias_or_username>
    ```
 
 **Expect** a price table with one row: Extended Warranty, its first and last day, and $900.00. The contract now has a Word

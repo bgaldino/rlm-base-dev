@@ -406,7 +406,7 @@ def main():
             print("  See: extract-engine-reference.md\n")
 
         if low_violations:
-            print(f"  ℹ {len(low_violations)} LOW — mixed depths but shared pivot (likely safe):\n")
+            print(f"  ℹ {len(low_violations)} LOW — mixed depths but shared pivot:\n")
             for v in low_violations:
                 pivot = v.get("pivot_path", "?")
                 print(f"  Array: {v['array_root']}  (pivot: {pivot})")

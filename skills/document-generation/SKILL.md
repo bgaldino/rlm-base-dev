@@ -116,26 +116,26 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 5. All object queries have `InputFieldName` and `FilterGroup` set
 6. Field mapping paths use colons, not dots
 
-Offline: `python scripts/docgen/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
+Offline: `python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" <template.docx>` lists the tokens a
 `.docx` carries, headers and footers included, before anything is uploaded.
 
 ### Org read-back
 
-Pass the SF CLI alias (`<sf_alias_or_username>`) as `--target-org` (ODT scripts) or `--org` (template scripts); a script's success line is not the check.
+Pass the SF CLI alias (`<sf_alias_or_username>`) as `--target-org`; a script's success line is not the check.
 
 - **Template create, replace or activate** (`docgen_template_manage.py create|replace|upload|update|activate`).
   Wait for: none (synchronous). Run
-  `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
+  `python3 "<skill_dir>/scripts/docgen_template_manage.py" status <name> --target-org <sf_alias_or_username>`: `IsActive`
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
   (exact, case-sensitive), `Tokens` is the count you expect. After `create`, `upload` or `replace` the top `ContentVersion` is newer
   than your write, near the new file's size; `update` and `activate` write no file, so there the top
-  `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --org <sf_alias_or_username> -o <out.docx>`
+  `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --target-org <sf_alias_or_username> -o <out.docx>`
   and compare it with the source (`cmp`, or diff the `docgen_template_extract_tokens.py` lists).
 - **Template deploy or redeploy** (`sf project deploy start` of `.dt` files). Wait for: none (synchronous).
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
   Record the rows before the deploy (N rows). Afterwards expect either the same N rows unchanged, or N+1 rows
   with the new version `Draft`, `IsActive` false and the earlier rows untouched. Activating the new version with
-  `docgen_template_manage.py activate <name> --org <alias> --template-id <Id of N+1>` (the name matches several versions after a redeploy; the measured path, which sets `IsActive` and `Status`) makes N+1
+  `docgen_template_manage.py activate <name> --target-org <alias> --template-id <Id of N+1>` (the name matches several versions after a redeploy; the measured path, which sets `IsActive` and `Status`) makes N+1
   `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex`) sets only
   `IsActive`; the same update in `activate_mfg_docgen_templates` gave the same result [Measured: 2026-12-25, 264, scratch org]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'` (fields confirmed by describe on a 264.15.6 org; `UniqueName` on `DocumentTemplate` returned in the query above)
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`

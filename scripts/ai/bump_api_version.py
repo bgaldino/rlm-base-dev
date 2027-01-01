@@ -379,8 +379,8 @@ def build_rules() -> list[Rule]:
             # The "python" rule above requires the version to be the *entire*
             # quoted literal, so a version embedded in a longer string is
             # structurally unmatchable there. That left ~10 live v67.0 endpoints
-            # in the docgen scripts behind on the 264 bump; they are in scripts/docgen/
-            # and skills/document-generation/scripts/.
+            # in the docgen scripts behind on the 264 bump; they are in
+            # skills/document-generation/scripts/.
             #
             # Any two-digit version matches, deliberately including the current
             # target: a range capped at the target (6[0-7] here) would go stale

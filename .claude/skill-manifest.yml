@@ -1339,10 +1339,10 @@ foundations:
         - data-processing-engine
         - salesforce-contracts
       tooling:
-        - scripts/docgen/docgen_template_extract_tokens.py
-        - scripts/docgen/docgen_template_build.py
-        - scripts/docgen/docgen_template_manage.py
-        - scripts/docgen/docgen_template_generate.py
+        - skills/document-generation/scripts/docgen_template_extract_tokens.py
+        - skills/document-generation/scripts/docgen_template_build.py
+        - skills/document-generation/scripts/docgen_template_manage.py
+        - skills/document-generation/scripts/docgen_template_generate.py
 
     - id: salesforce-contracts
       path: skills/salesforce-contracts/SKILL.md

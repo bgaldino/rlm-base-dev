@@ -41,7 +41,7 @@ The buyer's name comes from the quote's `AccountId`, which is empty on a quote w
 The quote's Create Proposal action runs a flow that lists every Active template with the usage type `Revenue_Lifecycle_Management`. The proposal has it; the price contract has `Contract_Lifecycle_Management`, so it is not listed. The repo ships no button for it. Generate it from the root of a clone:
 
 ```bash
-python scripts/docgen/docgen_template_generate.py --record-id <contract id> --template-id <Id of the Active RLM_MFG_Price_Contract version> --org <sf_alias_or_username>
+python skills/document-generation/scripts/docgen_template_generate.py --record-id <contract id> --template-id <Id of the Active RLM_MFG_Price_Contract version> --target-org <sf_alias_or_username>
 ```
 
 The build user and the sales rep have generated both documents; for the sales rep they came back empty until the build user had generated once with the same mappers [Measured: 2026-12-25, 264, Enterprise scratch build]. The mappers read with the generating user's field access, and [a field that user cannot read prints blank with no error](../../docs/guides/docgen-setup.md). The sales rep persona that `prepare_personas` creates can read the contract, its `ContractItemPrice` rows and the fields printed here, through its permission set group [Measured: 2026-12-25, 264, scratch org]. Its first document can come out empty until an administrator has generated one with the same data mappers, as with the shared templates; the cause is not known: see [When the first document is empty](../../skills/document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
