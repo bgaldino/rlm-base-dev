@@ -213,7 +213,7 @@ foundations:
 
     - id: renewal-asset-creation
       path: skills/renewal-asset-creation/SKILL.md
-      version: "1.3.0"
+      version: "2.0.0"
       min_door: "workstation"
       full_doors: "build"
       org_needs: "billing-license"
@@ -225,15 +225,16 @@ foundations:
         - skills/renewal-asset-creation/references/renewal-terms.md
         - skills/renewal-asset-creation/references/builder-org-requirements.md
         - skills/renewal-asset-creation/references/org-needs.md
+        - skills/renewal-asset-creation/references/toolkit-scripts.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
       tooling:
-        - scripts/renewal_assets/build_renewal_buckets.py
-        - scripts/renewal_assets/augment_asset_lifecycle.apex
-        - scripts/renewal_assets/reset_augment.apex
+        - skills/renewal-asset-creation/scripts/build_renewal_buckets.py
+        - skills/renewal-asset-creation/assets/augment_asset_lifecycle.apex
+        - skills/renewal-asset-creation/assets/reset_augment.apex
         - scripts/build_quote_to_asset.py
-      provenance: ported from an internal eng toolkit (the `create-revenue-asset-from-quote` skill); offline (py_compile + dry-run) verified, org behavior needs-live-verification
+      provenance: ported from an earlier toolkit; offline (tests + dry-run) verified, org behavior needs-live-verification
       caveats:
         - "Accounts must pre-exist — build_quote_to_asset.py resolves by name and does not create them"
         - "The two Apex scripts + end-to-end bucket build write to an org and are not covered by the offline checks; run live before relying on results"

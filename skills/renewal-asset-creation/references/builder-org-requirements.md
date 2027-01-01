@@ -4,7 +4,7 @@ Sub-file of [SKILL.md](../SKILL.md), steps 2 and 3. Read it before the first bui
 not build, and when `build_renewal_buckets.py` stops before it creates anything.
 
 `build_renewal_buckets.py` runs `scripts/build_quote_to_asset.py` once per asset, so the org has to hold what
-that script reads [Repo: scripts/renewal_assets/build_renewal_buckets.py, scripts/build_quote_to_asset.py]:
+that script reads [Repo: skills/renewal-asset-creation/scripts/build_renewal_buckets.py, scripts/build_quote_to_asset.py]:
 
 - **The product and the accounts are yours to name.** `--skus` defaults to the sample product `QB-DB`;
   `--accounts` and `--selling-model` have no usable default. No sample record is required once you pass them.
@@ -13,6 +13,8 @@ that script reads [Repo: scripts/renewal_assets/build_renewal_buckets.py, script
   this driver does not forward that option, so no flag here changes it: on an org whose treatments are
   named otherwise, run `build_quote_to_asset.py` directly with `--billing-timing`. This is why the skill
   declares the Billing need; that the treatment is Active is applied state.
+- **A contact on each account, where billing is set up.** Without a bill-to contact, order activation is refused
+  ("Enter the bill to contact") [Measured: 2026-12-31, 264, scratch, one org].
 - **Multicurrency.** The script reads and writes `CurrencyIsoCode`, which a single-currency org does not have.
 - **A standard price book entry** for each SKU in the account's currency. It reads the standard price book
   and takes no option for another.

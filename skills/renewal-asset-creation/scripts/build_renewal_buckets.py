@@ -20,7 +20,8 @@ asset.
 
 Reuse, not reimplementation
 ---------------------------
-Every asset is built by shelling out to ``scripts/build_quote_to_asset.py`` --
+Every asset is built by shelling out to the repository's ``scripts/build_quote_to_asset.py``,
+so a real run needs a clone or the full plugin; ``--dry-run`` works from the skill's folder alone. It uses
 the same Place-Sales-Transaction -> createOrdersFromQuote -> activate path a
 seller/admin uses, so ``LifecycleEndDate`` is platform-derived, never hand-set.
 This script only *schedules* those runs (which window, which SKU, which start
@@ -43,14 +44,14 @@ Product mix
 Pass one SKU (``--skus QB-DB``) for a single-product spread, or several
 (``--skus "QB-DB,QB-DAT-THPT"``) to place one distinct product per asset in each
 bucket, cycling with repeats when a bucket needs more assets than SKUs given.
-Unlike the eng original this driver does not auto-discover products -- you name
+Unlike the toolkit it was ported from, this driver does not auto-discover products -- you name
 the SKUs, which keeps it schema-agnostic and avoids guessing which products this
 flow can activate.
 
 Usage
 -----
     # dry-run first -- prints the plan, touches nothing
-    python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+    python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <alias> \
         --accounts "Infinitech" --skus QB-DB --per-bucket 1 \
         --term-months 12 --selling-model "Term Annual" --billing-frequency Annual --dry-run
 
@@ -58,26 +59,64 @@ Usage
     # bucket the >90 window's OUTER edge back-solves a start of end - term + 1 day, so a far
     # edge beyond the term (365 default vs a ~360-day 12-month term) would start the
     # asset in the future. Keep far-bucket-days <= the term, or raise --term-months.
-    python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+    python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <alias> \
         --accounts "Infinitech,Kingsbridge Digital" --skus QB-DB \
         --per-bucket 2 --term-months 12 --far-bucket-days 180 \
         --selling-model "Term Annual" --billing-frequency Annual
 
-Exits 0 when every scheduled asset build succeeded, 1 otherwise.
+Org access: writes.
+
+Exit codes: 0 every asset build succeeded, or --dry-run printed the plan; 1 one or more builds failed;
+2 no build was started: an option argparse refuses, a --today that is no date (or, without --dry-run, not the real
+day), no account or SKU, no selling model or an Evergreen or OneTime one, --per-bucket, --term-months or
+--far-bucket-days out of range, a start after today, no repository around the skill, no sf CLI, `sf org display` fails
+for the target, or no place for the results file.
+
+A --dry-run writes no results file and does not check the date against today. An empty --today is read as not given.
+Each real run writes one new results file, logs/renewal_bucket_results_<random>.csv, under RLM_OUTPUT_ROOT if
+that is set, else under the repository root when started inside the clone, else under the current folder.
+Read back: the results file and the exit code are not the check. Run the queries under "Org read-back" in the
+skill's SKILL.md, and count the account's assets before the run, because every run adds new ones.
 """
 import argparse
 import csv
 import datetime as dt
-import os
+import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-BUILDER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "..", "build_quote_to_asset.py")
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from _output_root import skill_output_root
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
+
+# The repository root, three folders up, and the builder in it, which is not part of this skill.
+REPO = HERE.parent.parent.parent
+BUILDER = REPO / "scripts" / "build_quote_to_asset.py"
 
 # (label, first day offset, last day offset) from today.
 WINDOWS = [("<=30", 1, 30), ("30-60", 31, 60), ("60-90", 61, 90), (">90", 91, None)]
+
+
+class OneOrg(argparse.Action):
+    # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if any(c < " " or "\x7f" <= c <= "\x9f" for c in value or ""):  # one line, and not the value
+            parser.exit(2, f"{parser.prog}: error: {name} holds a control character; name an org\n")
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
 
 
 def minus_months(d, months):
@@ -136,10 +175,22 @@ def future_start_rows(plan, today):
     return [r for r in plan if dt.date.fromisoformat(r["start"]) > today]
 
 
+def org_problem(target_org):
+    """Why no build can start on the org, or None. What `sf org display` prints can hold a token, so nothing reads it."""
+    if shutil.which("sf") is None:
+        return "the sf CLI is not on PATH"
+    try:
+        shown = subprocess.run(["sf", "org", "display", "--target-org", target_org], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        shown = False
+    return None if shown else f"`sf org display` fails for {target_org}; check the name and sign in"
+
+
 def run_one(args, row):
     cmd = [
-        sys.executable, BUILDER,
-        "--org", args.org,
+        sys.executable, str(BUILDER),
+        "--org", args.target_org,  # the builder's own option name
         "--accounts", row["account"],
         "--sku", row["sku"],
         "--start", row["start"],
@@ -161,7 +212,11 @@ def run_one(args, row):
         cmd += ["--selling-model", args.selling_model]
     if not args.verify_usage:
         cmd += ["--skip-usage-verify"]
-    p = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError as exc:
+        print(f"the builder could not be started: {exc}")
+        return False
     sys.stdout.write(p.stdout)
     if p.returncode != 0:
         sys.stdout.write(p.stderr)
@@ -171,7 +226,7 @@ def run_one(args, row):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--org", required=True, help="sf CLI alias or username")
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", required=True,
                     help="comma-separated names of PRE-EXISTING accounts to spread assets across")
     ap.add_argument("--skus", default="QB-DB",
@@ -209,7 +264,11 @@ def main():
                     help="print the plan and exit without building anything")
     args = ap.parse_args()
 
-    today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
+    try:
+        today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
+    except ValueError as exc:
+        print(f"FATAL: --today must be a date, YYYY-MM-DD: {exc}", file=sys.stderr)
+        return 2
     # --today only reshapes the plan for inspection. Building against a date other than
     # the real current day anchors the windows to a stale date, so assets land OUTSIDE
     # the current renewal windows (or already expired/future) while the run reports
@@ -219,19 +278,19 @@ def main():
               "date). A real build against a stale date places assets outside the current "
               "renewal windows while still reporting success. Drop --today for a real build, "
               "or keep --dry-run.", file=sys.stderr)
-        return 1
+        return 2
     skus = [s.strip() for s in args.skus.split(",") if s.strip()]
     accounts = [a.strip() for a in args.accounts.split(",") if a.strip()]
     if not skus or not accounts:
         print("FATAL: --skus and --accounts must each name at least one value.", file=sys.stderr)
-        return 1
+        return 2
     if not args.selling_model.strip():
         print("FATAL: --selling-model is required and must resolve to a TermDefined model "
               "(e.g. 'Term Annual'). Expiry windows need a LifecycleEndDate, so an empty or "
               "Evergreen/OneTime model would produce an asset with no end date to bucket by. "
               "The builder verifies the resulting end date matches this row's window.",
               file=sys.stderr)
-        return 1
+        return 2
     # Reject the two lifecycle-less TYPE keywords up front — the only values known to be
     # non-TermDefined without an org lookup. A NAME could still resolve to Evergreen/OneTime,
     # but that is caught by the child's --require-term-end check (passed in run_one), which
@@ -240,22 +299,27 @@ def main():
         print(f"FATAL: --selling-model {args.selling_model!r} is a lifecycle-less model type; "
               "expiry windows need a TermDefined model with a LifecycleEndDate (e.g. "
               "'Term Annual'). Pass a TermDefined model NAME or type.", file=sys.stderr)
-        return 1
+        return 2
     if args.per_bucket < 1:
         print("FATAL: --per-bucket must be >= 1 (0 builds nothing).", file=sys.stderr)
-        return 1
+        return 2
     if args.term_months < 1:
         print("FATAL: --term-months must be >= 1.", file=sys.stderr)
-        return 1
+        return 2
     if args.far_bucket_days < 91:
         print("FATAL: --far-bucket-days must be >= 91 — the >90 window starts at day 91; "
               "a smaller value would place '>90' assets inside an earlier window.",
               file=sys.stderr)
-        return 1
+        return 2
 
-    plan = build_plan(today, args.per_bucket, args.far_bucket_days,
-                      args.term_months, skus, accounts)
-    print(f"org={args.org}  today={today}  per-bucket={args.per_bucket}  "
+    try:
+        plan = build_plan(today, args.per_bucket, args.far_bucket_days,
+                          args.term_months, skus, accounts)
+    except (ValueError, OverflowError) as exc:  # a term or an outer edge beyond the calendar
+        print(f"FATAL: no dates for --term-months {args.term_months} and --far-bucket-days "
+              f"{args.far_bucket_days}: {exc}", file=sys.stderr)
+        return 2
+    print(f"org={args.target_org}  today={today}  per-bucket={args.per_bucket}  "
           f"total={len(plan)}  skus={skus}  accounts={len(accounts)}")
     print(f"{'#':>3}  {'bucket':6}  {'start':10}  {'end':10}  {'sku':14}  account")
     for i, r in enumerate(plan, 1):
@@ -277,19 +341,36 @@ def main():
               f"(--term-months {args.term_months} ≈ {args.term_months * 30} days). Raise "
               f"--term-months or lower --far-bucket-days so every computed start ≤ today.",
               file=sys.stderr)
-        return 1
+        return 2
 
     if args.dry_run:
         print("\n(dry-run — nothing built)")
         return 0
 
-    # Platform-native, unique results log: a hard-coded /tmp path fails on Windows
-    # (no root /tmp) and lets concurrent runs overwrite each other's log. mkstemp picks
-    # the OS temp dir and guarantees a unique name; the summary prints the path below.
-    fd, results = tempfile.mkstemp(prefix="renewal_bucket_results_", suffix=".csv")
-    os.close(fd)
+    # The test _output_root.py makes. Above a skill installed alone are the user's own folders, and a file there that
+    # has the builder's name is not the builder.
+    in_repo = HERE.parent.parent.name == "skills" and (REPO / "cumulusci.yml").is_file()
+    if not (in_repo and BUILDER.is_file()):
+        print(f"FATAL: a real run needs a clone or the full plugin: {BUILDER} is not there, or {REPO} is not "
+              "this repository. Nothing was built.", file=sys.stderr)
+        return 2
+
+    problem = org_problem(args.target_org)
+    if problem:
+        print(f"FATAL: {problem}. Nothing was built.", file=sys.stderr)
+        return 2
+
+    # mkstemp gives each run a file of its own, so concurrent runs do not overwrite each other's.
+    try:
+        folder = skill_output_root(HERE.parent) / "logs"
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, results = tempfile.mkstemp(prefix="renewal_bucket_results_", suffix=".csv", dir=folder)
+        fh = open(fd, "w", newline="")
+    except (OSError, RuntimeError) as exc:  # RuntimeError: RLM_OUTPUT_ROOT begins with ~ and a name that is no user's
+        print(f"FATAL: no place for the results file: {exc}. Nothing was built.", file=sys.stderr)
+        return 2
     failures = []
-    with open(results, "w", newline="") as fh:
+    with fh:
         w = csv.writer(fh)
         w.writerow(["n", "bucket", "start", "end", "sku", "account", "status"])
         for i, r in enumerate(plan, 1):
