@@ -193,8 +193,9 @@ Re-check any tool name written into a prompt, a connector config or a skill once
 ## Validation Checks
 
 ```bash
-# Does the org have the Toolkit? One row, and the field exists.
-sf data query -q "SELECT Id, Name, NamespacePrefix FROM PermissionSet WHERE Name = 'HeadlessToolkitManage'" \
+# Does the org have the Toolkit? One row (the platform's set is namespace force; another
+# package's set of that Name is not it, and step 6 skips it), and the field exists.
+sf data query -q "SELECT Id, Name, NamespacePrefix FROM PermissionSet WHERE Name = 'HeadlessToolkitManage' AND NamespacePrefix = 'force'" \
   --target-org <sf_alias_or_username>
 sf sobject describe --sobject PermissionSet --target-org <sf_alias_or_username> --json \
   | jq -e '.result.fields[] | select(.name == "PermissionsHeadlessToolkitAccess") | .name'

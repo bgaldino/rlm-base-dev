@@ -1516,6 +1516,22 @@ def test_configure_mcp_servers_keeps_the_opt_in_option():
     assert err is None and calls == ["preflight", ("hosted", [n for n, _ in rlm_mcp.CORE_HOSTED])], (err, calls)
 
 
+
+def test_toolkit_queries_in_docs_filter_the_platform_namespace():
+    # Another package's HeadlessToolkitManage is not the platform's: a documented check that reads
+    # the set must filter namespace force, unless it only lists the namespaces (SELECT NamespacePrefix).
+    import re
+    found = []
+    for path in sorted((REPO / "skills").rglob("*.md")) + sorted((REPO / "docs").rglob("*.md")):
+        text = " ".join(path.read_text(encoding="utf-8").split())
+        for soql in re.findall(r"SELECT [^\"`]*?'HeadlessToolkitManage'[^\"`]*", text):
+            if re.match(r"SELECT NamespacePrefix FROM PermissionSet ", soql):
+                continue
+            found.append((path.relative_to(REPO).as_posix(), soql))
+            assert "NamespacePrefix = 'force'" in soql, (path, soql)
+    assert found, "no documented HeadlessToolkitManage query found"
+
+
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 if __name__ == "__main__":
