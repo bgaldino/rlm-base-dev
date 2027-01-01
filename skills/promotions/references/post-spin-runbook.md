@@ -155,8 +155,8 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    not on `RLM_SalesTransactionContext`: the platform saves the step only with a library on the procedure's
    context [Platform behaviour, traced]. A procedure that already holds the current steps (in and right,
    active, saved after the library was made) needs no save, so it is not checked against the library or the
-   flow's context, and a rebuild leaves the org's own procedure alone. The save of step 9 asks the procedure's
-   context again on each read it builds from, against the library as read at the start of its run
+   flow's context, and a rerun of the flow leaves the org's own procedure alone. The save of step 9 asks the
+   procedure's context again on each read it builds from, against the library as read at the start of its run
    ([Known limitations](#known-limitations)).
    It stops too when a step has the
    name of a step this flow writes but is another element (another step type, action or parent); the removal

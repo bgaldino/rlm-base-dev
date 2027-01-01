@@ -606,7 +606,7 @@ class Setup(unittest.TestCase):
                 self.refused(org, cls, "is on the context definition My_Context, not on "
                              f"{mod.TRANSACTION_CONTEXT}.*This task changed no promotions setup", real_save=True)
 
-    def test_the_library_is_read_once_per_run_and_never_after_the_switch_off(self):
+    def test_one_library_read_decides_and_none_runs_after_the_switch_off(self):
         """Every check of a run compares with the library as read at its start: the save's fresh read after the
         switch-off asks no query, so no query can fail there. So does a save again without the placement, and a run
         that finds the step already in and current, or the library already complete."""
