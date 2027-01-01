@@ -461,7 +461,8 @@ class Setup(unittest.TestCase):
         for read in (2, 3, 4):  # 2, 3: the two preflights' reads; 4: the fresh one after the switch-off
             org = Org([OURS])
             org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
-            said = ("The procedure is now inactive, so pricing with it stops.*activate_expression_set.py .*"
+            said = ("The procedure is now inactive, so pricing with it stops.*'half-written' lines above do not apply.*"
+                    "activate_expression_set.py .*"
                     "--expression-set RLM_DefaultPricingProcedure --version .* --activate --no-cascade --confirm" if read == 4
                     else "This task changed no promotions setup")
             with self.assertRaisesRegex(Exception, "is on the context definition My_Context.*" + said) as caught:
@@ -760,7 +761,7 @@ class Setup(unittest.TestCase):
 
         for read, writes, said in ((2, [], "This task changed no promotions setup"),
                                    (3, [("DEACTIVATE",)], "move it out of ApplyPromotions.*now inactive.*partially applied' "
-                                                          "line above does not apply.*activate_expression_set.py")):
+                                                          "and 'half-written' lines above do not apply.*activate_expression_set.py")):
             org = Org([OURS], steps=promotion_steps())
             org.on_read = {read: to_revision}
             with self.assertRaisesRegex(Exception, "step named ExecutePromotions that is not the one this flow writes.*"

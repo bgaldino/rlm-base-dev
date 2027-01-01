@@ -109,7 +109,8 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         if not self._saving:
             return "This task changed no promotions setup."
         return ("The procedure is now inactive, so pricing with it stops until it is active again. No change to its "
-                "steps was sent, so the 'may have partially applied' line above does not apply. To activate it again "
+                "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
+                "re-import is needed. To activate it again "
                 "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
                 f"<sf_alias_or_username> --expression-set {self._pricing_procedure()} --version <the "
                 "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "

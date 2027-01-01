@@ -160,8 +160,8 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    type, action and parent, so a group built by hand that matches them is taken out too. The save of step 9
    and of the removal asks again on each read it builds from, its fresh read after switching the procedure off
    included: a step that has become another element by then is refused before the PATCH, and the procedure is
-   left inactive ([Known limitations](#known-limitations)); the overlay's "may have partially applied" line does
-   not apply then (no change to its steps was sent). Rename such a step, and move it out of `ApplyPromotions` if it sits under it.
+   left inactive ([Known limitations](#known-limitations)); the overlay's "may have partially applied" and
+   "half-written" lines do not apply then (no change to its steps was sent, so no re-import is needed). Rename such a step, and move it out of `ApplyPromotions` if it sits under it.
    [Repo: tasks/rlm_promotions_setup.py] It runs the checks the save of step 9 runs before its first write,
    through the same code: a part of the step or a changed one, an anchor step that is not at the top level, a
    version with no Rank, or a second active version stops the flow here. A
