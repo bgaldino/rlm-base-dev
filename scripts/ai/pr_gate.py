@@ -505,18 +505,22 @@ CHECKS = [
         # agents, commands), the skill tree in skills/ must have no symlinks or gaps,
         # and none of the other paths a plugin install discovers by itself may exist at the
         # repository root. So the manifests, the tree and every one of those root paths select
-        # it. The root paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does
+        # it. So do a `.pyc` and a file in a `__pycache__` folder, wherever they are, which it
+        # refuses when git tracks them, and the zip builder, whose rules it applies.
+        # The root paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does
         # not import the checker; tests/test_pr_gate.py fails when the two lists drift). Triggers
         # match by prefix: `commands/` is the root folder only (not `.claude/commands/`,
         # `scripts/bin/`, `docs/SKILL.md`), and `exact` catches a bare file where a folder is
         # expected.
-        triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
+        triggers=["scripts/ai/check_skill_packaging.py", "scripts/ai/build_skills_zip.py",
+                  ".claude-plugin/plugin.json",
                   ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
                   "skills.sh.json", "skills/",
                   "commands/", "agents/", "hooks/hooks.json", ".mcp.json",
                   ".lsp.json", "output-styles/", "workflows/", "themes/",
                   "monitors/monitors.json", "bin/", "SKILL.md"],
         exact=["skills", "commands", "agents", "output-styles", "workflows", "themes", "bin"],
+        suffixes=[".pyc"], segments=["__pycache__"],
         deps=[], gating=True,
     ),
     dict(

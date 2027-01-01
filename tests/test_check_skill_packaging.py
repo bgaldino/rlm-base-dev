@@ -13,8 +13,10 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "ai"))
@@ -225,6 +227,77 @@ def test_skill_root_layout():
         (root / ".gitignore").write_text("__pycache__/\n")
         add("skills/alpha/__pycache__/x.pyc")(root)
     check("an ignored local folder is not a finding", problems(mutate_tree=ignored) == [])
+
+
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+SCRIPT = os.path.join(HERE, "..", "scripts", "ai", "check_skill_packaging.py")
+
+
+def staged(root, *forced):
+    """The good tree, staged, with caches ignored; then each of `forced` written and added all the same."""
+    build(root)
+    Path(root, csp.zipper.LICENSE_FILE).write_text("Apache License\n")  # the zip needs it
+    ignore = Path(root, ".git", "ignore-list.txt")
+    ignore.write_text("__pycache__/\n*.pyc\n")
+    subprocess.run(["git", "-C", root, "config", "core.excludesFile", str(ignore)], check=True, env=ENV)
+    subprocess.run(["git", "-C", root, "add", "-A"], check=True, env=ENV)
+    for rel in forced:
+        Path(root, rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(root, rel).write_text("x\n")
+        subprocess.run(["git", "-C", root, "add", "-f", "--", rel], check=True, env=ENV)
+    listed = subprocess.run(["git", "-C", root, "ls-files"], check=True, env=ENV, capture_output=True, text=True).stdout
+    check(f"fixture: git tracks {', '.join(forced) or 'the good tree'}",
+          {"skills/alpha/SKILL.md", *forced} <= set(listed.splitlines()), listed)
+
+
+def cli(root):
+    return subprocess.run([sys.executable, SCRIPT, "--root", root], capture_output=True, text=True)
+
+
+def test_plugin_refuses_tracked_skill_cache_and_pyc():
+    for rel, why in (("skills/alpha/scripts/lib/__pycache__/marker.txt", "is in a __pycache__ folder"),
+                     ("skills/alpha/scripts/helper.pyc", "is Python bytecode")):
+        with TemporaryDirectory() as root:
+            staged(root, rel)
+            found = csp.check(Path(root))
+            check(f"{rel} is the one problem, with its reason", len(found) == 1 and found[0].startswith(f"{rel} {why}"), found)
+
+
+def test_plugin_refuses_tracked_bytecode_outside_skills():
+    for rel, why in (("tools/helper.pyc", "is Python bytecode"), ("docs/a/__pycache__/marker.txt", "is in a __pycache__ folder")):
+        with TemporaryDirectory() as root, TemporaryDirectory() as out:
+            staged(root, rel)
+            found = csp.check(Path(root))
+            check(f"{rel} is the one problem, with its reason", len(found) == 1 and found[0].startswith(f"{rel} {why}"), found)
+            run = cli(root)
+            check(f"the CLI exits 1 and names {rel}", run.returncode == 1 and rel in run.stdout, run.stdout + run.stderr)
+            with zipfile.ZipFile(csp.zipper.build(Path(root), Path(out), "1.0.0")) as zf:
+                check(f"with {rel} tracked, a skills-only zip still builds, without it",
+                      zf.namelist() == ["alpha/SKILL.md", csp.zipper.LICENSE_FILE], zf.namelist())
+            # An index named by the caller's environment is not this repository's.
+            with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(Path(out, "none"))}):
+                found = csp.check(Path(root))
+            check(f"{rel} is found with a GIT_ override set", len(found) == 1, found)
+
+
+def test_plugin_check_fails_when_git_cannot_list():
+    with TemporaryDirectory() as root:
+        Path(root, ".git").mkdir()  # build() makes no repository then
+        build(root)
+        found = csp.check(Path(root))
+        check("no listing of the tracked files is a problem, not a pass",
+              any(p.startswith("cannot list the tracked files with git") for p in found), found)
+
+
+def test_ignored_local_cache_is_allowed():
+    with TemporaryDirectory() as root:
+        staged(root, "docs/a/__pycache__old/x.md", "docs/x.pyc.md")  # look-alikes
+        cache = Path(root, "skills/alpha/scripts/lib/__pycache__/helper.pyc")
+        cache.parent.mkdir(parents=True)
+        cache.write_text("local\n")
+        found, run = csp.check(Path(root)), cli(root)
+        check("an ignored, untracked cache is no problem", found == [] and run.returncode == 0, (found, run.stdout + run.stderr))
+        check("the local cache is left as it was", cache.read_text() == "local\n")
 
 
 def test_type_confused_values_never_raise():
