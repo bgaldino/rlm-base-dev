@@ -1000,9 +1000,11 @@ class ShippedSetsTest(unittest.TestCase):
               for name in ("analytics_licenses", "core_groups")}
         self.assertEqual([len(v) for v in at.values()], [1, 1])
         self.assertLess(at["analytics_licenses"][0], at["core_groups"][0])
-        _, options, when = steps[at["analytics_licenses"][0]]
-        self.assertIsNone(when)
-        self.assertNotIn("tolerant", options)
+        for name in ("analytics_licenses", "core_groups"):
+            with self.subTest(access_set=name):
+                _, options, when = steps[at[name][0]]
+                self.assertIsNone(when)
+                self.assertNotIn("tolerant", options)
 
     def test_the_sales_rep_persona_gets_the_docgen_set_exactly_when_both_flags_are_on(self):
         steps = list(self._build_steps())
