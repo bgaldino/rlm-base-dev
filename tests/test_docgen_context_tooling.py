@@ -272,12 +272,12 @@ def _update_args(**kw):
     return types.SimpleNamespace(**base)
 
 
-def _run_update(active, reactivate, edit_ok=True):
+def _run_update(active, reactivate, edit_ok=True, up_ok=True):
     calls = []
 
     def fake_update(sobject, rid, values, org):
         calls.append(values)
-        return edit_ok if values.startswith("ContextTransformationName") else True
+        return edit_ok if values.startswith("ContextTransformationName") else up_ok or "IsActive=true" not in values
 
     with mock.patch.object(manage, "_resolve_template", lambda *a, **k: _tmpl(active)), \
             mock.patch.object(manage, "_sf_update", fake_update):
@@ -305,6 +305,11 @@ def test_failed_edit_still_reactivates():
     calls, code = _run_update(active=True, reactivate=True, edit_ok=False)
     check("a failed edit exits non-zero but leaves the template active",
           code == 1 and calls[-1] == "IsActive=true Status=Active", repr((calls, code)))
+    with contextlib.redirect_stderr(io.StringIO()) as err, \
+            mock.patch.object(manage, "run_query", lambda q, org, keys: [{"IsActive": False, "Status": "Draft"}]):
+        calls, code = _run_update(active=True, reactivate=True, edit_ok=False, up_ok=False)
+    check("when the reactivation fails too, no edit is called saved",
+          code == 1 and "ERROR: reactivation failed" in err.getvalue(), err.getvalue())
 
 
 def _interrupted(command, *, stop, refuse_up=False, stop_up=0):
@@ -367,22 +372,27 @@ def test_an_interrupted_edit_does_not_leave_the_template_down():
 def test_ctrl_c_during_the_reactivation():
     up = "IsActive=true Status=Active"
     calls, _, code, err = _interrupted("replace", stop=400, stop_up=1)
-    check("the reactivation is tried again", calls.count(up) == 2 and code == 130 and "To put it back" not in err, repr((calls, code, err)))
+    check("the reactivation is tried again when the template reads inactive", calls.count(up) == 2 and code == 130 and "To put it back" not in err, repr((calls, code, err)))
     calls, _, code, err = _interrupted("replace", stop=400, stop_up=2)
     check("a second Ctrl-C ends it with the state and the command", calls.count(up) == 2 and code == 1 and "To put it back" in err, err)
 
 
 def test_the_state_decides_and_not_the_answer():
     def run(answers, states):
-        """``_deactivated`` around an edit: (steps, exit code, stderr). A state may be an exception."""
+        """``_deactivated`` around an edit: (steps, exit code, stderr). An answer or a state may be an exception."""
         steps, err, left = [], io.StringIO(), list(states)
 
         def write(sobject, rid, values, org):
             steps.append(values.split()[0])
-            return answers[values.split()[0]]
+            answer = answers[values.split()[0]]
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
 
         def query(q, org, keys):
             now = left.pop(0)
+            if now is None:  # a failed read
+                return None
             if isinstance(now, BaseException):
                 raise now
             return [{"IsActive": now, "Status": "Active" if now else "Draft"}]
@@ -395,6 +405,8 @@ def test_the_state_decides_and_not_the_answer():
                 code = 0
             except SystemExit as exc:
                 code = exc.code
+            except KeyboardInterrupt:
+                code = 130
         return steps, code, err.getvalue()
 
     off, on = "IsActive=false", "IsActive=true"
@@ -403,7 +415,18 @@ def test_the_state_decides_and_not_the_answer():
     steps, code, _ = run({off: False, on: True}, [False])
     check("one that went through although it was reported failed is undone", (steps, code) == ([off, on], 1), repr((steps, code)))
     _, code, err = run({off: True, on: False}, [True])
-    check("a reactivation that reads back active is no error", code == 0 and "To put it back" not in err, err)
+    check("a reactivation that reads back active is no error, and a line says so",
+          code == 0 and err == "T (2dt1) reads back active.\n", err)
+    steps, code, err = run({off: True, on: False}, [False])
+    check("a failed reactivation after a finished edit says that the edit is saved",
+          (steps, code) == ([off, "edit", on], 1) and "the edit is saved, but reactivation failed" in err, repr((steps, code, err)))
+    steps, code, err = run({off: True, on: KeyboardInterrupt()}, [True])
+    check("after Ctrl-C an activation is not sent again to a template that reads active",
+          (steps, code) == ([off, "edit", on], 130) and "To put it back" not in err, repr((steps, code, err)))
+    steps, code, err = run({off: True, on: KeyboardInterrupt()}, [None])
+    check("after Ctrl-C and a failed read nothing is sent again, and the command is printed",
+          (steps, code) == ([off, "edit", on], 1) and "could not be read" in err and "activate 2dt1 --target-org o" in err,
+          repr((steps, code, err)))
     _, code, err = run({off: True, on: False}, [KeyboardInterrupt()])
     check("Ctrl-C while the state is read still prints the command",
           code == 1 and "could not be read" in err and "activate 2dt1 --target-org o" in err, err)

@@ -31,8 +31,8 @@ Usage:
 
 The platform refuses field edits on an active template, so `update` refuses one too, unless --reactivate is given: it
 then deactivates the template, edits it and activates it again. `replace` does the same around its upload. Both activate
-it again also after a failure, a lost connection or Ctrl-C; if that fails too, they say what state the template is in and
-which command puts it back.
+it again also after a failure, a lost connection or Ctrl-C; if that fails too, they say what state the template is in,
+which command puts it back and, where it is so, that the edit is saved.
 """
 import base64
 import contextlib
@@ -185,7 +185,11 @@ def _rest_create(sobject, body, auth, what):
 
 @contextlib.contextmanager
 def _deactivated(template, org):
-    """Inside the block an active template is inactive; however the block ends, it is then activated again."""
+    """Inside the block an active template is inactive; however the block ends, it is then activated again.
+
+    A block that ends without an exception has saved its edit. An activation that Ctrl-C hits is sent once more, and
+    only when the template reads inactive.
+    """
     if not template["IsActive"]:
         yield
         return
@@ -195,6 +199,19 @@ def _deactivated(template, org):
                      f"FROM DocumentTemplate WHERE Id = '{soql_escape(template['Id'])}'", org)
         return rows[0] if rows else None
 
+    def put_back():
+        """(whether the activation is proven, whether Ctrl-C hit it, the template's state where it is read)."""
+        proven = hit = False
+        try:
+            proven = _sf_update("DocumentTemplate", template["Id"], "IsActive=true Status=Active", org)
+        except KeyboardInterrupt:
+            hit = True
+        try:
+            return proven, hit, None if proven else state()
+        except KeyboardInterrupt:
+            return proven, True, None
+
+    saved = False
     down = True  # from the moment the request goes out: an answer that is lost says nothing
     try:
         if not _sf_update("DocumentTemplate", template["Id"], "IsActive=false Status=Draft", org):
@@ -202,28 +219,23 @@ def _deactivated(template, org):
             down = not (state() or {}).get("IsActive")
             sys.exit(1)
         yield
+        saved = True
     finally:
         if down:
-            up, stopped = False, None
-            for _ in range(2):  # Ctrl-C can hit the reactivation too
-                try:
-                    up = _sf_update("DocumentTemplate", template["Id"], "IsActive=true Status=Active", org)
-                    break
-                except KeyboardInterrupt as exc:
-                    stopped = exc
-            try:
-                now = None if up else state()
-            except KeyboardInterrupt:
-                now = None
-            if not up and not (now and now["IsActive"]):
+            up, stopped, now = put_back()
+            if stopped and now and not now["IsActive"]:
+                up, _, now = put_back()
+            if now and now["IsActive"]:
+                print(f"{template['Name']} ({template['Id']}) reads back active.", file=sys.stderr)
+            elif not up:
                 held = f"IsActive={now['IsActive']}, Status={now['Status']}" if now else "its state could not be read"
-                print(f"ERROR: reactivation failed; {template['Name']} ({template['Id']}): {held}. To put it back:\n"
+                print(f"ERROR: {'the edit is saved, but ' if saved else ''}reactivation failed; {template['Name']} ({template['Id']}): {held}. To put it back:\n"
                       f"  python3 {shlex.quote(str(Path(__file__).resolve()))} activate {template['Id']} "
                       f"--target-org {shlex.quote(org)}",
                       file=sys.stderr)
                 sys.exit(1)
             if stopped:
-                raise stopped
+                raise KeyboardInterrupt
 
 
 def _field(name, value):
@@ -650,11 +662,9 @@ def cmd_update(args):
               f"{', with the template inactive during the edit' if template['IsActive'] else ''}")
         return
     with _deactivated(template, args.target_org):
-        success = _sf_update("DocumentTemplate", template["Id"], values_str, args.target_org)
-    if success:
-        print(f"  Done.")
-    else:
-        sys.exit(1)
+        if not _sf_update("DocumentTemplate", template["Id"], values_str, args.target_org):
+            sys.exit(1)
+    print("  Done.")
 
 
 def cmd_replace(args):
