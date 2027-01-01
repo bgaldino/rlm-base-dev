@@ -1079,7 +1079,9 @@ class TestExecute:
         ran = execute(rows=rows)
         assert (ran.code, ran.sent, ran.out, ran.err) == (1, [], "", f"Org: o\n{says}")
 
-    @pytest.mark.parametrize("answer", ["[]", '[{"errorCode": "A"}, {"Name": "B"}]', '["errorCode"]', '{"errorCode": "A"}', "7"])
+    @pytest.mark.parametrize("answer", [
+        "[]", '[{"errorCode": "A"}, {"Name": "B"}]', '["errorCode"]', '{"errorCode": "A"}', "7", '[{"errorCode": null}]',
+        '[{"errorCode": ""}]', '[{"errorCode": 7}]', '[{"errorCode": "A"}, {"errorCode": null}]'])
     def test_answer_that_is_no_refusal_list_is_a_result(self, execute, answer):
         ran = execute(*self.RECORD, "--json", rows=[self.EXTRACT], posts=[answer])
         assert (ran.code, json.loads(ran.out), ran.err) == (0, json.loads(answer), "Org: o\n")

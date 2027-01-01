@@ -87,6 +87,12 @@ def check_type(odt_name, org):
         stop(f"ODT {odt_name!r} has a type other than {' or '.join(RUNNABLE_TYPES)}, so it was not run")
 
 
+def is_refusal_list(data):
+    """Whether an answer is a refusal: a non-empty list of objects whose `errorCode` is non-empty text."""
+    return isinstance(data, list) and bool(data) and all(
+        isinstance(row, dict) and isinstance(row.get("errorCode"), str) and row["errorCode"] for row in data)
+
+
 def execute_odt(odt_name, body, org, api_version="v68.0"):
     """Execute an ODT (Extract or Transform) via REST API and return the parsed JSON response.
 
@@ -135,7 +141,7 @@ def execute_odt(odt_name, body, org, api_version="v68.0"):
         fail(f"the call that runs the ODT failed{refusal_detail(answer)}")
     if data is None:
         fail("the ODT answered null")
-    if isinstance(data, list) and data and all(isinstance(row, dict) and "errorCode" in row for row in data):
+    if is_refusal_list(data):
         fail(f"the call that runs the ODT failed{refusal_detail(data)}")
     return data
 
