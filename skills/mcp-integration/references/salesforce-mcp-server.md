@@ -156,9 +156,11 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   Salesforce MCP Server, which needs a registered agent [Public docs: hosted MCP servers]. On an org
   created on 264.15 or later, the `RLM_McpClient` deploy is refused and rolls back:
   `ExtlClntAppOauthSettings RLM_McpClient_oauth`: "You can't add the MCP OAuth scope to
-  this external client app." [Measured: 2026-12-18, `ent-r0` scratch org] So
-  `deploy_post_mcp` logs that one refusal on that component as a warning and the flow goes
-  on; any other deploy failure still fails it. [Repo: tasks/rlm_mcp.py] `prepare_mcp` step 6
+  this external client app." [Measured: 2026-12-18, `ent-r0` scratch org] In the same deploy
+  `RLM_McpClient_glbloauth` and `RLM_McpClient_oauthPlcy` can fail for want of the refused OAuth
+  settings. CCI logs the refusal and any of those failures as one `[Failed]` error message
+  [Measured: 2027-01-01, 264.15, scratch]; when nothing else failed, `deploy_post_mcp` then logs a
+  warning and succeeds. Any other deploy failure fails the task, and the flow with it. [Repo: tasks/rlm_mcp.py] `prepare_mcp` step 6
   passes `force__HeadlessToolkitManage`: it logs a warning when the org has no `HeadlessToolkitManage`
   set in the `force` namespace, and assigns only that set by its Id (an un-namespaced or other
   package's set of that Name never); any other assignment failure fails the step. [Repo: tasks/rlm_mcp.py]

@@ -903,16 +903,18 @@ class ConfigureMcpServers(BaseTask):
 
 # ─── prepare_mcp steps 1 and 6 ──────────────────────────────────────────────
 
-# The one refusal deploy_post_mcp tolerates: on an org created on 264.15 or later a new
-# External Client App cannot add the mcp_api scope, so the platform refuses this component
-# and rolls the deploy back. [Measured: 2026-12-18, 264, scratch]
+# The one refusal deploy_post_mcp tolerates, with its two dependents below: on an org
+# created on 264.15 or later a new External Client App cannot add the mcp_api scope, so
+# the platform refuses this component and rolls the deploy back.
+# [Measured: 2026-12-18, 264.15, scratch]
 # (skills/mcp-integration/references/salesforce-mcp-server.md)
 MCP_SCOPE_COMPONENT = "ExtlClntAppOauthSettings RLM_McpClient_oauth"
 MCP_SCOPE_REFUSAL = "You can't add the MCP OAuth scope to this external client app."
 
 
-# The two components that read those OAuth settings fail with them, in the same deploy.
-# [Measured: 2027-01-01, 264, scratch, harness build]
+# The two components that read those OAuth settings can fail with them in the same
+# deploy (either, both or neither).
+# [Measured: 2027-01-01, 264.15, scratch, harness build]
 MCP_SCOPE_DEPENDENTS = (
     ("ExtlClntAppGlobalOauthSettings RLM_McpClient_glbloauth",
      "doesn't have a valid OAuth settings configuration."),
@@ -944,12 +946,12 @@ class DeployPostMcp(Deploy):
         try:
             return super()._run_task()
         except MetadataApiError as e:
-            # CCI wraps the component failure in MetadataParseError, so match the text.
+            # CCI wraps the component failures in MetadataParseError, so match the text.
             if not mcp_scope_refused(str(e)):
                 raise
             self.logger.warning(
                 "Nothing in unpackaged/post_mcp deployed, so this org has no RLM_McpClient: "
-                "the Failed lines above are the platform refusing the mcp_api scope on a new "
+                "the [Failed] message above is the platform refusing the mcp_api scope on a new "
                 "External Client App (an org created on 264.15 or later), and any global OAuth "
                 "settings or OAuth policies failure follows from it. The hosted and custom "
                 "servers this flow activates have no client app on this org; the Salesforce MCP "

@@ -41,9 +41,8 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
   `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in this skill's
   `scripts/` ([client-tooling.md](references/client-tooling.md) describes each script). Standing it up needs a full
-  clone with the build toolchain (`build`); the client scripts need this skill's folder and the `sf`
-  CLI. Its layers are in
-  [build-surface.md](references/build-surface.md). From *Standing It Up* on, the sections are
+  clone (`build`); the client scripts need this skill's folder and the `sf`
+  CLI. Layers: [build-surface.md](references/build-surface.md). From *Standing It Up* on, the sections are
   about this path unless they name the Salesforce MCP Server.
 
 ## Quick Rules
@@ -51,14 +50,14 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
 1. **`cci flow run prepare_mcp --org <alias>` stands up the build's org-side surface**;
    with `tso` off it activates the Salesforce MCP Server, not its agent (Quick Rule 10) [Open: Quick Rule 3].
    `prepare_mcp` is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
-   `wait_for_org_readiness` follow), gated on the `mcp` feature flag, which defaults to
+   `wait_for_org_readiness` follow), gated on the `mcp` feature flag, default
    **off**: the hosted `revenue-cloud` server needs the Revenue Cloud MCP pilot permission
-   (or Slack for Revenue), which not every org shape has, and each person still runs their
-   own browser OAuth login.
-   On an org created on 264.15 or later, `deploy_post_mcp` is refused and rolls back,
-   because it creates a new ECA with the `mcp_api` scope (Quick Rule 7). [Measured:
-   2026-12-18, `ent-r0` scratch org] That one refusal only warns; other deploy failures
-   fail. [Repo: tasks/rlm_mcp.py]
+   (or Slack for Revenue), not in every org shape, and each person still logs in
+   with browser OAuth.
+   On an org created on 264.15+, `deploy_post_mcp` is refused and rolls back: no new
+   ECA can take the `mcp_api` scope (Quick Rule 7) [Measured: 2026-12-18, 2027-01-01, 264.15,
+   scratch]. CCI logs it, and any failure of its two OAuth dependents, as one
+   `[Failed]` error; the task passes with a warning only if nothing else failed. [Repo: tasks/rlm_mcp.py]
 2. **`prepare_mcp` is six steps: two deploys, two assignments, two Tooling API steps.**
    `deploy_post_mcp` deploys the ECA; `deploy_post_mcp_custom` the clone invocable and
    `RLM_McpSalesTransactions`, assigned to the running user; `configure_mcp_servers` activates
@@ -89,7 +88,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
    and the sf alias's user, and a login as anyone else is refused. Tools run as the
    authenticated user, so CRUD/FLS/sharing apply. `prepare_mcp` grants the clone tool's
    `RLM_McpSalesTransactions` to the running user only; assign it to every other MCP user (*Standing It Up*).
-   `RLM_McpClient` carries the `mcp_api` scope, which a new ECA cannot add from 264.15 [Platform roadmap, not measured] and
+   `RLM_McpClient` carries the `mcp_api` scope, which a new ECA cannot add from 264.15 (Quick Rule 1) and
    an existing one keeps only until 2027-12-08; the Salesforce MCP Server authenticates a
    registered agent instead (Quick Rule 10).
 8. **The custom server is optional and temporary.** It exists because no hosted server

@@ -2305,7 +2305,7 @@
 
 ### `deploy_post_mcp`
 
-**Description:** Deploy the MCP client identity — the RLM_McpClient External Client Application (5 components: app, global OAuth settings, OAuth settings, and the two policy sets). Needed by the build's MCP setup, with or without the custom server; not by the GA Salesforce MCP Server (platform/headless), which authenticates a registered agent. Refused on an org created on 264.15 or later, where a new ECA cannot add the mcp_api scope: that one refusal on RLM_McpClient_oauth is logged as a warning and the task goes on; any other deploy failure fails it.
+**Description:** Deploy the MCP client identity — the RLM_McpClient External Client Application (5 components: app, global OAuth settings, OAuth settings, and the two policy sets). Needed by the build's MCP setup, with or without the custom server; not by the GA Salesforce MCP Server (platform/headless), which authenticates a registered agent. Refused on an org created on 264.15 or later, where a new ECA cannot add the mcp_api scope. CCI logs every component failure as one [Failed] error; when the only ones are that refusal on RLM_McpClient_oauth and its global OAuth settings or OAuth policies dependents, the task logs a warning and succeeds. Any other deploy failure fails it.
 
 **Class:** `tasks.rlm_mcp.DeployPostMcp`
 
