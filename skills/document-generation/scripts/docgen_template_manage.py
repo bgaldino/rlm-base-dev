@@ -36,12 +36,14 @@ which command puts it back and, where it is so, that the edit is saved.
 """
 import base64
 import contextlib
+import io
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -270,7 +272,7 @@ def _get_rest_auth(org):
     """(instance_url, access_token) via the shared sf_token helper, which copes with the token that sf redacts."""
     try:
         return org_auth(org)
-    except (SfTokenError, OSError, AttributeError):  # the error's text can hold the CLI's own message
+    except (SfTokenError, OSError, AttributeError, UnicodeDecodeError):  # the error's text can hold the CLI's own message
         stop(f"the Salesforce CLI gave no address and access token for the org; sign in to it again: {org}")
 
 
@@ -407,7 +409,7 @@ def _docx_bytes(file_path):
         content = Path(file_path).read_bytes()
     except OSError as exc:
         stop(f"cannot read the file ({exc.strerror}): {file_path}")
-    if not content.startswith(b"PK\x03\x04"):
+    if not (content.startswith(b"PK\x03\x04") and zipfile.is_zipfile(io.BytesIO(content))):
         stop(f"the file is not a valid ZIP/DOCX: {file_path}")
     return content
 
@@ -562,6 +564,8 @@ def cmd_create(args):
     if args.mapping_method == "ContextService" and not (
             args.context_definition and args.context_mapping):
         stop("--mapping-method ContextService needs --context-definition and --context-mapping")
+    if not args.name.strip():
+        stop("the template's name is blank, as an unset shell variable gives; give a name")
     _field("Name", args.name)  # the link's Name; a name it cannot hold would fail after the two uploads
     content = _docx_bytes(args.file)
     load_requests()

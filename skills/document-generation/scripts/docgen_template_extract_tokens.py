@@ -14,7 +14,7 @@ With --validate-transform it also reads the mapper's items from the org and list
 Org access: reads.
 
 Exit codes: 0 done, also when the template and the mapper differ; 1 a mapper the org does not hold, or a failed query;
-2 wrong options, a template that is missing or not a .docx, no `sf` CLI, or an org that cannot be read.
+2 wrong options, a template that is missing or not a readable .docx, no `sf` CLI, or an org that cannot be read.
 
 Usage:
   python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" /path/to/template.docx
@@ -25,6 +25,7 @@ import json
 import re
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -85,13 +86,15 @@ def extract_tokens_from_docx(docx_path):
                 ):
                     parts.append(name)
 
+            if "word/document.xml" not in parts:
+                stop(f"'{docx_path}' is not a valid .docx file: it has no word/document.xml")
             all_text = ""
             for part in parts:
                 content = z.read(part)
                 paragraphs = extract_paragraphs_from_xml(content)
                 all_text += "\n".join(paragraphs) + "\n"
 
-    except (zipfile.BadZipFile, ET.ParseError):
+    except (zipfile.BadZipFile, zlib.error, ET.ParseError, LookupError, ValueError):  # the last two: an encoding
         stop(f"'{docx_path}' is not a valid .docx file")
     except OSError:
         stop(f"the .docx file is missing or cannot be read: {docx_path}")

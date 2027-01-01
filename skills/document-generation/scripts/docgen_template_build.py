@@ -13,7 +13,7 @@ without it.
 Org access: none.
 
 Exit codes: 0 done; 1 the work failed; 2 wrong options or no command, a layout file or a .docx that is missing or
-cannot be read, a layout or --tokens that is not JSON, or no python-docx package.
+cannot be read, a layout or --tokens that is not a JSON object, or no python-docx package.
 
 Usage:
   python3 "<skill_dir>/scripts/docgen_template_build.py" create layout.json --output template.docx
@@ -336,6 +336,8 @@ def main():
             bad_input(f"the layout file is missing or cannot be read: {args.layout}")
         except ValueError:
             bad_input(f"the layout file is not JSON: {args.layout}")
+        if not isinstance(layout, dict):
+            bad_input(f"the layout file is not a JSON object: {args.layout}")
         create_from_layout(layout, args.output)
 
     elif args.command == "replace":
@@ -343,6 +345,8 @@ def main():
             token_map = json.loads(args.tokens)
         except ValueError:
             bad_input("the value of --tokens is not JSON")
+        if not isinstance(token_map, dict):
+            bad_input("the value of --tokens is not a JSON object")
         replace_tokens(args.docx, token_map, args.output)
 
     elif args.command == "audit":

@@ -1228,11 +1228,14 @@ class TestTemplateBuild:
         (["create", "text.json", "-o", "new.docx"], "the layout file is not JSON: text.json"),
         (["create", "bytes.json", "-o", "new.docx"], "the layout file is not JSON: bytes.json"),
         (["replace", "a.docx", "--tokens", "{A"], "the value of --tokens is not JSON"),
+        (["create", "list.json", "-o", "new.docx"], "the layout file is not a JSON object: list.json"),
+        (["replace", "a.docx", "--tokens", "[]"], "the value of --tokens is not a JSON object"),
         (["replace", "a.docx", "--tokens", "{}"], "the .docx file is missing or cannot be read: a.docx"),
         (["audit", "a.docx"], "the .docx file is missing or cannot be read: a.docx")])
     def test_bad_input_gives_one_line(self, build, tmp_path, words, says):
         (tmp_path / "text.json").write_text("{MARKER")
         (tmp_path / "bytes.json").write_bytes(b"\xff")
+        (tmp_path / "list.json").write_text("[]")
         ran = build(*words, package="refuses")
         assert (ran.code, ran.out, ran.err) == (2, "", f"ERROR: {says}\n")
 
@@ -1309,11 +1312,23 @@ class TestTemplateExtractTokens:
     @pytest.mark.parametrize("name, says", [
         ("no.docx", "the .docx file is missing or cannot be read: no.docx"),
         (".", "the .docx file is missing or cannot be read: ."),
-        ("text.docx", "'text.docx' is not a valid .docx file"), ("xml.docx", "'xml.docx' is not a valid .docx file")])
+        ("text.docx", "'text.docx' is not a valid .docx file"), ("xml.docx", "'xml.docx' is not a valid .docx file"),
+        ("empty.docx", "'empty.docx' is not a valid .docx file: it has no word/document.xml"),
+        ("unknown.docx", "'unknown.docx' is not a valid .docx file"), ("sjis.docx", "'sjis.docx' is not a valid .docx file"),
+        ("damaged.docx", "'damaged.docx' is not a valid .docx file")])
     def test_template_that_cannot_be_read_gives_one_line(self, start, tmp_path, name, says):
         (tmp_path / "text.docx").write_text("MARKER")
         with zipfile.ZipFile(tmp_path / "xml.docx", "w") as made:
             made.writestr("word/document.xml", "<MARKER")
+        zipfile.ZipFile(tmp_path / "empty.docx", "w").close()
+        for file, encoding in (("unknown.docx", "MARKER"), ("sjis.docx", "shift_jis")):
+            with zipfile.ZipFile(tmp_path / file, "w") as made:
+                made.writestr("word/document.xml", f'<?xml version="1.0" encoding="{encoding}"?><a/>')
+        with zipfile.ZipFile(tmp_path / "damaged.docx", "w", zipfile.ZIP_DEFLATED) as made:
+            made.writestr("word/document.xml", "<a/>" * 9)
+        whole_file = (tmp_path / "damaged.docx").read_bytes()  # 30 bytes of header and the name, then the packed data
+        at = 30 + len("word/document.xml")
+        (tmp_path / "damaged.docx").write_bytes(whole_file[:at] + b"\xff" + whole_file[at + 1:])
         ran = start(EXTRACT_TOKENS, name, *self.COMPARE)
         assert (ran.code, ran.out, ran.err, ran.calls) == (2, "", f"ERROR: {says}\n", [])
 
@@ -1598,7 +1613,7 @@ def manage(monkeypatch, capsys, tmp_path):
     def run(*words, edits=(), rest=(), sf=True, refuses=False, auth=None, package=True, **rows):
         rows = {"DocumentTemplate": [DRAFT], "DocumentTemplateContentDoc": [LINK], "ContentVersion": [FILE_ROW],
                 "ContentWorkspace": [{"Id": "058000000000001AAA"}], "ContentDocument": [], **rows}
-        steps, bodies, cli, api = [], [], list(edits), list(rest)
+        steps, bodies, cli, api, tokens = [], [], list(edits), list(rest), []
 
         def answer(command, **options):
             if command[1:3] != ["data", "query"]:
@@ -1646,7 +1661,9 @@ def manage(monkeypatch, capsys, tmp_path):
             return "https://MARKER", "TOKEN"
 
         monkeypatch.chdir(tmp_path)
-        (tmp_path / "new.docx").write_bytes(b"PK\x03\x04new")
+        with zipfile.ZipFile(tmp_path / "new.docx", "w") as made:
+            made.writestr("word/document.xml", "<a/>")
+        (tmp_path / "cut.docx").write_bytes(b"PK\x03\x04new")
         (tmp_path / "bad.docx").write_bytes(b"text")
         monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: f"/bin/{name}" if sf else None)
         monkeypatch.setattr(subprocess, "run", answer)
@@ -1713,6 +1730,9 @@ class TestTemplateManage:
     @pytest.mark.parametrize("words, says", [
         (["upload", "T", "none.docx"], "none.docx"), (["replace", "T", "bad.docx"], "bad.docx"), (["create", "T", "."], ": ."),
         (["create", "T", "new.docx", "--mapping-method", "ContextService"], "--context-definition"),
+        *((words, "not a valid ZIP/DOCX: cut.docx") for words in (["upload", "T", "cut.docx"], ["replace", "T", "cut.docx"],
+                                                                  ["create", "T", "cut.docx"])),
+        (["create", "", "new.docx"], "name is blank"), (["create", " ", "new.docx"], "name is blank"),
         (["create", "a'b\"c", "new.docx"], "Name cannot hold"), (["update", "T"], "No fields to update"),
         (["update", "T", "--usage-type", "a'b\"c"], "UsageType cannot hold"), (["download"], "--version-id"),
         (["download", "--version-id", "069000000000001"], "--version-id")])
@@ -1859,8 +1879,9 @@ class TestTemplateManage:
     def test_no_sign_in_gives_one_line(self, manage):
         for words, rows, _ in (self.WRITERS["upload"], self.WRITERS["replace"], self.WRITERS["create"],
                                (["download", "--version-id", "068000000000001"], {}, [])):
-            ran = manage(*words, *self.ORG, auth=docgen_template_manage.SfTokenError("MARKER"), **rows)
-            assert (ran.code, ran.writes, ran.err.count("\n")) == (2, [], 2) and "no address and access token" in ran.err
+            for error in (docgen_template_manage.SfTokenError("MARKER"), UnicodeDecodeError("utf-8", b"x", 0, 1, "MARKER")):
+                ran = manage(*words, *self.ORG, auth=error, **rows)
+                assert (ran.code, ran.writes, ran.err.count("\n")) == (2, [], 2) and "no address and access token" in ran.err
 
     def test_partial_title_is_refused_by_the_writers_alone(self, manage):
         one = {"DocumentTemplateContentDoc": [], "ContentDocument": [{"Id": "069000000000007AAA", "Title": "It's old"}]}
