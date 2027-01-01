@@ -23,7 +23,7 @@ alwaysApply: false
 ---
 ```
 
-Then write a heading, one sentence that names the page to read, and the one to five items of it that an agent
+Then write a heading, one sentence that names the page to read, and the one to five blocks of it that an agent
 must not miss, as a quote:
 
 ```markdown
@@ -42,27 +42,36 @@ The rules for a quote, which `scripts/ai/check_rule_quotes.py` (a `pr_gate` chec
 - **A source line stands above it**: ``From `<path>`:`` on a line of its own. The path is `AGENTS.md` or a file in
   `skills/`; a symbolic link that leads elsewhere is refused. A rule may quote more than one page, each under its own
   source line.
-- **At most five quoted items in a rule, and at least one.** An item is one list item or one paragraph, over as many
-  lines as it needs. Items from all pages count together.
-- **Every line of a quote starts with `> ` in column one.** A bare `>` may separate items. The check refuses a line that
+- **At most five quoted blocks in a rule, and at least one.** A block is a list item or a paragraph, over as many lines
+  as it needs, up to the next blank line, list marker, heading or line that starts with `|` (a table row). Blocks from
+  all pages count together.
+- **Every line of a quote starts with `> ` in column one.** A bare `>` may separate blocks. The check refuses a line that
   looks like part of a quote and is not written so: an indented `>`, a `>` inside a list item, a `>` without its space,
-  and text right under a quote with no blank line between. It also refuses an item with no text and a code fence.
-- **It is a whole item or paragraph of that page, word for word.** Part of an item fails, because the part left out
-  can be the exception that changes its meaning. If an item is too long to quote, shorten it in the page.
-- **It stands in that page once.** An item that the page has twice fails. Text in a fenced code block of the page does
+  and text right under a quote with no blank line between. It also refuses a list item or a quote with no text.
+- **A rule holds no code fence and no HTML comment**, in a quote or outside one: a quote in either is not shown as
+  guidance. The check refuses each line that opens or closes a fence, or contains `<!--`.
+- **It is one whole block of that page, word for word.** Part of a block fails, because the part left out can be the
+  exception that changes its meaning. If a block is too long to quote, shorten it in the page. A further paragraph
+  indented under a list item is a separate block that the quote does not cover, so a reviewer reads the page around a
+  quoted bullet.
+- **It stands in that page once.** A block that the page has twice fails. Text in a fenced code block of the page does
   not count as the page's guidance.
-- **Only whitespace is normalised:** wrapped lines are joined, and a run of spaces counts as one. The item's marker is
+- **Only whitespace is normalised:** wrapped lines are joined, and a run of spaces counts as one. The list marker is
   not compared, so `3.` in the page can be `-` in the rule. Copy a link with its target, as the page writes it, although
   a relative target does not resolve from `.cursor/rules/`: the line above the quote names the page.
 
-The check is not a Markdown parser. Three limits follow:
+The check is not a Markdown parser. Four limits follow:
 
 - A run of spaces counts as one inside a code span too, so the check does not see a change there.
-- A wrapped line that begins with a list marker, or with a number and a full stop, is read as a new item. A correct
+- A wrapped line that begins with a list marker, or with a number and a full stop, is read as a new block. A correct
   quote then fails; wrap the line at another word.
 - Text in an HTML comment of the page counts as the page's text.
+- A code fence of the page ends only at its closing line. After a fence that is never closed (one that ends with its
+  list item, say), the check can take text for code and code for text. Close every fence.
 
-The check does not read the text outside the quotes. Keep that to where to read, and never to what to do.
+The check looks at the text outside the quotes only for the source lines and for the forms it refuses, so a line such as
+`- >= 5` there is refused too: word it another way. It compares that text with nothing. Keep it to where to read, and
+never to what to do.
 
 After adding a rule, add it to the `skills/README.md` File-Specific Rules table, which is the canonical list, with the
 same file patterns as its `globs`. `AGENTS.md` needs no edit.

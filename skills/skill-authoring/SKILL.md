@@ -47,9 +47,9 @@ agent that can read repository files.
    add matching directory links in `.agents/skills/` and `.claude/skills/`;
    update `.github/copilot-instructions.md` only when Copilot's entry-point
    guidance changes.
-6. **Keep a Cursor rule a pointer** — it names the page to read and has at most
-   five quoted items. When you change a quoted item, change the quote too
-   (`check_rule_quotes.py`).
+6. **Keep a Cursor rule a pointer** — it names a page and quotes up to five
+   blocks, each one whole block (a further paragraph under a bullet is another).
+   Change block and quote together (`check_rule_quotes.py`).
 7. **Test as a non-Cursor reader** — verify an agent can discover the skill from
    `AGENTS.md` / `skills/README.md`, resolve it through the manifest
    when applicable, and use it without Cursor-only assumptions.

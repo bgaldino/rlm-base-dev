@@ -8,18 +8,19 @@ lines an agent must not miss as a Markdown quote, under a line that names the pa
 
     > - **DO NOT** commit a debug line.
 
-Each quoted list item (or paragraph) must be a whole list item (or paragraph) of that page, word for
-word and with its links as written, so a changed, shortened or extended source line fails. Only
-whitespace is normalised: wrapped lines are joined and runs of spaces count as one. The item's marker
-(`-`, `3.`) is not compared. The item must stand in the page exactly once; text in a fenced code block
-of the page does not count.
+Each quoted block must be one whole block of that page, word for word and with its links as written, so
+a changed, shortened or extended source line fails. A block is a list item or a paragraph, up to the next
+blank line, list marker, heading or table row. Only whitespace is normalised: wrapped lines are joined
+and runs of spaces count as one. The marker (`-`, `3.`) is not compared. The block must stand in the page
+exactly once; text in a fenced code block of the page does not count.
 
 Every line of a quote starts with `> ` in column one. Anything that looks like a quote and is not
-written so is refused, not skipped. It also fails a rule that quotes nothing or more than MAX_QUOTES
-items, a quote with no source line above it, and a source that is not a file in `skills/` or the
-repository's `AGENTS.md` (a link that leads elsewhere is refused). This is not a Markdown parser:
-the limits are in `skills/skill-authoring/references/cursor-rules-and-consumption.md`. It does not see
-text outside the quotes, so keep guidance out of there.
+written so is refused, not skipped, and so are a code fence and an HTML comment anywhere in a rule. It
+also fails a rule that quotes nothing or more than MAX_QUOTES blocks, a quote with no source line above
+it, and a source that is not a file in `skills/` or the repository's `AGENTS.md` (a link that leads
+elsewhere is refused). This is not a Markdown parser: the limits are in
+`skills/skill-authoring/references/cursor-rules-and-consumption.md`. Other text outside the quotes is not
+compared with anything, so keep guidance out of there.
 
 Usage:
     python scripts/ai/check_rule_quotes.py
@@ -54,17 +55,19 @@ EMPTY_ITEM = re.compile(r">\s*(?:[-*+]|\d+[.)])\s*")
 
 
 def items(text: str) -> list[str]:
-    """Each list item or paragraph of `text` as one line, without its marker; fenced code is left out."""
+    """Each block of `text` as one line, without its list marker; fenced code is left out."""
     blocks: list[list[str]] = []
-    open_block, fence = False, ""
-    for line in text.splitlines():
+    open_block, fence, deepest = False, "", 0
+    for line in text.expandtabs(4).splitlines():
         if fence:
-            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+            # Only a run of the same character closes, at least as long as the opener, at most 3 spaces deeper.
+            run = line.strip()
+            if run.startswith(fence) and not run.strip(fence[0]) and line.index(run) <= deepest:
                 fence = ""
             continue
         opening = FENCE.match(line)
         if opening or not line.strip():
-            fence = opening[1] if opening else ""
+            fence, deepest = (opening[1], opening.start(1) + 3) if opening else ("", 0)
             open_block = False
             continue
         marker = MARKER.match(line)
@@ -83,7 +86,9 @@ def refusals(text: str) -> list[str]:
     for number, line in enumerate(lines, 1):
         after_quote = number > 1 and lines[number - 2].startswith(">")
         why = ""
-        if INDENTED_QUOTE.match(line):
+        if FENCE.match(line.lstrip("> \t")) or "<!--" in line:
+            why = "a rule holds no code fence and no HTML comment"
+        elif INDENTED_QUOTE.match(line):
             why = "a quote starts in column one"
         elif not line.startswith(">"):
             if after_quote and line.strip():
@@ -92,8 +97,6 @@ def refusals(text: str) -> list[str]:
             why = "start each line of a quote with `> `"
         elif EMPTY_ITEM.fullmatch(line):
             why = "an empty item"
-        elif FENCE.match(line[1:]):
-            why = "a code fence cannot be quoted"
         elif not after_quote:
             block = itertools.takewhile(lambda other: other.startswith(">"), lines[number - 1:])
             if not any(other[1:].strip() for other in block):
@@ -104,7 +107,7 @@ def refusals(text: str) -> list[str]:
 
 
 def quoted(text: str) -> list[tuple[str | None, str]]:
-    """(source path or None, quoted item) for each quoted item of a rule that has no refusals."""
+    """(source path or None, quoted block) for each quoted block of a rule that has no refusals."""
     found: list[tuple[str | None, str]] = []
     source, block = None, []
     for line in [*text.splitlines(), ""]:
@@ -132,8 +135,9 @@ def read(path: Path) -> tuple[str, str]:
 
 
 def source_items(root: Path, source: str) -> tuple[list[str], str]:
-    """(the page's items, '') or ([], why it cannot be a source)."""
-    if source != posixpath.normpath(source) or not (source == "AGENTS.md" or source.startswith("skills/")):
+    """(the page's blocks, '') or ([], why it cannot be a source)."""
+    allowed = source == "AGENTS.md" or source.startswith("skills/")
+    if not allowed or "\0" in source or source != posixpath.normpath(source):
         return [], "only `skills/` and `AGENTS.md` can be quoted"
     top = Path(os.path.realpath(root))
     target = Path(os.path.realpath(root / source))
@@ -144,7 +148,7 @@ def source_items(root: Path, source: str) -> tuple[list[str], str]:
 
 
 def difference(quote: str, have: list[str]) -> str:
-    """The quote and the nearest item of the page, both from just before the first difference."""
+    """The quote and the nearest block of the page, both from just before the first difference."""
     extended = [item for item in have if item.startswith(quote)]
     near = extended or difflib.get_close_matches(quote, have, n=1, cutoff=0.6)
     if not near:
@@ -165,7 +169,7 @@ def problems_in(root: Path, rule: Path) -> tuple[int, list[str]]:
     if not found:
         return 0, ["quotes nothing: quote the lines an agent must not miss"]
     if len(found) > MAX_QUOTES:
-        problems.append(f"{len(found)} quoted items: keep at most {MAX_QUOTES}, and leave the rest to the page")
+        problems.append(f"{len(found)} quoted blocks: keep at most {MAX_QUOTES}, and leave the rest to the page")
     for source, quote in found:
         if source is None:
             problems.append(f'"{quote[:120]}": names no source; put a line "From `<path>`:" above it')
@@ -185,11 +189,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=REPO)
     root = parser.parse_args(argv).root
-    rules = sorted((root / RULES).rglob("*.mdc"))
-    if not rules:
+    unlisted: list[OSError] = []
+    rules = sorted(Path(folder, name) for folder, folders, files in os.walk(root / RULES, onerror=unlisted.append)
+                   for name in folders + files if name.endswith(".mdc"))
+    if not rules and all(isinstance(error, FileNotFoundError) for error in unlisted):
         print(f"check_rule_quotes: no rule files under {RULES}/", file=sys.stderr)
         return 2
-    total = failed = 0
+    total, failed = 0, len(unlisted)
+    for error in unlisted:
+        print(f"  [ERROR] {Path(error.filename).relative_to(root).as_posix()}: the directory cannot be listed")
     for rule in rules:
         count, problems = problems_in(root, rule)
         total += count

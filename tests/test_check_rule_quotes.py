@@ -165,6 +165,10 @@ class RuleQuotes(unittest.TestCase):
                 self.rule("- Never edit the output.", source=source)
                 self.assert_one_problem(source, "only `skills/` and `AGENTS.md`")
 
+    def test_a_source_path_with_a_nul_byte_is_refused_in_one_line(self):
+        self.rule("- Never edit the output.", source="skills/de\0mo/SKILL.md")
+        self.assert_one_problem("only `skills/` and `AGENTS.md`")
+
     def test_agents_md_is_a_source(self):
         self.write("AGENTS.md", "1. **DO NOT** push.\n")
         self.rule("- **DO NOT** push.", source="AGENTS.md")
@@ -185,8 +189,11 @@ class RuleQuotes(unittest.TestCase):
         self.assert_one_problem("names no source")
 
     def test_too_many_quotes_fail(self):
-        self.rule(*["- Never edit the output."] * (quotes.MAX_QUOTES + 1))
-        self.assert_one_problem(f"{quotes.MAX_QUOTES + 1} quoted items", f"at most {quotes.MAX_QUOTES}")
+        # Literals, not MAX_QUOTES: the pages say five, so a changed constant must fail here.
+        self.rule(*["- Never edit the output."] * 5)
+        self.assert_passes(5)
+        self.rule(*["- Never edit the output."] * 6)
+        self.assert_one_problem("6 quoted blocks", "at most 5")
 
     def test_an_unreadable_rule_or_source_fails(self):
         self.write(".cursor/rules/demo.mdc", b"\xff\xfe")
@@ -226,9 +233,20 @@ class RuleQuotes(unittest.TestCase):
     def test_a_quote_with_no_text_is_refused(self):
         self.refused("> - Never edit the output.\n\n>\n> \n", 3, "empty quote")
 
-    def test_a_code_fence_in_a_quote_is_refused(self):
-        self.refused("> - Never edit the output.\n>\n> ```\n> made up\n", 3, "code fence")
-        self.refused("> - Never edit the output.\n>\n> - ```\n> made up\n", 3, "code fence")
+    def test_a_code_fence_or_an_html_comment_in_a_rule_is_refused(self):
+        # A quote inside either is an example or is not shown at all.
+        for line in ("```markdown", "~~~", "      ```", "\t~~~ text", "- ```", "> ```", "> - ```", "<!--", "A <!-- x"):
+            with self.subTest(line=line):
+                self.refused(f"> - Never edit the output.\n\n{line}\n", 3, "no code fence and no HTML comment")
+
+    def test_a_quote_that_stands_only_in_an_example_or_a_comment_fails(self):
+        for before, after in (("```markdown", "```"), ("~~~", "~~~"), ("<!--", "-->")):
+            with self.subTest(before=before):
+                self.write(".cursor/rules/demo.mdc", FRONT + f"From `{SOURCE}`:\n\n{before}\n\n"
+                           f"> - Never edit the output.\n\n{after}\n")
+                code, out, _ = self.run_main()
+                self.assertEqual(code, 1, out)
+                self.assertIn("line 11:", out)
 
     def test_text_in_a_fence_of_the_page_is_no_match(self):
         # A blank line ends the item, so only the fence can keep it from matching.
@@ -242,6 +260,17 @@ class RuleQuotes(unittest.TestCase):
                 self.write(SOURCE, SKILL.replace("3. Never edit the output.", "3. Gone.") + "\n" + example)
                 self.assert_one_problem("Never edit the output.")
                 self.write(SOURCE, SKILL + "\n" + example)
+                self.assert_passes(1)
+
+    def test_a_fence_of_the_page_closes_at_most_three_spaces_deeper_than_it_opens(self):
+        self.rule("- Never edit the output.")
+        for opener, content, closer in (("```markdown", "    ```", "   ```"), ("  ~~~", "      ~~~", "     ~~~"),
+                                        ("- ```", "      ```", "     ```"), ("```", "\t```", "```"),
+                                        ("```", "```text", "```")):
+            with self.subTest(opener=opener, content=content):
+                self.write(SOURCE, f"{opener}\n{content}\n- Never edit the output.\n\n{closer}\n")
+                self.assert_one_problem("nothing like it")
+                self.write(SOURCE, f"{opener}\n{content}\n{closer}\n- Never edit the output.\n")
                 self.assert_passes(1)
 
     def test_inline_code_of_three_backticks_opens_no_fence(self):
@@ -308,6 +337,27 @@ class RuleQuotes(unittest.TestCase):
         self.rule("- Never edit the output.", name="a-good-one")
         self.rule("- Not in the source.")
         self.assert_one_problem("Not in the source.")
+
+    def test_a_rule_in_a_nested_directory_is_checked(self):
+        self.rule("- Never edit the output.")
+        self.rule("- Not in the source.", name="deep/er/nested")
+        code, out, _ = self.run_main()
+        self.assertEqual((code, out.count("[ERROR]")), (1, 1), out)
+        self.assertIn(".cursor/rules/deep/er/nested.mdc: ", out)
+        self.assertIn("in 2 rule(s), 1 problem(s)", out)
+
+    @unittest.skipIf(os.name != "posix" or os.geteuid() == 0, "root lists a directory of mode 000")
+    def test_a_directory_that_cannot_be_listed_is_one_line(self):
+        self.rule("- Never edit the output.")
+        self.rule("- Not in the source.", name="deep/nested")
+        for rel in (".cursor/rules/deep", ".cursor/rules"):
+            with self.subTest(rel=rel):
+                (self.root / rel).chmod(0)
+                self.addCleanup((self.root / rel).chmod, 0o700)
+                code, out, err = self.run_main()
+                (self.root / rel).chmod(0o700)
+                self.assertEqual((code, err, out.count("[ERROR]")), (1, "", 1), out)
+                self.assertIn(f"[ERROR] {rel}: the directory cannot be listed", out)
 
     def test_each_mismatch_has_its_own_line(self):
         self.rule("- One that is not there.", "- Never edit the output.", "- Another.")

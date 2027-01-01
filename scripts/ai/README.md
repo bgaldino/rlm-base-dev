@@ -596,24 +596,26 @@ Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
 ### `check_rule_quotes.py`
 
 Checks that what a Cursor rule quotes still stands in the page it quotes. A rule in `.cursor/rules/` is a
-pointer: it names the page that owns the guidance and repeats a few of its items as a Markdown quote, under a
-line ``From `<path>`:``. Each quoted list item or paragraph must be a whole item or paragraph of that page,
-word for word, and stand there once outside code fences. Only whitespace and the item's marker may differ. The
-format, with an example and the limits, is in `skill-authoring` (`cursor-rules-and-consumption.md`).
+pointer: it names the page that owns the guidance and repeats a few of its blocks (list items or paragraphs) as a
+Markdown quote, under a line ``From `<path>`:``. Each quoted block must be one whole block of that page, word for
+word, and stand there once outside code fences. Only whitespace and the list marker may differ. The format, with an
+example and the limits, is in `skill-authoring` (`cursor-rules-and-consumption.md`).
 
-It prints one line for each problem, and each names the rule:
+It prints one line for each problem, and each names the rule (or the directory):
 
-- a quote that does not match: the quote and the nearest item of the page, both from just before the first
+- a quote that does not match: the quote and the nearest block of the page, both from just before the first
   difference, or that the page has nothing like it;
 - a quote that the page has more than once, or that has no source line above it: the quote;
 - a source that is missing, cannot be read, or is not in `skills/` or the repository's `AGENTS.md`, links
   followed: the quote, the source and the reason, and nothing from the file;
-- a line that looks like part of a quote and is not in the one form that the check reads: its line number and the
-  reason. The rule's other quotes are not compared until that is fixed;
-- a rule with no quote, with more than five quoted items, or that cannot be read: the reason alone.
+- a line that looks like part of a quote and is not in the one form that the check reads, or that opens or closes a
+  code fence or contains `<!--`, anywhere in the rule: its line number and the reason. The rule's quotes are not
+  compared until that is fixed;
+- a rule with no quote, with more than five quoted blocks, or that cannot be read: the reason alone;
+- a directory under `.cursor/rules/` that cannot be listed: its path.
 
-It does not read a rule's text outside the quotes, and it does not compare a rule's `globs` with the table in
-`skills/README.md`.
+It looks at a rule's text outside the quotes only for the source lines and those refused forms, and compares that text
+with nothing. It does not compare a rule's `globs` with the table in `skills/README.md`.
 
 ```bash
 python scripts/ai/check_rule_quotes.py
