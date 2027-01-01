@@ -998,6 +998,29 @@ private with sharing class RLM_UsageUploaderControllerTest {
             buckets, Datetime.newInstanceGmt(2026, 11, 1, 0, 0, 0)).containsKey(TOKEN_TUE), 'next month');
     }
 
+    // Two assets bound to one account share a wallet. The second gets no term bucket of its own: its
+    // children hang under the first asset's. So its list, the one built from its own entitlements, holds
+    // no parent at all (measured on 264). Two entitlements with a dated child, one of them a real zero,
+    // and one with only an open-ended child.
+    @IsTest
+    static void pickCurrentBuckets_takesTheSecondAssetsOwnBucketUnderTheFirstAssetsParent() {
+        Id throughputTue = '1B0000000000003';
+        String start = '2026-11-01T00:00:00.000Z';
+        String monthEnd = '2026-11-30T23:59:59.000Z';
+        List<UsageEntitlementBucket> secondAssetsOwn = new List<UsageEntitlementBucket>{
+            bucket('1B3000000000011', '1B3000000000001', TOKEN_TUE, start, monthEnd, 10),
+            bucket('1B3000000000012', '1B3000000000002', CPU_TUE, start, monthEnd, 0),
+            bucket('1B3000000000013', '1B3000000000005', throughputTue, start, null, 0)
+        };
+        Map<Id, UsageEntitlementBucket> picked = RLM_UsageUploaderController.pickCurrentBuckets(
+            secondAssetsOwn, Datetime.newInstanceGmt(2026, 11, 28, 12, 0, 0));
+
+        Assert.areEqual(new Set<Id>{ TOKEN_TUE, CPU_TUE }, picked.keySet(),
+            'Both dated children are current; the open-ended one is no period bucket');
+        Assert.areEqual(10, picked.get(TOKEN_TUE).BucketBalance, 'Its own balance, not the 20 of both assets');
+        Assert.areEqual(0, picked.get(CPU_TUE).BucketBalance, 'A real zero is a bucket, not a missing one');
+    }
+
     // ─── Overage resolution ───────────────────────────────────────────
     //
     // 264 removed TransactionUsageEntitlement.ChargeForOverage, so overage is re-sourced from

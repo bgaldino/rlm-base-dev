@@ -939,28 +939,28 @@ public with sharing class RLM_UsageUploaderController {
      * window first. An entitlement with none is absent from the result, which the caller
      * reports as hasCurrentBucket = false rather than as a zero bucket.
      *
-     * Each entitlement carries a term-length bucket (consumption null, balance 0) and one child
-     * under it: a monthly bucket holding the period's consumption and balance, or an open-ended
+     * Without a shared wallet, each entitlement carries a term-length bucket (consumption null, balance 0)
+     * and one child under it: a monthly bucket holding the period's consumption and balance, or an open-ended
      * bucket (null end) carrying zeros (todo 051, measured on 264). All share the asset start,
      * so "latest start" cannot tell them apart. Only a child with an end qualifies. The term bucket
      * also covers today, so it must be excluded by shape, not by window: a backdated asset gets
      * a monthly bucket for its first period only, and after that period only the term bucket
      * covers today. NO bucket has a null ParentId (the term bucket's parent is a UsageEntitlementAccount), so a
-     * child is told by set membership: its ParentId is another bucket in the list.
+     * child is told by its parent's type: its ParentId is another bucket's Id.
+     *
+     * The parent need not be in the list, and is not read. Assets bound to one account share a wallet, and only
+     * the first has term buckets: the second's children hang under those (measured on 264). Each asset's figure
+     * stays its own entitlement's bucket, not a total across the wallet.
      */
     @TestVisible
     private static Map<Id, UsageEntitlementBucket> pickCurrentBuckets(
             List<UsageEntitlementBucket> buckets, Datetime asOf) {
-        Set<Id> bucketIds = new Set<Id>();
-        for (UsageEntitlementBucket b : buckets) {
-            bucketIds.add(b.Id);
-        }
         Map<Id, UsageEntitlementBucket> picked = new Map<Id, UsageEntitlementBucket>();
         for (UsageEntitlementBucket b : buckets) {
             Datetime startAt = b.EffectiveStartDateTime;
             Datetime endAt = b.EffectiveEndDateTime;
-            if (!bucketIds.contains(b.ParentId) || startAt == null || endAt == null
-                    || startAt > asOf || endAt < asOf) {
+            Boolean isChild = b.ParentId?.getSobjectType() == UsageEntitlementBucket.SObjectType;
+            if (!isChild || startAt == null || endAt == null || startAt > asOf || endAt < asOf) {
                 continue;
             }
             UsageEntitlementBucket current = picked.get(b.TransactionUsageEntitlementId);
