@@ -109,6 +109,8 @@ from expression_sets._schema import (  # noqa: E402
 
 
 _REQUEST_TIMEOUT = 120
+# The --target-org of a printed command: the reader fills it in, so a kept log names no org.
+TARGET_ORG = "<sf_alias_or_username>"
 
 
 class _TaskLifecycle(LifecycleCore):
@@ -149,10 +151,10 @@ class _TaskLifecycle(LifecycleCore):
         getattr(self.task.logger, level)(message)
 
     def restore_target_org(self):
-        return "<sf_alias_or_username>"  # printed to the task log: names no org
+        return TARGET_ORG
 
     def command_target_org(self):
-        return self.task._org_username()
+        return TARGET_ORG
 
     def definition_name(self, es_def_id):
         return self.task._definition_name(es_def_id)
@@ -365,11 +367,6 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
             if note:
                 self.logger.warning(note)
         return chosen
-
-    def _org_username(self) -> Optional[str]:
-        """The org's username, the ``--target-org`` a printed toolkit or ``sf``
-        command needs (never the access token); None when there is no org."""
-        return getattr(getattr(self, "org_config", None), "username", None)
 
     def _definition_name(self, es_def_id: str) -> Optional[str]:
         """The set's DeveloperName, for a printed command; None when unreadable."""
@@ -793,10 +790,10 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
     def _relabel_hint(self, es_def_id: str, esv: dict, labels: Dict[str, str],
                       current: Optional[Dict[str, str]]) -> str:
         """How to restore ``labels`` on ``esv``, as a relabel_expression_set.py
-        command that runs as printed: the labels (only steps the version still has,
-        when known) go to a JSON file; the command names the org's username and the
-        set, and adds --no-activate when the version ends this run inactive, so it
-        does not switch it on."""
+        command that runs once its org is filled in: the labels (only steps the
+        version still has, when known) go to a JSON file; the command names the set,
+        and adds --no-activate when the version ends this run inactive, so it does
+        not switch it on."""
         keep = {n: l for n, l in labels.items()
                 if l and (current is None or n in current)}
         if not keep:
@@ -812,7 +809,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
                 path = fh.name
         except OSError as exc:
             return f"could not save the labels to a file ({exc})."
-        command = relabel_command(path, target_org="<sf_alias_or_username>",
+        command = relabel_command(path, target_org=TARGET_ORG,
                                   es_api_name=self._definition_name(es_def_id),
                                   version_api_name=esv.get("ApiName"),
                                   no_activate=not final_active)
@@ -1247,7 +1244,7 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         )
 
         es_id, esv, version_api_name, all_versions, preflight_definition, label_esv = (
-            self._preflight_save(overlay, es_api_name, activate_after, self._org_username()))
+            self._preflight_save(overlay, es_api_name, activate_after, TARGET_ORG))
         es_def_id = self._get_expression_set_definition_id(es_api_name)
         # Align ResourceInitializationType to the value the PATCH body will
         # carry (GET fabricates "Off" over a stored null), before touching
@@ -1853,7 +1850,7 @@ class ImportExpressionSet(ExpressionSetConnectBase):
             refusal = (import_target_refusal(api_name, versions, esv, payload)
                        or null_rank_reactivation_refusal(esv, activate_after,
                                                          NO_ACTIVATION_CCI_IMPORT,
-                                                         target_org=self._org_username(),
+                                                         target_org=TARGET_ORG,
                                                          es_api_name=api_name))
             if refusal:
                 raise TaskOptionsError(refusal)
@@ -2019,7 +2016,7 @@ class DeleteExpressionSet(ExpressionSetConnectBase):
         esv = self._resolve_version_by_es_id(es_id)
         # A failed DELETE is rolled back by reactivating the version, which the API
         # refuses for a version with no Rank: refuse before any write.
-        refusal = null_rank_delete_refusal(esv, target_org=self._org_username(),
+        refusal = null_rank_delete_refusal(esv, target_org=TARGET_ORG,
                                            es_api_name=api_name)
         if refusal:
             raise TaskOptionsError(refusal)
