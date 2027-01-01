@@ -142,7 +142,12 @@ def context_refusal(procedure: str, library: Optional[Dict], definition: Optiona
 
 
 class SetupRefused(CommandException):
-    """A refusal of this flow's own checks on a procedure read: its text says what to do."""
+    """A refusal of this flow's own checks on a procedure read: its text says what to do. ``reason`` is that text
+    without the note on what the run changed."""
+
+    def __init__(self, reason: str, note: str):
+        super().__init__(f"{reason} {note}")
+        self.reason = reason
 
 
 class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
@@ -150,6 +155,8 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
 
     task_options = dict(PROCEDURE_OPTION)
     _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
+    _refused_before_patch: Optional[Exception] = None  # a refusal at the save's fresh read, before any PATCH
+    _was_active = True  # whether the version the save works on was active before the run
     _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
     _library_made_later = False  # True for steps 1 and 8, which run before the flow makes its library
 
@@ -158,6 +165,10 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         switch it on again; before that, that nothing changed."""
         if not self._saving:
             return "This task changed no promotions setup."
+        if not self._was_active:
+            return ("The procedure was inactive before this run and stays inactive. No change to its steps was sent, "
+                    "so the 'may have partially applied' and 'half-written' lines above do not apply: no re-import is "
+                    "needed.")
         return ("The procedure is inactive, so pricing with it stops until it is active again. No change to its "
                 "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
                 "re-import is needed. To activate it again "
@@ -179,8 +190,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 f"{self._pricing_procedure()} has a step named {', '.join(foreign)} that is not the one this flow "
                 "writes (another step type, action or parent), so this flow neither adds its own nor removes that one. "
                 "Rename that step in the pricing procedure builder, move it out of ApplyPromotions if it sits under "
-                "it, and run the task again. "
-                + self._unchanged_note())
+                "it, and run the task again.", self._unchanged_note())
 
     def _refuse_other_context(self, definition: Optional[Dict] = None):
         """Raise when this flow's library, as read at the start of the run, or the procedure in ``definition``, a
@@ -188,34 +198,66 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         before they write, and by the merge of every save that adds the step, on each graph it reads."""
         refusal = context_refusal(self._pricing_procedure(), self._our_library(), definition, self._library_made_later)
         if refusal:
-            raise SetupRefused(f"{refusal} {self._unchanged_note()}")
+            raise SetupRefused(refusal, self._unchanged_note())
 
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
         flow's name that is another element, and, for an add, on a procedure not on RLM_SalesTransactionContext.
-        Both reads a save builds from go through it: the preflight's and the fresh one after the switch-off."""
-        versions = definition.get("versions") or []
-        if versions:
-            version = self._find_version(versions, self._overlay_version_api_name(overlay))
-            self._refuse_foreign_steps(version.get("steps") or [])
-        if overlay.get("addSteps"):
-            self._refuse_other_context(definition)
-        return super()._apply_overlay(definition, overlay)
+        Both reads a save builds from go through it: the preflight's and the fresh one after the switch-off. A refusal
+        at the fresh one, a missing placement anchor included, comes before the PATCH: it is kept for the cycle."""
+        try:
+            versions = definition.get("versions") or []
+            if versions:
+                version = self._find_version(versions, self._overlay_version_api_name(overlay))
+                self._refuse_foreign_steps(version.get("steps") or [])
+            if overlay.get("addSteps"):
+                self._refuse_other_context(definition)
+            return super()._apply_overlay(definition, overlay)
+        except Exception as exc:
+            if self._saving:
+                self._refused_before_patch = exc
+            raise
 
     def _run_connect_mutation(self, **kwargs):
-        self._saving = True
+        self._saving, self._refused_before_patch = True, None
+        self._was_active = bool(kwargs["esv"].get("IsActive"))
         try:
             super()._run_connect_mutation(**kwargs)
         except Exception as exc:
             # A restore that fails after a refusal raises its own error, with the refusal only as the cause, which
             # the terminal does not show: the refusal's words go into this error, with only the class of the
             # restore's error, which it is chained from.
-            if isinstance(exc.__cause__, SetupRefused) and exc is not exc.__cause__:
+            refusal = self._refused_before_patch
+            if refusal is not None and exc is not refusal and exc.__cause__ is refusal:
                 raise CommandException(f"The recovery after this refusal failed as well ({type(exc).__name__}). "
-                                       f"{exc.__cause__}") from exc
+                                       f"{self._reason(refusal)} {self._unchanged_note()}") from exc
+            esv = kwargs["esv"]
+            if exc is refusal and esv.get("IsActive") and kwargs["activate_after"] and not kwargs["dry_run"]:
+                self._reactivate_unchanged(esv["Id"], exc)
+            if exc is refusal and not self._was_active and not isinstance(exc, SetupRefused):
+                # The merge's own refusal (a missing placement anchor) carries no note: say what state it left.
+                raise CommandException(f"{self._reason(exc)} {self._unchanged_note()}") from exc
             raise
         finally:
             self._saving = False
+
+    @staticmethod
+    def _reason(refusal: Exception) -> str:
+        return refusal.reason if isinstance(refusal, SetupRefused) else str(refusal)
+
+    def _reactivate_unchanged(self, version_id: str, refusal: Exception):
+        """A refusal at the save's fresh read sent no PATCH: the version the run switched off is unchanged, so it is
+        activated again before the refusal is raised. The cycle has restored the procedure plans it switched off."""
+        reason = self._reason(refusal)
+        try:
+            self._set_version_active(version_id, True, False)
+            self._wait_for_version_state(version_id, True)
+        except Exception as failed:
+            raise CommandException(f"The reactivation after this refusal failed ({type(failed).__name__}). {reason} "
+                                   f"{self._unchanged_note()}") from failed
+        raise CommandException(f"{reason} The procedure is active again, unchanged: no change to its steps was sent, "
+                               "so the 'may have partially applied', 'DEACTIVATED', 'still INACTIVE' and 'half-written' "
+                               "lines above, and any restore command for it there, do not apply: no re-import is needed.") from refusal
 
     def _refuse_unsavable(self, version: Dict, steps: List[Dict]) -> Tuple[Optional[Dict], str]:
         """The overlay the add saves and why, (None, "") when the step is in and right and nothing is saved. Raises
