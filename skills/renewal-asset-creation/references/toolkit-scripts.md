@@ -40,9 +40,13 @@ python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <alias> \
     --accounts "Infinitech,Kingsbridge Digital" --skus QB-DB \
     --per-bucket 1 --term-months 12 --selling-model "Term Annual" --billing-frequency Annual
 
-# 3. (optional) layer lifecycle history — smoke on ONE id first, then a pattern
-#    copy the file to your own folder, edit ASSET_IDS / ACCOUNT_NAME_LIKE at the top of the copy, then:
+# 3. (optional) layer lifecycle history: copy the file to your own folder, once
 cp "<skill_dir>/assets/augment_asset_lifecycle.apex" .
+```
+
+Set `ASSET_IDS` (one id first) or `ACCOUNT_NAME_LIKE` at the top of the copy; with neither it does nothing. Then run the copy:
+
+```bash
 sf apex run --file augment_asset_lifecycle.apex --target-org <alias>
 ```
 

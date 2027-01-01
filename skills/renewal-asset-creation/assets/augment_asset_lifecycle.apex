@@ -58,7 +58,7 @@
  * with a duplicate series. To rebuild or change the history, reset_augment.apex
  * first (which restores the asset to pristine), then re-run.
  *
- * Run with:  sf apex run --file "<skill_dir>/assets/augment_asset_lifecycle.apex" --target-org <alias>
+ * Run your edited copy:  sf apex run --file "<your_folder>/augment_asset_lifecycle.apex" --target-org <alias>
  *
  * Governor headroom: 3N + 2 explicit DML rows per asset (trim 1 + N actions +
  * N sources + N new states + 1 header). With the default N=6 that is 20 rows, so
