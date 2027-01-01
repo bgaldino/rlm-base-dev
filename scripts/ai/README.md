@@ -596,15 +596,24 @@ Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
 ### `check_rule_quotes.py`
 
 Checks that what a Cursor rule quotes still stands in the page it quotes. A rule in `.cursor/rules/` is a
-pointer: it names the page that owns the guidance and repeats a few of its lines as a Markdown quote, under a
+pointer: it names the page that owns the guidance and repeats a few of its items as a Markdown quote, under a
 line ``From `<path>`:``. Each quoted list item or paragraph must be a whole item or paragraph of that page,
-word for word. Line wraps, runs of spaces, the item's marker and a link's target are ignored. The format, with
-an example, is in `skill-authoring` (`cursor-rules-and-consumption.md`).
+word for word, and stand there once outside code fences. Only whitespace and the item's marker may differ. The
+format, with an example and the limits, is in `skill-authoring` (`cursor-rules-and-consumption.md`).
 
-It prints one line for each problem: the rule, the quote and what the page has instead. These also fail: a rule
-that quotes nothing, a quote with no source line above it, more than five quotes in a rule, and a source that is
-missing or is neither `AGENTS.md` nor under `skills/`. It does not read a rule's text outside the quotes, and it
-does not compare a rule's `globs` with the table in `skills/README.md`.
+It prints one line for each problem, and each names the rule:
+
+- a quote that does not match: the quote and the nearest item of the page, both from just before the first
+  difference, or that the page has nothing like it;
+- a quote that the page has more than once, or that has no source line above it: the quote;
+- a source that is missing, cannot be read, or is not in `skills/` or the repository's `AGENTS.md`, links
+  followed: the quote, the source and the reason, and nothing from the file;
+- a line that looks like part of a quote and is not in the one form that the check reads: its line number and the
+  reason. The rule's other quotes are not compared until that is fixed;
+- a rule with no quote, with more than five quoted items, or that cannot be read: the reason alone.
+
+It does not read a rule's text outside the quotes, and it does not compare a rule's `globs` with the table in
+`skills/README.md`.
 
 ```bash
 python scripts/ai/check_rule_quotes.py

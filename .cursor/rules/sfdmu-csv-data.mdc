@@ -14,9 +14,10 @@ From `skills/sfdmu-data-plans/SKILL.md`:
 > - **A `$$` value drops every empty part:** `A;B;0`, not `A;B;0;` for a blank `UpperBound`, and `QB-API;PCG`,
 >   not `;QB-API;;PCG`. A source value that keeps one never matches, so `Upsert` inserts a duplicate on every
 >   reload. `post_process_extraction.py` and the validator's `--fix-composite-keys` write it this way.
-> - Empty CSV → set `excluded: true` (prevents destructive wipe). See *Which empty-CSV remedy* — three exist and
->   they are not interchangeable.
+> - Empty CSV → set `excluded: true` (prevents destructive wipe). See [*Which empty-CSV
+>   remedy*](references/csv-locations-and-remedies.md#which-empty-csv-remedy) — three exist and they are not
+>   interchangeable.
 > - With `excludeIdsFromCSVFiles: true`, omit `Id` from portable CSV headers even when SELECT includes it for
 >   internal matching. Validate the exported projection, not a literal copy of the SOQL field list.
 > - Use LF in the whole file: SFDMU 5.8.0 skipped odd-ending rows, exit 0 [Measured: 2026-12-24, 264, scratch]
->   (details).
+>   ([details](references/v5-bugs.md#rows-skipped-in-a-csv-with-mixed-line-endings)).

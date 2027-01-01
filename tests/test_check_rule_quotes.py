@@ -4,11 +4,11 @@ Stdlib only. Run with: python tests/test_check_rule_quotes.py
 """
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts" / "ai"))
@@ -126,9 +126,22 @@ class RuleQuotes(unittest.TestCase):
         self.rule("7. Never edit the output.")
         self.assert_passes(1)
 
-    def test_a_link_counts_as_its_text(self):
-        # A relative link would not resolve from .cursor/rules/.
-        self.rule("- Read the second page first.")
+    def test_a_link_is_quoted_as_the_page_writes_it(self):
+        self.rule("- Read the [second page](references/second.md#top) first.")
+        self.assert_passes(1)
+        for changed in ("- Read the second page first.", "- Read the [second page](references/third.md) first."):
+            with self.subTest(changed=changed):
+                self.rule(changed)
+                self.assert_one_problem("references/second.md#top")
+
+    def test_a_link_target_inside_code_matters(self):
+        self.write(SOURCE, "- Type `[a](1)`.\n")
+        self.rule("- Type `[a](2)`.")
+        self.assert_one_problem("[a](2)", "[a](1)")
+
+    def test_a_link_target_with_brackets_is_quoted_as_it_is(self):
+        self.write(SOURCE, "- [Keep.](foo(bar).md)\n")
+        self.rule("- [Keep.](foo(bar).md)")
         self.assert_passes(1)
 
     def test_a_nested_item_is_an_item_of_its_own(self):
@@ -167,23 +180,13 @@ class RuleQuotes(unittest.TestCase):
         self.write(".cursor/rules/demo.mdc", FRONT + f"Read `{SOURCE}`.\n")
         self.assert_one_problem("quotes nothing")
 
-    def test_an_excepted_rule_may_quote_nothing(self):
-        self.write(".cursor/rules/demo.mdc", FRONT + f"Read `{SOURCE}`.\n")
-        with mock.patch.dict(quotes.NO_QUOTE_NEEDED, {"demo.mdc": "a reason"}):
-            self.assert_passes(0)
-
-    def test_an_excepted_rule_that_quotes_is_still_checked(self):
-        self.rule("- Not in the source.")
-        with mock.patch.dict(quotes.NO_QUOTE_NEEDED, {"demo.mdc": "a reason"}):
-            self.assert_one_problem("Not in the source.")
-
     def test_a_quote_with_no_source_line_fails(self):
         self.write(".cursor/rules/demo.mdc", FRONT + "> - Never edit the output.\n")
         self.assert_one_problem("names no source")
 
     def test_too_many_quotes_fail(self):
         self.rule(*["- Never edit the output."] * (quotes.MAX_QUOTES + 1))
-        self.assert_one_problem(f"{quotes.MAX_QUOTES + 1} quotes", f"at most {quotes.MAX_QUOTES}")
+        self.assert_one_problem(f"{quotes.MAX_QUOTES + 1} quoted items", f"at most {quotes.MAX_QUOTES}")
 
     def test_an_unreadable_rule_or_source_fails(self):
         self.write(".cursor/rules/demo.mdc", b"\xff\xfe")
@@ -191,6 +194,118 @@ class RuleQuotes(unittest.TestCase):
         self.rule("- Never edit the output.")
         self.write(SOURCE, b"\xff\xfe")
         self.assert_one_problem(SOURCE, "not UTF-8")
+
+    def refused(self, body, line, *needles):
+        """The rule's own text, and the line of that text that is refused (1 is its first)."""
+        head = FRONT + f"From `{SOURCE}`:\n\n"
+        self.write(".cursor/rules/demo.mdc", head + body)
+        self.assert_one_problem(f"line {head.count(chr(10)) + line}:", *needles)
+
+    def test_an_indented_quote_is_refused(self):
+        for marker in ("  > -", "   >", "\t> -", "- > -", "1. >"):
+            with self.subTest(marker=marker):
+                self.refused(f"> - Never edit the output.\n\n{marker} Invented.\n", 3, "column one")
+
+    def test_an_indented_quote_alone_is_refused_rather_than_called_no_quote(self):
+        self.refused("  > - Never edit the output.\n", 1, "column one")
+
+    def test_a_quote_marker_without_its_space_is_refused(self):
+        for line in (">- Never edit the output.", ">\t- Never edit the output."):
+            with self.subTest(line=line):
+                self.refused(line + "\n", 1, "`> `")
+
+    def test_a_line_that_continues_a_quote_without_its_marker_is_refused(self):
+        self.refused("> - Never edit the output.\nexcept on Tuesdays.\n", 2, "blank line")
+
+    def test_an_empty_item_is_refused(self):
+        self.write(SOURCE, SKILL + "\n- \n")
+        for line in ("> -", "> - ", "> 3.", "> *  "):
+            with self.subTest(line=line):
+                self.refused(f"> - Never edit the output.\n{line}\n", 2, "empty item")
+
+    def test_a_quote_with_no_text_is_refused(self):
+        self.refused("> - Never edit the output.\n\n>\n> \n", 3, "empty quote")
+
+    def test_a_code_fence_in_a_quote_is_refused(self):
+        self.refused("> - Never edit the output.\n>\n> ```\n> made up\n", 3, "code fence")
+
+    def test_text_in_a_fence_of_the_page_is_no_match(self):
+        # A blank line ends the item, so only the fence can keep it from matching.
+        item = "\n- Never edit the output.\n\n"
+        fenced = (f"```markdown\n{item}```\n", f"~~~\n{item}~~~\n", f"````\n```\n{item}```\n{item}````\n",
+                  "- Like this:\n\n  ```\n  - Never edit the output.\n\n  ```\n")
+        self.rule("- Never edit the output.")
+        for example in fenced:
+            with self.subTest(example=example):
+                self.write(SOURCE, SKILL.replace("3. Never edit the output.", "3. Gone.") + "\n" + example)
+                self.assert_one_problem("Never edit the output.")
+                self.write(SOURCE, SKILL + "\n" + example)
+                self.assert_passes(1)
+
+    def test_inline_code_of_three_backticks_opens_no_fence(self):
+        self.write(SOURCE, "```x``` is a word.\n\n- Never edit the output.\n")
+        self.rule("- Never edit the output.")
+        self.assert_passes(1)
+
+    def test_a_quote_that_the_page_has_twice_fails(self):
+        self.write(SOURCE, SKILL + "\n## Old\n\n- Never edit the output.\n")
+        self.rule("- Never edit the output.")
+        self.assert_one_problem(SOURCE, "Never edit the output.", "matches 2 places")
+
+    def link(self, rel, target):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+        os.symlink(target, path)
+
+    def test_a_link_that_leaves_the_allowed_place_is_refused(self):
+        outside = tempfile.NamedTemporaryFile("w", suffix=".md")
+        self.addCleanup(outside.close)
+        outside.write("- Never edit the secret output.\n")
+        outside.flush()
+        self.write("docs/guide.md", "- Never edit the secret output.\n")
+        for source, target in (("skills/a.md", outside.name), ("skills/a.md", self.root / "docs/guide.md"),
+                               ("AGENTS.md", self.root / SOURCE), ("AGENTS.md", outside.name),
+                               ("skills/a.md", self.root / "docs/gone.md")):
+            with self.subTest(source=source, target=str(target)):
+                self.link(source, target)
+                self.rule("- Never edit the output.", source=source)
+                self.assert_one_problem(source, "link")
+                self.assertNotIn("secret", self.run_main()[1])
+
+    def test_a_skills_folder_that_is_a_link_is_refused(self):
+        os.rename(self.root / "skills", self.root / "elsewhere")
+        os.symlink(self.root / "elsewhere", self.root / "skills")
+        self.rule("- Never edit the output.")
+        self.assert_one_problem(SOURCE, "link")
+
+    def test_a_source_that_cannot_be_read_is_not_called_missing(self):
+        self.write("skills/folder.md/x", "")
+        self.rule("- Never edit the output.", source="skills/folder.md")
+        self.assert_one_problem("skills/folder.md", "cannot be read")
+
+    def test_a_rule_that_cannot_be_read_is_one_line(self):
+        self.link(".cursor/rules/demo.mdc", "gone.mdc")
+        self.assert_one_problem("a link to a file that does not exist")
+        self.assertIn("in 1 rule(s), 1 problem(s)", self.run_main()[1])
+        (self.root / ".cursor/rules/demo.mdc").unlink()
+        self.write(".cursor/rules/demo.mdc/x", "")
+        self.assert_one_problem("cannot be read")
+
+    @unittest.skipIf(os.name != "posix" or os.geteuid() == 0, "root reads a file of mode 000")
+    def test_a_file_without_read_permission_is_one_line(self):
+        for rel in (".cursor/rules/demo.mdc", SOURCE):
+            with self.subTest(rel=rel):
+                self.rule("- Never edit the output.")
+                (self.root / rel).chmod(0)
+                self.addCleanup((self.root / rel).chmod, 0o600)
+                self.assert_one_problem("cannot be read")
+                (self.root / rel).chmod(0o600)
+
+    def test_every_rule_is_read_not_only_the_first(self):
+        self.rule("- Never edit the output.", name="a-good-one")
+        self.rule("- Not in the source.")
+        self.assert_one_problem("Not in the source.")
 
     def test_each_mismatch_has_its_own_line(self):
         self.rule("- One that is not there.", "- Never edit the output.", "- Another.")

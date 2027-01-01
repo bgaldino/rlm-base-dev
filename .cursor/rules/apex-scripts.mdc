@@ -12,9 +12,11 @@ guidance.
 From `skills/apex-authoring/references/anonymous-scripts.md`:
 
 > - **Run the script against a scratch org before you commit it**, even when you expect it to change nothing.
->   The errors below show only when an org compiles or runs it. Then read back what it wrote (Org read-back).
+>   The errors [below](#errors-in-anonymous-apex) show only when an org compiles or runs it. Then read back what
+>   it wrote ([Org read-back](../SKILL.md#org-read-back)).
 > - **Keep SOQL and DML out of loops**: query once, change the list, then `update records;`, never
->   `update record;` inside the loop. The one exception is a bounded drain loop or repeated pass (below).
+>   `update record;` inside the loop. The one exception is a bounded drain loop or repeated pass
+>   ([below](#deactivation-and-deletion)).
 > - **Read partial-success results.** Use `Database.update(records, false)` or `Database.delete(records, false)`
 >   where one refused row must not stop the rest, and log each refusal at the default level. A refused row that
 >   nobody reads comes back later as an unexplained `DELETE_FAILED` on its parent, and the default log level
@@ -22,4 +24,4 @@ From `skills/apex-authoring/references/anonymous-scripts.md`:
 > - **End in an uncaught exception when the work failed.** A compile error fails the CumulusCI step, but a
 >   runtime failure fails it only when it is uncaught: an error that is caught and logged passes the build.
 >   [Repo: tests/test_apex_scripts_fail_on_error.py]
-> - **Deactivate before you delete**, and delete in the right order (below).
+> - **Deactivate before you delete**, and delete in the right order ([below](#deactivation-and-deletion)).

@@ -9,13 +9,17 @@ lines an agent must not miss as a Markdown quote, under a line that names the pa
     > - **DO NOT** commit a debug line.
 
 Each quoted list item (or paragraph) must be a whole list item (or paragraph) of that page, word for
-word, so a changed, shortened or extended source line fails. Three differences are ignored: line wraps
-and runs of spaces, the item's marker (`-`, `3.`), and a link's target (`[text](target)` reads as `text`,
-because a relative link would not resolve from the rule's folder).
+word and with its links as written, so a changed, shortened or extended source line fails. Only
+whitespace is normalised: wrapped lines are joined and runs of spaces count as one. The item's marker
+(`-`, `3.`) is not compared. The item must stand in the page exactly once; text in a fenced code block
+of the page does not count.
 
-It also fails a rule that quotes nothing, unless NO_QUOTE_NEEDED names it; a quote with no source line
-above it; more than MAX_QUOTES quotes in one rule; and a source that is missing or is neither
-`AGENTS.md` nor under `skills/`. It does not see text outside the quotes, so keep guidance out of there.
+Every line of a quote starts with `> ` in column one. Anything that looks like a quote and is not
+written so is refused, not skipped. It also fails a rule that quotes nothing or more than MAX_QUOTES
+items, a quote with no source line above it, and a source that is not a file in `skills/` or the
+repository's `AGENTS.md` (a link that leads elsewhere is refused). This is not a Markdown parser:
+the limits are in `skills/skill-authoring/references/cursor-rules-and-consumption.md`. It does not see
+text outside the quotes, so keep guidance out of there.
 
 Usage:
     python scripts/ai/check_rule_quotes.py
@@ -27,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import itertools
 import os
 import posixpath
 import re
@@ -36,35 +41,69 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 RULES = ".cursor/rules"
 MAX_QUOTES = 5
-# Rule file name -> why it may quote nothing. Empty: every rule has a line worth quoting.
-NO_QUOTE_NEEDED: dict[str, str] = {}
 
 SOURCE_LINE = re.compile(r"From `([^`]+)`:\s*")
 MARKER = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+")
-# A heading, a table row or a code fence is a line of its own.
-OTHER_BLOCK = re.compile(r"\s*(?:#{1,6}\s|\||```|~~~)")
-LINK = re.compile(r"(?<!!)\[([^\]]+)\]\([^)]*\)")
+# A heading or a table row is a line of its own.
+OTHER_BLOCK = re.compile(r"\s*(?:#{1,6}\s|\|)")
+FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+# A quote marker that is not in column one: indented, or inside a list item.
+INDENTED_QUOTE = re.compile(r"(?:\s|[-*+]\s|\d+[.)]\s)+>")
+EMPTY_ITEM = re.compile(r">\s*(?:[-*+]|\d+[.)])\s*")
 
 
 def items(text: str) -> list[str]:
-    """Each list item or paragraph of `text` as one line, without its marker and link targets."""
+    """Each list item or paragraph of `text` as one line, without its marker; fenced code is left out."""
     blocks: list[list[str]] = []
-    open_block = False
+    open_block, fence = False, ""
     for line in text.splitlines():
-        marker = MARKER.match(line)
-        if not line.strip():
+        if fence:
+            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+            continue
+        opening = FENCE.match(line)
+        if opening or not line.strip():
+            fence = opening[1] if opening else ""
             open_block = False
             continue
+        marker = MARKER.match(line)
         other = OTHER_BLOCK.match(line)
         if marker or other or not open_block:
             blocks.append([])
         open_block = not other
         blocks[-1].append(line[marker.end():] if marker else line)
-    return [LINK.sub(r"\1", " ".join(" ".join(block).split())) for block in blocks]
+    return [" ".join(" ".join(block).split()) for block in blocks]
+
+
+def refusals(text: str) -> list[str]:
+    """Each line of a rule that looks like part of a quote and is not in the one form that is read."""
+    found = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        after_quote = number > 1 and lines[number - 2].startswith(">")
+        why = ""
+        if INDENTED_QUOTE.match(line):
+            why = "a quote starts in column one"
+        elif not line.startswith(">"):
+            if after_quote and line.strip():
+                why = "text right under a quote reads as part of it: put a blank line between, or start it with `> `"
+        elif line.strip() != ">" and not line.startswith("> "):
+            why = "start each line of a quote with `> `"
+        elif EMPTY_ITEM.fullmatch(line):
+            why = "an empty item"
+        elif FENCE.match(line[1:]):
+            why = "a code fence cannot be quoted"
+        elif not after_quote:
+            block = itertools.takewhile(lambda other: other.startswith(">"), lines[number - 1:])
+            if not any(other[1:].strip() for other in block):
+                why = "an empty quote"
+        if why:
+            found.append(f"line {number}: {why}")
+    return found
 
 
 def quoted(text: str) -> list[tuple[str | None, str]]:
-    """(source path or None, quoted item) for each quoted item of a rule."""
+    """(source path or None, quoted item) for each quoted item of a rule that has no refusals."""
     found: list[tuple[str | None, str]] = []
     source, block = None, []
     for line in [*text.splitlines(), ""]:
@@ -79,16 +118,28 @@ def quoted(text: str) -> list[tuple[str | None, str]]:
     return found
 
 
+def read(path: Path) -> tuple[str, str]:
+    """(the file's text, '') or ('', why it cannot be read)."""
+    try:
+        return path.read_text(encoding="utf-8"), ""
+    except UnicodeDecodeError:
+        return "", "the file is not UTF-8"
+    except FileNotFoundError:
+        return "", "a link to a file that does not exist" if path.is_symlink() else "the file does not exist"
+    except (OSError, ValueError):
+        return "", "the file cannot be read"
+
+
 def source_items(root: Path, source: str) -> tuple[list[str], str]:
     """(the page's items, '') or ([], why it cannot be a source)."""
     if source != posixpath.normpath(source) or not (source == "AGENTS.md" or source.startswith("skills/")):
         return [], "only `skills/` and `AGENTS.md` can be quoted"
-    try:
-        return items((root / source).read_text(encoding="utf-8")), ""
-    except UnicodeDecodeError:
-        return [], "the file is not UTF-8"
-    except OSError:
-        return [], "the file does not exist"
+    top = Path(os.path.realpath(root))
+    target = Path(os.path.realpath(root / source))
+    if target != top / source and (source == "AGENTS.md" or top / "skills" not in target.parents):
+        return [], "a link that leaves `skills/` (or `AGENTS.md`) cannot be quoted"
+    text, why_not = read(target)
+    return items(text), why_not
 
 
 def difference(quote: str, have: list[str]) -> str:
@@ -103,15 +154,17 @@ def difference(quote: str, have: list[str]) -> str:
 
 def problems_in(root: Path, rule: Path) -> tuple[int, list[str]]:
     """(number of quotes, problems) for one rule."""
-    try:
-        found = quoted(rule.read_text(encoding="utf-8"))
-    except UnicodeDecodeError:
-        return 0, ["the rule is not UTF-8"]
-    if not found and rule.name not in NO_QUOTE_NEEDED:
+    text, why_not = read(rule)
+    if why_not:
+        return 0, [why_not]
+    problems = refusals(text)
+    if problems:
+        return 0, problems
+    found = quoted(text)
+    if not found:
         return 0, ["quotes nothing: quote the lines an agent must not miss"]
-    problems = []
     if len(found) > MAX_QUOTES:
-        problems.append(f"{len(found)} quotes: keep at most {MAX_QUOTES}, and leave the rest to the page")
+        problems.append(f"{len(found)} quoted items: keep at most {MAX_QUOTES}, and leave the rest to the page")
     for source, quote in found:
         if source is None:
             problems.append(f'"{quote[:120]}": names no source; put a line "From `<path>`:" above it')
@@ -121,6 +174,9 @@ def problems_in(root: Path, rule: Path) -> tuple[int, list[str]]:
             problems.append(f'"{quote[:120]}" from {source}: {why_not}')
         elif quote not in have:
             problems.append(f"from {source}: {difference(quote, have)}")
+        elif have.count(quote) > 1:
+            problems.append(f'"{quote[:120]}" from {source}: matches {have.count(quote)} places, so it does not '
+                            "show which one it follows")
     return len(found), problems
 
 

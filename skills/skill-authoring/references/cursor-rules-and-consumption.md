@@ -23,7 +23,7 @@ alwaysApply: false
 ---
 ```
 
-Then write a heading, one sentence that names the page to read, and the one to five lines of it that an agent
+Then write a heading, one sentence that names the page to read, and the one to five items of it that an agent
 must not miss, as a quote:
 
 ```markdown
@@ -39,14 +39,28 @@ From `skills/apex-authoring/SKILL.md`:
 
 The rules for a quote, which `scripts/ai/check_rule_quotes.py` (a `pr_gate` check) enforces:
 
-- **A source line stands above it**: ``From `<path>`:`` on a line of its own. The path is `AGENTS.md` or a file under
-  `skills/`. A rule may quote two pages, each under its own source line.
+- **A source line stands above it**: ``From `<path>`:`` on a line of its own. The path is `AGENTS.md` or a file in
+  `skills/`; a symbolic link that leads elsewhere is refused. A rule may quote more than one page, each under its own
+  source line.
+- **At most five quoted items in a rule, and at least one.** An item is one list item or one paragraph, over as many
+  lines as it needs. Items from all pages count together.
+- **Every line of a quote starts with `> ` in column one.** A bare `>` may separate items. The check refuses a line that
+  looks like part of a quote and is not written so: an indented `>`, a `>` inside a list item, a `>` without its space,
+  and text right under a quote with no blank line between. It also refuses an item with no text and a code fence.
 - **It is a whole item or paragraph of that page, word for word.** Part of an item fails, because the part left out
   can be the exception that changes its meaning. If an item is too long to quote, shorten it in the page.
-- **Three differences are ignored:** line wraps and runs of spaces; the item's marker, so `3.` in the page can be `-`
-  in the rule; and a link's target. Write a link as its text alone: a relative link does not resolve from
-  `.cursor/rules/`.
-- **Every rule quotes something.** An exception needs an entry, with its reason, in `NO_QUOTE_NEEDED` in the script.
+- **It stands in that page once.** An item that the page has twice fails. Text in a fenced code block of the page does
+  not count as the page's guidance.
+- **Only whitespace is normalised:** wrapped lines are joined, and a run of spaces counts as one. The item's marker is
+  not compared, so `3.` in the page can be `-` in the rule. Copy a link with its target, as the page writes it, although
+  a relative target does not resolve from `.cursor/rules/`: the line above the quote names the page.
+
+The check is not a Markdown parser. Three limits follow:
+
+- A run of spaces counts as one inside a code span too, so the check does not see a change there.
+- A wrapped line that begins with a list marker, or with a number and a full stop, is read as a new item. A correct
+  quote then fails; wrap the line at another word.
+- Text in an HTML comment of the page counts as the page's text.
 
 The check does not read the text outside the quotes. Keep that to where to read, and never to what to do.
 

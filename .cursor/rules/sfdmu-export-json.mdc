@@ -16,6 +16,7 @@ From `skills/sfdmu-data-plans/SKILL.md`:
 >   self-referential or doesn't match the parent's `externalId`) and upstream #1218 (a composite parent key of
 >   relationships only).
 > - Never change Upsert → Insert+deleteOldData without explicit user approval.
-> - Empty CSV → set `excluded: true` (prevents destructive wipe). See *Which empty-CSV remedy* — three exist and
->   they are not interchangeable.
+> - Empty CSV → set `excluded: true` (prevents destructive wipe). See [*Which empty-CSV
+>   remedy*](references/csv-locations-and-remedies.md#which-empty-csv-remedy) — three exist and they are not
+>   interchangeable.
 > - Parent → child order in `objects` array (deletion runs reverse).
