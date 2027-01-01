@@ -161,30 +161,39 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     _was_active = True  # whether the version the save works on was active before the run
     _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
     _library_made_later = False  # True for steps 1 and 8, which run before the flow makes its library
+    _health_unread = False  # True once the engine's read of the procedure's health after a failure has failed
 
-    def _unchanged_note(self, reactivation_tried: bool = False) -> str:
-        """How a refusal ends: at the save's fresh read the procedure is off (switched off, or already off before the
-        run), so say so and how to switch it on again; before that, that nothing changed. After a reactivation that
-        failed, its write or the read that confirms it, the state is not known: so not confirmed active."""
+    def _unchanged_note(self) -> str:
+        """How a refusal ends when the recovery is confirmed: at the save's fresh read the procedure is off (switched
+        off, or already off before the run), so say so and how to switch it on again; before that, that nothing
+        changed. Any recovery not confirmed by a read in this run ends with _not_confirmed_note instead."""
         if not self._saving:
             return "This task changed no promotions setup."
         if not self._was_active:
             return ("The procedure was inactive before this run and stays inactive. No change to its steps was sent, "
                     "so the 'may have partially applied' and 'half-written' lines above do not apply: no re-import is "
                     "needed.")
-        state = ("The procedure is not confirmed active: check it, and if it is inactive, pricing with it stops until "
-                 "it is active again." if reactivation_tried
-                 else "The procedure is inactive, so pricing with it stops until it is active again.")
-        return (f"{state} No change to its "
+        return ("The procedure is inactive, so pricing with it stops until it is active again. No change to its "
                 "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
-                "re-import is needed. To activate it again "
-                "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
-                f"<sf_alias_or_username> --expression-set {self._pricing_procedure()} --version <the "
-                "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
-                "(without --no-cascade it would also activate other plan versions that use it). The run restores the "
-                "procedure plans it switched off, unless a restore command for a procedure plan is printed above: "
-                "run that too. When the lines above say the procedure's health could not be read, no such command is "
-                "printed: check the procedure plans that use it, and activate any this run switched off.")
+                f"re-import is needed. To activate it again unchanged, run {self._activate_command()}. The run "
+                "restores the procedure plans it switched off, unless a restore command for a procedure plan is "
+                "printed above: run that too.")
+
+    def _not_confirmed_note(self) -> str:
+        """How a refusal ends when a write of the recovery, or the read after it, failed: one text, whatever the
+        state before the run, since no read in this run shows the state after the last write."""
+        return ("The state of the procedure version and of the procedure plans that use it is not confirmed: check "
+                "both before reading any price. No change to its steps was sent, so the 'may have partially applied' "
+                "and 'half-written' lines above do not apply: no re-import is needed. Only if the version was active "
+                f"before this run and reads inactive now, run {self._activate_command()}. Check each procedure plan "
+                "that uses the procedure, and activate any this run switched off: "
+                "skills/promotions/references/post-spin-runbook.md.")
+
+    def _activate_command(self) -> str:
+        return ("python3 skills/expression-sets/scripts/activate_expression_set.py --target-org <sf_alias_or_username> "
+                f"--expression-set {self._pricing_procedure()} --version <the ExpressionSetVersion Id in the "
+                "DEACTIVATED line above> --activate --no-cascade --confirm (without --no-cascade it would also "
+                "activate other plan versions that use it)")
 
     def _refuse_foreign_steps(self, steps: List[Dict]):
         """Raise when a step has the name of one this flow writes but is another element: no task adds its own then,
@@ -224,8 +233,16 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         self._patch_sent = True
         return super()._patch_expression_set_via_connect(es_id, payload)
 
+    def _report_procedure_health(self, *args, **kwargs):
+        try:
+            return super()._report_procedure_health(*args, **kwargs)
+        except Exception:
+            self._health_unread = True
+            raise
+
     def _run_connect_mutation(self, **kwargs):
         self._saving, self._refused_before_patch, self._read_fresh, self._patch_sent = True, None, False, False
+        self._health_unread = False
         self._was_active = bool(kwargs["esv"].get("IsActive"))
         mutate = kwargs["mutate"]
 
@@ -249,10 +266,13 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             refusal = self._refused_before_patch
             if refusal is not None and exc is not refusal and exc.__cause__ is refusal:
                 raise CommandException(f"The recovery after this refusal failed as well ({type(exc).__name__}). "
-                                       f"{self._reason(refusal)} {self._unchanged_note()}") from exc
+                                       f"{self._reason(refusal)} {self._not_confirmed_note()}") from exc
             esv = kwargs["esv"]
             if exc is refusal and esv.get("IsActive") and kwargs["activate_after"] and not kwargs["dry_run"]:
                 self._reactivate_unchanged(esv["Id"], exc)
+            if exc is refusal and self._health_unread:
+                raise CommandException(f"The read of the procedure's health after this refusal failed. "
+                                       f"{self._reason(exc)} {self._not_confirmed_note()}") from exc
             if exc is refusal and not self._was_active and not isinstance(exc, SetupRefused):
                 # The merge's own refusal (a missing placement anchor) and the schema check's carry no note: say
                 # what state it left.
@@ -268,14 +288,17 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     def _reactivate_unchanged(self, version_id: str, refusal: Exception):
         """A refusal after the save's fresh read, before the PATCH, sent no change: the version the run switched off
         is unchanged, so it is activated again before the refusal is raised. The cycle has restored the procedure plans
-        it switched off."""
+        it switched off; when the read of their health failed, this returns and the caller says the state is not
+        confirmed."""
         reason = self._reason(refusal)
         try:
             self._set_version_active(version_id, True, False)
             self._wait_for_version_state(version_id, True)
         except Exception as failed:
             raise CommandException(f"The reactivation after this refusal failed ({type(failed).__name__}). {reason} "
-                                   f"{self._unchanged_note(reactivation_tried=True)}") from failed
+                                   f"{self._not_confirmed_note()}") from failed
+        if self._health_unread:  # the plans it restored are not confirmed: the caller says so
+            return
         raise CommandException(f"{reason} The procedure is active again, unchanged: no change to its steps was sent, "
                                "so the 'may have partially applied', 'DEACTIVATED', 'still INACTIVE' and 'half-written' "
                                "lines above, and any restore command for it there, do not apply: no re-import is needed.") from refusal

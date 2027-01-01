@@ -659,21 +659,22 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   another context, a missing placement anchor, or the local check of the merged definition), no change was
   sent. The run restores the procedure plans it switched off, then the task activates the procedure again,
   unchanged, and stops with the refusal, which says the procedure is active again. A procedure that was
-  inactive before the run stays inactive, and the message says so, with no command. When that activation
-  fails, or only the read that confirms it fails, the procedure is not confirmed active: check it, and if it is
-  inactive, pricing with it stops. The message names the class of that failure, the refusal, and the command
-  that activates the procedure again,
+  inactive before the run stays inactive, and the message says so, with no command. Both hold only when a read
+  in the run confirms each write of that recovery. When a write of it, or the read after it, fails (the
+  switch-off, the restore of a plan, the activation, or the read of the procedure's health), the message names
+  that failure (with an error class, except for the health read) and the refusal, whatever the state before
+  the run, and says that the state of the procedure version and of the procedure plans that use it is not
+  confirmed: check both. It gives the command that activates the procedure,
   `python3 skills/expression-sets/scripts/activate_expression_set.py --target-org <sf_alias_or_username>
   --expression-set <procedure> --version <Id> --activate --no-cascade --confirm`, with the version Id from the
-  DEACTIVATED line above it. `--no-cascade` leaves procedure plans alone: without it other plan versions that
-  use the procedure would be activated too. When the restore of a plan fails, or the switch-off could not be
-  confirmed, the procedure is not activated: the error names only the class of that failure, then the refusal
-  and the same command, and a restore command for the plan is printed above it: run that too. That command
-  comes from a read of the procedure's health after the failure; when that read fails as well, the lines above
-  say so and no plan command is printed: check the procedure plans that use the procedure, and activate any the
-  run switched off. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py] The fresh read itself
-  failing is not a refusal: the procedure stays inactive, as before, and the overlay's lines above name the
-  version. Nor is a failure once the PATCH was tried: the procedure is not activated.
+  DEACTIVATED line above it, to run only if the version was active before the run and reads inactive now.
+  `--no-cascade` leaves procedure plans alone: without it other plan versions that use the procedure would be
+  activated too. Then check the procedure plans that use the procedure, and activate any the run switched off:
+  a restore command for a plan printed above comes from the read of the procedure's health after the failure,
+  and when that read fails as well, the lines above say so and no plan command is printed. Not measured on an
+  org. [Repo: tasks/rlm_promotions_setup.py] The fresh read itself failing is not a refusal: the procedure
+  stays inactive, as before, and the overlay's lines above name the version. Nor is a failure once the PATCH
+  was tried: the procedure is not activated.
   [Repo: tasks/rlm_promotions_setup.py]
 - **The library as read at the start of a run:** one read, before a task writes, decides, and every check of
   that run compares with that read, the save's fresh read after the switch-off too; step 8 reads again to verify
