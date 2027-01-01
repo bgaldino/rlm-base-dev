@@ -166,9 +166,10 @@ this repo", so read each hit rather than counting it. Apex tests run in an org (
     batch chain, a flow that its DML triggers), wait as the skill that owns that work says. A consume script that starts
     rating, for example, returns before any result exists: use the terminal and failed-job checks in
     [`usage-consumption` → Org read-back](../usage-consumption/SKILL.md#org-read-back).
-  - Activation: query every object the script activates. After `activateRatingRecords.apex`, run both
-    `sf data query -q "SELECT Status, COUNT(Id) FROM ProductUsageResource GROUP BY Status" --target-org <sf_alias_or_username>`
-    and the same query on `ProductUsageGrant`. Expect in each no `Draft` row, or a known reason for each.
+  - Activation: query every object the script activates. After `activateRatingRecords.apex` that is four: run
+    `sf data query -q "SELECT Status, COUNT(Id) FROM UnitOfMeasureClass GROUP BY Status" --target-org <sf_alias_or_username>`
+    and the same query on `UsageResource`, `ProductUsageResource` and `ProductUsageGrant`. Expect only `Active` rows in
+    the first two, and in the last two no `Draft` row, or a known reason for each.
   - Deletion: query the set the script selects, with its own filter and exclusions, not the whole object, and expect no
     row. A run that stopped on its row budget is not complete. The Reset item of
     [the same read-back](../usage-consumption/SKILL.md#org-read-back) is a worked, scoped comparison.
