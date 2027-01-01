@@ -880,16 +880,19 @@ REFUSALS = [
     (json.dumps(["MARKER"]), ""),
 ]
 
-NOT_SHOWN = "the answer does not show a new record"
-MAY_EXIST = ("the Salesforce CLI reported a failure, but its answer looks like a created record: it may exist, so check "
-             "the org before running again")
+CHECK_FIRST = ": it may exist, so check the org before running again"
+NOT_SHOWN = f"the answer does not show a new record{CHECK_FIRST}"
+NOT_READ = f"no answer that can be read{CHECK_FIRST}"
+LIKE_A_RECORD = "the Salesforce CLI reported a failure, but its answer looks like a created record"
+MAY_EXIST, NAMED = f"{LIKE_A_RECORD}{CHECK_FIRST}", f"{LIKE_A_RECORD} with the id 0jJ000000000009AAA{CHECK_FIRST}"
 # An answer that is no proof of a new record, and what the failure line says of it.
 NO_PROOF = [
     *((json.dumps({"id": "0jJ000000000009AAA", "success": odd}), NOT_SHOWN) for odd in ("false", "true", 1, ["MARKER"])),
     *((json.dumps({"id": odd, "success": True}), NOT_SHOWN) for odd in (
         7, 123456789012345, ["0jJ000000000009AAA"], " " * 18, "0jJ00000000009A\n", "0jJ00000000000_AAA",
         "0jJ0000000009AAA", "0jJ000000000009AAA\n", "MARKER")),
-    ((1, NEW), MAY_EXIST), ((9, NEW), MAY_EXIST), ((1, '{"id": null, "success": true}'), MAY_EXIST),
+    ((1, NEW), NAMED), ((9, NEW), NAMED), ((1, '{"id": null, "success": true}'), MAY_EXIST),
+    ((1, '{"id": "MARKER", "success": true}'), MAY_EXIST), ("MARKER", NOT_READ), ("", NOT_READ),
     ((1, '{"id": "0jJ000000000009AAA", "success": false}'), NOT_SHOWN), ((1, "{}"), NOT_SHOWN),
     (REFUSED, "the org refused it (INVALID_FIELD, fields: Foo__c)"),
 ]
@@ -1021,7 +1024,7 @@ class TestCreate:
         assert "\nDone: 2 created, 3 failed\n" in ran.out
         assert [line.strip() for line in ran.out.splitlines() if "✗" in line] == [
             "[2/5] ✗ Field2 — the org refused it (INVALID_FIELD, fields: Foo__c)",
-            "[3/5] ✗ Field3 — no answer that can be read",
+            f"[3/5] ✗ Field3 — {NOT_READ}",
             "[4/5] ✗ Field4 — the Salesforce CLI could not be started"]
         assert "MARKER" not in ran.out + ran.err
 
@@ -1029,7 +1032,7 @@ class TestCreate:
         for error in (OSError("MARKER"), PermissionError("MARKER"), BrokenPipeError("MARKER")):
             ran = create(posts=[error])
             assert (ran.code, len(ran.sent)) == (1, 1) and "could not be started" not in ran.err and "MARKER" not in ran.err
-            assert ran.err.endswith(": it may exist, so check the org before running again\n")
+            assert ran.err.endswith(f"{CHECK_FIRST}\n")
 
     def test_filter_value_that_is_no_text_is_sent_without_a_warning(self, create):
         items = [{"type": "object_query", "InputFieldName": "Total", "OutputFieldName": f"Query{n}", "FilterValue": value}
@@ -1541,7 +1544,7 @@ class TestTemplateGenerate:
         asked = " ".join(call[3] for call in ran.calls if call[0] == "data")
         assert "Title = 'It\\'s'" in asked and "'a\\'b'" in asked and "'c\\'d'" in asked
 
-    @pytest.mark.parametrize("answer, why", [*NO_PROOF, ("MARKER", "no answer that can be read")])
+    @pytest.mark.parametrize("answer, why", NO_PROOF)
     def test_answer_that_is_no_proof_of_a_new_process(self, generate, answer, why):
         ran = generate(*self.ORG, posts=(answer,))
         assert (ran.code, ran.err) == (1, f"Org: o\nERROR: the generation process was not created: {why}\n")

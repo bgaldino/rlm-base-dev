@@ -150,8 +150,10 @@ def create_record(path, body, org, dry_run=False):
 
     Only exit 0, `success` as true and an id in the form of a record's id show a new record. Nothing is sent again.
     `why` is a fixed text, and for a refusal also the codes and fields that `refusal_detail` gives. Nothing else that
-    the org or the CLI answered is printed.
+    the org or the CLI answered is printed, except an id that comes with a failure. Every `why` ends with `check_first`,
+    but for a refusal and a CLI that did not start.
     """
+    check_first = "it may exist, so check the org before running again"
     if dry_run:
         print(f"  [DRY RUN] POST {path}")
         print(f"    Body: {json.dumps(body, indent=2)[:200]}...")
@@ -175,9 +177,9 @@ def create_record(path, body, org, dry_run=False):
         except FileNotFoundError:
             return None, "the Salesforce CLI could not be started"
         except OSError:  # it can come after the start
-            return None, "the call to the Salesforce CLI failed: it may exist, so check the org before running again"
+            return None, f"the call to the Salesforce CLI failed: {check_first}"
         except ValueError:
-            return None, "no answer that can be read"
+            return None, f"no answer that can be read: {check_first}"
     finally:
         if tmp_path:
             try:
@@ -188,12 +190,14 @@ def create_record(path, body, org, dry_run=False):
     if isinstance(answer, list):
         return None, f"the org refused it{refusal_detail(answer)}"
     success = isinstance(answer, dict) and answer.get("success") is True
-    if success and result.returncode != 0:
-        return None, ("the Salesforce CLI reported a failure, but its answer looks like a created record: it may exist, "
-                      "so check the org before running again")
     new_id = answer.get("id") if success else None
-    if not isinstance(new_id, str) or not RECORD_ID.fullmatch(new_id):
-        return None, "the answer does not show a new record"
+    is_id = isinstance(new_id, str) and bool(RECORD_ID.fullmatch(new_id))
+    if success and result.returncode != 0:
+        named = f" with the id {new_id}" if is_id else ""
+        return None, ("the Salesforce CLI reported a failure, but its answer looks like a created record"
+                      f"{named}: {check_first}")
+    if not is_id:
+        return None, f"the answer does not show a new record: {check_first}"
     return new_id, None
 
 
