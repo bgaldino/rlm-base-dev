@@ -14,7 +14,9 @@ from typing import Any, Dict, List, Optional
 import requests
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, soql_quote, url_path
+from tasks.soql_utils import (
+    network_reason, option_flag, option_text, project_api_version, soql_quote, url_path, without_org,
+)
 
 from cumulusci.core.keychain import BaseProjectKeychain
 from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -431,7 +433,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             ctx_id = response.get("contextDefinitionId") or response.get("id")
             if ctx_id:
                 return ctx_id
-            self.logger.warning("Create response missing contextDefinitionId: %s", response)
+            self.logger.warning("Create response missing contextDefinitionId: %s", self._shown(response))
         return None
 
     def _run_create_flow(
@@ -650,6 +652,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         }
         return url, headers
 
+    def _shown(self, answer: Any, url: Optional[str] = None) -> str:
+        """What the org answered, without the values that name the org: the log is kept."""
+        return without_org(answer, getattr(self, "org_config", None), url or getattr(self, "instance_url", None))
+
     def _make_request(self, method, url, dry_run=False, record=True, **kwargs) -> Any:
         """Send one request and return its parsed body; raise ``ContextRequestRefused`` if refused.
 
@@ -667,10 +673,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT if method == "get" else _MUTATION_TIMEOUT)
         try:
             response = requests.request(method, url, **kwargs)
-        except requests.RequestException as error:
-            # Read without assuming the org is there: nothing on this line may raise in place of `error`.
-            username = getattr(getattr(self, "org_config", None), "username", None)
-            reason = network_reason(error, url, username)
+        except (requests.RequestException, ValueError) as error:
+            # ValueError: with a netrc file, requests raises it bare for an address it cannot read.
+            reason = network_reason(error, url, getattr(self, "org_config", None))
             raise ContextRequestRefused(f"{method.upper()} {path} failed: {reason}") from error
         body = None
         if response.ok:
@@ -683,7 +688,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             except requests.JSONDecodeError:
                 pass  # not an answer of this API: refused below, with its text
         refused = ContextRequestRefused(
-            f"{method.upper()} {path} was refused (HTTP {response.status_code}): {response.text}"
+            f"{method.upper()} {path} was refused (HTTP {response.status_code}): {self._shown(response.text, url)}"
         )
         refused.text, refused.body = response.text, body
         refused.answered = 400 <= response.status_code < 500 or body is not None
@@ -717,7 +722,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if not context_id:
             raise ContextRequestRefused(
                 f"The lookup of context definition {developer_name} neither returned it nor said there is none: "
-                f"{response}")
+                f"{self._shown(response)}")
         return context_id
 
     def _post_context_nodes(self, context_id: str, payload: Dict[str, Any], dry_run: bool):
@@ -1134,7 +1139,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         record_id = _record_id(response)
         if not record_id:
             raise ContextRequestRefused(
-                f"No id returned for the {what} of {attr_name}, so its traversal is not bound: {response}"
+                f"No id returned for the {what} of {attr_name}, so its traversal is not bound: {self._shown(response)}"
             )
         return record_id
 
@@ -1165,7 +1170,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             answer = exc.body
         if not isinstance(answer, dict) or not isinstance(answer.get("contextDefinitionTransformations"), list):
             raise ContextRequestRefused(
-                f"GET {url_path(url)} answered without the list of linked definitions: {answer}")
+                f"GET {url_path(url)} answered without the list of linked definitions: {self._shown(answer)}")
         names = [t.get("name") for t in answer["contextDefinitionTransformations"]]
         if names:
             self.logger.warning(

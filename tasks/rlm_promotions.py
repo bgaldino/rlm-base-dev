@@ -123,6 +123,11 @@ def state_path(definition_path: str, org_id: str) -> Path:
     return Path(f"{definition_path}.{org_id}.state.json")
 
 
+def without_org_id(text) -> str:
+    """A text that names a state file, with the org id in the file's name replaced: messages and logs are kept."""
+    return re.sub(r"\.[^./\\]+\.state\.json", ".<org_id>.state.json", str(text))
+
+
 def read_state(path: Path, exc=ValueError) -> Optional[Dict]:
     """The state apply recorded, None when there is none; an unreadable file is an error, never overwritten."""
     if not path.exists():
@@ -132,7 +137,7 @@ def read_state(path: Path, exc=ValueError) -> Optional[Dict]:
         return {"deactivated": [str(n) for n in data["deactivated"]], "activated": bool(data["activated"]),
                 "promotion": data.get("promotion")}
     except (OSError, ValueError, KeyError, TypeError) as err:
-        raise exc(f"State file {path} is unreadable ({err}); fix or delete it")
+        raise exc(without_org_id(f"State file {path} is unreadable ({err}); fix or delete it"))
 
 
 def write_state(path: Path, name: str, state: Dict) -> None:
@@ -144,7 +149,7 @@ def state_for(path: Path, name: str, exc=ValueError) -> Optional[Dict]:
     """read_state, refusing a file that records a different promotion than the definition names."""
     state = read_state(path, exc)
     if state and state["promotion"] not in (None, name):
-        raise exc(f"State file {path} belongs to promotion {state['promotion']!r}, "
+        raise exc(f"State file {without_org_id(path)} belongs to promotion {state['promotion']!r}, "
                   f"not {name!r}; use the matching definition or delete it")
     return state
 
@@ -720,7 +725,7 @@ class ManagePromotions(PromotionsProcedureApi):
                 if name not in state["deactivated"]:
                     state["deactivated"].append(name)
                 write_state(spath, defn["name"], state)  # after each one, so a later failure is recoverable
-        self.logger.info("Recorded in %s: %s", str(spath).replace(f".{getattr(self.org_config, 'org_id', None)}.", ".<org_id>."), state)
+        self.logger.info("Recorded in %s: %s", without_org_id(spath), state)
         if not quote_id:
             self.logger.info("No quote_id: refresh and verify skipped. Promotion %s is active.", promo_id)
             return
@@ -740,7 +745,7 @@ class ManagePromotions(PromotionsProcedureApi):
         if reactivate:
             if state is not None and (state["deactivated"] or state["activated"]):
                 raise CommandException(
-                    f"State file {spath} records an apply; revert without -o reactivate so it is used "
+                    f"State file {without_org_id(spath)} records an apply; revert without -o reactivate so it is used "
                     "as recorded (delete the file only if it is stale)."
                 )
             names = [] if reactivate.lower() == "none" else [n.strip() for n in reactivate.split(",") if n.strip()]
@@ -751,7 +756,7 @@ class ManagePromotions(PromotionsProcedureApi):
                 self.logger.info("Promotion not found and nothing recorded: it was never applied, nothing to revert.")
                 return
             raise CommandException(
-                f"No state file {spath} (written by apply on this org). Pass -o reactivate \"<names>\" with the "
+                f"No state file {without_org_id(spath)} (written by apply on this org). Pass -o reactivate \"<names>\" with the "
                 "incumbents apply deactivated (or none) so revert does not guess; add -o deactivate_promotion true "
                 "to also switch the promotion off."
             )
