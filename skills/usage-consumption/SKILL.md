@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "3.0.0"
+  version: "3.1.0"
   writes_org: "true"
   org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license,rate-management-license"
   min_door: "knowledge"
@@ -149,10 +149,12 @@ Rating is asynchronous and multi-stage, and zero pending journals means
 **aggregated, not rated** — rating finishes afterwards in Data Processing Engine
 jobs. **Branch on the exit code, not on the last line of output:**
 
+For a real run whose arguments parsed (a refused one exits `2` before any job check); a dry run's `0` means only that the plan printed.
+
 | Exit | Meaning |
 |---|---|
 | `0` | Journals aggregated **and** rating jobs finished — safe to verify a period past its wait |
-| `1` | Not ready: journals pending, or rating jobs still running |
+| `1` | Not ready: journals pending, rating jobs still running, or no pass ran |
 | `2` | Stalled, no job running: runs paused, a job failed, or (usually) the period closed before the usage was recorded |
 | `3` | Nothing started: the class or flow it calls was not found; the output names which |
 

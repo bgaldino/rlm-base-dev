@@ -156,7 +156,7 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "3.0.0"
+      version: "3.1.0"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license,rate-management-license"
@@ -215,7 +215,7 @@ foundations:
 
     - id: renewal-asset-creation
       path: skills/renewal-asset-creation/SKILL.md
-      version: "2.0.0"
+      version: "2.0.1"
       min_door: "workstation"
       full_doors: "build"
       org_needs: "billing-license"
@@ -243,7 +243,7 @@ foundations:
 
     - id: rlm-business-apis
       path: skills/rlm-business-apis/SKILL.md
-      version: "2.1.4"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "workstation"
       org_needs: "none"
@@ -806,7 +806,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.3.0"
+      version: "2.3.1"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "build-support"

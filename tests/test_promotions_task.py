@@ -557,6 +557,21 @@ class FlowTests(unittest.TestCase):
         self.assertFalse(self.writes(t))
         self.assertEqual(Path(self.path + ".00Dorg.state.json").read_text(), "{not json")
 
+    def test_a_state_file_that_is_not_plain_utf8_is_refused_and_kept(self):
+        good = json.dumps({"deactivated": ["Old"], "activated": True, "promotion": "P"})
+        cases = {"a byte-order mark": b"\xef\xbb\xbf" + good.encode(),
+                 "UTF-16": good.encode("utf-16"),
+                 "a lone surrogate": good.encode().replace(b'"P"', b'"P\xed\xa0\x80"')}
+        for name, content in cases.items():
+            for operation in ("apply", "revert"):
+                with self.subTest(name=name, operation=operation):
+                    Path(self.path + ".00Dorg.state.json").write_bytes(content)
+                    t = self.task([], operation=operation)
+                    with self.assertRaisesRegex(Exception, "unreadable"):
+                        t._run_task()
+                    self.assertFalse(self.writes(t))
+                    self.assertEqual(Path(self.path + ".00Dorg.state.json").read_bytes(), content)
+
     def test_revert_refuses_without_state_and_accepts_explicit_names(self):
         promos = [{"Id": "old1", "Name": "Old", "IsActive": False},
                   {"Id": "new1", "Name": "P", "IsActive": True}]

@@ -34,7 +34,8 @@ so it is not reintroduced:
    the shared Home page, so a restricted persona can run it and get a verdict scoped to
    their own view. **Narrowed:** Fresh is withdrawn to Not comparable, naming the object,
    when a table reads an object whose sharing can hide rows from the caller (Private, or
-   controlled by a Private master) and the caller lacks View All. On 264 that is IndexRate
+   controlled by a Private master) and the caller lacks View All Data and has neither View All nor
+   Modify All on the object. On 264 that is IndexRate
    and BindingObjectRateCardEntry for the salesrep persona (7 tables). Every probed object
    counts, including those a source criterion traverses. Still unchecked: restriction rules
    and external users' sharing.
@@ -57,8 +58,9 @@ guessing: an unnecessary refresh is cheap, a false all-clear is not. Over-refusi
 "Not comparable" is the intended failure direction.
 
 ⚠ **That is a scoped claim, not a guarantee, and the two open limits above are exactly
-why.** A deleted source row and a row hidden from the caller by sharing are both invisible
-to a timestamp probe, so either can leave a genuinely stale table reported **Fresh**. No
+why.** A deleted source row is invisible to a timestamp probe, and so is a row hidden from
+the caller in a way the check does not detect (limit 3: restriction rules and external users'
+sharing are still unchecked), so either can leave a genuinely stale table reported **Fresh**. No
 amount of refusing helps there — the check never sees the change to refuse over it. Treat
 a Fresh verdict as a readiness signal about what the caller can see, not as proof the
 table is current, and **do not present it as one**: it is not a substitute for refreshing

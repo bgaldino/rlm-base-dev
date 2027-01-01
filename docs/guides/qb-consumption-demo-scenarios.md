@@ -41,7 +41,7 @@ run, and closed with the daily run of 30 December [Measured: 2026-12-28 to 2026-
 Developer shape scratch org, one asset, the default period boundary].
 So a period past its wait gets one attempt per account: a run closes it with whatever was
 recorded by then, which is nothing if you orchestrate before consuming. The periods still open, the current one and one inside its wait, take
-usage but can't settle yet. For a settled result now, reset the account and rebuild the asset, or use a fresh account.
+usage but can't settle yet. For a settled result now, [reset the account](usage-consumption-runbook.md#step-5--reset) (admins only) and rebuild the asset, or use a fresh account.
 
 ### 2. Book usage into a PAST period
 

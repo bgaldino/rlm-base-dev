@@ -10,7 +10,7 @@ metadata:
   area: transactions
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
-  version: "2.0.0"
+  version: "2.0.1"
   writes_org: "true"
   destructive: "true"
   min_door: "workstation"

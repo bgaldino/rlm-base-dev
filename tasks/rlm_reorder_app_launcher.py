@@ -17,7 +17,7 @@ from pathlib import Path
 import requests
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_flag, option_text, project_api_version, requested_names, split_names
+from tasks.soql_utils import option_flag, option_text, project_api_version, requested_names, split_names, without_org
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -230,8 +230,8 @@ class ReorderAppLauncher(BaseSalesforceTask):
             text=True,
         )
         if result.returncode != 0:
-            self.logger.error("Robot stdout: %s", result.stdout[-3000:])
-            self.logger.error("Robot stderr: %s", result.stderr[-1000:])
+            self.logger.error("Robot stdout: %s", without_org(result.stdout, self.org_config)[-3000:])
+            self.logger.error("Robot stderr: %s", without_org(result.stderr, self.org_config)[-1000:])
             raise RuntimeError(
                 f"App Launcher reorder Robot test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."
