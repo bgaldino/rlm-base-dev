@@ -151,7 +151,7 @@ def create_record(path, body, org, dry_run=False):
     Only exit 0, `success` as true and an id in the form of a record's id show a new record. Nothing is sent again.
     `why` is a fixed text, and for a refusal also the codes and fields that `refusal_detail` gives. Nothing else that
     the org or the CLI answered is printed, except an id that comes with a failure. Every `why` ends with `check_first`,
-    but for a refusal and a CLI that did not start.
+    but for a refusal and a CLI that did not start. A refusal is a list of errors, each with a code that is not blank.
     """
     check_first = "it may exist, so check the org before running again"
     if dry_run:
@@ -187,7 +187,9 @@ def create_record(path, body, org, dry_run=False):
             except OSError:
                 pass
 
-    if isinstance(answer, list):
+    if (isinstance(answer, list) and answer
+            and all(isinstance(error, dict) and isinstance(error.get("errorCode"), str)
+                    and error["errorCode"].strip() for error in answer)):
         return None, f"the org refused it{refusal_detail(answer)}"
     success = isinstance(answer, dict) and answer.get("success") is True
     new_id = answer.get("id") if success else None

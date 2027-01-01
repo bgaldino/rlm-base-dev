@@ -877,7 +877,6 @@ REFUSALS = [
     (REFUSED, " (INVALID_FIELD, fields: Foo__c)"),
     *((json.dumps([{"errorCode": odd, "fields": ["Foo__c", odd], "message": "MARKER"}]), " (fields: Foo__c)")
       for odd in ("MARKER one", "MARKER\n", "MARKER/x")),
-    (json.dumps(["MARKER"]), ""),
 ]
 
 CHECK_FIRST = ": it may exist, so check the org before running again"
@@ -894,6 +893,9 @@ NO_PROOF = [
     ((1, NEW), NAMED), ((9, NEW), NAMED), ((1, '{"id": null, "success": true}'), MAY_EXIST),
     ((1, '{"id": "MARKER", "success": true}'), MAY_EXIST), ("MARKER", NOT_READ), ("", NOT_READ),
     ((1, '{"id": "0jJ000000000009AAA", "success": false}'), NOT_SHOWN), ((1, "{}"), NOT_SHOWN),
+    *(((1, json.dumps(odd)), NOT_SHOWN) for odd in (  # a list that is no refusal
+        [], ["MARKER"], [{"errorCode": " "}], [{"errorCode": 7}], [{"message": "MARKER"}],
+        [*json.loads(REFUSED), "MARKER"], [*json.loads(REFUSED), {"errorCode": ""}])),
     (REFUSED, "the org refused it (INVALID_FIELD, fields: Foo__c)"),
 ]
 
