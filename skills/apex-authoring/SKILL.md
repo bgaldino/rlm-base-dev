@@ -161,17 +161,24 @@ this repo", so read each hit rather than counting it. Apex tests run in an org (
 ### Org read-back
 
 - **An anonymous script you ran** (`sf apex run --file <script> --target-org <sf_alias_or_username>`, or its CCI
-  task). Wait for: none when the script only does DML; otherwise the work it starts, such as a queued job or a flow
-  that its DML triggers. A successful run says nothing about rows that partial-success DML refused, so query the
-  object and the fields the script sets. After `activateRatingRecords.apex`, for example, run
-  `sf data query -q "SELECT Status, COUNT(Id) FROM ProductUsageResource GROUP BY Status" --target-org <sf_alias_or_username>`
-  and expect no `Draft` row, or a known reason for each; after a delete script, expect no row of each object it deletes. When the script sets
-  known values on records you can name, use `scripts/verify_org_state.py` (`AGENTS.md` → **Writes to an Org**).
+  task). A successful run says nothing about rows that partial-success DML refused, so query what the script set.
+  - Wait for: none, only when the script does DML and starts nothing. When it starts asynchronous work (a queued job, a
+    batch chain, a flow that its DML triggers), wait as the skill that owns that work says. A consume script that starts
+    rating, for example, returns before any result exists: use the terminal and failed-job checks in
+    [`usage-consumption` → Org read-back](../usage-consumption/SKILL.md#org-read-back).
+  - Activation: query every object the script activates. After `activateRatingRecords.apex`, run both
+    `sf data query -q "SELECT Status, COUNT(Id) FROM ProductUsageResource GROUP BY Status" --target-org <sf_alias_or_username>`
+    and the same query on `ProductUsageGrant`. Expect in each no `Draft` row, or a known reason for each.
+  - Deletion: query the set the script selects, with its own filter and exclusions, not the whole object, and expect no
+    row. A run that stopped on its row budget is not complete. The Reset item of
+    [the same read-back](../usage-consumption/SKILL.md#org-read-back) is a worked, scoped comparison.
+  - When the script sets known values on records you can name, use `scripts/verify_org_state.py` (`AGENTS.md` →
+    **Writes to an Org**).
 
 ## Sub-files
 
 - [`anonymous-scripts.md`](references/anonymous-scripts.md): read before you write or change a script under
-  `scripts/apex/`. Activation and deletion order, errors only anonymous Apex has, file names.
+  `scripts/apex/`. Activation and deletion order, errors that scripts here run into, file names.
 
 ## Related
 
