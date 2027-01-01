@@ -467,6 +467,11 @@ class TestCheckOrg:
 QUERY_FAILED = "ERROR: a query to the org failed, or its answer could not be read\n"
 
 
+def whole(rows, **result):
+    """What `sf data query --json` prints for a query of which these are all the rows."""
+    return json.dumps({"status": 0, "result": {"records": rows, "totalSize": len(rows), "done": True, **result}})
+
+
 class TestRunQuery:
     @pytest.fixture
     def answer(self, monkeypatch):
@@ -483,16 +488,25 @@ class TestRunQuery:
 
     @pytest.mark.parametrize("records", [[], [{"Id": "1"}, {"Id": "2"}]])
     def test_records(self, answer, capsys, records):
-        assert answer(json.dumps({"status": 0, "result": {"records": records}})) == records
+        assert answer(whole(records)) == records
         assert capsys.readouterr() == ("", "")
 
     @pytest.mark.parametrize("stdout", [
         OSError("MARKER"), UnicodeDecodeError("utf-8", b"MARKER", 0, 1, "MARKER"), "", "MARKER", "null", '["MARKER"]',
         '{"status": 0}', '{"status": 0, "result": "MARKER"}', '{"status": 0, "result": {"records": null}}',
-        '{"status": 0, "result": {"records": ["MARKER"]}}', '{"result": {"records": []}}',
+        whole(["MARKER"]), whole([]).replace('"status": 0, ', ""),
     ])
     def test_unreadable_answer(self, answer, capsys, stdout):
         assert answer(stdout) is None
+        assert capsys.readouterr() == ("", QUERY_FAILED)
+
+    @pytest.mark.parametrize("stdout, code", [
+        (whole([{"Id": "1"}]), 1), (whole([{"Id": "1"}]), 9), (whole([]), 9),
+        (whole([{"Id": "1"}], done=False), 0), (whole([{"Id": "1"}], done="true"), 0), (whole([{"Id": "1"}], done=None), 0),
+        (whole([{"Id": "1"}], totalSize=2), 0), (whole([], totalSize=1), 0), (whole([{"Id": "1"}], totalSize=None), 0),
+    ])
+    def test_rows_that_may_not_be_all(self, answer, capsys, stdout, code):
+        assert answer(stdout, code) is None
         assert capsys.readouterr() == ("", QUERY_FAILED)
 
     @pytest.mark.parametrize("name, shown", [
@@ -559,7 +573,7 @@ if rows is None:
     print(json.dumps({{"status": 1, "name": "INVALID_FIELD", "message": "MARKER for the org o", "stack": "MARKER"}}))
     print("MARKER on stderr", file=sys.stderr)
     sys.exit(1)
-print(json.dumps({{"status": 0, "result": {{"records": rows}}}}))
+print(json.dumps({{"status": 0, "result": {{"records": rows, "totalSize": len(rows), "done": True}}}}))
 """
 
 
@@ -763,16 +777,15 @@ REFUSALS = [
 @pytest.fixture
 def script(monkeypatch, capsys, tmp_path):
     """Run a script's main(). Each `sf api request` takes the next of `posts`, a text or an error to raise; a query of
-    the formulas or of the mapper gives `rows`, or fails when that is None."""
-    def run(module, *words, posts=(), rows=()):
+    the formulas or of the mapper gives `rows`, or fails when that is None; `result` changes that query's result."""
+    def run(module, *words, posts=(), rows=(), **result):
         calls, left = [], list(posts)
 
         def sf(command, **options):
             calls.append(command)
             if command[1:3] == ["data", "query"]:
                 if "FROM Organization" in command[4] or rows is not None:
-                    return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps(
-                        {"status": 0, "result": {"records": list(rows or [])}}))
+                    return SimpleNamespace(returncode=0, stderr="", stdout=whole(list(rows or []), **result))
                 return SimpleNamespace(returncode=1, stderr="MARKER", stdout=json.dumps(
                     {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}))
             body = Path(command[command.index("--body") + 1][1:]).read_text()
@@ -946,6 +959,11 @@ class TestExecute:
     def test_type_not_known_is_not_run(self, execute, rows, says):
         ran = execute(rows=rows)
         assert (ran.code, ran.sent, ran.out, ran.err) == (1, [], "", f"Org: o\n{says}")
+
+    @pytest.mark.parametrize("result", [{"totalSize": 2}, {"totalSize": 2, "done": False}])
+    def test_a_type_query_without_all_its_rows_runs_nothing(self, execute, result):
+        ran = execute(rows=[self.EXTRACT], posts=["{}"], **result)
+        assert (ran.code, ran.sent, ran.out, ran.err) == (1, [], "", f"Org: o\n{QUERY_FAILED}")
 
     @pytest.mark.parametrize("answer, says", [
         *(((1, text), f"the call that runs the ODT failed{shown}") for text, shown in REFUSALS),
