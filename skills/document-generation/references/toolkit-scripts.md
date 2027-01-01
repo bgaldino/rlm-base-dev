@@ -30,13 +30,15 @@ paths on this page, but not every one. [Measured: 2026-12-31, 264, scratch, one 
 |---|---|---|
 | List templates, show one (`--json`) | reads | `python3 "<skill_dir>/scripts/docgen_template_manage.py" list --target-org <sf_alias_or_username>`, or `status <name>` |
 | Activate, deactivate | writes | `python3 "<skill_dir>/scripts/docgen_template_manage.py" activate <name> --target-org <sf_alias_or_username>`, or `deactivate <name>` |
-| Upload a file, or replace it with deactivate and reactivate | writes | `python3 "<skill_dir>/scripts/docgen_template_manage.py" upload <name> <file.docx> --target-org <sf_alias_or_username>`, or `replace <name> <file.docx>` |
-| Create or update a template (ODT and context options in `--help`) | writes | `python3 "<skill_dir>/scripts/docgen_template_manage.py" create <name> <file.docx> --target-org <sf_alias_or_username>`, or `update <name>` |
+| Upload a file, or replace it (an active template is deactivated, then reactivated) | writes | `python3 "<skill_dir>/scripts/docgen_template_manage.py" upload <name> <file.docx> --target-org <sf_alias_or_username>`, or `replace <name> <file.docx>` |
+| Create or update a template (updating an active one needs `--reactivate`) | writes | `python3 "<skill_dir>/scripts/docgen_template_manage.py" create <name> <file.docx> --target-org <sf_alias_or_username>`, or `update <name> --extract-odt <odt_name>` |
 | Download a template's file or a generated one | reads | `python3 "<skill_dir>/scripts/docgen_template_manage.py" download --template <name> --target-org <sf_alias_or_username> --output <file>`, or `--version-id <id>` |
 | Generate a document (`--title`, `--no-convert`, `--timeout`, `--json`) | writes | `python3 "<skill_dir>/scripts/docgen_template_generate.py" --record-id <id> --template-id <id> --target-org <sf_alias_or_username>` |
 | List a `.docx` file's tokens (`--json`) | none | `python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" <file.docx>` |
 | Compare them with a Transform's items | reads | `python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" <file.docx> --validate-transform <odt_name> --target-org <sf_alias_or_username>` |
-| Build, change or audit a `.docx` (`--example` prints a layout) | none | `python3 "<skill_dir>/scripts/docgen_template_build.py" create <layout.json> --output <file.docx>`, `replace <file.docx> --tokens <json>` or `audit <file.docx>` |
+| Build, change or audit a `.docx` (`--example` prints a layout) | none | `python3 "<skill_dir>/scripts/docgen_template_build.py" create <layout.json> --output <file.docx>`, `replace <file.docx> --tokens <json> -o <out.docx>` or `audit <file.docx>` |
+
+Each subcommand's `--help` lists the options the table leaves out.
 
 `build replace` and `build audit` read the body and its tables, not headers or footers; `extract_tokens` reads those too.
 
@@ -73,7 +75,6 @@ it, and options are spelled out in full.
 | inspect_hierarchy | no depth violation of HIGH severity | such a violation, a mapper the org does not hold, or a failed query | the same as validate |
 | execute | the ODT ran and answered | the org holds no ODT of that name, its type could not be told, or the call failed | wrong options, an input file that cannot be used, an ODT of another type, no `sf` CLI, or an org that cannot be read |
 | create | the ODT and all its items were created (or `--dry-run`, `--example`) | the ODT or an item is not shown to be created | wrong options, a spec that cannot be used, no `sf` CLI, or an org that cannot be read |
-
 | template_manage | done, `--dry-run`, or nothing to change | a failed query, a template, or a file to download, that the org does not hold, a write that the org refused or that is not proven, a download into a folder whose file system takes no hard link | wrong options, a local file that is missing, not a ZIP archive, not writable or already there, no `sf` CLI, no `requests` package, an org that cannot be read, or `upload`/`replace` with a library file whose title only starts with the template's name |
 | template_generate | the document was generated (or `--dry-run`) | a template the org does not hold, a failed lookup, a process that is not shown to be created, that ended in failure, that could not be read five times in a row, or that did not end within `--timeout` | wrong options, no `sf` CLI, or an org that cannot be read |
 | template_extract_tokens | done, also when the template and the mapper differ | a mapper the org does not hold, or a failed query | wrong options, a template that is missing or not a readable `.docx`, no `sf` CLI, or an org that cannot be read |
@@ -122,7 +123,7 @@ shows success and an id; otherwise the line says that it "is not shown to be cre
 ## Download
 
 Without `--output`, the file goes to the current folder under the base name of a name from the org: with `--template`, the
-template's name and `.docx`; with `--version-id`, the version's title and extension (`.bin` if it has none). Before it
+template's name and `.docx`; with `--version-id`, the version's title and extension (`.bin` if it has none; `download.bin` with no version row). Before it
 asks for a token or the file, the command checks the destination: an existing name, a dangling link too, is exit 2, unless
 `DOCGEN_FORCE_OVERWRITE` is exactly `1`. A destination that cannot be examined (a folder without search permission, for
 example) is `cannot write the file`, exit 2, at the same point. The queries that find the file have run by then.

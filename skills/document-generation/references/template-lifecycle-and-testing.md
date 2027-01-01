@@ -64,7 +64,7 @@ python3 "<skill_dir>/scripts/docgen_template_manage.py" list --target-org dev-sc
 # Show detail for a specific template
 python3 "<skill_dir>/scripts/docgen_template_manage.py" status RLM_QuoteProposal --target-org dev-scratch
 
-# Full replace lifecycle (deactivate → upload → reactivate)
+# Replace the file (an active template is deactivated, then reactivated; a Draft stays Draft)
 python3 "<skill_dir>/scripts/docgen_template_manage.py" replace RLM_QuoteProposal template.docx --target-org dev-scratch
 
 # Download template source .docx

@@ -42,7 +42,7 @@ sf data query -q "SELECT Id, Name FROM Quote WHERE Name LIKE 'Sample Quote 0%'" 
 ```
 
 The three template steps are the `document-generation` skill's; its `create` prints the template id and its generate
-script the ContentVersion id.
+script prints the file's id when the process returns one.
 
 Deploy the context once: a second deploy would drop the links, which an active version refuses. The seed script can run
 again; it makes only what is missing.
