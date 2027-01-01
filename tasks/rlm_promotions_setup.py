@@ -114,8 +114,12 @@ def context_refusal(procedure: str, library: Optional[Dict], definition: Optiona
                                 or library.get("ContextDefinitionName") != TRANSACTION_CONTEXT):
         where = library.get("ContextDefinitionName") if isinstance(library, dict) else None
         where = where if isinstance(where, str) and where else "no readable context"  # other data is never shown
-        return (f"Rule library {TRANSACTION_LIBRARY} is on {where}, not on {TRANSACTION_CONTEXT}, which this flow makes it on, and this flow never changes a library. "
-                f"Delete rule library {TRANSACTION_LIBRARY} and run the flow again.")
+        return (f"Rule library {TRANSACTION_LIBRARY} is on {where}, not on {TRANSACTION_CONTEXT}, which this flow makes "
+                "it on; this flow completes an existing Draft and changes no other library. Delete that library and run "
+                "the flow again if it can be deleted: one that a pricing procedure names, or that ever held a compiled "
+                "promotion, cannot be (skills/promotions/references/post-spin-runbook.md#delete-by-hand). Otherwise "
+                "this flow cannot set promotions up on this org: leave that library in place and use manage_promotions "
+                "on its own, with ruleLibraryName.")
     if definition is None:
         return ""
     rows = definition.get("contextDefinitions") if isinstance(definition, dict) else None

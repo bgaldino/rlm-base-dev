@@ -40,6 +40,12 @@ MADE = "2026-01-02T00:00:00.000+0000"
 FIELD = mod.DEFAULT_LIBRARY_FIELD
 SHIPPED, SHIPPED_LABEL = promo.DEFAULT_PROCEDURE, promo.DEFAULT_PRICING_PROCEDURE
 GROUPS = ("Parent", "Line Rewards", "Cross Line Rewards", "Cart Rewards")
+# What a refusal of this flow's library on another context says is left to do.
+OTHER_CONTEXT_ADVICE = (r"this flow completes an existing Draft and changes no other library\. Delete that library and "
+                        r"run the flow again if it can be deleted: one that a pricing procedure names, or that ever "
+                        r"held a compiled promotion, cannot be \(skills/promotions/references/post-spin-runbook\.md"
+                        r"#delete-by-hand\)\. Otherwise this flow cannot set promotions up on this "
+                        r"org: leave that library in place and use manage_promotions on its own, with ruleLibraryName")
 
 
 def resp(body=None, status=200):
@@ -448,7 +454,7 @@ class Setup(unittest.TestCase):
         org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]})
         org.add_library(OURS, "Other_Context")
         self.refused(org, mod.ManagePromotionExecutionStep, f"Rule library {OURS} is on Other_Context, not on "
-                     f"{mod.TRANSACTION_CONTEXT}.*Delete rule library {OURS}", real_save=True)
+                     f"{mod.TRANSACTION_CONTEXT}.*{OTHER_CONTEXT_ADVICE}", real_save=True)
         # With no library yet, the first step compares with the context the flow makes it on, before any write.
         for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary):
             org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
@@ -472,7 +478,7 @@ class Setup(unittest.TestCase):
                           procedure_context="My_Context")
                 org.add_library(OURS, "My_Context")
                 self.refused(org, cls, f"Rule library {OURS} is on My_Context, not on {mod.TRANSACTION_CONTEXT}, "
-                             f"which this flow makes it on.*Delete rule library {OURS}.*This task changed no "
+                             f"which this flow makes it on; {OTHER_CONTEXT_ADVICE}.*This task changed no "
                              "promotions setup")
 
     def test_only_steps_1_and_8_compare_a_library_not_made_yet_with_the_transaction_context(self):
@@ -792,7 +798,7 @@ class Setup(unittest.TestCase):
     def test_our_name_on_another_context_is_refused(self):
         org = Org()
         org.add_library(OURS, context="Other")
-        self.refused(org, mod.CreatePromotionsTransactionLibrary, f"Rule library {OURS} is on Other, not on {mod.TRANSACTION_CONTEXT}.*Delete rule library")
+        self.refused(org, mod.CreatePromotionsTransactionLibrary, f"Rule library {OURS} is on Other, not on {mod.TRANSACTION_CONTEXT}.*{OTHER_CONTEXT_ADVICE}")
 
     # --- the step -----------------------------------------------------------------------------------
     def test_the_step_needs_its_library(self):
