@@ -230,6 +230,29 @@ for words in (["--org", "x"], ["--org=x"], ["--target-org", "x", "--org", "y"]):
     expect(f"{' '.join(words)} ends exit 2 with one line naming --target-org", org_option(*words),
            (2, "ERROR: --org is now --target-org; give the org with --target-org\n"))
 
+
+
+def org_refused(why, *words):
+    """Whether main() ended exit 2 with the one line that `why` begins."""
+    code, err = org_option(*words)
+    return (code, err.count("\n")) == (2, 1) and err.startswith(
+        f"verify_backdated_billing.py: error: --target-org {why}")
+
+
+for words in (["--target-org", "x", "--target-org", "y"], ["--target-org=x", "--target-org=x"]):
+    expect(f"a second org is refused: {' '.join(words)}", org_refused("is given more than once", *words), True)
+for blank in ("", "  "):
+    expect(f"a blank org is refused: {blank!r}", org_refused("is blank", "--target-org", blank), True)
+for char in "\n\t\0":
+    words = ("--target-org", f"first{char}second")
+    expect(f"a control character in the org is refused: {char!r}", org_refused("holds a control character", *words), True)
+    expect(f"and its value is not printed: {char!r}", [w in org_option(*words)[1] for w in ("first", "second")], [False] * 2)
+code, err = org_option("--target", "x")
+expect("a short form of --target-org is refused", (code, "are required: --target-org" in err), (2, True))
+code, err = org_option("--target-org", "x", "--eff", "2026-08-01")
+expect("a short form of another option is refused", (code, "unrecognized arguments: --eff" in err), (2, True))
+
+
 A18, O18, O18B = "02ie60000038WQnAAM", "801e600000BopYrAAJ", "801e600000Bopk9AAB"
 expect("UI transfer with one order is refused",
        args_error("--scenario", "transfer", "--asset", A18, "--order", O18), True)
@@ -515,5 +538,105 @@ def builder_argv(org):
 
 argv = builder_argv("given-org")
 expect("the builder is called with --target-org and the org", argv[1:4], [vb.BUILDER, "--target-org", "given-org"])
+
+
+# A dry run prints the fixed steps of its path and calls nothing that writes.
+ASSET, ORDER, QUOTE = "02iA00000000001AAA", "801A00000000001AAA", "0Q0A00000000001AAA"
+
+
+class Sent(Exception):
+    """Ends a run at its first write."""
+
+
+def dry_run(*words, rows=({"Id": "001A"},)):
+    """(exit code, the steps printed after the line that says nothing is sent, the objects read, the writes called)."""
+    writes, read, out = [], [], io.StringIO()
+
+    def write(name):
+        def call(*args, **kwargs):
+            writes.append(name)
+            raise Sent(name)
+        return call
+
+    def query(org, soql):
+        read.append(soql.split(" FROM ")[1].split()[0])
+        return list(rows)
+
+    real = {name: getattr(vb, name) for name in ("sf_rest", "sf_apex", "create_order", "invocable", "subprocess", "sf_query")}
+    for name in ("sf_rest", "sf_apex", "create_order", "invocable"):
+        setattr(vb, name, write(name))
+    vb.subprocess, vb.sf_query = types.SimpleNamespace(run=write("the builder")), query
+    real_argv, real_out = sys.argv, sys.stdout
+    sys.argv = ["verify_backdated_billing.py", "--target-org", "x", "--account", "A", "--dry-run", *words]
+    sys.stdout = out
+    try:
+        code = vb.main()
+    except SystemExit as exc:
+        code = exc.code
+    except Exception as exc:
+        code = type(exc).__name__
+    finally:
+        sys.argv, sys.stdout = real_argv, real_out
+        for name, value in real.items():
+            setattr(vb, name, value)
+    lines = out.getvalue().splitlines()
+    steps = lines[lines.index(PLAN) + 1:] if PLAN in lines else lines
+    return code, [step.split(". ", 1)[-1] for step in steps], read, writes
+
+
+PLAN = "dry run: nothing is sent; a real run would take these steps, in this order:"
+BUILD = (f"build the asset: {sys.executable} {vb.BUILDER} --target-org x --accounts A --sku QB-API-PROD --start 2026-05-01 "
+         "--end 2027-04-30 --quantity {} --billing-frequency Monthly --skip-usage-verify")
+FIRST = "generate and post the invoice(s) for the new asset's billing schedules due by 2026-10-28"
+USES = f"uses --asset {ASSET}: no build and no first invoice"
+FROM_QUOTE = "create an order from the quote"
+ACTIVATE = "fill the order's billing and shipping fields, then activate it"
+BILL = "generate and post the invoice(s) for the new billing schedules due by 2026-10-28"
+BUILT = [BUILD.format(1), FIRST]
+PATHS = {
+    "amend-up": ([], ["initiateAmendment: quantity +1, effective 2026-08-01"]),
+    "amend-down": ([], ["initiateAmendment: quantity -1, effective 2026-08-01"]),
+    "cancel": ([], ["initiateCancellation: effective 2026-08-01"]),
+    "renew-early": (["--renewal-ramp-years", "2"],
+                    ["initiateRenewal: effective 2026-08-01, as a Yearly ramp of 2 segments", FROM_QUOTE]),
+    "billing-frequency": ([], ["initiateAmendment: quantity 0, effective 2026-08-01",
+                               "set the quote line's QuoteAction to FieldAmendment (Apex)",
+                               "place the quote line with billing frequency Quarterly", FROM_QUOTE]),
+    "swap": (["--to-sku", "S2"], ["swap: to S2 (Term Annual), effective 2026-08-01", FROM_QUOTE]),
+    "upgrade": (["--to-sku", "S2"], ["upgrade: to S2 (Term Annual), effective 2026-08-01", FROM_QUOTE]),
+    "downgrade": (["--to-sku", "S2"], ["downgrade: to S2 (Term Annual), effective 2026-08-01", FROM_QUOTE]),
+}
+for scenario, (words, action) in PATHS.items():
+    first = [BUILD.format(2), FIRST] if scenario == "amend-down" else BUILT
+    expect(f"a dry run of {scenario} reads the account, writes nothing and prints its steps",
+           dry_run("--scenario", scenario, *words), (0, [*first, *action, ACTIVATE, BILL], ["Account"], []))
+code, steps, read, writes = dry_run("--scenario", "renew-expired")
+expect("and of renew-expired, whose asset has ended", (code, steps[1:], read, writes),
+       (0, [FIRST, "initiateRenewal: effective 2026-08-01", ACTIVATE, BILL], ["Account"], []))
+expect("its build ends the day before the effective date", "--start 2025-08-01 --end 2026-07-31" in "".join(steps[:1]), True)
+TRANSFER = ["fill the billing and shipping fields of the source order, then activate it; then the same for the target order",
+            BILL + ", one run per account"]
+expect("a dry run of transfer", dry_run("--scenario", "transfer", "--target-account", "B"),
+       (0, [*BUILT, "initiateTransfer: to account 'B', effective 2026-08-01", *TRANSFER], ["Account"], []))
+expect("a dry run of rollback", dry_run("--scenario", "rollback"),
+       (0, [*BUILT, "initiateAmendment: quantity +1, effective 2026-08-01", ACTIVATE, BILL,
+            "initiateRollBackLastAction: the run passes if the platform refuses it"], ["Account"], []))
+expect("a dry run of --prepare-only has the build and its invoice only",
+       dry_run("--scenario", "cancel", "--prepare-only"), (0, BUILT, ["Account"], []))
+expect("a dry run of a ramp gives the builder the ramp",
+       "".join(dry_run("--scenario", "cancel", "--ramp-years", "2", "--ramp-quantities", "1,2")[1][:1]).endswith(
+           "--end 2028-04-30 --quantity 1 --billing-frequency Monthly --skip-usage-verify --ramp-years 2 "
+           "--ramp-quantities 1.0,2.0 --ramp-kind line"), True)
+expect("a dry run with --asset reads the asset too, and builds nothing",
+       dry_run("--scenario", "cancel", "--asset", ASSET, rows=[{"Id": ASSET}]),
+       (0, [USES, "initiateCancellation: effective 2026-08-01", ACTIVATE, BILL], ["Account", "Asset"], []))
+expect("a dry run with --order runs no action",
+       dry_run("--scenario", "cancel", "--asset", ASSET, "--order", ORDER, rows=[{"Id": ASSET}]),
+       (0, [USES, f"uses --order {ORDER}", ACTIVATE, BILL], ["Account", "Asset"], []))
+expect("and with a quote id it plans the order",
+       dry_run("--scenario", "cancel", "--asset", ASSET, "--order", QUOTE, rows=[{"Id": ASSET}])[1][1:3],
+       [f"create an order from quote {QUOTE}", ACTIVATE])
+expect("an account that is not found stops a dry run as it stops a real run",
+       (lambda got: (got[0], got[3]))(dry_run("--scenario", "cancel", rows=[])), (1, []))
 
 sys.exit(harness.finish())

@@ -46,6 +46,8 @@ Run from the repo root, e.g.::
 
     python scripts/backdated_arc/verify_backdated_billing.py --target-org <sf-alias> \\
         --scenario cancel --account "Apex Dynamics"
+
+Add ``--dry-run`` to print the steps of that run and send nothing.
 """
 import argparse
 import datetime as dt
@@ -58,7 +60,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from build_quote_to_asset import (  # noqa: E402
-    API, OrgOptionParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
+    API, OneOrg, OrgOptionParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
 )
 from soql_literal import is_record_id  # noqa: E402
 
@@ -154,15 +156,20 @@ def assets(org, acct, sku):
                          "ORDER BY CreatedDate")
 
 
-def build_asset(org, account, acct, sku, start, end, quantity, ramp_years=0, ramp_quantities=None, ramp_kind="line"):
-    if assets(org, acct, sku):
-        raise StepError(f"{account} already has a {sku} asset; pass --asset or use another account")
+def builder_command(org, account, sku, start, end, quantity, ramp_years=0, ramp_quantities=None, ramp_kind="line"):
     cmd = [sys.executable, BUILDER, "--target-org", org, "--accounts", account, "--sku", sku,
            "--start", start.isoformat(), "--end", end.isoformat(), "--quantity", str(quantity),
            "--billing-frequency", "Monthly", "--skip-usage-verify"]
     if ramp_years:
         cmd += ["--ramp-years", str(ramp_years), "--ramp-quantities", ",".join(str(q) for q in ramp_quantities),
                 "--ramp-kind", ramp_kind]
+    return cmd
+
+
+def build_asset(org, account, acct, sku, start, end, quantity, ramp_years=0, ramp_quantities=None, ramp_kind="line"):
+    if assets(org, acct, sku):
+        raise StepError(f"{account} already has a {sku} asset; pass --asset or use another account")
+    cmd = builder_command(org, account, sku, start, end, quantity, ramp_years, ramp_quantities, ramp_kind)
     log(f"build        {sku} x{quantity} {start} -> {end}")
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     if p.returncode:
@@ -856,9 +863,51 @@ def scenario_defaults(scenario, effective, years=1):
     return start, end, 2 if scenario == "amend-down" else 1
 
 
+def planned_steps(args, effective, start, end, quantity):
+    """What a run of these arguments does after its first reads, in order, for --dry-run."""
+    invoice = "generate and post the invoice(s) for the new {} schedules due by " + str(TODAY)
+    activate = "fill the order's billing and shipping fields, then activate it"
+    if args.asset:
+        steps = [f"uses --asset {args.asset}: no build and no first invoice"]
+    else:
+        command = builder_command(args.target_org, args.account, args.sku, start, end, quantity,
+                                  args.ramp_years, args.ramp_quantities, args.ramp_kind)
+        steps = [f"build the asset: {shlex.join(command)}", invoice.format("asset's billing")]
+    if args.prepare_only:
+        return steps
+    on, from_quote = f"effective {effective}", "create an order from the quote"
+    ramp = f", as a Yearly ramp of {args.renewal_ramp_years} segments" if args.renewal_ramp_years else ""
+    swap = [f"{args.scenario}: to {args.to_sku} ({args.selling_model}), {on}", from_quote]
+    actions = {
+        "amend-up": [f"initiateAmendment: quantity +1, {on}"],
+        "amend-down": [f"initiateAmendment: quantity -1, {on}"],
+        "rollback": [f"initiateAmendment: quantity +1, {on}"],
+        "cancel": [f"initiateCancellation: {on}"],
+        "renew-expired": [f"initiateRenewal: {on}"],
+        "renew-early": [f"initiateRenewal: {on}{ramp}", from_quote],
+        "billing-frequency": [f"initiateAmendment: quantity 0, {on}",
+                              "set the quote line's QuoteAction to FieldAmendment (Apex)",
+                              f"place the quote line with billing frequency {args.to_frequency}", from_quote],
+        "transfer": [f"initiateTransfer: to account {args.target_account!r}, {on}"],
+        "swap": swap, "upgrade": swap, "downgrade": swap,
+    }
+    if args.order:
+        steps += [f"uses --order {o}" if o.startswith("801") else f"create an order from quote {o}" for o in args.order]
+    else:
+        steps += actions[args.scenario]
+    if args.scenario == "transfer":
+        return steps + ["fill the billing and shipping fields of the source order, then activate it; then the same "
+                        "for the target order", invoice.format("billing") + ", one run per account"]
+    steps += [activate, invoice.format("billing")]
+    if args.scenario == "rollback":
+        steps.append("initiateRollBackLastAction: the run passes if the platform refuses it")
+    return steps
+
+
 def main():
-    ap = OrgOptionParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--target-org", required=True, help="sf CLI alias or username")
+    ap = OrgOptionParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                         allow_abbrev=False)
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--scenario", required=True, choices=SCENARIOS)
     ap.add_argument("--account", required=True, help="account to build the asset on (one scenario per account)")
     ap.add_argument("--sku", default="QB-API-PROD", help="plain term product (default: QB-API-PROD)")
@@ -889,6 +938,10 @@ def main():
     ap.add_argument("--to-sku", help="swap/upgrade/downgrade: incoming product SKU")
     ap.add_argument("--selling-model", default="Term Annual",
                     help="swap/upgrade/downgrade: incoming product's selling model name (default: Term Annual)")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the steps a real run would take, in order, and send nothing. It reads the account and, "
+                         "with --asset, the asset; it does not check anything else, such as whether the account already "
+                         "has a --sku asset, which stops a real run")
     args = ap.parse_args()
     for v in [args.asset] + (args.order or []):
         if v and not is_record_id(v):
@@ -952,7 +1005,12 @@ def main():
             if not rows:
                 raise StepError(f"asset {args.asset} isn't on {args.account}")
             asset = rows[0]["Id"]
-        else:
+        if args.dry_run:
+            print("dry run: nothing is sent; a real run would take these steps, in this order:")
+            for number, step in enumerate(planned_steps(args, effective, start, end, qty), 1):
+                print(f"  {number}. {step}")
+            return 0
+        if not args.asset:
             before = set(account_orders(org, acct))
             asset = build_asset(org, args.account, acct, args.sku, start, end, qty,
                                 args.ramp_years, args.ramp_quantities, args.ramp_kind)
