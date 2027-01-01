@@ -1128,6 +1128,68 @@ class TestExecute:
         assert (ran.code, len(ran.sent), ran.out, ran.err) == (1, 1, "", f"Org: o\nERROR: {says}\n")
 
 
+# ---------------------------------------------------------------------------
+# document-generation: docgen_template_build.py, which uses python-docx and no org
+# ---------------------------------------------------------------------------
+BUILD = "docgen_template_build.py"
+# Every kind of element, and every option that takes something from python-docx.
+LAYOUT = {"page": {"margin_inches": 0.5}, "elements": [
+    {"type": "spacer"}, {"type": "page_break"}, {"type": "heading", "text": "T", "alignment": "right"},
+    {"type": "paragraph", "text": "{{A}}", "bold": True, "size_pt": 11, "color": "#0070D2", "alignment": "center"},
+    {"type": "image", "path": "logo.png", "width_inches": 2, "alignment": "left"},
+    {"type": "table", "columns": 2, "header": ["a", "b"], "rows": [["{{A}}", "{{B}}"]]}]}
+
+
+@pytest.fixture
+def build(start, tmp_path, monkeypatch):
+    """Start the script with a `docx` package that cannot be imported, or with one of mocks."""
+    def run(*words, package=False):
+        folder = tmp_path / "packages"
+        for name, text in {
+            "__init__": "from unittest.mock import MagicMock\nDocument = MagicMock()\n"
+                        "Document.return_value.sections = [MagicMock()]\n" if package else "raise ImportError('MARKER')\n",
+            "shared": "from unittest.mock import MagicMock\nInches, Pt, RGBColor = MagicMock(), MagicMock(), MagicMock()\n",
+            "enum/__init__": "", "enum/text": "from unittest.mock import MagicMock\nWD_ALIGN_PARAGRAPH = MagicMock()\n",
+        }.items():
+            path = folder / "docx" / f"{name}.py"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        (tmp_path / "layout.json").write_text(json.dumps(LAYOUT))
+        monkeypatch.setenv("PYTHONPATH", str(folder))
+        monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")  # a cached mock would outlive a rewrite in the same second
+        return start(BUILD, *words)
+
+    return run
+
+
+class TestTemplateBuild:
+    WORK = [["create", "layout.json", "-o", "new.docx"], ["replace", "a.docx", "--tokens", '{"A": "B"}'],
+            ["audit", "a.docx"]]
+
+    @pytest.mark.parametrize("words", [["--help"], ["create", "--help"], ["--example"], []])
+    def test_needs_no_package_to_say_what_it_does(self, build, words):
+        ran = build(*words)
+        assert (ran.code, ran.err, ran.calls) == (0, "", [])
+        assert ran.out
+
+    def test_help_gives_the_exit_codes_and_the_org_access(self, build):
+        out = build("--help").out
+        assert "Exit codes: 0 " in out and "\nOrg access: none.\n" in out and "scripts/docgen_template_build.py" in out
+
+    @pytest.mark.parametrize("words", WORK)
+    def test_missing_package_gives_one_line(self, build, words):
+        ran = build(*words)
+        assert (ran.code, ran.out, ran.err.count("\n")) == (2, "", 1)
+        assert ran.err.startswith("ERROR: ") and "python-docx" in ran.err and "MARKER" not in ran.err
+        assert str(SKILL_SCRIPTS / "requirements.txt") in ran.err
+
+    @pytest.mark.parametrize("words, says", list(zip(WORK, ["Created: new.docx", "Replaced 0 ", "Auditing: a.docx"])))
+    def test_each_command_finds_the_names_it_takes_from_the_package(self, build, words, says):
+        ran = build(*words, package=True)
+        assert (ran.code, ran.err) == (0, "")
+        assert says in ran.out
+
+
 if __name__ == "__main__":
     # A pytest-style suite: run directly, it would otherwise exit 0 having collected nothing.
     # Hand the file to pytest so `python tests/test_docgen_helpers.py` runs it like the gate does.
