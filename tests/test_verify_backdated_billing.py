@@ -540,6 +540,8 @@ def builder_argv(org):
 
 argv = builder_argv("given-org")
 expect("the builder is called with --target-org and the org", argv[1:4], [vb.BUILDER, "--target-org", "given-org"])
+expect("the builder that is run is the one beside the verifier in the skill", os.path.realpath(argv[1]),
+       os.path.realpath(os.path.join(_HERE, "..", "skills", "usage-consumption", "scripts", "build_quote_to_asset.py")))
 
 
 # A dry run prints the fixed steps of its path and calls nothing that writes.
