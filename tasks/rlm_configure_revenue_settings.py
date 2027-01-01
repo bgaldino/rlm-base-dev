@@ -7,7 +7,7 @@ data/metadata is deployed and before decision table refresh.
 Asset Context is configured separately via enable_constraints_settings.
 Without a pricing_procedure option, a pricing procedure the page already
 selects that is not the shipped one is kept, with a warning; with none
-selected the shipped one is selected.
+selected the task checks the shipped one and tries to select it.
 
 Follows the same pattern as rlm_enable_constraints_settings.py.
 """
@@ -124,7 +124,7 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
                 "Label of the default Pricing Procedure to set. Must use a "
                 "SalesTransactionContext__stdctx-based context definition; checked "
                 "before Revenue Settings is touched. Unset: a procedure the page "
-                "already selects is kept, and with none the shipped one is set."
+                "already selects is kept, and with none the shipped one is tried."
             ),
             "required": False,
         },
