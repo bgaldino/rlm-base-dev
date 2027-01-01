@@ -55,6 +55,7 @@ would read as a boolean, number or null (`true`, `123`) is quoted. A new skill w
 description is missing, cannot be decoded, or has both quote kinds gets no entry at all,
 never a blank purpose, so the problem stays reported until the description or a
 hand-written entry fixes it.
+Any problem, in the manifest or in an index, fails the run with nothing written.
 
 The skill indexes are generated whole from each SKILL.md's front-matter `metadata:` map,
 written after the other keys, two-space keys, one-line values:
@@ -102,8 +103,8 @@ Each SKILL.md must also hold a `## Validation Checks` section and, exactly when 
 metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
 Headings in code fences and HTML comments do not count. A missing or misplaced section is
 reported with the metadata problems, and then nothing is written, the manifest included.
-A skill's file that cannot be opened or decoded stops the run there: one line, exit 1,
-nothing written. A folder that cannot be searched still ends in a traceback, as before.
+A skill's file that cannot be opened or decoded, or looked up because its folder cannot be
+searched, stops the run there: one line, exit 1, nothing written.
 The run does not guard against files that appear, vanish or change while it runs, so do not
 edit skills during one.
 When it does write, no file is left empty or half-written: every output is encoded and
@@ -164,10 +165,12 @@ import argparse
 import csv
 import datetime
 import difflib
+import errno
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -208,11 +211,17 @@ class Result:
     added_ids: list[str] = field(default_factory=list)
 
 
+def _one_line(path: str) -> str:
+    """`path` for an error line: control characters, line breaks and backslashes escaped."""
+    return "".join(c if c.isprintable() and c != "\\" else c.encode("unicode_escape").decode("ascii")
+                   for c in path)
+
+
 class UnreadableSkillFile(OSError):
     """A skill's file that cannot be read, bad UTF-8 included. It ends the run (see main)."""
 
     def __str__(self) -> str:
-        return f"{self.filename} cannot be read ({self.strerror})"
+        return f"{_one_line(self.filename)} cannot be read ({self.strerror})"
 
 
 def _read_skill_file(path: Path, newline: str | None = None) -> str:
@@ -223,6 +232,26 @@ def _read_skill_file(path: Path, newline: str | None = None) -> str:
     except (OSError, UnicodeError) as exc:
         reason = getattr(exc, "strerror", None) or str(exc)
         raise UnreadableSkillFile(getattr(exc, "errno", None), reason, str(path)) from exc
+
+
+def _mode(path: Path, follow: bool = True) -> int | None:
+    """The file mode of `path`, or None when nothing is there. `follow=False` asks about the
+    folder entry itself, so a link that leads nowhere is still there to be read and reported.
+
+    Unlike `Path.is_file` and `Path.exists`, a folder that cannot be searched is not an
+    answer: it ends the run, as a file that cannot be read does.
+    """
+    try:
+        return path.stat(follow_symlinks=follow).st_mode
+    except OSError as exc:
+        # A link loop is no file to `is_file` either; on the entry itself it is an error.
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR) or (follow and exc.errno == errno.ELOOP):
+            return None
+        raise UnreadableSkillFile(exc.errno, exc.strerror, str(path)) from exc
+
+
+def _is_file(path: Path) -> bool:
+    return stat.S_ISREG(_mode(path) or 0)
 
 
 def _scalar(value: str) -> str:
@@ -378,7 +407,7 @@ def _listed_files(root: Path, under: str = SKILLS_DIR) -> set[str] | None:
                          capture_output=True, text=True, env=env).stdout.strip()
     if not top or Path(top).resolve() != root.resolve():
         return None  # root is inside some other repository, not its own work tree
-    return {rel for rel in out.split("\0") if rel and (root / rel).is_file()}
+    return {rel for rel in out.split("\0") if rel and _is_file(root / rel)}
 
 
 def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
@@ -386,7 +415,7 @@ def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
     if listed is not None:
         return sorted({rel.split("/")[1] for rel in listed
                        if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
-    return sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
+    return sorted(p.name for p in (root / SKILLS_DIR).glob("*") if _mode(p / "SKILL.md", follow=False) is not None)
 
 
 def _fields(entry: list[str]) -> list[tuple[str, int, int]]:
@@ -451,7 +480,7 @@ def _folder_files(root: Path, skill_id: str, excluded: set[str],
         candidates = [rel for rel in listed if rel.startswith(prefix) and rel.endswith(".md")]
     else:
         candidates = [p.relative_to(root).as_posix() for p in (root / prefix).rglob("*.md")
-                      if p.is_file()]
+                      if _is_file(p)]
     return sorted(rel for rel in candidates if rel != prefix + "SKILL.md" and rel not in excluded)
 
 
@@ -467,7 +496,7 @@ def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str], root:
     """
     kept = [(value, line) for value, line in declared
             if not value.startswith(folder_prefix)
-            or (((root / value).exists() or value in on_disk) and value not in excluded)]
+            or ((_mode(root / value) is not None or value in on_disk) and value not in excluded)]
     seen = {value for value, _ in kept}
     new = [value for value in on_disk if value not in seen]
     unsafe = [value for value in new if not _SAFE_PLAIN.fullmatch(value)]
@@ -1874,7 +1903,7 @@ def main(argv: list[str] | None = None) -> int:
         indexes = render_indexes(args.root)
     except UnreadableSkillFile as exc:
         rel = Path(exc.filename).relative_to(args.root).as_posix()
-        print(f"[ERROR] {rel} cannot be read ({exc.strerror})")
+        print(f"[ERROR] {_one_line(rel)} cannot be read ({exc.strerror})")
         return 1
     # A bad door value fails in both passes (the manifest entry, then the index). Print the
     # index pass's line, which names the SKILL.md path, and drop the manifest pass's repeat.
@@ -1893,7 +1922,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"{MANIFEST}, {AGENTS_INDEX} and {ROUTER}: current")
         return 0
-    if not args.check and indexes.problems:
+    if not args.check and problems:
         print("Nothing written: fix the problems above first.")
         return 1
     if not args.check:
@@ -1926,7 +1955,7 @@ def main(argv: list[str] | None = None) -> int:
                 old.splitlines(keepends=True), new.splitlines(keepends=True),
                 rel, f"{rel} (generated)", n=1))
         return 1
-    return 1 if problems else 0
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())
