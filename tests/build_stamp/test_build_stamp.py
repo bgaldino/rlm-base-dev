@@ -2,7 +2,7 @@
 """
 Offline tests for scripts/build_stamp (stdlib unittest; PyYAML only for the v1 flags case).
 
-    python tests/test_build_stamp.py
+    python tests/build_stamp/test_build_stamp.py
 
 Every git and `sf` call goes through a fake runner (subprocess.run signature), so there is no
 repository read, no org and no network. Fixtures under tests/fixtures/build_stamp/ are the
@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from scripts import build_stamp as bs  # noqa: E402

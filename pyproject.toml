@@ -15,11 +15,12 @@ requires_python = ">=3.11"
 # suite additionally requires `requests` and `PyYAML`
 # (`pip install requests PyYAML`).
 # (Or use .harness/tui-venv/bin/python — see docs/guides/build-harness.md § Tests.)
-# Top-level tests/*.py (e.g. tests/test_fix_scratch_identity.py) follow
-# this repo's lightweight self-contained convention: most use the shared
-# aggregator in tests/_harness.py (check() groups, or plain-assert tests run by
-# Harness.run_tests), the rest hand themselves to unittest.main or pytest.main,
-# and all gate via the exit code. They are run directly (`python tests/<name>.py`)
+# The suites in tests/*.py (e.g. tests/test_fix_scratch_identity.py) and in
+# tests/build_stamp/ follow this repo's lightweight self-contained convention:
+# most use the shared aggregator in tests/_harness.py (check() groups, or
+# plain-assert tests run by Harness.run_tests), the rest hand themselves to
+# unittest.main or pytest.main, and all gate via the exit code. They are run
+# directly (`python tests/<name>.py`, `python tests/build_stamp/<name>.py`)
 # and NOT collected by default — under pytest a check() suite's test_* functions
 # would false-pass since the checks never raise. (pr_gate runs a few assert-style
 # ones through pytest explicitly.)
