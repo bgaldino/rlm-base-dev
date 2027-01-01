@@ -650,8 +650,8 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   --expression-set <procedure> --version <Id> --activate --no-cascade --confirm`, with the version Id from the
   DEACTIVATED line above it. `--no-cascade` leaves procedure plans alone: without it other plan versions that use the
   procedure would be activated too. The run restores the plans it switched off, unless a restore command for a plan
-  is printed above the message: run that too. When a restore fails as well, the error shows that failure, then
-  this message. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
+  is printed above the message: run that too. When a restore fails as well, the error names only the class of
+  that failure, then this message. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
 - **The library as read at the start of a run:** each task reads the library once, before it writes, and every
   check of that run compares with that read, the save's fresh read after the switch-off too. A library that
   another person deletes or replaces while the run goes on is not seen. [Repo: tasks/rlm_promotions_setup.py]

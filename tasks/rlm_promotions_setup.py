@@ -112,7 +112,8 @@ def context_refusal(procedure: str, library: Optional[Dict], definition: Optiona
                 "first.")
     if library is not None and (not isinstance(library, dict)
                                 or library.get("ContextDefinitionName") != TRANSACTION_CONTEXT):
-        where = (library.get("ContextDefinitionName") if isinstance(library, dict) else None) or "no readable context"
+        where = library.get("ContextDefinitionName") if isinstance(library, dict) else None
+        where = where if isinstance(where, str) and where else "no readable context"  # other data is never shown
         return (f"Rule library {TRANSACTION_LIBRARY} is on {where}, not on {TRANSACTION_CONTEXT}, which this flow makes it on, and this flow never changes a library. "
                 f"Delete rule library {TRANSACTION_LIBRARY} and run the flow again.")
     if definition is None:
@@ -201,9 +202,11 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             super()._run_connect_mutation(**kwargs)
         except Exception as exc:
             # A restore that fails after a refusal raises its own error, with the refusal only as the cause, which
-            # the terminal does not show: the refusal's words go into that error.
+            # the terminal does not show: the refusal's words go into this error, with only the class of the
+            # restore's error, which it is chained from.
             if isinstance(exc.__cause__, SetupRefused) and exc is not exc.__cause__:
-                raise CommandException(f"{exc} {exc.__cause__}") from exc
+                raise CommandException(f"The recovery after this refusal failed as well ({type(exc).__name__}). "
+                                       f"{exc.__cause__}") from exc
             raise
         finally:
             self._saving = False

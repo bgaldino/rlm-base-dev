@@ -530,7 +530,8 @@ class Setup(unittest.TestCase):
         self.assertEqual(org.writes, [("DEACTIVATE",)])
 
     def test_a_refusal_after_the_switch_off_keeps_its_instructions_when_the_restore_fails(self):
-        """The terminal shows the error the cycle raises, not its cause: the refusal's words go into it."""
+        """The terminal shows the error the cycle raises, not its cause: the refusal's words go into it, with only
+        the class of the recovery's error, which the error is chained from."""
         for change in ("context", "foreign"):
             org = Org([OURS], steps=promotion_steps(), active=False)
             org.on_read = {4: (lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")) if change == "context"
@@ -539,12 +540,22 @@ class Setup(unittest.TestCase):
             with self.assertRaises(Exception) as caught:
                 self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, restore_error="plan PPV1 stays off")
             said = str(caught.exception)
-            self.assertRegex(said, "^Overlay apply failed, and recovery also failed: plan PPV1 stays off "
+            self.assertNotIn("PPV1", said, change)
+            self.assertIsInstance(caught.exception.__cause__, mod.TaskOptionsError, change)
+            self.assertIn("PPV1", str(caught.exception.__cause__), change)
+            self.assertRegex(said, r"^The recovery after this refusal failed as well \(TaskOptionsError\)\. "
                                    + ("RLM_DefaultPricingProcedure is on the context definition My_Context"
                                       if change == "context" else "RLM_DefaultPricingProcedure has a step named "
                                                                   "ExecutePromotions that is not the one")
                                    + ".*The procedure is inactive.*activate_expression_set.py", change)
             self.assertEqual(org.writes, [("DEACTIVATE",)], change)
+
+    def test_a_library_context_that_is_not_text_is_not_shown(self):
+        for odd in ({"x": "MARK"}, ["MARK"], 7):
+            said = mod.context_refusal("P", {"ContextDefinitionName": odd}, None)
+            self.assertIn(f"Rule library {OURS} is on no readable context, not on {mod.TRANSACTION_CONTEXT}", said)
+            self.assertNotIn("MARK", said)
+            self.assertNotIn("7", said)
 
     def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
         """The graph each read returns is the one compared: a change at the preflight's read stops the save before the
