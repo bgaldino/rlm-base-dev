@@ -440,8 +440,8 @@ class Setup(unittest.TestCase):
         # The library of this flow's name on another context: the standalone add is refused before its switch-off.
         org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]})
         org.add_library(OURS, "Other_Context")
-        self.refused(org, mod.ManagePromotionExecutionStep, f"not on Other_Context, which rule library {OURS} is on.*"
-                     f"Delete rule library {OURS}", real_save=True)
+        self.refused(org, mod.ManagePromotionExecutionStep, f"Rule library {OURS} is on Other_Context, not on "
+                     f"{mod.TRANSACTION_CONTEXT}.*Delete rule library {OURS}", real_save=True)
         # With no library yet, the first step compares with the context the flow makes it on, before any write.
         for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary):
             org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
@@ -454,6 +454,19 @@ class Setup(unittest.TestCase):
                   procedure_context="My_Context")
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")  # a removal needs no library
         self.assertFalse([s for s in org.steps if s.get("name") == "ExecutePromotions"])
+
+    def test_the_first_step_refuses_what_the_library_step_refuses(self):
+        """Steps 1 and 8 ask one rule: the library, when there is one, and the procedure are both on the context this
+        flow makes the library on. A selected copy and the library on one other context pass neither, with a step
+        still to add or one already in and current."""
+        for steps in ((), promotion_steps()):
+            for cls in (mod.CheckDefaultPricingProcedure, mod.CreatePromotionsTransactionLibrary):
+                org = Org([], steps=steps, default_procedure="Mine", procedures={"Mine": ["My_Procedure"]},
+                          procedure_context="My_Context")
+                org.add_library(OURS, "My_Context")
+                self.refused(org, cls, f"Rule library {OURS} is on My_Context, not on {mod.TRANSACTION_CONTEXT}, "
+                             f"which this flow makes it on.*Delete rule library {OURS}.*This task changed no "
+                             "promotions setup")
 
     def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
         """The graph each read returns is the one compared: a change at the preflight's read stops the save before the
@@ -665,7 +678,7 @@ class Setup(unittest.TestCase):
     def test_our_name_on_another_context_is_refused(self):
         org = Org()
         org.add_library(OURS, context="Other")
-        self.refused(org, mod.CreatePromotionsTransactionLibrary, f"not on Other, which rule library {OURS} is on.*Delete rule library")
+        self.refused(org, mod.CreatePromotionsTransactionLibrary, f"Rule library {OURS} is on Other, not on {mod.TRANSACTION_CONTEXT}.*Delete rule library")
 
     # --- the step -----------------------------------------------------------------------------------
     def test_the_step_needs_its_library(self):

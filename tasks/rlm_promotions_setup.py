@@ -97,6 +97,29 @@ def foreign_steps(wanted: List[Dict], steps: List[Dict]) -> List[str]:
     return [s["name"] for s in steps if s.get("name") in kinds and _kind(s) != kinds[s["name"]]]
 
 
+def context_refusal(procedure: str, library: Optional[Dict], definition: Optional[Dict]) -> str:
+    """Why this flow cannot set up ``procedure``, "" when it can. The platform saves a Promotion Execution step only
+    with a library on the procedure's context, and this flow makes its library on TRANSACTION_CONTEXT: so the library
+    (None: not made yet) must be on it, and so must the procedure in ``definition``, a Connect graph (None: not read)."""
+    if library and library.get("ContextDefinitionName") != TRANSACTION_CONTEXT:
+        where = library.get("ContextDefinitionName") or "no readable context"
+        return (f"Rule library {TRANSACTION_LIBRARY} is on {where}, not on {TRANSACTION_CONTEXT}, which this flow makes it on, and this flow never changes a library. "
+                f"Delete rule library {TRANSACTION_LIBRARY} and run the flow again.")
+    if definition is None:
+        return ""
+    have = [(c or {}).get("name") or "" for c in definition.get("contextDefinitions") or []]
+    if TRANSACTION_CONTEXT in have:
+        return ""
+    where = (f"the context definition {', '.join(sorted(have))}" if have and all(have)
+             else "no context definition whose name could be read")
+    return (f"{procedure} is on {where}, not on {TRANSACTION_CONTEXT}, "
+            + (f"which rule library {TRANSACTION_LIBRARY} is on" if library
+               else f"which this flow makes rule library {TRANSACTION_LIBRARY} on")
+            + ". The platform saves a Promotion Execution step only with a library on the procedure's context, so a "
+            "save would fail and leave the procedure inactive, and this flow cannot set it up. Select a pricing "
+            f"procedure on {TRANSACTION_CONTEXT}, or a copy of one, on the Revenue Settings page and run the flow again.")
+
+
 class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
@@ -133,29 +156,13 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 "it, and run the task again. "
                 + self._unchanged_note())
 
-    def _refuse_other_context(self, definition: Dict):
-        """Raise when the procedure in ``definition``, a Connect graph, is not on the context definition of this
-        flow's library as read at the start of the run: the platform saves a Promotion Execution step only with a library on the
-        procedure's context. Asked by the merge of every save that adds the step, so also by the preflight every setup
-        task runs before it writes. With no library yet it compares with the context the flow makes it on."""
-        lib = self._our_library()
-        want = (lib.get("ContextDefinitionName") or "") if lib else TRANSACTION_CONTEXT
-        have = [(c or {}).get("name") or "" for c in definition.get("contextDefinitions") or []]
-        if want and want in have:
-            return
-        where = (f"the context definition {', '.join(sorted(have))}" if have and all(have)
-                 else "no context definition whose name could be read")
-        fix = (f"Select a pricing procedure on {want}, or a copy of one, on the Revenue Settings page"
-               if want == TRANSACTION_CONTEXT else
-               f"Delete rule library {TRANSACTION_LIBRARY}, which this flow makes on {TRANSACTION_CONTEXT}")
-        raise CommandException(
-            f"{self._pricing_procedure()} is on {where}, not on {want or 'a readable context'}, "
-            + (f"which rule library {TRANSACTION_LIBRARY} is on" if lib
-               else f"which this flow makes rule library {TRANSACTION_LIBRARY} on")
-            + ". The platform saves a Promotion Execution step only with a library on the "
-            "procedure's context, so a save would fail and leave the procedure inactive, and this flow cannot set it "
-            f"up. {fix} and run the flow again. "
-            + self._unchanged_note())
+    def _refuse_other_context(self, definition: Optional[Dict] = None):
+        """Raise when this flow's library, as read at the start of the run, or the procedure in ``definition``, a
+        Connect graph, is not on the context the flow makes the library on (context_refusal). Asked by steps 1 and 8
+        before they write, and by the merge of every save that adds the step, on each graph it reads."""
+        refusal = context_refusal(self._pricing_procedure(), self._our_library(), definition)
+        if refusal:
+            raise CommandException(f"{refusal} {self._unchanged_note()}")
 
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
@@ -320,6 +327,7 @@ class CheckDefaultPricingProcedure(PromotionsSetupTask):
     def _run_task(self):
         self.api = project_api_version(self.project_config, TaskOptionsError)
         self._refuse_unsavable(*self._procedure())
+        self._refuse_other_context()  # also when nothing is saved: step 8 asks it so
         self.return_values = {"pricing_procedure": self._pricing_procedure()}
 
 
@@ -335,10 +343,8 @@ class CreatePromotionsTransactionLibrary(PromotionsSetupTask, CreatePromotionsRu
         self._refuse_foreign_steps(steps)  # first: the other refusals' advice assumes the steps are this flow's
         self._refuse_unfit_org(steps)
         self._refuse_unsavable(version, steps)
+        self._refuse_other_context()  # the rule step 1 asks
         lib = self._our_library()
-        if lib and lib.get("ContextDefinitionName") != TRANSACTION_CONTEXT:
-            raise CommandException(f"Library {TRANSACTION_LIBRARY} is on context {lib.get('ContextDefinitionName')}, not on "
-                                   f"{TRANSACTION_CONTEXT}. This task never changes a library; delete it and rerun.")
         if lib and self._ours_is_complete(lib):
             self.logger.info("Reusing rule library %s (Active version with every tag mapping); nothing changed",
                              TRANSACTION_LIBRARY)
