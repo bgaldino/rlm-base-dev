@@ -11,9 +11,9 @@ needing to click through the UI.
 
 Org access: writes.
 
-Exit codes: 0 the document was generated (or --dry-run); 1 a template the org does not hold, a failed query, a process
-that is not shown to be created, that ended in failure, or that did not end within --timeout; 2 wrong options, no `sf`
-CLI, or an org that cannot be read.
+Exit codes: 0 the document was generated (or --dry-run); 1 a template the org does not hold, a failed lookup, a process
+that is not shown to be created, that ended in failure, that could not be read five times in a row, or that did not end
+within --timeout; 2 wrong options, no `sf` CLI, or an org that cannot be read.
 
 Each run starts a new process. After a timeout the process is still in the org and may yet end: look at its Status by
 the DGP Id that the run printed before you run again.
