@@ -172,8 +172,10 @@ def create_record(path, body, org, dry_run=False):
                 capture_output=True, text=True,
             )
             answer = json.loads(result.stdout)
-        except OSError:
+        except FileNotFoundError:
             return None, "the Salesforce CLI could not be started"
+        except OSError:  # it can come after the start
+            return None, "the call to the Salesforce CLI failed: it may exist, so check the org before running again"
         except ValueError:
             return None, "no answer that can be read"
     finally:

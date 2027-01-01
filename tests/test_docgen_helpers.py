@@ -1015,7 +1015,7 @@ class TestCreate:
         assert "\nDone: 5 created, 0 failed\n" in ran.out
 
     def test_failed_items_are_counted_and_the_loop_goes_on(self, create):
-        ran = create(posts=[NEW, NEW, (1, REFUSED), "", OSError("MARKER"), NEW])
+        ran = create(posts=[NEW, NEW, (1, REFUSED), "", FileNotFoundError("MARKER"), NEW])
         assert (ran.code, ran.unused) == (1, [])
         assert [body["OutputFieldName"] for body in ran.sent[1:]] == [f"Field{n}" for n in range(1, 6)]
         assert "\nDone: 2 created, 3 failed\n" in ran.out
@@ -1024,6 +1024,12 @@ class TestCreate:
             "[3/5] ✗ Field3 — no answer that can be read",
             "[4/5] ✗ Field4 — the Salesforce CLI could not be started"]
         assert "MARKER" not in ran.out + ran.err
+
+    def test_only_a_cli_that_is_not_found_has_sent_nothing(self, create):
+        for error in (OSError("MARKER"), PermissionError("MARKER"), BrokenPipeError("MARKER")):
+            ran = create(posts=[error])
+            assert (ran.code, len(ran.sent)) == (1, 1) and "could not be started" not in ran.err and "MARKER" not in ran.err
+            assert ran.err.endswith(": it may exist, so check the org before running again\n")
 
     def test_filter_value_that_is_no_text_is_sent_without_a_warning(self, create):
         items = [{"type": "object_query", "InputFieldName": "Total", "OutputFieldName": f"Query{n}", "FilterValue": value}
@@ -1807,8 +1813,12 @@ class TestTemplateManage:
             assert "Done" not in ran.out and ("nothing was written" in ran.err) != ("check the org before running again" in ran.err)
 
     def test_cli_that_does_not_start_has_sent_nothing(self, manage):
-        ran = manage("activate", "T", *self.ORG, edits=[(0, OSError("MARKER"))])
+        ran = manage("activate", "T", *self.ORG, edits=[(0, FileNotFoundError("MARKER"))])
         assert (ran.code, ran.err.count("\n")) == (1, 2) and "was not sent" in ran.err and "check the org" not in ran.err
+        for error in (OSError("MARKER"), PermissionError("MARKER"), BrokenPipeError("MARKER")):  # after the start, perhaps
+            ran = manage("activate", "T", *self.ORG, edits=[(0, error)])
+            assert (ran.code, ran.err.count("\n")) == (1, 2) and "was not sent" not in ran.err
+            assert "is not proven: the record may exist or be changed, so check the org before running again\n" in ran.err
 
     def test_id_of_15_characters_is_the_same_record(self, manage):
         ran = manage("activate", "T", *self.ORG, edits=[(0, {"status": 0, "result": {"id": ACTIVE["Id"][:15], "success": True}})])

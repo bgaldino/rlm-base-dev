@@ -146,10 +146,10 @@ def _sf_write(words, what, org, changes=None):
     try:
         done = subprocess.run(["sf", "data", *words, "--target-org", org, "--json"], capture_output=True, text=True)
         answer, exit_code = json.loads(done.stdout), done.returncode
-    except OSError:
+    except FileNotFoundError:
         print(f"ERROR: {what} was not sent: the Salesforce CLI could not be started", file=sys.stderr)
         return False
-    except ValueError:
+    except (OSError, ValueError):  # such an OSError can come after the start
         answer, exit_code = None, None
     body = answer if isinstance(answer, dict) else {}
     result = body.get("result") if isinstance(body.get("result"), dict) else {}
