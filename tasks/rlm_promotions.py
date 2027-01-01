@@ -128,12 +128,12 @@ def shown_path(path: Path, org_id: str) -> str:
     return str(path).replace(org_id, "<org_id>")
 
 
-def _state_file(path: Path, org_id: str, text: Optional[str] = None) -> Optional[bytes]:
+def _state_file(path: Path, org_id: str, text: Optional[str] = None) -> Optional[str]:
     """Write `text` to the state file, or read it (None when there is none). The system's own error quotes the
     path, so neither the message nor a chained traceback keeps it."""
     try:
         if text is None:
-            return path.read_bytes() if path.exists() else None
+            return path.read_text() if path.exists() else None
         path.write_text(text)
     except OSError as err:
         raise CommandException(f"State file {shown_path(path, org_id)} cannot be {'read' if text is None else 'written'}: "
@@ -142,10 +142,10 @@ def _state_file(path: Path, org_id: str, text: Optional[str] = None) -> Optional
 
 def read_state(path: Path, org_id: str) -> Optional[Dict]:
     """The state apply recorded, None when there is none; an unreadable file is an error, never overwritten."""
-    recorded = _state_file(path, org_id)
-    if recorded is None:
-        return None
     try:
+        recorded = _state_file(path, org_id)  # text, as written: bytes would let json guess an encoding
+        if recorded is None:
+            return None
         data = json.loads(recorded)
         return {"deactivated": [str(n) for n in data["deactivated"]], "activated": bool(data["activated"]),
                 "promotion": data.get("promotion")}
