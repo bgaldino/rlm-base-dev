@@ -31,7 +31,8 @@ record usage BEFORE orchestrating that period, and book it into a period past
 that wait, because drawdown and final rating only settle then. See
 datasets/sfdmu/qb/en-US/qb-rating/README.md.
 
-Exit codes (orchestrate):
+Exit codes of a real orchestrate run (a refused argument exits 2 before any job is checked, and a dry run's exit 0
+means only that the plan printed):
     0  journals aggregated AND the rating jobs have settled -- no Data Processing
        Engine job running at two looks --quiet-window seconds apart, and none created
        between them -- safe to validate a period past its wait (one that ended less than

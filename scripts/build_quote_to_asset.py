@@ -116,8 +116,9 @@ Usage
 
 ``--dry-run`` prints the writes a real run would make, in order, and sends none.
 
-A real run exits 0 when every account reaches an asset with usage buckets, 1 otherwise. A refused argument exits 2;
-a dry run's exit 0 means only that the plan printed.
+A real run exits 0 when every account reaches an asset, 1 otherwise. With the default verification (no
+--skip-usage-verify), an account counts only if its asset has usage buckets. A refused argument exits 2; a dry run's
+exit 0 means only that the plan printed.
 """
 import argparse
 import datetime as dt

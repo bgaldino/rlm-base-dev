@@ -942,8 +942,9 @@ def main():
                     help="swap/upgrade/downgrade: incoming product's selling model name (default: Term Annual)")
     ap.add_argument("--dry-run", action="store_true",
                     help="print the steps a real run would take, in order, and send nothing. It reads the account and, "
-                         "with --asset, the asset; it does not check anything else, such as whether the account already "
-                         "has a --sku asset, which stops a real run")
+                         "with --asset, the asset, and checks the arguments of the build it would run; it does not "
+                         "check anything else, such as whether the account already has a --sku asset, which stops a "
+                         "real run")
     args = ap.parse_args()
     for option, v in [("--asset", args.asset), *(("--order", o) for o in args.order or [])]:
         if v is not None and not v.strip():
