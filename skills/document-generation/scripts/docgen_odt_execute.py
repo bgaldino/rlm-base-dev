@@ -45,7 +45,7 @@ sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
-    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query, stop  # noqa: E402
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, refusal_detail, run_query, stop  # noqa: E402
     from _soql import soql_escape  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
@@ -89,7 +89,8 @@ def execute_odt(odt_name, body, org, api_version="v68.0"):
     """Execute an ODT (Extract or Transform) via REST API and return the parsed JSON response.
 
     The body is {"Id": "0Q0XXXXXXXXXXXXAAA"} for an Extract, the JSON to reshape for a Transform.
-    Exit 1 with one line, and nothing of what the CLI answered, when there is no response to return.
+    Exit 1 with one line when there is no response to return. Of what the CLI answered, that line shows at most the
+    codes and fields that `refusal_detail` gives.
     """
     endpoint = f"/services/data/{api_version}/omnistudio/dataraptor/{odt_name}"
 
@@ -125,7 +126,11 @@ def execute_odt(odt_name, body, org, api_version="v68.0"):
                 pass
 
     if result.returncode != 0:
-        fail("the call that runs the ODT failed")
+        try:
+            answer = json.loads(result.stdout)
+        except ValueError:
+            answer = None
+        fail(f"the call that runs the ODT failed{refusal_detail(answer)}")
     if data is None:
         fail("the ODT answered null")
     return data

@@ -1,8 +1,9 @@
-"""What the ODT scripts in this folder share: the org option, the parser, the check before the first org call, and
-the query.
+"""What the ODT scripts in this folder share: the org option, the parser, the check before the first org call, the
+query, and what a failure line shows of a refusal.
 
 A script makes its parser with `OdtArgumentParser(description=__doc__)`, adds `--target-org` with `action=OneOrg`,
 checks its local input, and calls `check_org(args.target_org)` before any other org call. `run_query` runs its SOQL.
+`refusal_detail` gives the codes and fields of a request that the org refused.
 """
 import argparse
 import json
@@ -11,6 +12,8 @@ import shutil
 import subprocess
 import sys
 import unicodedata
+
+PLAIN_IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")  # of an error's texts, only one that is this in full is printed
 
 
 class OneOrg(argparse.Action):
@@ -93,6 +96,28 @@ def run_query(soql, target_org):
     if answer.get("status") == 0 and isinstance(records, list) and all(isinstance(row, dict) for row in records):
         return records
     name = answer.get("name")
-    code = f" ({name})" if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_]+", name) else ""
+    code = f" ({name})" if isinstance(name, str) and PLAIN_IDENTIFIER.fullmatch(name) else ""
     print(f"ERROR: a query to the org failed, or its answer could not be read{code}", file=sys.stderr)
     return None
+
+
+def refusal_detail(answer):
+    """What a failure line may add about a refused request, such as ` (INVALID_FIELD, fields: Foo__c)`, or "".
+
+    `answer` is the parsed answer. A refusal is a list of objects with an `errorCode` and `fields`. Only those two are
+    shown, and only where they are plain identifiers: the `message` can quote the record or name the org. At most the
+    first three refusals and the first five fields of each.
+    """
+    shown = []
+    for refusal in answer[:3] if isinstance(answer, list) else []:
+        if not isinstance(refusal, dict):
+            continue
+        code, fields = refusal.get("errorCode"), refusal.get("fields")
+        fields = fields[:5] if isinstance(fields, list) else []
+        names = [field for field in fields if isinstance(field, str) and PLAIN_IDENTIFIER.fullmatch(field)]
+        parts = [code] if isinstance(code, str) and PLAIN_IDENTIFIER.fullmatch(code) else []
+        if names:
+            parts.append(f"fields: {', '.join(names)}")
+        if parts:
+            shown.append(", ".join(parts))
+    return f" ({'; '.join(shown)})" if shown else ""

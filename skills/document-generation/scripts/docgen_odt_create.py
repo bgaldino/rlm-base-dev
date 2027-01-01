@@ -34,7 +34,7 @@ sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
-    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query, stop  # noqa: E402
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, refusal_detail, run_query, stop  # noqa: E402
     from _soql import soql_escape  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
@@ -145,7 +145,8 @@ TRANSFORM_EXAMPLE = {
 def create_record(path, body, org, dry_run=False):
     """(id, None) for a record that the org created, else (None, why).
 
-    `why` is a fixed text: what the org or the CLI answered is never printed.
+    `why` is a fixed text, and for a refusal also the codes and fields that `refusal_detail` gives. Nothing else that
+    the org or the CLI answered is printed.
     """
     if dry_run:
         print(f"  [DRY RUN] POST {path}")
@@ -179,7 +180,7 @@ def create_record(path, body, org, dry_run=False):
                 pass
 
     if isinstance(answer, list):
-        return None, "the org refused it"
+        return None, f"the org refused it{refusal_detail(answer)}"
     new_id = answer.get("id") if isinstance(answer, dict) and answer.get("success") else None
     if not new_id or not isinstance(new_id, str):
         return None, "the answer does not show a new record"

@@ -505,6 +505,40 @@ class TestRunQuery:
         assert capsys.readouterr() == ("", f"{QUERY_FAILED[:-1]}{shown}\n")
 
 
+class TestRefusalDetail:
+    @pytest.mark.parametrize("refusals, shown", [
+        ([{"errorCode": "INVALID_FIELD", "fields": ["Foo__c"]}], " (INVALID_FIELD, fields: Foo__c)"),
+        ([{"errorCode": "INVALID_FIELD", "fields": []}], " (INVALID_FIELD)"),
+        ([{"errorCode": "INVALID_FIELD"}], " (INVALID_FIELD)"),
+        ([{"fields": ["Foo__c", "Name"]}], " (fields: Foo__c, Name)"),
+        ([{"errorCode": "A", "fields": ["B"]}, {"errorCode": "C"}], " (A, fields: B; C)"),
+        ([{"errorCode": "A"}, {}, {"errorCode": "C"}], " (A; C)"),
+    ])
+    def test_code_and_fields_without_the_message(self, refusals, shown):
+        answer = [{**refusal, "message": "MARKER for the org", "extendedErrorDetails": "MARKER"} for refusal in refusals]
+        assert _odt_cli.refusal_detail(answer) == shown
+
+    @pytest.mark.parametrize("odd", ["MARKER one", "MARKER\n", "MARKER/x", "MARKER@example.com", "MARKER-1", "MARK\u00c9R",
+                                     "", None, 7, ["MARKER"], {"MARKER": 1}])
+    def test_code_or_field_that_is_no_plain_identifier(self, odd):
+        assert _odt_cli.refusal_detail([{"errorCode": odd, "fields": ["Foo__c"]}]) == " (fields: Foo__c)"
+        assert _odt_cli.refusal_detail([{"errorCode": "A", "fields": [odd, "Foo__c", odd]}]) == " (A, fields: Foo__c)"
+        assert _odt_cli.refusal_detail([{"errorCode": odd, "fields": [odd]}]) == ""
+
+    @pytest.mark.parametrize("answer", [
+        None, "MARKER", 7, [], ["MARKER"], [["MARKER"]], [None], {"errorCode": "MARKER", "fields": ["MARKER"]},
+        [{"fields": "MARKER"}], [{"fields": {"MARKER": 1}}], [{"message": "MARKER"}],
+    ])
+    def test_answer_that_is_no_refusal_list(self, answer):
+        assert _odt_cli.refusal_detail(answer) == ""
+
+    def test_first_three_refusals_and_first_five_fields(self):
+        answer = [{"errorCode": f"E{n}", "fields": [f"F{n}{k}" for k in range(1, 7)]} for n in range(1, 5)]
+        assert _odt_cli.refusal_detail(answer) == (
+            " (E1, fields: F11, F12, F13, F14, F15; E2, fields: F21, F22, F23, F24, F25;"
+            " E3, fields: F31, F32, F33, F34, F35)")
+
+
 # ---------------------------------------------------------------------------
 # document-generation: the reading ODT scripts, each started as a command with a stand-in `sf` alone on PATH
 # ---------------------------------------------------------------------------
@@ -698,7 +732,14 @@ class TestInspectOutcome:
 import docgen_odt_create
 
 NEW = json.dumps({"id": "0jJ000000000009AAA", "success": True, "errors": []})
-REFUSED = json.dumps([{"errorCode": "MARKER", "message": "MARKER for the org o"}])
+REFUSED = json.dumps([{"errorCode": "INVALID_FIELD", "fields": ["Foo__c"], "message": "MARKER for the org o"}])
+# A refusal as (answer, what a failure line shows of it): a code or a field that is no plain identifier is left out.
+REFUSALS = [
+    (REFUSED, " (INVALID_FIELD, fields: Foo__c)"),
+    *((json.dumps([{"errorCode": odd, "fields": ["Foo__c", odd], "message": "MARKER"}]), " (fields: Foo__c)")
+      for odd in ("MARKER one", "MARKER\n", "MARKER/x")),
+    (json.dumps(["MARKER"]), ""),
+]
 
 
 @pytest.fixture
@@ -790,13 +831,26 @@ class TestCreate:
         assert ran.err.count("\n") == 2
         assert "MARKER" not in ran.out + ran.err
 
+    @pytest.mark.parametrize("answer, shown", REFUSALS)
+    def test_refusal_shows_its_code_and_fields_alone(self, create, answer, shown):
+        ran = create(posts=[(1, answer)])
+        assert (ran.code, len(ran.sent)) == (1, 1)
+        assert ran.err == ("Org: o\nERROR: creating the ODT failed, and no item was sent: "
+                           f"the org refused it{shown}\n")
+        assert "MARKER" not in ran.out
+
+        ran = create(spec={**SPEC, "items": SPEC["items"][:1]}, posts=[NEW, (1, answer)])
+        assert (ran.code, len(ran.sent), ran.err) == (1, 2, "Org: o\n")
+        assert f"  [1/1] ✗ Field1 — the org refused it{shown}\n\nDone: 0 created, 1 failed\n" in ran.out
+        assert "MARKER" not in ran.out
+
     def test_failed_items_are_counted_and_the_loop_goes_on(self, create):
         ran = create(posts=[NEW, NEW, (1, REFUSED), "", OSError("MARKER"), NEW])
         assert (ran.code, ran.unused) == (1, [])
         assert [body["OutputFieldName"] for body in ran.sent[1:]] == [f"Field{n}" for n in range(1, 6)]
         assert "\nDone: 2 created, 3 failed\n" in ran.out
         assert [line.strip() for line in ran.out.splitlines() if "✗" in line] == [
-            "[2/5] ✗ Field2 — the org refused it",
+            "[2/5] ✗ Field2 — the org refused it (INVALID_FIELD, fields: Foo__c)",
             "[3/5] ✗ Field3 — no answer that can be read",
             "[4/5] ✗ Field4 — the Salesforce CLI could not be started"]
         assert "MARKER" not in ran.out + ran.err
@@ -867,7 +921,8 @@ class TestExecute:
         assert (ran.code, ran.sent, ran.out, ran.err) == (1, [], "", f"Org: o\n{says}")
 
     @pytest.mark.parametrize("answer, says", [
-        ((1, REFUSED), "the call that runs the ODT failed"), ((1, "MARKER"), "the call that runs the ODT failed"),
+        *(((1, text), f"the call that runs the ODT failed{shown}") for text, shown in REFUSALS),
+        *(((1, text), "the call that runs the ODT failed") for text in ("MARKER", "", '{"errorCode": "MARKER"}')),
         ("MARKER", "the ODT's answer is not JSON"), ("", "the ODT's answer is not JSON"), ("null", "the ODT answered null"),
         (OSError("MARKER"), "the Salesforce CLI could not be started")])
     @pytest.mark.parametrize("words", [[], ["--json"]])
