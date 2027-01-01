@@ -295,9 +295,9 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         return "it was last saved before the library was made" if row["LastModifiedDate"] < library["CreatedDate"] else ""
 
     def _libraries(self) -> List[Dict]:
-        """The org's promotions libraries, read once per run before any write. Every check of the run compares with
-        this read, the save's fresh read after the switch-off too, so no query runs inside the save. A library
-        another person replaces during the run is not seen."""
+        """The org's promotions libraries. One read, before any write, decides: every check of the run compares with
+        it, the save's fresh read after the switch-off too, so no query runs inside the save. Step 8 reads again to
+        verify what it made. A library another person replaces during the run is not seen."""
         if self._library_rows is None:
             rows = self._query("SELECT Id, ApiName, Name, ContextDefinitionName, CreatedDate FROM "
                                f"RuleLibrary WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")

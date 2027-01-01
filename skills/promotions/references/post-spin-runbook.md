@@ -652,8 +652,9 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   procedure would be activated too. The run restores the plans it switched off, unless a restore command for a plan
   is printed above the message: run that too. When a restore fails as well, the error names only the class of
   that failure, then this message. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
-- **The library as read at the start of a run:** each task reads the library once, before it writes, and every
-  check of that run compares with that read, the save's fresh read after the switch-off too. A library that
+- **The library as read at the start of a run:** one read, before a task writes, decides, and every check of
+  that run compares with that read, the save's fresh read after the switch-off too; step 8 reads again to verify
+  what it made. A library that
   another person deletes or replaces while the run goes on is not seen. [Repo: tasks/rlm_promotions_setup.py]
 - **A procedure that already holds the current steps** is not checked against the library or the flow's
   context: it needs no save, so the tasks write nothing to it and leave an org's own working procedure alone.
