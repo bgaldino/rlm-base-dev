@@ -163,7 +163,7 @@ cci task run validate_setup                                # toolchain + repo sa
 python scripts/ai/generate_cci_reference.py                # after any cumulusci.yml edit — commit the output
 python scripts/ai/check_plan_readme_consistency.py         # plan README ↔ export.json/CSVs (expects 0 errors)
 python scripts/validate_sfdmu_v5_datasets.py               # SFDMU v5 plan compliance — see the baseline note
-python tests/<name>.py                                     # top-level suites — run directly, never via pytest
+python tests/[<area>/]<name>.py                            # suites in tests/ and its area folders — run directly, never via pytest
 python -m pytest tests/build_harness tests/txn_data_harness # harness suites — pytest-collected
 python scripts/ai/check_mirror_safety.py --base origin/main # no internal-source citations in the files you changed (exit 0)
 ```

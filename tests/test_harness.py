@@ -363,15 +363,25 @@ def test_a_suite_without_a_harness_is_guarded():
 
 
 # --- New suites use the shared harness (todo 568) -------------------------------------------------
-# Every top-level suite either imports `Harness`, or hands itself to a test framework in its
+# Every suite in tests/ and in its area folders either imports `Harness`, or hands itself to a test framework in its
 # `__main__` (`pytest.main`, or `unittest.main` for a unittest TestCase suite). A suite that does
 # none of these keeps its own accounting, which is how the hand-rolled copies drifted. Every suite
 # that predated the rule has migrated, so there is no exemption list: a suite outside these models
 # fails here.
 
+# Folders under tests/ the guard does not walk, each with its reason. Any other folder directly under
+# tests/ is walked, so a new area folder is guarded without an edit here.
+UNGUARDED_FOLDERS = {
+    "build_harness": "pytest collects the folder as a whole",
+    "txn_data_harness": "pytest collects the folder as a whole",
+    "data": "holds no Python suites",
+    "fixtures": "holds no Python suites",
+    "jest": "holds no Python suites",
+}
+
 
 def suite_model(path):
-    """'harness', 'pytest', 'unittest' or 'other' for a top-level suite, read from its AST."""
+    """'harness', 'pytest', 'unittest' or 'other' for a suite, read from its AST."""
     tree = ast.parse(open(path).read())
     if any(isinstance(n, ast.ImportFrom) and n.module == "_harness" and any(a.name == "Harness" for a in n.names)
            for n in ast.walk(tree)):
@@ -388,10 +398,13 @@ def suite_model(path):
 
 
 def test_new_suites_use_the_shared_harness():
-    suites = sorted(n for n in os.listdir(HERE) if n.startswith("test_") and n.endswith(".py"))
+    folders = [""] + [d for d in os.listdir(HERE)
+                      if d not in UNGUARDED_FOLDERS and os.path.isdir(os.path.join(HERE, d))]
+    suites = sorted(os.path.join(d, n) for d in folders for n in os.listdir(os.path.join(HERE, d))
+                    if n.startswith("test_") and n.endswith(".py"))
     models = {n: suite_model(os.path.join(HERE, n)) for n in suites}
     new_other = [n for n in suites if models[n] == "other"]
-    check("every top-level suite imports Harness from tests/_harness.py or hands itself to a "
+    check("every suite in tests/ and its area folders imports Harness from tests/_harness.py or hands itself to a "
           "framework (a __main__ that calls pytest.main or unittest.main); give a new suite "
           "`from _harness import Harness`",
           not new_other, ", ".join(new_other))
