@@ -1,7 +1,8 @@
 """The code blocks in docs/features/git-commit-stamping.md equal the build stamp fixtures.
 
-Stdlib and offline: a block in the doc's "Record format" section (and the payload example) that
-differs from its file in tests/fixtures/build_stamp/ fails here, so the examples cannot drift.
+Offline; PyYAML reads the feature flags of a v1 record. A block in the doc's "Record format" section
+(and the payload example) that differs from its file in tests/fixtures/build_stamp/ fails here, so
+the examples cannot drift.
 """
 import json
 import os

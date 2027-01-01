@@ -8,6 +8,7 @@ Every subprocess and HTTP request is stubbed; no org is needed.
 """
 import importlib
 import logging
+import os
 import subprocess
 import sys
 import tempfile
@@ -662,7 +663,10 @@ class MalformedAddressTest(LogCase):
 
         module = load("rlm_context_service")
         task = make_task(module.ManageContextDefinition)
-        with self.assertRaises(module.ContextRequestRefused) as raised:
+        # With a netrc file, requests reads the address for its lookup first and raises a plain ValueError.
+        with tempfile.TemporaryDirectory() as empty, \
+                mock.patch.dict(os.environ, {"NETRC": os.path.join(empty, "netrc")}), \
+                self.assertRaises(module.ContextRequestRefused) as raised:
             task._make_request("get", self.BAD)
         self.assertIsInstance(raised.exception.__cause__, requests.RequestException)
         self.assertEqual("GET <malformed address> failed: InvalidURL: <malformed address>", str(raised.exception))

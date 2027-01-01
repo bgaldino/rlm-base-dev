@@ -469,7 +469,10 @@ class RobotWrapperLogTest(unittest.TestCase):
     def test_the_org_and_the_command_are_not_logged(self):
         for module_name, class_name in self.WRAPPERS.items():
             with self.subTest(module_name), tempfile.TemporaryDirectory() as root:
-                module = _load(f"{module_name}_under_test", f"tasks/{module_name}.py")
+                # Its one use of requests is in _build_ordered_app_ids, which is replaced below.
+                unused = {"requests": mock.Mock()} if module_name == "rlm_reorder_app_launcher" else {}
+                with mock.patch.dict(sys.modules, unused):
+                    module = _load(f"{module_name}_under_test", f"tasks/{module_name}.py")
                 task = object.__new__(getattr(module, class_name))
                 task.options = {}
                 task.org_config = types.SimpleNamespace(

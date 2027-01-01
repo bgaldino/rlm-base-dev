@@ -1245,6 +1245,8 @@ def test_load_tasks_ignore_only_the_triaged_fields():
         if task.get("class_path") == "tasks.rlm_sfdmu.LoadSFDMUData" and options.get("ignore_dropped_fields"):
             plan = str(options["pathtoexportjson"]).replace("datasets/sfdmu/", "")
             allowed[plan] = sorted(options["ignore_dropped_fields"])
+    named = [name for name, task in tasks.items() if "ignore_dropped_fields" in (task.get("options") or {})]
+    check("every task that names the option is compared below, each with a plan of its own", len(allowed), len(named))
     # qb/ja has no load task. The guided selling fields are deployed by the flow that loads them.
     not_needed = ("qb/ja/qb-pcm", "mfg/en-US/mfg-guidedselling-products")
     triaged = {}
