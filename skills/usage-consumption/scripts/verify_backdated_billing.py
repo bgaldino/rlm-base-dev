@@ -3,7 +3,7 @@
 
 One scenario per run, on one account:
 
-1. Build a backdated asset (``skills/usage-consumption/scripts/build_quote_to_asset.py``), or take one
+1. Build a backdated asset (``<skill_dir>/scripts/build_quote_to_asset.py``), or take one
    with ``--asset``.
 2. Invoice it through today and post the invoice, so periods are already billed.
 3. Run the backdated action through the same invocable action (or Connect
@@ -42,12 +42,20 @@ backdated for standard and ramped assets; transfer and swap for standard
 assets only. Use a plain term product (default QB-API-PROD), billed monthly,
 with an effective date on the 1st so periods align.
 
-Run from the repo root, e.g.::
-
-    python scripts/backdated_arc/verify_backdated_billing.py --target-org <sf-alias> \\
+Usage
+-----
+    python3 "<skill_dir>/scripts/verify_backdated_billing.py" --target-org <sf-alias> \\
         --scenario cancel --account "Apex Dynamics"
 
 Add ``--dry-run`` to print the steps of that run and send nothing.
+
+Org access: writes.
+
+Exit codes:
+    0  the scenario passed; or --prepare-only built and invoiced the asset and printed the next command. A dry run's
+       0 means only that the plan printed
+    1  a step, a read or a check failed, in a dry run too
+    2  a refused argument
 """
 import argparse
 import datetime as dt
@@ -57,10 +65,10 @@ import shlex
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-SCRIPTS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..")
-BUILDER_DIR = os.path.join(SCRIPTS, "..", "skills", "usage-consumption", "scripts")
-sys.path[:0] = [BUILDER_DIR, SCRIPTS]  # the builder, and the helpers of scripts/
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 from build_quote_to_asset import (  # noqa: E402
     API, OneOrg, OrgArgumentParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
     parse_args as parse_builder_args,
@@ -68,7 +76,7 @@ from build_quote_to_asset import (  # noqa: E402
 from soql_literal import is_record_id  # noqa: E402
 
 TODAY = dt.date.today()
-BUILDER = os.path.join(BUILDER_DIR, "build_quote_to_asset.py")
+BUILDER = str(HERE / "build_quote_to_asset.py")
 SCENARIOS = ("amend-up", "amend-down", "cancel", "renew-expired", "renew-early", "billing-frequency", "transfer",
              "swap", "upgrade", "downgrade", "rollback")
 SWAPS = ("swap", "upgrade", "downgrade")

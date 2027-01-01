@@ -77,7 +77,7 @@ for module in ("context_service._client", "decision_tables._client",
     check(f"{module}.soql_literal", f"'{got}'" == LIT, got)
 
 print("todo 502: verify_backdated_billing quotes org Ids and refuses a non-Id argument")
-vb = load("verify_backdated_billing", "scripts/backdated_arc/verify_backdated_billing.py")
+vb = load("verify_backdated_billing", "skills/usage-consumption/scripts/verify_backdated_billing.py")
 vb.log = lambda msg: None
 check("soql_ids quotes each Id", vb.soql_ids([NASTY, ID18]) == f"{LIT},'{ID18}'", vb.soql_ids([NASTY, ID18]))
 sent = []
