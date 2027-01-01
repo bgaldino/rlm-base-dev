@@ -123,11 +123,9 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         """Raise when the procedure in ``definition``, a Connect graph, is not on the context definition of this
         flow's library, read now: the platform saves a Promotion Execution step only with a library on the
         procedure's context. Asked by the merge of every save that adds the step, so also by the preflight every setup
-        task runs before it writes; with no library yet it asks nothing."""
+        task runs before it writes. With no library yet it compares with the context the flow makes it on."""
         lib = self._our_library()
-        if not lib:
-            return
-        want = lib.get("ContextDefinitionName") or ""
+        want = (lib.get("ContextDefinitionName") or "") if lib else TRANSACTION_CONTEXT
         have = [(c or {}).get("name") or "" for c in definition.get("contextDefinitions") or []]
         if want and want in have:
             return
@@ -137,8 +135,10 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                if want == TRANSACTION_CONTEXT else
                f"Delete rule library {TRANSACTION_LIBRARY}, which this flow makes on {TRANSACTION_CONTEXT}")
         raise CommandException(
-            f"{self._pricing_procedure()} is on {where}, not on {want or 'a readable context'}, which rule library "
-            f"{TRANSACTION_LIBRARY} is on. The platform saves a Promotion Execution step only with a library on the "
+            f"{self._pricing_procedure()} is on {where}, not on {want or 'a readable context'}, "
+            + (f"which rule library {TRANSACTION_LIBRARY} is on" if lib
+               else f"which this flow makes rule library {TRANSACTION_LIBRARY} on")
+            + ". The platform saves a Promotion Execution step only with a library on the "
             "procedure's context, so a save would fail and leave the procedure inactive, and this flow cannot set it "
             f"up. {fix} and run the flow again. "
             + ("No change to its steps was sent, so the 'may have partially applied' line above does not apply, "

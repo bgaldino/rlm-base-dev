@@ -442,9 +442,13 @@ class Setup(unittest.TestCase):
         org.add_library(OURS, "Other_Context")
         self.refused(org, mod.ManagePromotionExecutionStep, f"not on Other_Context, which rule library {OURS} is on.*"
                      f"Delete rule library {OURS}", real_save=True)
-        # With no library yet, the first step has nothing to compare and passes; the merge refuses later.
+        # With no library yet, the first step compares with the context the flow makes it on, before any write.
         org = Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}, procedure_context="My_Context")
-        self.run_task(org, mod.CheckDefaultPricingProcedure)
+        self.refused(org, mod.CheckDefaultPricingProcedure, f"not on {mod.TRANSACTION_CONTEXT}, which this flow makes "
+                     f"rule library {OURS} on.*Select a pricing procedure on {mod.TRANSACTION_CONTEXT}")
+        self.assertEqual(org.writes, [])
+        self.run_task(Org([], default_procedure="Mine", procedures={"Mine": ["My_Procedure"]}),
+                      mod.CheckDefaultPricingProcedure)  # on the transaction context with no library: passes
         org = Org([OURS], steps=promotion_steps(), default_procedure="Mine", procedures={"Mine": ["My_Procedure"]},
                   procedure_context="My_Context")
         self.run_task(org, mod.ManagePromotionExecutionStep, operation="remove")  # a removal needs no library
@@ -453,7 +457,7 @@ class Setup(unittest.TestCase):
     def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
         """The graph each read returns is the one compared: a change at the preflight's read stops the save before the
         switch-off, a change at the fresh read after it stops it before the PATCH."""
-        for read in (2, 3, 4):  # the add's read, the preflight's, the save's own, then the fresh one after the switch-off
+        for read in (2, 3, 4):  # 2, 3: the two preflights' reads; 4: the fresh one after the switch-off
             org = Org([OURS])
             org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
             with self.assertRaisesRegex(Exception, "is on the context definition My_Context"):

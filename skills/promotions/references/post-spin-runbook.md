@@ -150,10 +150,10 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    `NetUnitPrice` and the others in `datasets/expression_set_overlays/promotion_execution.json`). A name resolves
    when a variable of the version, or a step parameter or condition already in it, uses it (a name used only in a
    formula is not found); a save that fails would leave the procedure inactive. It stops when it would save
-   the step into a procedure on another context definition than the one the library of step 8 is on, once the
-   org has that library: the platform saves the step only with a library on the procedure's context
-   [Platform behaviour, traced]. The save of step 9 compares the two on each read it builds from, so with no
-   library yet the flow stops there, after steps 2 to 8 have run ([Known limitations](#known-limitations)).
+   the step into a procedure on another context definition than the one the library of step 8 is on, or,
+   before the org has that library, than `RLM_SalesTransactionContext`, which step 8 makes it on: the platform
+   saves the step only with a library on the procedure's context [Platform behaviour, traced]. The save of
+   step 9 compares the two again on each read it builds from ([Known limitations](#known-limitations)).
    It stops too when a step has the
    name of a step this flow writes but is another element (another step type, action or parent); the removal
    and step 10 refuse that step as well. The removal takes out the steps that match this flow's on name, step
@@ -640,8 +640,7 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   org (fresh harness build): with a copy of the shipped procedure selected, it was refused while the copy had no
   step and applied once the copy had it; the same quote applied and reverted with the shipped one selected]
 - **The context refusal:** not measured on an org; every pricing procedure on the orgs measured was on
-  `RLM_SalesTransactionContext`. With no library of step 8 yet, step 1 has nothing to compare, and the flow
-  stops at step 9 after steps 2 to 8 have run. [Repo: tasks/rlm_promotions_setup.py]
+  `RLM_SalesTransactionContext`. [Repo: tasks/rlm_promotions_setup.py]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
   Force reprice, the read-back cannot tell this reprice from an earlier one; the task does not poll
   for a new one. [Repo: tasks/rlm_promotions.py]
