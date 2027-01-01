@@ -37,8 +37,10 @@ the long form any agent can read. [Repo: .cursor/rules/apex-classes.mdc]
    update, so a caller cannot act on another record's children.
 4. **Keep SOQL and DML out of loops.** Query once with `IN :set`, mutate with list DML, use `GROUP BY`
    aggregates for counts and sums, and a frontier-based walk for hierarchies.
-5. **Never use a semi-join on a polymorphic lookup** (`BindingObjectId`, `RelatedObjectId`, `WhatId`): it
-   matches nothing and DML still reports success. Materialise the Ids and bind the set.
+5. **Don't rely on a semi-join on a polymorphic lookup** (`BindingObjectId`, `RelatedObjectId`, `WhatId`): it can
+   fail to resolve, and then it matches nothing and reports success. Not every such lookup does
+   ([measured](../troubleshooting/references/usage-and-billing-errors.md#a-soql-semi-join-silently-matches-nothing)).
+   Materialise the Ids and bind the set, or test the semi-join on a record you know.
 6. **Read partial-success results.** `Database.update(rows, false)` and `Database.delete(rows, false)` return
    per-row results; surface failures at a level the default log shows (not `LoggingLevel.FINE`).
 7. **Return a structured error or throw `AuraHandledException`** for `@AuraEnabled` methods; do not swallow

@@ -294,6 +294,6 @@ This table is the canonical list; `AGENTS.md` does not repeat it.
 | `apex-classes.mdc` | `unpackaged/**/*.cls`, `force-app/**/*.cls` | `apex-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `lwc-components.mdc` | `unpackaged/**/lwc/**/*.{html,js}`, `force-app/**/lwc/**/*.{html,js}` | `lwc-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `ux-templates.mdc` | `templates/**` | `repo-integration/SKILL.md` |
-| `robot-tests.mdc` | `robot/**/*.robot` | `robot-testing/SKILL.md` |
+| `robot-tests.mdc` | `robot/**/*.robot`, `robot/**/*.py` | `robot-testing/SKILL.md` |
 | `doc-review.mdc` | `cumulusci.yml`, `tasks/**/*.py`, `datasets/sfdmu/**/export.json`, `datasets/sfdmu/**/*.csv`, `robot/**/*.robot`, `skills/**/*.md` | `doc-consistency/SKILL.md` |
 | `context-plans.mdc` | `datasets/context_plans/**/*.json` | `context-service/SKILL.md` |
