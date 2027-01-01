@@ -4,7 +4,9 @@ Read when running one of the five `docgen_odt_*` scripts: its command, what it n
 not tell you. Parent: [document-generation](../SKILL.md). The template scripts (`docgen_template_*`) are in
 `scripts/docgen/`.
 
-[Open: the behaviour on this page is covered by the scripts' tests with a stand-in CLI and was not run against an org.]
+On the org run, the stored `Type` values found were `Extract` and `Transform`, and a new item with an unknown field was
+refused with the code alone (`INVALID_FIELD`), no field names. The other failure paths on this page are covered by the
+scripts' tests with a stand-in CLI. [Measured: 2026-12-31, 264, scratch, one org]
 
 ## Commands
 
