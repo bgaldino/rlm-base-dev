@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "3.0.0"
+  version: "3.1.0"
   writes_org: "true"
   org_needs: "qb-catalog,usage-tools,usage-management-license,rate-management-license"
   min_door: "knowledge"
