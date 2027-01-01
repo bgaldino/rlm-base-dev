@@ -146,7 +146,7 @@ Open `scripts/apex/consumeUsageProfile.apex` and set the three values at the top
 
 | Setting | Meaning |
 |---------|---------|
-| `USAGE_DATE` | Must fall in a billing period that ended **more than three days ago**. A period stays open for a wait after its end, 3 days by default ([Help](../salesforce/264/help/articles/ind.um_usage_orchestration_flow_stages.htm.md)), so one that ended later may not settle yet |
+| `USAGE_DATE` | Must fall in a billing period that ended **more than three days ago**. A period stays open for a wait after its end, 3 days by default ([Help](../salesforce/264/help/articles/ind.um_usage_orchestration_flow_stages.htm.md)), so one that ended later may not settle yet. To show a grant or commitment being used, pick a day in the asset's **first** billing period: on 264 a backdated asset had monthly buckets for that period only, and usage booked into the next month rated at full overage ([detail](../../skills/usage-consumption/references/building-usage-assets.md)) |
 | `MULTIPLIER` | `1` for baseline scenarios; `3` to drive commitment exhaustion and overage |
 | `ONLY_ACCOUNTS` | Empty = every anchor asset; otherwise a set of account names |
 
@@ -367,7 +367,8 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 
 > ⚠ **`clearUsageData.apex` drains the usage graph — it does NOT delete assets,**
 > and by default it preserves their `AssetRateCardEntry` rows too, so the assets keep
-> their rates and can be re-used for another usage period. (Those rows are created
+> their rates and can take usage again in a period no run has closed (see the table below).
+> (Those rows are created
 > with the asset and are **not** recreated for an existing one, so deleting them
 > would leave a rate-less asset that can never rate again.)
 >

@@ -806,7 +806,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.3.0"
+      version: "2.3.1"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "build-support"
