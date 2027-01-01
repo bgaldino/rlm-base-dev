@@ -55,6 +55,7 @@ would read as a boolean, number or null (`true`, `123`) is quoted. A new skill w
 description is missing, cannot be decoded, or has both quote kinds gets no entry at all,
 never a blank purpose, so the problem stays reported until the description or a
 hand-written entry fixes it.
+Any problem, in the manifest or in an index, fails the run with nothing written.
 
 The skill indexes are generated whole from each SKILL.md's front-matter `metadata:` map,
 written after the other keys, two-space keys, one-line values:
@@ -1919,7 +1920,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"{MANIFEST}, {AGENTS_INDEX} and {ROUTER}: current")
         return 0
-    if not args.check and indexes.problems:
+    if not args.check and problems:
         print("Nothing written: fix the problems above first.")
         return 1
     if not args.check:
@@ -1952,7 +1953,7 @@ def main(argv: list[str] | None = None) -> int:
                 old.splitlines(keepends=True), new.splitlines(keepends=True),
                 rel, f"{rel} (generated)", n=1))
         return 1
-    return 1 if problems else 0
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())

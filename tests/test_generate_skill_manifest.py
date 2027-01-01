@@ -1479,6 +1479,23 @@ def test_git_is_asked_again_by_every_run():
                   failed == 1 and code == 0 and f"        - skills/beta/{name}" in listed, (failed, code, out, listed))
 
 
+def test_a_manifest_problem_writes_no_output():
+    """One entry the generator cannot regenerate holds back every other file too."""
+    inline = BETA.replace("      auto_generated_subfiles:", "      sub_skills: [a.md]\n      auto_generated_subfiles:")
+    for label, entries, said in (("a format error in one entry", [ALPHA, inline], "beta: left as written"),
+                                 ("an entry whose folder is gone", [ALPHA, BETA, STALE], "stale: declared"),
+                                 ("a comment between entries", [ALPHA, "    # x\n" + BETA], "outside the shape")):
+        with TemporaryDirectory() as root:
+            skill_tree(root)
+            write(root, ".claude/skill-manifest.yml", HEADER + "\n".join(entries) + FOOTER)
+            write(root, "AGENTS.md", f"{gen.BEGIN}\n{gen.END}\n")
+            before = every_file(root)
+            code, out = index_run("--root", root)
+            check(f"{label}: exit 1, the problem named, and every file as it was",
+                  code == 1 and said in out and "Nothing written" in out
+                  and changed_files(before, every_file(root)) == [], (code, out, changed_files(before, every_file(root))))
+
+
 def test_a_run_after_a_failed_read_is_like_a_first_run():
     for rel, build in SKILL_FILES.items():
         with TemporaryDirectory() as clean, TemporaryDirectory() as root:
@@ -1541,6 +1558,7 @@ def test_first_heading_edge_cases():
     with TemporaryDirectory() as root:
         needs_tree(root, "# S\n")
         front = skill_text(root).split("# S\n")[0].replace("---\n", "---\n# yaml comment\n", 1)
+        index_run("--root", root)  # the entry: a new one cannot be made from a file with a BOM
         index_write(root, "skills/s/SKILL.md", "\ufeff" + front + "# S\n" + CHECKS)
         index_run("--root", root)
         text = skill_text(root)
@@ -2606,6 +2624,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=580)
+    harness = Harness("generate_skill_manifest", expected=583)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
