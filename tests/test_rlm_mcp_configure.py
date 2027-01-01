@@ -1129,6 +1129,38 @@ def test_deploy_post_mcp_scope_refusal_warns_and_continues():
             assert said in warned[0], (said, warned[0])
 
 
+# The live deploy refusal on a 264.15 org: the scope refusal, and the two components that
+# read the OAuth settings failing because those settings were refused.
+GLOBAL_OAUTH = ("ExtlClntAppGlobalOauthSettings", "RLM_McpClient_glbloauth",
+                "The external client app configured in your global OAuth Settings doesn't have a "
+                "valid OAuth settings configuration.")
+OAUTH_POLICIES = ("ExtlClntAppOauthConfigurablePolicies", "RLM_McpClient_oauthPlcy",
+                  "The OAuth settings are missing for this external client app. Configure the "
+                  "OAuth settings and try again.")
+
+
+def test_deploy_post_mcp_scope_refusal_with_its_two_dependent_failures_warns():
+    refusal = ("ExtlClntAppOauthSettings", "RLM_McpClient_oauth", REFUSAL)
+    t = _deploy_with([refusal, GLOBAL_OAUTH, OAUTH_POLICIES])
+    warned = [m for level, m in t.lines if level == "warning"]
+    assert len(warned) == 1 and "RLM_McpClient" in warned[0], t.lines
+
+
+def test_deploy_post_mcp_dependent_failures_without_the_refusal_still_fail():
+    from cumulusci.salesforce_api.exceptions import MetadataApiError
+    oauth = ("ExtlClntAppOauthSettings", "RLM_McpClient_oauth")
+    for failures in (
+        [GLOBAL_OAUTH, OAUTH_POLICIES],
+        [oauth + ("Invalid callback URL.",), GLOBAL_OAUTH, OAUTH_POLICIES],
+        [oauth + (REFUSAL,), GLOBAL_OAUTH[:2] + ("Invalid OAuth policy.",)],
+    ):
+        try:
+            _deploy_with(failures)
+        except MetadataApiError:
+            continue
+        raise AssertionError(f"must fail: {failures}")
+
+
 def test_deploy_post_mcp_other_failures_still_fail():
     from cumulusci.salesforce_api.exceptions import MetadataApiError
     oauth = ("ExtlClntAppOauthSettings", "RLM_McpClient_oauth")

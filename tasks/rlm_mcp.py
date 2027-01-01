@@ -911,11 +911,29 @@ MCP_SCOPE_COMPONENT = "ExtlClntAppOauthSettings RLM_McpClient_oauth"
 MCP_SCOPE_REFUSAL = "You can't add the MCP OAuth scope to this external client app."
 
 
+# The two components that read those OAuth settings fail with them, in the same deploy.
+# [Measured: 2027-01-01, 264, scratch, harness build]
+MCP_SCOPE_DEPENDENTS = (
+    ("ExtlClntAppGlobalOauthSettings RLM_McpClient_glbloauth",
+     "doesn't have a valid OAuth settings configuration."),
+    ("ExtlClntAppOauthConfigurablePolicies RLM_McpClient_oauthPlcy",
+     "The OAuth settings are missing for this external client app."),
+)
+
+
 def mcp_scope_refused(message: str) -> bool:
-    """True only when every component failure is that refusal on that component."""
+    """True only when the refusal is on that component and every other component failure is
+    one of its two dependents failing for the missing OAuth settings."""
     failures = [f.strip().replace("\u2019", "'") for f in str(message).split("\n\n") if f.strip()]
-    return bool(failures) and all(
-        f" of {MCP_SCOPE_COMPONENT}:" in f and MCP_SCOPE_REFUSAL in f for f in failures
+
+    def is_refusal(f):
+        return f" of {MCP_SCOPE_COMPONENT}:" in f and MCP_SCOPE_REFUSAL in f
+
+    def is_dependent(f):
+        return any(f" of {name}:" in f and text in f for name, text in MCP_SCOPE_DEPENDENTS)
+
+    return any(is_refusal(f) for f in failures) and all(
+        is_refusal(f) or is_dependent(f) for f in failures
     )
 
 
@@ -931,8 +949,9 @@ class DeployPostMcp(Deploy):
                 raise
             self.logger.warning(
                 "Nothing in unpackaged/post_mcp deployed, so this org has no RLM_McpClient: "
-                "the Failed line above is the platform refusing the mcp_api scope on a new "
-                "External Client App (an org created on 264.15 or later). The hosted and custom "
+                "the Failed lines above are the platform refusing the mcp_api scope on a new "
+                "External Client App (an org created on 264.15 or later), and any global OAuth "
+                "settings or OAuth policies failure follows from it. The hosted and custom "
                 "servers this flow activates have no client app on this org; the Salesforce MCP "
                 "Server authenticates a registered agent instead."
             )
