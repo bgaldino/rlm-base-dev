@@ -855,6 +855,15 @@ class TestCreate:
             "[4/5] ✗ Field4 — the Salesforce CLI could not be started"]
         assert "MARKER" not in ran.out + ran.err
 
+    def test_filter_value_that_is_no_text_is_sent_without_a_warning(self, create):
+        items = [{"type": "object_query", "InputFieldName": "Total", "OutputFieldName": f"Query{n}", "FilterValue": value}
+                 for n, value in enumerate([5, "Draft"], 1)]
+        ran = create(spec={**SPEC, "items": items}, posts=[NEW] * 3)
+        assert (ran.code, ran.unused) == (0, [])
+        assert [body["FilterValue"] for body in ran.sent[1:]] == [5, "Draft"]
+        assert "\nDone: 2 created, 0 failed\n" in ran.out
+        assert ran.err.count("WARNING") == 1 and "FilterValue 'Draft' on 'Query2'" in ran.err
+
     def test_all_created(self, create):
         ran = create(posts=[NEW.replace("jJ", "jI"), *[NEW] * 5])
         assert (ran.code, ran.unused, ran.err) == (0, [], "Org: o\n")

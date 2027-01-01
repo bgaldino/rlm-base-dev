@@ -209,8 +209,9 @@ def build_item_body(item_spec, odt_id, odt_name):
                   file=sys.stderr)
             body["OutputCreationSequence"] = 1
 
-    if item_type == "object_query":
-        fv = body.get("FilterValue", "")
+    # A value that is not text, such as a number, is sent as it is: these warnings are about text only.
+    if item_type == "object_query" and isinstance(body.get("FilterValue"), str):
+        fv = body["FilterValue"]
         ifn = body.get("InputFieldName", "")
         ofn = body.get("OutputFieldName", "")
 
