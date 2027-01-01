@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=100)
+harness = Harness("shared harness mechanism", expected=101)
 check = harness.check
 
 
@@ -397,11 +397,30 @@ def suite_model(path):
     return "other"
 
 
+def guarded_suites(root):
+    """The suites the guard reads, as paths under `root`: each test_*.py in `root` and in every folder directly
+    under it that UNGUARDED_FOLDERS does not name. One level only: a suite further down is not read here."""
+    folders = [""] + [d for d in os.listdir(root)
+                      if d not in UNGUARDED_FOLDERS and os.path.isdir(os.path.join(root, d))]
+    return sorted(os.path.join(d, n) for d in folders for n in os.listdir(os.path.join(root, d))
+                  if n.startswith("test_") and n.endswith(".py"))
+
+
+def test_the_guard_reads_area_folders():
+    with tempfile.TemporaryDirectory() as tmp:
+        for rel in ("test_root.py", "area/test_in_area.py", "area/helper.py", "area/deeper/test_deeper.py",
+                    "build_harness/test_collected.py", "fixtures/test_data.py"):
+            path = os.path.join(tmp, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").close()
+        got = guarded_suites(tmp)
+    check("the guard reads test_*.py in tests/ and in a folder directly under it, and not in an unguarded folder, "
+          "a deeper one, or a file of another name",
+          got == sorted(["test_root.py", os.path.join("area", "test_in_area.py")]), repr(got))
+
+
 def test_new_suites_use_the_shared_harness():
-    folders = [""] + [d for d in os.listdir(HERE)
-                      if d not in UNGUARDED_FOLDERS and os.path.isdir(os.path.join(HERE, d))]
-    suites = sorted(os.path.join(d, n) for d in folders for n in os.listdir(os.path.join(HERE, d))
-                    if n.startswith("test_") and n.endswith(".py"))
+    suites = guarded_suites(HERE)
     models = {n: suite_model(os.path.join(HERE, n)) for n in suites}
     new_other = [n for n in suites if models[n] == "other"]
     check("every suite in tests/ and its area folders imports Harness from tests/_harness.py or hands itself to a "
