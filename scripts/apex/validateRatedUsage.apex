@@ -52,7 +52,7 @@ Map<Id, Asset> qbAssets = new Map<Id, Asset>([
 if (qbAssets.isEmpty()) {
     throw new RatedUsageValidationException(
         'No QuantumBit usage assets exist -- build them with '
-        + 'scripts/build_quote_to_asset.py before validating rated usage.');
+        + 'skills/usage-consumption/scripts/build_quote_to_asset.py first.');
 }
 Set<Id> qbAssetIds = qbAssets.keySet();
 

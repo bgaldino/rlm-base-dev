@@ -67,6 +67,7 @@ PACKAGES = frozenset({"docx", "requests", "selenium", "yaml"})
 LISTED = {
     "revenue-cloud-data-model": (
         "scripts/ai/query_erd.py", "docs/erds/erd-data.json", "docs/erds/contracts-erd-data.json"),
+    "usage-consumption": ("scripts/apex/consumeUsageProfile.apex", "scripts/apex/validateRatedUsage.apex"),
 }
 MARK = b"# GENERATED COPY of "
 FLOOR = (3, 10)  # sys.stdlib_module_names

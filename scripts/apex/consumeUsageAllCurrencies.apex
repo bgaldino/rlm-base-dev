@@ -62,7 +62,7 @@ if (assets.isEmpty()) {
     // error instead of this message.
     throw new UsageConsumeException(
         'No QB-DB asset exists. Build the regional assets first with '
-        + 'scripts/build_quote_to_asset.py.');
+        + 'skills/usage-consumption/scripts/build_quote_to_asset.py.');
 }
 
 Set<String> foundCurrencies = new Set<String>();
