@@ -3,7 +3,7 @@
 
 One scenario per run, on one account:
 
-1. Build a backdated asset (``scripts/build_quote_to_asset.py``), or take one
+1. Build a backdated asset (``skills/usage-consumption/scripts/build_quote_to_asset.py``), or take one
    with ``--asset``.
 2. Invoice it through today and post the invoice, so periods are already billed.
 3. Run the backdated action through the same invocable action (or Connect
@@ -58,15 +58,17 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+SCRIPTS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..")
+BUILDER_DIR = os.path.join(SCRIPTS, "..", "skills", "usage-consumption", "scripts")
+sys.path[:0] = [BUILDER_DIR, SCRIPTS]  # the builder, and the helpers of scripts/
 from build_quote_to_asset import (  # noqa: E402
-    API, OneOrg, OrgOptionParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
+    API, OneOrg, OrgArgumentParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
     parse_args as parse_builder_args,
 )
 from soql_literal import is_record_id  # noqa: E402
 
 TODAY = dt.date.today()
-BUILDER = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "build_quote_to_asset.py")
+BUILDER = os.path.join(BUILDER_DIR, "build_quote_to_asset.py")
 SCENARIOS = ("amend-up", "amend-down", "cancel", "renew-expired", "renew-early", "billing-frequency", "transfer",
              "swap", "upgrade", "downgrade", "rollback")
 SWAPS = ("swap", "upgrade", "downgrade")
@@ -907,7 +909,7 @@ def planned_steps(args, effective, start, end, quantity):
 
 
 def main():
-    ap = OrgOptionParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+    ap = OrgArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                          allow_abbrev=False)
     ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--scenario", required=True, choices=SCENARIOS)

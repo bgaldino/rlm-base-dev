@@ -38,7 +38,7 @@ def _load(name, rel):
 
 
 fx = _load("seed_lab_fixtures", "scripts/partner_workshop/seed_lab_fixtures.py")
-bq = _load("build_quote_to_asset", "scripts/build_quote_to_asset.py")
+bq = _load("build_quote_to_asset", "skills/usage-consumption/scripts/build_quote_to_asset.py")
 task = _load("rlm_workshop_fixtures", "tasks/rlm_workshop_fixtures.py")
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

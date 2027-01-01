@@ -177,8 +177,8 @@ foundations:
         - revenue-cloud-data-model
         - troubleshooting
       tooling:
-        - scripts/qb_usage.py
-        - scripts/build_quote_to_asset.py
+        - skills/usage-consumption/scripts/qb_usage.py
+        - skills/usage-consumption/scripts/build_quote_to_asset.py
         - scripts/apex/consumeUsageProfile.apex
         - scripts/apex/validateRatedUsage.apex
         - scripts/apex/clearUsageData.apex
@@ -235,7 +235,7 @@ foundations:
         - skills/renewal-asset-creation/scripts/build_renewal_buckets.py
         - skills/renewal-asset-creation/assets/augment_asset_lifecycle.apex
         - skills/renewal-asset-creation/assets/reset_augment.apex
-        - scripts/build_quote_to_asset.py
+        - skills/usage-consumption/scripts/build_quote_to_asset.py
       provenance: ported from an earlier toolkit; offline (tests + dry-run) verified, org behavior needs-live-verification
       caveats:
         - "Accounts must pre-exist — build_quote_to_asset.py resolves by name and does not create them"

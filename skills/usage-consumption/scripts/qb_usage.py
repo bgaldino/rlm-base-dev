@@ -12,11 +12,11 @@ demo misbehaves:
 Auth is delegated to the sf CLI -- pass an sf alias or username with --target-org. No
 access token is handled here.
 
-    python scripts/qb_usage.py audit --target-org rlm-base__pr308
-    python scripts/qb_usage.py report --target-org rlm-base__pr308 --accounts "Robot Resellers"
-    python scripts/qb_usage.py report --target-org rlm-base__pr308 --as-of 2026-06-15
-    python scripts/qb_usage.py orchestrate --target-org rlm-base__pr308
-    python scripts/qb_usage.py orchestrate --target-org <alias> --dry-run    (starts nothing)
+    python3 "<skill_dir>/scripts/qb_usage.py" audit --target-org rlm-base__pr308
+    python3 "<skill_dir>/scripts/qb_usage.py" report --target-org rlm-base__pr308 --accounts "Robot Resellers"
+    python3 "<skill_dir>/scripts/qb_usage.py" report --target-org rlm-base__pr308 --as-of 2026-06-15
+    python3 "<skill_dir>/scripts/qb_usage.py" orchestrate --target-org rlm-base__pr308
+    python3 "<skill_dir>/scripts/qb_usage.py" orchestrate --target-org <alias> --dry-run    (starts nothing)
 
 The companion Apex lives in scripts/apex/:
     consumeUsageProfile.apex  record usage        (run BEFORE orchestrating)
@@ -30,6 +30,9 @@ period that ended more than about three days ago, with or without usage -- so
 record usage BEFORE orchestrating that period, and book it into a period past
 that wait, because drawdown and final rating only settle then. See
 datasets/sfdmu/qb/en-US/qb-rating/README.md.
+
+Org access: writes.
+(``orchestrate`` writes; ``audit`` and ``report`` only read.)
 
 Exit codes of a real orchestrate run (a refused argument exits 2 before any job is checked, and a dry run's exit 0
 means only that the plan printed):
@@ -60,6 +63,10 @@ rather than being reported as success. Python then exits 1 too, with a traceback
 "not ready" line: read the error before you run the command again. A read that only
 describes what the org shows (the lists of jobs and paused runs, the subscriber) does not
 end the command: it prints "could not read ..." and does not change the exit code.
+
+``audit`` returns 1 when it counts a problem and 0 when it counts none; ``report`` returns 0. In both, a query that
+fails prints "query failed: ..." and is read as no rows, so read the output and not the code alone. A refused
+argument is 2 in all three.
 """
 import argparse
 import datetime
@@ -73,10 +80,16 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sf_errors import sf_error_detail  # noqa: E402
-from soql_literal import soql_quote  # noqa: E402
-from usage_tools_check import usage_tools_problems  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from sf_errors import sf_error_detail  # noqa: E402
+    from soql_literal import soql_quote  # noqa: E402
+    from usage_tools_check import usage_tools_problems  # noqa: E402
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
 CURRENCIES = {"USD", "GBP", "EUR", "AUD", "CAD", "CHF", "JPY"}
 BILLING_PERIOD = "Monthly"
@@ -849,7 +862,7 @@ class OneOrg(argparse.Action):
         setattr(namespace, self.dest, value)
 
 
-class OrgOptionParser(argparse.ArgumentParser):
+class OrgArgumentParser(argparse.ArgumentParser):
     """The error for the old `--org` is one line that names the new option."""
 
     def __init__(self, **options):
@@ -868,7 +881,7 @@ class OrgOptionParser(argparse.ArgumentParser):
 
 
 def main():
-    ap = OrgOptionParser(
+    ap = OrgArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     sub = ap.add_subparsers(dest="cmd", required=True)
 

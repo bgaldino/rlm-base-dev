@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/build_quote_to_asset.py's ramp and binding-target arguments.
+"""Offline tests for skills/usage-consumption/scripts/build_quote_to_asset.py's ramp and binding-target arguments.
 
 The ramp options are refused before any org call, so a wrong combination can't leave an
 Opportunity or Quote behind: the N-year span, single-line quotes, positive values, and a
@@ -19,7 +19,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_PATH = os.path.join(_HERE, "..", "scripts", "build_quote_to_asset.py")
+_PATH = os.path.join(_HERE, "..", "skills", "usage-consumption", "scripts", "build_quote_to_asset.py")
 spec = importlib.util.spec_from_file_location("build_quote_to_asset", _PATH)
 bq = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bq)
