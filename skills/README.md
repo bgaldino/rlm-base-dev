@@ -279,7 +279,8 @@ For the full lifecycle checklist, read `skill-authoring/SKILL.md`.
 ## File-Specific Rules (Cursor Only)
 
 Each file in `.cursor/rules/` is a short pointer that Cursor attaches when a matching
-file is in context. Its guidance is quoted from the skill named here, and
+file is in context. It names the skill below and quotes a few lines that must not be
+missed (`cci-python-tasks.mdc` also quotes `robot-testing`);
 `scripts/ai/check_rule_quotes.py` fails when a quote no longer matches. Agents in other
 tools read that skill before they edit a matching file. This table is the canonical list;
 `AGENTS.md` does not repeat it.
