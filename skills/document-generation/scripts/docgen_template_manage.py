@@ -16,6 +16,8 @@ Requires: the requests package, listed in requirements.txt beside this script, f
 
 `--dry-run` of a writing command reads the org, prints the change it would make and writes nothing. After a write, read
 the template back with `status`. No write is sent a second time: where a line says that a record may exist, look first.
+A line says that nothing was written only when the REST API refused a create, an upload or the activation in `create`;
+after a write that the `sf` CLI reports as failed, the line says to check the org.
 
 Usage:
   python3 "<skill_dir>/scripts/docgen_template_manage.py" list --target-org dev-scratch
@@ -111,26 +113,23 @@ def _is_id(value):
     return isinstance(value, str) and bool(RECORD_ID.fullmatch(value))
 
 
-def _not_proven(what, answer, exit_code=None, http=None):
-    """Print the one line for a write that was sent and is not proven. There are two kinds of answer, and no third.
+def _not_proven(what, answer, http=None):
+    """Print the one line for a write that was sent and is not proven; `http` is None for a write with the CLI.
 
-    A refusal says that nothing was written: a REST status of 4xx with a list of error codes, or a CLI exit other than 0
-    with a failure's `status` and `name`. After any other answer, or none, the record may exist or be changed; an id in
-    the answer is then shown.
+    Only a REST status of 4xx with a list of error codes is a refusal, which says that nothing was written. After any
+    other answer, or none, the record may exist or be changed; an id in the answer is then shown. The CLI's failures are
+    all of that kind: their `name` can come from the network as well as from the org.
     """
     body = answer if isinstance(answer, dict) else {}
     if http is None:
         result = body.get("result") if isinstance(body.get("result"), dict) else {}
-        refused = (exit_code not in (None, 0) and type(body.get("status")) is int and body["status"] != 0
-                   and isinstance(body.get("name"), str) and result.get("success") is not True)
         detail = f" ({body['name']})" if is_plain_name(body.get("name")) else ""
     else:
         result = body
-        refused = (400 <= http < 500 and isinstance(answer, list) and bool(answer)
-                   and all(isinstance(error, dict) and isinstance(error.get("errorCode"), str)
-                           and error["errorCode"].strip() for error in answer))
         detail = f", HTTP {http}{refusal_detail(answer)}" if http else ""
-    if refused:
+    if (http is not None and 400 <= http < 500 and isinstance(answer, list) and answer
+            and all(isinstance(error, dict) and isinstance(error.get("errorCode"), str)
+                    and error["errorCode"].strip() for error in answer)):
         why = f"was refused, and nothing was written{detail}"
     else:
         named = f"; the answer names the id {result['id']}" if _is_id(result.get("id")) else ""
@@ -159,7 +158,7 @@ def _sf_write(words, what, org, changes=None):
     id_shown = _is_id(result.get("id")) and (changes is None or result["id"][:15] == changes[:15])
     if exit_code == 0 and type(status) is int and status == 0 and success and id_shown:
         return True
-    _not_proven(what, answer, exit_code=exit_code)
+    _not_proven(what, answer)
     return False
 
 

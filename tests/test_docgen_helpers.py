@@ -1794,7 +1794,9 @@ class TestTemplateManage:
         assert (ran.code, ran.err) == (1, f"Org: o\n{QUERY_FAILED}")
 
     @pytest.mark.parametrize("answer, says", [
-        ((1, {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}), "was refused, and nothing was written (INVALID_FIELD)\n"),
+        ((1, {"status": 1, "name": "INVALID_FIELD", "message": "MARKER"}),
+         "is not proven (INVALID_FIELD): the record may exist or be changed, so check the org before running again\n"),
+        ((1, {"status": 1, "name": "ECONNRESET", "message": "MARKER"}), "is not proven (ECONNRESET): the record may exist"),
         ((1, {**WRITTEN, "status": 1, "name": "X"}), "is not proven (X)"), ((1, "MARKER"), "check the org before"),
         ((0, UnicodeDecodeError("utf-8", b"x", 0, 1, "MARKER")), "check the org before"),
         ((1, {"status": 1}), "check the org before"), ((1, {"status": 0, "name": "X"}), "check the org before"),
@@ -1813,7 +1815,7 @@ class TestTemplateManage:
                                   (["update", "T", "--usage-type", "Invoice"], {}, self.EDIT)):
             ran = manage(*words, *self.ORG, edits=[answer], **rows)
             assert (ran.code, ran.writes, ran.err.count("\n")) == (1, [edit], 2) and ran.err.endswith("\n") and says in ran.err
-            assert "Done" not in ran.out and ("nothing was written" in ran.err) != ("check the org before running again" in ran.err)
+            assert "Done" not in ran.out and "nothing was written" not in ran.err and "check the org before running again" in ran.err
 
     def test_cli_that_does_not_start_has_sent_nothing(self, manage):
         ran = manage("activate", "T", *self.ORG, edits=[(0, FileNotFoundError("MARKER"))])
