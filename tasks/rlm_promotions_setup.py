@@ -288,8 +288,8 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     def _reactivate_unchanged(self, version_id: str, refusal: Exception):
         """A refusal after the save's fresh read, before the PATCH, sent no change: the version the run switched off
         is unchanged, so it is activated again before the refusal is raised. The cycle has restored the procedure plans
-        it switched off; when the read of their health failed, this returns and the caller says the state is not
-        confirmed."""
+        it switched off with a write and no read: only the health read above shows them, so the message keeps its plan
+        lines. When that read failed, this returns and the caller says the state is not confirmed."""
         reason = self._reason(refusal)
         try:
             self._set_version_active(version_id, True, False)
@@ -300,8 +300,11 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         if self._health_unread:  # the plans it restored are not confirmed: the caller says so
             return
         raise CommandException(f"{reason} The procedure is active again, unchanged: no change to its steps was sent, "
-                               "so the 'may have partially applied', 'DEACTIVATED', 'still INACTIVE' and 'half-written' "
-                               "lines above, and any restore command for it there, do not apply: no re-import is needed.") from refusal
+                               "so for the ExpressionSetVersion the 'may have partially applied', 'DEACTIVATED', 'still "
+                               "INACTIVE' and 'half-written' lines above, and its restore command there, do not apply: "
+                               "no re-import is needed. A line above about a ProcedurePlanDefinitionVersion (still "
+                               "inactive, or its state not read) still applies: run the command printed for it, or check "
+                               "that plan, before reading any price.") from refusal
 
     def _refuse_unsavable(self, version: Dict, steps: List[Dict]) -> Tuple[Optional[Dict], str]:
         """The overlay the add saves and why, (None, "") when the step is in and right and nothing is saved. Raises

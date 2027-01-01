@@ -166,8 +166,10 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    included: a step that has become another element by then is refused before the PATCH, and the task activates
    the procedure again, unchanged, before it stops, when it was active before the run
    ([Known limitations](#known-limitations)); the overlay's "may have partially applied" and "half-written"
-   lines do not apply then, nor, once it is active again, its "DEACTIVATED" and "still INACTIVE" lines (no
-   change to its steps was sent, so no re-import is needed). Rename such a step, and move it out of `ApplyPromotions` if it sits under it.
+   lines do not apply then, nor, once it is active again, its "DEACTIVATED" and "still INACTIVE" lines for the
+   version (no change to its steps was sent, so no re-import is needed). A line about a procedure plan (still
+   inactive, or its state not read) still applies: run the command printed for it, or check that plan. Rename
+   such a step, and move it out of `ApplyPromotions` if it sits under it.
    [Repo: tasks/rlm_promotions_setup.py] It runs the checks the save of step 9 runs before its first write,
    through the same code: a part of the step or a changed one, an anchor step that is not at the top level, a
    version with no Rank, or a second active version stops the flow here. A
@@ -658,7 +660,9 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   (any refusal while the change is worked out, before the PATCH: a step that has become another element,
   another context, a missing placement anchor, or the local check of the merged definition), no change was
   sent. The run restores the procedure plans it switched off, then the task activates the procedure again,
-  unchanged, and stops with the refusal, which says the procedure is active again. A procedure that was
+  unchanged, and stops with the refusal, which says the procedure is active again. The restore of a plan is a
+  write with no read: only the read of the procedure's health shows the plans, and a line from it about a plan
+  (still inactive, or its state not read) still applies, as that message says. A procedure that was
   inactive before the run stays inactive, and the message says so, with no command. Both hold only when a read
   in the run confirms each write of that recovery. When a write of it, or the read after it, fails (the
   switch-off, the restore of a plan, the activation, or the read of the procedure's health), the message names

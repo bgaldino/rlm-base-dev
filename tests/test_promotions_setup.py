@@ -79,6 +79,8 @@ def promotion_steps(library=OURS):
     return steps
 
 
+PLAN_LINES_APPLY = ("A line above about a ProcedurePlanDefinitionVersion (still inactive, or its state not read) "
+                    "still applies: run the command printed for it, or check that plan, before reading any price.")
 PLAN_CHECK = ("Check each procedure plan that uses the procedure, and activate any this run switched off: "
               "skills/promotions/references/post-spin-runbook.md.")
 
@@ -189,7 +191,7 @@ class Org:
 class Setup(unittest.TestCase):
     def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, restore_error=None,
                  real_engine=False, activate_error=None, real_validator=False, patch_error=None, confirm_error=None,
-                 off_error=None, health_error=None, **options):
+                 off_error=None, health_error=None, health_plan=None, logger=None, **options):
         """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
         then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests. With
         ``restore_error`` the cycle's restore after a failed mutation fails as the engine reports it. With
@@ -198,9 +200,11 @@ class Setup(unittest.TestCase):
         checks the graphs it builds with the overlay task's own schema check. With ``patch_error`` the PATCH of the
         definition fails with it. With ``confirm_error`` the read that confirms a switch-on fails with it, after the
         switch-on was written. With ``off_error`` the forced switch-off after a failed mutation fails with it. With
-        ``health_error`` the engine's read of the procedure's health after a failure fails with it."""
+        ``health_error`` the engine's read of the procedure's health after a failure fails with it. With ``health_plan``
+        the engine's own health read runs instead, and the procedure plan PPV1 reads "inactive" or cannot be read
+        ("unread")."""
         t = cls.__new__(cls)
-        t.options, t.logger = dict(options), mock.Mock()
+        t.options, t.logger = dict(options), logger or mock.Mock()
         t.org_config = SimpleNamespace(username="u")
         t.project_config = SimpleNamespace(project__package__api_version="68.0", repo_root=str(REPO),
                                            project__custom__tso=tso)
@@ -291,8 +295,19 @@ class Setup(unittest.TestCase):
                 raise mod.TaskOptionsError(health_error)
             return []
 
+        if health_plan:
+            query = t._soql_query
+
+            def soql(q):
+                if "FROM ProcedurePlanDefinitionVersion" in q:
+                    return [] if health_plan == "unread" else [{"Id": "PPV1", "IsActive": False}]
+                if "FROM ExpressionSetVersion" in q:
+                    return [{"Id": "ver", "IsActive": org.active}]
+                return query(q)
+
+            t._soql_query, t._find_referencing_procedure_plans = soql, lambda _: []
         reads_health = (mock.patch.object(mod.ApplyExpressionSetOverlay, "_report_procedure_health", health)
-                        if real_save and real_engine else contextlib.nullcontext())
+                        if real_save and real_engine and not health_plan else contextlib.nullcontext())
         with stand_in, sends, reads_health, \
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
@@ -650,6 +665,29 @@ class Setup(unittest.TestCase):
             self.assertNotIn(claim, str(caught.exception))
         self.assertNotIn(("ACTIVATE",), org.writes)
 
+    def test_a_confirmed_reactivation_keeps_the_procedure_plan_lines(self):
+        """The engine restores the procedure plan it switched off with a write and no read: its own health read can show
+        that plan still inactive, or fail to read it, and return. The reassurance then covers only the version, and the
+        message says a line above about a procedure plan still applies."""
+        def drop_anchor(steps):
+            steps[:] = [s for s in steps if s["name"] != "Applybundlebasedadjustments"]
+
+        for plan in ("inactive", "unread"):
+            org = Org([OURS])
+            org.on_read = {4: drop_anchor}
+            log = mock.Mock()
+            with self.assertRaises(Exception) as caught:
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, health_plan=plan,
+                              logger=log)
+            said = str(caught.exception)
+            logged = str(log.mock_calls)
+            self.assertIn("ProcedurePlanDefinitionVersion PPV1", logged, plan)
+            self.assertIn("The procedure is active again, unchanged", said, plan)
+            self.assertIn("for the ExpressionSetVersion the 'may have partially applied'", said, plan)
+            self.assertIn(PLAN_LINES_APPLY, said, plan)
+            self.assertNotIn("lines above, and any restore command for it there, do not apply", said, plan)
+            self.assertTrue(org.active, plan)
+
     def test_a_failed_reactivation_after_a_refusal_keeps_the_refusal_and_the_command(self):
         """The reactivation fails: the message names its class, keeps the refusal's words and the command that
         activates the procedure again, and is chained from the reactivation's error."""
@@ -748,8 +786,9 @@ class Setup(unittest.TestCase):
         for read in (2, 3, 4):  # 2, 3: the two preflights' reads; 4: the fresh one after the switch-off
             org = Org([OURS])
             org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
-            said = ("The procedure is active again, unchanged: no change to its steps was sent, so the 'may have "
-                    "partially applied', 'DEACTIVATED', 'still INACTIVE' and 'half-written' lines above" if read == 4
+            said = ("The procedure is active again, unchanged: no change to its steps was sent, so for the "
+                    "ExpressionSetVersion the 'may have partially applied', 'DEACTIVATED', 'still INACTIVE' and "
+                    "'half-written' lines above" if read == 4
                     else "This task changed no promotions setup")
             with self.assertRaisesRegex(Exception, "is on the context definition My_Context.*" + said) as caught:
                 self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
