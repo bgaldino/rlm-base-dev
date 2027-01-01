@@ -778,7 +778,7 @@ longer be needed for the batch create; nothing watches for this.
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 
-3. **Tolerant assignment** -- the core PSGs and the template org permission sets are assigned by `assign_org_access` with `tolerant: true`, which logs an assignment the org refuses (for example a group holding a permission unavailable on the target org edition, Enterprise vs. Unlimited) as a warning and continues. The persona group step still uses `assign_permission_set_groups_tolerant`, which extends the standard CCI `AssignPermissionSetGroups` task the same way.
+3. **Tolerant assignment** -- the template org licenses and permission sets are assigned by `assign_org_access` with `tolerant: true`, which logs an assignment the org refuses (for example a set holding a permission unavailable on the target org edition, Enterprise vs. Unlimited) as a warning and continues. The core PSG step (`prepare_core` step 10) is not tolerant: a refused group fails the build. The persona group step still uses `assign_permission_set_groups_tolerant`, which extends the standard CCI `AssignPermissionSetGroups` task the same way.
 
 4. **Persona PSGs target end users** -- Deployed by `prepare_personas` (step 29 of `prepare_rlm_org` when the `personas` flag is on; also runnable standalone via `cci flow run prepare_personas`). Designed for end-user role assignment rather than admin provisioning.
 

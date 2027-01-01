@@ -429,7 +429,6 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `access_set`: `core_groups`
 10. **task** `assign_org_access`
    - `access_set`: `core_groups`
-   - `tolerant`: `True`
 12. **task** `assign_org_access`
    - `access_set`: `tso_member_permission_sets`
    - `tolerant`: `True`

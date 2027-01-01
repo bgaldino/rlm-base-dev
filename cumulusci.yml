@@ -4755,7 +4755,6 @@ flows:
         task: assign_org_access
         options:
           access_set: core_groups
-          tolerant: true
       # There is no step 11: it recalculated the RLM_TSO permission set group, whose members
       # step 12 now assigns directly.
       12:
@@ -4799,8 +4798,7 @@ flows:
           access_set: einstein_licenses
       3:
         # Every build, no flag: the platform adds UseTemplatedApp to RLM_RCB and RLM_RMI, and
-        # without this license the org refuses both groups (prepare_core step 10). Not
-        # tolerant: that step is, so a refusal here would surface only in prepare_billing.
+        # without this license the org refuses both groups (prepare_core step 10).
         task: assign_org_access
         options:
           access_set: analytics_licenses
