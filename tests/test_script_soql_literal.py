@@ -100,7 +100,7 @@ class _Accepted(Exception):
 
 def refused(*argv):
     """True when main() refuses the arguments (exit 2) before any org call."""
-    sys.argv = ["verify_backdated_billing.py", "--org", "x", "--account", "A", "--scenario", "cancel", *argv]
+    sys.argv = ["verify_backdated_billing.py", "--target-org", "x", "--account", "A", "--scenario", "cancel", *argv]
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
     vb.sf_query = lambda org, soql: (_ for _ in ()).throw(_Accepted())
     try:

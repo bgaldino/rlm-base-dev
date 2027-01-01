@@ -97,7 +97,7 @@ python scripts/ai/skill_manifest.py --list-skills foundations
 
 `--check` resolves every path-shaped value in the Foundations section, with one documented
 exemption: `.agents/artifacts/` is a separate **private** repo that the main one gitignores,
-and the analysis-artifacts rule requires generated working documents to live there, so
+and the working-documents rule requires generated working documents to live there, so
 tracked files legitimately cite paths inside it. Those references are audited normally when
 the private tree is present — a typo on a workstation still fails — and **reported as
 unaudited**, with the run passing, when it is absent. Without that split, `--check` failed on
@@ -171,7 +171,7 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
 - **Org needs:** a skill's `org_needs` metadata key names what an org must hold
   before the skill's commands and scripts run: ids from `config/org_needs.json`,
   comma-separated with no spaces, or `"none"`. A skill with `writes_org: "true"` must have it
-  (one is let off by name, in `ORG_NEEDS_NOT_DECLARED_YET`); for any other skill it is optional. The generator copies the key into the manifest
+  (`ORG_NEEDS_NOT_DECLARED_YET`, the list of skills let off, is empty); for any other skill it is optional. The generator copies the key into the manifest
   entry, writes the skill's `references/org-needs.md` whole (each need's title, its queries,
   what they return when the need is met and where it comes from, then what to do when one is
   not met) and lists it under the entry's `sub_skills`, and ends the skill's Needs region
@@ -596,6 +596,37 @@ python scripts/ai/check_skill_size.py --fail-over 18000    # exit 1 when a body 
 Exit 2 is a tool error (no skills found, or a file that is not UTF-8). Tests:
 `tests/test_check_skill_size.py`.
 
+### `check_rule_quotes.py`
+
+Checks that what a Cursor rule quotes still stands in the page it quotes. A rule in `.cursor/rules/` is a
+pointer: it names the page that owns the guidance and repeats a few of its blocks (list items or paragraphs) as a
+Markdown quote, under a line ``From `<path>`:``. Each quoted block must be one whole block of that page, word for
+word, and stand there once outside code fences. Only whitespace and the list marker may differ. The format, with an
+example and the limits, is in `skill-authoring` (`cursor-rules-and-consumption.md`).
+
+It prints one line for each problem, and each names the rule (or the directory):
+
+- a quote that does not match: the quote and the nearest block of the page, both from just before the first
+  difference, or that the page has nothing like it;
+- a quote that the page has more than once, or that has no source line above it: the quote;
+- a source that is missing, cannot be read, or is not in `skills/` or the repository's `AGENTS.md`, links
+  followed: the quote, the source and the reason, and nothing from the file;
+- a line that looks like part of a quote and is not in the one form that the check reads, or that opens or closes a
+  code fence or contains `<!--`, anywhere in the rule: its line number and the reason. The rule's quotes are not
+  compared until that is fixed;
+- a rule with no quote, with more than five quoted blocks, or that cannot be read: the reason alone;
+- a directory under `.cursor/rules/` that cannot be listed: its path.
+
+It looks at a rule's text outside the quotes only for the source lines and those refused forms, and compares that text
+with nothing. It does not compare a rule's `globs` with the table in `skills/README.md`.
+
+```bash
+python scripts/ai/check_rule_quotes.py
+```
+
+Exit 1 is at least one problem; exit 2 means that there are no rules to read. The `rule_quotes` pr_gate check
+runs it. Tests: `tests/test_check_rule_quotes.py`.
+
 ### `check_skill_coverage.py`
 
 Reports what an edit to a skill dropped. For each skill whose files differ from the merge base with
@@ -898,7 +929,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of sixty-three validators a given diff should have run.
+of sixty-four validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -1151,7 +1182,7 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 63 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 64 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
@@ -1166,7 +1197,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (1026 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1029 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
@@ -2105,4 +2136,4 @@ check on `main`, `preview/*` and `release/*` (repository settings, applied separ
 
 - `AGENTS.md` — Canonical AI agent instructions (repo root)
 - `skills/` — Per-topic skill guides (plain markdown, any agent)
-- `.cursor/rules/` — File-specific auto-injection rules (Cursor only)
+- `.cursor/rules/` — Pointers to the skills that Cursor attaches by file pattern (Cursor only)

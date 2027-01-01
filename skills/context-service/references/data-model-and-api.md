@@ -354,7 +354,8 @@ plans:
 ```
 
 Each plan file (`contexts/<plan>.json`) is either **additive against an existing
-base** or **create-new** (`"create": true`). Recognized keys:
+base** or **create-new** (`"create": true`). When you add or rename a recognized key in the code,
+update this table in the same change. Recognized keys:
 
 | Key | Meaning |
 |-----|---------|
@@ -370,6 +371,11 @@ base** or **create-new** (`"create": true`). Recognized keys:
 | `contextMappingUpdates` | In-place updates to existing mappings, written after `mappingRules`. For an attribute that is mapped already, give the row's `contextAttributeMappingId`, its `contextAttributeId` and its full `hydrationDetails`, with the ids exactly as the definition read returns them. A row without the row id is refused, because the platform may add a second row for the attribute [Measured: 2026-12-24, 264, scratch]. The id is one org's: in a plan for several orgs use `mappingRules`, which find the row themselves. Give each existing node mapping one entry and each attribute one row. A new node mapping (no `contextNodeMappingId`) is posted on every run, so it works once |
 | `defaultMapping` | Name of the mapping to flag `isDefault:true` before activation (required to activate a freshly-created definition — else `DATA_MAPPING_NOT_FOUND`). Only `apply_context_plan.py` reads it. For `manage_context_definition`, and for both, use `contextMappingUpdates` with `{"contextMappings": [{"name": "<mapping>", "isDefault": true}]}` |
 | `activate` | Activate the version after applying |
+
+**Two names for one node.** An entry of `contextAttributesByName` names its node with `nodeName`; an entry of
+`mappingRules` names the same node with `contextNode`. Mix them up and the validator stops with
+`attribute missing required 'nodeName'` or `mapping rule missing required 'contextNode'`. To add an attribute and bind it
+to a field in one plan, write both entries.
 
 After the writes the apply reads the definition again and **fails when something the plan names is not there**: an
 unresolved name, a rule whose attribute is bound to nothing, or, when the GET hides a rule's binding, a field that does

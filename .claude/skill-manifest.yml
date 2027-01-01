@@ -156,9 +156,10 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "2.5.1"
+      version: "3.0.0"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license,rate-management-license"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
@@ -168,6 +169,7 @@ foundations:
         - skills/usage-consumption/references/usage-operations.md
         - skills/usage-consumption/references/orchestration-and-reset.md
         - skills/usage-consumption/references/binding-targets.md
+        - skills/usage-consumption/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
@@ -241,7 +243,7 @@ foundations:
 
     - id: rlm-business-apis
       path: skills/rlm-business-apis/SKILL.md
-      version: "2.1.3"
+      version: "2.1.4"
       min_door: "knowledge"
       full_doors: "workstation"
       org_needs: "none"
@@ -625,7 +627,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.4.0"
+      version: "2.5.0"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"
@@ -1196,6 +1198,8 @@ foundations:
         - skills/audit-review/references/external-review-briefing.md
         - skills/audit-review/references/merge-and-review-procedures.md
         - skills/audit-review/references/branch-scope-check.md
+      related_skills:
+        - todo-tracker
 
     - id: doc-consistency
       path: skills/doc-consistency/SKILL.md

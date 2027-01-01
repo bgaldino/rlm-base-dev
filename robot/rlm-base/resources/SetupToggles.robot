@@ -16,7 +16,7 @@ ${TOGGLE_CLICK_TIMEOUT}       30s
 # Shared JS helper — pierces lightning-input → lightning-primitive-input-toggle → input.
 # Prepended to the _LabelToggleJS block, which both ensure and verify use.
 ${_JS_GET_INPUT_FROM_TOGGLE}    function getInputFromToggle(li){if(!li.shadowRoot)return null;var inp=li.shadowRoot.querySelector('input[role="switch"],input[type="checkbox"]');if(inp)return inp;var n=li.shadowRoot.querySelector('lightning-primitive-input-toggle');if(n&&n.shadowRoot)return n.shadowRoot.querySelector('input[role="switch"],input[type="checkbox"]');return null;}
-# Canonical depth-limited shadow-DOM search (.cursor/rules/robot-tests.mdc). Use this
+# Canonical depth-limited shadow-DOM search (skills/robot-testing/references/patterns.md). Use this
 # instead of an unbounded recursive walk so traversal can't run away on complex pages.
 ${_JS_FIND_EL}    function findEl(root, sel, d) { if (d > 6) return null; var el = root.querySelector(sel); if (el) return el; var all = root.querySelectorAll('*'); for (var i=0;i<all.length;i++){if(all[i].shadowRoot){var f=findEl(all[i].shadowRoot,sel,d+1);if(f)return f;}} return null; }
 # How long a suite's first Setup page waits for a Salesforce in-app prompt to appear (see

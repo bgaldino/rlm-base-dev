@@ -10,9 +10,9 @@ instructions instead of introducing a parallel guidance stack.
 - **Task-specific skills:** use `AGENTS.md` to select relevant
   `skills/**` Markdown files. The skills are tool-neutral and are not
   limited to Cursor.
-- **File-specific guidance:** read applicable `.cursor/rules/*.mdc` files for
-  reusable file-pattern guidance, while recognizing that Cursor-specific
-  auto-injection does not apply to Agentforce.
+- **File-specific guidance:** before you edit a file, read the skill that the
+  File-Specific Rules table in `skills/README.md` gives for its pattern. The
+  `.cursor/rules/*.mdc` files it lists only point Cursor at those skills.
 - **Cross-repo discovery:** use `.claude/skill-manifest.yml` to understand which
   skills and grounding artifacts are shared across repos.
 - **Copilot pointer:** `.github/copilot-instructions.md` is specific to GitHub
@@ -25,7 +25,6 @@ instructions instead of introducing a parallel guidance stack.
 
 1. `AGENTS.md`
 2. Relevant `skills/**` files
-3. Relevant `.cursor/rules/*.mdc` files
-4. `.claude/skill-manifest.yml` for cross-repo skill resolution
+3. `.claude/skill-manifest.yml` for cross-repo skill resolution
 
 This adapter is only a routing note; it does not override `AGENTS.md`.

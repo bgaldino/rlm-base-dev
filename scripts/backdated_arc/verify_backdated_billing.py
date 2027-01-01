@@ -44,7 +44,7 @@ with an effective date on the 1st so periods align.
 
 Run from the repo root, e.g.::
 
-    python scripts/backdated_arc/verify_backdated_billing.py --org <sf-alias> \\
+    python scripts/backdated_arc/verify_backdated_billing.py --target-org <sf-alias> \\
         --scenario cancel --account "Apex Dynamics"
 """
 import argparse
@@ -58,7 +58,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from build_quote_to_asset import (  # noqa: E402
-    API, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
+    API, OrgOptionParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
 )
 from soql_literal import is_record_id  # noqa: E402
 
@@ -157,7 +157,7 @@ def assets(org, acct, sku):
 def build_asset(org, account, acct, sku, start, end, quantity, ramp_years=0, ramp_quantities=None, ramp_kind="line"):
     if assets(org, acct, sku):
         raise StepError(f"{account} already has a {sku} asset; pass --asset or use another account")
-    cmd = [sys.executable, BUILDER, "--org", org, "--accounts", account, "--sku", sku,
+    cmd = [sys.executable, BUILDER, "--target-org", org, "--accounts", account, "--sku", sku,
            "--start", start.isoformat(), "--end", end.isoformat(), "--quantity", str(quantity),
            "--billing-frequency", "Monthly", "--skip-usage-verify"]
     if ramp_years:
@@ -857,8 +857,8 @@ def scenario_defaults(scenario, effective, years=1):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--org", required=True, help="sf CLI alias or username")
+    ap = OrgOptionParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--target-org", required=True, help="sf CLI alias or username")
     ap.add_argument("--scenario", required=True, choices=SCENARIOS)
     ap.add_argument("--account", required=True, help="account to build the asset on (one scenario per account)")
     ap.add_argument("--sku", default="QB-API-PROD", help="plain term product (default: QB-API-PROD)")
@@ -942,7 +942,7 @@ def main():
     if not args.asset and args.scenario != "renew-expired" and months_between(effective, TODAY) > 9:
         ap.error("--effective is too far back: the built asset (starting the 1st three months before it) "
                  "would end before today")
-    org, tag = args.org, f"bd246-{args.scenario}-{int(time.time())}"
+    org, tag = args.target_org, f"bd246-{args.scenario}-{int(time.time())}"
     print(f"org={org} scenario={args.scenario} account={args.account} effective={effective} today={TODAY}")
     try:
         acct = account_id(org, args.account)
@@ -997,7 +997,7 @@ def main():
                 sku += f" --to-sku {shlex.quote(args.to_sku)}"
             print(f"READY {args.scenario}: asset {asset} on {args.account} is invoiced through {TODAY}. Make the "
                   f"change effective {effective} in the Managed Asset viewer, then run:\n  python "
-                  f"{shlex.quote(sys.argv[0])} --org {shlex.quote(org)} --scenario {args.scenario} "
+                  f"{shlex.quote(sys.argv[0])} --target-org {shlex.quote(org)} --scenario {args.scenario} "
                   f"--account {shlex.quote(args.account)}{sku} "
                   f"--asset {asset} --effective {effective} {orders}")
             return 0
