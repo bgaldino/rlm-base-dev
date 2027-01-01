@@ -32,22 +32,52 @@ def url_path(url) -> str:
     return MALFORMED_ADDRESS if path is None else path
 
 
-def network_reason(error, url, username=None) -> str:
-    """A failed connection for the log: the error's class and text, with the username and the instance's
-    host replaced where they appear literally (both name the org, and the log is kept).
+def check_address(method, url, exc) -> None:
+    """Raise `exc` for an address with no host to read. Call it before building a request: `requests` may raise
+    a plain ValueError for such an address, which a handler cannot tell from a programming error."""
+    if _host_and_path(url)[0] is None:
+        raise exc(f"{method.upper()} {MALFORMED_ADDRESS} failed: the address cannot be read")
+
+
+def _org_value(org_config, name) -> str:
+    """One value of the org as text; "" when there is none or it cannot be read."""
+    try:
+        return str(getattr(org_config, name, None) or "")
+    except Exception:  # a property that fails must not take the place of the failure being reported
+        return ""
+
+
+def without_org(text, org_config, url=None) -> str:
+    """What the org answered, for a log line or a raised message: the values that name this org replaced
+    (the log is kept). Clean before cutting a text short, or a part of a value survives the cut.
+
+    The values are the username, the org id (18 and 15 characters) and the host of the org's instance
+    address and of `url`, the address the task used. Each is replaced wherever it occurs, in any case and
+    next to any character. Nothing is guessed, so these stay: another host, or a spelling of this one that
+    neither the org config nor `url` holds; an encoded spelling, such as a percent-encoded username in a query
+    string; and, when the org config holds only the 15-character id, the last three characters of the
+    18-character one. A host without a dot is left alone, because it can be a part of an ordinary word.
+    """
+    org_id = _org_value(org_config, "org_id")
+    known = {_org_value(org_config, "username"): "<username>", org_id: "<org_id>", org_id[:15]: "<org_id>"}
+    for address in (url, _org_value(org_config, "instance_url")):
+        host = _host_and_path(address)[0] or ""
+        if "." in host:
+            known[host] = "<instance>"
+    text = str(text)
+    for value in sorted(filter(None, known), key=len, reverse=True):  # the longest first: one may hold another
+        text = re.sub(re.escape(value), known[value], text, flags=re.IGNORECASE)
+    return text
+
+
+def network_reason(error, url, org_config) -> str:
+    """A failed connection for the log: the error's class and its text through `without_org`.
 
     When the address has no host to read, none of the text is kept: the error may quote a part of that
     address, and there is nothing to find the host by. Error handlers call this, so it never raises.
     """
-    host = _host_and_path(url)[0]
-    if not host:
-        return f"{type(error).__name__}: {MALFORMED_ADDRESS}"
-    text = str(error)
-    # The username first: it may hold the host.
-    for literal, label in ((username, "<username>"), (host, "<instance>")):
-        if literal:
-            text = re.sub(re.escape(str(literal)), label, text, flags=re.IGNORECASE)
-    return f"{type(error).__name__}: {text}"
+    reason = without_org(error, org_config, url) if _host_and_path(url)[0] else MALFORMED_ADDRESS
+    return f"{type(error).__name__}: {reason}"
 
 
 def option_text(value, option: str = "option", exc=ValueError) -> Optional[str]:

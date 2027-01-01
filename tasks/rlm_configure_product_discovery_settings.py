@@ -21,7 +21,7 @@ from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci (see tasks/rlm_configure_search_index.py).
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
-from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
+from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote, without_org
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
 
@@ -237,8 +237,8 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
         self.logger.info("Turning on Product Discovery toggles for the target org: %s", suite_path)
         result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
         if result.returncode != 0:
-            self.logger.error("Robot stdout: %s", result.stdout)
-            self.logger.error("Robot stderr: %s", result.stderr)
+            self.logger.error("Robot stdout: %s", without_org(result.stdout, self.org_config))
+            self.logger.error("Robot stderr: %s", without_org(result.stderr, self.org_config))
         # No toggle is a settings field, so none of the fields may differ. Compared before a failed suite is
         # reported too: a rerun would start from the settings as they are then.
         check_settings(before, f"The Robot suite for the toggles ended with exit code {result.returncode} ({out_path / 'log.html'})",

@@ -7,7 +7,7 @@ import requests
 from requests.exceptions import ConnectionError, Timeout, ChunkedEncodingError
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, url_path
+from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, url_path, without_org
 
 from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
 from cumulusci.core.flowrunner import jinja2_env
@@ -196,7 +196,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                 # Non-recoverable API error (auth, validation, etc.) — fail loudly
                 raise RuntimeError(
                     f"Salesforce API error creating context definition '{developer_name}': "
-                    f"HTTP {self._last_response_status} — {self._last_response_body[:300]}"
+                    f"HTTP {self._last_response_status} — {self._shown(self._last_response_body)[:300]}"
                 )
             elif response is None:
                 # Network failure — no response came back at all. Attempt recovery.
@@ -458,6 +458,10 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
         CumulusCI's vocabulary is refused by name."""
         return option_flag(self.options.get("activate"), "activate", TaskOptionsError, default=True)
 
+    def _shown(self, answer) -> str:
+        """What the org answered, without the values that name the org: the log is kept."""
+        return without_org(answer, getattr(self, "org_config", None), getattr(self, "instance_url", None))
+
     def _status_text(self):
         status = self._last_response_status
         if status is not None:
@@ -472,7 +476,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             cause = self._status_text()
         elif isinstance(response, dict) and response.get("isSuccess") is False:
             # Connect can answer 2xx and report the failure in the body.
-            cause = f"isSuccess false: {str(response.get('errors') or response)[:300]}"
+            cause = f"isSuccess false: {self._shown(response.get('errors') or response)[:300]}"
         else:
             return response
         raise CumulusCIException(
@@ -657,7 +661,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     except ValueError:
                         self.logger.warning(
                             f"      Non-JSON response body on {response.status_code}: "
-                            f"{response.text[:200]}"
+                            f"{without_org(response.text, self.org_config, url)[:200]}"
                         )
                         return {}
                 # 5xx = server-side transient; retry if allowed.
@@ -671,7 +675,8 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     continue
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.error(
-                    f"Failed {method.upper()} request to {url_path(url)}: {response.text}"
+                    f"Failed {method.upper()} request to {url_path(url)}: "
+                    f"{without_org(response.text, self.org_config, url)}"
                 )
                 self._last_response_status = response.status_code
                 self._last_response_body = response.text
@@ -682,13 +687,13 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     wait = _RETRY_BACKOFF * (2 ** (attempt - 1))
                     self.logger.warning(
                         f"      {method.upper()} {url_path(url)} failed on attempt {attempt}/{max_attempts} "
-                        f"({network_reason(exc, url, self.org_config.username)}). "
+                        f"({network_reason(exc, url, self.org_config)}). "
                         f"Retrying in {wait}s..."
                     )
                     time.sleep(wait)
                 else:
                     # No org identifier: the host is the org's instance address, and the log is kept.
-                    self._last_network_error = network_reason(last_exc, url, self.org_config.username)
+                    self._last_network_error = network_reason(last_exc, url, self.org_config)
                     self.logger.error(
                         f"Failed {method.upper()} request to {url_path(url)} "
                         f"after {max_attempts} attempt(s): {self._last_network_error}"
