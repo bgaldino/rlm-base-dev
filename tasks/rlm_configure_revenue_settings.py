@@ -197,7 +197,10 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
                 kept, DEFAULT_PRICING_PROCEDURE, DEFAULT_PRICING_PROCEDURE,
             )
         else:
-            check_pricing_procedure_context(self._query, pricing_procedure or DEFAULT_PRICING_PROCEDURE)
+            # Named on the command line even when it is the shipped one, so that a PRICING_PROCEDURE in an
+            # inherited ROBOT_OPTIONS cannot replace the procedure checked here.
+            pricing_procedure = pricing_procedure or DEFAULT_PRICING_PROCEDURE
+            check_pricing_procedure_context(self._query, pricing_procedure)
 
         suite = self.options.get("suite") or DEFAULT_SUITE
         suite_path = repo_root / suite
@@ -216,9 +219,8 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
             *scratch_org_arguments(self.org_config),
         ]
 
+        cmd.extend(["--variable", f"PRICING_PROCEDURE:{pricing_procedure}"])
         # Pass optional overrides as Robot variables
-        if pricing_procedure:
-            cmd.extend(["--variable", f"PRICING_PROCEDURE:{pricing_procedure}"])
         if self.options.get("usage_rating_procedure"):
             cmd.extend(["--variable", f"USAGE_RATING_PROCEDURE:{self.options['usage_rating_procedure']}"])
         if self.options.get("create_orders_flow"):

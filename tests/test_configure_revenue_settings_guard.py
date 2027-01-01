@@ -134,8 +134,9 @@ def _own_procedure_checks():
           "Revenue Settings configured: Usage Rating, Instant Pricing, Create Orders Flow." in logged, logged)
     for selected, what in (("", "none selected"), (DEFAULT_PRICING_PROCEDURE, "the shipped one selected")):
         logged, cmds, reads, checks = _task_run(selected=selected)
-        check(f"with {what}, the shipped procedure is checked and set by the suite's default",
-              checks == [DEFAULT_PRICING_PROCEDURE] and not any("PRICING_PROCEDURE:" in a for a in cmds[0])
+        # Passed explicitly: a PRICING_PROCEDURE in an inherited ROBOT_OPTIONS must not replace the checked one.
+        check(f"with {what}, the shipped procedure is checked and passed to the suite",
+              checks == [DEFAULT_PRICING_PROCEDURE] and f"PRICING_PROCEDURE:{DEFAULT_PRICING_PROCEDURE}" in cmds[0]
               and "is kept" not in logged and "configured: Pricing Procedure, " in logged, f"{checks} {cmds[0]}")
     logged, cmds, reads, checks = _task_run({"pricing_procedure": DEFAULT_PRICING_PROCEDURE},
                                             selected="My Pricing Procedure")
