@@ -1006,8 +1006,6 @@ CHECKS = [
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
                   "config/org_needs.json",
-                  # tests/test_stamp_doc_examples.py checks the payload examples in this page.
-                  "docs/features/git-commit-stamping.md",
                   # tests/test_large_stx_favorites.py loads the shipped Favorite file.
                   "config/large_stx_favorites.json",
                   # tests/test_mfg_component_names.py reads the manufacturing folders in these, and
@@ -1214,7 +1212,10 @@ CHECKS = [
              "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
              "tests/test_flag_rules.py",
-             "tests/test_load_order.py"],  # run in sequence
+             "tests/test_load_order.py",
+             "tests/test_audit_data_plans.py",
+             "tests/test_build_stamp.py",
+             "tests/test_stamp_doc_examples.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1261,6 +1262,18 @@ CHECKS = [
                   "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
                   # It also checks that this script names every manufacturing document template.
                   "scripts/apex/activateMfgDocgenTemplates.apex",
+                  # test_audit_data_plans.py compares the audit's known findings with the load tasks of
+                  # cumulusci.yml. Listed: the script it runs, what that imports, and the folder whose
+                  # newest schema snapshots that looks for.
+                  "scripts/audit_data_plans.py", "scripts/ai/check_sfdmu_layering.py",
+                  "scripts/sfdmu_id_lookups.py", "scripts/sf_rest.py",
+                  "scripts/erd/schema_diff/", "tests/test_audit_data_plans.py",
+                  # The build stamp reads a v1 record's feature flags through PyYAML. Its suite also
+                  # scans every module of the package; the second one compares the page's examples
+                  # with the fixtures. The stamp records the API version of sfdx-project.json, and
+                  # both import the package through scripts/__init__.py.
+                  "scripts/__init__.py", "scripts/build_stamp/", "tests/fixtures/build_stamp/", "tests/test_build_stamp.py", "sfdx-project.json",
+                  "docs/features/git-commit-stamping.md", "tests/test_stamp_doc_examples.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
@@ -1510,9 +1523,7 @@ STDLIB_SUITES = [
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
     "tests/test_build_info_metadata.py",
-    "tests/test_build_stamp.py",
     "tests/test_rlm_stamp_commit.py",
-    "tests/test_stamp_doc_examples.py",
     "tests/test_build_quote_ramp_args.py",
     "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",
@@ -1529,7 +1540,6 @@ STDLIB_SUITES = [
     "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_size.py",
     "tests/test_check_skill_staleness.py",
-    "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
     "tests/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
