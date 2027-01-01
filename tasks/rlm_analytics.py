@@ -21,6 +21,7 @@ except ImportError:
     TaskOptionsError = Exception  # type: ignore
 
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments
+from tasks.soql_utils import without_org
 
 # Relative to repo root (project_config.repo_root when running under CCI)
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/enable_analytics.robot"
@@ -86,8 +87,8 @@ class EnableAnalyticsReplication(BaseSalesforceTask):
         self.logger.info("Running Enable CRM Analytics test for the target org: %s", suite_path)
         result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
         if result.returncode != 0:
-            self.logger.error("Robot stdout: %s", result.stdout)
-            self.logger.error("Robot stderr: %s", result.stderr)
+            self.logger.error("Robot stdout: %s", without_org(result.stdout, self.org_config))
+            self.logger.error("Robot stderr: %s", without_org(result.stderr, self.org_config))
             log_file = out_path / "log.html"
             detail = (
                 f"Check {log_file} for details."

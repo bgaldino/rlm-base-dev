@@ -16,6 +16,7 @@ from pathlib import Path
 
 # Before cumulusci: its project_config empties tasks.__path__, so a later `tasks.*` import can fail.
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir, scratch_org_arguments, scratch_org_name
+from tasks.soql_utils import without_org
 from tasks.setup_ui_utils import BROKEN, MISSING, check_setup_ui, how_to_set_up, run_setup_ui
 
 try:
@@ -113,8 +114,8 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
             text=True,
         )
         if result.returncode != 0:
-            self.logger.error("Robot stdout: %s", result.stdout)
-            self.logger.error("Robot stderr: %s", result.stderr)
+            self.logger.error("Robot stdout: %s", without_org(result.stdout, self.org_config))
+            self.logger.error("Robot stderr: %s", without_org(result.stderr, self.org_config))
             raise RuntimeError(
                 f"Enable Document Builder toggle test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."

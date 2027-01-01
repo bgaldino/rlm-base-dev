@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_flag, option_text, requested_names
+from tasks.soql_utils import option_flag, option_text, requested_names, without_org
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -160,12 +160,12 @@ class RunE2ETests(BaseSalesforceTask):
         if result.returncode != 0:
             tail_lines = 50
             if result.stdout:
-                lines = result.stdout.splitlines()
+                lines = without_org(result.stdout, self.org_config).splitlines()
                 tail = "\n".join(lines[-tail_lines:])
                 prefix = f"... (truncated, {len(lines) - tail_lines} lines omitted)\n" if len(lines) > tail_lines else ""
                 self.logger.warning("Robot stdout (last %d lines):\n%s%s", tail_lines, prefix, tail)
             if result.stderr:
-                lines = result.stderr.splitlines()
+                lines = without_org(result.stderr, self.org_config).splitlines()
                 tail = "\n".join(lines[-tail_lines:])
                 prefix = f"... (truncated, {len(lines) - tail_lines} lines omitted)\n" if len(lines) > tail_lines else ""
                 self.logger.warning("Robot stderr (last %d lines):\n%s%s", tail_lines, prefix, tail)
