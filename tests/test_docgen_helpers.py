@@ -1,4 +1,4 @@
-"""Unit tests for pure-logic helpers in scripts/docgen/.
+"""Unit tests for pure-logic helpers in scripts/docgen/ and in the document-generation skill's scripts/.
 
 Tests functions that don't require org access — hierarchy analysis,
 depth computation, pivot detection, array root extraction, SOQL escaping,
@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pytest
 
-# Add docgen scripts to path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts" / "docgen"))
+# Add docgen scripts to path: the template scripts, and the skill's folder with the ODT scripts
+REPO = Path(__file__).resolve().parent.parent
+SKILL_SCRIPTS = REPO / "skills" / "document-generation" / "scripts"
+sys.path[:0] = [str(SKILL_SCRIPTS), str(REPO / "scripts" / "docgen")]
 
 from _soql import soql_escape
 from docgen_template_generate import build_dgp_body

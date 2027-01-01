@@ -280,15 +280,15 @@ def check_more_sites():
         judge(label, " ".join(log.lines))
 
     with mock.patch.object(subprocess, "run", notice):
-        # scripts/docgen (6 sites)
-        sys.path.insert(0, str(REPO / "scripts" / "docgen"))
-        odt_create = load(REPO / "scripts/docgen/docgen_odt_create.py", "t_odt_create")
+        # scripts/docgen and the document-generation skill's scripts (6 sites)
+        sys.path[:0] = [str(REPO / "skills/document-generation/scripts"), str(REPO / "scripts" / "docgen")]
+        odt_create = load(REPO / "skills/document-generation/scripts/docgen_odt_create.py", "t_odt_create")
         printed("docgen_odt_create sf_api", lambda: odt_create.sf_api("POST", "/x", {}, "o"))
-        odt_execute = load(REPO / "scripts/docgen/docgen_odt_execute.py", "t_odt_execute")
+        odt_execute = load(REPO / "skills/document-generation/scripts/docgen_odt_execute.py", "t_odt_execute")
         printed("docgen_odt_execute execute_odt", lambda: odt_execute.execute_odt("n", "001", "o"))
         tgen = load(REPO / "scripts/docgen/docgen_template_generate.py", "t_tgen")
         printed("docgen_template_generate sf_api_post", lambda: tgen.sf_api_post("/x", {}, "o"))
-        hier = load(REPO / "scripts/docgen/docgen_odt_inspect_hierarchy.py", "t_hier")
+        hier = load(REPO / "skills/document-generation/scripts/docgen_odt_inspect_hierarchy.py", "t_hier")
         printed("docgen_odt_inspect_hierarchy sf_query", lambda: hier.sf_query("SELECT Id FROM X", "o"))
         tman = load(REPO / "scripts/docgen/docgen_template_manage.py", "t_tman")
         printed("docgen_template_manage _sf_query", lambda: tman._sf_query("SELECT Id FROM X", "o"))
