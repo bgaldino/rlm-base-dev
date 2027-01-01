@@ -119,14 +119,42 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                    "and the procedure is left inactive until a run of the task saves it." if self._saving
                    else "This task changed no promotions setup."))
 
+    def _refuse_other_context(self, definition: Dict):
+        """Raise when the procedure in ``definition``, a Connect graph, is not on the context definition of this
+        flow's library, read now: the platform saves a Promotion Execution step only with a library on the
+        procedure's context. Asked by the merge of every save that adds the step, so also by the preflight every setup
+        task runs before it writes; with no library yet it asks nothing."""
+        lib = self._our_library()
+        if not lib:
+            return
+        want = lib.get("ContextDefinitionName") or ""
+        have = [(c or {}).get("name") or "" for c in definition.get("contextDefinitions") or []]
+        if want and want in have:
+            return
+        where = (f"the context definition {', '.join(sorted(have))}" if have and all(have)
+                 else "no context definition whose name could be read")
+        fix = (f"Select a pricing procedure on {want}, or a copy of one, on the Revenue Settings page"
+               if want == TRANSACTION_CONTEXT else
+               f"Delete rule library {TRANSACTION_LIBRARY}, which this flow makes on {TRANSACTION_CONTEXT}")
+        raise CommandException(
+            f"{self._pricing_procedure()} is on {where}, not on {want or 'a readable context'}, which rule library "
+            f"{TRANSACTION_LIBRARY} is on. The platform saves a Promotion Execution step only with a library on the "
+            "procedure's context, so a save would fail and leave the procedure inactive, and this flow cannot set it "
+            f"up. {fix} and run the flow again. "
+            + ("No change to its steps was sent, so the 'may have partially applied' line above does not apply, "
+               "and the procedure is left inactive until a run of the task saves it." if self._saving
+               else "This task changed no promotions setup."))
+
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
-        flow's name that is another element. Both reads a save builds from go through it: the preflight's and the
-        fresh one after the switch-off."""
+        flow's name that is another element, and, for an add, on a procedure on another context than the library's.
+        Both reads a save builds from go through it: the preflight's and the fresh one after the switch-off."""
         versions = definition.get("versions") or []
         if versions:
             version = self._find_version(versions, self._overlay_version_api_name(overlay))
             self._refuse_foreign_steps(version.get("steps") or [])
+        if overlay.get("addSteps"):
+            self._refuse_other_context(definition)
         return super()._apply_overlay(definition, overlay)
 
     def _run_connect_mutation(self, **kwargs):
@@ -140,23 +168,14 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         """The overlay the add saves and why, (None, "") when the step is in and right and nothing is saved. Raises
         when that save would fail, before any write: so every setup task asks this first; the removal does not. A
         failed save leaves the procedure inactive. The checks: a step of another element with one of this flow's
-        names, a part of the step or a changed one, a selected procedure on another context definition than the library's,
+        names, a part of the step or a changed one,
         a missing anchor step, a name the procedure does not resolve, and
-        then the read-only checks the save itself runs (placement and versions): one function for both."""
+        then the read-only checks the save itself runs (placement and versions): one function for both. The
+        preflight's merge asks the context definition, on the graph it reads."""
         self._refuse_foreign_steps(steps)
         overlay, why = self._planned_save(version, steps)
         if overlay is None:
             return None, ""
-        other = sorted(self._procedure_contexts - {TRANSACTION_CONTEXT})
-        if other:
-            where = (f"the context definition {', '.join(other)}" if all(other)
-                     else "a context definition whose name could not be read")
-            raise CommandException(
-                f"{self._pricing_procedure()} is on {where}, not on {TRANSACTION_CONTEXT}, "
-                f"which the promotions library of this flow is on. The platform saves a Promotion Execution step only "
-                "with a library on the procedure's context, so a save would fail and leave the procedure inactive, and "
-                f"this flow cannot set it up. Select a pricing procedure on {TRANSACTION_CONTEXT}, or a copy of one, on "
-                "the Revenue Settings page and run the flow again. This task changed no promotions setup.")
         have = {s.get("name") for s in steps}
         for anchor in [(step.get("placement") or {}).get("afterStep") for step in overlay["addSteps"]]:
             if anchor and anchor not in have:
