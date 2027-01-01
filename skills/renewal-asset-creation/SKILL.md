@@ -10,8 +10,9 @@ metadata:
   area: transactions
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
-  version: "1.3.0"
+  version: "2.0.0"
   writes_org: "true"
+  destructive: "true"
   min_door: "workstation"
   full_doors: "build"
   org_needs: "billing-license"
@@ -32,7 +33,10 @@ renewal **expiry windows** (≤30 / 30-60 / 60-90 / >90 days), and optionally gi
 them a multi-year Renewal/Upsell/Downsell **event history** for renewal
 revenue-insights and renewal-quote testing.
 
-File-level reference and provenance: `scripts/renewal_assets/README.md`.
+`<skill_dir>` is the absolute path of the folder that holds this file. Driver: `<skill_dir>/scripts/`; Apex files:
+`<skill_dir>/assets/`. A real run starts the `scripts/build_quote_to_asset.py` of the repository around this folder
+(above `skills/`, with a `cumulusci.yml`) and does not check whose file it is; `--dry-run` needs only this folder.
+Files, examples, known gaps: [toolkit-scripts.md](references/toolkit-scripts.md).
 
 ## Quick Rules
 
@@ -94,6 +98,8 @@ File-level reference and provenance: `scripts/renewal_assets/README.md`.
 
 ## DO NOT
 
+- **DO NOT** run `reset_augment.apex` unasked, or with an asset Id you did not augment: it deletes the asset's augment-marked
+  `AssetAction`, `AssetActionSource` and `AssetStatePeriod` rows and rewrites the asset's current values.
 - **DO NOT** insert `Asset`, `AssetStatePeriod`, or `AssetAction` to *create* an
   asset or hand-set `LifecycleEndDate` — build it through the flow so the platform
   derives lifecycle records. (The augment Apex only *adds* history to an asset the
@@ -142,7 +148,7 @@ model, not the product, dictates which line fields are legal.
 
 ### 2. Dry-run the plan (no org writes)
 ```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_username> \
+python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <sf_alias_or_username> \
     --accounts "Infinitech" --skus QB-DB --per-bucket 1 \
     --term-months 12 --selling-model "Term Annual" --billing-frequency Annual --dry-run
 ```
@@ -151,15 +157,18 @@ What the builder needs on the org: [builder-org-requirements.md](references/buil
 
 ### 3. Build the assets
 Run the same command without `--dry-run`, here with `--accounts "Infinitech,Kingsbridge Digital"`. Results are
-logged to a unique per-run CSV in the OS temp dir (the path is printed in the
-final summary). Total assets = `4 × --per-bucket`.
+logged to one new CSV per run, `logs/renewal_bucket_results_<random>.csv`, under `RLM_OUTPUT_ROOT` if set, else the clone's
+root when started inside it, else your current folder; the final summary prints the path. Total assets = `4 × --per-bucket`.
+
+Exit 0: every build succeeded. Exit 1: one or more failed. Exit 2, no build started: a refused option or plan, no repository, `sf` CLI or sign-in, or no place for the CSV.
 
 ### 4. (Optional) Layer lifecycle history
-Edit the target selector at the top of `augment_asset_lifecycle.apex`
+Copy `augment_asset_lifecycle.apex` (and `reset_augment.apex` for a reset) from `<skill_dir>/assets/` to your own folder; edit
+the copy, never the skill's file. Set the target selector at its top
 (`ASSET_IDS` for a smoke test, then `ACCOUNT_NAME_LIKE` for the set) and adjust
 `FRACS`/`CATS`/`DELTAS` if the default 6-event series isn't what you want.
 ```bash
-sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <sf_alias_or_username>
+sf apex run --file "<your_folder>/augment_asset_lifecycle.apex" --target-org <sf_alias_or_username>
 ```
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
 was refused on one 264 build and accepted on a later one (Renewal stacking, in `asset-lifecycle-changes` → `cancel-swap-and-linking.md`).
@@ -174,39 +183,20 @@ or demo it, and for a one-month extension.
 
 **Single renewal asset per window, one product, one account:**
 ```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org rlm-base__beta \
+python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org <sf_alias_or_username> \
     --accounts "Infinitech" --skus QB-DB --per-bucket 1 \
     --term-months 12 --selling-model "Term Annual" --billing-frequency Annual
 ```
 → 4 assets (one in each of ≤30 / 30-60 / 60-90 / >90), all on Infinitech.
 
-**Product-mix, multiple accounts, 2 per bucket:**
-```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org rlm-base__beta \
-    --accounts "Acme,Globex" --skus "QB-DB,QB-DAT-THPT" --per-bucket 2 \
-    --term-months 12 --far-bucket-days 180 --selling-model "Term Annual" --billing-frequency Annual
-```
-→ 8 assets; each bucket gets one QB-DB + one QB-DAT-THPT, distributed round-robin
-across Acme and Globex. `--far-bucket-days 180` (not
-the 365 default) because with `--per-bucket >= 2` the >90 window's outer edge
-back-solves `start = end - term + 1 day`; a far edge past the ~360-day term would start the
-asset in the future, which the planner rejects.
-
-**Augment a smoke asset, then the full set:**
-```bash
-# 1) ASSET_IDS = { '02i...' } in augment_asset_lifecycle.apex, then:
-sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org rlm-base__beta
-# 2) verify (below), then ACCOUNT_NAME_LIKE = 'Infinitech%' (clear ASSET_IDS), re-run.
-```
-→ each asset ends with 1 Initial Sale + 6 Change events and 7 contiguous state periods.
+A product mix over several accounts, and augmenting one asset before the full set: [toolkit-scripts.md](references/toolkit-scripts.md) → *More examples*.
 
 ## Validation Checks
 
-Scripts compile and the driver's plan is deterministic offline:
+The driver's plan is deterministic offline:
 ```bash
-python -m py_compile scripts/build_quote_to_asset.py scripts/renewal_assets/build_renewal_buckets.py
-python tests/test_renewal_bucket_planner.py   # offline planner tests
-python scripts/renewal_assets/build_renewal_buckets.py --org dummy \
+python tests/test_renewal_bucket_planner.py   # offline tests; from a clone
+python3 "<skill_dir>/scripts/build_renewal_buckets.py" --target-org dummy \
     --accounts "A,B" --skus "QB-DB,QB-DAT-THPT" --per-bucket 2 \
     --far-bucket-days 180 --selling-model "Term Annual" --today 2026-09-10 --dry-run
 ```
@@ -264,7 +254,7 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   values (0 if not current; [detail](../asset-lifecycle-changes/references/verification.md)). Augment is
   additive, so compare against counts taken before the run.
 
-Before the PR: `python -m py_compile scripts/renewal_assets/*.py`, run
+Before the PR, in a clone: run `python tests/test_renewal_bucket_planner.py`, then
 `python scripts/ai/pr_gate.py --base origin/<base>` (the PR's base: `main` unless it targets a
 `preview/<n>` or `release/<n>` branch), and follow
 `doc-consistency/SKILL.md`.
