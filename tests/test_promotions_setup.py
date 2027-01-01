@@ -539,8 +539,33 @@ class Setup(unittest.TestCase):
                 self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
             self.assertEqual("The procedure is inactive" in str(caught.exception), read == 4, read)
             self.assertNotIn("--target-org u ", str(caught.exception), read)  # the reader names the org
+            if read == 4:  # the command as printed: the version is the one the engine's line names
+                self.assertIn("run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
+                              "<sf_alias_or_username> --expression-set RLM_DefaultPricingProcedure --version <the "
+                              "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
+                              "(without --no-cascade", str(caught.exception))
             self.assertNotIn(("PATCH",), org.writes, read)
             self.assertEqual(org.writes, [] if read < 4 else [("DEACTIVATE",)], read)
+
+    def test_any_context_definition_of_the_procedure_can_be_the_transaction_context(self):
+        """A graph with two context definitions: the transaction context as the second passes, none of them refuses."""
+        org = Org([OURS])
+        org.graph_contexts = lambda: [{"name": "My_Context"}, {"name": mod.TRANSACTION_CONTEXT}]
+        self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
+        self.assertEqual(org.writes, [("DEACTIVATE",), ("PATCH",)])
+        org = Org([OURS])
+        org.graph_contexts = lambda: [{"name": "B_Context"}, {"name": "A_Context"}]
+        self.refused(org, mod.ManagePromotionExecutionStep, "RLM_DefaultPricingProcedure is on the context definition "
+                     f"A_Context, B_Context, not on {mod.TRANSACTION_CONTEXT}", real_save=True)
+
+    def test_a_save_again_without_the_placement_asks_the_context_too(self):
+        """The step is in, and saved again because the version is inactive or older than the library: that save
+        sends the step, so the procedure's context is asked as for a first save."""
+        for active, saved in ((False, AFTER), (True, BEFORE)):
+            org = Org([OURS], steps=promotion_steps(), active=active, saved=saved, procedure_context="My_Context")
+            for cls in (mod.CheckDefaultPricingProcedure, mod.ManagePromotionExecutionStep):
+                self.refused(org, cls, "is on the context definition My_Context, not on "
+                             f"{mod.TRANSACTION_CONTEXT}.*This task changed no promotions setup", real_save=True)
 
     def test_the_library_is_read_once_per_run_and_never_after_the_switch_off(self):
         """Every check of a run compares with the library as read at its start: the save's fresh read after the
