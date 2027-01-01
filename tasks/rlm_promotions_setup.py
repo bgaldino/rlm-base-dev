@@ -112,7 +112,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
                 "re-import is needed. To activate it again "
                 "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
-                f"{self.org_config.username} --expression-set {self._pricing_procedure()} --version <the "
+                f"<sf_alias_or_username> --expression-set {self._pricing_procedure()} --version <the "
                 "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
                 "(without --no-cascade it would also activate other plan versions that use it). The run restores the "
                 "procedure plans it switched off, unless a restore command for a procedure plan is printed above: "

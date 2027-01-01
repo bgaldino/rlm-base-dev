@@ -462,13 +462,14 @@ class Setup(unittest.TestCase):
             org = Org([OURS])
             org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
             said = ("The procedure is inactive, so pricing with it stops.*'half-written' lines above do not apply.*"
-                    "activate_expression_set.py --target-org u "
+                    "activate_expression_set.py --target-org <sf_alias_or_username> "
                     "--expression-set RLM_DefaultPricingProcedure --version .* --activate --no-cascade --confirm.*"
                     "unless a restore command for a procedure plan is printed above" if read == 4
                     else "This task changed no promotions setup")
             with self.assertRaisesRegex(Exception, "is on the context definition My_Context.*" + said) as caught:
                 self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
             self.assertEqual("The procedure is inactive" in str(caught.exception), read == 4, read)
+            self.assertNotIn("--target-org u ", str(caught.exception), read)  # the reader names the org
             self.assertNotIn(("PATCH",), org.writes, read)
             self.assertEqual(org.writes, [] if read < 4 else [("DEACTIVATE",)], read)
 
