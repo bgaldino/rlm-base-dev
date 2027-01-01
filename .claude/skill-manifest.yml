@@ -1001,6 +1001,8 @@ foundations:
       full_doors: "workstation"
       purpose: "Durable work items across three workstations and multiple agents: the claim-before-you-work protocol whose push is the lock, enforced closeout, and the public-issue vs private-pack split"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/todo-tracker/references/working-documents.md
       provenance: hand-authored alongside the tracker itself
       caveats:
         - "The packs live in the PRIVATE rlm-base-artifacts repo, cloned to .agents/artifacts/. Without that clone the tooling does not exist on the workstation"
