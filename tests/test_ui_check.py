@@ -379,8 +379,7 @@ class UiCheckTest(unittest.TestCase):
                 ("a refused POST", ["set-password", *user, "--confirm"], "POST", [{"Id": "USER_ID"}]),
                 ("no page, shot", ["shot", "--out", "x.png"], "", []), ("no page, user-shot", ["user-shot", *user, "--out", "x.png"], "", [])):
             err = io.StringIO()
-            # Python 3.15 warns on stderr when an HTTPError of this test is collected without a close.
-            with self.subTest(label), warnings.catch_warnings(action="ignore", category=ResourceWarning), \
+            with self.subTest(label), warnings.catch_warnings(), \
                     mock.patch.object(ui_check, "make_driver", return_value=driver), \
                     mock.patch.object(ui_check, "org_auth", return_value=(HOST, "TOKEN")), \
                     mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=refuse), \
@@ -388,6 +387,9 @@ class UiCheckTest(unittest.TestCase):
                     mock.patch.dict(ui_check.os.environ, {"V": "TESTVALUE"}), \
                     mock.patch.dict(sys.modules, {n: mock.Mock() for n in ("selenium", "selenium.webdriver", "selenium.webdriver.common", "selenium.webdriver.common.by")}), \
                     contextlib.redirect_stderr(err), self.assertRaises((SystemExit, RuntimeError)):
+                # Python 3.15 warns on stderr when the HTTPError of `refuse` is collected without a close. Only that
+                # one is left out: any other warning still fails the comparison below.
+                warnings.filterwarnings("ignore", r"Implicitly cleaning up <HTTPError 400: 'no'>$", ResourceWarning)
                 ui_check.main([*argv, "--target-org", "alias"])
             self.assertEqual(err.getvalue(), "org: alias\n")
 
