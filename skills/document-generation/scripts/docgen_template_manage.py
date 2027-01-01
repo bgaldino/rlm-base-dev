@@ -775,7 +775,7 @@ def cmd_download(args):
     temporary = None
     try:
         try:
-            name = f"{os.path.dirname(output_path) or '.'}/.docgen-{os.urandom(8).hex()}"
+            name = f"{os.path.dirname(output_path) or '.'}/.docgen-{os.urandom(4).hex()}"
             handle = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
             temporary = name  # only now: a name that was there already is not this run's to remove
             with os.fdopen(handle, "wb") as output:
