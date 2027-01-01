@@ -877,6 +877,8 @@ def main():
         value = getattr(args, option, None)
         if value is not None and not _is_id(value):
             stop(f"--{option.replace('_', '-')} must be a record id, 15 or 18 letters and digits, got: '{value}'")
+    if getattr(args, "template_id", None) and not args.template_id.startswith("2dt"):
+        stop(f"--template-id must be a template's id, which starts with 2dt, got: '{args.template_id}'")
 
     commands = {
         "list": cmd_list,

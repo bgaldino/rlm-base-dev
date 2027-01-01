@@ -1995,6 +1995,24 @@ class TestTemplateManage:
         for value in ("2dt000000000001", "2dt000000000001AAA"):
             assert manage(*words, *self.ORG, "--template-id", value, "--dry-run").code == 0
 
+    @pytest.mark.parametrize("command", ["activate", "deactivate", "upload", "replace", "update"])
+    def test_template_id_is_a_templates_id(self, manage, command):
+        words = self.WRITERS[command][0]
+        for value in ("QuoteProposal01", "069000000000001AAA"):
+            ran = manage(*words, *self.ORG, "--template-id", value)
+            assert (ran.code, ran.steps, ran.out, ran.err.count("\n")) == (2, [], "", 1) and "starts with 2dt" in ran.err
+
+    def test_failed_download_removes_only_the_file_it_made(self, manage, monkeypatch, tmp_path):
+        """The old file stays as it was under overwrite; without it the new file goes, and its neighbours stay."""
+        (tmp_path / "old.docx").write_bytes(b"old")
+        for target, overwrite in (("old.docx", "1"), ("new.bin", "")):
+            monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", overwrite)
+            manage("list", *self.ORG)  # the fixture's own files are there before the look
+            before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+            for answer in ((404, ORG_REFUSES), (0, NO_ANSWER), (302, None)):
+                ran = manage("download", "--template", "T", *self.ORG, "-o", target, rest=[answer])
+                assert ran.code == 1 and {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before, (target, answer)
+
     def test_id_given_as_the_name_has_15_or_18_characters(self, manage):
         for value in ("2dt0000000000001", "2dt00000000000001", "2dt000000000001\n"):
             ran = manage("status", value, *self.ORG)
