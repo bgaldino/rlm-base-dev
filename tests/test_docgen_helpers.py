@@ -827,6 +827,20 @@ REFUSALS = [
     (json.dumps(["MARKER"]), ""),
 ]
 
+NOT_SHOWN = "the answer does not show a new record"
+MAY_EXIST = ("the Salesforce CLI reported a failure, but its answer looks like a created record: it may exist, so check "
+             "the org before running again")
+# An answer that is no proof of a new record, and what the failure line says of it.
+NO_PROOF = [
+    *((json.dumps({"id": "0jJ000000000009AAA", "success": odd}), NOT_SHOWN) for odd in ("false", "true", 1, ["MARKER"])),
+    *((json.dumps({"id": odd, "success": True}), NOT_SHOWN) for odd in (
+        7, 123456789012345, ["0jJ000000000009AAA"], " " * 18, "0jJ00000000009A\n", "0jJ00000000000_AAA",
+        "0jJ0000000009AAA", "0jJ000000000009AAA\n", "MARKER")),
+    ((1, NEW), MAY_EXIST), ((9, NEW), MAY_EXIST), ((1, '{"id": null, "success": true}'), MAY_EXIST),
+    ((1, '{"id": "0jJ000000000009AAA", "success": false}'), NOT_SHOWN), ((1, "{}"), NOT_SHOWN),
+    (REFUSED, "the org refused it (INVALID_FIELD, fields: Foo__c)"),
+]
+
 
 @pytest.fixture
 def script(monkeypatch, capsys, tmp_path):
@@ -928,6 +942,22 @@ class TestCreate:
         assert (ran.code, len(ran.sent), ran.err) == (1, 2, "Org: o\n")
         assert f"  [1/1] ✗ Field1 — the org refused it{shown}\n\nDone: 0 created, 1 failed\n" in ran.out
         assert "MARKER" not in ran.out
+
+    @pytest.mark.parametrize("answer, why", NO_PROOF)
+    def test_answer_that_is_no_proof_of_a_new_record(self, create, answer, why):
+        ran = create(posts=[answer, NEW])
+        assert (ran.code, len(ran.sent), ran.out) == (1, 1, "Creating ODT: Made (Type=Extract)\n")
+        assert ran.err == f"Org: o\nERROR: creating the ODT failed, and no item was sent: {why}\n"
+
+        ran = create(spec={**SPEC, "items": SPEC["items"][:2]}, posts=[NEW, answer, NEW])
+        assert (ran.code, len(ran.sent), ran.err) == (1, 3, "Org: o\n")
+        assert f"  [1/2] ✗ Field1 — {why}\n" in ran.out
+        assert ran.out.endswith("\nDone: 1 created, 1 failed\n")
+
+    def test_id_of_15_characters(self, create):
+        ran = create(posts=[NEW.replace("AAA", "")] * 6)
+        assert (ran.code, ran.unused) == (0, [])
+        assert "\nDone: 5 created, 0 failed\n" in ran.out
 
     def test_failed_items_are_counted_and_the_loop_goes_on(self, create):
         ran = create(posts=[NEW, NEW, (1, REFUSED), "", OSError("MARKER"), NEW])

@@ -23,6 +23,7 @@ Spec file format (see --example for a full template):
 """
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -39,6 +40,8 @@ try:
 finally:
     sys.dont_write_bytecode = _no_bytecode
 
+
+RECORD_ID = re.compile(r"[A-Za-z0-9]{15}|[A-Za-z0-9]{18}")
 
 EXTRACT_EXAMPLE = {
     "_comment": "Extract ODT spec — queries org data for a document template",
@@ -145,6 +148,7 @@ TRANSFORM_EXAMPLE = {
 def create_record(path, body, org, dry_run=False):
     """(id, None) for a record that the org created, else (None, why).
 
+    Only exit 0, `success` as true and an id in the form of a record's id show a new record. Nothing is sent again.
     `why` is a fixed text, and for a refusal also the codes and fields that `refusal_detail` gives. Nothing else that
     the org or the CLI answered is printed.
     """
@@ -181,8 +185,12 @@ def create_record(path, body, org, dry_run=False):
 
     if isinstance(answer, list):
         return None, f"the org refused it{refusal_detail(answer)}"
-    new_id = answer.get("id") if isinstance(answer, dict) and answer.get("success") else None
-    if not new_id or not isinstance(new_id, str):
+    success = isinstance(answer, dict) and answer.get("success") is True
+    if success and result.returncode != 0:
+        return None, ("the Salesforce CLI reported a failure, but its answer looks like a created record: it may exist, "
+                      "so check the org before running again")
+    new_id = answer.get("id") if success else None
+    if not isinstance(new_id, str) or not RECORD_ID.fullmatch(new_id):
         return None, "the answer does not show a new record"
     return new_id, None
 

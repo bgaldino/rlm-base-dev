@@ -119,8 +119,8 @@ def refusal_detail(answer):
     """What a failure line may add about a refused request, such as ` (INVALID_FIELD, fields: Foo__c)`, or "".
 
     `answer` is the parsed answer. A refusal is a list of objects with an `errorCode` and `fields`. Only those two are
-    shown, and only a code in capitals and a plain field name that is not like a record's id: the `message` can quote the record or name the org. At most the
-    first three refusals and the first five fields of each.
+    shown, and only a code in capitals and a plain field name that is not like a record's id: the `message` can quote
+    the record or name the org. At most the first three refusals and the first five fields of each.
     """
     shown = []
     for refusal in answer[:3] if isinstance(answer, list) else []:
