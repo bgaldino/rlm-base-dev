@@ -5,7 +5,8 @@ from typing import List
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import (
-    network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote, url_path,
+    check_address, network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote, url_path,
+    without_org,
 )
 
 # Why: skills/cci-orchestration/references/custom-task-authoring.md → Import Pattern (tasks.* first) and Task Options (no offline process_bool_arg fallback).
@@ -146,7 +147,7 @@ class RefreshDecisionTable(SFDXBaseTask):
                 queued = self._refresh_decision_table(name, is_incremental)
             except Exception as exc:
                 # No org identifier: an exception's text can hold the instance address or the username.
-                reason = network_reason(exc, self.instance_url, self.org_config.username)
+                reason = network_reason(exc, self.instance_url, self.org_config)
                 self.logger.error(f"Exception refreshing Decision Table '{name}': {reason}")
                 queued = False
             if not queued:
@@ -179,6 +180,10 @@ class RefreshDecisionTable(SFDXBaseTask):
             raise CommandException("Could not query DecisionTable to check which tables exist in this org")
         return {rec["DeveloperName"].lower(): rec for rec in response["records"]}
 
+    def _shown(self, answer) -> str:
+        """What the org answered, without the values that name the org: the log is kept."""
+        return without_org(answer, getattr(self, "org_config", None), getattr(self, "instance_url", None))
+
     # Core logic to refresh decision tables. Returns True only when the refresh queued.
     def _refresh_decision_table(self, developer_name, is_incremental):
         url, headers = self._build_url_and_headers("actions/standard/refreshDecisionTable")
@@ -195,7 +200,7 @@ class RefreshDecisionTable(SFDXBaseTask):
         if response:
             # Debug: Print the type and content of the response
             self.logger.info(f"Type of response: {type(response)}")
-            self.logger.info(f"Content of response: {response}")
+            self.logger.info(f"Content of response: {self._shown(response)}")
 
             # Handle the case where response is a list
             if isinstance(response, list):
@@ -232,9 +237,9 @@ class RefreshDecisionTable(SFDXBaseTask):
                 errors = result.get('errors', [])
                 for error in errors:
                     if isinstance(error, dict):
-                        self.logger.error(f"Error: {error.get('message', 'Unknown error')}")
+                        self.logger.error(f"Error: {self._shown(error.get('message', 'Unknown error'))}")
                     else:
-                        self.logger.error(f"Error: {error}")
+                        self.logger.error(f"Error: {self._shown(error)}")
         else:
             self.logger.error(f"No response received for Decision Table '{developer_name}'")
         return False
@@ -250,6 +255,7 @@ class RefreshDecisionTable(SFDXBaseTask):
 
     # Make an HTTP request using the requests library and handle the response
     def _make_request(self, method, url, **kwargs):
+        check_address(method, url, CommandException)
         # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Dropped connections.
         for attempt in range(1, CONNECTION_ATTEMPTS + 1):
             try:
@@ -261,14 +267,15 @@ class RefreshDecisionTable(SFDXBaseTask):
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
                     f"{method.upper()} {url_path(url)} failed on attempt {attempt}/{CONNECTION_ATTEMPTS} "
-                    f"({network_reason(exc, url, self.org_config.username)}); retrying"
+                    f"({network_reason(exc, url, self.org_config)}); retrying"
                 )
                 time.sleep(2 * attempt)
         if response.ok:
             return response.json()
         else:
             # No org identifier: the host is the org's instance address, and the log is kept.
-            self.logger.error(f"Failed {method.upper()} request to {url_path(url)}: {response.text}")
+            self.logger.error(
+                f"Failed {method.upper()} request to {url_path(url)}: {without_org(response.text, self.org_config, url)}")
             return None
 
     # Abstract method to get the keychain class, needs to be implemented by subclasses

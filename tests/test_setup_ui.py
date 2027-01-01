@@ -506,6 +506,72 @@ class RobotWrapperLogTest(unittest.TestCase):
                 self.assertNotIn("--variable", logged)
                 self.assertIn(f"for the target org: {suite}", logged)
 
+    def test_the_output_of_a_failed_suite_is_logged_without_the_org(self):
+        host, org_id = "my-domain.scratch.my.salesforce.com", "00Dxx0000000001AAA"
+        # Past the 3000 and 1000 characters that the App Launcher task keeps: cut first, most of the host would stay.
+        said = f"{host} as someone@example.com in {org_id}"
+        padded = {"stdout": said + "x" * (3000 - len(said) + 1), "stderr": said + "x" * (1000 - len(said) + 1)}
+        wrappers = {**self.WRAPPERS, "rlm_enable_document_builder_toggle": "EnableDocumentBuilderToggle",
+                    "rlm_configure_revenue_settings": "ConfigureRevenueSettings",
+                    "rlm_configure_product_discovery_settings": "ConfigureProductDiscoverySettings"}
+        for module_name, class_name in wrappers.items():
+            with self.subTest(module_name), tempfile.TemporaryDirectory() as root:
+                module = _load(f"{module_name}_under_test", f"tasks/{module_name}.py")
+                task = object.__new__(getattr(module, class_name))
+                suite = Path(root) / "suite.robot"
+                suite.write_text("")
+                task.options = {"suite": "suite.robot", "outputdir": "out"}
+                task.org_config = types.SimpleNamespace(username="someone@example.com", name="my-scratch", scratch=True,
+                                                        instance_url=f"https://{host}", org_id=org_id)
+                task.project_config = types.SimpleNamespace(repo_root=root, project__package__api_version="68.0")
+                task.logger = logging.getLogger("setup-ui-test")
+                failed = subprocess.CompletedProcess([], 9, padded["stdout"], padded["stderr"])
+                run = task._run_task
+                with contextlib.ExitStack() as stubs:
+                    robot = stubs.enter_context(mock.patch.object(module.subprocess, "run", return_value=failed))
+                    stubs.enter_context(mock.patch.object(module, "check_urllib3_for_robot"))
+                    if module_name == "rlm_reorder_app_launcher":
+                        stubs.enter_context(mock.patch.object(task, "_build_ordered_app_ids", return_value="app1"))
+                    elif module_name == "rlm_configure_revenue_settings":
+                        task.options["pricing_procedure"] = "A Procedure"  # named, so the page is not read for one
+                        stubs.enter_context(mock.patch.object(module, "check_pricing_procedure_context"))
+                    elif module_name == "rlm_configure_product_discovery_settings":
+                        stubs.enter_context(mock.patch.object(module, "read_settings", return_value={}))
+                        stubs.enter_context(mock.patch.object(module, "check_settings"))
+                        run = lambda: task._turn_on_toggles(task.org_config.username, Path(root), {"X": True})  # noqa: E731
+                    # The error of the failure branch itself: any other one means that the branch was not reached.
+                    with self.assertLogs("setup-ui-test", "DEBUG") as captured, \
+                            self.assertRaisesRegex(RuntimeError, r"failed \(exit code 9\)"):
+                        run()
+                robot.assert_called_once()
+                logged = "\n".join(record.getMessage() for record in captured.records)
+                self.assertIn("Robot stdout", logged)
+                self.assertIn("Robot stderr", logged)
+                for value in ("domain.scratch.my.salesforce.com", "someone@example.com", org_id[:15]):
+                    self.assertNotIn(value, logged)
+                self.assertEqual(2, logged.count("<instance> as <username> in <org_id>"))
+
+    def test_the_end_to_end_task_logs_the_last_fifty_lines_of_each_stream(self):
+        module = _load("rlm_robot_e2e_under_test", "tasks/rlm_robot_e2e.py")
+        with tempfile.TemporaryDirectory() as root:
+            task = object.__new__(module.RunE2ETests)
+            (Path(root) / "suite.robot").write_text("")
+            task.options = {"suite": "suite.robot", "outputdir": "out"}
+            task.org_config = types.SimpleNamespace(username="someone@example.com", name="my-scratch", scratch=True)
+            task.project_config = types.SimpleNamespace(repo_root=root)
+            task.logger = logging.getLogger("setup-ui-test")
+            out, err = ([f"{stream} {n} someone@example.com" for n in range(1, 63)] for stream in ("out", "err"))
+            failed = subprocess.CompletedProcess([], 9, "\n".join(out), "\n".join(err))
+            with mock.patch.object(module.subprocess, "run", return_value=failed), \
+                    mock.patch.object(module, "check_urllib3_for_robot"), \
+                    self.assertLogs("setup-ui-test", "WARNING") as captured, \
+                    self.assertRaisesRegex(RuntimeError, r"failed \(exit code 9\)"):
+                task._run_task()
+        self.assertEqual(
+            [f"Robot std{stream} (last 50 lines):\n... (truncated, 12 lines omitted)\n"
+             + "\n".join(f"{stream} {n} <username>" for n in range(13, 63)) for stream in ("out", "err")],
+            [record.getMessage() for record in captured.records])
+
 
 class FakeSetupPage:
     """What ``turn_on_pages`` calls on a ``SetupPage``, for one switch: no browser."""
