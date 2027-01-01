@@ -65,7 +65,8 @@ python scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinite
 ```
 
 This runs the real lifecycle — Opportunity → Quote → Order → Activation → Asset — and
-exits non-zero if any account fails to reach an asset with usage buckets.
+exits non-zero if any account fails to reach an asset with usage buckets. That is for a real run whose arguments parsed: a
+refused argument exits `2` before any account is processed, and a dry run's exit `0` means only that the plan printed.
 
 **Selling a commitment takes a second run plus a link.** A commitment is a separate
 sale from its anchor, and it does nothing at all until the two assets are joined:
