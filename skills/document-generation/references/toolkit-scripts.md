@@ -30,8 +30,8 @@ percent-encoded in the path.
 
 Example output: `docgen_odt_validate.py` prints `✓ No errors found` for a mapper without errors. For an answer that is
 one object, `docgen_odt_execute.py --count` prints a count for each key that holds an array, such as
-`QuoteLineItems: 7`. For an answer that is a list, it prints `(root)` and counts only the arrays under keys that the
-first entry has.
+`QuoteLineItems: 7`. For an answer that is a list, it prints `(root)` and counts a key only when the first entry holds
+an array there.
 
 ## What they need
 
@@ -58,8 +58,8 @@ All five:
 
 - `--org` is refused with one line that names `--target-org`. A second, blank or control-character target is refused,
   and options can no longer be shortened.
-- A query counts only when the CLI exits 0 and the answer says that it is complete (`done` true, `totalSize` equal to
-  the number of rows). A failed query, an incomplete answer, or one that cannot be read prints one fixed line, with the
+- A query counts only when the CLI exits 0 and the answer says that it is complete (`status` 0, `done` true,
+  `totalSize` equal to the number of rows, with no Boolean in place of a number). A failed query, an incomplete answer, or one that cannot be read prints one fixed line, with the
   error's code when that is a plain identifier. The CLI's own message is no longer shown.
 - `--help` prints the whole description, with the exit codes and the org access.
 
@@ -69,7 +69,7 @@ All five:
   row.
 - A row without a field that the script asked for is a failed query: exit 1, where the script before ended with a
   traceback or gave a clean result.
-- Validate, compare and inspect no longer end with a traceback on a `FilterValue` that is not text. Inspect shows an
+- A row whose `FilterValue` is neither text nor null is a failed query too: exit 1, and no verdict. Inspect shows an
   object query without an output path as `?` in its tree (`null` with `--json`).
 
 `docgen_odt_create.py`:
@@ -89,7 +89,8 @@ All five:
 - The "Validate" next step gives the validate script's real path, the new ODT's id and `--target-org`.
 - A failed query in the formula check is reported; the exit code stays 0.
 - An object query whose `FilterValue` is neither text nor null, such as a number, is sent as it is, without a warning.
-  A key whose value is null, `FilterValue` among them, is left out of the record.
+  A null key of an item, `FilterValue` among them, is not copied into the record, but a null `OutputObjectName` is sent
+  as null. No key of `odt` is left out.
 
 `docgen_odt_execute.py`:
 
@@ -99,8 +100,9 @@ All five:
   any of these cases.
 - A failed call, an answer that is not JSON, a CLI that did not start and a `null` answer: exit 1, one fixed line each.
   For a refusal the line gives the org's error code and field names.
-- A refusal is a failed call, exit 1, also when the CLI exits 0: a list of objects that each carry an `errorCode`.
-  Before, the script printed `Status: OK` for it.
+- A refusal is a failed call, exit 1, also when the CLI exits 0: a non-empty list of objects whose `errorCode` is
+  non-empty text. Before, the script printed `Status: OK` for it. A list with a null or empty `errorCode` in a row is
+  the ODT's result.
 
 ## Reading a refusal
 
@@ -117,6 +119,7 @@ refused call by hand with `sf api request rest` (`--method POST`, the record as 
 - It does not say that the formula query gave no rows although formulas were sent.
 - A formula row without `FormulaConverted` is reported as a null `FormulaConverted`.
 - After an unreadable answer to a create, the record may exist in the org.
+- The start-up check judges by the CLI's exit code alone; it does not read the answer.
 - Calls to the org after the start-up check have no time limit; a CLI that hangs there is waited for.
 - `docgen_odt_execute.py` sends `--record-id ""` as it is.
 - It tells a failed call by the CLI's exit code and, at exit 0, only by a refusal list or a `null` answer; any other
