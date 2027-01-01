@@ -2049,7 +2049,7 @@ class TestTemplateManage:
                 assert (manage(*words, rest=[answer]).code, files()) == (1, before), (target, answer)
             assert (manage(*words, auth=docgen_template_manage.SfTokenError("MARKER")).code, files()) == (2, before)
             with monkeypatch.context() as patch:
-                patch.setattr(os, "chmod", fails)  # the bytes are written by then
+                patch.setattr(os, "fchmod", fails)  # the temporary file is there by then
                 ran = manage(*words)
                 assert (ran.code, files()) == (2, before) and "cannot write the file (No space)" in ran.err
         monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", "1")
@@ -2074,6 +2074,61 @@ class TestTemplateManage:
         ran = manage("download", "--template", "T", *self.ORG, "-o", "new.bin")
         assert (ran.code, ran.err.count("\n")) == (1, 2) and "refused the link" in ran.err and "Saved" not in ran.out
         assert not (tmp_path / "new.bin").exists() and not list(tmp_path.glob(".docgen-*"))
+        ran = manage("download", "--template", "T", *self.ORG, "-o", "new\nname.bin")
+        assert (ran.code, ran.err.count("\n")) == (1, 2) and ran.err.endswith("): new name.bin\n")
+
+    def test_saved_download_leaves_the_file_and_nothing_else(self, manage, monkeypatch, tmp_path):
+        folder, during = tmp_path / "folder", []
+        folder.mkdir()
+        for overwrite, there in (("", []), ("1", ["got.docx"])):
+            monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", overwrite)
+            ran = manage("download", "--template", "T", *self.ORG, "-o", "folder/got.docx",
+                         during=lambda: during.append(os.listdir(folder)))
+            assert (ran.code, os.listdir(folder)) == (0, ["got.docx"]) and "  Saved: folder/got.docx (" in ran.out
+            assert during.pop() == there  # no temporary file before the org has answered
+
+    def test_download_under_a_umask_that_takes_the_owners_write_bit(self, manage, monkeypatch, tmp_path):
+        manage("list", *self.ORG)  # the fixture's own files are made under the usual umask
+        for overwrite in ("", "1"):
+            monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", overwrite)
+            usual = os.umask(0o222)
+            try:
+                ran = manage("download", "--template", "T", *self.ORG, "-o", "got.docx")
+            finally:
+                os.umask(usual)
+            got = tmp_path / "got.docx"
+            assert (ran.code, got.read_bytes(), got.stat().st_mode & 0o777) == (0, b"PK-file", 0o444)
+
+    def test_refused_cleanup_hides_no_result(self, manage, monkeypatch, tmp_path):
+        """And after a replace there is nothing to clean up."""
+        asked = []
+
+        def refuses(path, **_):
+            asked.append(path)
+            raise PermissionError(13, "Permission denied")
+        words, target = ["download", "--template", "T", *self.ORG, "-o", "got.docx"], tmp_path / "got.docx"
+        monkeypatch.setattr(os, "unlink", refuses)
+        ran = manage(*words)
+        assert (ran.code, len(asked), target.read_bytes()) == (0, 1, b"PK-file") and "Saved" in ran.out
+        os.remove(target)
+        ran = manage(*words, during=lambda: target.write_bytes(b"theirs"))
+        assert (ran.code, len(asked), ran.err.count("\n")) == (2, 2, 2) and "already exists" in ran.err
+        monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", "1")
+        ran = manage(*words)
+        assert (ran.code, len(asked), target.read_bytes()) == (0, 2, b"PK-file") and "Saved" in ran.out
+
+    def test_download_through_a_link_and_back_up(self, manage, tmp_path):
+        """The OS takes `here/link/..` to be `there`, and nothing is made in `here`."""
+        here, there = tmp_path / "here", tmp_path / "there"
+        here.mkdir()
+        (there / "sub").mkdir(parents=True)
+        (here / "link").symlink_to(there / "sub")
+        here.chmod(0o555)
+        try:
+            ran = manage("download", "--template", "T", *self.ORG, "-o", "here/link/../got.docx")
+        finally:
+            here.chmod(0o755)
+        assert (ran.code, sorted(os.listdir(there)), os.listdir(here)) == (0, ["got.docx", "sub"], ["link"])
 
     def test_downloaded_file_has_the_permissions_of_any_new_file(self, manage, monkeypatch, tmp_path):
         (tmp_path / "any").write_bytes(b"")

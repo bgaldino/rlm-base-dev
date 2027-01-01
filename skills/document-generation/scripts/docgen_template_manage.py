@@ -760,27 +760,26 @@ def cmd_download(args):
     exists = f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path."
     if not overwrite and os.path.lexists(output_path):  # an early answer only; the link below is what protects a file
         stop(exists)
+    print(f"Downloading ContentVersion {cv_id} -> {output_path}")
+    status, answer, resp = _rest_call("get", f"ContentVersion/{cv_id}/VersionData", _get_rest_auth(args.target_org),
+                                      "the file was not downloaded")
+    if status != 200:
+        if status is not None:
+            print(f"ERROR: the file was not downloaded: HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
+        sys.exit(1)
+    temporary = None
     try:
-        handle, temporary = tempfile.mkstemp(prefix=".docgen-", dir=os.path.dirname(output_path) or ".")
-        os.close(handle)
-    except OSError as exc:
-        stop(f"cannot write the file ({exc.strerror}): {output_path}")
-    try:
-        print(f"Downloading ContentVersion {cv_id} -> {output_path}")
-        status, answer, resp = _rest_call("get", f"ContentVersion/{cv_id}/VersionData", _get_rest_auth(args.target_org),
-                                          "the file was not downloaded")
-        if status != 200:
-            if status is not None:
-                print(f"ERROR: the file was not downloaded: HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
-            sys.exit(1)
         try:
-            with open(temporary, "wb") as output:
+            folder = os.path.realpath(os.path.dirname(output_path) or ".")  # mkstemp alone would drop `link/..`
+            handle, temporary = tempfile.mkstemp(prefix=".docgen-", dir=folder)
+            with os.fdopen(handle, "wb") as output:
                 output.write(resp.content)
-            mask = os.umask(0)
-            os.umask(mask)
-            os.chmod(temporary, 0o666 & ~mask)  # as open() makes a file; mkstemp's is for its owner alone
+                mask = os.umask(0)
+                os.umask(mask)
+                os.fchmod(handle, 0o666 & ~mask)  # as open() makes a file; mkstemp's is for its owner alone
             if overwrite:
                 os.replace(temporary, output_path)
+                temporary = None  # it has moved: nothing is left to remove
         except OSError as exc:
             stop(f"cannot write the file ({exc.strerror}): {output_path}")
         if not overwrite:
@@ -790,11 +789,12 @@ def cmd_download(args):
                 stop(exists)
             except OSError as exc:
                 print(f"ERROR: the file was not saved: the file system refused the link that gives it its name "
-                      f"({exc.strerror}): {output_path}", file=sys.stderr)
+                      f"({exc.strerror}): {' '.join(output_path.splitlines())}", file=sys.stderr)
                 sys.exit(1)
     finally:
-        with contextlib.suppress(FileNotFoundError):  # os.replace has moved it
-            os.unlink(temporary)
+        if temporary:
+            with contextlib.suppress(OSError):  # a refused cleanup hides no line that is already printed
+                os.unlink(temporary)
     print(f"  Saved: {output_path} ({len(resp.content) // 1024}KB)")
 
 
