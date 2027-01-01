@@ -166,6 +166,7 @@ Read it rather than guessing flags:
 | `skills/robot-testing/scripts/*` | `robot-testing` → `live-ui-checks.md` |
 | `scripts/build_stamp/*` | `build-harness` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
+| `scripts/report_org_needs.py` | `setup` (Finish), `skill-authoring` → `front-matter.md` (Org needs) |
 | `scripts/ai/build_skills_zip.py`, `check_script_contract.py`, `check_skill_coverage.py`, `check_skill_packaging.py`, `sync_skill_copies.py` | `skill-authoring` |
 | `skills/setup-tiers/scripts/*` | `setup-tiers` |
 | `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |

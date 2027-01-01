@@ -1,0 +1,283 @@
+#!/usr/bin/env python
+"""Offline tests for scripts/report_org_needs.py.
+
+They run the real script on this repository's skills and registry. `check` meets a stand-in `sf`,
+which answers each query from a small file and writes down what it was asked; no org is reached.
+The build steps are checked on a made-up cumulusci.yml, and once on the real one (PyYAML).
+
+Run: python tests/test_report_org_needs.py
+"""
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "scripts"))
+
+import report_org_needs as tool  # noqa: E402
+from _harness import Harness  # noqa: E402
+
+gen = tool.gen
+SKILLS, NEEDS = tool.load(REPO)
+ORG = "some-alias"
+FAKE_SF = '''#!{python} -IS
+import json, re, sys
+plan = json.load(open({plan!r}))
+argv = sys.argv[1:]
+with open({log!r}, "a") as log:
+    log.write(json.dumps(argv) + "\\n")
+query = argv[argv.index("--query") + 1]
+if any(text in query for text in plan.get("fail", [])):
+    print(json.dumps({{"status": 1, "message": "the stand-in refuses this"}}))
+    sys.exit(1)
+names = [n for n in re.findall(r"'([^']*)'", query) if n not in plan.get("absent", [])]
+rows = [{{key: n for key in ("Name", "DeveloperName", "QualifiedApiName", "ApiName")}}
+        | {{"IsActive": n not in plan.get("inactive", [])}} for n in names]
+if "FROM Organization" in query:
+    rows = [{{"Id": "00D000000000001", "Name": "SECRET ORG NAME"}}]
+print(json.dumps({{"status": 0, "result": {{"records": rows, "totalSize": len(rows)}}}}))
+'''
+
+
+def run(*argv):
+    """(exit code, stdout, stderr) of the script's main."""
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        try:
+            code = tool.main(list(argv))
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def run_check(plan, *argv, org=ORG, python=sys.executable):
+    """`check` against a stand-in `sf` that follows `plan`, and the commands it was given."""
+    with TemporaryDirectory() as folder:
+        log = Path(folder, "log")
+        log.touch()
+        Path(folder, "plan").write_text(json.dumps(plan), encoding="utf-8")
+        fake = Path(folder, "sf")
+        fake.write_text(FAKE_SF.format(python=python, plan=str(Path(folder, "plan")),
+                                       log=str(log)), encoding="utf-8")
+        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        # The stand-in's folder is the whole PATH: with more behind it, the system would go on to
+        # the real `sf` when the stand-in cannot be started.
+        os.symlink(shutil.which("git"), Path(folder, "git"))
+        before = os.environ["PATH"]
+        os.environ["PATH"] = folder
+        try:
+            code, out, err = run("check", "--target-org", org, *argv)
+        finally:
+            os.environ["PATH"] = before
+        calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    return code, out, err, calls
+
+
+def line_of(out, start):
+    return next((line.strip() for line in out.splitlines() if line.strip().startswith(start)), "")
+
+
+def test_explain():
+    code, out, err = run("explain", "--need", "usage-tools")
+    check("explain gives a need's title, the skill that declares it, its things and its queries",
+          code == 0 and NEEDS["usage-tools"]["title"] in out
+          and "declared by: txn-data-harness" in out
+          and "Apex class RLM_UsageOrchestrationController" in out
+          and all(query in out for query, _ in gen.need_queries(NEEDS["usage-tools"])), out + err)
+    check("and nothing of another need", "qb-catalog" not in out, out)
+    code, out, _ = run("explain", "--skill", "txn-data-harness")
+    check("--skill explains each need the skill declares, and no other",
+          code == 0 and re.findall(r"^([a-z-]+): ", out, re.M)
+          == list(SKILLS["txn-data-harness"].org_needs), out)
+    code, out, _ = run("explain")
+    check("without a choice, every need of the registry",
+          code == 0 and re.findall(r"^([a-z-]+): ", out, re.M) == list(NEEDS), out)
+    code, out, _ = run("explain", "--skill", "setup", "--skill", "todo-tracker")
+    check('a skill with "none" and one with no key are told apart',
+          code == 0 and 'setup: declares "none"' in out
+          and "todo-tracker: has no org_needs key" in out, out)
+    code, out, _ = run("explain", "--need", "usage-management-license", "--need", "dpe-license")
+    check("a scratch feature is named, and a need nothing here brings says so",
+          "scratch feature UsageManagement" in out
+          and out.count("no folder or scratch feature of this repository is recorded") == 1, out)
+
+
+def test_every_kind_of_need_has_words():
+    check("each look_for type of the generator can be described",
+          set(tool._KIND_WORDS) | {"record"} == set(gen.LOOK_FOR_TYPES), gen.LOOK_FOR_TYPES)
+
+
+def test_bad_input():
+    for label, argv, text in (
+            ("an unknown need", ("explain", "--need", "nope"), "no need 'nope'"),
+            ("an unknown skill", ("explain", "--skill", "nope"), "no skill 'nope'"),
+            ("a folder without the registry", ("explain", "--root", str(REPO / "skills")),
+             "is not here"),
+            ("no mode", (), "required"),
+            ("check without an org", ("check",), "--target-org")):
+        code, out, err = run(*argv)
+        check(f"{label}: exit 2, a line that names it, and nothing on stdout",
+              code == 2 and text in err and out == "", (code, out, err))
+    for label, argv in (("a second org", ("--target-org", "other")),
+                        ("an org option with a letter more", ("--target-orgs", "other")),
+                        ("a shortened option", ("--ski", "setup"))):
+        code, out, err, calls = run_check({}, *argv)
+        check(f"{label} is refused before any call", code == 2 and calls == [], (code, err, calls))
+    for blank in ("", "  "):
+        code, _, err, calls = run_check({}, org=blank)
+        check(f"a blank org ({blank!r}) is refused before any call",
+              code == 2 and "blank" in err and calls == [], (code, err, calls))
+
+
+def test_a_registry_the_generator_refuses():
+    with TemporaryDirectory() as root:
+        page = Path(root, "skills/s/SKILL.md")
+        page.parent.mkdir(parents=True)
+        page.write_text('---\nname: s\ndescription: S.\nmetadata:\n  area: "builds"\n  title: "S"\n'
+                        '  router: "R"\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
+                        '  org_needs: "gone"\n---\n\n# S\n\n## Validation Checks\n\n- x\n',
+                        encoding="utf-8")
+        Path(root, "config").mkdir()
+        Path(root, gen.ORG_NEEDS).write_text('{"version": 1, "needs": {}}', encoding="utf-8")
+        code, out, err = run("explain", "--root", root)
+        check("a skill that names an unknown need: exit 2, naming the skill and the generator",
+              code == 2 and out == "" and "skills/s/SKILL.md" in err
+              and "generate_skill_manifest.py --check" in err, (code, out, err))
+
+
+def test_check_on_an_org_that_has_everything():
+    code, out, err, calls = run_check({})
+    asked = [call[call.index("--query") + 1] for call in calls]
+    wanted = [query for need in NEEDS.values() for query, _ in gen.need_queries(need)]
+    check("everything present: exit 0", code == 0 and "Not present" not in out, (code, out, err))
+    check("each need is queried once, after one read that shows the org answers",
+          asked == ["SELECT Id FROM Organization LIMIT 1", *wanted], asked)
+    check("every call is an `sf data query` on the org that was named, and on no other",
+          calls and all(call[:2] == ["data", "query"] and call.count("--target-org") == 1
+                        and call[call.index("--target-org") + 1] == ORG for call in calls), calls)
+    check("the org it read is printed as it was given, and nothing from its record",
+          f"Org: {ORG}" in out and "SECRET" not in out and "00D" not in out, out)
+    names = {group: line_of(out, text + ":") for group, text in tool._GROUPS.items()}
+    listed = {group: set(re.findall(r"[a-z][a-z0-9-]+", line.partition(":")[2]))
+              for group, line in names.items()}
+    check("the skills are sorted by what they declare",
+          listed["met"] == {s.id for s in SKILLS.values() if s.org_needs}
+          and listed["none"] == {s.id for s in SKILLS.values() if s.org_needs == ()}
+          and listed["unassessed"] == {s.id for s in SKILLS.values() if s.org_needs is None}
+          and not listed["absent"] and not listed["unknown"], names)
+
+
+def test_check_finds_what_is_missing():
+    skill = ("--skill", "txn-data-harness")
+    code, out, _, calls = run_check({"absent": ["RLM_UsageOrchestrationController"]}, *skill)
+    check("one missing thing: exit 1, the need and the thing named, with what brings it",
+          code == 1 and "Not present: usage-tools" in out
+          and "not found: Apex class RLM_UsageOrchestrationController" in out
+          and "task deploy_post_utils" in out and "not found: active flow" not in out, out)
+    check("the others are present, and the skill is sorted with the need it lacks",
+          line_of(out, "Present:") == "Present: " + ", ".join(
+              n for n in SKILLS["txn-data-harness"].org_needs if n != "usage-tools")
+          and line_of(out, tool._GROUPS["absent"]).endswith("txn-data-harness (usage-tools)"), out)
+    check("only that skill's needs are queried", len(calls) == 1 + sum(
+        len(gen.need_queries(NEEDS[n])) for n in SKILLS["txn-data-harness"].org_needs), calls)
+    code, out, _, _ = run_check({"absent": ["ClauseManagementUser"]}, "--need", "contracts-license")
+    check("one of two things that share a query: only the missing one is named", code == 1
+          and "not found: permission set license ClauseManagementUser" in out
+          and "not found: permission set license ContractManagementUser" not in out, out)
+    code, out, _, _ = run_check({"absent": ["QB-DB"]}, "--need", "qb-catalog")
+    check("a missing record", code == 1 and "not found: Product2 record with StockKeepingUnit QB-DB"
+          in out, out)
+    code, out, _, _ = run_check({"inactive": ["RLM_OrchestrateUsageManagement"]},
+                                "--need", "usage-tools")
+    check("a flow with no active version is not present, and the line says why",
+          code == 1 and "the flow is there, with no active version" in out, out)
+
+
+def test_check_that_cannot_tell():
+    code, out, _, _ = run_check({"fail": ["FROM ApexClass"]}, "--skill", "txn-data-harness")
+    check("a query that fails is not counted as present or as missing: exit 1 with the reason",
+          code == 1 and "Could not tell: usage-tools" in out and "the stand-in refuses this" in out
+          and "Not present" not in out and "usage-tools" not in line_of(out, "Present:"), out)
+    check("and the skill is sorted so",
+          line_of(out, tool._GROUPS["unknown"] + ": txn").endswith("(usage-tools)"), out)
+    code, out, _, _ = run_check({"fail": ["FROM ApexClass"],
+                                 "absent": ["RLM_OrchestrateUsageManagement"]}, "--need", "usage-tools")
+    check("a need with one thing missing and one query failed is not present, and both are said",
+          code == 1 and "Not present: usage-tools" in out and "could not tell: Apex class" in out
+          and "Could not tell: usage-tools" not in out, out)
+    code, out, err, calls = run_check({"fail": ["FROM Organization"]})
+    check("an org that cannot be read: exit 2, one line, and no further call",
+          code == 2 and len(calls) == 1 and out == "" and len(err.splitlines()) == 1
+          and f"cannot read the org {ORG}" in err, (code, out, err))
+    code, out, err, _ = run_check({}, python="/nowhere/python")
+    check("an sf that cannot be started: exit 2, one line",
+          code == 2 and out == "" and len(err.splitlines()) == 1 and "can't run sf" in err, (code, err))
+    code, out, _, calls = run_check({}, "--skill", "todo-tracker")
+    check("a named skill with no key cannot be confirmed: exit 1, not assessed, no call",
+          code == 1 and "Not assessed (no org_needs key): todo-tracker" in out and calls == [], out)
+    code, out, _, calls = run_check({}, "--skill", "setup")
+    check('a named skill with "none": exit 0 and no call',
+          code == 0 and "Declares that it needs nothing: setup" in out and calls == [], out)
+
+
+def test_build_steps():
+    item = {"apex_class": "RLM_UsageOrchestrationController", "from": "unpackaged/post_utils"}
+    deploy = {"class_path": "cumulusci.tasks.salesforce.Deploy"}
+    build = {"tasks": {"put": {**deploy, "options": {"path": "unpackaged/post_utils/"}},
+                       "part": {**deploy, "options": {"path": "unpackaged/post_utils/flows"}},
+                       "look": {"class_path": "tasks.x.ExtractSFDMUData",
+                                "options": {"pathtoexportjson": "unpackaged/post_utils"}},
+                       "other": {**deploy, "options": {"path": "unpackaged/post_docgen"}},
+                       "bare": None},
+             "flows": {"inner": {"steps": {2: {"task": "put",
+                                              "when": "project_config.project__custom__utils"}}},
+                       "prepare_rlm_org": {"steps": {7: {"flow": "inner", "when": "a and b"}}},
+                       "aside": {"steps": {1: {"task": "put"}}},
+                       "loop": {"steps": {1: {"flow": "loop"}, 2: {"task": "other"}}}}}
+    check("only a task that deploys or loads the folder with the file counts",
+          tool.provider_tasks(REPO, build, item) == ["put"], tool.provider_tasks(REPO, build, item))
+    check("the full build's route is given, outermost step first, each with its own condition",
+          tool.provided_by(REPO, build, {"look_for": [item]})
+          == ["task put: step 7 of prepare_rlm_org (when a and b), then step 2 of inner (when utils)"],
+          tool.provided_by(REPO, build, {"look_for": [item]}))
+    del build["flows"]["prepare_rlm_org"]
+    check("with no route from the full build, every flow that runs it",
+          tool.provided_by(REPO, build, {"look_for": [item]})
+          == ["task put: step 2 of inner (when utils); or step 1 of aside"],
+          tool.provided_by(REPO, build, {"look_for": [item]}))
+    build["flows"] = {}
+    check("and with none, that no flow runs it", tool.provided_by(REPO, build, {"look_for": [item]})
+          == ["task put: no flow runs it"])
+    check("a flow that calls itself ends", len(tool.build_routes(
+        {"flows": {"loop": {"steps": {1: {"flow": "loop"}, 2: {"task": "t"}}}}}, "task", "t")) == 1)
+
+
+def test_build_steps_of_this_repository():
+    build, why_not = tool.load_build(REPO)
+    check("cumulusci.yml is read", build is not None, why_not)
+    unprovided = [f"{need_id}: {tool.describe(item)}" for need_id, need in NEEDS.items()
+                  for item in need["look_for"]
+                  if "from" in item and not tool.provider_tasks(REPO, build, item)]
+    check("every thing the registry says comes from a folder has a task that brings it",
+          unprovided == [], unprovided)
+    saved = sys.modules.get("yaml")
+    sys.modules["yaml"] = None  # what an import of a missing package meets
+    try:
+        code, out, _ = run("explain", "--need", "usage-tools")
+    finally:
+        sys.modules["yaml"] = saved
+    check("without PyYAML the steps are left out and the output says why",
+          code == 0 and "not looked up, PyYAML is not installed" in out and "step " not in out, out)
+
+
+if __name__ == "__main__":
+    harness = Harness("report_org_needs", expected=44)
+    check = harness.check
+    sys.exit(harness.run_groups(globals()))

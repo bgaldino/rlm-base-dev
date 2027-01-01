@@ -1348,22 +1348,27 @@ def check_org_needs(root: Path, skills: list[Skill], complete: bool = True
     return needs, problems
 
 
-def _need_queries(need: dict) -> list[tuple[str, str]]:
-    """(query, what it returns when the need is met) for a need, in `look_for` order. Things
-    of one named type share a query."""
-    steps: list[tuple[str, object]] = []
-    grouped: dict[str, list[str]] = {}
+def need_steps(need: dict) -> list[tuple[str, list[dict]]]:
+    """(look_for type, its items) for each query of a need, in `look_for` order. Things of one
+    named type share a query; a field and a record each have their own."""
+    steps: list[tuple[str, list[dict]]] = []
+    grouped: dict[str, list[dict]] = {}
     for item in need["look_for"]:
         kind = _look_for_kind(item)
-        if kind not in _NAMED:
-            steps.append((kind, item[kind]))
-        elif kind in grouped:
-            grouped[kind].append(item[kind])
-        else:
-            grouped[kind] = [item[kind]]
-            steps.append((kind, grouped[kind]))
+        if kind in grouped:
+            grouped[kind].append(item)
+            continue
+        steps.append((kind, [item]))
+        if kind in _NAMED:
+            grouped[kind] = steps[-1][1]
+    return steps
+
+
+def need_queries(need: dict) -> list[tuple[str, str]]:
+    """(query, what it returns when the need is met) for each of `need_steps(need)`."""
     queries = []
-    for kind, value in steps:
+    for kind, items in need_steps(need):
+        value = [item[kind] for item in items] if kind in _NAMED else items[0][kind]
         if kind == "record":
             where = " AND ".join(f"{key} = '{text}'" for key, text in value["where"].items())
             queries.append((f"SELECT Id FROM {value['sobject']} WHERE {where}",
@@ -1392,7 +1397,7 @@ def org_needs_block(ids: tuple[str, ...], needs: dict[str, dict]) -> list[str]:
     rows = []
     for need_id in ids:
         need = needs[need_id]
-        queries = _need_queries(need)
+        queries = need_queries(need)
         paths = list(dict.fromkeys(item["from"] for item in need["look_for"] if "from" in item))
         features = list(dict.fromkeys(item["scratch_feature"] for item in need["look_for"]
                                       if "scratch_feature" in item))

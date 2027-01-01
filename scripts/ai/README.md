@@ -187,7 +187,8 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   does not hold the file the item's type maps to (for a record, a row of `<sobject>.csv` with
   those values), and a `scratch_feature` that no org definition under `orgs/` lists. The
   registry names no build flag. The rules for what is a need are in
-  `skills/skill-authoring/SKILL.md` → **Org needs**.
+  `skills/skill-authoring/SKILL.md` → **Org needs**. `scripts/report_org_needs.py` builds on this
+  module: it explains a need, or runs the queries against an org.
 
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
 comments. It leaves no file empty or half-written: it encodes every output and stages it

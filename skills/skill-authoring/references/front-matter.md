@@ -306,7 +306,15 @@ when the key goes), and a `SKILL.md` that still holds an org needs marker. The b
 each need's queries, what they return when the need is met, where the need comes from, and
 what an agent does when one is not met: report it and let the person choose. It stands without
 the registry, so it still works in a skills-only install. A skill with `"none"` or no key has
-no file and no line. A met need shows the thing exists, not that the skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
+no file and no line.
+
+In a clone or a plugin install, `scripts/report_org_needs.py` reads the same registry. `explain --need <id>`
+or `--skill <id>` says what a need stands for, where it comes from and which build steps bring it, and reads
+no org. `check --target-org <alias>` runs the queries, each need once, and sorts the skills by the answers;
+without `--skill` or `--need` it covers every skill. It exits 1 when a need is not present or could not be
+told, which is a result to report, as above, and no reason to deploy anything.
+
+A met need shows the thing exists, not that the skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
 264, Enterprise scratch org], and the row of a need whose basis is `derived` says its own
 queries were not. On an org this repository did not build, the queries of the needs it lacks
 return no row and no error
