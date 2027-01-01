@@ -738,11 +738,12 @@ def _names_the_org_once(ran):
 
 
 class TestCompareOutcome:
-    def compare(self, start, second_items):
+    def compare(self, start, second_items, first_items=(QUERY_ITEM, FIELD_ITEM), twice=False):
+        again = [{**QUERY_ITEM, "Id": "0jJ000000000009AAA"}] if twice else []
         mapper_b = {**MAPPER, "Id": "0jI000000000002AAA", "Name": "B"}
         return start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={
             "Name = 'A'": [MAPPER], "Name = 'B'": [mapper_b],
-            f"= '{MAPPER['Id']}'": [QUERY_ITEM, FIELD_ITEM], f"= '{mapper_b['Id']}'": second_items})
+            f"= '{MAPPER['Id']}'": [*first_items, *again], f"= '{mapper_b['Id']}'": [*second_items, *again]})
 
     def test_equivalent(self, start):
         ran = self.compare(start, [QUERY_ITEM, FIELD_ITEM])
@@ -753,6 +754,18 @@ class TestCompareOutcome:
         ran = self.compare(start, [QUERY_ITEM, {**FIELD_ITEM, "OutputFieldFormat": "Integer"}])
         assert ran.code == 1 and _names_the_org_once(ran)
         assert "1 difference(s) found" in ran.out
+
+    def test_duplicates_in_both_mappers_are_reported(self, start):
+        ran = self.compare(start, [QUERY_ITEM, FIELD_ITEM], twice=True)
+        assert ran.code == 1 and _names_the_org_once(ran)
+        assert "--- Duplicate Items (2) ---" in ran.out and "2 difference(s) found" in ran.out
+
+    def test_items_that_differ_only_in_the_filter_value_are_two_items(self, start):
+        other = {**QUERY_ITEM, "Id": "0jJ000000000003AAA", "FilterValue": "'Active'"}
+        ran = self.compare(start, [QUERY_ITEM, other], first_items=[QUERY_ITEM, other])
+        assert ran.code == 0 and "equivalent" in ran.out and "Duplicate" not in ran.out
+        ran = self.compare(start, [other], first_items=[QUERY_ITEM])
+        assert ran.code == 1 and "2 difference(s) found" in ran.out
 
     def test_failed_mapper_query_is_not_called_not_found(self, start):
         failed = start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={"FROM OmniDataTransform ": None})
@@ -776,6 +789,11 @@ class TestValidateOutcome:
         ran = self.validate(start, [QUERY_ITEM, FIELD_ITEM], IsActive=False)
         assert ran.code == 0
         assert "1 warning(s)" in ran.out
+
+    def test_duplicate_object_query_is_an_error(self, start):
+        ran = self.validate(start, [QUERY_ITEM, {**QUERY_ITEM, "Id": "0jJ000000000003AAA"}, FIELD_ITEM])
+        assert ran.code == 1 and _names_the_org_once(ran)
+        assert "1 error(s)" in ran.out and "Duplicate object query" in ran.out and "2 copies" in ran.out
 
     def test_no_filter_value_and_the_text_none_are_no_duplicates(self, start):
         ran = self.validate(start, [{**QUERY_ITEM, "FilterValue": None},
@@ -822,6 +840,13 @@ class TestInspectOutcome:
         if words == ["--json"]:
             assert json.loads(clean.out)["violations"] == []
             assert [v["severity"] for v in json.loads(mixed.out)["violations"]] == ["high"]
+
+    @pytest.mark.parametrize("words", [[], ["--validate-only"]])
+    @pytest.mark.parametrize("value", [None, ""])
+    def test_deeper_query_without_a_filter_is_not_called_likely_safe(self, start, value, words):
+        ran = self.inspect(start, [QUERY_ITEM, {**self.CHILD, "FilterValue": value}, FIELD_ITEM, self.DEEPER], *words)
+        assert ran.code == 0 and "1 LOW" in ran.out and "likely safe" not in ran.out
+        assert "Safe unless the\n  child join is actually one-to-many" in ran.out
 
     @pytest.mark.parametrize("words", [[], ["--validate-only"], ["--json"]])
     def test_object_query_without_an_output_path(self, start, words):
