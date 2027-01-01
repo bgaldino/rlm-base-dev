@@ -15,7 +15,7 @@
   },
   "counts": {
     "agents_skill_references": 9,
-    "cursor_rules": 12,
+    "cursor_rules": 10,
     "errors": 0,
     "generated_cci_reference_files_present": 3,
     "generated_cci_reference_files_total": 3,
@@ -173,11 +173,6 @@
   },
   "rule_mappings": [
     {
-      "rule": "analysis-artifacts.mdc",
-      "status": "skill",
-      "target": "skills/todo-tracker/references/working-documents.md"
-    },
-    {
       "rule": "apex-classes.mdc",
       "status": "skill",
       "target": "skills/apex-authoring/SKILL.md"
@@ -201,11 +196,6 @@
       "rule": "context-plans.mdc",
       "status": "skill",
       "target": "skills/context-service/SKILL.md"
-    },
-    {
-      "rule": "doc-review.mdc",
-      "status": "skill",
-      "target": "skills/doc-consistency/SKILL.md"
     },
     {
       "rule": "lwc-components.mdc",
@@ -234,13 +224,11 @@
     }
   ],
   "rules": [
-    ".cursor/rules/analysis-artifacts.mdc",
     ".cursor/rules/apex-classes.mdc",
     ".cursor/rules/apex-scripts.mdc",
     ".cursor/rules/cci-python-tasks.mdc",
     ".cursor/rules/cci-task-definitions.mdc",
     ".cursor/rules/context-plans.mdc",
-    ".cursor/rules/doc-review.mdc",
     ".cursor/rules/lwc-components.mdc",
     ".cursor/rules/robot-tests.mdc",
     ".cursor/rules/sfdmu-csv-data.mdc",

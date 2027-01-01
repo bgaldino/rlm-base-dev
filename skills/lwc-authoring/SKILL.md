@@ -19,16 +19,13 @@ metadata:
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
-Parent skill for `.cursor/rules/lwc-components.mdc`, the Cursor-only reminder that injects on
-`force-app/**/lwc/**/*.{html,js}` and `unpackaged/**/lwc/**/*.{html,js}`. The rule stays the short
-trigger surface; this skill is the long form any agent can read. [Repo: .cursor/rules/lwc-components.mdc]
 Existing bundles can pre-date a rule: `rlmSetUpQuoteHierarchyTree.html` still uses `class:` directives.
 Fix what you touch; do not copy the pattern. [Repo: unpackaged/post_large_stx/lwc/rlmSetUpQuoteHierarchyTree]
 
 ## Quick Rules
 
 1. **Build conditional classes in JS** and bind `class={computed}`. `class:foo={bar}` is not LWC: on API v67
-   it deploys clean and is a silent runtime no-op. [Repo: .cursor/rules/lwc-components.mdc]
+   it deploys clean and is a silent runtime no-op.
 2. **Every custom modal** needs `role="dialog"`, `aria-modal="true"` and `aria-labelledby`, initial focus
    on open and a focus trap while it is open. `rlmDecisionTableManager` is a worked example.
 3. **Never `role="tablist"` without tabs.** A step indicator is a plain `<ol>`/`<ul>` with `aria-label`.
@@ -97,12 +94,24 @@ get rowClass() {
 ### Modal
 
 ```html
-<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="my-modal-title">
+<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="my-modal-title" tabindex="-1">
     <h2 id="my-modal-title">Modal title</h2>
 </section>
 ```
 
+Move focus into the modal when it opens: to its first control, or to the dialog element itself (it needs the
+`tabindex="-1"`) when the first control is not a good place to start.
+
+### Tabs
+
+A real tab list needs all of it, not only the roles: `role="tablist"` on the list, `role="tab"` on each item,
+`aria-selected="true"` on the selected tab and `"false"` on the others, and keyboard handling that moves between
+the tabs (the arrow keys) and selects one. If you do not need that, use a plain list (Quick Rule 3).
+
 ### Rename trigger
+
+Where a node can be renamed, provide both triggers: the button below for the keyboard, and `ondblclick` for the
+mouse. Do not drop the double-click when you add the button.
 
 ```html
 <lightning-button-icon icon-name="utility:edit" alternative-text="Rename" data-path={row.path}
@@ -117,6 +126,10 @@ get visibleRows() {
     return this._buildRows(pathCounts);         // pass through
 }
 ```
+
+The same holds for the Apex behind a component. Do not call `parseParentsList()` to decide whether to count the CSV
+rows: the counter reads the same `hierarchyJson` itself, and a CSV import can have lines where the hierarchy has no
+parents. [Repo: unpackaged/post_large_stx/classes/RLM_SetUpQuoteLinePreview.cls]
 
 ### Configurator widget (custom LWC in a cloned configurator flow)
 
@@ -150,7 +163,7 @@ integration [Help: ind.product_configurator_integrate_third_party_configurator_u
 
 ```bash
 rg -n "class:[A-Za-z]" -g '*.html' force-app unpackaged   # known: rlmSetUpQuoteHierarchyTree.html
-rg -n 'role="tablist"' -g '*.html' force-app unpackaged   # each hit must have role="tab" children
+rg -n 'role="tablist"' -g '*.html' force-app unpackaged   # each hit: role="tab", aria-selected and key handling
 npm run lint
 npm test
 python scripts/ai/analyze_agent_tooling.py check

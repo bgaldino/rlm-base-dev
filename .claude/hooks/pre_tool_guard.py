@@ -37,7 +37,7 @@ that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
    `$LOOP_RUN_DIR/STOP` refuses every tool call of that one run (a remote cancel of one run);
    `<main checkout>/.loop/STOP` refuses every loop agent on the workstation (`make stop`).
    Either takes effect at the agent's next tool call; neither aborts a tool already running.
-4. Private artifacts placement (`.cursor/rules/analysis-artifacts.mdc`), for Write, Edit,
+4. Private artifacts placement (`skills/todo-tracker/references/working-documents.md`), for Write, Edit,
    MultiEdit and NotebookEdit, judged on the path as spelled (absolute and normalised, as Claude
    Code hands it to hooks; anything else is resolved the same way). The private tree is
    `.agents/artifacts/` at a work-tree root, a clone with its own `.git` (or a link to one), and
@@ -651,7 +651,7 @@ ARTIFACTS_ROOT = frozenset({
 ARTIFACTS_TOOLING = (".git", ".githooks", "tools")
 ARTIFACTS_HINT = ("file it under todos/attachments/<id>/, an existing topics/<slug>/, or else "
                   "inbox/<yyyy-mm-dd>-<name>; do not invent a topic "
-                  "(.cursor/rules/analysis-artifacts.mdc)")
+                  "(skills/todo-tracker/references/working-documents.md)")
 # An implementation limit, not part of the contract: Linux PATH_MAX (4096 bytes) allows no deeper
 # path, and it keeps every scan below short.
 MAX_JUDGED_COMPONENTS = 4096

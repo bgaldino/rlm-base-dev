@@ -11,7 +11,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.4.0"
+  version: "2.5.0"
   writes_org: "true"
   destructive: "true"
   min_door: "knowledge"
@@ -261,6 +261,8 @@ prepare_rlm_org
 `[gated on <flag>]` means the flag turns that sub-flow's work off, but
 the gate lives on the sub-flow's own `task:` steps. The `prepare_rlm_org` step that
 calls it carries no `when:` — CCI would discard one there.
+
+Step keys under `steps:` are integers, and they set the order.
 
 > For the complete flow listing with all steps and `when:` conditions, read
 > `skills/cci-orchestration/references/flows-reference.md`.

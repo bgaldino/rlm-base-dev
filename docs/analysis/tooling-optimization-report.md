@@ -9,7 +9,7 @@
 - Overall status: **PASS**
 - Required files: **6/6** present
 - Skills inventoried: **425** Markdown files under `skills/`
-- Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
+- Cursor rules inventoried: **10** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
 - Errors: **0**
@@ -454,13 +454,11 @@
 
 ## Cursor Rule Inventory
 
-- `.cursor/rules/analysis-artifacts.mdc`
 - `.cursor/rules/apex-classes.mdc`
 - `.cursor/rules/apex-scripts.mdc`
 - `.cursor/rules/cci-python-tasks.mdc`
 - `.cursor/rules/cci-task-definitions.mdc`
 - `.cursor/rules/context-plans.mdc`
-- `.cursor/rules/doc-review.mdc`
 - `.cursor/rules/lwc-components.mdc`
 - `.cursor/rules/robot-tests.mdc`
 - `.cursor/rules/sfdmu-csv-data.mdc`
@@ -483,13 +481,11 @@
 
 Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specific Rules table for an equivalent skill or an explicit stand-alone note. See `.agents/context/rule-skill-coverage.md` for the full coverage matrix and recommendations.
 
-- ✅ `analysis-artifacts.mdc` — mapped to `skills/todo-tracker/references/working-documents.md`
 - ✅ `apex-classes.mdc` — mapped to `skills/apex-authoring/SKILL.md`
 - ✅ `apex-scripts.mdc` — mapped to `skills/apex-authoring/references/anonymous-scripts.md`
 - ✅ `cci-python-tasks.mdc` — mapped to `skills/cci-orchestration/references/custom-task-authoring.md`
 - ✅ `cci-task-definitions.mdc` — mapped to `skills/cci-orchestration/SKILL.md`
 - ✅ `context-plans.mdc` — mapped to `skills/context-service/SKILL.md`
-- ✅ `doc-review.mdc` — mapped to `skills/doc-consistency/SKILL.md`
 - ✅ `lwc-components.mdc` — mapped to `skills/lwc-authoring/SKILL.md`
 - ✅ `robot-tests.mdc` — mapped to `skills/robot-testing/SKILL.md`
 - ✅ `sfdmu-csv-data.mdc` — mapped to `skills/sfdmu-data-plans/SKILL.md`
