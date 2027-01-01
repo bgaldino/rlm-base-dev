@@ -352,8 +352,8 @@ body under 18,000 characters by moving detail to `references/`; a new skill is f
 user question.
 
 Each skill needs **Quick Rules** and **Validation Checks**, with an **Org read-back** when
-it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); optional `org_needs`
-there lists what an org must already hold; new ones also need **DO NOT**, **Entry Conditions** and
+it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); `org_needs`
+there, required with it, lists what an org must already hold; new ones also need **DO NOT**, **Entry Conditions** and
 **Examples**, and `metadata` front matter from which `python scripts/ai/generate_skill_manifest.py`
 writes this list, the router and the manifest (see `skill-authoring`). Sub-files are listed only
 in their parent `SKILL.md`.

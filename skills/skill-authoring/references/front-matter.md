@@ -116,8 +116,8 @@ metadata:
   checks the value; `check_script_contract.py` checks that both are there for a script that says it deletes.
   The key comes with the script: add it in the PR that moves the script into the skill, not before. The lint
   reads only Python, so for an Apex script that deletes, add it by hand.
-- **`org_needs`** (optional): what an org must already hold before the skill's commands and
-  scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
+- **`org_needs`** (required beside `writes_org`, optional elsewhere): what an org must already
+  hold before the skill's commands and scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
   `"none"`, which stands alone. See [Org needs](#org-needs).
 - Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
   `version`, `writes_org`, `destructive` and `org_needs` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
@@ -155,13 +155,14 @@ state (an overlay applied, a job patched, a procedure active) and a setting no q
 in the skill's own steps. Keep a need coarse: about one per part of a build that skills lean on,
 with one to three things to look for. It is a spot check that the part is there, not a list of
 its contents. `"none"` says you read the skill for this and found nothing; no key says nobody
-has looked. Skills gain the key area by area. A skill that only reads an org (no `writes_org`)
-may declare the key too, by the same two rules. Most such skills run nothing against an org
-and need not.
+has looked. The generator refuses a skill with `writes_org: "true"` and no key. One skill is
+let off for now, by name, in `ORG_NEEDS_NOT_DECLARED_YET` in `generate_skill_manifest.py`; add no
+other. A skill that only reads an org (no `writes_org`) may declare the key too, by the same two
+rules. Most such skills run nothing against an org and need not.
 
 Three kinds of case come up that the two rules do not settle on their own. They are
-judgments. When you cannot tell which kind a case is, leave the key off, which says nobody
-has decided.
+judgments. When you cannot tell which kind a case is, say so in the pull request and have it
+decided there. Do not write `"none"` to get past the generator: it says that you looked.
 
 - **A feature the skill is about.** A license or feature the skill is about is a need when
   one query can show it, whether or not a step of the skill checks for it. A skill about
@@ -236,7 +237,7 @@ feature or setting brings those objects; for the first, the `dro-plans` row belo
 was ruled out. The document generation license, `DocumentTemplate` and, through
 the Tooling API, `McpServerDefinition` are present without the scratch features `DocGen` and
 `SalesforceHostedMCP`, so what those two add is not measured]
-[Open: `usage-consumption` has no key yet]
+[Open: `usage-consumption` has no key yet; it is the skill the generator lets off]
 [Open: whether the `rate` command of `txn-data-harness` also needs Rate Management, which the harness reads no
 object of]
 

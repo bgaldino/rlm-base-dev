@@ -109,7 +109,7 @@ the run names both and exits 1, and the next run finishes it (see write_all).
 `writes_org` and `destructive` are read and checked here but are not copied into the indexes or
 the manifest.
 
-A skill may also declare what an org must hold before its commands and scripts run:
+A skill declares what an org must hold before its commands and scripts run:
 `org_needs: "usage-tools,qb-catalog"`, need ids comma-separated with no spaces, or `"none"`,
 which stands alone. Each id is defined once in `config/org_needs.json`: a `title`, a
 `look_for` list, a `source` phrase, a `basis` (`measured` or `derived`) and, when measured,
@@ -123,7 +123,9 @@ in this repository, which must hold the matching file (`classes/<name>.cls`,
 or for a record a row of `<sobject>.csv` with those values); `scratch_feature`, which must be
 a feature of an org definition under `orgs/`; or neither, for a platform thing no file here
 provides, and then the need's basis must be `measured`. The registry names no build flag:
-which flags deploy a path is in `cumulusci.yml`. An unknown id, a need no skill names, a
+which flags deploy a path is in `cumulusci.yml`. A skill with `writes_org: "true"` must have
+the key; the one that does not yet is named in `ORG_NEEDS_NOT_DECLARED_YET`, and for any other
+skill the key is optional. A missing key, an unknown id, a need no skill names, a
 malformed entry and text that is not valid UTF-8 (an unpaired surrogate escape) are
 reported, and then nothing is written. A declaring skill gets a
 generated file, `references/org-needs.md` in its folder, written whole: a table of each
@@ -1056,6 +1058,10 @@ ORG_NEEDS_POINTER = (f"**Org needs:** run the queries in [org-needs.md]({ORG_NEE
                      "the first command.")
 #: What the block calls this repository, before a need's `source` phrase and its paths.
 _PROJECT = "Revenue Cloud Base Foundations"
+#: Skills that write to an org and may still lack the `org_needs` key. One is left, until its
+#: scripts have moved into its folder. When it declares, empty this (`frozenset()`): a test in
+#: tests/test_generate_skill_manifest.py fails while a skill named here no longer needs it.
+ORG_NEEDS_NOT_DECLARED_YET = frozenset({"usage-consumption"})
 _NEED_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _API_NAME = r"[A-Za-z][A-Za-z0-9_]*"
 #: look_for type -> (object queried, field matched, fields selected, file under `from`).
@@ -1332,7 +1338,8 @@ def check_org_needs(root: Path, skills: list[Skill], complete: bool = True
     for skill, need_id in declared:
         if need_id not in needs:
             problems.append(f"{SKILLS_DIR}/{skill.id}/SKILL.md: metadata org_needs names "
-                            f"{need_id!r}, which {ORG_NEEDS} does not define")
+                            f"{need_id!r}, which {ORG_NEEDS} does not define; name an id "
+                            f"that it defines, or add this one there")
     if complete:
         named = {need_id for _, need_id in declared}
         problems += [f"{ORG_NEEDS}: need {need_id!r} is named by no skill; remove it, or "
@@ -1592,8 +1599,14 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
         except ValueError as exc:
             problems.append(f"{rel}: {exc}")
             continue
-        problems += [f"{rel}: {p}" for p in
-                     section_problems(root / rel, meta.get("writes_org") == "true")]
+        writes_org = meta.get("writes_org") == "true"
+        problems += [f"{rel}: {p}" for p in section_problems(root / rel, writes_org)]
+        if writes_org and org_needs is None and skill_id not in ORG_NEEDS_NOT_DECLARED_YET:
+            problems.append(f'{rel}: metadata org_needs is missing, and a skill with writes_org: '
+                            f'"true" must say what the org has to hold first: add org_needs: '
+                            f'"<ids from {ORG_NEEDS}>", or "none" when you have read the skill '
+                            f'for it and found nothing')
+            continue
         skills.append(Skill(skill_id, meta["area"], meta["title"], meta["router"],
                             min_door, full_doors, meta.get("index_note", ""), org_needs))
     return skills, problems

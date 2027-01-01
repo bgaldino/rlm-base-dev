@@ -260,7 +260,7 @@ per-skill links under `.agents/skills/` and `.claude/skills/` to the folders her
 Each top-level skill should include the sections below. **Quick Rules** and
 **Validation Checks** are required in every skill; a skill that guides writes
 to an org also needs an **Org read-back** under Validation Checks and sets
-`writes_org: "true"` in its `metadata`. **DO NOT** is present in most skills;
+`writes_org: "true"` and `org_needs` in its `metadata`. **DO NOT** is present in most skills;
 **Entry Conditions** and **Examples** are the target structure for new skills,
 and existing skills are being migrated to add them incrementally:
 1. **Quick Rules** — 5-8 numbered rules at the top for fast reference
