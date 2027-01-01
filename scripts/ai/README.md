@@ -147,7 +147,8 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   the usual cause), an entry whose folder is gone, a `sub_skills` list holding a comment,
   a non-empty inline list, a new file whose name would need YAML quoting, a skill PMOS
   consumes (non-empty `consumed_by_pmos`) with no metadata `version`, or a `version` that
-  is not `MAJOR.MINOR.PATCH`. Each is reported and left unchanged. A new skill whose
+  is not `MAJOR.MINOR.PATCH`. Each is reported and left unchanged, and the run then
+  writes nothing at all, in the manifest or in an index. A new skill whose
   description is missing, cannot be decoded, or has both quote kinds gets no entry, so the
   check keeps failing until the description or a hand-written entry fixes it.
 
