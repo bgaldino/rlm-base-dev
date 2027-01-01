@@ -18,6 +18,7 @@ Run:  python tests/test_verify_backdated_billing.py   (no org, stdlib only)
 """
 import datetime as dt
 import importlib.util
+import io
 import os
 import sys
 
@@ -194,7 +195,7 @@ vb.time.sleep = real_sleep
 
 # 5. argument checks fail before any org call.
 def args_error(*argv):
-    sys.argv = ["verify_backdated_billing.py", "--org", "x", "--account", "A", *argv]
+    sys.argv = ["verify_backdated_billing.py", "--target-org", "x", "--account", "A", *argv]
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
     try:
         vb.main()
@@ -205,6 +206,28 @@ def args_error(*argv):
         sys.stderr = stderr
     return False
 
+
+def org_option(*words):
+    """(exit code, stderr). A certain argument refusal ends the run before any org call."""
+    real_argv = sys.argv
+    sys.argv = ["verify_backdated_billing.py", *words, "--account", "A", "--scenario", "swap"]
+    err, real_err, code = io.StringIO(), sys.stderr, 0
+    sys.stderr = err
+    try:
+        vb.main()
+    except SystemExit as exc:
+        code = exc.code
+    finally:
+        sys.argv, sys.stderr = real_argv, real_err
+    return code, err.getvalue()
+
+
+code, err = org_option("--target-org", "x")
+expect("--target-org is taken: the run gets as far as the scenario's own argument check",
+       (code, "--to-sku is required" in err), (2, True))
+for words in (["--org", "x"], ["--org=x"], ["--target-org", "x", "--org", "y"]):
+    expect(f"{' '.join(words)} ends exit 2 with one line naming --target-org", org_option(*words),
+           (2, "ERROR: --org is now --target-org; give the org with --target-org\n"))
 
 A18, O18, O18B = "02ie60000038WQnAAM", "801e600000BopYrAAJ", "801e600000Bopk9AAB"
 expect("UI transfer with one order is refused",
