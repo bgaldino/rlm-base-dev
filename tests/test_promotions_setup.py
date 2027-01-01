@@ -608,10 +608,20 @@ class Setup(unittest.TestCase):
 
     def test_the_library_is_read_once_per_run_and_never_after_the_switch_off(self):
         """Every check of a run compares with the library as read at its start: the save's fresh read after the
-        switch-off asks no query, so no query can fail there."""
-        for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.ManagePromotionExecutionStep, {}),
-                             (mod.ManagePromotionExecutionStep, {"real_save": True})):
-            org = Org([OURS])
+        switch-off asks no query, so no query can fail there. So does a save again without the placement, and a run
+        that finds the step already in and current, or the library already complete."""
+        current, inactive, older = ({"steps": promotion_steps()}, {"steps": promotion_steps(), "active": False},
+                                    {"steps": promotion_steps(), "saved": BEFORE})
+        for cls, org_options, options, writes in (
+                (mod.CheckDefaultPricingProcedure, {}, {}, []), (mod.ManagePromotionExecutionStep, {}, {}, ["OVERLAY"]),
+                (mod.ManagePromotionExecutionStep, {}, {"real_save": True}, ["DEACTIVATE", "PATCH"]),
+                (mod.CreatePromotionsTransactionLibrary, {}, {}, []),
+                (mod.CreatePromotionsTransactionLibrary, current, {}, []),
+                (mod.CheckDefaultPricingProcedure, inactive, {}, []),
+                (mod.ManagePromotionExecutionStep, current, {}, []),
+                (mod.ManagePromotionExecutionStep, inactive, {"real_save": True}, ["DEACTIVATE", "PATCH"]),
+                (mod.ManagePromotionExecutionStep, older, {"real_save": True}, ["DEACTIVATE", "PATCH"])):
+            org = Org([OURS], **org_options)
             real, at = org.api, []  # the number of writes before each library query
 
             def api(method, path, **kw):
@@ -621,9 +631,25 @@ class Setup(unittest.TestCase):
 
             org.api = api
             self.run_task(org, cls, **options)
-            self.assertEqual(at, [0], (cls, options))
-            if options:
-                self.assertEqual(org.writes, [("DEACTIVATE",), ("PATCH",)])
+            self.assertEqual(at, [0], (cls, org_options, options))
+            self.assertEqual([w[0] for w in org.writes], writes, (cls, org_options, options))
+
+    def test_the_library_step_reads_a_finished_draft_again_to_verify_it(self):
+        """One read decides; after the library step completes a Draft, its read-back queries the library again
+        rather than reuse the row it decided on: a library gone by then is not passed as complete."""
+        org = Org()
+        org.add_library(OURS, status="Draft", complete=False)
+        real = org.api
+
+        def api(method, path, **kw):
+            answer = real(method, path, **kw)
+            if method == "PATCH" and "/RuleLibraryVersion/" in path:
+                org.libs.clear()
+            return answer
+
+        org.api = api
+        with self.assertRaisesRegex(Exception, f"After this step {OURS} has no Active version with every tag mapping"):
+            self.run_task(org, mod.CreatePromotionsTransactionLibrary)
 
     def test_a_save_the_overlay_task_would_refuse_is_refused_by_the_first_step(self):
         """The check of step 1 is the overlay task's own: a nested anchor, a part of the step, a version with no
