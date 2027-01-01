@@ -82,11 +82,11 @@ Custom task definitions use this naming convention:
 | Group | For |
 |-------|-----|
 | `Revenue Lifecycle Management` | The core tasks and flows; the default choice |
-| `Data Maintenance` | Deleting or resetting a data plan's records |
+| `Data Maintenance` | Deleting or resetting a data plan's records; previewing or purging the org's Recycle Bin |
 | `Data Management - Extract` | Extracting data from an org to CSV |
 | `Data Management - Idempotency` | Idempotency tests |
-| `Data Management - Currency` | Exchange rates and converted amounts in the data plans |
-| `UX Personalization` | Assembling flexipages, layouts, profiles and applications |
+| `Data Management - Currency` | Exchange rates and converted amounts in the data plans; exchange rates in a running org |
+| `UX Personalization` | Assembling flexipages, layouts, profiles and applications; the App Launcher order |
 | `E2E Testing` | Robot Framework UI tests |
 | `RLM Administration` | Flows that stamp a build's provenance into the org |
 
