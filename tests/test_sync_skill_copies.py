@@ -535,7 +535,7 @@ def test_the_copies_work():
 
 if __name__ == "__main__":
     old = sys.version_info < ssc.FLOOR
-    harness = Harness("sync skill copies", expected=2 if old else 204)
+    harness = Harness("sync skill copies", expected=2 if old else 205)
     check = harness.check
     if old:  # the generator refuses to run here, so that is all there is to check
         print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))
