@@ -140,8 +140,14 @@ def load(tmp_path):
 
 
 def _gone(pid: int) -> bool:
-    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-    return not state or state.startswith("Z")
+    """Whether the process ended. A `ps` that failed has not said so: it fails the test, as an error that no test expects."""
+    probe = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=10)
+    state = probe.stdout.strip()
+    if probe.returncode == 0 and state:
+        return state.startswith("Z")
+    if probe.returncode != 1 or state or probe.stderr.strip():  # no such process: exit 1, and not a word
+        pytest.fail(f"ps could not look up process {pid}: exit {probe.returncode}, {probe.stdout!r}, {probe.stderr!r}")
+    return True
 
 
 def _wait_until(happened, seconds: float = 30) -> bool:
