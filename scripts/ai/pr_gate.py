@@ -1263,8 +1263,9 @@ CHECKS = [
                   "scripts/erd/schema_diff/", "tests/test_audit_data_plans.py",
                   # The build stamp reads a v1 record's feature flags through PyYAML. Its suite also
                   # scans every module of the package; the second one compares the page's examples
-                  # with the fixtures. The stamp records the API version of sfdx-project.json.
-                  "scripts/build_stamp/", "tests/fixtures/build_stamp/", "tests/test_build_stamp.py", "sfdx-project.json",
+                  # with the fixtures. The stamp records the API version of sfdx-project.json, and
+                  # both import the package through scripts/__init__.py.
+                  "scripts/__init__.py", "scripts/build_stamp/", "tests/fixtures/build_stamp/", "tests/test_build_stamp.py", "sfdx-project.json",
                   "docs/features/git-commit-stamping.md", "tests/test_stamp_doc_examples.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
