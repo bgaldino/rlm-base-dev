@@ -75,6 +75,13 @@ class NoAnswer(Exception):
     """A read that gave nothing to judge by. Its text is one of the kinds `ask` names."""
 
 
+class OneLineParser(argparse.ArgumentParser):
+    """Says what is wrong with the arguments in one line, without the usage block above it."""
+
+    def error(self, message):
+        self.exit(2, f"{self.prog}: error: {' '.join(message.split())} (--help lists the options)\n")
+
+
 class OneOrg(argparse.Action):
     """Refuses a second and a blank `--target-org` (argparse keeps the last without a word)."""
 
@@ -341,8 +348,8 @@ def check(root: Path, org: str, chosen: list[str], shown: list, needs: dict, rea
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = OneLineParser(description=__doc__, allow_abbrev=False,
+                           formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_subparsers(dest="mode", required=True)
     for mode, text in (("explain", "what the needs mean and what brings them; reads no org"),
                        ("check", "run the needs' queries against one org")):

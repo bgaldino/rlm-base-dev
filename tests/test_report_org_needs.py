@@ -135,19 +135,23 @@ def test_bad_input():
             ("a folder without the registry", ("explain", "--root", str(REPO / "skills")),
              "is not here"),
             ("no mode", (), "required"),
-            ("check without an org", ("check",), "--target-org")):
+            ("check without an org", ("check",), "--target-org"),
+            ("a shortened --target-org", ("check", "--target", "other"), "--target-org"),
+            ("--target-org without a value", ("check", "--target-org"), "--target-org")):
         code, out, err = run(*argv)
         check(f"{label}: exit 2, a line that names it, and nothing on stdout",
-              code == 2 and text in err and out == "", (code, out, err))
+              code == 2 and text in err and out == "" and len(err.splitlines()) == 1, (code, out, err))
     for label, argv in (("a second org", ("--target-org", "other")),
                         ("an org option with a letter more", ("--target-orgs", "other")),
                         ("a shortened option", ("--ski", "setup"))):
         code, out, err, calls = run_check({}, *argv)
-        check(f"{label} is refused before any call", code == 2 and calls == [], (code, err, calls))
+        check(f"{label} is refused in one line, before any call",
+              code == 2 and calls == [] and len(err.splitlines()) == 1, (code, err, calls))
     for blank in ("", "  "):
         code, _, err, calls = run_check({}, org=blank)
         check(f"a blank org ({blank!r}) is refused before any call",
-              code == 2 and "blank" in err and calls == [], (code, err, calls))
+              code == 2 and "blank" in err and calls == [] and len(err.splitlines()) == 1,
+              (code, err, calls))
 
 
 def test_a_registry_the_generator_refuses():
@@ -200,6 +204,9 @@ def test_check_finds_what_is_missing():
               n for n in SKILLS["txn-data-harness"].org_needs if n != "usage-tools")
           and line_of(out, tool._GROUPS["absent"]).endswith("txn-data-harness (usage-tools)"), out)
     check("only that skill's needs are queried", len(calls) == 1 + sum(
+        len(gen.need_queries(NEEDS[n])) for n in SKILLS["txn-data-harness"].org_needs), calls)
+    _, _, _, calls = run_check({}, *skill, "--need", "dpe-license")
+    check("--skill and --need together ask for both", len(calls) == 2 + sum(
         len(gen.need_queries(NEEDS[n])) for n in SKILLS["txn-data-harness"].org_needs), calls)
     code, out, _, _ = run_check({"absent": ["ClauseManagementUser"]}, "--need", "contracts-license")
     check("one of two things that share a query: only the missing one is named", code == 1
@@ -406,6 +413,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=90)
+    harness = Harness("report_org_needs", expected=93)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
