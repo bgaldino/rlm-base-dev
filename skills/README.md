@@ -156,7 +156,7 @@ Read it rather than guessing flags:
 | `skills/expression-sets/scripts/*` | `expression-sets` → `toolkit-scripts.md` |
 | `tasks/rlm_cml.py`, `skills/constraint-models/scripts/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |
-| `scripts/renewal_assets/*` | `renewal-asset-creation` |
+| `skills/renewal-asset-creation/scripts/*` | `renewal-asset-creation` → `toolkit-scripts.md` |
 | `skills/decision-tables/scripts/*` | `decision-tables` → `toolkit-scripts.md` |
 | `skills/mcp-integration/scripts/*` | `mcp-integration` → `client-tooling.md` |
 | `skills/txn-data-harness/scripts/*` | `txn-data-harness` |

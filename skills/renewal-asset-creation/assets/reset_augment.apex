@@ -26,7 +26,7 @@
  * REFUSED entirely (no delete, no restore) and left untouched -- the same pristine
  * contract augment itself enforces.
  *
- * Run with:  sf apex run --file scripts/renewal_assets/reset_augment.apex --target-org <alias>
+ * Run your edited copy:  sf apex run --file "<your_folder>/reset_augment.apex" --target-org <alias>
  */
 List<Id> ASSET_IDS = new List<Id>{ };   // put the Id(s) to un-augment here
 final String AUGMENT_MARKER = 'RLM_AUGMENT_LIFECYCLE';   // MUST match augment_asset_lifecycle.apex
