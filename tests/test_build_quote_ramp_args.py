@@ -14,6 +14,7 @@ Run:  python tests/test_build_quote_ramp_args.py   (no org, stdlib only)
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import sys
 
@@ -263,6 +264,113 @@ expect("a pack can be bound to the account", built_with("account", "Pack"),
        (ACCOUNT_ID, ACCOUNT_ID))
 expect("a commitment without the option still sells", built_with("", "Commit"), ("", ""))
 
+# --dry-run
+READS = ("SELECT Id FROM Asset WHERE Account.Name = 'A' AND Product2.StockKeepingUnit = 'S'",)
+
+
+def dry_run(*argv, rows=()):
+    """(exit code, output lines, queries, other sf calls) of main() with --dry-run. Every sf_* helper goes through
+    _run, so the fake there sees each call to the org. `rows` is what each query returns."""
+    queries, others = [], []
+
+    def run(args, timeout=300):
+        if args[:3] == ["sf", "data", "query"]:
+            queries.append(args[args.index("-q") + 1])
+            return 0, json.dumps({"result": {"records": list(rows)}}), ""
+        others.append(args)
+        return 1, "", "the fake org takes no write"
+
+    out = io.StringIO()
+    real_argv, real_run = sys.argv, bq._run
+    sys.argv = ["build_quote_to_asset.py", "--target-org", "x", "--accounts", "A", "--sku", "S", "--dry-run", *argv]
+    bq._run = run
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = bq.main()
+    except SystemExit as exc:
+        code = exc.code
+    finally:
+        sys.argv, bq._run = real_argv, real_run
+    return code, out.getvalue().splitlines(), tuple(queries), others
+
+
+def plan(lines):
+    """The plan's lines: from the one that says nothing is sent to the next blank line."""
+    first = next((i for i, line in enumerate(lines) if "nothing is sent" in line), len(lines))
+    return lines[first:lines.index("", first)] if first < len(lines) else []
+
+
+DATES = ("--start", "2026-05-01", "--end", "2028-04-30")
+HEAD = '  dry run      nothing is sent. A real run would attempt this, in order; steps marked "if ..." depend on what the org holds:'
+OPPORTUNITY = "    1. insert Opportunity 'New Opportunity for A': account 'A', close date 2028-04-30"
+QUOTE = ("    2. place Quote 'New Quote For A' on <opportunity id>: lines S, quantity 1, 2026-05-01 to {end}, first selling "
+         "model by name, billing Monthly, timing Advance, boundary Anniversary (each as the selling model allows)")
+ORDER = ("create an Order from <quote id>", "activate <order id>, effective 2026-05-01")
+
+
+def numbered(first, *steps):
+    return [f"    {n}. {step}" for n, step in enumerate(steps, first)]
+
+
+code, lines, queries, others = dry_run(*DATES)
+expect("a dry run exits 0, reads only what comes before the first write and sends nothing",
+       (code, queries, others), (0, READS, []))
+expect("a plain build's plan", plan(lines), [HEAD, OPPORTUNITY, QUOTE.format(end="2028-04-30"), *numbered(3, *ORDER)])
+expect("its last line claims no asset", lines[-1:], ["1/1 account(s) planned (--dry-run: nothing was sent)"])
+
+code, lines, queries, others = dry_run(*RAMP, *DATES)
+expect("a line ramp's dry run sends nothing", (code, queries, others), (0, READS, []))
+expect("a line ramp's plan", plan(lines), [HEAD, OPPORTUNITY, QUOTE.format(end="2028-04-30"), *numbered(
+    3, "ramp <quote line id> into 2 yearly segments (ramp-deal-create)", "place the segment quantities 1.0, 2.0", *ORDER)])
+
+code, lines, queries, others = dry_run("--ramp-years", "3", "--ramp-quantities", "1,2,3", "--ramp-kind", "group",
+                                       "--start", "2026-05-01", "--end", "2029-04-30")
+expect("a group ramp's dry run sends nothing", (code, queries, others), (0, READS, []))
+expect("a group ramp's plan", plan(lines), [
+    HEAD, OPPORTUNITY.replace("2028", "2029"), QUOTE.format(end="2027-04-30") + ", in one quote line group",
+    *numbered(3, "place <group id> as yearly segment 1 (EditGroup)", "clone segment 1 into segment 2",
+              "clone segment 2 into segment 3", "place a RampScheduleGroup on <quote id>, if the quote has none",
+              "update the segments that are not under <ramp schedule group id>, if any",
+              "place the segment quantities 1.0, 2.0, 3.0", *ORDER)])
+
+code, lines, queries, others = dry_run(*DATES, "--link-commitment", "ANCHOR")
+expect("a commitment link's dry run sends nothing", (code, queries, others), (0, READS, []))
+expect("a commitment link is the last write", plan(lines)[-3:], numbered(
+    3, *ORDER, "link <new S asset id> to the account's newest ANCHOR asset (UsageCmtAssetRelatedObj), if not yet linked"))
+
+code, lines, _, others = dry_run(*DATES, "--with-sku", "T", "--bind-extra-lines", "--selling-model", "Term Annual",
+                                 "--record-name", "WS", "--anchor-sku", "P")
+expect("the plan carries the options a build is given", (code, others, plan(lines)[1:3]), (0, [], [
+    "    1. insert Opportunity 'WS Opportunity': account 'A', close date 2028-04-30",
+    "    2. place Quote 'WS Quote' on <opportunity id>: lines S, T, quantity 1, 2026-05-01 to 2028-04-30, selling model "
+    "Term Annual, billing Monthly, timing Advance, boundary Anniversary (each as the selling model allows), "
+    "line 1 bound to <P asset id>, the other lines bound to line 1"]))
+
+code, lines, queries, others = dry_run(*DATES, "--accounts", "A,B")
+expect("each account gets a plan", (code, len(queries), others, lines.count(HEAD), lines[-1:]),
+       (0, 2, [], 2, ["2/2 account(s) planned (--dry-run: nothing was sent)"]))
+
+REPEATED = ("  repeated     if the earlier entry builds its asset, a real run stops at the existing-asset check unless "
+            "--allow-existing-asset")
+code, lines, queries, others = dry_run(*DATES, "--accounts", "A,B,a,A")
+expect("an account named again gets the line that says where a real run stops, and is not in the count",
+       (code, len(queries), others, lines.count(HEAD), lines.count(REPEATED), lines[-1:]),
+       (0, 2, [], 2, 2, ["2/4 account(s) planned (--dry-run: nothing was sent)"]))
+code, lines, queries, others = dry_run(*DATES, "--accounts", "A,A", "--allow-existing-asset")
+expect("with --allow-existing-asset it gets its plan", (code, others, lines.count(HEAD), lines.count(REPEATED), lines[-1:]),
+       (0, [], 2, 0, ["2/2 account(s) planned (--dry-run: nothing was sent)"]))
+
+code, lines, _, others = dry_run(*DATES, rows=[{"Id": "02iA"}])
+expect("an existing asset stops a dry run as it stops a build", (code, others, plan(lines)), (1, [], []))
+expect("with the same line", any(line.startswith("  FAILED       A already has 1 asset(s) for S. ") for line in lines), True)
+
+code, lines, queries, others = dry_run(*DATES, "--binding-target", "account", rows=[])
+expect("a binding target is still checked", (code, len(queries), others, plan(lines)), (1, 3, [], []))
+code, lines, _, others = dry_run(*DATES, "--binding-target", "account", "--allow-existing-asset",
+                                 rows=[{"Id": ACCOUNT_ID, "UsageModelType": "Anchor"}])
+expect("a binding target that passes is in the plan", (code, others, plan(lines)[2:3]),
+       (0, [], [QUOTE.format(end="2028-04-30") + ", line 1 bound to <account id>"]))
+
 # --org is now --target-org
 def org_option(*words):
     """(exit code, stderr, the orgs build_one was handed). build_one is stubbed, so no org is read."""
@@ -281,9 +389,36 @@ def org_option(*words):
     return code, err.getvalue(), seen
 
 
+for option, value, least in (("--timeout", "0", 1), ("--timeout", "-1", 1), ("--interval", "-1", 0)):
+    expect(f"{option} {value} ends exit 2 with one line before any org call",
+           org_option("--target-org", "x", option, value),
+           (2, f"build_quote_to_asset.py: error: {option} must be {least} or more, got {value}\n", []))
+expect("--timeout 1 and --interval 0, a poll without a pause, are fine",
+       org_option("--target-org", "x", "--timeout", "1", "--interval", "0"), (0, "", [("x", "x")]))
 expect("--target-org names the org each account is built in", org_option("--target-org", "x")[2], [("x", "x")])
 for words in (["--org", "x"], ["--org=x"], ["--target-org", "x", "--org", "y"]):
     expect(f"{' '.join(words)} ends exit 2 with one line naming --target-org", org_option(*words),
            (2, "ERROR: --org is now --target-org; give the org with --target-org\n", []))
+
+
+def org_refused(why, *words):
+    """Whether main() ended exit 2 with the one line that `why` begins, and built nothing."""
+    code, err, seen = org_option(*words)
+    return (code, seen, err.count("\n")) == (2, [], 1) and err.startswith(
+        f"build_quote_to_asset.py: error: --target-org {why}")
+
+
+for words in (["--target-org", "x", "--target-org", "y"], ["--target-org=x", "--target-org=x"]):
+    expect(f"a second org is refused: {' '.join(words)}", org_refused("is given more than once", *words), True)
+for blank in ("", "  "):
+    expect(f"a blank org is refused: {blank!r}", org_refused("is blank", "--target-org", blank), True)
+for char in "\n\t\0\u2028\u2029":
+    words = ("--target-org", f"first{char}second")
+    expect(f"a control character in the org is refused: {char!r}", org_refused("holds a control character", *words), True)
+    expect(f"and its value is not printed: {char!r}", [w in org_option(*words)[1] for w in ("first", "second")], [False] * 2)
+code, _, seen = org_option("--target", "x")
+expect("a short form of --target-org is refused", (code, seen), (2, []))
+code, _, seen = org_option("--target-org", "x", "--dry")
+expect("a short form of another option is refused", (code, seen), (2, []))
 
 sys.exit(harness.finish())
