@@ -210,11 +210,17 @@ class Result:
     added_ids: list[str] = field(default_factory=list)
 
 
+def _one_line(path: str) -> str:
+    """`path` for an error line: control characters and line breaks escaped."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+                   for c in path)
+
+
 class UnreadableSkillFile(OSError):
     """A skill's file that cannot be read, bad UTF-8 included. It ends the run (see main)."""
 
     def __str__(self) -> str:
-        return f"{self.filename} cannot be read ({self.strerror})"
+        return f"{_one_line(self.filename)} cannot be read ({self.strerror})"
 
 
 def _read_skill_file(path: Path, newline: str | None = None) -> str:
@@ -1894,7 +1900,7 @@ def main(argv: list[str] | None = None) -> int:
         indexes = render_indexes(args.root)
     except UnreadableSkillFile as exc:
         rel = Path(exc.filename).relative_to(args.root).as_posix()
-        print(f"[ERROR] {rel} cannot be read ({exc.strerror})")
+        print(f"[ERROR] {_one_line(rel)} cannot be read ({exc.strerror})")
         return 1
     # A bad door value fails in both passes (the manifest entry, then the index). Print the
     # index pass's line, which names the SKILL.md path, and drop the manifest pass's repeat.

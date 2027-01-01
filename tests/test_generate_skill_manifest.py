@@ -1429,6 +1429,29 @@ def test_a_folder_that_cannot_be_searched_is_one_line():
                           and changed_files(before, every_file(root)) == [], (code, out))
 
 
+def test_a_control_character_in_a_path_does_not_split_the_line():
+    for name, shown in (("we\nird", r"we\nird"), ("we\rird", r"we\rird"), ("we\x1bird", r"we\x1bird"),
+                        ("we\u2028ird", r"we\u2028ird")):
+        for rel in (f"skills/{name}/SKILL.md", f"skills/beta/{name}.md"):
+            with TemporaryDirectory() as root:
+                skill_tree(root)
+                write(root, rel)
+                Path(root, rel).write_bytes(b"\xff\n")
+                before = every_file(root)
+                code, out = index_run("--root", root)
+                want = f"[ERROR] {rel.replace(name, shown)} cannot be read ('utf-8' codec"
+                check(f"one line with the character escaped, and no file changed: {rel!r}",
+                      code == 1 and out.startswith(want) and len(out.splitlines()) == 1
+                      and changed_files(before, every_file(root)) == [], (code, out))
+                try:
+                    gen.render_indexes(Path(root))
+                    said = "no error"
+                except gen.UnreadableSkillFile as exc:
+                    said = str(exc)
+                check(f"and so is the error other scripts print: {rel!r}",
+                      shown in said and len(said.splitlines()) == 1, said)
+
+
 def test_a_run_after_a_failed_read_is_like_a_first_run():
     for rel, build in SKILL_FILES.items():
         with TemporaryDirectory() as clean, TemporaryDirectory() as root:
@@ -2556,6 +2579,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=554)
+    harness = Harness("generate_skill_manifest", expected=570)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
