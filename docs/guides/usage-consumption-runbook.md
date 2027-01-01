@@ -65,7 +65,8 @@ python scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinite
 ```
 
 This runs the real lifecycle — Opportunity → Quote → Order → Activation → Asset — and
-exits non-zero if any account fails to reach an asset with usage buckets.
+exits non-zero if any account fails to reach an asset with usage buckets. That is for a real run whose arguments parsed: a
+refused argument exits `2` before any account is processed, and a dry run's exit `0` means only that the plan printed.
 
 **Selling a commitment takes a second run plus a link.** A commitment is a separate
 sale from its anchor, and it does nothing at all until the two assets are joined:
@@ -181,10 +182,13 @@ re-running it every interval would keep the chain busy and never let it settle.
 > Processing Engine batch jobs. The command already knows this and polls for them, so its
 > exit code is the completion signal, not its final line of output:
 >
+> The table is for a real run whose arguments parsed. A refused argument exits `2` before any job is checked, and a dry
+> run's exit `0` means only that the plan printed.
+>
 > | Exit | Meaning |
 > |------|---------|
 > | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 for a period past its wait. A period that ended less than about three days ago can still be `InProgress`, and step 4's validator fails on one that holds usage |
-> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, aggregation finished while rating jobs are still running, or new journals arrived while they ran |
+> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, aggregation finished while rating jobs are still running, new journals arrived while they ran, or no pass ran (`--passes` below 1) |
 > | `2` | **Stalled:** journals pending, none moving, and no job running. Usually they are stranded behind a period that closed before the usage was recorded (see the ⛔ below). The output says if it found orchestration runs paused or a failed job instead ([what to do](#when-orchestrate-reports-a-stall)) |
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >

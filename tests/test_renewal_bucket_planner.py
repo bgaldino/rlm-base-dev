@@ -260,6 +260,9 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
           (len(files), {f.parent.resolve() for f in files}), (2, {Path(_tmp).resolve() / "logs"}))
     with open(files[0], newline="") if files else io.StringIO() as fh:
         check("the results file has a row for each build", [r["status"] for r in csv.DictReader(fh)], ["OK"] * 4)
+    code, _, polled = drive(*GOOD, "--interval", "0")
+    check("--interval 0 is not refused and reaches every build as 0",
+          (code, [c[c.index("--interval") + 1] for c in polled]), (0, ["0"] * 4))
     check("a failed build exits 1", drive(*GOOD, child=1)[0], 1)
 
     for label, child, want in (

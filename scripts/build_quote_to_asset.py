@@ -111,8 +111,14 @@ Usage
     python scripts/build_quote_to_asset.py --target-org <alias> \
         --accounts "Infinitech,Kingsbridge Digital" \
         --sku QB-DB --start 2026-06-01 --end 2027-05-31
+    python scripts/build_quote_to_asset.py --target-org <alias> \
+        --accounts "Infinitech" --dry-run
 
-Exits 0 when every account reaches an asset with usage buckets, 1 otherwise.
+``--dry-run`` prints the writes a real run would make, in order, and sends none.
+
+A real run exits 0 when every account reaches an asset, 1 otherwise. With the default verification (no
+--skip-usage-verify), an account counts only if its asset has usage buckets. A refused argument exits 2; a dry run's
+exit 0 means only that the plan printed.
 """
 import argparse
 import datetime as dt
@@ -123,6 +129,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -160,6 +167,26 @@ CALC_FAILED = {
 
 class StepError(RuntimeError):
     """A step failed in a way that should stop this account's chain."""
+
+
+class OneOrg(argparse.Action):
+    """Refuse an org option given twice, of which argparse would keep the last without a word, a blank one, and one
+    with a control character in it, such as a line break. That value is not printed. Each error is one line."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+
+        def refuse(why):  # argparse's own form, without the usage text that parser.error() prints first
+            parser.exit(2, f"{parser.prog}: error: {name} {why}\n")
+
+        if hasattr(namespace, mark):
+            refuse("is given more than once; give it once")
+        if not (value or "").strip():
+            refuse("is blank, as an unset shell variable gives; name an org")
+        if any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in value):
+            refuse("holds a control character, such as a line break or a tab; give the org's alias or username")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
 
 
 class OrgOptionParser(argparse.ArgumentParser):
@@ -1013,6 +1040,39 @@ def verify_usage_buckets(org, asset_ids, binding_target=""):
 
 
 # ----------------------------------------------------------------------
+def planned_writes(account, args, line_end):
+    """The writes a real run makes for one account, in order. `<...>` is a value that an earlier write returns."""
+    opportunity, quote = record_names(args.record_name, account)
+    place = (f"place Quote {quote!r} on <opportunity id>: lines {', '.join([args.sku, *(args.with_sku or [])])}, "
+             f"quantity {args.quantity}, {args.start} to {line_end}, "
+             + (f"selling model {args.selling_model}" if args.selling_model else "first selling model by name")
+             + f", billing {args.billing_frequency}, timing {args.billing_timing}, boundary {args.period_boundary} "
+             "(each as the selling model allows)")
+    bound = (f"<{args.anchor_sku} asset id>" if args.anchor_sku
+             else "<account id>" if args.binding_target == "account" else args.binding_target)
+    if bound:
+        place += f", line 1 bound to {bound}"
+    if args.with_sku and args.bind_extra_lines:
+        place += ", the other lines bound to line 1"
+    writes = [f"insert Opportunity {opportunity!r}: account {account!r}, close date {args.end}", place]
+    if args.ramp_years:
+        quantities = f"place the segment quantities {', '.join(map(str, args.ramp_quantities))}"
+        if args.ramp_kind == "group":
+            writes[-1] += ", in one quote line group"
+            writes += ["place <group id> as yearly segment 1 (EditGroup)",
+                       *(f"clone segment {n - 1} into segment {n}" for n in range(2, args.ramp_years + 1)),
+                       "place a RampScheduleGroup on <quote id>, if the quote has none",
+                       "update the segments that are not under <ramp schedule group id>, if any"]
+        else:
+            writes.append(f"ramp <quote line id> into {args.ramp_years} yearly segments (ramp-deal-create)")
+        writes.append(quantities)
+    writes += ["create an Order from <quote id>", f"activate <order id>, effective {args.start}"]
+    if args.link_commitment:
+        writes.append(f"link <new {args.sku} asset id> to the account's newest {args.link_commitment} asset "
+                      "(UsageCmtAssetRelatedObj), if not yet linked")
+    return writes
+
+
 def build_one(org, account, args):
     print(f"\n{'=' * 74}\n{account}\n{'=' * 74}")
 
@@ -1059,6 +1119,15 @@ def build_one(org, account, args):
             raise StepError(f"--binding-target {args.binding_target} doesn't belong to account "
                             f"{account!r} ({named[0]['Id']})")
 
+    group = bool(args.ramp_years) and args.ramp_kind == "group"
+    # A group ramp's lines start as segment 1: one Yearly segment of 365 days.
+    line_end = (dt.date.fromisoformat(args.start) + dt.timedelta(days=364)).isoformat() if group else args.end
+    if args.dry_run:
+        print('  dry run      nothing is sent. A real run would attempt this, in order; steps marked "if ..." depend on what the org holds:')
+        for n, write in enumerate(planned_writes(account, args, line_end), 1):
+            print(f"    {n}. {write}")
+        return True
+
     skus = [args.sku] + list(args.with_sku or [])
     ids = create_opportunity(org, account, skus, args.start,
                              args.end, args.billing_timing, args.selling_model,
@@ -1089,9 +1158,6 @@ def build_one(org, account, args):
                             f"a TermDefined model. Pass --selling-model NAME (e.g. "
                             f"'Term Annual').")
 
-    group = bool(args.ramp_years) and args.ramp_kind == "group"
-    # A group ramp's lines start as segment 1: one Yearly segment of 365 days.
-    line_end = (dt.date.fromisoformat(args.start) + dt.timedelta(days=364)).isoformat() if group else args.end
     quote_id = place_quote(org, ids, account, args.start, line_end,
                            args.quantity, args.period_boundary, args.billing_frequency,
                            args.bind_extra_lines, group=group, record_name=args.record_name)
@@ -1190,10 +1256,10 @@ def build_one(org, account, args):
     return True
 
 
-def main():
-    ap = OrgOptionParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--target-org", required=True, help="sf CLI alias or username")
+def parse_args(argv=None, prog=None):
+    ap = OrgOptionParser(prog=prog, description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", default=DEFAULT_ACCOUNTS,
                     help=f"comma-separated account names (default: {DEFAULT_ACCOUNTS})")
     ap.add_argument("--sku", default=DEFAULT_SKU, help=f"product StockKeepingUnit; a product without one can't be used (default: {DEFAULT_SKU})")
@@ -1276,7 +1342,14 @@ def main():
                          "per year under a RampScheduleGroup; no CanRamp needed)")
     ap.add_argument("--timeout", type=int, default=300, help="per-poll timeout seconds")
     ap.add_argument("--interval", type=int, default=10, help="poll interval seconds")
-    args = ap.parse_args()
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the writes a real run would make for each account, and send none. Not checked: the "
+                         "account, price book, product, price book entry, billing treatment and --anchor-sku asset, "
+                         "which the first write's own Apex reads")
+    args = ap.parse_args(argv)
+    for option, value, least in (("--timeout", args.timeout, 1), ("--interval", args.interval, 0)):
+        if value < least:  # else a poll fails after the first write; --interval 0 polls without a pause
+            ap.exit(2, f"{ap.prog}: error: {option} must be {least} or more, got {value}\n")
     if args.ramp_years < 0 or any(q < 1 for q in args.ramp_quantities or []):
         ap.error("--ramp-years and every --ramp-quantities value must be positive")
     if args.ramp_years and not args.ramp_quantities:
@@ -1333,11 +1406,21 @@ def main():
                          "pass a single --accounts value")
     if args.record_name and len(accounts) != 1:
         ap.error("--record-name names one account's opportunity and quote; pass a single --accounts value")
+    return args, accounts
+
+
+def main():
+    args, accounts = parse_args()
     print(f"org={args.target_org}  sku={args.sku}  {args.start} -> {args.end}  "
           f"accounts={len(accounts)}")
 
-    failures = []
-    for account in accounts:
+    failures, repeats = [], 0
+    for n, account in enumerate(accounts):
+        if args.dry_run and not args.allow_existing_asset and account.lower() in map(str.lower, accounts[:n]):
+            print(f"\n{'=' * 74}\n{account}\n{'=' * 74}\n  repeated     if the earlier entry builds its asset, a real run "
+                  "stops at the existing-asset check unless --allow-existing-asset")
+            repeats += 1
+            continue
         try:
             build_one(args.target_org, account, args)
         except StepError as exc:
@@ -1348,9 +1431,11 @@ def main():
             failures.append((account, "sf CLI timeout"))
 
     print(f"\n{'=' * 74}")
-    ok = len(accounts) - len(failures)
+    ok = len(accounts) - len(failures) - repeats
     outcome = ("created an asset (usage buckets NOT verified: --skip-usage-verify)"
                if args.skip_usage_verify else "reached an asset with usage buckets")
+    if args.dry_run:
+        outcome = "planned (--dry-run: nothing was sent)"
     print(f"{ok}/{len(accounts)} account(s) {outcome}")
     for account, msg in failures:
         print(f"  FAIL  {account}: {msg}")
