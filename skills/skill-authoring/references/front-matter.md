@@ -116,8 +116,8 @@ metadata:
   checks the value; `check_script_contract.py` checks that both are there for a script that says it deletes.
   The key comes with the script: add it in the PR that moves the script into the skill, not before. The lint
   reads only Python, so for an Apex script that deletes, add it by hand.
-- **`org_needs`** (optional): what an org must already hold before the skill's commands and
-  scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
+- **`org_needs`** (required beside `writes_org`, optional elsewhere): what an org must already
+  hold before the skill's commands and scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
   `"none"`, which stands alone. See [Org needs](#org-needs).
 - Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
   `version`, `writes_org`, `destructive` and `org_needs` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
@@ -155,13 +155,15 @@ state (an overlay applied, a job patched, a procedure active) and a setting no q
 in the skill's own steps. Keep a need coarse: about one per part of a build that skills lean on,
 with one to three things to look for. It is a spot check that the part is there, not a list of
 its contents. `"none"` says you read the skill for this and found nothing; no key says nobody
-has looked. Skills gain the key area by area. A skill that only reads an org (no `writes_org`)
-may declare the key too, by the same two rules. Most such skills run nothing against an org
-and need not.
+has looked. The generator refuses a skill with `writes_org: "true"` and no key. One skill is
+let off for now, by name, in `ORG_NEEDS_NOT_DECLARED_YET` in `generate_skill_manifest.py`; add no
+other. It checks the key, not the prose: a misspelled `writes-org` is an unrelated key to it, and passes unless the skill also has an Org read-back.
+A skill that only reads an org (no `writes_org`) may declare the key too, by the same two
+rules. Most such skills run nothing against an org and need not.
 
 Three kinds of case come up that the two rules do not settle on their own. They are
-judgments. When you cannot tell which kind a case is, leave the key off, which says nobody
-has decided.
+judgments. When you cannot tell which kind a case is, say so in the pull request and have it
+decided there. Do not write `"none"` to get past the generator: it says that you looked.
 
 - **A feature the skill is about.** A license or feature the skill is about is a need when
   one query can show it, whether or not a step of the skill checks for it. A skill about
@@ -236,7 +238,7 @@ feature or setting brings those objects; for the first, the `dro-plans` row belo
 was ruled out. The document generation license, `DocumentTemplate` and, through
 the Tooling API, `McpServerDefinition` are present without the scratch features `DocGen` and
 `SalesforceHostedMCP`, so what those two add is not measured]
-[Open: `usage-consumption` has no key yet]
+[Open: `usage-consumption` has no key yet; it is the skill the generator lets off]
 [Open: whether the `rate` command of `txn-data-harness` also needs Rate Management, which the harness reads no
 object of]
 
@@ -277,6 +279,7 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `robot-testing` | `"none"` | Named variants: its end-to-end suites need an org this repository built with the sample catalog, a sample account and the utility bundle, and the Prerequisite column names that build beside them; its setup suites and its browser helper, the larger part of the skill, need none of that. It differs from `txn-data-harness`, where every run reads the sample products |
 | `decision-tables` | `"build-support"` | Its own steps run the decision table freshness check (a Quick Rule, the wait before pricing and the read-back), which calls an Apex class of the bundle that every build of this repository deploys. Its list, describe and refresh scripts work on any org |
 | `context-service` | `"none"` | Named variants: it works on whichever definition or plan the reader names. 7 of its 9 active plans map `RLM_` fields this repository deploys, and the sentence that names the plans says so |
+| `mcp-integration` | `"none"` | Named variants: its two paths lean on different things, and the page says so for each. The Salesforce MCP Server path needs an org prepared for it (the Headless Toolkit, a registered agent, the server activated); the build path deploys its own client application, server and class, and its task stops with a message on an org that has no `McpServerDefinition`. That object is not declared for the build path either: no `look_for` type reads it, because it shows only through the Tooling API, and it does not show the feature, since an org without the scratch feature `SalesforceHostedMCP` has it too (the open note above) |
 | `constraint-models` | `"none"` | Named variants and a default: it imports, activates and pushes whichever model the reader names, and the configurator is part of the core. The shipped models and the worked example need an org this repository built with their sample data; `scaffold` needs the context definition its spec names, and a sub-file says which one it takes without that key. The sharing rule for non-admin runtime users is not a need: no step of the skill depends on it |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
@@ -304,7 +307,15 @@ when the key goes), and a `SKILL.md` that still holds an org needs marker. The b
 each need's queries, what they return when the need is met, where the need comes from, and
 what an agent does when one is not met: report it and let the person choose. It stands without
 the registry, so it still works in a skills-only install. A skill with `"none"` or no key has
-no file and no line. A met need shows the thing exists, not that the skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
+no file and no line.
+
+In a clone or a plugin install, `scripts/report_org_needs.py` reads the same registry. `explain --need <id>`
+or `--skill <id>` says what a need stands for, where it comes from and which build steps bring it, and reads
+no org. `check --target-org <alias>` runs the queries, each need once, and sorts the skills by the answers;
+without `--skill` or `--need` it covers every skill. It exits 1 when a need is not present or could not be
+told, which is a result to report, as above, and no reason to deploy anything.
+
+A met need shows the thing exists, not that the skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
 264, Enterprise scratch org], and the row of a need whose basis is `derived` says its own
 queries were not. On an org this repository did not build, the queries of the needs it lacks
 return no row and no error

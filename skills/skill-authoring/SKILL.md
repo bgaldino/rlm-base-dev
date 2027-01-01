@@ -141,7 +141,7 @@ refuses and full rules for doors.
   `knowledge` (skill files only), `mcp` (a Salesforce MCP Server connector on a prepared org), `workstation`
   (`sf` CLI or Python, plus repository files), `build` (a full clone with the build toolchain).
 - When it applies: `mcp_measured` (date of the live check, required for an `mcp` door), `index_note`,
-  `writes_org`, `destructive`, `org_needs`, and `version`, required when the manifest entry has a non-empty
+  `writes_org` (then `org_needs` too), `destructive`, and `version`, required when the manifest entry has a non-empty
   `consumed_by_pmos`: bump MINOR when the guidance changes in substance, MAJOR when you remove or rename
   something a consumer may rely on, PATCH for fixes.
 - Double-quote every value except `area`, each on one line. Never edit between generated markers.

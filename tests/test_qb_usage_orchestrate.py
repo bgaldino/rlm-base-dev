@@ -565,7 +565,7 @@ gen = importlib.util.module_from_spec(gen_spec)
 sys.modules[gen_spec.name] = gen
 gen_spec.loader.exec_module(gen)
 registry = json.loads((REPO / "config/org_needs.json").read_text(encoding="utf-8"))
-PRINTED = [query for query, _ in gen._need_queries(registry["needs"]["usage-tools"])]
+PRINTED = [query for query, _ in gen.need_queries(registry["needs"]["usage-tools"])]
 
 
 class FakeSf:
