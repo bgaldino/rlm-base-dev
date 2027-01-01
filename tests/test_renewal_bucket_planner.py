@@ -199,6 +199,10 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
         check(f"refused with exit 2 and no build: {label}", (code, len(calls)), (2, 0))
     check("a refusal writes no results file", os.listdir(_tmp), [])
 
+    code, err, calls = drive("--target-org", "o1\nzz9", *GOOD[2:])
+    check("a control character in the org: exit 2, one line that names the option and not the value, no build",
+          (code, err.count("\n"), "--target-org" in err, "zz9" in err, len(calls)), (2, 1, True, False, 0))
+
     gone = Path(_tmp, "no-clone", "build_quote_to_asset.py")
     code, err, calls = drive(*GOOD, builder=gone)
     check("without the builder: exit 2, one line, no build, no file",

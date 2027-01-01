@@ -109,6 +109,8 @@ class OneOrg(argparse.Action):
 
     def __call__(self, parser, namespace, value, option_string=None):
         name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if any(c < " " or "\x7f" <= c <= "\x9f" for c in value or ""):  # one line, and not the value
+            parser.exit(2, f"{parser.prog}: error: {name} holds a control character; name an org\n")
         if hasattr(namespace, mark):
             parser.error(f"{name} is given more than once; give it once")
         if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
