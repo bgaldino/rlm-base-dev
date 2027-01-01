@@ -50,3 +50,42 @@ person installs it: `/plugin install salesforce-development@claude-plugins-offic
 clients, the scan's rows with and without `sf`, the two files it wrote there, and the guard's own script on `sf data` and
 `sf apex run`. Read, in its source: what the scan does with a default org, the rest of the guard, its
 install commands, `setup` and `login`.]
+
+## Where this library's rules are stricter
+
+A skill from that collection does not know this repository's conventions. These three hold whichever skill is loaded:
+
+- **Org flags.** `--target-org` takes an `sf` alias or username and `--org` takes a CCI alias; never pass one to
+  the other ([`AGENTS.md`, Org Identity](../../../AGENTS.md#org-identity-cci-vs-sf-cli)).
+- **Generated UX.** UX metadata that a generator or a retrieve produces (a FlexiPage, layout or profile, for
+  example) goes into `templates/`, never `unpackaged/post_ux/`, which this repository's assembler writes
+  ([`AGENTS.md`, DO NOT 1](../../../AGENTS.md#do-not--safety-guards)).
+- **SFDMU plan loads.** Load a plan under `datasets/sfdmu/` with this repository's plan tasks (the `insert_*`
+  tasks, or a flow that runs them), never with a generic data-write skill such as `platform-data-manage`. The
+  tasks fail on a rejected row the plan does not expect, where SFDMU itself exits 0
+  ([`sfdmu-data-plans`, Quick Rule 9](../../sfdmu-data-plans/SKILL.md#quick-rules)).
+
+## Pin record
+
+Checked 2027-01-01: [`forcedotcom/sf-skills`](https://github.com/forcedotcom/sf-skills) at
+`fab973be4785b7f18d776479b74636c62490bb04`, committed 2026-12-15. This is what this library's text names or
+relies on, as found there [Read: 2027-01-01, a clone; nothing from it run or installed]:
+
+| Named here | At that commit |
+|---|---|
+| The `salesforce-development` plugin | `plugins/builder/salesforce-development/`, version 2.11.0 |
+| Its `platform-environment-validate` skill | In that plugin only, not in the top-level `skills/` folder |
+| Its `setup` and `login` commands | In that plugin's `commands/` folder |
+| `platform-data-manage` | In that plugin and in `skills/` |
+
+`platform-soql-query` is also named, in
+[the MCP Server page](../../mcp-integration/references/mcp-door.md#reads-soql-on-the-rest-query-path), as a
+skill entry that server returns. That is not an install of the plugin, and the record does not cover it.
+
+**What the record does not cover:**
+
+- No version is required or enforced. The person installs the plugin themselves, from the marketplace their
+  client offers, and may get another version.
+- The collection has renamed skills before (on 2026-06-26, for example), so check a name again before relying
+  on it.
+- Skills that a refusal message from the plugin names are not listed here one by one.
