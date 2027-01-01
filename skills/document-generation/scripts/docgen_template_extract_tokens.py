@@ -95,7 +95,8 @@ def extract_tokens_from_docx(docx_path):
                     stop(f"'{docx_path}' is not a valid .docx file")
                 all_text += "\n".join(paragraphs) + "\n"
 
-    except (zipfile.BadZipFile, ValueError):  # the second: a name in the archive that cannot be decoded
+    # ValueError: a name in the archive that cannot be decoded; NotImplementedError: it asks for a newer zip version
+    except (zipfile.BadZipFile, ValueError, NotImplementedError):
         stop(f"'{docx_path}' is not a valid .docx file")
     except OSError:
         stop(f"the .docx file is missing or cannot be read: {docx_path}")

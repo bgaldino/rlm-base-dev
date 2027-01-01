@@ -1328,7 +1328,7 @@ class TestTemplateExtractTokens:
         ("empty.docx", "'empty.docx' is not a valid .docx file: it has no word/document.xml"),
         ("unknown.docx", "'unknown.docx' is not a valid .docx file"), ("sjis.docx", "'sjis.docx' is not a valid .docx file"),
         ("damaged.docx", "'damaged.docx' is not a valid .docx file"), ("packed.docx", "'packed.docx' is not a valid .docx file"),
-        ("locked.docx", "'locked.docx' is not a valid .docx file")])
+        ("locked.docx", "'locked.docx' is not a valid .docx file"), ("newer.docx", "'newer.docx' is not a valid .docx file")])
     def test_template_that_cannot_be_read_gives_one_line(self, start, tmp_path, name, says):
         (tmp_path / "text.docx").write_text("MARKER")
         with zipfile.ZipFile(tmp_path / "xml.docx", "w") as made:
@@ -1342,7 +1342,8 @@ class TestTemplateExtractTokens:
         whole_file = (tmp_path / "damaged.docx").read_bytes()  # 30 bytes of header and the name, then the packed data
         at = 30 + len("word/document.xml")
         (tmp_path / "damaged.docx").write_bytes(whole_file[:at] + b"\xff" + whole_file[at + 1:])
-        for file, field, value in (("packed.docx", 8, 99), ("locked.docx", 6, 1)):  # an unknown method; the encrypted flag
+        # An unknown method; the encrypted flag; a "version needed" that is newer than zipfile reads.
+        for file, field, value in (("packed.docx", 8, 99), ("locked.docx", 6, 1), ("newer.docx", 4, 99)):
             changed = bytearray(whole_file)
             for header in (field, whole_file.index(b"PK\x01\x02") + field + 2):  # the file's own header and the directory's
                 changed[header] = value
