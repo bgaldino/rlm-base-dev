@@ -234,16 +234,18 @@ def _read_skill_file(path: Path, newline: str | None = None) -> str:
         raise UnreadableSkillFile(getattr(exc, "errno", None), reason, str(path)) from exc
 
 
-def _mode(path: Path) -> int | None:
-    """The file mode of `path`, or None when nothing is there.
+def _mode(path: Path, follow: bool = True) -> int | None:
+    """The file mode of `path`, or None when nothing is there. `follow=False` asks about the
+    folder entry itself, so a link that leads nowhere is still there to be read and reported.
 
     Unlike `Path.is_file` and `Path.exists`, a folder that cannot be searched is not an
     answer: it ends the run, as a file that cannot be read does.
     """
     try:
-        return path.stat().st_mode
+        return path.stat(follow_symlinks=follow).st_mode
     except OSError as exc:
-        if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+        # A link loop is no file to `is_file` either; on the entry itself it is an error.
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR) or (follow and exc.errno == errno.ELOOP):
             return None
         raise UnreadableSkillFile(exc.errno, exc.strerror, str(path)) from exc
 
@@ -413,7 +415,7 @@ def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
     if listed is not None:
         return sorted({rel.split("/")[1] for rel in listed
                        if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
-    return sorted(p.name for p in (root / SKILLS_DIR).glob("*") if _mode(p / "SKILL.md") is not None)
+    return sorted(p.name for p in (root / SKILLS_DIR).glob("*") if _mode(p / "SKILL.md", follow=False) is not None)
 
 
 def _fields(entry: list[str]) -> list[tuple[str, int, int]]:

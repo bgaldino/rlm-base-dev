@@ -1496,6 +1496,22 @@ def test_a_manifest_problem_writes_no_output():
                   and changed_files(before, every_file(root)) == [], (code, out, changed_files(before, every_file(root))))
 
 
+def test_a_broken_link_for_a_skill_md_is_still_found_without_git():
+    """Outside a work tree the folder entry decides, so a link that leads nowhere is read and reported."""
+    for label, target in (("dangling", "nowhere"), ("self-pointing", "SKILL.md"),
+                          ("under a file", "../alpha/SKILL.md/x")):
+        for argv in ((), ("--check",)):
+            with TemporaryDirectory() as root:
+                skill_tree(root)
+                Path(root, "skills/new").mkdir()
+                Path(root, "skills/new/SKILL.md").symlink_to(target)
+                before = every_file(root)
+                code, out = index_run(*argv, "--root", root)
+                check(f"one line naming the file, and no file changed: {label}, {argv}",
+                      code == 1 and out.startswith("[ERROR] skills/new/SKILL.md cannot be read (")
+                      and len(out.splitlines()) == 1 and changed_files(before, every_file(root)) == [], (code, out))
+
+
 def test_a_run_after_a_failed_read_is_like_a_first_run():
     for rel, build in SKILL_FILES.items():
         with TemporaryDirectory() as clean, TemporaryDirectory() as root:
@@ -2624,6 +2640,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=583)
+    harness = Harness("generate_skill_manifest", expected=589)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
