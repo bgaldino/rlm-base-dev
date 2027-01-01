@@ -6,19 +6,26 @@ Uses the public OmniStudio REST endpoint:
 
 This endpoint accepts standard OAuth (no Lightning session required),
 making it suitable for CLI-based testing, CI validation, and agent
-automation. Works for both Extract and Transform ODTs.
+automation. Works for both Extract and Transform ODTs. An ODT of any
+other type is refused, because running it could write to the org.
+
+Org access: reads.
+
+Exit codes: 0 the ODT ran and answered; 1 the org holds no ODT of that name, its type could not be told, or the
+call failed; 2 wrong options, an input file that cannot be used, an ODT of another type, no `sf` CLI, or an org
+that cannot be read.
 
 Usage (Extract — queries org data):
-  python scripts/docgen/docgen_odt_execute.py <odt_name> --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch
-  python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --json
+  python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --json
 
 Usage (Transform — reshapes JSON input):
-  python scripts/docgen/docgen_odt_execute.py <odt_name> --input extract_output.json --org dev-scratch
-  python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalTransform --input /tmp/extract.json --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --input extract_output.json --target-org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_execute.py" RLMQuoteProposalTransform --input /tmp/extract.json --target-org dev-scratch
 
 Pipeline (Extract → Transform):
-  python scripts/docgen/docgen_odt_execute.py MyExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch --json > /tmp/e.json
-  python scripts/docgen/docgen_odt_execute.py MyTransform --input /tmp/e.json --org dev-scratch
+  python3 "<skill_dir>/scripts/docgen_odt_execute.py" MyExtract --record-id 0Q0XXXXXXXXXXXXAAA --target-org dev-scratch --json > /tmp/e.json
+  python3 "<skill_dir>/scripts/docgen_odt_execute.py" MyTransform --input /tmp/e.json --target-org dev-scratch
 
 Options:
   --json      Output raw JSON response (for piping to jq or other tools)
@@ -26,39 +33,65 @@ Options:
   --field     Filter output to show only specific output fields
   --input     JSON file to use as request body (for Transform testing)
 """
-import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_detail, sf_success_shape  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query, stop  # noqa: E402
+    from _soql import soql_escape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
-def execute_odt(odt_name, record_id, org, api_version="v68.0", input_file=None):
-    """Execute an ODT (Extract or Transform) via REST API.
+# The values of OmniDataTransform.Type that only read the org. A Load mapper, for one, writes.
+RUNNABLE_TYPES = ("Extract", "Transform")
 
-    For Extracts: pass record_id (sends {"Id": "0Q0XXXXXXXXXXXXAAA"}).
-    For Transforms: pass input_file (sends the file contents as the body).
 
-    Returns the parsed JSON response or None on failure.
+def fail(message):
+    """Exit 1 with one line on stderr: the work failed."""
+    print(f"ERROR: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def read_input(path):
+    """The request body in the file. Exit 2 with one line when it cannot be used."""
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except OSError:
+        stop(f"the input file is missing or cannot be read: {path}")
+    except ValueError:
+        stop(f"the input file is not JSON: {path}")
+
+
+def check_type(odt_name, org):
+    """Return only when every ODT of that name has a type that only reads; otherwise exit, and nothing is run."""
+    rows = run_query(f"SELECT Id, Type FROM OmniDataTransform WHERE Name = '{soql_escape(odt_name)}'", org)
+    if rows is None:
+        sys.exit(1)  # run_query printed the line
+    if not rows:
+        fail(f"ODT {odt_name!r} not found")
+    if any("Type" not in row for row in rows):
+        fail(f"the type of ODT {odt_name!r} could not be told, so it was not run")
+    if any(row["Type"] not in RUNNABLE_TYPES for row in rows):
+        stop(f"ODT {odt_name!r} has a type other than {' or '.join(RUNNABLE_TYPES)}, so it was not run")
+
+
+def execute_odt(odt_name, body, org, api_version="v68.0"):
+    """Execute an ODT (Extract or Transform) via REST API and return the parsed JSON response.
+
+    The body is {"Id": "0Q0XXXXXXXXXXXXAAA"} for an Extract, the JSON to reshape for a Transform.
+    Exit 1 with one line, and nothing of what the CLI answered, when there is no response to return.
     """
     endpoint = f"/services/data/{api_version}/omnistudio/dataraptor/{odt_name}"
-
-    if input_file:
-        try:
-            with open(input_file) as f:
-                body = json.load(f)
-        except FileNotFoundError:
-            print(f"ERROR: Input file not found: {input_file}", file=sys.stderr)
-            return None
-        except json.JSONDecodeError as e:
-            print(f"ERROR: Invalid JSON in input file: {e}", file=sys.stderr)
-            return None
-    else:
-        body = {"Id": record_id}
 
     tmp_path = None
     try:
@@ -68,35 +101,34 @@ def execute_odt(odt_name, record_id, org, api_version="v68.0", input_file=None):
             json.dump(body, f)
             tmp_path = f.name
 
-        result = subprocess.run(
-            [
-                "sf", "api", "request", "rest",
-                "--method", "POST",
-                "--body", f"@{tmp_path}",
-                endpoint,
-                "--target-org", org,
-            ],
-            capture_output=True, text=True,
-        )
+        try:
+            result = subprocess.run(
+                [
+                    "sf", "api", "request", "rest",
+                    "--method", "POST",
+                    "--body", f"@{tmp_path}",
+                    endpoint,
+                    "--target-org", org,
+                ],
+                capture_output=True, text=True,
+            )
+            data = json.loads(result.stdout) if result.returncode == 0 else None
+        except OSError:
+            fail("the Salesforce CLI could not be started")
+        except ValueError:
+            fail("the ODT's answer is not JSON")
     finally:
         if tmp_path:
-            import os
             try:
                 os.unlink(tmp_path)
             except OSError:
                 pass
 
     if result.returncode != 0:
-        print(f"ERROR: sf api request failed (exit {result.returncode})", file=sys.stderr)
-        print(sf_error_detail(result), file=sys.stderr)
-        return None
-
-    try:
-        return json.loads(result.stdout)
-    except json.JSONDecodeError:
-        print(f"ERROR: Could not parse response as JSON", file=sys.stderr)
-        print(sf_success_shape(result, limit=500), file=sys.stderr)
-        return None
+        fail("the call that runs the ODT failed")
+    if data is None:
+        fail("the ODT answered null")
+    return data
 
 
 def count_arrays(data):
@@ -171,15 +203,13 @@ def print_summary(data, odt_name, record_id):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Execute an ODT (Extract or Transform) via OmniStudio REST API"
-    )
+    parser = OdtArgumentParser(description=__doc__)
     parser.add_argument("odt_name", help="ODT Name (not Id)")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--record-id", help="Record Id to extract (e.g., Quote Id)")
     group.add_argument("--input", dest="input_file",
                        help="JSON file to use as request body (for Transform testing)")
-    parser.add_argument("--org", required=True, help="SF CLI target org alias")
+    parser.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username of the org")
     parser.add_argument("--json", action="store_true", dest="json_output",
                         help="Output raw JSON response")
     parser.add_argument("--count", action="store_true",
@@ -195,10 +225,10 @@ def main():
                         help="Salesforce API version (default: %(default)s)")
     args = parser.parse_args()
 
-    data = execute_odt(args.odt_name, args.record_id, args.org, args.api_version,
-                       input_file=args.input_file)
-    if data is None:
-        sys.exit(1)
+    body = {"Id": args.record_id} if args.input_file is None else read_input(args.input_file)
+    check_org(args.target_org)
+    check_type(args.odt_name, args.target_org)
+    data = execute_odt(args.odt_name, body, args.target_org, args.api_version)
 
     if args.fields:
         data = filter_fields(data, set(args.fields))

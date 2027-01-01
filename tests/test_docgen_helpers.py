@@ -575,6 +575,7 @@ SPEC = {"odt": {"Name": "Made", "Type": "Extract"},
 ODT_SCRIPTS = {
     **READERS,
     "docgen_odt_create.py": ["spec.json"],
+    "docgen_odt_execute.py": ["A", "--record-id", "0Q0000000000001AAA"],
 }
 
 
@@ -819,6 +820,60 @@ class TestCreate:
         assert ("WARNING" in ran.out) == bool(rows and not rows[0]["FormulaConverted"])
         assert (says or "") in ran.out + ran.err
         assert "MARKER" not in ran.out + ran.err
+
+
+class TestExecute:
+    EXTRACT, TRANSFORM = {"Id": "1", "Type": "Extract"}, {"Id": "2", "Type": "Transform"}
+    RECORD = ("A", "--record-id", "0Q0000000000001AAA", "--target-org", "o")
+
+    @pytest.fixture
+    def execute(self, script):
+        import docgen_odt_execute
+        return lambda *words, **answers: script(docgen_odt_execute, *(words or self.RECORD), **answers)
+
+    @pytest.mark.parametrize("text, says", [(None, "missing"), ("{", "not JSON")])
+    def test_input_file_that_cannot_be_used(self, execute, tmp_path, text, says):
+        if text is not None:
+            (tmp_path / "in.json").write_text(text)
+        ran = execute("A", "--input", "in.json", "--target-org", "o")
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert says in ran.err and ran.err.count("\n") == 1
+
+    @pytest.mark.parametrize("rows", [[EXTRACT], [TRANSFORM], [EXTRACT, TRANSFORM]])
+    def test_runnable_types(self, execute, rows):
+        ran = execute(rows=rows, posts=['{"Title": "T"}'])
+        assert (ran.code, ran.sent, ran.err) == (0, [{"Id": "0Q0000000000001AAA"}], "Org: o\n")
+        assert "FROM Organization" in ran.calls[0][4] and "Name = 'A'" in ran.calls[1][4]
+        assert "Title: T" in ran.out
+
+    def test_input_file_is_the_body(self, execute, tmp_path):
+        (tmp_path / "in.json").write_text('{"a": [1]}')
+        ran = execute("A", "--input", "in.json", "--target-org", "o", "--json", rows=[self.TRANSFORM], posts=["[1]"])
+        assert (ran.code, ran.sent, json.loads(ran.out)) == (0, [{"a": [1]}], [1])
+
+    @pytest.mark.parametrize("kind", ["Load", "extract", "Turbo Extract", "", None])
+    def test_another_type_is_not_run(self, execute, kind):
+        ran = execute(rows=[self.EXTRACT, {"Id": "3", "Type": kind}])
+        assert (ran.code, ran.sent, ran.out) == (2, [], "")
+        assert ran.err == "Org: o\nERROR: ODT 'A' has a type other than Extract or Transform, so it was not run\n"
+
+    @pytest.mark.parametrize("rows, says", [
+        ([], "ERROR: ODT 'A' not found\n"), (None, f"{QUERY_FAILED[:-1]} (INVALID_FIELD)\n"),
+        ([{"Id": "3"}], "ERROR: the type of ODT 'A' could not be told, so it was not run\n"),
+        ([EXTRACT, {"Id": "3"}, {"Id": "4", "Type": "Load"}],
+         "ERROR: the type of ODT 'A' could not be told, so it was not run\n")])
+    def test_type_not_known_is_not_run(self, execute, rows, says):
+        ran = execute(rows=rows)
+        assert (ran.code, ran.sent, ran.out, ran.err) == (1, [], "", f"Org: o\n{says}")
+
+    @pytest.mark.parametrize("answer, says", [
+        ((1, REFUSED), "the call that runs the ODT failed"), ((1, "MARKER"), "the call that runs the ODT failed"),
+        ("MARKER", "the ODT's answer is not JSON"), ("", "the ODT's answer is not JSON"), ("null", "the ODT answered null"),
+        (OSError("MARKER"), "the Salesforce CLI could not be started")])
+    @pytest.mark.parametrize("words", [[], ["--json"]])
+    def test_failed_call_gives_one_fixed_line(self, execute, answer, says, words):
+        ran = execute(*self.RECORD, *words, rows=[self.EXTRACT], posts=[answer])
+        assert (ran.code, len(ran.sent), ran.out, ran.err) == (1, 1, "", f"Org: o\nERROR: {says}\n")
 
 
 if __name__ == "__main__":

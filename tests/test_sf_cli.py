@@ -280,10 +280,8 @@ def check_more_sites():
         judge(label, " ".join(log.lines))
 
     with mock.patch.object(subprocess, "run", notice):
-        # scripts/docgen and the document-generation skill's scripts (4 sites)
-        sys.path[:0] = [str(REPO / "skills/document-generation/scripts"), str(REPO / "scripts" / "docgen")]
-        odt_execute = load(REPO / "skills/document-generation/scripts/docgen_odt_execute.py", "t_odt_execute")
-        printed("docgen_odt_execute execute_odt", lambda: odt_execute.execute_odt("n", "001", "o"))
+        # scripts/docgen (3 sites); the ODT scripts of the document-generation skill print nothing the CLI answered
+        sys.path.insert(0, str(REPO / "scripts" / "docgen"))
         tgen = load(REPO / "scripts/docgen/docgen_template_generate.py", "t_tgen")
         printed("docgen_template_generate sf_api_post", lambda: tgen.sf_api_post("/x", {}, "o"))
         tman = load(REPO / "scripts/docgen/docgen_template_manage.py", "t_tman")
