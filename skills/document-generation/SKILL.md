@@ -129,7 +129,7 @@ Pass the SF CLI alias (`<sf_alias_or_username>`) as `--target-org`; a script's s
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
   (exact, case-sensitive), `Tokens` is the count you expect. After `create`, `upload` or `replace` the top `ContentVersion` is newer
   than your write, near the new file's size; `update` and `activate` write no file, so there the top
-  `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --org <sf_alias_or_username> -o <out.docx>`
+  `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --target-org <sf_alias_or_username> -o <out.docx>`
   and compare it with the source (`cmp`, or diff the `docgen_template_extract_tokens.py` lists).
 - **Template deploy or redeploy** (`sf project deploy start` of `.dt` files). Wait for: none (synchronous).
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
