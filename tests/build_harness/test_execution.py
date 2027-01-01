@@ -763,7 +763,6 @@ def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path, threads)
 
     def ended() -> bool:
         """The command is gone, and all of its output has been read."""
-        threads["_read_stdout"].join(timeout=30)
         return not threads["_read_stdout"].is_alive() and _gone(int(pid.read_text(encoding="utf-8")))
 
     result, seconds = _stop_a_flood(
