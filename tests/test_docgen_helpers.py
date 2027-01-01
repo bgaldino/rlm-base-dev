@@ -1148,7 +1148,8 @@ def build(start, tmp_path, monkeypatch):
         folder = tmp_path / "packages"
         for name, text in {
             "__init__": "from unittest.mock import MagicMock\nDocument = MagicMock()\n"
-                        "Document.return_value.sections = [MagicMock()]\n" if package else "raise ImportError('MARKER')\n",
+                        "Document.return_value.sections = [MagicMock()]\n"
+                        + ("Document.side_effect = Exception('MARKER')\n" if package == "refuses" else "") if package else "raise ImportError('MARKER')\n",
             "shared": "from unittest.mock import MagicMock\nInches, Pt, RGBColor = MagicMock(), MagicMock(), MagicMock()\n",
             "enum/__init__": "", "enum/text": "from unittest.mock import MagicMock\nWD_ALIGN_PARAGRAPH = MagicMock()\n",
         }.items():
@@ -1167,7 +1168,7 @@ class TestTemplateBuild:
     WORK = [["create", "layout.json", "-o", "new.docx"], ["replace", "a.docx", "--tokens", '{"A": "B"}'],
             ["audit", "a.docx"]]
 
-    @pytest.mark.parametrize("words", [["--help"], ["create", "--help"], ["--example"], []])
+    @pytest.mark.parametrize("words", [["--help"], ["create", "--help"], ["--example"]])
     def test_needs_no_package_to_say_what_it_does(self, build, words):
         ran = build(*words)
         assert (ran.code, ran.err, ran.calls) == (0, "", [])
@@ -1189,6 +1190,25 @@ class TestTemplateBuild:
         ran = build(*words, package=True)
         assert (ran.code, ran.err) == (0, "")
         assert says in ran.out
+
+    def test_no_command(self, build):
+        ran = build()
+        assert (ran.code, ran.out) == (2, "")
+        assert ran.err.endswith("error: give a command: create, replace or audit (or use --example)\n")
+
+    @pytest.mark.parametrize("words, says", [
+        (["create", "no.json", "-o", "new.docx"], "the layout file is missing or cannot be read: no.json"),
+        (["create", ".", "-o", "new.docx"], "the layout file is missing or cannot be read: ."),
+        (["create", "text.json", "-o", "new.docx"], "the layout file is not JSON: text.json"),
+        (["create", "bytes.json", "-o", "new.docx"], "the layout file is not JSON: bytes.json"),
+        (["replace", "a.docx", "--tokens", "{A"], "the value of --tokens is not JSON"),
+        (["replace", "a.docx", "--tokens", "{}"], "the .docx file is missing or cannot be read: a.docx"),
+        (["audit", "a.docx"], "the .docx file is missing or cannot be read: a.docx")])
+    def test_bad_input_gives_one_line(self, build, tmp_path, words, says):
+        (tmp_path / "text.json").write_text("{MARKER")
+        (tmp_path / "bytes.json").write_bytes(b"\xff")
+        ran = build(*words, package="refuses")
+        assert (ran.code, ran.out, ran.err) == (2, "", f"ERROR: {says}\n")
 
 
 # ---------------------------------------------------------------------------
@@ -1235,6 +1255,9 @@ class TestTemplateExtractTokens:
         (["--target-org", ""], "--target-org is blank"),
         (["--target-org", "o\np"], "--target-org holds a control character"),
         (["--json", "--target-org", "o"], "ERROR: --json has no comparison"),
+        (["--validate-transform", "", "--target-org", "o"], "ERROR: --validate-transform is blank"),
+        (["--validate-transform", " "], "ERROR: --validate-transform is blank"),
+        (["--validate-transform", "", "--json"], "ERROR: --validate-transform is blank"),
     ])
     def test_wrong_options_reach_no_org_and_give_one_line(self, tokens, words, says):
         ran = tokens("--validate-transform", "A", *words)
@@ -1251,9 +1274,25 @@ class TestTemplateExtractTokens:
         assert (ran.code, ran.out) == (2, "")
         assert "not on PATH" in ran.err and ran.err.count("\n") == 1
 
-    @pytest.mark.parametrize("words", [COMPARE, COMPARE[2:], ["--json", *COMPARE[2:]]])
-    def test_unreadable_org_gets_one_call(self, tokens, words):
-        ran = tokens(*words, refuses=True)
+    @pytest.mark.parametrize("words", [COMPARE[2:], ["--json", *COMPARE[2:]]])
+    def test_org_without_the_comparison_gets_no_call(self, tokens, words):
+        for options in ({"refuses": True}, {"sf": False}):
+            ran = tokens(*words, **options)
+            assert (ran.code, ran.err, ran.calls) == (0, "", []) and "Title" in ran.out
+
+    @pytest.mark.parametrize("name, says", [
+        ("no.docx", "the .docx file is missing or cannot be read: no.docx"),
+        (".", "the .docx file is missing or cannot be read: ."),
+        ("text.docx", "'text.docx' is not a valid .docx file"), ("xml.docx", "'xml.docx' is not a valid .docx file")])
+    def test_template_that_cannot_be_read_gives_one_line(self, start, tmp_path, name, says):
+        (tmp_path / "text.docx").write_text("MARKER")
+        with zipfile.ZipFile(tmp_path / "xml.docx", "w") as made:
+            made.writestr("word/document.xml", "<MARKER")
+        ran = start(EXTRACT_TOKENS, name, *self.COMPARE)
+        assert (ran.code, ran.out, ran.err, ran.calls) == (2, "", f"ERROR: {says}\n", [])
+
+    def test_unreadable_org_gets_one_call(self, tokens):
+        ran = tokens(*self.COMPARE, refuses=True)
         assert (ran.code, ran.out, len(ran.calls)) == (2, "", 1)
         assert "FROM Organization" in ran.calls[0][3]
         assert ran.err == "ERROR: the org cannot be read with the Salesforce CLI; check the name and the sign-in: o\n"

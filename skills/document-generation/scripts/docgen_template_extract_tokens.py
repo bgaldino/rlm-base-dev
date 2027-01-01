@@ -13,8 +13,8 @@ With --validate-transform it also reads the mapper's items from the org and list
 
 Org access: reads.
 
-Exit codes: 0 done, also when the template and the mapper differ; 1 a template that is missing or not a .docx, a
-mapper the org does not hold, or a failed query; 2 wrong options, no `sf` CLI, or an org that cannot be read.
+Exit codes: 0 done, also when the template and the mapper differ; 1 a mapper the org does not hold, or a failed query;
+2 wrong options, a template that is missing or not a .docx, no `sf` CLI, or an org that cannot be read.
 
 Usage:
   python3 "<skill_dir>/scripts/docgen_template_extract_tokens.py" /path/to/template.docx
@@ -91,12 +91,10 @@ def extract_tokens_from_docx(docx_path):
                 paragraphs = extract_paragraphs_from_xml(content)
                 all_text += "\n".join(paragraphs) + "\n"
 
-    except zipfile.BadZipFile:
-        print(f"ERROR: '{docx_path}' is not a valid .docx file", file=sys.stderr)
-        sys.exit(1)
-    except FileNotFoundError:
-        print(f"ERROR: File not found: '{docx_path}'", file=sys.stderr)
-        sys.exit(1)
+    except (zipfile.BadZipFile, ET.ParseError):
+        stop(f"'{docx_path}' is not a valid .docx file")
+    except OSError:
+        stop(f"the .docx file is missing or cannot be read: {docx_path}")
 
     seen = set()
     for match in TOKEN_RE.finditer(all_text):
@@ -180,13 +178,15 @@ def main():
     )
     parser.add_argument("--target-org", action=OneOrg, help="SF CLI target org (required with --validate-transform)")
     args = parser.parse_args()
+    if args.validate_transform is not None and not args.validate_transform.strip():
+        stop("--validate-transform is blank, as an unset shell variable gives; name a mapper")
     if args.validate_transform and args.json_output:
         stop("--json has no comparison; give --json or --validate-transform, not both")
     if args.validate_transform and not args.target_org:
         parser.error("--validate-transform needs --target-org")
 
     tokens = extract_tokens_from_docx(args.docx)
-    if args.target_org:
+    if args.validate_transform:
         check_org(args.target_org)
 
     if args.json_output:

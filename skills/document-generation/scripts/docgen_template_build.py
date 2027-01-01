@@ -12,8 +12,8 @@ without it.
 
 Org access: none.
 
-Exit codes: 0 done; 1 the work failed, such as a layout file that is missing or not JSON; 2 wrong options, or no
-python-docx package.
+Exit codes: 0 done; 1 the work failed; 2 wrong options or no command, a layout file or a .docx that is missing or
+cannot be read, a layout or --tokens that is not JSON, or no python-docx package.
 
 Usage:
   python3 "<skill_dir>/scripts/docgen_template_build.py" create layout.json --output template.docx
@@ -40,6 +40,21 @@ def load_docx():
               file=sys.stderr)
         sys.exit(2)
     return docx
+
+
+def bad_input(message):
+    """One line on stderr and exit 2."""
+    print(f"ERROR: {' '.join(message.splitlines())}", file=sys.stderr)
+    sys.exit(2)
+
+
+def open_docx(path):
+    """The document in the file. Exit 2 with one line when it cannot be opened."""
+    docx = load_docx()
+    try:
+        return docx.Document(path)
+    except Exception:  # python-docx raises a different error for each way in which a file is no .docx
+        bad_input(f"the .docx file is missing or cannot be read: {path}")
 
 
 LAYOUT_EXAMPLE = {
@@ -203,7 +218,7 @@ def create_from_layout(layout, output_path):
 
 
 def replace_tokens(docx_path, token_map, output_path):
-    doc = load_docx().Document(docx_path)
+    doc = open_docx(docx_path)
     count = 0
 
     for para in doc.paragraphs:
@@ -230,7 +245,7 @@ def replace_tokens(docx_path, token_map, output_path):
 
 
 def audit_docx(docx_path):
-    doc = load_docx().Document(docx_path)
+    doc = open_docx(docx_path)
     print(f"Auditing: {docx_path}")
     print(f"  Sections: {len(doc.sections)}")
     print(f"  Paragraphs: {len(doc.paragraphs)}")
@@ -311,24 +326,23 @@ def main():
         return
 
     if not args.command:
-        parser.print_help()
-        return
+        parser.error("give a command: create, replace or audit (or use --example)")
 
     if args.command == "create":
         try:
             with open(args.layout) as f:
                 layout = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError) as e:
-            print(f"ERROR: {e}", file=sys.stderr)
-            sys.exit(1)
+        except OSError:
+            bad_input(f"the layout file is missing or cannot be read: {args.layout}")
+        except ValueError:
+            bad_input(f"the layout file is not JSON: {args.layout}")
         create_from_layout(layout, args.output)
 
     elif args.command == "replace":
         try:
             token_map = json.loads(args.tokens)
-        except json.JSONDecodeError as e:
-            print(f"ERROR: Invalid JSON in --tokens: {e}", file=sys.stderr)
-            sys.exit(1)
+        except ValueError:
+            bad_input("the value of --tokens is not JSON")
         replace_tokens(args.docx, token_map, args.output)
 
     elif args.command == "audit":
