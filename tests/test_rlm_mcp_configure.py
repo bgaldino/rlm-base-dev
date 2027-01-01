@@ -71,12 +71,18 @@ class FakeTask(ConfigureMcpServers):
             return None
         self.creates.append((sobject, body))
         self.created.append(label)
-        return f"NEW{len(self.creates)}"
+        new_id = f"NEW{len(self.creates)}"
+        if sobject == "McpServerAccess":  # the org stores what was created
+            self.access.append(dict(body, Id=new_id))
+        return new_id
 
     def _tooling_update(self, sobject, record_id, body, label, soft_error=None):
         self._last_soft_error = False
         self.updates.append((sobject, record_id, body))
         self.created.append(label)
+        for record in self.access if sobject == "McpServerAccess" else ():
+            if record["Id"] == record_id:
+                record.update(body)
         return True
 
     fail_deletes = False
@@ -323,6 +329,36 @@ def _with_requests(task, fn):
         rlm_mcp.requests.post, rlm_mcp.requests.delete = real_post, real_delete
 
 
+def _org(task, fn, post=None, patch=None, persist=True):
+    """Run fn with requests stubbed as an org. `post` is one reply or {DeveloperName: reply};
+    `patch` is one reply. With `persist`, a 2xx write is stored in task.access, as the org would;
+    without it, the store stays as it was (a write the org did not keep). Bodies go to task.posted."""
+    import json as _json
+    task.posted, task.patched = [], []
+
+    def do_post(url, headers=None, json=None):
+        task.posted.append(json)
+        reply = post[json["DeveloperName"]] if isinstance(post, dict) else post
+        if reply.status_code < 400 and persist:
+            task.access.append(dict(json, Id=_json.loads(reply.text or "{}").get("id")))
+        return reply
+
+    def do_patch(url, headers=None, json=None):
+        task.patched.append((url.rsplit("/", 1)[-1], json))
+        if patch.status_code < 400 and persist:
+            for record in task.access:
+                if record["Id"] == url.rsplit("/", 1)[-1]:
+                    record.update(json)
+        return patch
+
+    real = rlm_mcp.requests.post, rlm_mcp.requests.patch
+    rlm_mcp.requests.post, rlm_mcp.requests.patch = do_post, do_patch
+    try:
+        return fn()
+    finally:
+        rlm_mcp.requests.post, rlm_mcp.requests.patch = real
+
+
 def test_real_create_unknown_identifier_is_a_warning():
     t = HttpTask(_Resp(400, '[{"message":"No \\"industries-revenue\\" identifier found for '
                             'source \\"CONNECT\\"","errorCode":"FIELD_INTEGRITY_EXCEPTION"}]'))
@@ -360,12 +396,7 @@ def test_hosted_server_the_org_does_not_offer_is_reported_and_the_rest_continue(
     replies = {"revenue_revenue_cloud": _Resp(400, disabled),
                "industries_revenue_cloud_billing": _Resp(400, disabled),
                "industries_revenue_configurator": _Resp(201, '{"id": "NEW"}')}
-    real_post = rlm_mcp.requests.post
-    rlm_mcp.requests.post = lambda url, headers=None, json=None: replies[json["DeveloperName"]]
-    try:
-        t._ensure_hosted(list(rlm_mcp.CORE_HOSTED))
-    finally:
-        rlm_mcp.requests.post = real_post
+    _org(t, lambda: t._ensure_hosted(list(rlm_mcp.CORE_HOSTED)), post=replies)
     assert t.unavailable == ["revenue-cloud", "revenue-cloud-billing"], t.unavailable
     assert t.created == ["revenue-configurator"] and t.failed == [], (t.created, t.failed)
     t._report()  # unavailable servers do not fail the build
@@ -405,7 +436,7 @@ def test_other_reactivation_rejection_still_fails():
 def test_real_reactivation_success_is_counted():
     t = HttpTask(None, access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": False}])
     t._last_soft_error = True
-    _patching(_Resp(204, ""), lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
+    _org(t, lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]), patch=_Resp(204, ""))
     assert t.created == ["reactivate revenue-cloud"] and t.unavailable == [] and not t._last_soft_error
 
 
@@ -970,23 +1001,38 @@ class _Sf:
     """Stub of CCI's simple_salesforce client for AssignPermissionSets. A perm is a name, or a
     (name, namespace) pair; `held` is the Ids the running user holds. A row carries only the
     fields the query selects, and only the names it asks for."""
-    def __init__(self, perms, results, held=()):
+    def __init__(self, perms, results, held=(), persist=True):
         self.perms = [p if isinstance(p, tuple) else (p, None) for p in perms]
         self.results, self.held, self.posted = results, list(held), []
+        self.persist, self.queries = persist, []
 
     def query(self, soql):
+        import re
+        self.queries.append(soql)
         if "FROM PermissionSet " in soql:
             fields = [f.strip() for f in soql.split("SELECT", 1)[1].split(" FROM ", 1)[0].split(",")]
             rows = [{"Id": f"0PS{i}", "Name": n, "NamespacePrefix": ns}
                     for i, (n, ns) in enumerate(self.perms) if f"'{n}'" in soql]
             records = [{f: r[f] for f in fields} for r in rows]
-        else:
+        elif "FROM User" in soql and "Username = 'u@example.com'" in soql:
             held = {"records": [{"PermissionSetId": i} for i in self.held]} if self.held else None
             records = [{"Id": "005U", "PermissionSetAssignments": held}]
+        elif "FROM PermissionSetAssignment " in soql:
+            ids = lambda field: re.search(field + r" IN \(([^)]*)\)", soql).group(1)
+            records = [{"AssigneeId": "005U", "PermissionSetId": i} for i in self.held
+                       if "'005U'" in ids("AssigneeId") and f"'{i}'" in ids("PermissionSetId")]
+        elif "FROM User" in soql:
+            records = []  # any other user: none
+        else:
+            raise AssertionError(soql)
         return {"totalSize": len(records), "records": records}
 
     def restful(self, path, method=None, data=None):
+        import json
         self.posted.append(data)
+        if self.persist:
+            self.held += [r["PermissionSetId"] for r, res in zip(json.loads(data)["records"], self.results)
+                          if res.get("success")]
         return self.results
 
 
@@ -1198,15 +1244,10 @@ def test_never_activated_servers_cannot_enter_the_activation_list():
 def test_salesforce_mcp_server_not_offered_is_reported_and_offered_is_activated():
     disabled = '[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]'
     t = HttpTask(None)
-    replies = {"platform_headless": _Resp(201, '{"id": "NEW"}'),
-               "platform_sobject_reads": _Resp(201, '{"id": "NEW"}'),
+    replies = {"platform_headless": _Resp(201, '{"id": "NEW1"}'),
+               "platform_sobject_reads": _Resp(201, '{"id": "NEW2"}'),
                "industries_pricing_ngp": _Resp(400, disabled)}
-    real_post = rlm_mcp.requests.post
-    rlm_mcp.requests.post = lambda url, headers=None, json=None: replies[json["DeveloperName"]]
-    try:
-        t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER))
-    finally:
-        rlm_mcp.requests.post = real_post
+    _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)), post=replies)
     labels = dict(rlm_mcp.SALESFORCE_MCP_SERVER)
     assert t.created == [labels["platform_headless"], labels["platform_sobject_reads"]], t.created
     assert t.unavailable == [labels["industries_pricing_ngp"]] and t.failed == [], (t.unavailable, t.failed)
@@ -1231,6 +1272,107 @@ def test_unregistered_reply_on_another_hosted_row_still_fails():
         t = HttpTask(_Resp(400, UNREGISTERED))
         _with_requests(t, lambda: t._ensure_hosted([row]))
         assert t.unavailable == [] and len(t.failed) == 1, (row, t.unavailable, t.failed)
+
+
+
+# ─── Read-back after the writes (steps 4 and 5: McpServerAccess; step 6: assignments) ──
+
+def _sf_rows(active=True, server=None):
+    return [{"Id": f"A{i}", "DeveloperName": n, "MasterLabel": l, "Active": active, "McpServerId": server}
+            for i, (n, l) in enumerate(rlm_mcp.SALESFORCE_MCP_SERVER)]
+
+
+def _raises(fn):
+    try:
+        fn()
+    except Exception as e:  # CommandException, or Exception offline
+        return str(e)
+    return None
+
+
+def test_creates_the_org_did_not_keep_fail_the_task():
+    t = HttpTask(None)
+    _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)),
+         post=_Resp(201, '{"id": "NEW"}'), persist=False)
+    assert len(t.failed) == 3 and all("read back" in f for f in t.failed), t.failed
+    assert _raises(t._report), "a row missing after its create must fail the task"
+
+
+def test_patches_that_left_rows_inactive_fail_the_task():
+    t = HttpTask(None, access=_sf_rows(active=False))
+    _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)),
+         patch=_Resp(204, ""), persist=False)
+    assert len(t.patched) == 3 and len(t.failed) == 3, (t.patched, t.failed)
+    assert all("inactive" in f for f in t.failed), t.failed
+
+
+def test_create_reply_without_an_id_fails():
+    t = HttpTask(None)
+    _org(t, lambda: t._ensure_hosted([("platform_headless", "headless")]), post=_Resp(201, "{}"))
+    assert t.failed and t.created == [], (t.failed, t.created)
+    # Any create: a definition with no id in its reply is not made.
+    t = HttpTask(None)
+    _org(t, lambda: t._tooling_create("McpServerDefinition", {"DeveloperName": "D"}, "definition D"),
+         post=_Resp(201, "{}"))
+    assert len(t.failed) == 1 and "no id" in t.failed[0] and t.created == [], (t.failed, t.created)
+
+
+def test_read_back_fails_a_duplicate_or_a_row_linked_to_a_server():
+    for stored in ([dict(r, Id="D" + r["Id"]) for r in _sf_rows()] + _sf_rows(),  # each twice
+                   _sf_rows(server="SRV9")):  # hosted rows linked to a server
+        t = HttpTask(None)
+        _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)),
+             post=_Resp(201, '{"id": "NEW"}'), persist=False)
+        t.failed.clear()
+        t.access = stored
+        t._read_back_access({n: (l, None) for n, l in rlm_mcp.SALESFORCE_MCP_SERVER})
+        assert len(t.failed) == 3, (stored, t.failed)
+
+
+def test_read_back_passes_hosted_rows_active_with_no_server_link():
+    # Measured on a 264 org: the three GA rows read back Active with McpServerId null.
+    t = HttpTask(None)
+    _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)), post=_Resp(201, '{"id": "NEW"}'))
+    assert t.failed == [] and len(t.access) == 3, (t.failed, t.access)
+    t._report()
+
+
+def test_custom_access_create_the_org_did_not_keep_fails():
+    # Step 4 shares the access path, so its custom access row is read back too.
+    t = HttpTask(None)
+    _org(t, lambda: t._ensure_custom_access(SERVER_ID), post=_Resp(201, '{"id": "NEW"}'), persist=False)
+    assert len(t.failed) == 1 and "read back" in t.failed[0], t.failed
+    t = HttpTask(None)
+    _org(t, lambda: t._ensure_custom_access(SERVER_ID), post=_Resp(201, '{"id": "NEW"}'))
+    assert t.failed == [], t.failed
+
+
+def test_toolkit_assignment_with_no_composite_result_fails():
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[])
+    err = _raises(_assign_task(sf)._run_task)
+    assert err and "result" in err, err
+
+
+def test_toolkit_assignment_with_a_truncated_composite_result_fails():
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force"), ("Other", None)],
+             results=[{"success": True, "id": "0Pa1"}])
+    t = _assign_task(sf)
+    t.options["api_names"] = ["force__HeadlessToolkitManage", "Other"]
+    err = _raises(t._run_task)
+    assert err and "result" in err, err
+
+
+def test_toolkit_assignment_success_that_changed_no_holding_fails():
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[{"success": True, "id": "0Pa1"}],
+             persist=False)
+    err = _raises(_assign_task(sf)._run_task)
+    assert err and "HeadlessToolkitManage" in err and "005U" in err, err
+
+
+def test_toolkit_assignment_read_back_passes_when_the_org_kept_it():
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[{"success": True, "id": "0Pa1"}])
+    _assign_task(sf)._run_task()
+    assert any("FROM PermissionSetAssignment WHERE" in q for q in sf.queries), sf.queries
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

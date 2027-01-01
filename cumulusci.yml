@@ -1727,7 +1727,8 @@ tasks:
       logged as one warning and left out. Each name is assigned by its Id: ns__Name is that
       namespace's set (force__HeadlessToolkitManage is the platform's), a bare name the
       un-namespaced set only; a set of that Name in any other namespace is never assigned.
-      Any other assignment failure (a refusal, no licence seat) fails the task.
+      Any other assignment failure (a refusal, no licence seat) fails the task, as does a
+      missing result or an assignment the read-back does not find.
     class_path: tasks.rlm_mcp.AssignPermissionSetsIfPresent
 
   deploy_post_mcp_custom:
@@ -1753,7 +1754,8 @@ tasks:
       bindings — via the Tooling API. McpServerDefinition metadata can carry
       tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the
       Tooling writes are a repo choice, while
-      McpServerAccess is Tooling-only. Idempotent; every write checks first. Use
+      McpServerAccess is Tooling-only. Idempotent; every write checks first, and each access
+      row is read back after the writes (missing, duplicated or inactive fails). Use
       -o operation list to report the org's surface without changing it,
       -o dry_run True to preview, and -o platform_servers True to also activate
       sobject-all and headless-360 (off by default: sobject-all grants read/write

@@ -34,7 +34,9 @@ enabled, a missing invocable fails the task with nothing modified.
 
 Every write checks for an existing record first, so re-running is safe and
 reports ``already``. An access record that exists but is inactive is reactivated;
-one linked to the wrong server fails instead of counting as done.
+one linked to the wrong server fails instead of counting as done. After the writes every
+access record meant to be active is read back (stored once, active, linked to its server), and
+a create reply without an id fails.
 ``-o dry_run True`` reports intended changes and writes nothing.
 """
 from __future__ import annotations
@@ -352,12 +354,13 @@ class ConfigureMcpServers(BaseTask):
         self.logger.info("Hosted MCP servers")
         existing = self._existing_access()
         salesforce_rows = {name for name, _ in SALESFORCE_MCP_SERVER}
+        expected: Dict[str, Tuple[str, Optional[str]]] = {}
 
         for developer_name, label in wanted:
             if never_activated(developer_name):
                 self.logger.warning(f"  dropped   {developer_name}: never activated by this task")
                 continue
-            self._ensure_access(
+            if self._ensure_access(
                 existing.get(developer_name),
                 {
                     "DeveloperName": developer_name,
@@ -370,7 +373,9 @@ class ConfigureMcpServers(BaseTask):
                     if developer_name in salesforce_rows
                     else HOSTED_UNAVAILABLE_MARKS
                 ),
-            )
+            ):
+                expected[developer_name] = (label, None)
+        self._read_back_access(expected)
 
     def _ensure_access(
         self,
@@ -378,7 +383,7 @@ class ConfigureMcpServers(BaseTask):
         body: Dict[str, Any],
         label: str,
         soft_error: Optional[Any] = None,
-    ):
+    ) -> bool:
         """
         Create the access record, or reactivate it if it exists but is disabled.
 
@@ -389,12 +394,15 @@ class ConfigureMcpServers(BaseTask):
         server: McpServerId is null for a hosted server and the definition's id for
         a custom one. A record linked elsewhere activates the wrong server, so it
         fails rather than counting as done; a changed label only warns.
+
+        True when the record should now be active, so the caller reads it back; False for a
+        failure, a NOT OFFERED reply or a dry run.
         """
         if current is None:
-            self._tooling_create("McpServerAccess", body, label, soft_error=soft_error)
+            record_id = self._tooling_create("McpServerAccess", body, label, soft_error=soft_error)
             if self._last_soft_error:
                 self.unavailable.append(label)
-            return
+            return record_id is not None
         expected_server = body.get("McpServerId") or None
         if (current.get("McpServerId") or None) != expected_server:
             message = (
@@ -404,7 +412,7 @@ class ConfigureMcpServers(BaseTask):
             )
             self.failed.append(message)
             self.logger.error(f"  FAILED    {message}")
-            return
+            return False
         if current.get("MasterLabel") and current["MasterLabel"] != body["MasterLabel"]:
             self.logger.warning(
                 f"  label     {label}: org has '{current['MasterLabel']}', "
@@ -413,12 +421,13 @@ class ConfigureMcpServers(BaseTask):
         if current.get("Active"):
             self.skipped.append(label)
             self.logger.info(f"  already   {label}")
+            return True
         else:
             # A refusal carrying the same not-offered marks as a create is NOT OFFERED here
             # too; any other rejection still fails. That the platform refuses a reactivation
             # with those marks is not measured: no disabled access record to a refused server
             # has been seen. [inferred]
-            self._tooling_update(
+            updated = self._tooling_update(
                 "McpServerAccess",
                 current["Id"],
                 {"Active": True},
@@ -427,6 +436,32 @@ class ConfigureMcpServers(BaseTask):
             )
             if self._last_soft_error:
                 self.unavailable.append(label)
+            return updated
+
+    def _read_back_access(self, expected: Dict[str, Tuple[str, Optional[str]]]):
+        """After the writes, each expected DeveloperName must be stored once, active, and linked
+        to its server (none for a hosted row; measured: the GA rows read back with McpServerId
+        null). A write's success reply is not the check. Any other state is a failure."""
+        if self.dry_run or not expected:
+            return
+        names = ", ".join(soql_quote(name) for name in expected)
+        rows = self._tooling_query(
+            "SELECT Id, DeveloperName, McpServerId, Active FROM McpServerAccess "
+            f"WHERE DeveloperName IN ({names})"
+        )
+        for name, (label, server_id) in expected.items():
+            found = [r for r in rows if r.get("DeveloperName") == name]
+            if len(found) != 1:
+                problem = f"{len(found)} records"
+            elif not found[0].get("Active"):
+                problem = "inactive"
+            elif (found[0].get("McpServerId") or None) != server_id:
+                problem = f"linked to server {found[0].get('McpServerId')}, expected {server_id or 'none'}"
+            else:
+                continue
+            message = f"{label}: read back after the write, access {name} is {problem}"
+            self.failed.append(message)
+            self.logger.error(f"  FAILED    {message}")
 
     # ─── Custom server ──────────────────────────────────────────────────────
 
@@ -622,7 +657,8 @@ class ConfigureMcpServers(BaseTask):
         # For a CUSTOM server, DeveloperName must EQUAL the definition's
         # DeveloperName. The namespaced form used for hosted servers fails with
         # FIELD_INTEGRITY_EXCEPTION here.
-        self._ensure_access(
+        label = f"access {CUSTOM_SERVER_LABEL} (custom)"
+        if self._ensure_access(
             self._existing_access().get(CUSTOM_SERVER_DEVELOPER_NAME),
             {
                 "DeveloperName": CUSTOM_SERVER_DEVELOPER_NAME,
@@ -630,8 +666,9 @@ class ConfigureMcpServers(BaseTask):
                 "Active": True,
                 "McpServerId": server_id,
             },
-            f"access {CUSTOM_SERVER_LABEL} (custom)",
-        )
+            label,
+        ):
+            self._read_back_access({CUSTOM_SERVER_DEVELOPER_NAME: (label, server_id)})
 
     # ─── Reporting ──────────────────────────────────────────────────────────
 
@@ -895,7 +932,16 @@ class ConfigureMcpServers(BaseTask):
             self.logger.error(f"  FAILED    {label}: {message}")
             return None
 
-        record_id = response.json().get("id")
+        try:
+            record_id = response.json().get("id")
+        except (ValueError, AttributeError):
+            record_id = None
+        if not record_id:
+            # A success status with no id is not a record to build on or count.
+            message = f"{label}: reply {response.status_code} had no id: {response.text[:200]}"
+            self.failed.append(message)
+            self.logger.error(f"  FAILED    {message}")
+            return None
         self.created.append(label)
         self.logger.info(f"  created   {label}  {record_id}")
         return record_id
@@ -966,7 +1012,8 @@ class AssignPermissionSetsIfPresent(AssignPermissionSets):
     Each name is resolved once to one PermissionSet and assigned by its Id: `ns__Name` is that
     namespace's set (the platform's HeadlessToolkitManage is force__HeadlessToolkitManage), and a
     bare name is the un-namespaced set only. A set of the same Name in any other namespace is
-    never assigned."""
+    never assigned. One composite result is required per assignment sent, and every intended
+    user and set pair is read back afterwards."""
 
     def _run_task(self):
         names = self.options["api_names"]
@@ -983,7 +1030,38 @@ class AssignPermissionSetsIfPresent(AssignPermissionSets):
                 f"set, a bare name the un-namespaced one): {', '.join(absent)}")
         if self._perm_ids:
             super()._run_task()
+            self._read_back()
 
     def _get_perm_ids(self):
         # The superclass re-queries by Name, which would pick up every namespace's set of that Name.
         return self._perm_ids
+
+    def _query_existing_assignments(self):
+        self._users = super()._query_existing_assignments()
+        return self._users
+
+    def _insert_assignments(self, records_to_insert):
+        self._submitted = len(records_to_insert)
+        super()._insert_assignments(records_to_insert)
+
+    def _process_composite_results(self, api_results):
+        # The superclass checks only the results it is given: one is needed per assignment sent.
+        if len(api_results) != self._submitted:
+            raise CommandException(
+                f"{self._submitted} permission set assignment(s) sent, {len(api_results)} "
+                "result(s) returned; the rest are unconfirmed")
+        super()._process_composite_results(api_results)
+
+    def _read_back(self):
+        """Every intended user and set pair, newly assigned or already held, must be stored."""
+        users = [user["Id"] for user in self._users]
+        rows = self.sf.query(
+            "SELECT AssigneeId, PermissionSetId FROM PermissionSetAssignment WHERE AssigneeId IN "
+            f"({', '.join(map(soql_quote, users))}) AND PermissionSetId IN "
+            f"({', '.join(map(soql_quote, self._perm_ids))})")["records"]
+        held = {(r["AssigneeId"], r["PermissionSetId"]) for r in rows}
+        missing = [f"{name} for user {user}" for user in users
+                   for perm_id, name in self._perm_ids.items() if (user, perm_id) not in held]
+        if missing:
+            raise CommandException(
+                "Read back after assigning, not held: " + ", ".join(missing))
