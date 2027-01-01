@@ -115,10 +115,11 @@ warn about such a partial match and go on.
 
 ## Download
 
-Without `--output`, the file is named by the base name of the title in the org, in the current folder (a file without an
-extension gets `.bin`). The command checks for an existing destination first: an existing name, a dangling link too, is
-exit 2, unless `DOCGEN_FORCE_OVERWRITE` is exactly `1`. A destination that cannot be examined (a folder without search
-permission, for example) is `cannot write the file`, exit 2, before anything is requested.
+Without `--output`, the file goes to the current folder under the base name of a name from the org: with `--template`, the
+template's name and `.docx`; with `--version-id`, the version's title and extension (`.bin` if it has none). Before it
+asks for a token or the file, the command checks the destination: an existing name, a dangling link too, is exit 2, unless
+`DOCGEN_FORCE_OVERWRITE` is exactly `1`. A destination that cannot be examined (a folder without search permission, for
+example) is `cannot write the file`, exit 2, at the same point. The queries that find the file have run by then.
 The bytes go to a temporary file `.docgen-*` in the destination's folder, which gets its name only when complete: through
 a hard link, or under overwrite by replacing the old file. The saved file has a new file's normal permissions.
 
@@ -194,6 +195,10 @@ Template scripts:
 - A refused cleanup, or a kill that Python cannot catch, leaves the temporary `.docgen-*` file.
 - A title that ends in `/` gives the bare extension as the file's name.
 - An interrupt in the instant the temporary file is made can leave it behind.
+- A destination folder reached through a link with an absolute target, whose real path is near the system's path limit,
+  fails with `File name too long`: exit 2, and nothing is written.
+- If the temporary file cannot be opened for writing after it was made, it is removed, and its descriptor stays open
+  until the command ends.
 - An output name that the terminal's encoding cannot print gives an error from Python, not one line.
 - `download` saves a direct 200 answer as it is; the content is not checked.
 - The REST calls of `manage` have no timeout: a connection that hangs, hangs the command.
