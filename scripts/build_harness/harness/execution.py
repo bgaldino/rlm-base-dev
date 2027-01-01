@@ -271,37 +271,51 @@ def _stream(
     stop_lock = threading.Lock()
     stop_started, stop_ended, finished = Event(), Event(), Event()
     stop_announced = False
-    skipped = 0
+    taken_late: List[str] = []
 
     def _read_stdout(stdout: Any) -> None:
         redact = _OrgPasswordRedactor()
         try:
             for raw_line in stdout:
                 line_queue.put(redact(raw_line.rstrip("\n")))
+                if finished.is_set():  # nobody takes them any more; put first, so that none slips in between
+                    line_queue.queue.clear()
         finally:
             reader_done.set()
 
-    def _report_skipped() -> None:
-        nonlocal skipped
-        if skipped:
-            _report_lines(f"{skipped} lines of output left out here, to end the stop.", on_line)
-            skipped = 0
-
     def _drain() -> bool:
-        """Report the lines that wait now, not those that come meanwhile: a command can print faster than this."""
-        nonlocal skipped
+        """Report the lines that wait now, not those that come meanwhile: a command can print faster than this.
+
+        From the end of a stop on, the lines are left to _report_end, also one that was being taken as it ended."""
         waiting = line_queue.qsize()
         for _ in range(waiting):
             line = line_queue.get_nowait()
+            if stop_ended.is_set():
+                taken_late.append(line)
+                return False
             tail.append(line)
-            if stop_ended.is_set() and line_queue.qsize() >= LINES_REPORTED_AFTER_STOP:
-                skipped += 1
-                continue
-            _report_skipped()
             _announce_stop()
             if on_line is not None:
                 on_line(line)
         return waiting > 0
+
+    def _report_end() -> None:
+        """Report the last lines that wait after a stop, and how many others do.
+
+        All are taken at once. What survives a stop may print on, and taken one by one the lines can come faster
+        than they go: the stop would then last longer the more of them wait."""
+        with line_queue.mutex:
+            waiting = taken_late + list(line_queue.queue)
+            line_queue.queue.clear()
+        left_out = max(0, len(waiting) - LINES_REPORTED_AFTER_STOP)
+        tail.extend(waiting)
+        del waiting[:left_out]
+        _announce_stop()
+        if left_out:
+            _report_lines(f"{left_out} lines of output left out here, to end the stop.", on_line)
+        if on_line is not None:
+            for line in waiting:
+                on_line(line)
 
     try:
         process = subprocess.Popen(
@@ -372,8 +386,10 @@ def _stream(
             _announce_stop()
             if (drained_any or stop_started.is_set()) and not stop_ended.is_set():
                 last_output_at = time.monotonic()
-            if stop_ended.is_set() and process.poll() is None:  # not even a kill ended it, and the warning says so
-                break
+            if stop_ended.is_set():
+                if process.poll() is None:  # not even a kill ended it, and the warning says so
+                    break
+                reader_done.wait(1.0)  # the end of its output; what survives the stop may print on for longer
             if process.poll() is not None:
                 if reader_done.is_set():
                     break
@@ -387,8 +403,10 @@ def _stream(
             if not drained_any:
                 time.sleep(0.05)
         _drain()
-        _report_skipped()
+        if stop_ended.is_set():
+            _report_end()
         finished.set()
+        line_queue.queue.clear()
         watcher.join()
     except BaseException as exc:
         if process.poll() is None:
