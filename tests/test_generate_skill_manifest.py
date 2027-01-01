@@ -23,6 +23,7 @@ import errno
 import io
 import json
 import os
+import subprocess
 import sys
 from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
@@ -1385,6 +1386,49 @@ def test_a_skill_file_that_is_never_readable_is_one_line():
                           and out.count("\n") == 1 and changed_files(before, every_file(root)) == [], (code, out))
 
 
+@contextmanager
+def unsearchable(folder):
+    """As if `folder` had no search permission: nothing below it can be looked up. Patched, so root sees it too."""
+    real_stat = Path.stat
+
+    def denied(self, *args, **kwargs):
+        if folder in self.parents:
+            raise PermissionError(errno.EACCES, NO_PERMISSION, str(self))
+        return real_stat(self, *args, **kwargs)
+
+    Path.stat = denied
+    try:
+        yield
+    finally:
+        Path.stat = real_stat
+
+
+def test_a_folder_that_cannot_be_searched_is_one_line():
+    """Discovery, not the read, is what fails here: same line, exit 1 and no file changed."""
+    listed = ALPHA.replace("skills/alpha/gone.md", "skills/alpha/private/data.json")
+    for folder, named, entries in (("skills/beta", "skills/beta/SKILL.md", [ALPHA, BETA]),
+                                   ("skills/delta/ref", "skills/delta/ref/one.md", [ALPHA, BETA]),
+                                   ("skills/alpha/private", "skills/alpha/private/data.json", [listed, BETA])):
+        for git in (False, True):
+            if git and folder == "skills/alpha/private":
+                continue  # git lists the file, so this is the case above
+            for argv in ((), ("--check",)):
+                with TemporaryDirectory() as tmp:
+                    root = Path(tmp).resolve()
+                    tree(root, entries)
+                    if git:
+                        subprocess.run(["git", "init", "-q", str(root)], check=True, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+                    before = every_file(root)
+                    with unsearchable(root / folder):
+                        try:
+                            code, out = index_run(*argv, "--root", str(root))
+                        except OSError as exc:
+                            code, out = "traceback", str(exc)
+                    check(f"one line naming the path, and no file changed: {folder}, git={git}, {argv}",
+                          (code, out) == (1, f"[ERROR] {named} cannot be read ({NO_PERMISSION})\n")
+                          and changed_files(before, every_file(root)) == [], (code, out))
+
+
 def test_a_run_after_a_failed_read_is_like_a_first_run():
     for rel, build in SKILL_FILES.items():
         with TemporaryDirectory() as clean, TemporaryDirectory() as root:
@@ -2512,6 +2556,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=544)
+    harness = Harness("generate_skill_manifest", expected=554)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -102,8 +102,8 @@ Each SKILL.md must also hold a `## Validation Checks` section and, exactly when 
 metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
 Headings in code fences and HTML comments do not count. A missing or misplaced section is
 reported with the metadata problems, and then nothing is written, the manifest included.
-A skill's file that cannot be opened or decoded stops the run there: one line, exit 1,
-nothing written. A folder that cannot be searched still ends in a traceback, as before.
+A skill's file that cannot be opened or decoded, or looked up because its folder cannot be
+searched, stops the run there: one line, exit 1, nothing written.
 The run does not guard against files that appear, vanish or change while it runs, so do not
 edit skills during one.
 When it does write, no file is left empty or half-written: every output is encoded and
@@ -164,10 +164,12 @@ import argparse
 import csv
 import datetime
 import difflib
+import errno
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -223,6 +225,24 @@ def _read_skill_file(path: Path, newline: str | None = None) -> str:
     except (OSError, UnicodeError) as exc:
         reason = getattr(exc, "strerror", None) or str(exc)
         raise UnreadableSkillFile(getattr(exc, "errno", None), reason, str(path)) from exc
+
+
+def _mode(path: Path) -> int | None:
+    """The file mode of `path`, or None when nothing is there.
+
+    Unlike `Path.is_file` and `Path.exists`, a folder that cannot be searched is not an
+    answer: it ends the run, as a file that cannot be read does.
+    """
+    try:
+        return path.stat().st_mode
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+            return None
+        raise UnreadableSkillFile(exc.errno, exc.strerror, str(path)) from exc
+
+
+def _is_file(path: Path) -> bool:
+    return stat.S_ISREG(_mode(path) or 0)
 
 
 def _scalar(value: str) -> str:
@@ -378,7 +398,7 @@ def _listed_files(root: Path, under: str = SKILLS_DIR) -> set[str] | None:
                          capture_output=True, text=True, env=env).stdout.strip()
     if not top or Path(top).resolve() != root.resolve():
         return None  # root is inside some other repository, not its own work tree
-    return {rel for rel in out.split("\0") if rel and (root / rel).is_file()}
+    return {rel for rel in out.split("\0") if rel and _is_file(root / rel)}
 
 
 def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
@@ -386,7 +406,7 @@ def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
     if listed is not None:
         return sorted({rel.split("/")[1] for rel in listed
                        if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
-    return sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
+    return sorted(p.name for p in (root / SKILLS_DIR).glob("*") if _mode(p / "SKILL.md") is not None)
 
 
 def _fields(entry: list[str]) -> list[tuple[str, int, int]]:
@@ -451,7 +471,7 @@ def _folder_files(root: Path, skill_id: str, excluded: set[str],
         candidates = [rel for rel in listed if rel.startswith(prefix) and rel.endswith(".md")]
     else:
         candidates = [p.relative_to(root).as_posix() for p in (root / prefix).rglob("*.md")
-                      if p.is_file()]
+                      if _is_file(p)]
     return sorted(rel for rel in candidates if rel != prefix + "SKILL.md" and rel not in excluded)
 
 
@@ -467,7 +487,7 @@ def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str], root:
     """
     kept = [(value, line) for value, line in declared
             if not value.startswith(folder_prefix)
-            or (((root / value).exists() or value in on_disk) and value not in excluded)]
+            or ((_mode(root / value) is not None or value in on_disk) and value not in excluded)]
     seen = {value for value, _ in kept}
     new = [value for value in on_disk if value not in seen]
     unsafe = [value for value in new if not _SAFE_PLAIN.fullmatch(value)]
