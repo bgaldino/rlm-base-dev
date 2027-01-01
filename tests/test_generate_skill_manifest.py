@@ -1845,6 +1845,17 @@ def test_a_comment_does_not_hide_a_key():
                     code, out = index_run(*mode, "--root", root)
                     check(f"{label} under a comment with {len(indent)} spaces before it is still read "
                           f"({mode or 'write'})", code == 1 and text in out, (code, out))
+    for indent in ("\t", "  \t"):  # YAML refuses a tab there, so the parser does too
+        with TemporaryDirectory() as root:
+            org_tree(root, {}, declared=None)
+            index_skill(root, "w", ['area: "knowledge"', 'title: "W"', 'router: "R"', *DOORS_META, "@"])
+            page = Path(root, "skills/w/SKILL.md")
+            page.write_text(page.read_text(encoding="utf-8").replace("  @\n", f"{indent}# note\n"),
+                            encoding="utf-8")
+            for mode in ((), ("--check",)):
+                code, out = index_run(*mode, "--root", root)
+                check(f"a comment after {indent!r} is refused ({mode or 'write'})",
+                      code == 1 and "'# note' under `metadata:` is not a one-line" in out, (code, out))
 
 
 def test_the_org_needs_exception_is_still_needed():
@@ -2349,6 +2360,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=512)
+    harness = Harness("generate_skill_manifest", expected=516)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

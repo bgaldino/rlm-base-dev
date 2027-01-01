@@ -1002,8 +1002,8 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
         return {}
     found: dict[str, str] = {}
     for line in front[starts[0] + 1:]:
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue  # a comment, at any indent, does not end the map: YAML reads on below it
+        if not line.strip() or re.match(" *#", line):
+            continue  # a comment does not end the map: YAML reads on below it (and refuses a tab before it)
         if not line[0].isspace():
             break
         match = _METADATA_KEY.match(line)
