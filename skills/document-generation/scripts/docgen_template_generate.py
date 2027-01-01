@@ -34,7 +34,7 @@ sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
-    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query  # noqa: E402
+    from _odt_cli import OdtArgumentParser, OneOrg, check_org, run_query, stop  # noqa: E402
     from _soql import soql_escape  # noqa: E402
     from docgen_odt_create import create_record  # noqa: E402
 finally:
@@ -222,13 +222,18 @@ def main():
     parser.add_argument("--json", action="store_true", dest="json_output",
                         help="Output full DGP record as JSON on completion")
     parser.add_argument("--timeout", type=int, default=120,
-                        help="Max seconds to poll (default: 120)")
+                        help="Max seconds to poll, 1 or more (default: 120)")
     parser.add_argument("--no-convert", action="store_true",
                         help="Generate .docx only, skip PDF conversion")
     parser.add_argument("--dry-run", action="store_true",
                         help="Print the DGP payload without creating a DocumentGenerationProcess")
 
     args = parser.parse_args()
+    for option, value in (("--record-id", args.record_id), ("--template-id", args.template_id)):
+        if not value.strip():
+            stop(f"{option} is blank, as an unset shell variable gives; give the record's id")
+    if args.timeout < 1:
+        stop(f"--timeout must be 1 or more, got: {args.timeout}")
     check_org(args.target_org)
 
     template = resolve_template(args.template_id, args.target_org)

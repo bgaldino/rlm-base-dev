@@ -1416,6 +1416,19 @@ class TestTemplateGenerate:
         ran = generate(*words)
         assert (ran.code, ran.calls, ran.out) == (2, [], "")
 
+    @pytest.mark.parametrize("more", [[], ["--dry-run"]])
+    @pytest.mark.parametrize("words, says", [
+        (["--record-id", ""], "--record-id is blank"), (["--record-id", " "], "--record-id is blank"),
+        (["--template-id", ""], "--template-id is blank"), (["--template-id", "\t"], "--template-id is blank"),
+        (["--timeout", "0"], "--timeout must be 1 or more, got: 0"), (["--timeout", "-5"], "--timeout must be 1 or more, got: -5")])
+    def test_blank_id_or_no_time_to_wait_reaches_no_org(self, generate, words, says, more):
+        ran = generate(*self.ORG, *words, *more)
+        assert (ran.code, ran.calls, ran.out, ran.err.count("\n")) == (2, [], "", 1) and says in ran.err
+
+    def test_shortest_time_to_wait(self, generate):
+        ran = generate(*self.ORG, "--timeout", "1")
+        assert ran.code == 0 and "Document generated successfully." in ran.out
+
     @pytest.mark.parametrize("words", [ORG, [*ORG, "--dry-run"]])
     def test_org_is_checked_before_any_other_call(self, generate, words):
         ran = generate(*words, sf=False)
