@@ -79,7 +79,8 @@ it, and options are spelled out in full.
 | template_extract_tokens | done, also when the template and the mapper differ | a mapper the org does not hold, or a failed query | wrong options, a template that is missing or not a readable `.docx`, no `sf` CLI, or an org that cannot be read |
 | template_build | done | the work failed | wrong options or no command, a layout file or a `.docx` that is missing or cannot be read, a layout or `--tokens` that is not a JSON object, or no `python-docx` package |
 
-`docgen_template_manage.py` exits 130 when stopped with Ctrl-C. `--help` prints each script's own statement of these.
+`docgen_template_manage.py` exits 130 when stopped with Ctrl-C; during the final activation it may instead print a
+recovery command, or send the activation again. `--help` prints each script's own statement of these.
 
 ## Writes and dry runs of the template scripts
 
@@ -89,17 +90,17 @@ It reads the org, writes nothing and prints a line that starts `[DRY RUN]`: `Wou
 first if it has no link`, `Would create this DocumentTemplate...` or `Would write these fields...`, the last two followed
 by the values. A template already in the asked state is reported as such, with exit 0.
 
-`docgen_template_generate.py --dry-run` prints the template, the record, the type and `Dry-run DGP payload:` with the
-JSON it would send, and creates no process.
-
-A write counts only with proof. For a CLI write: exit 0, `status` 0, `success` true and the record's id. For a REST
+A `manage` write counts only with proof. For a CLI write: exit 0, `status` 0, `success` true and the record's id. For a REST
 create or upload: status 201, `success` true and the id; the activation in `create` answers 204. For a change of an
-existing record the id must be that record's (first 15 characters). Otherwise the exit is 1 and one of two lines prints:
+existing record the id must be that record's (first 15 characters). Otherwise one of two lines prints:
 
 - `ERROR: <what> was refused, and nothing was written`, with the error code. Only for a REST 4xx answer whose list of
   errors has a code in every entry, so only for a create, an upload or the activation in `create`.
 - `ERROR: <what> is not proven: the record may exist or be changed, so check the org before running again`, for every
   other case, any failed CLI write among them. A CLI that is not found says that the call was not sent.
+
+The exit is then 1. When it is the final activation of `update --reactivate` or `replace` that is not proven, the
+script reads the template back, and the exit code follows what it reads.
 
 No write is sent a second time, with one exception: an activation that Ctrl-C interrupts in `update --reactivate` or
 `replace` is sent again when the template reads inactive. When that read fails, nothing is sent, the command that puts
@@ -112,6 +113,10 @@ text for a process that ended in failure.
 `upload` and `replace` make the template's link to its file when it is missing. A library file whose title only starts
 with the template's name is exit 2, with its id: give it as `--content-doc-id` if it is the one. `status` and `download`
 warn about such a partial match and go on.
+
+`docgen_template_generate.py --dry-run` prints the template, the record, the type and `Dry-run DGP payload:` with the
+JSON it would send, and creates no process. Without it, the process counts as created when the CLI exits 0 and its answer
+shows success and an id; otherwise the line says that it "is not shown to be created" and the exit is 1.
 
 ## Download
 
@@ -176,10 +181,10 @@ All five:
 
 ## Reading a refusal
 
-A refused record shows the org's error code and field names, not its sentence. A code is shown only in capitals,
+A refused creation of a record shows the org's error code and field names, not its sentence. A code is shown only in capitals,
 digits and underscores (at most 60 characters), and a field name only when it starts with a letter, has at most 80
 characters and is not shaped like a record id. To see the full sentence, repeat the one
-refused call by hand with `sf api request rest` (`--method POST`, the record as `--body`, the same path and
+refused creation by hand with `sf api request rest` (`--method POST`, the record as `--body`, the same path and
 `--target-org`). A call that the org then accepts creates the record.
 
 ## Limits
