@@ -8,7 +8,7 @@ here from `SKILL.md`.
 
 Add a Cursor rule when all of these are true:
 
-1. The guidance is useful exactly when editing a predictable file pattern.
+1. The guidance is useful exactly when editing files that one or more glob patterns can name.
 2. Forgetting the guidance commonly causes review churn or unsafe changes.
 3. A skill page or an `AGENTS.md` section holds the guidance already. If none does, write it there first.
 
