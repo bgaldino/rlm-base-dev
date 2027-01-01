@@ -9,13 +9,13 @@ demo misbehaves:
     orchestrate  drive aggregation to completion     (loop until journals settle;
                  rating then finishes in DPE batch jobs -- see below)
 
-Auth is delegated to the sf CLI -- pass an sf alias or username with --org. No
+Auth is delegated to the sf CLI -- pass an sf alias or username with --target-org. No
 access token is handled here.
 
-    python scripts/qb_usage.py audit --org rlm-base__pr308
-    python scripts/qb_usage.py report --org rlm-base__pr308 --accounts "Robot Resellers"
-    python scripts/qb_usage.py report --org rlm-base__pr308 --as-of 2026-06-15
-    python scripts/qb_usage.py orchestrate --org rlm-base__pr308
+    python scripts/qb_usage.py audit --target-org rlm-base__pr308
+    python scripts/qb_usage.py report --target-org rlm-base__pr308 --accounts "Robot Resellers"
+    python scripts/qb_usage.py report --target-org rlm-base__pr308 --as-of 2026-06-15
+    python scripts/qb_usage.py orchestrate --target-org rlm-base__pr308
 
 The companion Apex lives in scripts/apex/:
     consumeUsageProfile.apex  record usage        (run BEFORE orchestrating)
@@ -169,7 +169,7 @@ def nested(record, *path):
 # audit -- design time
 # ----------------------------------------------------------------------
 def cmd_audit(args):
-    org = args.org
+    org = args.target_org
     # Scoped to QB_USAGE_SKUS. Unscoped this pulled every usage product in the org,
     # so on a build that also carries q3/mfg data the loop evaluated those against
     # QuantumBit assumptions and could return a nonzero result for unrelated rows.
@@ -379,7 +379,7 @@ def overlaps_day(bucket, day):
 
 
 def cmd_report(args):
-    org = args.org
+    org = args.target_org
     accounts = args.accounts or [None]
 
     for acct in accounts:
@@ -595,7 +595,7 @@ def print_resume_subscriber(org):
 
 
 def cmd_orchestrate(args):
-    org = args.org
+    org = args.target_org
     # Before anything is sent: without the class START_ORCH does not compile, and the
     # error names an unknown type, not what is missing or where it comes from.
     problems = usage_tools_problems(
@@ -814,17 +814,35 @@ def cmd_orchestrate(args):
             os.remove(tmp)
 
 
+class OrgOptionParser(argparse.ArgumentParser):
+    """The error for the old `--org` is one line that names the new option."""
+
+    def __init__(self, **options):
+        super().__init__(**options)
+        self._given = []
+
+    def parse_known_args(self, args=None, namespace=None):
+        self._given = list(sys.argv[1:] if args is None else args)
+        return super().parse_known_args(args, namespace)
+
+    def error(self, message):
+        if any(word == "--org" or word.startswith("--org=") for word in self._given):
+            print("ERROR: --org is now --target-org; give the org with --target-org", file=sys.stderr)
+            sys.exit(2)
+        super().error(message)
+
+
 def main():
-    ap = argparse.ArgumentParser(
+    ap = OrgOptionParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     a = sub.add_parser("audit", help="design-time audit of every usage product")
-    a.add_argument("--org", required=True, help="sf CLI alias or username")
+    a.add_argument("--target-org", required=True, help="sf CLI alias or username")
     a.set_defaults(func=cmd_audit)
 
     r = sub.add_parser("report", help="runtime buckets, drawdown and rated amounts")
-    r.add_argument("--org", required=True)
+    r.add_argument("--target-org", required=True)
     r.add_argument("--accounts", nargs="*", help="account names (default: all)")
     r.add_argument("--as-of", type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
                    help="list only the buckets whose effective period overlaps this UTC day "
@@ -832,7 +850,7 @@ def main():
     r.set_defaults(func=cmd_report)
 
     o = sub.add_parser("orchestrate", help="drive usage orchestration to convergence")
-    o.add_argument("--org", required=True)
+    o.add_argument("--target-org", required=True)
     o.add_argument("--passes", type=int, default=8)
     o.add_argument("--interval", type=int, default=90, help="seconds between passes")
     o.add_argument("--quiet-window", type=int, default=60,
