@@ -123,6 +123,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -160,6 +161,26 @@ CALC_FAILED = {
 
 class StepError(RuntimeError):
     """A step failed in a way that should stop this account's chain."""
+
+
+class OneOrg(argparse.Action):
+    """Refuse an org option given twice, of which argparse would keep the last without a word, a blank one, and one
+    with a control character in it, such as a line break. That value is not printed. Each error is one line."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+
+        def refuse(why):  # argparse's own form, without the usage text that parser.error() prints first
+            parser.exit(2, f"{parser.prog}: error: {name} {why}\n")
+
+        if hasattr(namespace, mark):
+            refuse("is given more than once; give it once")
+        if not (value or "").strip():
+            refuse("is blank, as an unset shell variable gives; name an org")
+        if any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in value):
+            refuse("holds a control character, such as a line break or a tab; give the org's alias or username")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
 
 
 class OrgOptionParser(argparse.ArgumentParser):
@@ -1231,8 +1252,8 @@ def build_one(org, account, args):
 
 def main():
     ap = OrgOptionParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--target-org", required=True, help="sf CLI alias or username")
+                                 formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", default=DEFAULT_ACCOUNTS,
                     help=f"comma-separated account names (default: {DEFAULT_ACCOUNTS})")
     ap.add_argument("--sku", default=DEFAULT_SKU, help=f"product StockKeepingUnit; a product without one can't be used (default: {DEFAULT_SKU})")
@@ -1321,7 +1342,7 @@ def main():
                          "which the first write's own Apex reads")
     args = ap.parse_args()
     for option, value in (("--timeout", args.timeout), ("--interval", args.interval)):
-        if value < 1:  # found only after the Opportunity or the Quote exists otherwise
+        if value < 1:  # else a poll fails after the first write, or (--interval 0) never pauses
             ap.exit(2, f"{ap.prog}: error: {option} must be 1 or more, got {value}\n")
     if args.ramp_years < 0 or any(q < 1 for q in args.ramp_quantities or []):
         ap.error("--ramp-years and every --ramp-quantities value must be positive")
