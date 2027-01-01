@@ -198,3 +198,8 @@ An anchor that is itself bound to the account can't be the pack's target: Place 
 - General Quote→Order→**Invoice** demo volume: `skills/txn-data-harness/SKILL.md`
 - REST API reference: `skills/rlm-business-apis/SKILL.md`
 - What to do once the asset exists: [SKILL.md](../SKILL.md) step 2 onward
+
+## Backdated billing check (`verify_backdated_billing.py`)
+
+`<skill_dir>/scripts/verify_backdated_billing.py` builds a backdated asset with this builder, or takes one with `--asset`, and checks
+a change to it through to the invoice. This named variant needs Billing (`billing-license`): it generates and posts invoices.
