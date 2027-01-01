@@ -10,7 +10,7 @@ metadata:
   area: configuration
   title: "Decision Tables"
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
-  version: "2.3.0"
+  version: "2.3.1"
   writes_org: "true"
   destructive: "true"
   min_door: "knowledge"

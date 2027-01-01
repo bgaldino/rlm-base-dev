@@ -3,9 +3,10 @@
 // WHEN TO USE THIS vs RLM_AccountUtilities:
 //   * This script  -- ORG-WIDE, usage-only. Drains the whole usage graph across
 //     every account in a fixed, small number of queries. The right tool for
-//     clearing usage without touching orders, quotes, assets or opportunities. It
-//     does not reopen a period: for another settled demo, reset the accounts and
-//     rebuild their assets.
+//     clearing usage without touching orders, quotes, assets or opportunities.
+//     While no run has closed the period, a clear alone is enough to use it again.
+//     It does not reopen a closed period: for another settled demo after that,
+//     reset the accounts and rebuild their assets.
 //   * RLM_AccountUtilities.delAccountRelatedObjects -- PER-ACCOUNT, full reset.
 //     Removes the account's usage graph *and* its transactional records. That is
 //     the in-org Reset Account action, for admins only (Modify All Data and View
