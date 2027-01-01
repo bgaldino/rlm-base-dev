@@ -9,6 +9,7 @@ last write left. Behaviour against a real org is verified live.
 import contextlib
 import html
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,18 @@ def promotion_steps(library=OURS):
     return steps
 
 
+PLAN_LINES_APPLY = ("A line above about a ProcedurePlanDefinitionVersion (still inactive, or its state not read) "
+                    "still applies: run the command printed for it, or check that plan, before reading any price.")
+PLAN_CHECK = ("Check each procedure plan that uses the procedure, and activate any this run switched off: "
+              "skills/promotions/references/post-spin-runbook.md.")
+
+
+def extra_child(steps):
+    """A step of another name under ApplyPromotions: the removal leaves it under a group it takes out."""
+    child = deepcopy(next(s for s in steps if s["name"] == "ExecutePromotions"))
+    steps.append(dict(child, name="MyOwnPromotionStep", sequenceNumber=9))
+
+
 class Org:
     def __init__(self, libraries=(), default="", steps=(), active=True, saved=AFTER, transactions="true", context=True,
                  procedure=True, default_procedure=SHIPPED_LABEL, procedures=None, tags=SHIPPED_TAGS, variables=(),
@@ -100,6 +113,7 @@ class Org:
         self.rank, self.other_versions = 1, []  # the version's Rank, and the set's other ExpressionSetVersion rows
         self.page_reads, self.queries = 0, []  # reads of the Revenue Settings page, and the SOQL the tasks sent
         self.connect_reads, self.on_read = 0, {}  # Connect GETs of the procedure; read number -> change to its steps
+        self.switches, self.confirms = [], []  # (version Id, active) of each switch of a version, and of each wait
 
     def graph_contexts(self):
         return [] if self.procedure_context is None else [{"id": "11O", "name": self.procedure_context}]
@@ -175,12 +189,22 @@ class Org:
 
 
 class Setup(unittest.TestCase):
-    def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, restore_error=None, **options):
+    def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, restore_error=None,
+                 real_engine=False, activate_error=None, real_validator=False, patch_error=None, confirm_error=None,
+                 off_error=None, health_error=None, health_plan=None, logger=None, **options):
         """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
         then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests. With
-        ``restore_error`` the cycle's restore after a failed mutation fails as the engine reports it."""
+        ``restore_error`` the cycle's restore after a failed mutation fails as the engine reports it. With
+        ``real_engine`` the shared engine runs that cycle, with one procedure plan version PPV1 to switch off and
+        on. With ``activate_error`` every switch-on of the version fails with it. With ``real_validator`` the save
+        checks the graphs it builds with the overlay task's own schema check. With ``patch_error`` the PATCH of the
+        definition fails with it. With ``confirm_error`` the read that confirms a switch-on fails with it, after the
+        switch-on was written. With ``off_error`` the forced switch-off after a failed mutation fails with it. With
+        ``health_error`` the engine's read of the procedure's health after a failure fails with it. With ``health_plan``
+        the engine's own health read runs instead, and the procedure plan PPV1 reads "inactive" or cannot be read
+        ("unread")."""
         t = cls.__new__(cls)
-        t.options, t.logger = dict(options), mock.Mock()
+        t.options, t.logger = dict(options), logger or mock.Mock()
         t.org_config = SimpleNamespace(username="u")
         t.project_config = SimpleNamespace(project__package__api_version="68.0", repo_root=str(REPO),
                                            project__custom__tso=tso)
@@ -201,8 +225,9 @@ class Setup(unittest.TestCase):
         def connect_get(_es_id):
             org.connect_reads += 1
             org.on_read.get(org.connect_reads, lambda steps: None)(org.steps)
-            return {"contextDefinitions": org.graph_contexts(),
-                    "versions": [{"id": "ver", "apiName": "V1", "name": "V1", "versionNumber": 1, "steps": deepcopy(org.steps),
+            return {"apiName": "es", "name": "es", "usageType": "Pricing", "contextDefinitions": org.graph_contexts(),
+                    "versions": [{"id": "ver", "apiName": "V1", "name": "V1", "versionNumber": 1, "rank": 1,
+                                  "steps": deepcopy(org.steps),
                                   "variables": deepcopy(org.variables)}]}
 
         t._get_expression_set_via_connect = connect_get
@@ -228,28 +253,67 @@ class Setup(unittest.TestCase):
                     raise
                 org.active = True
 
-            def patch(_es_id, payload):
+            def patch(_self, _es_id, payload):  # on the overlay task's class: the setup tasks' own override runs
                 org.writes.append(("PATCH",))
+                if patch_error:
+                    raise mod.TaskOptionsError(patch_error)
                 org.steps, org.saved = deepcopy(payload["versions"][0]["steps"]), AFTER
 
             t._get_expression_set_definition_id = lambda _: "esd"
             t._ensure_resource_initialization_type = lambda *_: None
             t._capture_step_labels = lambda *_: {}
-            t._run_activation_cycle, t._patch_expression_set_via_connect = cycle, patch
+            if real_engine:
+                t._wait_options = lambda: (1, 0)
+                t._cascade_deactivate_procedure_plans = lambda *_, **__: org.writes.append(("PLAN OFF",)) or ["PPV1"]
+                t._cascade_reactivate_procedure_plans = lambda ids, _dry_run: org.writes.append(("PLAN ON", *ids))
+            else:
+                t._run_activation_cycle = cycle
             t._verify_overlay = lambda *_: None
 
-        def activate(_version, active, _dry_run):
-            org.writes.append(("ACTIVATE",))
+        def activate(version_id, active, _dry_run, force=False):
+            org.switches.append((version_id, active))
+            if not active and force and off_error:
+                raise mod.TaskOptionsError(off_error)
+            if active and activate_error:
+                raise mod.TaskOptionsError(activate_error)
+            org.writes.append(("ACTIVATE",) if active or not real_engine else ("DEACTIVATE",))
             org.active = active
 
-        t._set_version_active, t._wait_for_version_state = activate, lambda *_: None
+        def confirm(version_id, active, *_):
+            org.confirms.append((version_id, active))
+            if active and confirm_error:
+                raise mod.TaskOptionsError(confirm_error)
+
+        t._set_version_active, t._wait_for_version_state = activate, confirm
         stand_in = contextlib.nullcontext() if real_save else mock.patch.object(mod.ApplyExpressionSetOverlay, "_run_task",
                                                                                  overlay_task)
-        with stand_in, \
+        sends = (mock.patch.object(mod.ApplyExpressionSetOverlay, "_patch_expression_set_via_connect", patch)
+                 if real_save else contextlib.nullcontext())
+
+        def health(*_, **__):  # on the overlay task's class: the setup tasks' own override runs
+            if health_error:
+                raise mod.TaskOptionsError(health_error)
+            return []
+
+        if health_plan:
+            query = t._soql_query
+
+            def soql(q):
+                if "FROM ProcedurePlanDefinitionVersion" in q:
+                    return [] if health_plan == "unread" else [{"Id": "PPV1", "IsActive": False}]
+                if "FROM ExpressionSetVersion" in q:
+                    return [{"Id": "ver", "IsActive": org.active}]
+                return query(q)
+
+            t._soql_query, t._find_referencing_procedure_plans = soql, lambda _: []
+        reads_health = (mock.patch.object(mod.ApplyExpressionSetOverlay, "_report_procedure_health", health)
+                        if real_save and real_engine and not health_plan else contextlib.nullcontext())
+        with stand_in, sends, reads_health, \
                 mock.patch.object(mod, "read_settings", org.read_settings), \
                 mock.patch.object(mod, "deploy_field", org.deploy_field), \
                 mock.patch.object(mod, "read_default_pricing_procedure", org.read_page), \
-                mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None), \
+                (contextlib.nullcontext() if real_validator else
+                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_definition", lambda *_, **__: None)), \
                 mock.patch.object(mod.ApplyExpressionSetOverlay, "_preflight_validate_overlay_against_definition",
                                   cross_check), \
                 mock.patch("tasks.rlm_promotions.read_settings", org.read_settings):
@@ -528,21 +592,161 @@ class Setup(unittest.TestCase):
         org.api = lambda method, path, **kw: (resp({"records": [None]}) if path == "/query/" and
                                               "FROM RuleLibrary " in kw["params"]["q"] else Org.api(org, method, path, **kw))
         self.refused(org, mod.ManagePromotionExecutionStep, f"Rule library {OURS} is not on this org")
-        org = Org([OURS])  # at the fresh read after the switch-off: refused with the note, before the PATCH
+        org = Org([OURS])  # at the fresh read after the switch-off: refused before the PATCH, the version on again
         org.on_read = {4: lambda _steps: setattr(org, "graph_contexts", lambda: [{"name": 12}, "x"])}
         with self.assertRaisesRegex(Exception, "no context definition whose name could be read.*The procedure is "
-                                               "inactive.*activate_expression_set.py"):
+                                               "active again, unchanged"):
             self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
+        self.assertEqual(org.writes, [("DEACTIVATE",), ("ACTIVATE",)])
+        self.assertTrue(org.active)
+
+    def test_a_refusal_after_the_switch_off_activates_the_unchanged_version_again(self):
+        """A refusal at the save's fresh read, or a placement anchor missing there, comes before any PATCH: the
+        version the run switched off is activated again before the refusal is raised, after the engine has restored
+        the procedure plan it switched off. The message keeps the refusal and says the procedure is active again."""
+        def drop_anchor(steps):
+            steps[:] = [s for s in steps if s["name"] != "Applybundlebasedadjustments"]
+
+        for change, reason in (("context", "RLM_DefaultPricingProcedure is on the context definition My_Context"),
+                               ("anchor", "Placement target step 'Applybundlebasedadjustments' not found")):
+            org = Org([OURS])
+            org.on_read = {4: (lambda _steps, org=org: setattr(org, "procedure_context", "My_Context"))
+                           if change == "context" else drop_anchor}
+            with self.assertRaises(Exception) as caught:
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True)
+            said = str(caught.exception)
+            self.assertRegex(said, f"^{reason}.*The procedure is active again, unchanged: no change to its steps was "
+                                   "sent", change)
+            self.assertNotIn("activate_expression_set.py", said, change)
+            self.assertNotIn("This task changed no promotions setup", said, change)
+            self.assertEqual(org.writes, [("PLAN OFF",), ("DEACTIVATE",), ("DEACTIVATE",), ("PLAN ON", "PPV1"),
+                                          ("ACTIVATE",)], change)
+            self.assertTrue(org.active, change)
+            # the version switched on and waited for is the one that was active, not another
+            self.assertEqual((org.switches[-1], org.confirms[-1]), (("ver", True), ("ver", True)), change)
+        org = Org([OURS])  # the same, with the health read failing: the plans it restored are not confirmed
+        org.on_read = {4: drop_anchor}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True,
+                          health_error="health read failed")
+        self.assertRegex(str(caught.exception), r"^The read of the procedure's health after this refusal failed\. "
+                                                "Placement target step.*is not confirmed: check both")
+        self.assertIn(PLAN_CHECK, str(caught.exception))
+        self.assertNotIn("is active again", str(caught.exception))
+        self.assertEqual(org.writes[-2:], [("PLAN ON", "PPV1"), ("ACTIVATE",)])
+        org = Org([OURS], active=False)  # a version inactive before the run stays as it was, and is not switched on
+        org.on_read = {4: drop_anchor}
+        with self.assertRaisesRegex(Exception, "not found in definition") as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True)
+        self.assertNotIn("is active again, unchanged", str(caught.exception))
+        self.assertIn("The procedure was inactive before this run and stays inactive", str(caught.exception))
+        self.assertNotIn("activate_expression_set.py", str(caught.exception))  # activating it would not restore it
+        self.assertNotIn(("ACTIVATE",), org.writes)
+        self.assertFalse(org.active)
+        org = Org([OURS], active=False)  # the same, with the health read failing: not confirmed, and no stays inactive
+        org.on_read = {4: drop_anchor}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True,
+                          health_error="health read failed")
+        self.assertRegex(str(caught.exception), r"^The read of the procedure's health after this refusal failed\. "
+                                                "Placement target step.*is not confirmed: check both")
+        self.assertIn(PLAN_CHECK, str(caught.exception))
+        self.assertNotIn("stays inactive", str(caught.exception))
+        self.assertNotIn(("ACTIVATE",), org.writes)
+        org = Org([OURS], steps=promotion_steps(), active=False)  # a refusal that carries its own note: it is dropped
+        org.on_read = {4: lambda _steps: setattr(org, "procedure_context", "My_Context")}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True,
+                          health_error="health read failed")
+        self.assertRegex(str(caught.exception), r"^The read of the procedure's health after this refusal failed\. "
+                                                "RLM_DefaultPricingProcedure is on the context definition My_Context"
+                                                ".*is not confirmed: check both")
+        for claim in ("stays inactive", "is inactive", "unchanged"):
+            self.assertNotIn(claim, str(caught.exception))
+        self.assertNotIn(("ACTIVATE",), org.writes)
+
+    def test_a_confirmed_reactivation_keeps_the_procedure_plan_lines(self):
+        """The engine restores the procedure plan it switched off with a write and no read: its own health read can show
+        that plan still inactive, or fail to read it, and return. The reassurance then covers only the version, and the
+        message says a line above about a procedure plan still applies."""
+        def drop_anchor(steps):
+            steps[:] = [s for s in steps if s["name"] != "Applybundlebasedadjustments"]
+
+        for plan in ("inactive", "unread"):
+            org = Org([OURS])
+            org.on_read = {4: drop_anchor}
+            log = mock.Mock()
+            with self.assertRaises(Exception) as caught:
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, health_plan=plan,
+                              logger=log)
+            said = str(caught.exception)
+            logged = str(log.mock_calls)
+            self.assertIn("ProcedurePlanDefinitionVersion PPV1", logged, plan)
+            self.assertIn("The procedure is active again, unchanged", said, plan)
+            self.assertIn("for the ExpressionSetVersion the 'may have partially applied'", said, plan)
+            self.assertIn(PLAN_LINES_APPLY, said, plan)
+            self.assertNotIn("lines above, and any restore command for it there, do not apply", said, plan)
+            self.assertTrue(org.active, plan)
+
+    def test_a_failed_reactivation_after_a_refusal_keeps_the_refusal_and_the_command(self):
+        """The reactivation fails: the message names its class, keeps the refusal's words and the command that
+        activates the procedure again, and is chained from the reactivation's error."""
+        org = Org([OURS])
+        org.on_read = {4: lambda _steps: setattr(org, "procedure_context", "My_Context")}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, activate_error="still off")
+        said = str(caught.exception)
+        self.assertRegex(said, r"^The reactivation after this refusal failed \(TaskOptionsError\)\. "
+                               "RLM_DefaultPricingProcedure is on the context definition My_Context.*is not confirmed: "
+                               "check both.*activate_expression_set.py --target-org <sf_alias_or_username>")
+        self.assertNotIn("The procedure is inactive", said)
+        self.assertNotIn("is active again, unchanged", said)
+        self.assertNotIn("--target-org u ", said)  # the reader names the org
+        self.assertIn("'may have partially applied' and 'half-written' lines above do not apply", said)
+        # the command as printed: the version is the one the engine's line names
+        self.assertIn("run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
+                      "<sf_alias_or_username> --expression-set RLM_DefaultPricingProcedure --version <the "
+                      "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
+                      "(without --no-cascade", said)
+        self.assertIn("Only if the version was active before this run and reads inactive now, run python3", said)
+        self.assertIn(PLAN_CHECK, said)  # the restore or the health read can fail as well: the plans are checked
+        self.assertIn("still off", str(caught.exception.__cause__))
         self.assertEqual(org.writes, [("DEACTIVATE",)])
+        self.assertFalse(org.active)
+
+    def test_a_reactivation_whose_confirmation_fails_does_not_say_the_procedure_is_inactive(self):
+        """The switch-on was written and only the read that confirms it failed: the state is not known. The message
+        says the state is not confirmed, to check it, and the command for when it reads inactive: the same words as
+        when the switch-on itself fails."""
+        org = Org([OURS])
+        org.on_read = {4: lambda _steps: setattr(org, "procedure_context", "My_Context")}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, confirm_error="read timed out")
+        said = str(caught.exception)
+        self.assertEqual(org.writes, [("DEACTIVATE",), ("ACTIVATE",)])
+        self.assertNotIn("The procedure is inactive", said)
+        self.assertNotIn("pricing with it stops until", said)
+        self.assertRegex(said, r"^The reactivation after this refusal failed \(TaskOptionsError\)\. "
+                               "RLM_DefaultPricingProcedure is on the context definition My_Context.*is not confirmed: "
+                               "check both.*reads inactive now.*activate_expression_set.py "
+                               "--target-org <sf_alias_or_username>")
+        self.assertIn("read timed out", str(caught.exception.__cause__))
 
     def test_a_refusal_after_the_switch_off_keeps_its_instructions_when_the_restore_fails(self):
         """The terminal shows the error the cycle raises, not its cause: the refusal's words go into it, with only
         the class of the recovery's error, which the error is chained from."""
-        for change in ("context", "foreign"):
-            org = Org([OURS], steps=promotion_steps(), active=False)
-            org.on_read = {4: (lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")) if change == "context"
-                           else (lambda steps: next(s for s in steps if s["name"] == "ExecutePromotions")
-                                 .update(actionType="PriceRevision"))}
+        reads = {"context": lambda org: lambda _steps: setattr(org, "procedure_context", "My_Context"),
+                 "foreign": lambda org: lambda steps: next(s for s in steps if s["name"] == "ExecutePromotions")
+                 .update(actionType="PriceRevision"),
+                 "anchor": lambda org: lambda steps: steps.remove(next(s for s in steps
+                                                                      if s["name"] == "Applybundlebasedadjustments"))}
+        reasons = {"context": "RLM_DefaultPricingProcedure is on the context definition My_Context",
+                   "foreign": "RLM_DefaultPricingProcedure has a step named ExecutePromotions that is not the one",
+                   "anchor": "Placement target step 'Applybundlebasedadjustments' not found in definition"}
+        for change, reason in reasons.items():
+            # Inactive before the run: the recovery is not confirmed, so the message claims no state.
+            org = Org([OURS], steps=() if change == "anchor" else promotion_steps(), active=False)
+            org.on_read = {4: reads[change](org)}
             with self.assertRaises(Exception) as caught:
                 self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, restore_error="plan PPV1 stays off")
             said = str(caught.exception)
@@ -550,11 +754,24 @@ class Setup(unittest.TestCase):
             self.assertIsInstance(caught.exception.__cause__, mod.TaskOptionsError, change)
             self.assertIn("PPV1", str(caught.exception.__cause__), change)
             self.assertRegex(said, r"^The recovery after this refusal failed as well \(TaskOptionsError\)\. "
-                                   + ("RLM_DefaultPricingProcedure is on the context definition My_Context"
-                                      if change == "context" else "RLM_DefaultPricingProcedure has a step named "
-                                                                  "ExecutePromotions that is not the one")
-                                   + ".*The procedure is inactive.*activate_expression_set.py", change)
+                                   + re.escape(reason) + ".*is not confirmed: check both", change)
+            self.assertNotIn("stays inactive", said, change)
+            self.assertIn("Only if the version was active before this run", said, change)
+            self.assertIn(PLAN_CHECK, said, change)
             self.assertEqual(org.writes, [("DEACTIVATE",)], change)
+        # Active before the run: it is left off, and the message keeps the refusal and the command that activates it.
+        org = Org([OURS], steps=(), active=True)
+        org.on_read = {4: reads["anchor"](org)}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, restore_error="plan PPV1 stays off")
+        said = str(caught.exception)
+        self.assertRegex(said, r"^The recovery after this refusal failed as well \(TaskOptionsError\)\. "
+                               + re.escape(reasons["anchor"]))
+        self.assertIn("activate_expression_set.py --target-org <sf_alias_or_username>", said)
+        self.assertNotIn("stays inactive", said)
+        self.assertIn(PLAN_CHECK, said)
+        self.assertEqual(org.writes, [("DEACTIVATE",)])
+        self.assertFalse(org.active)
 
     def test_a_library_context_that_is_not_text_is_not_shown(self):
         for odd in ({"x": "MARK"}, ["MARK"], 7):
@@ -565,26 +782,20 @@ class Setup(unittest.TestCase):
 
     def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
         """The graph each read returns is the one compared: a change at the preflight's read stops the save before the
-        switch-off, a change at the fresh read after it stops it before the PATCH."""
+        switch-off, a change at the fresh read after it stops it before the PATCH, and the version is on again."""
         for read in (2, 3, 4):  # 2, 3: the two preflights' reads; 4: the fresh one after the switch-off
             org = Org([OURS])
             org.on_read = {read: lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")}
-            said = ("The procedure is inactive, so pricing with it stops.*'half-written' lines above do not apply.*"
-                    "activate_expression_set.py --target-org <sf_alias_or_username> "
-                    "--expression-set RLM_DefaultPricingProcedure --version .* --activate --no-cascade --confirm.*"
-                    "unless a restore command for a procedure plan is printed above" if read == 4
+            said = ("The procedure is active again, unchanged: no change to its steps was sent, so for the "
+                    "ExpressionSetVersion the 'may have partially applied', 'DEACTIVATED', 'still INACTIVE' and "
+                    "'half-written' lines above" if read == 4
                     else "This task changed no promotions setup")
             with self.assertRaisesRegex(Exception, "is on the context definition My_Context.*" + said) as caught:
                 self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
-            self.assertEqual("The procedure is inactive" in str(caught.exception), read == 4, read)
+            self.assertNotIn("The procedure is inactive", str(caught.exception), read)
             self.assertNotIn("--target-org u ", str(caught.exception), read)  # the reader names the org
-            if read == 4:  # the command as printed: the version is the one the engine's line names
-                self.assertIn("run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
-                              "<sf_alias_or_username> --expression-set RLM_DefaultPricingProcedure --version <the "
-                              "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --no-cascade --confirm "
-                              "(without --no-cascade", str(caught.exception))
             self.assertNotIn(("PATCH",), org.writes, read)
-            self.assertEqual(org.writes, [] if read < 4 else [("DEACTIVATE",)], read)
+            self.assertEqual(org.writes, [] if read < 4 else [("DEACTIVATE",), ("ACTIVATE",)], read)
 
     def test_any_context_definition_of_the_procedure_can_be_the_transaction_context(self):
         """A graph with two context definitions: the transaction context as the second passes, none of them refuses."""
@@ -932,6 +1143,66 @@ class Setup(unittest.TestCase):
             self.refused(Org(["Theirs", OURS], steps=deepcopy(steps)), cls,
                          "step named .*ExecutePromotions.* that is not the one this flow writes")
 
+    def test_a_graph_the_schema_check_refuses_at_the_fresh_read_activates_the_unchanged_version_again(self):
+        """The schema check of the merged graph runs after the merge and before the PATCH: a step of another name
+        under ApplyPromotions at the removal's fresh read (GET 3) is left under a group the merge takes out, and the
+        check refuses it. No PATCH was sent, so the version the run switched off is activated again."""
+        org = Org([OURS], steps=promotion_steps())
+        org.on_read = {3: extra_child}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, real_validator=True,
+                          operation="remove")
+        said = str(caught.exception)
+        self.assertIn("The procedure is active again, unchanged: no change to its steps was sent", said)
+        self.assertNotIn("activate_expression_set.py", said)
+        self.assertNotIn(("PATCH",), org.writes)
+        self.assertEqual(org.writes, [("PLAN OFF",), ("DEACTIVATE",), ("DEACTIVATE",), ("PLAN ON", "PPV1"),
+                                      ("ACTIVATE",)])
+        self.assertTrue(org.active)
+        org = Org([OURS], steps=promotion_steps())  # the same run on the real check with no change takes the step out
+        self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, real_validator=True,
+                      operation="remove")
+        self.assertIn(("PATCH",), org.writes)
+        self.assertEqual([s["name"] for s in org.steps], ["Applybundlebasedadjustments"])
+        org = Org([OURS], steps=promotion_steps())  # a failure once the PATCH was tried: the version stays off
+        with self.assertRaisesRegex(Exception, "PATCH refused") as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, real_validator=True,
+                          operation="remove", patch_error="PATCH refused")
+        self.assertNotIn("is active again, unchanged", str(caught.exception))
+        self.assertNotIn(("ACTIVATE",), org.writes)
+        self.assertFalse(org.active)
+
+    def test_a_failed_recovery_of_a_version_inactive_before_the_run_gives_the_plan_check(self):
+        """The version is off before the run and a procedure plan on. The schema check refuses at the removal's fresh
+        read, the forced switch-off fails, so the engine takes the plan off. The message gives the plan check and
+        claims no state of the version."""
+        org = Org([OURS], steps=promotion_steps(), active=False)
+        org.on_read = {3: extra_child}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, real_validator=True,
+                          operation="remove", off_error="switch-off refused")
+        said = str(caught.exception)
+        self.assertEqual(org.writes, [("PLAN OFF",)])
+        self.assertRegex(said, r"^The recovery after this refusal failed as well \(TaskOptionsError\)\. ")
+        self.assertIn(PLAN_CHECK, said)
+        for claim in ("inactive before this run and", "is inactive", "stays inactive", "is active", "unchanged"):
+            self.assertNotIn(claim, said)
+
+    def test_an_unconfirmed_switch_off_is_not_reported_as_inactive(self):
+        """The forced switch-off after the refusal fails, so the version's state is not read back: the
+        message says the state is not confirmed, whatever the state before the run, and never that it is inactive."""
+        for active in (True, False):
+            org = Org([OURS], steps=promotion_steps(), active=active)
+            org.on_read = {3: extra_child}
+            with self.assertRaises(Exception) as caught:
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True,
+                              real_validator=True, operation="remove", off_error="switch-off refused")
+            said = str(caught.exception)
+            self.assertIn("is not confirmed: check both", said, active)
+            for claim in ("is inactive", "stays inactive", "is active", "unchanged"):
+                self.assertNotIn(claim, said, active)
+            self.assertIn(PLAN_CHECK, said, active)
+
     def test_a_step_that_turns_into_another_element_on_a_later_read_is_not_removed(self):
         """The removal's first read finds this flow's step. On the save's preflight read (GET 2), or on its fresh read
         after the switch-off (GET 3), ExecutePromotions is a price revision of the same name, step type and parent.
@@ -940,8 +1211,8 @@ class Setup(unittest.TestCase):
             next(s for s in steps if s["name"] == "ExecutePromotions")["actionType"] = "PriceRevision"
 
         for read, writes, said in ((2, [], "This task changed no promotions setup"),
-                                   (3, [("DEACTIVATE",)], "move it out of ApplyPromotions.*The procedure is inactive.*partially applied' "
-                                                          "and 'half-written' lines above do not apply.*activate_expression_set.py")):
+                                   (3, [("DEACTIVATE",), ("ACTIVATE",)],
+                                    "move it out of ApplyPromotions.*The procedure is active again, unchanged")):
             org = Org([OURS], steps=promotion_steps())
             org.on_read = {read: to_revision}
             with self.assertRaisesRegex(Exception, "step named ExecutePromotions that is not the one this flow writes.*"

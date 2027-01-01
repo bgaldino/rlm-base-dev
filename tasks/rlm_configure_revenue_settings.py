@@ -5,6 +5,9 @@ sets the Create Orders from Quote screen flow, and optionally sets the
 Create Contracts from Quote and Manage Assets flows. Must run after all
 data/metadata is deployed and before decision table refresh.
 Asset Context is configured separately via enable_constraints_settings.
+Without a pricing_procedure option, a pricing procedure the page already
+selects that is not the shipped one is kept, with a warning; with none
+selected the task checks the shipped one and tries to select it.
 
 Follows the same pattern as rlm_enable_constraints_settings.py.
 """
@@ -36,7 +39,7 @@ def check_pricing_procedure_context(query, label):
     ``query`` is a callable taking SOQL and returning the record list. The
     platform refuses a default pricing procedure whose context definition is
     not SalesTransactionContext__stdctx or an extension of it, and the Robot
-    suite clears the existing default before selecting, so refuse up front.
+    suite clears a selected default before it selects this one, so refuse up front.
     """
     rows = query(
         "SELECT ExpressionSetDefinitionId, ContextDefinitionApiName "
@@ -120,7 +123,8 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
             "description": (
                 "Label of the default Pricing Procedure to set. Must use a "
                 "SalesTransactionContext__stdctx-based context definition; checked "
-                "before Revenue Settings is touched."
+                "before Revenue Settings is touched. Unset: a procedure the page "
+                "already selects is kept, and with none the shipped one is tried."
             ),
             "required": False,
         },
@@ -158,6 +162,15 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
             )
         return response.json().get("records", [])
 
+    def _own_pricing_procedure(self, repo_root):
+        """The pricing procedure Revenue Settings selects when it is not the shipped one, else "". Read in a browser
+        by the reader the promotions tasks use; raises when the page could not be read."""
+        from tasks.rlm_promotions_setup import read_default_pricing_procedure  # that module imports this one
+
+        selected = read_default_pricing_procedure(self.org_config, str(repo_root),
+                                                  unchanged="Revenue Settings was not changed.")
+        return "" if selected in ("", DEFAULT_PRICING_PROCEDURE) else selected
+
     def _run_task(self):
         check_urllib3_for_robot(task_name="ConfigureRevenueSettings")
         org_name = getattr(self.org_config, "username", None)
@@ -171,12 +184,24 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
                 "with --org, or set org_config)."
             )
 
-        check_pricing_procedure_context(
-            self._query,
-            self.options.get("pricing_procedure") or DEFAULT_PRICING_PROCEDURE,
-        )
-
         repo_root = Path(self.project_config.repo_root)
+        pricing_procedure = self.options.get("pricing_procedure")
+        kept = "" if pricing_procedure else self._own_pricing_procedure(repo_root)
+        if kept:
+            # The suite finds the page's pill equal to this label and leaves it selected.
+            pricing_procedure = kept
+            self.logger.warning(
+                "Revenue Settings selects the pricing procedure '%s', not %s; it is kept. To select the "
+                "shipped one while Promotions for Transactions is off, run this task with -o pricing_procedure \"%s\"; "
+                "while it is on, see skills/promotions/references/post-spin-runbook.md#after-a-rebuild.",
+                kept, DEFAULT_PRICING_PROCEDURE, DEFAULT_PRICING_PROCEDURE,
+            )
+        else:
+            # Named on the command line even when it is the shipped one, so that a PRICING_PROCEDURE in an
+            # inherited ROBOT_OPTIONS cannot replace the procedure checked here.
+            pricing_procedure = pricing_procedure or DEFAULT_PRICING_PROCEDURE
+            check_pricing_procedure_context(self._query, pricing_procedure)
+
         suite = self.options.get("suite") or DEFAULT_SUITE
         suite_path = repo_root / suite
         if not suite_path.exists():
@@ -194,9 +219,8 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
             *scratch_org_arguments(self.org_config),
         ]
 
+        cmd.extend(["--variable", f"PRICING_PROCEDURE:{pricing_procedure}"])
         # Pass optional overrides as Robot variables
-        if self.options.get("pricing_procedure"):
-            cmd.extend(["--variable", f"PRICING_PROCEDURE:{self.options['pricing_procedure']}"])
         if self.options.get("usage_rating_procedure"):
             cmd.extend(["--variable", f"USAGE_RATING_PROCEDURE:{self.options['usage_rating_procedure']}"])
         if self.options.get("create_orders_flow"):
@@ -234,9 +258,10 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
                 f"Check {out_path / 'log.html'} for details."
             )
         configured = [
-            "Pricing Procedure", "Usage Rating", "Instant Pricing",
-            "Create Orders Flow",
+            "Usage Rating", "Instant Pricing", "Create Orders Flow",
         ]
+        if not kept:
+            configured.insert(0, "Pricing Procedure")
         if self.options.get("create_contracts_flow"):
             configured.append("Create Contracts Flow")
         if self.options.get("manage_assets_flow"):

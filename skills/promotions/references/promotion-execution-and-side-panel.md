@@ -155,9 +155,14 @@ was still set after a reload. [Measured: 2026-12-28, 264, one Enterprise scratch
 
 The steps below recovered the org by switching promotions off; it prices with this repo's default procedure, and no
 other was tried. They switch promotions off for the whole org, so do not follow them on an org that prices through a
-Promotion Execution step on that library. Do not run `configure_revenue_settings` with its default option there either: it clears the
-org's procedure to select this repo's, and that save is then refused. If the default procedure is blank there, select
-your own procedure again on the Revenue Settings page. [Repo: cumulusci.yml]
+Promotion Execution step on that library. There, `configure_revenue_settings` run without its
+`pricing_procedure` option keeps the org's own procedure selected, with a warning. Do not run it with that
+option naming another procedure there, such as this repo's: it clears the org's procedure to select the one
+named, and that save is refused when the named one has no step. If the
+default procedure is blank there, select your own procedure again on the Revenue Settings page before you run
+the task: with none selected, it checks this repo's context and then tries to select it, and while Promotions
+for Transactions is on the page refuses that save, as above, since this repo's procedure has no step.
+[Repo: tasks/rlm_configure_revenue_settings.py]
 [Repo: robot/rlm-base/tests/setup/configure_revenue_settings.robot] (read from the task and its suite, not run on such
 an org)
 
@@ -169,8 +174,9 @@ an org)
    choice. A deploy that turned `enableGlobalPromotionsForRevenueCloud` off did not clear it either: the default stayed
    stored and the save was still refused. After such a deploy, turn the setting on again with a deploy, then use the
    switch on the page. [Measured: 2026-12-27, 264, one scratch org]
-2. Set this repo's default procedure again: `cci task run configure_revenue_settings --org <cci_alias>`, which also
-   sets this repo's other Revenue Settings values. If your org has its own values there, select only the pricing
+2. Set this repo's default procedure again: with none selected on the page, `cci task run configure_revenue_settings
+   --org <cci_alias>`, which also sets this repo's other Revenue Settings values (with another procedure selected it
+   keeps that one, with a warning). If your org has its own values there, select only the pricing
    procedure on the page instead; that save was accepted with no default library set. Check the page after a reload,
    and reprice the quote that failed.
 3. To have promotions on again, run `prepare_promotions`. Then check that, after a reload, the switch is on and the

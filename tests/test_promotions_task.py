@@ -1208,14 +1208,13 @@ class FlowWiringTests(unittest.TestCase):
         FlowCoordinator.resolve_return_value_options(coordinator, options)
         self.assertEqual(options, {"pricing_procedure": "My_Procedure"})
 
-    def test_a_rebuild_on_its_own_procedure_is_said_to_leave_no_procedure_selected(self):
+    def test_a_rebuild_on_its_own_procedure_is_said_to_keep_it_selected(self):
         for description in (self.cfg["tasks"]["add_promotion_execution_step"]["description"],
                             self.cfg["flows"]["prepare_promotions_default"]["description"]):
-            self.assertRegex(description, r"leaves\s+no procedure selected")
-            self.assertNotIn("unmeasured", description)
-            self.assertIn("With none selected", description)
-            recovery = description[description.index("With none selected"):]
-            self.assertLess(recovery.index("resume"), recovery.index("select your own procedure again"))
+            self.assertRegex(description, r"leaves\s+that procedure and its step alone, and\s+configure_revenue_settings"
+                                          r"\s+keeps it selected")
+            self.assertNotIn("no procedure selected", description)
+            self.assertNotIn("resume", description)
 
     def test_no_other_flow_reaches_the_flows_or_their_tasks(self):
         """With every flag on, tso included, no build sets up promotions."""
