@@ -55,7 +55,7 @@ scenarios file with `build-harness` directly.
    see [pause and resume](../../docs/guides/build-harness.md#pause-at-a-step).
 3. The flags are **build only**. The harness writes them into the run's own copy of
    `cumulusci.yml`; the one in the checkout is never edited. Every other feature flag stays as the
-   branch has it. With `billing_ui=false` the billing pages get the platform's own components.
+   branch has it. With `billing` on and `billing_ui` off, the billing pages get the platform's own components.
 4. Gate any follow-up on the script's **exit code** (the harness's: `0` success, `4`
    paused at a completed step, `10` build failure, `20` configuration error, `30` resume blocked, `2` unknown option, `130` stopped
    by Ctrl-C or `kill`, `1` built but the generated files could not be reverted), not on the

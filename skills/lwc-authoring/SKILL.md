@@ -94,13 +94,13 @@ get rowClass() {
 ### Modal
 
 ```html
-<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="my-modal-title">
+<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="my-modal-title" tabindex="-1">
     <h2 id="my-modal-title">Modal title</h2>
 </section>
 ```
 
-Move focus into the modal when it opens: to its first control, or to the dialog element itself (`tabindex="-1"`)
-when the first control is not a good place to start.
+Move focus into the modal when it opens: to its first control, or to the dialog element itself (it needs the
+`tabindex="-1"`) when the first control is not a good place to start.
 
 ### Tabs
 

@@ -106,6 +106,8 @@ list) is reported like a missing one, since SFDMU needs the `"68.0"` **string** 
 
 ## Values and headers
 
+These are rules for a new or edited file. A few shipped files differ: three cells hold `True`, and six files are empty.
+
 - Write booleans in lowercase: `true` or `false`.
 - Write a date as `YYYY-MM-DD` and a date and time as `YYYY-MM-DDThh:mm:ss.SSSZ`, where `Z` is the offset: the
   shipped plans write `+0000`.
