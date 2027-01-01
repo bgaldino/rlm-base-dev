@@ -181,7 +181,7 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 Checked on 2026-12-22 and 2026-12-23, after the move. The library held 53 skills, and 54 (with
 `setup`) for the two rows that say "during a session". Those two rows are also the only ones that loaded a
 skill in a session, in Claude Code; the others cover installing, updating and listing. From a clone, a skill was loaded in
-Cursor only ([verification coverage](#verification-coverage)). For a short time after
+Cursor and, on 2027-01-01, in the GitHub Copilot CLI ([verification coverage](#verification-coverage)). For a short time after
 the move the repository kept a link to `skills/` at the old path, `.cursor/skills`. The two
 `npx skills update` results that compare all 53 skills come from the repository without that link; the plugin,
 `npx skills add` and `--discover` results come from when it was there, except the two "during a session" rows.
@@ -363,7 +363,7 @@ checked without the former `.cursor/skills` link:
 | Codex CLI `0.179.0` | Listed once by the CLI's app server, in a fresh clone and a fresh, signed-out Codex home [Measured: 2026-12-23]. No skill was loaded |
 | Cursor desktop app `3.35.4` (installed under the name Grok Build) | Listed once under Settings > Customize > Skills, in a new window on a fresh clone. The `toolchain` entry opens `.claude/skills/toolchain/SKILL.md` with its content. In a new agent chat, `/toolchain verify` selected the skill, and the agent ran its read-only checks and returned its result table; which path it read the skill from was not observed [Measured: 2026-12-23]. That is one read-only invocation of one skill |
 | Cursor Agent CLI `2026.05.01-eea359f` | Asked to list its skills without opening a file, a new signed-in session on a fresh clone named all 57 the library then held once each, from `.claude/skills`, with their descriptions, most cut short. In a second session, asked about a price that stayed stale after a reprice, it read the router and opened `pricing-debug` by itself. Both sessions were read-only [Measured: 2026-12-27] |
-| GitHub Copilot CLI `1.0.129` | Listed once by `copilot skill list`, from `.agents/skills`, in a fresh clone [Measured: 2026-12-23]. Loading a skill in a session is unchecked |
+| GitHub Copilot CLI `1.0.129` | Listed once by `copilot skill list`, from `.agents/skills`, in a fresh clone [Measured: 2026-12-23]. On a later fresh clone the same command listed all 58 the library then held once each; in a new signed-in session there, asked to load `decision-tables`, it returned the skill's heading and its first Quick Rules item word for word. Whether it used its skill tool or read the file was not observed [Measured: 2027-01-01]. That is one read-only load of one skill |
 | GitHub Copilot desktop app (version not recorded) | In a session set to run on the computer, listed once in the `/` command list, in a fresh clone [Measured: 2026-12-23]. In a session set to run in the cloud, that list shows only built-in skills; whether such a session finds the project's skills when it runs is unchecked, and so is loading a skill in either |
 
 These earlier checks were run while the skills were under `.cursor/skills/`. The invocations have
