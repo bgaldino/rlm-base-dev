@@ -169,9 +169,10 @@ class Org:
 
 
 class Setup(unittest.TestCase):
-    def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, **options):
+    def run_task(self, org, cls, tso=False, real_save=False, cross_check=lambda *_: None, restore_error=None, **options):
         """Run ``cls`` on ``org``. The overlay task's save is a stand-in that runs its merge, unless ``real_save``:
-        then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests."""
+        then its own cycle runs, preflight read, switch-off, fresh read, merge and PATCH, on stubbed requests. With
+        ``restore_error`` the cycle's restore after a failed mutation fails as the engine reports it."""
         t = cls.__new__(cls)
         t.options, t.logger = dict(options), mock.Mock()
         t.org_config = SimpleNamespace(username="u")
@@ -212,7 +213,13 @@ class Setup(unittest.TestCase):
             def cycle(**kw):
                 org.writes.append(("DEACTIVATE",))
                 org.active = False
-                kw["mutate"]()
+                try:
+                    kw["mutate"]()
+                except Exception as failure:
+                    if restore_error:  # the engine's words when a restore fails after the mutation failed
+                        raise mod.TaskOptionsError(f"Overlay apply failed, and recovery also failed: {restore_error}"
+                                                   ) from failure
+                    raise
                 org.active = True
 
             def patch(_es_id, payload):
@@ -499,6 +506,23 @@ class Setup(unittest.TestCase):
                                                "inactive.*activate_expression_set.py"):
             self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True)
         self.assertEqual(org.writes, [("DEACTIVATE",)])
+
+    def test_a_refusal_after_the_switch_off_keeps_its_instructions_when_the_restore_fails(self):
+        """The terminal shows the error the cycle raises, not its cause: the refusal's words go into it."""
+        for change in ("context", "foreign"):
+            org = Org([OURS], steps=promotion_steps(), active=False)
+            org.on_read = {4: (lambda _steps, org=org: setattr(org, "procedure_context", "My_Context")) if change == "context"
+                           else (lambda steps: next(s for s in steps if s["name"] == "ExecutePromotions")
+                                 .update(actionType="PriceRevision"))}
+            with self.assertRaises(Exception) as caught:
+                self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, restore_error="plan PPV1 stays off")
+            said = str(caught.exception)
+            self.assertRegex(said, "^Overlay apply failed, and recovery also failed: plan PPV1 stays off "
+                                   + ("RLM_DefaultPricingProcedure is on the context definition My_Context"
+                                      if change == "context" else "RLM_DefaultPricingProcedure has a step named "
+                                                                  "ExecutePromotions that is not the one")
+                                   + ".*The procedure is inactive.*activate_expression_set.py", change)
+            self.assertEqual(org.writes, [("DEACTIVATE",)], change)
 
     def test_a_context_changed_at_any_read_before_the_save_stops_it(self):
         """The graph each read returns is the one compared: a change at the preflight's read stops the save before the

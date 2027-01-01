@@ -126,6 +126,10 @@ def context_refusal(procedure: str, library: Optional[Dict], definition: Optiona
             f"procedure on {TRANSACTION_CONTEXT}, or a copy of one, on the Revenue Settings page and run the flow again.")
 
 
+class SetupRefused(CommandException):
+    """A refusal of this flow's own checks on a procedure read: its text says what to do."""
+
+
 class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     """What the tasks share: reading the org's libraries, default library and pricing procedure."""
 
@@ -156,7 +160,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         wanted = json.loads(OVERLAY.read_text(encoding="utf-8"))["addSteps"]
         foreign = foreign_steps(wanted, steps)
         if foreign:
-            raise CommandException(
+            raise SetupRefused(
                 f"{self._pricing_procedure()} has a step named {', '.join(foreign)} that is not the one this flow "
                 "writes (another step type, action or parent), so this flow neither adds its own nor removes that one. "
                 "Rename that step in the pricing procedure builder, move it out of ApplyPromotions if it sits under "
@@ -169,7 +173,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         before they write, and by the merge of every save that adds the step, on each graph it reads."""
         refusal = context_refusal(self._pricing_procedure(), self._our_library(), definition, self._library_made_later)
         if refusal:
-            raise CommandException(f"{refusal} {self._unchanged_note()}")
+            raise SetupRefused(f"{refusal} {self._unchanged_note()}")
 
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this
@@ -187,6 +191,12 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         self._saving = True
         try:
             super()._run_connect_mutation(**kwargs)
+        except Exception as exc:
+            # A restore that fails after a refusal raises its own error, with the refusal only as the cause, which
+            # the terminal does not show: the refusal's words go into that error.
+            if isinstance(exc.__cause__, SetupRefused) and exc is not exc.__cause__:
+                raise CommandException(f"{exc} {exc.__cause__}") from exc
+            raise
         finally:
             self._saving = False
 
