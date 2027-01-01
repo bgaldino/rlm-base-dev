@@ -823,4 +823,35 @@ for command in ("audit", "report", "orchestrate"):
         check(f"{command} {' '.join(words)} ends exit 2 with one line naming --target-org",
               got == (2, "ERROR: --org is now --target-org; give the org with --target-org\n", []), repr(got))
 
+
+class FirstQuery(Exception):
+    """Ends a real handler at the first thing it asks the org."""
+
+
+def first_org_sent(command):
+    """(the orgs sent, what stopped the run). The handler is the real one; only its queries are fakes."""
+    sent = []
+
+    def fake(org, *args, **kwargs):
+        sent.append(org)
+        raise FirstQuery
+
+    real = (sys.argv, qb.sf_query, qb.sf_rows, qb.usage_tools_problems)
+    sys.argv = ["qb_usage.py", command, "--target-org", "given-org"]
+    qb.sf_query = qb.sf_rows = qb.usage_tools_problems = fake
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            qb.main()
+    except Exception as exc:
+        return sent, type(exc).__name__
+    finally:
+        sys.argv, qb.sf_query, qb.sf_rows, qb.usage_tools_problems = real
+    return sent, None
+
+
+for command in ("audit", "report", "orchestrate"):
+    got = first_org_sent(command)
+    check(f"{command}'s real handler sends the --target-org value with its first query",
+          got == (["given-org"], "FirstQuery"), repr(got))
+
 sys.exit(harness.finish())
