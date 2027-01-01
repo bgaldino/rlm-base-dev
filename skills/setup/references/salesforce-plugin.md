@@ -58,12 +58,12 @@ A skill from that collection does not know this repository's conventions. These 
 - **Org flags.** An `sf` command takes `--target-org` with an `sf` alias or username; a `cci` command takes
   `--org` with a CCI alias. The two keep separate alias lists, so never pass one kind of alias to the other
   ([`AGENTS.md`, Org Identity](../../../AGENTS.md#org-identity-cci-vs-sf-cli)).
-- **Generated UX.** UX metadata that another skill generates (a FlexiPage, layout or profile, for example) is
-  source: put it in `templates/`, and never write or edit it by hand in `unpackaged/post_ux/`. Only this
-  repository's assembler and its drift tool write that folder
-  ([`AGENTS.md`, DO NOT 1](../../../AGENTS.md#do-not--safety-guards)). To bring a change made in an org back,
-  use the drift workflow (`python scripts/ux/ux_tool.py capture-drift`, then `apply-drift`), not a plain
-  retrieve ([`ux-assembly-retrieve.md`](../../repo-integration/references/ux-assembly-retrieve.md)).
+- **Generated UX.** UX metadata (a FlexiPage, layout or profile, for example) is edited in `templates/`, never
+  by hand in `unpackaged/post_ux/`, a folder only this repository's tools write
+  ([`AGENTS.md`, DO NOT 1](../../../AGENTS.md#do-not--safety-guards)). A FlexiPage changed in an org comes back
+  through the drift tool (`python scripts/ux/ux_tool.py capture-drift`, then `apply-drift`), which carries
+  FlexiPages only ([`ux-assembly-retrieve.md`](../../repo-integration/references/ux-assembly-retrieve.md));
+  for any other type, make the change in its file under `templates/`.
 - **SFDMU plan loads.** Load a plan under `datasets/sfdmu/` with this repository's plan tasks (an `insert_*`
   task, `load_sfdmu_data` for a plan that has none, or a flow that runs them), never with a generic data-write
   skill such as `platform-data-manage`. The tasks fail on a rejected row the plan does not expect, where SFDMU
