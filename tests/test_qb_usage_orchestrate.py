@@ -164,7 +164,7 @@ class TimedOrg(FakeOrg):
         return list(answer) + ([] if kept else [other]), None
 
 
-def run(fake, passes=4, quiet_window=60, org_check=None, max_wait=900):
+def run(fake, passes=4, quiet_window=60, org_check=None, max_wait=900, dry_run=False):
     qb.sf_query = fake.query
     qb.sf_rows = fake.rows
     qb.sf_apex = fake.apex
@@ -176,7 +176,7 @@ def run(fake, passes=4, quiet_window=60, org_check=None, max_wait=900):
         try:
             code = qb.cmd_orchestrate(types.SimpleNamespace(
                 target_org="x", passes=passes, interval=90, quiet_window=quiet_window,
-                max_wait=max_wait))
+                max_wait=max_wait, dry_run=dry_run))
         except qb.ApexRunError as exc:
             code, error = None, exc
     return code, out.getvalue(), error
@@ -794,6 +794,24 @@ check("it raises ApexRunError before any Apex is sent",
       code is None and "pending-journal query" in str(error) and fake.apex_runs == 0,
       f"code={code} error={error}\n{out}")
 
+print("--dry-run sends nothing")
+fake = FakeOrg(journals=[3, 0], jobs=[DONE])
+code, out, _ = run(fake, passes=8, dry_run=True)
+check("a dry run runs no Apex, never sleeps, reads no job and exits 0",
+      (code, fake.apex_runs, fake.sleeps, fake.batch_soql) == (0, 0, [], []), f"code={code}\n{out}")
+check("it prints that nothing is sent, the pending count, and the limits of a real run",
+      out.splitlines() == [
+          "dry run on x: nothing is sent and no orchestration is started",
+          "  3 journal(s) pending",
+          "  a real run would start orchestration: up to 8 passes, 90s apart (--passes, --interval); while no journal "
+          "moves, up to 15m00s from the start for a running job (--max-wait); then 60s without a job before the "
+          "rating jobs count as settled (--quiet-window)"], out)
+fake = FakeOrg(journals=[3, 0], jobs=[DONE], missing=["the class is missing"])
+code, out, _ = run(fake, dry_run=True)
+check("with the tools missing a dry run ends as a real run does: exit 3, the same lines",
+      (code, out) == (3, run(FakeOrg(journals=[3, 0], jobs=[DONE], missing=["the class is missing"]))[1])
+      and "Nothing was started." in out and fake.apex_runs == 0, f"code={code}\n{out}")
+
 print("--org is now --target-org")
 
 
@@ -815,6 +833,13 @@ def org_option(func, command, *words):
     return code, err.getvalue(), seen
 
 
+def org_refused(command, why, *words):
+    """Whether main() ended exit 2 with the one line that `why` begins, and never started the command."""
+    code, err, seen = org_option(f"cmd_{command}", command, *words)
+    return (code, seen, err.count("\n")) == (2, [], 1) and err.startswith(
+        f"qb_usage.py {command}: error: --target-org {why}")
+
+
 for command in ("audit", "report", "orchestrate"):
     got = org_option(f"cmd_{command}", command, "--target-org", "x")
     check(f"{command} takes --target-org", got == (0, "", ["x"]), repr(got))
@@ -822,6 +847,33 @@ for command in ("audit", "report", "orchestrate"):
         got = org_option(f"cmd_{command}", command, *words)
         check(f"{command} {' '.join(words)} ends exit 2 with one line naming --target-org",
               got == (2, "ERROR: --org is now --target-org; give the org with --target-org\n", []), repr(got))
+
+    alone = ("--target-org", "x")
+    for words in ((*alone, "--target-org", "y"), ("--target-org=x", "--target-org=x")):
+        check(f"{command}: a second org is refused: {' '.join(words)}",
+              org_refused(command, "is given more than once", *words))
+    for blank in ("", "  "):
+        check(f"{command}: a blank org is refused: {blank!r}",
+              org_refused(command, "is blank", "--target-org", blank))
+    for char in "\n\t\0":
+        words = ("--target-org", f"first{char}second")
+        check(f"{command}: a control character in the org is refused: {char!r}",
+              org_refused(command, "holds a control character", *words))
+        check(f"{command}: and its value is not printed: {char!r}",
+              not any(w in org_option(f"cmd_{command}", command, *words)[1] for w in ("first", "second")))
+    code, _, seen = org_option(f"cmd_{command}", command, "--target", "x")
+    check(f"{command}: a short form of --target-org is refused", (code, seen) == (2, []), repr((code, seen)))
+
+for command, short in (("report", ("--account", "A")), ("orchestrate", ("--pass", "1")), ("orchestrate", ("--dry",))):
+    code, _, seen = org_option(f"cmd_{command}", command, "--target-org", "x", *short)
+    check(f"{command}: a short form of another option is refused: {short[0]}", (code, seen) == (2, []),
+          repr((code, seen)))
+
+got = org_option("cmd_orchestrate", "orchestrate", "--target-org", "x", "--interval", "-1")
+check("orchestrate --interval -1 ends exit 2 with one line before any org call",
+      got == (2, "qb_usage.py orchestrate: error: --interval must be 0 or more, got -1\n", []), repr(got))
+got = org_option("cmd_orchestrate", "orchestrate", "--target-org", "x", "--interval", "0", "--dry-run")
+check("orchestrate --interval 0 --dry-run is fine", got == (0, "", ["x"]), repr(got))
 
 
 class FirstQuery(Exception):

@@ -16,6 +16,7 @@ access token is handled here.
     python scripts/qb_usage.py report --target-org rlm-base__pr308 --accounts "Robot Resellers"
     python scripts/qb_usage.py report --target-org rlm-base__pr308 --as-of 2026-06-15
     python scripts/qb_usage.py orchestrate --target-org rlm-base__pr308
+    python scripts/qb_usage.py orchestrate --target-org <alias> --dry-run    (starts nothing)
 
 The companion Apex lives in scripts/apex/:
     consumeUsageProfile.apex  record usage        (run BEFORE orchestrating)
@@ -67,6 +68,7 @@ import subprocess
 import tempfile
 import sys
 import time
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
@@ -728,6 +730,14 @@ def cmd_orchestrate(args):
             time.sleep(min(args.interval, args.max_wait - waited))
 
     try:
+        if args.dry_run:
+            print(f"dry run on {org}: nothing is sent and no orchestration is started")
+            print(f"  {pending()} journal(s) pending")
+            print(f"  a real run would start orchestration: up to {args.passes} passes, {args.interval}s apart "
+                  f"(--passes, --interval); while no journal moves, up to {minutes(args.max_wait)} from the start "
+                  f"for a running job (--max-wait); then {args.quiet_window}s without a job before the rating jobs "
+                  "count as settled (--quiet-window)")
+            return 0
         print(f"driving orchestration on {org} "
               f"(up to {args.passes} passes, {args.interval}s apart)")
         started = time.monotonic()
@@ -814,6 +824,26 @@ def cmd_orchestrate(args):
             os.remove(tmp)
 
 
+class OneOrg(argparse.Action):
+    """Refuse an org option given twice, of which argparse would keep the last without a word, a blank one, and one
+    with a control character in it, such as a line break. That value is not printed. Each error is one line."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+
+        def refuse(why):  # argparse's own form, without the usage text that parser.error() prints first
+            parser.exit(2, f"{parser.prog}: error: {name} {why}\n")
+
+        if hasattr(namespace, mark):
+            refuse("is given more than once; give it once")
+        if not (value or "").strip():
+            refuse("is blank, as an unset shell variable gives; name an org")
+        if any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in value):
+            refuse("holds a control character, such as a line break or a tab; give the org's alias or username")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 class OrgOptionParser(argparse.ArgumentParser):
     """The error for the old `--org` is one line that names the new option."""
 
@@ -834,23 +864,23 @@ class OrgOptionParser(argparse.ArgumentParser):
 
 def main():
     ap = OrgOptionParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    a = sub.add_parser("audit", help="design-time audit of every usage product")
-    a.add_argument("--target-org", required=True, help="sf CLI alias or username")
+    a = sub.add_parser("audit", allow_abbrev=False, help="design-time audit of every usage product")
+    a.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     a.set_defaults(func=cmd_audit)
 
-    r = sub.add_parser("report", help="runtime buckets, drawdown and rated amounts")
-    r.add_argument("--target-org", required=True)
+    r = sub.add_parser("report", allow_abbrev=False, help="runtime buckets, drawdown and rated amounts")
+    r.add_argument("--target-org", action=OneOrg, required=True)
     r.add_argument("--accounts", nargs="*", help="account names (default: all)")
     r.add_argument("--as-of", type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
                    help="list only the buckets whose effective period overlaps this UTC day "
                         "(default: every bucket, each labelled with its window and shape)")
     r.set_defaults(func=cmd_report)
 
-    o = sub.add_parser("orchestrate", help="drive usage orchestration to convergence")
-    o.add_argument("--target-org", required=True)
+    o = sub.add_parser("orchestrate", allow_abbrev=False, help="drive usage orchestration to convergence")
+    o.add_argument("--target-org", action=OneOrg, required=True)
     o.add_argument("--passes", type=int, default=8)
     o.add_argument("--interval", type=int, default=90, help="seconds between passes")
     o.add_argument("--quiet-window", type=int, default=60,
@@ -861,9 +891,14 @@ def main():
                    help="seconds from the first orchestration call to wait for a running job "
                         "when no journal moves (default 900, 15 minutes); then exit 1. The "
                         "rating jobs that follow are not covered: --passes limits those")
+    o.add_argument("--dry-run", action="store_true",
+                   help="start nothing: after the check for the Apex class and the flow (exit 3 if one is missing), "
+                        "print the count of pending journals and the limits a real run would use, and exit 0")
     o.set_defaults(func=cmd_orchestrate)
 
     args = ap.parse_args()
+    if args.cmd == "orchestrate" and args.interval < 0:  # else the sleep fails after the first orchestration call
+        o.exit(2, f"{o.prog}: error: --interval must be 0 or more, got {args.interval}\n")
     return args.func(args)
 
 
