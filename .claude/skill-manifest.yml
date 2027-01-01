@@ -1196,6 +1196,8 @@ foundations:
         - skills/audit-review/references/external-review-briefing.md
         - skills/audit-review/references/merge-and-review-procedures.md
         - skills/audit-review/references/branch-scope-check.md
+      related_skills:
+        - todo-tracker
 
     - id: doc-consistency
       path: skills/doc-consistency/SKILL.md
