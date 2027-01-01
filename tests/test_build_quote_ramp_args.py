@@ -301,7 +301,7 @@ def plan(lines):
 
 
 DATES = ("--start", "2026-05-01", "--end", "2028-04-30")
-HEAD = "  dry run      nothing is sent; a real run would make these writes, in this order:"
+HEAD = '  dry run      nothing is sent. A real run would attempt this, in order; steps marked "if ..." depend on what the org holds:'
 OPPORTUNITY = "    1. insert Opportunity 'New Opportunity for A': account 'A', close date 2028-04-30"
 QUOTE = ("    2. place Quote 'New Quote For A' on <opportunity id>: lines S, quantity 1, 2026-05-01 to {end}, first selling "
          "model by name, billing Monthly, timing Advance, boundary Anniversary (each as the selling model allows)")

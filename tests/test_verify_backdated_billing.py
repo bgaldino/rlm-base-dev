@@ -586,7 +586,7 @@ def dry_run(*words, rows=({"Id": "001A"},)):
     return code, [step.split(". ", 1)[-1] for step in steps], read, writes
 
 
-PLAN = "dry run: nothing is sent; a real run would take these steps, in this order:"
+PLAN = 'dry run: nothing is sent. A real run would attempt this, in order; steps marked "if ..." depend on what the org holds:'
 BUILD = (f"build the asset: {shlex.quote(sys.executable)} {shlex.quote(vb.BUILDER)} --target-org x --accounts A "
          "--sku QB-API-PROD --start 2026-05-01 --end 2027-04-30 --quantity {} --billing-frequency Monthly --skip-usage-verify")
 FIRST = "generate and post the invoice(s) for the new asset's billing schedules due by 2026-10-28"

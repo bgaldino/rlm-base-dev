@@ -731,7 +731,7 @@ def cmd_orchestrate(args):
 
     try:
         if args.dry_run:
-            print(f"dry run on {org}: nothing is sent and no orchestration is started")
+            print(f'dry run on {org}: nothing is sent. A real run would attempt this; steps marked "if ..." depend on what the org holds.')
             print(f"  {pending()} journal(s) pending")
             if args.passes < 1:
                 print(f"  with --passes {args.passes} no pass would run: a real run starts no orchestration and exits 1")

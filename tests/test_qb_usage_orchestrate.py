@@ -801,7 +801,7 @@ check("a dry run runs no Apex, never sleeps, reads no job and exits 0",
       (code, fake.apex_runs, fake.sleeps, fake.batch_soql) == (0, 0, [], []), f"code={code}\n{out}")
 check("it prints that nothing is sent, the pending count, and the limits of a real run",
       out.splitlines() == [
-          "dry run on x: nothing is sent and no orchestration is started",
+          'dry run on x: nothing is sent. A real run would attempt this; steps marked "if ..." depend on what the org holds.',
           "  3 journal(s) pending",
           "  a real run would start orchestration: up to 8 passes, 90s apart (--passes, --interval); if no journal "
           "moves, up to 15m00s from the start for a running job (--max-wait); then 60s without a job before the "

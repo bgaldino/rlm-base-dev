@@ -1011,7 +1011,7 @@ def main():
             asset = rows[0]["Id"]
         if args.dry_run:
             steps = planned_steps(args, effective, start, end, qty)
-            print("dry run: nothing is sent; a real run would take these steps, in this order:")
+            print('dry run: nothing is sent. A real run would attempt this, in order; steps marked "if ..." depend on what the org holds:')
             for number, step in enumerate(steps, 1):
                 print(f"  {number}. {step}")
             return 0

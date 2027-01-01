@@ -1121,7 +1121,7 @@ def build_one(org, account, args):
     # A group ramp's lines start as segment 1: one Yearly segment of 365 days.
     line_end = (dt.date.fromisoformat(args.start) + dt.timedelta(days=364)).isoformat() if group else args.end
     if args.dry_run:
-        print("  dry run      nothing is sent; a real run would make these writes, in this order:")
+        print('  dry run      nothing is sent. A real run would attempt this, in order; steps marked "if ..." depend on what the org holds:')
         for n, write in enumerate(planned_writes(account, args, line_end), 1):
             print(f"    {n}. {write}")
         return True
