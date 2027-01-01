@@ -11,6 +11,7 @@ import getQuoteHierarchy from "@salesforce/apex/RLM_SetUpQuoteInvocable.getQuote
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
 import previewQuoteLineCounts from "@salesforce/apex/RLM_SetUpQuoteLinePreview.previewQuoteLineCounts";
 import getActiveFavorites from "@salesforce/apex/RLM_FavoriteService.getActiveFavorites";
+import getActiveProductSets from "@salesforce/apex/RLM_FavoriteService.getActiveProductSets";
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
 import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun";
 import getAsyncRunStatus from "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus";
@@ -55,6 +56,11 @@ jest.mock(
   { virtual: true }
 );
 jest.mock(
+  "@salesforce/apex/RLM_FavoriteService.getActiveProductSets",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun",
   () => ({ default: jest.fn() }),
   { virtual: true }
@@ -79,7 +85,6 @@ jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
   "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getSetUpQuoteUiConfig",
-  "RLM_FavoriteService.getActiveProductSets",
   "RLM_FavoriteService.prepareNewFavoriteQuote",
   "RLM_FavoriteService.prepareNewProductSetQuote",
   "RLM_FavoriteService.resolveProductSetTargetCount",
@@ -3533,6 +3538,95 @@ describe("a Favorite whose configuration needs a choice shows its warning", () =
     expect(wiz.selectedRecipeConfigurationWarning).toBe("B names a product that needs a choice");
     wiz.favoriteDeveloperName = "FAV_A";
     expect(wiz.selectedRecipeConfigurationWarning).toBeNull();
+  });
+});
+
+// The cases above read the getters; these mount the real component so the warning must render.
+describe("the configuration warnings are rendered", () => {
+  const mount = () => {
+    const el = createElement("c-rlm-set-up-quote-wizard", {
+      is: RlmSetUpQuoteWizard
+    });
+    document.body.appendChild(el);
+    return el;
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const click = (root, selector) => root.querySelector(selector).click();
+  const clickNext = (root) =>
+    [...root.querySelectorAll("lightning-button")]
+      .find((b) => b.label === "Next")
+      .click();
+
+  afterEach(() => {
+    while (document.body.firstChild) {
+      document.body.removeChild(document.body.firstChild);
+    }
+    [getActiveFavorites, getActiveProductSets, validatePortableCsvImport, previewQuoteLineCounts].forEach(
+      (fn) => fn.mockReset()
+    );
+  });
+
+  test.each([
+    ["FAVORITE", getActiveFavorites, "favorite-name"],
+    ["PRODUCT_SET", getActiveProductSets, "product-set-name"]
+  ])("%s: the selected option's warning is shown on Quote details", async (cardMode, load, step) => {
+    load.mockResolvedValue([
+      { value: "R_A", label: "A", configurationWarning: null },
+      { value: "R_B", label: "B", configurationWarning: "B names a product that needs a choice" }
+    ]);
+    const el = mount();
+    await flush();
+    const root = el.shadowRoot;
+    click(root, '[data-choice="create"]');
+    await flush();
+    click(root, `[data-mode="${cardMode}"]`);
+    await flush();
+    const combo = root.querySelector(`lightning-combobox[data-step="${step}"]`);
+    combo.dispatchEvent(new CustomEvent("change", { detail: { value: "R_B" } }));
+    await flush();
+    expect(root.textContent).toContain("B names a product that needs a choice");
+    combo.dispatchEvent(new CustomEvent("change", { detail: { value: "R_A" } }));
+    await flush();
+    expect(root.textContent).not.toContain("B names a product that needs a choice");
+  });
+
+  test("CSV create: the preview's warning is shown on Review and run", async () => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    previewQuoteLineCounts.mockResolvedValue(
+      JSON.stringify({
+        currentTotal: 0,
+        projectedTotal: 1,
+        newLinesFromHierarchy: 1,
+        configurationWarning: "PROD-A needs a choice with no default"
+      })
+    );
+    const el = mount();
+    await flush();
+    const root = el.shadowRoot;
+    click(root, '[data-choice="create"]');
+    await flush();
+    root.querySelector('lightning-input[data-step="quote-name"]').value = "Q";
+    click(root, '[data-mode="CSV"]');
+    await wait(360); // Next is locked briefly after a card is picked
+    await flush();
+    clickNext(root);
+    await flush();
+    const input = root.querySelector('input[type="file"]');
+    Object.defineProperty(input, "files", {
+      value: [{ name: "a.csv", content: portableCsv("PROD-A") }]
+    });
+    input.dispatchEvent(new CustomEvent("change"));
+    await readers[readers.length - 1].fire();
+    await flush();
+    clickNext(root); // the file's lines go to Large Deal
+    await flush();
+    clickNext(root); // then Review and run
+    await flush();
+    await wait(400); // the preview refresh is debounced
+    await flush();
+    expect(previewQuoteLineCounts).toHaveBeenCalled();
+    expect(root.querySelector("[data-step-heading]").textContent).toBe("Review and run");
+    expect(root.textContent).toContain("PROD-A needs a choice with no default");
   });
 });
 

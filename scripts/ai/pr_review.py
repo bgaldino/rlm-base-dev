@@ -84,8 +84,9 @@ def resolve_repo(repo):
 def fetch_threads(repo, pr):
     """Return all review-thread nodes for the PR, following pagination."""
     owner, name = repo.split("/", 1)
-    cursor, nodes = None, []
+    cursor, nodes, page = None, [], 0
     while True:
+        page += 1
         args = [
             "api", "graphql",
             "-f", f"query={THREADS_QUERY}",
@@ -101,6 +102,12 @@ def fetch_threads(repo, pr):
         if data.get("errors"):
             msgs = "; ".join(e.get("message", str(e)) for e in data["errors"])
             raise SystemExit(f"GraphQL error for PR #{pr} in {repo}: {msgs}")
+        if res.returncode != 0:  # a usable body from a failed call is not a complete read
+            detail = " ".join(res.stderr.split()) or "no error text"
+            raise SystemExit(
+                f"Could not read page {page} of PR #{pr} threads in {repo} "
+                f"(gh exit {res.returncode}): {detail}"
+            )
         pr_node = ((data.get("data") or {}).get("repository") or {}).get("pullRequest")
         if pr_node is None:  # bad repo/auth/network, or PR missing with no errors block
             detail = res.stderr.strip() or res.stdout.strip() or "unknown error"
