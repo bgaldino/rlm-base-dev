@@ -5,8 +5,11 @@ depth computation, pivot detection, array root extraction, SOQL escaping,
 output parsing, and token extraction.
 """
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -351,6 +354,244 @@ class TestFilterFields:
 
     def test_scalar_passthrough(self):
         assert filter_fields(42, {"a"}) == 42
+
+
+# ---------------------------------------------------------------------------
+# document-generation: _odt_cli.py (the org option, the parser, the check before the first org call)
+# ---------------------------------------------------------------------------
+import _odt_cli
+
+
+def _answer(payload, returncode=0, stderr=""):
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    return SimpleNamespace(stdout=text, stderr=stderr, returncode=returncode)
+
+
+ORG_ROW = {"status": 0, "result": {"records": [{"Id": "00D000000000001AAA"}]}}
+
+
+class TestOdtArgumentParser:
+    @staticmethod
+    def parser(required=True):
+        parser = _odt_cli.OdtArgumentParser(description="Text.\n\n  kept as written", prog="tool")
+        parser.add_argument("odt")
+        parser.add_argument("--target-org", action=_odt_cli.OneOrg, required=required)
+        return parser
+
+    def refused(self, capsys, *words, required=True):
+        with pytest.raises(SystemExit) as stopped:
+            self.parser(required).parse_args(list(words))
+        assert stopped.value.code == 2
+        return capsys.readouterr().err
+
+    def test_one_org(self):
+        assert self.parser().parse_args(["x", "--target-org", "o"]).target_org == "o"
+
+    @pytest.mark.parametrize("required", [True, False])
+    @pytest.mark.parametrize("words", [["--org", "o"], ["--org=o"], ["--target-org", "o", "--org", "p"]])
+    def test_old_option_gives_one_line_with_the_new_name(self, capsys, words, required):
+        err = self.refused(capsys, "x", *words, required=required)
+        assert err == "ERROR: --org is now --target-org; give the org with --target-org\n"
+
+    def test_old_option_from_the_command_line(self, capsys, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["tool", "x", "--org", "o"])
+        with pytest.raises(SystemExit) as stopped:
+            self.parser().parse_args()
+        assert stopped.value.code == 2
+        assert "--target-org" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("words", [["--target-org", "o", "--target-org", "p"], ["--target-org=o", "--target-org=o"]])
+    def test_second_org(self, capsys, words):
+        assert "--target-org is given more than once" in self.refused(capsys, "x", *words)
+
+    @pytest.mark.parametrize("blank", ["", "  "])
+    def test_blank_org(self, capsys, blank):
+        assert "--target-org is blank" in self.refused(capsys, "x", "--target-org", blank)
+
+    def test_no_org(self, capsys):
+        assert "--target-org" in self.refused(capsys, "x")
+        assert self.parser(required=False).parse_args(["x"]).target_org is None
+
+    def test_short_form_is_refused(self, capsys):
+        self.refused(capsys, "x", "--target", "o")
+
+    def test_help_keeps_the_text(self):
+        assert "\n  kept as written" in self.parser().format_help()
+
+
+class TestCheckOrg:
+    @pytest.fixture
+    def calls(self, monkeypatch):
+        """A stand-in for `sf`: `calls.answer` is what it gives, and `calls.made` what it was asked."""
+        state = SimpleNamespace(made=[], answer=_answer(ORG_ROW))
+
+        def run(command, **_):
+            state.made.append(command)
+            if isinstance(state.answer, Exception):
+                raise state.answer
+            return state.answer
+
+        monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: f"/bin/{name}")
+        monkeypatch.setattr(_odt_cli.subprocess, "run", run)
+        return state
+
+    @staticmethod
+    def refused(capsys):
+        with pytest.raises(SystemExit) as stopped:
+            _odt_cli.check_org("o")
+        out, err = capsys.readouterr()
+        assert stopped.value.code == 2
+        assert out == "" and err.startswith("ERROR: ") and err.count("\n") == 1
+        return err
+
+    def test_readable_org(self, capsys, calls):
+        _odt_cli.check_org("o")
+        assert capsys.readouterr() == ("", "Org: o\n")
+        assert calls.made == [["sf", "data", "query", "-q", "SELECT Id FROM Organization LIMIT 1",
+                               "--target-org", "o", "--json"]]
+
+    def test_no_sf(self, capsys, calls, monkeypatch):
+        monkeypatch.setattr(_odt_cli.shutil, "which", lambda name: None)
+        assert "not on PATH" in self.refused(capsys)
+        assert calls.made == []
+
+    def test_sf_does_not_start(self, capsys, calls):
+        calls.answer = OSError("bad interpreter")
+        assert "did not start: bad interpreter" in self.refused(capsys)
+
+    def test_refused_sign_in(self, capsys, calls):
+        calls.answer = _answer({"status": 1, "message": "No authorization\nfound for o"}, 1, "Warning: update available")
+        assert "cannot read the org o: No authorization found for o" in self.refused(capsys)
+
+    @pytest.mark.parametrize("payload", [{"status": 0, "result": {"records": []}}, {"status": 0, "result": None}])
+    def test_answer_without_a_row(self, capsys, calls, payload):
+        calls.answer = _answer(payload)
+        assert "no Organization row" in self.refused(capsys)
+
+    def test_answer_that_is_not_json_is_not_printed(self, capsys, calls):
+        calls.answer = _answer("something private")
+        assert "something private" not in self.refused(capsys)
+
+
+# ---------------------------------------------------------------------------
+# document-generation: the reading ODT scripts, each started as a command with a stand-in `sf` alone on PATH
+# ---------------------------------------------------------------------------
+STAND_IN_SF = """#!{python}
+import json, os, sys
+with open(os.environ["SF_LOG"], "a") as log:
+    log.write(json.dumps(sys.argv[1:]) + "\\n")
+if os.environ["SF_REFUSES"]:
+    print(json.dumps({{"status": 1, "message": "No authorization information found"}}))
+    sys.exit(1)
+query = sys.argv[sys.argv.index("-q") + 1]
+for part, rows in json.loads(os.environ["SF_ROWS"]).items():
+    if part in query:
+        break
+else:
+    rows = []
+if rows is None:
+    print(json.dumps({{"status": 1, "message": "the query failed"}}))
+    sys.exit(1)
+print(json.dumps({{"status": 0, "result": {{"records": rows}}}}))
+"""
+
+
+@pytest.fixture
+def start(tmp_path):
+    """Start a script of the skill; gives its exit code, stdout, stderr and the calls that `sf` got."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    log = tmp_path / "calls"
+
+    def run(script, *words, rows=None, sf=True, refuses=False):
+        tool = folder / "sf"
+        tool.unlink(missing_ok=True)
+        if sf:
+            tool.write_text(STAND_IN_SF.format(python=sys.executable))
+            tool.chmod(0o755)
+        log.write_text("")
+        env = {**os.environ, "PATH": str(folder), "SF_LOG": str(log), "SF_REFUSES": "1" if refuses else "",
+               "SF_ROWS": json.dumps({"FROM Organization": [{"Id": "00D000000000001AAA"}], **(rows or {})})}
+        done = subprocess.run([sys.executable, str(SKILL_SCRIPTS / script), *words],
+                              capture_output=True, text=True, env=env, cwd=tmp_path)
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        return SimpleNamespace(code=done.returncode, out=done.stdout, err=done.stderr, calls=calls)
+
+    return run
+
+
+READERS = {
+    "docgen_odt_compare.py": ["A", "B"],
+}
+
+
+@pytest.mark.parametrize("script", sorted(READERS))
+class TestReadersRefuse:
+    @pytest.mark.parametrize("words, says", [
+        (["--org", "o"], "--org is now --target-org"),
+        (["--target-org", "o", "--target-org", "p"], "--target-org is given more than once"),
+        (["--target-org", ""], "--target-org is blank"),
+        ([], "--target-org"),
+    ])
+    def test_wrong_org_option_reaches_no_org(self, start, script, words, says):
+        ran = start(script, *READERS[script], *words)
+        assert (ran.code, ran.calls, ran.out) == (2, [], "")
+        assert says in ran.err
+
+    def test_no_sf(self, start, script):
+        ran = start(script, *READERS[script], "--target-org", "o", sf=False)
+        assert (ran.code, ran.out) == (2, "")
+        assert "not on PATH" in ran.err and ran.err.count("\n") == 1
+
+    def test_unreadable_org_gets_one_call(self, start, script):
+        ran = start(script, *READERS[script], "--target-org", "o", refuses=True)
+        assert (ran.code, ran.out, len(ran.calls)) == (2, "", 1)
+        assert "FROM Organization" in ran.calls[0][3]
+        assert "No authorization information found" in ran.err and ran.err.count("\n") == 1
+
+    def test_mapper_the_org_does_not_hold(self, start, script):
+        ran = start(script, *READERS[script], "--target-org", "o")
+        assert ran.code == 1
+        assert "ODT 'A' not found" in ran.err
+
+    def test_failed_item_query(self, start, script):
+        ran = start(script, *READERS[script], "--target-org", "o",
+                    rows={"FROM OmniDataTransformItem": None, "FROM OmniDataTransform ": [MAPPER]})
+        assert ran.code == 1
+        assert "the query failed" in ran.err
+
+
+MAPPER = {"Id": "0jI000000000001AAA", "Name": "A", "Type": "Extract", "IsActive": True,
+          "InputType": "JSON", "OutputType": "JSON"}
+QUERY_ITEM = {"Id": "0jJ000000000001AAA", "InputObjectName": "Quote", "InputFieldName": "Id", "OutputFieldName": "Quote",
+              "OutputObjectName": "json", "InputObjectQuerySequence": 1, "FilterGroup": 0, "FilterValue": "Id"}
+FIELD_ITEM = {"Id": "0jJ000000000002AAA", "InputFieldName": "Quote:Name", "OutputFieldName": "Title:Name",
+              "OutputObjectName": "json", "OutputCreationSequence": 1}
+
+
+def _names_the_org_once(ran):
+    """The pre-flight is the first call, every call names the org, and `Org:` is on stderr once."""
+    assert "FROM Organization" in ran.calls[0][3]
+    assert all(call[call.index("--target-org") + 1] == "o" for call in ran.calls)
+    return ran.err == "Org: o\n" and "Org: o" not in ran.out
+
+
+class TestCompareOutcome:
+    def compare(self, start, second_items):
+        mapper_b = {**MAPPER, "Id": "0jI000000000002AAA", "Name": "B"}
+        return start("docgen_odt_compare.py", "A", "B", "--target-org", "o", rows={
+            "Name = 'A'": [MAPPER], "Name = 'B'": [mapper_b],
+            f"= '{MAPPER['Id']}'": [QUERY_ITEM, FIELD_ITEM], f"= '{mapper_b['Id']}'": second_items})
+
+    def test_equivalent(self, start):
+        ran = self.compare(start, [QUERY_ITEM, FIELD_ITEM])
+        assert ran.code == 0 and _names_the_org_once(ran)
+        assert "equivalent" in ran.out
+
+    def test_one_item_differs(self, start):
+        ran = self.compare(start, [QUERY_ITEM, {**FIELD_ITEM, "OutputFieldFormat": "Integer"}])
+        assert ran.code == 1 and _names_the_org_once(ran)
+        assert "1 difference(s) found" in ran.out
 
 
 if __name__ == "__main__":
