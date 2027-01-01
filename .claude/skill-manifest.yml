@@ -159,7 +159,7 @@ foundations:
       version: "3.1.0"
       min_door: "knowledge"
       full_doors: "build"
-      org_needs: "qb-catalog,usage-tools,usage-management-license,rate-management-license"
+      org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license,rate-management-license"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
