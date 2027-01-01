@@ -18,8 +18,9 @@ separate Claude-only contract.
 - **Task-specific skills:** pick a skill by task in the router,
   `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
   area), then read the applicable `skills/**` Markdown files. The skills are tool-neutral.
-- **File-specific guidance:** `.cursor/rules/*.mdc` files are Cursor auto-rules,
-  but Claude Code can reuse their guidance manually for matching file types.
+- **File-specific guidance:** before you edit a file, read the skill that the
+  File-Specific Rules table in `skills/README.md` gives for its pattern. The
+  `.cursor/rules/*.mdc` files it lists only point Cursor at those skills.
 - **Cross-repo discovery:** `.claude/skill-manifest.yml` is the manifest for
   resolving shared skills and artifacts across Foundations and related repos.
 - **Automated PR reviews:** drive review threads to **zero unresolved** using
@@ -31,7 +32,6 @@ separate Claude-only contract.
 
 1. `AGENTS.md` (authoritative); `CLAUDE.md` is the symlink entry point for Claude Code
 2. Relevant `skills/**` files
-3. Relevant `.cursor/rules/*.mdc` files
-4. `.claude/skill-manifest.yml` for cross-repo skill resolution
+3. `.claude/skill-manifest.yml` for cross-repo skill resolution
 
 This adapter is only a routing note; it does not override `AGENTS.md`.

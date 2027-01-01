@@ -8,10 +8,9 @@ here from `SKILL.md`.
 
 Add a Cursor rule when all of these are true:
 
-1. The guidance is useful exactly when editing a predictable file pattern.
+1. The guidance is useful exactly when editing files that one or more glob patterns can name.
 2. Forgetting the guidance commonly causes review churn or unsafe changes.
-3. The rule can be short and point to a canonical skill or `AGENTS.md` section.
-4. Non-Cursor agents have an equivalent readable source.
+3. A skill page or an `AGENTS.md` section holds the guidance already. If none does, write it there first.
 
 Create `.cursor/rules/<topic>.mdc` with frontmatter like:
 
@@ -24,17 +23,65 @@ alwaysApply: false
 ---
 ```
 
-Then include:
+Then write a heading, one sentence that names the page to read, and the one to five blocks of it that an agent
+must not miss, as a quote:
 
-- A short heading.
-- 3-6 quick checks.
-- A link to the canonical skill or `AGENTS.md` section.
+```markdown
+# Apex classes
 
-After adding a rule:
+Read `skills/apex-authoring/SKILL.md` before you edit a matching file: it holds the guidance.
 
-1. Add it to the `skills/README.md` File-Specific Rules table, which is
-   the canonical list. `AGENTS.md` needs no edit.
-2. Confirm it does not replace the skill; it should only route or remind.
+From `skills/apex-authoring/SKILL.md`:
+
+> - **DO NOT** bind a raw `String` to an Id field or do DML with `Id = someString`.
+> - **DO NOT** commit `System.debug` or `TEMP DEBUG` blocks.
+```
+
+The rules for a quote, which `scripts/ai/check_rule_quotes.py` (a `pr_gate` check) enforces:
+
+- **A source line stands above it**: ``From `<path>`:`` on a line of its own. The path is `AGENTS.md` or a file in
+  `skills/`; a symbolic link that leads elsewhere is refused. A rule may quote more than one page, each under its own
+  source line.
+- **At most five quoted blocks in a rule, and at least one.** A block is a list item or a paragraph, over as many lines
+  as it needs, up to the next blank line, list marker, heading or line that starts with `|` (a table row). Blocks from
+  all pages count together.
+- **Every line of a quote starts with `> ` in column one.** A bare `>` may separate blocks. The check refuses a line that
+  looks like part of a quote and is not written so: an indented `>`, a `>` inside a list item, a `>` without its space,
+  and text right under a quote with no blank line between. It also refuses a list item or a quote with no text.
+- **A rule holds no code fence and no HTML comment**, in a quote or outside one: a quote in either is not shown as
+  guidance. The check refuses each line that opens or closes a fence, or contains `<!--`.
+- **It is one whole block of that page, word for word.** Part of a block fails, because the part left out can be the
+  exception that changes its meaning. If a block is too long to quote, shorten it in the page. A further paragraph
+  indented under a list item is a separate block that the quote does not cover, so a reviewer reads the page around a
+  quoted bullet.
+- **It stands in that page once.** A block that the page has twice fails. Text in a fenced code block of the page does
+  not count as the page's guidance.
+- **Only whitespace is normalised:** wrapped lines are joined, and a run of spaces counts as one. The list marker is
+  not compared, so `3.` in the page can be `-` in the rule. Copy a link with its target, as the page writes it, although
+  a relative target does not resolve from `.cursor/rules/`: the line above the quote names the page.
+
+The check is not a Markdown parser: it compares lines and blocks as written, and renders nothing. Five limits follow:
+
+- A run of spaces counts as one inside a code span too, so the check does not see a change there.
+- A wrapped line that begins with a list marker, or with a number and a full stop, is read as a new block. A correct
+  quote can then fail, and a quote of the first part alone can pass without the rest of its bullet; wrap the line at
+  another word.
+- Text in an HTML comment of the page counts as the page's text.
+- A code fence of the page ends only at its closing line. After a fence that is never closed (one that ends with its
+  list item, say), the check can take text for code and code for text. The check also measures a closing line's indent
+  from its opening line, where a renderer measures it from the margin, so a run of the fence's characters inside an
+  indented example can end the fence for the check alone, and the example's text then counts as the page's text. Close
+  every fence, and start its closing line in the same column as its opening line.
+- In a rule, a quote counts wherever its line stands, also where a reader sees no quote: inside raw HTML (a `pre`
+  element, say), or after an unusual line separator inside a code span. Write each quote as a plain, visible
+  blockquote, and keep raw HTML out of a rule.
+
+The check looks at the text outside the quotes only for the source lines and for the forms it refuses, so a line such as
+`- >= 5` there is refused too: word it another way. It compares that text with nothing. Keep it to where to read, and
+never to what to do.
+
+After adding a rule, add it to the `skills/README.md` File-Specific Rules table, which is the canonical list, with the
+same file patterns as its `globs`. `AGENTS.md` needs no edit.
 
 ---
 
@@ -78,8 +125,8 @@ client smoke tests below; they do not establish native client discovery.
      confirm a non-Cursor agent can understand the entry conditions, DO NOT
      rules, examples, and validation checks without hidden Cursor context.
 4. **Rule parity**
-   - If a Cursor rule was added, confirm the rule points to the skill and the
-     same guidance is available outside Cursor.
+   - If a page that a Cursor rule quotes changed, run
+     `python scripts/ai/check_rule_quotes.py` and bring the quote into line.
 5. **Doc consistency**
    - Follow `skills/doc-consistency/SKILL.md` before PR.
 

@@ -143,7 +143,7 @@ def cmd_prepare(args):
     }
     # The batch input is regenerable, so it goes to a fresh temp folder by default (one per run, so
     # worktrees and users never share it), never into the private .agents/artifacts/ tree
-    # (.cursor/rules/analysis-artifacts.mdc).
+    # (skills/todo-tracker/references/working-documents.md).
     out_dir = (Path(args.output_dir) if args.output_dir
                else Path(tempfile.mkdtemp(prefix="orphan-fields-")))
     out_dir.mkdir(parents=True, exist_ok=True)

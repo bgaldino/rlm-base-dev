@@ -4,122 +4,26 @@ globs: tasks/**/*.py
 alwaysApply: false
 ---
 
-# CCI Python Task Authoring Rules
+# CumulusCI Python tasks
 
-## DO NOT
+Read `skills/cci-orchestration/references/custom-task-authoring.md` before you edit a matching file: it holds
+the guidance.
 
-- Pass `access_token` to `sf` CLI commands — use `org_config.username`
-- Log access tokens or session IDs
-- Use `org_config.name` (CCI alias) as `--target-org` — use `.username`
-- Write SOQL in loops (batch-query before processing)
-- **Commit a behavioral change to a wrapped Robot Framework suite — or to this wrapper
-  itself — validated only by `robot --dryrun`** (applies when this task runs `robot` via
-  subprocess / imports `tasks.robot_utils`). Dryrun never launches a browser — verify in a
-  **live scratch org** first (`cci task run <robot_task> --org <alias>`), or keep the PR
-  blocked (`blocked: needs-live-verification`). See AGENTS.md DO NOT #9 and
-  `robot-testing/SKILL.md` → Verification.
+From `skills/cci-orchestration/references/custom-task-authoring.md`:
 
-## Base Class Selection
+> - A task that reads `self.org_config` must have `salesforce_task = True`, or cci rejects `--org`: subclass
+>   `BaseSalesforceTask`, or for `sf` CLI use `(SFDXBaseTask, BaseSalesforceTask)`, or set
+>   **`salesforce_task = True`** on a `BaseTask` or `SFDXBaseTask` subclass (`--org` but no OAuth refresh; fine
+>   when it shells out to `sf` or must not fail before running). Without the flag, plain `BaseTask` and bare
+>   `SFDXBaseTask` are for **no-org** tasks only. `tests/test_cci_task_org_option.py` enforces this.
+> - **DO NOT** pass `access_token` as `--target-org` — use `username`
+> - **DO NOT** log access tokens or session IDs
+> - Strings, booleans, numbers (scalar). `-o name value` always arrives as a string, so `-o dry_run False` is
+>   the truthy string `"False"`: never test a boolean option for truthiness
 
-| Need | Base Class | Import |
-|------|-----------|--------|
-| Local task (no org) | `BaseTask` | `cumulusci.core.tasks` |
-| REST/Connect/Tooling API | `BaseSalesforceTask` | `cumulusci.tasks.salesforce` |
-| Calls `sf` CLI against an org | `SFDXBaseTask` + `BaseSalesforceTask` mixin | `cumulusci.tasks.sfdx` |
-| Robot Framework wrapper | `BaseSalesforceTask` | `cumulusci.tasks.salesforce` |
+From `skills/robot-testing/SKILL.md`:
 
-A task that reads `self.org_config` must have `salesforce_task = True` (the
-`BaseSalesforceTask` classes set it), or cci rejects `--org`;
-`tests/test_cci_task_org_option.py` fails the gate otherwise. **Prefer
-`BaseSalesforceTask`** for new org tasks — no keychain boilerplate.
-
-## Import Guard
-
-Always wrap CCI imports so the module can be imported without CCI:
-
-```python
-try:
-    from cumulusci.tasks.salesforce import BaseSalesforceTask
-    from cumulusci.core.exceptions import TaskOptionsError, CommandException
-except ImportError:
-    BaseSalesforceTask = object
-    TaskOptionsError = Exception
-    CommandException = Exception
-```
-
-## Option Definition
-
-Use the `task_options` class dict:
-
-```python
-class MyTask(BaseSalesforceTask):
-    task_options = {
-        "operation": {
-            "description": "What to do",
-            "required": True,
-        },
-        "dry_run": {
-            "description": "Preview without changes",
-            "required": False,
-        },
-    }
-```
-
-Access via `self.options.get("key", default)`.
-
-## `_run_task()` Pattern
-
-All logic goes in `_run_task()`. For REST API tasks:
-
-```python
-def _run_task(self):
-    headers = {
-        "Authorization": f"Bearer {self.org_config.access_token}",
-        "Content-Type": "application/json",
-    }
-    url = f"{self.org_config.instance_url}/services/data/v68.0/query/"
-    resp = requests.get(url, headers=headers, params={"q": soql})
-    resp.raise_for_status()
-```
-
-## Feature Flag Access
-
-```python
-billing = self.project_config.project__custom__billing
-tso = self.project_config.project__custom__tso
-```
-
-## Org Identity — CLI vs REST
-
-- **`sf` CLI calls** (`sf data query`, `sf apex run`, `sf org open`):
-  use `self.org_config.username` as `--target-org`. Never pass `access_token`
-  to CLI commands (fails auth, leaks secrets).
-- **REST API calls** (`requests.get/post/patch`): use
-  `self.org_config.access_token` + `self.org_config.instance_url`.
-- **`self.org_config.name`** returns the CCI alias (e.g. `beta`), NOT
-  the SF CLI alias (`rlm-base__beta`). Use only for logging.
-
-## Coding Standards
-
-- **No SOQL in loops** — batch-query before processing
-- **Bulk DML** — never single-record DML in a loop
-- **Logging** — `self.logger.info()`, `.warning()`, `.error()`
-- **Errors** — `TaskOptionsError` for config, `CommandException` for runtime
-- **Non-fatal tasks** — catch + `self.logger.warning()` (see `StampGitCommit`)
-- **API version** — use `v68.0` (Winter '27 / Release 264) in REST URLs. The branch's `cumulusci.yml` `api_version` is the source of truth; sync REST URL examples to it on each release upgrade (`python scripts/ai/bump_api_version.py` does the sweep).
-
-## Registration in cumulusci.yml
-
-```yaml
-tasks:
-  my_task:
-    group: Revenue Lifecycle Management
-    description: >
-      Specific description of affected objects/APIs.
-    class_path: tasks.my_module.MyTaskClass
-    options:
-      operation: list
-```
-
-For detailed patterns and the full module index, read
-`skills/cci-orchestration/references/custom-task-authoring.md`.
+> - **DO NOT** commit a behavioral robot change (keywords, locators, `Execute JavaScript`/DOM logic, click
+>   targets, wait/assert flow) **or** its Python task wrapper as verified — or merge it — on `robot --dryrun`
+>   alone. Run the affected suite against a live scratch org first. Dryrun never launches a browser. Exempt:
+>   comment/`[Documentation]`-only edits, and resource files with no behavioral change.

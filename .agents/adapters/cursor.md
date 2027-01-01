@@ -16,8 +16,9 @@ file-pattern rule files directly.
   safety and project contract.
 - **Task-specific skills:** use `skills/**` as plain Markdown skill
   files. They are reusable by all tools.
-- **File-specific guidance:** `.cursor/rules/*.mdc` files are Cursor-specific
-  auto-injection rules for matching file patterns.
+- **File-specific guidance:** Cursor attaches a `.cursor/rules/*.mdc` file when a
+  file that matches its pattern is in context. The rule names a skill and quotes a
+  few of its lines: open the skill before you edit.
 - **Cross-repo discovery:** use `.claude/skill-manifest.yml` and
   `scripts/ai/skill_manifest.py` when resolving cross-repo skills or grounding
   artifacts.
@@ -29,8 +30,7 @@ file-pattern rule files directly.
 
 1. `AGENTS.md`
 2. Relevant `skills/**` files
-3. Relevant `.cursor/rules/*.mdc` files
-4. `.claude/skill-manifest.yml` for cross-repo skill resolution
+3. `.claude/skill-manifest.yml` for cross-repo skill resolution
 
-Cursor rule auto-injection adds convenience, but it does not make `.cursor/rules/`
-more authoritative than `AGENTS.md`.
+A rule holds no guidance of its own, so it is not in this list: what it quotes has the
+authority of the page it names.

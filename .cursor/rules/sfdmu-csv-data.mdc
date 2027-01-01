@@ -4,31 +4,20 @@ globs: datasets/sfdmu/**/*.csv
 alwaysApply: false
 ---
 
-# SFDMU CSV Data Rules
+# SFDMU CSV data
 
-## DO NOT
+Read `skills/sfdmu-data-plans/SKILL.md` before you edit a matching file: it holds the guidance.
 
-- Include `Id` fields in CSV (export.json has `excludeIdsFromCSVFiles: true`)
-- Leave empty CSVs without `excluded: true` in export.json
-- Mismatch `$$` column headers with the `externalId` fields
+From `skills/sfdmu-data-plans/SKILL.md`:
 
-## Composite Key Columns (`$$`)
-- Header format: `$$Field1$Parent.Field2` — values concatenate the referenced fields
-- `$$` columns must exactly match the `externalId` fields in the corresponding export.json
-- Drop every empty part from a `$$` value (`A;B;0`, not `A;B;0;`): SFDMU 5.8.0 drops them on the target, so a kept empty part never matches and Upsert duplicates the row
-- SFDMU v5 does NOT write `$$` columns during extraction — run `scripts/post_process_extraction.py` to add them
-
-## Header Alignment
-- CSV headers must match the SOQL SELECT fields in export.json
-- Relationship traversal headers use dot notation: `Product2.StockKeepingUnit`
-- Do not include `Id` fields (export.json has `excludeIdsFromCSVFiles: true`)
-
-## Empty CSVs
-- An empty CSV (header only, no data rows) must have `excluded: true` in export.json
-- Without `excluded: true`, SFDMU treats empty CSV + `deleteOldData: true` as "delete all records"
-- Empty CSVs should still have the header row with a blank second line
-
-## Data Conventions
-- Boolean fields: `true` / `false` (lowercase)
-- Date fields: `YYYY-MM-DD` or `YYYY-MM-DDThh:mm:ss.SSSZ`
-- Lookup fields: Use the parent's externalId value, not the Salesforce ID
+> - `$$` CSV column must match externalId fields exactly.
+> - **A `$$` value drops every empty part:** `A;B;0`, not `A;B;0;` for a blank `UpperBound`, and `QB-API;PCG`,
+>   not `;QB-API;;PCG`. A source value that keeps one never matches, so `Upsert` inserts a duplicate on every
+>   reload. `post_process_extraction.py` and the validator's `--fix-composite-keys` write it this way.
+> - Empty CSV → set `excluded: true` (prevents destructive wipe). See [*Which empty-CSV
+>   remedy*](references/csv-locations-and-remedies.md#which-empty-csv-remedy) — three exist and they are not
+>   interchangeable.
+> - With `excludeIdsFromCSVFiles: true`, omit `Id` from portable CSV headers even when SELECT includes it for
+>   internal matching. Validate the exported projection, not a literal copy of the SOQL field list.
+> - Use LF in the whole file: SFDMU 5.8.0 skipped odd-ending rows, exit 0 [Measured: 2026-12-24, 264, scratch]
+>   ([details](references/v5-bugs.md#rows-skipped-in-a-csv-with-mixed-line-endings)).

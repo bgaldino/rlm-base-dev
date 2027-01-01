@@ -968,7 +968,7 @@ class RuleOwners(unittest.TestCase):
                          "SFDMU Data Plans")
 
     def test_standalone_rule_gets_default(self):
-        self.assertEqual(analyzer.infer_owner("analysis-artifacts.mdc", ""), analyzer.DEFAULT_OWNER)
+        self.assertEqual(analyzer.infer_owner("house-style.mdc", ""), analyzer.DEFAULT_OWNER)
 
     def test_skill_mapped_miss_is_unmapped_not_default(self):
         self.assertEqual(analyzer.infer_owner("bre.mdc", "expression-sets/SKILL.md"),
@@ -1016,8 +1016,10 @@ class RuleOwners(unittest.TestCase):
                          "Revenue Cloud Docs")
         self.assertEqual(analyzer.infer_owner("docgen.mdc", "document-generation/SKILL.md"),
                          "Document Generation")
-        self.assertEqual(analyzer.infer_owner("doc-review.mdc", "doc-consistency/SKILL.md"),
+        self.assertEqual(analyzer.infer_owner("doc-sync.mdc", "doc-consistency/SKILL.md"),
                          "Doc Consistency")
+        self.assertEqual(analyzer.infer_owner("placement.mdc", "todo-tracker/references/working-documents.md"),
+                         "Todo Tracker")
 
     def test_check_fails_when_inference_contradicts_a_recommendation(self):
         real = analyzer.RECOMMENDED_SKILL_RULES
@@ -1039,7 +1041,7 @@ class RuleOwners(unittest.TestCase):
                               equivalent_skill="sfdmu-data-plans/SKILL.md", standalone=False,
                               has_do_not=True, listed_in_skill_readme=True,
                               owner="SFDMU Data Plans"),
-            analyzer.RuleInfo(path="b", name="analysis-artifacts.mdc", globs=(),
+            analyzer.RuleInfo(path="b", name="house-style.mdc", globs=(),
                               equivalent_skill="", standalone=True, has_do_not=True,
                               listed_in_skill_readme=True, owner=analyzer.DEFAULT_OWNER),
         ]

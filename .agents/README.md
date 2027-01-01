@@ -56,12 +56,12 @@ For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
      [discovery guide](../docs/guides/agent-skill-discovery.md) for tested
      clients, symlink limitations, and a plain-file fallback.
 
-4. **`.cursor/rules/` — Cursor-specific rule files with reusable guidance**
-   - Contains `.mdc` files that Cursor can auto-inject based on edited file
-     patterns.
-   - Non-Cursor tools can still read these files manually when working on the
-     same file types; the guidance is reusable, but the auto-injection mechanism
-     is Cursor-specific.
+4. **`.cursor/rules/` — pointers to the skills, for Cursor**
+   - Contains `.mdc` files that Cursor attaches when a file that matches their
+     pattern is in context. Each names the skill that holds the guidance and
+     quotes a few of its lines; it adds no guidance of its own.
+   - Other tools read the skill that the File-Specific Rules table in
+     `skills/README.md` gives for the file pattern.
 
 5. **`.claude/skill-manifest.yml` — optional cross-repo skill manifest**
    - Advertises Foundations skills, grounding artifacts, and cross-repo paths so
@@ -81,8 +81,7 @@ For contributions, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
 1. Direct human/system instructions for the current task.
 2. `AGENTS.md` for repository-wide policy and safety.
 3. Relevant skill files under `skills/` for task-specific workflows.
-4. Relevant `.cursor/rules/` files for file-pattern-specific guidance.
-5. Tool adapter files, including `.github/copilot-instructions.md` and the files
+4. Tool adapter files, including `.github/copilot-instructions.md` and the files
    in `.agents/adapters/`, for mapping a tool to the shared instruction stack.
 
 `REVIEW.md` sits outside this ranking rather than inside it: it governs a different
@@ -137,7 +136,7 @@ guidelines above.
 Keep private tracker payloads and generated working artifacts out of public
 commits. `.agents/artifacts/` is gitignored; authorized maintainers synchronize
 it as a private nested repository. Inside it, placement follows
-`.cursor/rules/analysis-artifacts.mdc` and the private repository's own README;
+[working documents](../skills/todo-tracker/references/working-documents.md) and the private repository's own README;
 its pre-commit hook, once enabled as that README describes, rejects misplaced files.
 
 ### PMOS integration

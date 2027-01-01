@@ -20,8 +20,9 @@ Copilot instruction file.
 - **Task-specific skills:** pick a skill by task in the router,
   `skills/README.md` (the `AGENTS.md` Skill Index lists every skill by
   area), then read the relevant `skills/**` Markdown files. These are tool-neutral.
-- **File-specific guidance:** `.cursor/rules/*.mdc` files are Cursor-specific for
-  injection, but Copilot can reuse their guidance manually.
+- **File-specific guidance:** before you edit a file, read the skill that the
+  File-Specific Rules table in `skills/README.md` gives for its pattern. The
+  `.cursor/rules/*.mdc` files it lists only point Cursor at those skills.
 - **Cross-repo discovery:** `.claude/skill-manifest.yml` supports cross-repo
   skill and artifact resolution.
 - **Automated PR reviews:** drive review threads to **zero unresolved** using
@@ -33,7 +34,6 @@ Copilot instruction file.
 1. `AGENTS.md`
 2. `.github/copilot-instructions.md` as Copilot's adapter pointer
 3. Relevant `skills/**` files
-4. Relevant `.cursor/rules/*.mdc` files
-5. `.claude/skill-manifest.yml` for cross-repo skill resolution
+4. `.claude/skill-manifest.yml` for cross-repo skill resolution
 
 The Copilot instruction file is an entry point; it does not replace `AGENTS.md`.
