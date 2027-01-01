@@ -877,6 +877,7 @@ REFUSALS = [
     (REFUSED, " (INVALID_FIELD, fields: Foo__c)"),
     *((json.dumps([{"errorCode": odd, "fields": ["Foo__c", odd], "message": "MARKER"}]), " (fields: Foo__c)")
       for odd in ("MARKER one", "MARKER\n", "MARKER/x")),
+    (json.dumps([*json.loads(REFUSED), {"errorCode": "SECOND"}]), " (INVALID_FIELD, fields: Foo__c; SECOND)"),
 ]
 
 CHECK_FIRST = ": it may exist, so check the org before running again"
@@ -895,7 +896,8 @@ NO_PROOF = [
     ((1, '{"id": "0jJ000000000009AAA", "success": false}'), NOT_SHOWN), ((1, "{}"), NOT_SHOWN),
     *(((1, json.dumps(odd)), NOT_SHOWN) for odd in (  # a list that is no refusal
         [], ["MARKER"], [{"errorCode": " "}], [{"errorCode": 7}], [{"message": "MARKER"}],
-        [*json.loads(REFUSED), "MARKER"], [*json.loads(REFUSED), {"errorCode": ""}])),
+        [*json.loads(REFUSED), "MARKER"], [*json.loads(REFUSED), {"errorCode": ""}],
+        [{"message": "MARKER"}, *json.loads(REFUSED)])),
     (REFUSED, "the org refused it (INVALID_FIELD, fields: Foo__c)"),
 ]
 
@@ -2049,7 +2051,7 @@ class TestTemplateManage:
                 assert (manage(*words, rest=[answer]).code, files()) == (1, before), (target, answer)
             assert (manage(*words, auth=docgen_template_manage.SfTokenError("MARKER")).code, files()) == (2, before)
             with monkeypatch.context() as patch:
-                patch.setattr(os, "fchmod", fails)  # the temporary file is there by then
+                patch.setattr(os, "fdopen", fails)  # the temporary file is there by then
                 ran = manage(*words)
                 assert (ran.code, files()) == (2, before) and "cannot write the file (No space)" in ran.err
         monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", "1")
@@ -2129,6 +2131,23 @@ class TestTemplateManage:
         finally:
             here.chmod(0o755)
         assert (ran.code, sorted(os.listdir(there)), os.listdir(here)) == (0, ["got.docx", "sub"], ["link"])
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root can search every folder")
+    def test_download_into_a_folder_that_cannot_be_searched_asks_for_no_token(self, manage, monkeypatch, tmp_path):
+        closed = tmp_path / "closed"
+        closed.mkdir()
+        (closed / "there.bin").write_bytes(b"mine")
+        for overwrite in ("", "1"):
+            monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", overwrite)
+            for name in ("there.bin", "new.bin"):
+                closed.chmod(0o600)
+                try:
+                    ran = manage("download", "--version-id", "068000000000001", *self.ORG, "-o", f"closed/{name}")
+                finally:
+                    closed.chmod(0o755)
+                assert (ran.code, ran.tokens, ran.out, ran.err.count("\n")) == (2, [], "", 2), (overwrite, name)
+                assert f"cannot write the file (Permission denied): closed/{name}" in ran.err
+        assert os.listdir(closed) == ["there.bin"] and (closed / "there.bin").read_bytes() == b"mine"
 
     def test_downloaded_file_has_the_permissions_of_any_new_file(self, manage, monkeypatch, tmp_path):
         (tmp_path / "any").write_bytes(b"")

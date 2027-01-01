@@ -48,7 +48,6 @@ import re
 import shlex
 import subprocess
 import sys
-import tempfile
 import zipfile
 from pathlib import Path
 
@@ -758,8 +757,14 @@ def cmd_download(args):
     output_path = args.output or os.path.basename(default_filename)
     overwrite = os.environ.get("DOCGEN_FORCE_OVERWRITE") == "1"
     exists = f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path."
-    if not overwrite and os.path.lexists(output_path):  # an early answer only; the link below is what protects a file
-        stop(exists)
+    try:
+        os.lstat(output_path)
+        if not overwrite:  # an early answer only; the link below is what protects a file
+            stop(exists)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        stop(f"cannot write the file ({exc.strerror}): {output_path}")
     print(f"Downloading ContentVersion {cv_id} -> {output_path}")
     status, answer, resp = _rest_call("get", f"ContentVersion/{cv_id}/VersionData", _get_rest_auth(args.target_org),
                                       "the file was not downloaded")
@@ -770,13 +775,11 @@ def cmd_download(args):
     temporary = None
     try:
         try:
-            folder = os.path.realpath(os.path.dirname(output_path) or ".")  # mkstemp alone would drop `link/..`
-            handle, temporary = tempfile.mkstemp(prefix=".docgen-", dir=folder)
+            name = f"{os.path.dirname(output_path) or '.'}/.docgen-{os.urandom(8).hex()}"
+            handle = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            temporary = name  # only now: a name that was there already is not this run's to remove
             with os.fdopen(handle, "wb") as output:
                 output.write(resp.content)
-                mask = os.umask(0)
-                os.umask(mask)
-                os.fchmod(handle, 0o666 & ~mask)  # as open() makes a file; mkstemp's is for its owner alone
             if overwrite:
                 os.replace(temporary, output_path)
                 temporary = None  # it has moved: nothing is left to remove
