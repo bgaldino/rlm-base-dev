@@ -700,11 +700,15 @@ class Setup(unittest.TestCase):
     def test_a_step_with_a_name_of_ours_that_is_another_element_is_refused_both_ways(self):
         """A pricing action renamed to the step's name is not this flow's step: setup and removal stop before a write."""
         anchor = OVERLAY["addSteps"][0]["placement"]["afterStep"]
+        # Each of this flow's steps with only its step type changed: its name, action and parent are this flow's.
+        same_but_step_type = [{**{k: step[k] for k in ("name", "actionType", "parentStep") if k in step},
+                               "stepType": "OtherStepType", "sequenceNumber": 1} for step in OVERLAY["addSteps"]]
         for foreign in ({"name": "ExecutePromotions", "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
                          "parentStep": anchor, "sequenceNumber": 1},
                         {"name": "ApplyPromotions", "stepType": "BusinessKnowledgeModel", "actionType": "PriceRevision",
                          "sequenceNumber": 2},
-                        {"name": STEPS[1], "stepType": "AdvancedListFilter", "parentStep": anchor, "sequenceNumber": 1}):
+                        {"name": STEPS[1], "stepType": "AdvancedListFilter", "parentStep": anchor, "sequenceNumber": 1},
+                        *same_but_step_type):
             for cls, options in ((mod.CheckDefaultPricingProcedure, {}), (mod.CreatePromotionsTransactionLibrary, {}),
                                  (mod.ManagePromotionExecutionStep, {}),
                                  (mod.ManagePromotionExecutionStep, {"operation": "remove"})):
