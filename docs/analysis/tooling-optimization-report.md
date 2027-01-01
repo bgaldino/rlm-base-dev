@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **376** Markdown files under `skills/`
+- Skills inventoried: **425** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -33,9 +33,11 @@
 - `skills/advanced-approvals/references/flow-redeploy-versions.md`
 - `skills/advanced-approvals/references/limitations.md`
 - `skills/advanced-approvals/references/matrix-modeling.md`
+- `skills/advanced-approvals/references/org-needs.md`
 - `skills/advanced-approvals/references/rule-based-auto-approvals.md`
 - `skills/advanced-approvals/references/shipped-quote-approval.md`
 - `skills/apex-authoring/SKILL.md`
+- `skills/apex-authoring/references/anonymous-scripts.md`
 - `skills/apex-security-hardening/SKILL.md`
 - `skills/apex-security-hardening/references/gotchas.md`
 - `skills/apex-security-hardening/references/without-sharing-api-68.md`
@@ -56,6 +58,7 @@
 - `skills/billing-operations/SKILL.md`
 - `skills/billing-operations/references/invoicing.md`
 - `skills/billing-operations/references/open-questions.md`
+- `skills/billing-operations/references/org-needs.md`
 - `skills/billing-operations/references/org-read-backs.md`
 - `skills/billing-operations/references/scheduler-and-invoice-measured.md`
 - `skills/billing-operations/references/shipped-and-decisions.md`
@@ -64,6 +67,7 @@
 - `skills/billing-payments/SKILL.md`
 - `skills/billing-payments/references/accounting.md`
 - `skills/billing-payments/references/open-questions.md`
+- `skills/billing-payments/references/org-needs.md`
 - `skills/billing-payments/references/org-read-backs.md`
 - `skills/billing-payments/references/payments-and-credits.md`
 - `skills/billing-setup/SKILL.md`
@@ -71,6 +75,7 @@
 - `skills/billing-setup/references/measured-264.md`
 - `skills/billing-setup/references/milestone-billing.md`
 - `skills/billing-setup/references/order-to-billing-flow-entry-conditions.md`
+- `skills/billing-setup/references/org-needs.md`
 - `skills/billing-setup/references/payment-terms.md`
 - `skills/billing-setup/references/shipped-billing.md`
 - `skills/billing-setup/references/treatment-selection.md`
@@ -89,10 +94,12 @@
 - `skills/cci-orchestration/references/flows-reference.md`
 - `skills/cci-orchestration/references/org-cleanup.md`
 - `skills/cci-orchestration/references/project-configuration.md`
+- `skills/cci-orchestration/references/recycle-bin.md`
 - `skills/cci-orchestration/references/tasks-reference.md`
 - `skills/collections/SKILL.md`
 - `skills/collections/references/building-collections-uis.md`
 - `skills/collections/references/object-model.md`
+- `skills/collections/references/org-needs.md`
 - `skills/collections/references/permissions-and-personas.md`
 - `skills/collections/references/repo-collections-tier.md`
 - `skills/collections/references/setup-and-operate.md`
@@ -114,9 +121,17 @@
 - `skills/constraint-models/references/tooling.md`
 - `skills/context-service/SKILL.md`
 - `skills/context-service/references/authoring-and-lifecycle.md`
+- `skills/context-service/references/context-filters.md`
 - `skills/context-service/references/data-model-and-api.md`
 - `skills/context-service/references/runtime-and-persistence.md`
 - `skills/context-service/references/scripts-and-tasks.md`
+- `skills/context-service/references/toolkit-scripts.md`
+- `skills/data-processing-engine/SKILL.md`
+- `skills/data-processing-engine/examples/README.md`
+- `skills/data-processing-engine/references/context-service-transforms.md`
+- `skills/data-processing-engine/references/execution-platforms.md`
+- `skills/data-processing-engine/references/node-reference.md`
+- `skills/data-processing-engine/references/org-needs.md`
 - `skills/decision-tables/SKILL.md`
 - `skills/decision-tables/references/authoring-and-data-model.md`
 - `skills/decision-tables/references/build-refresh-tasks.md`
@@ -124,9 +139,12 @@
 - `skills/decision-tables/references/examples-and-platform-facts.md`
 - `skills/decision-tables/references/freshness-verdicts.md`
 - `skills/decision-tables/references/lifecycle-and-refresh.md`
+- `skills/decision-tables/references/org-needs.md`
 - `skills/decision-tables/references/qualification-table-refresh.md`
 - `skills/decision-tables/references/refresh-permissions.md`
+- `skills/decision-tables/references/toolkit-scripts.md`
 - `skills/df-workshop-setup/SKILL.md`
+- `skills/df-workshop-setup/references/org-needs.md`
 - `skills/doc-consistency/SKILL.md`
 - `skills/doc-consistency/references/api-version-sweep.md`
 - `skills/doc-consistency/references/change-map-skills-scripts-setup.md`
@@ -139,8 +157,10 @@
 - `skills/document-generation/references/extract-engine-reference.md`
 - `skills/document-generation/references/item-types-and-template-record.md`
 - `skills/document-generation/references/large-files-and-limits.md`
+- `skills/document-generation/references/org-needs.md`
 - `skills/document-generation/references/quote-line-attributes-and-rep-access.md`
 - `skills/document-generation/references/template-lifecycle-and-testing.md`
+- `skills/document-generation/references/toolkit-scripts.md`
 - `skills/document-generation/references/troubleshooting.md`
 - `skills/dro-plans/SKILL.md`
 - `skills/dro-plans/references/authoring-and-deployment.md`
@@ -148,6 +168,7 @@
 - `skills/dro-plans/references/examples-and-grounding.md`
 - `skills/dro-plans/references/fulfillment-operations.md`
 - `skills/dro-plans/references/objects-and-relationships.md`
+- `skills/dro-plans/references/org-needs.md`
 - `skills/dro-plans/references/updates-and-runtime.md`
 - `skills/expression-sets/SKILL.md`
 - `skills/expression-sets/references/authoring-and-overlays.md`
@@ -155,8 +176,10 @@
 - `skills/expression-sets/references/metadata-vs-connect.md`
 - `skills/expression-sets/references/multi-version-orgs.md`
 - `skills/expression-sets/references/toolkit-quick-start-and-examples.md`
+- `skills/expression-sets/references/toolkit-scripts.md`
 - `skills/headless-org-operations/SKILL.md`
 - `skills/headless-org-operations/references/operations.md`
+- `skills/headless-org-operations/references/org-needs.md`
 - `skills/implementation-planning/SKILL.md`
 - `skills/implementation-planning/assets/plan-template.md`
 - `skills/implementation-planning/references/acceptance-chain.md`
@@ -174,15 +197,18 @@
 - `skills/lwc-authoring/SKILL.md`
 - `skills/mcp-integration/SKILL.md`
 - `skills/mcp-integration/references/build-surface.md`
+- `skills/mcp-integration/references/client-tooling.md`
 - `skills/mcp-integration/references/mcp-door.md`
 - `skills/mcp-integration/references/salesforce-mcp-server.md`
 - `skills/mcp-integration/references/tool-design.md`
 - `skills/mcp-integration/references/verification-status.md`
 - `skills/odt-authoring/SKILL.md`
+- `skills/odt-authoring/references/org-needs.md`
 - `skills/overlay-pack/SKILL.md`
 - `skills/overlay-pack/references/component-check.md`
 - `skills/overlay-pack/references/loader-behaviour.md`
 - `skills/overlay-pack/references/manifest-format.md`
+- `skills/overlay-pack/references/org-needs.md`
 - `skills/overlay-pack/references/rerun-and-idempotency.md`
 - `skills/pde-org-build/SKILL.md`
 - `skills/pmos-integration/SKILL.md`
@@ -247,6 +273,7 @@
 - `skills/pricing-wiring/SKILL.md`
 - `skills/pricing-wiring/references/mappings-and-context-plans.md`
 - `skills/pricing-wiring/references/multicurrency-build.md`
+- `skills/pricing-wiring/references/org-needs.md`
 - `skills/pricing-wiring/references/price-revision-cpi.md`
 - `skills/pricing-wiring/references/procedure-plans-and-overlays.md`
 - `skills/pricing-wiring/references/troubleshooting.md`
@@ -255,6 +282,7 @@
 - `skills/product-catalog-loading/references/browsing-setup.md`
 - `skills/product-catalog-loading/references/deep-clone.md`
 - `skills/product-catalog-loading/references/editing-in-an-org.md`
+- `skills/product-catalog-loading/references/org-needs.md`
 - `skills/product-catalog-loading/references/plan-loading.md`
 - `skills/product-catalog-loading/references/search-index.md`
 - `skills/product-catalog-modeling/SKILL.md`
@@ -274,6 +302,7 @@
 - `skills/promotions/SKILL.md`
 - `skills/promotions/references/create-apply-verify.md`
 - `skills/promotions/references/matching-and-tie-rules.md`
+- `skills/promotions/references/org-needs.md`
 - `skills/promotions/references/post-spin-runbook.md`
 - `skills/promotions/references/promotion-execution-and-side-panel.md`
 - `skills/qb-demo-script/SKILL.md`
@@ -296,6 +325,7 @@
 - `skills/ramped-quotes/references/ui-group-ramp.md`
 - `skills/ramped-quotes/references/verify-and-discover.md`
 - `skills/rate-management/SKILL.md`
+- `skills/rate-management/references/org-needs.md`
 - `skills/rate-management/references/rating-procedures.md`
 - `skills/rate-management/references/setup-and-limits.md`
 - `skills/rate-management/references/shipped-rating.md`
@@ -308,7 +338,10 @@
 - `skills/renewal-asset-creation/SKILL.md`
 - `skills/renewal-asset-creation/references/augment-and-reset.md`
 - `skills/renewal-asset-creation/references/auto-renew-template.md`
+- `skills/renewal-asset-creation/references/builder-org-requirements.md`
+- `skills/renewal-asset-creation/references/org-needs.md`
 - `skills/renewal-asset-creation/references/renewal-terms.md`
+- `skills/renewal-asset-creation/references/toolkit-scripts.md`
 - `skills/repo-integration/SKILL.md`
 - `skills/repo-integration/references/dependency-ordering.md`
 - `skills/repo-integration/references/new-feature-guide.md`
@@ -338,11 +371,13 @@
 - `skills/robot-testing/references/live-ui-checks.md`
 - `skills/robot-testing/references/patterns.md`
 - `skills/robot-testing/references/session-urls.md`
+- `skills/robot-testing/references/setup-ui-playwright.md`
 - `skills/robot-testing/references/setup-ui-shadow-dom.md`
 - `skills/salesforce-contracts/SKILL.md`
 - `skills/salesforce-contracts/references/content-and-migration.md`
 - `skills/salesforce-contracts/references/contract-record-behaviors.md`
 - `skills/salesforce-contracts/references/data-model-and-queries.md`
+- `skills/salesforce-contracts/references/org-needs.md`
 - `skills/salesforce-contracts/references/setup-and-diagnostics.md`
 - `skills/salesforce-contracts/references/sharing-and-access.md`
 - `skills/schema-validation/SKILL.md`
@@ -372,6 +407,7 @@
 - `skills/skill-authoring/references/registration.md`
 - `skills/skill-authoring/references/structure.md`
 - `skills/todo-tracker/SKILL.md`
+- `skills/todo-tracker/references/working-documents.md`
 - `skills/toolchain/SKILL.md`
 - `skills/toolchain/references/managed-workstations.md`
 - `skills/toolchain/references/sandboxed-agents.md`
@@ -389,14 +425,27 @@
 - `skills/troubleshooting/references/environment-and-auth-errors.md`
 - `skills/troubleshooting/references/feature-and-transaction-errors.md`
 - `skills/troubleshooting/references/large-deal-preprocess-reference.md`
+- `skills/troubleshooting/references/org-needs.md`
 - `skills/troubleshooting/references/permissions-and-context-errors.md`
 - `skills/troubleshooting/references/pricing-and-rating-errors.md`
 - `skills/troubleshooting/references/usage-and-billing-errors.md`
 - `skills/txn-data-harness/SKILL.md`
+- `skills/txn-data-harness/references/command-line.md`
+- `skills/txn-data-harness/references/command-recipes.md`
+- `skills/txn-data-harness/references/contracts-billing-settlement.md`
+- `skills/txn-data-harness/references/contracts-invoice-ingestion.md`
+- `skills/txn-data-harness/references/contracts-sales-txn-order.md`
+- `skills/txn-data-harness/references/contracts-sales-txn-quote.md`
+- `skills/txn-data-harness/references/contracts-shared.md`
+- `skills/txn-data-harness/references/contracts.md`
+- `skills/txn-data-harness/references/open-probes.md`
+- `skills/txn-data-harness/references/org-needs.md`
+- `skills/txn-data-harness/references/scenario-files.md`
 - `skills/txn-data-harness/references/scenario-kinds.md`
 - `skills/txn-data-harness/references/settlement.md`
 - `skills/txn-data-harness/references/workflow-and-commands.md`
 - `skills/usage-consumption/SKILL.md`
+- `skills/usage-consumption/references/binding-targets.md`
 - `skills/usage-consumption/references/building-usage-assets.md`
 - `skills/usage-consumption/references/orchestration-and-reset.md`
 - `skills/usage-consumption/references/usage-operations.md`
@@ -436,7 +485,7 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
 
 - ✅ `analysis-artifacts.mdc` — explicit stand-alone note
 - ✅ `apex-classes.mdc` — mapped to `skills/apex-authoring/SKILL.md`
-- ✅ `apex-scripts.mdc` — mapped to `skills/troubleshooting/SKILL.md`
+- ✅ `apex-scripts.mdc` — mapped to `skills/apex-authoring/references/anonymous-scripts.md`
 - ✅ `cci-python-tasks.mdc` — mapped to `skills/cci-orchestration/references/custom-task-authoring.md`
 - ✅ `cci-task-definitions.mdc` — mapped to `skills/cci-orchestration/SKILL.md`
 - ✅ `context-plans.mdc` — mapped to `skills/context-service/SKILL.md`
@@ -458,7 +507,7 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
 - Present: **True**
 - Manifest version: `2`
 - Last verified: `2026-11-24`
-- Manifest skill count: **57**
+- Manifest skill count: **58**
   - `advanced-approvals`
   - `apex-authoring`
   - `apex-security-hardening`
@@ -472,6 +521,7 @@ Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specif
   - `collections`
   - `constraint-models`
   - `context-service`
+  - `data-processing-engine`
   - `decision-tables`
   - `df-workshop-setup`
   - `doc-consistency`
