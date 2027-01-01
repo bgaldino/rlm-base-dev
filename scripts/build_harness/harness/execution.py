@@ -271,24 +271,28 @@ def _stream(
     stop_lock = threading.Lock()
     stop_started, stop_ended, finished = Event(), Event(), Event()
     stop_announced = False
+    taken_late: List[str] = []
 
     def _read_stdout(stdout: Any) -> None:
         redact = _OrgPasswordRedactor()
         try:
             for raw_line in stdout:
                 line_queue.put(redact(raw_line.rstrip("\n")))
+                if finished.is_set():  # nobody takes them any more; put first, so that none slips in between
+                    line_queue.queue.clear()
         finally:
             reader_done.set()
 
     def _drain() -> bool:
         """Report the lines that wait now, not those that come meanwhile: a command can print faster than this.
 
-        From the end of a stop on, the lines that wait are left to _report_end."""
+        From the end of a stop on, the lines are left to _report_end, also one that was being taken as it ended."""
         waiting = line_queue.qsize()
         for _ in range(waiting):
-            if stop_ended.is_set():
-                return False
             line = line_queue.get_nowait()
+            if stop_ended.is_set():
+                taken_late.append(line)
+                return False
             tail.append(line)
             _announce_stop()
             if on_line is not None:
@@ -298,17 +302,19 @@ def _stream(
     def _report_end() -> None:
         """Report the last lines that wait after a stop, and how many others do.
 
-        All are looked at once. What survives a stop may print on, and taken one by one the lines can come faster
+        All are taken at once. What survives a stop may print on, and taken one by one the lines can come faster
         than they go: the stop would then last longer the more of them wait."""
         with line_queue.mutex:
-            waiting = list(line_queue.queue)
+            waiting = taken_late + list(line_queue.queue)
+            line_queue.queue.clear()
         left_out = max(0, len(waiting) - LINES_REPORTED_AFTER_STOP)
         tail.extend(waiting)
+        del waiting[:left_out]
         _announce_stop()
         if left_out:
             _report_lines(f"{left_out} lines of output left out here, to end the stop.", on_line)
         if on_line is not None:
-            for line in waiting[left_out:]:
+            for line in waiting:
                 on_line(line)
 
     try:
@@ -400,6 +406,7 @@ def _stream(
         if stop_ended.is_set():
             _report_end()
         finished.set()
+        line_queue.queue.clear()
         watcher.join()
     except BaseException as exc:
         if process.poll() is None:

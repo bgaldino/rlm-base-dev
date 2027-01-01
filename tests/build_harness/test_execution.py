@@ -821,6 +821,73 @@ def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, s
     assert 1 + left_out + limit == printed
 
 
+@pytest.mark.parametrize("limit", [0, execution.LINES_REPORTED_AFTER_STOP])
+def test_a_line_taken_while_the_stop_ends_counts_as_waiting(tmp_path, monkeypatch, threads, limit) -> None:
+    """The stop ends after the harness decided to take the second line, and before it has it."""
+    monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", limit)
+    stop_event, takes = Event(), []
+
+    class StopsDuringTheSecondTake(execution.Queue):
+        def get_nowait(self) -> str:
+            takes.append(None)
+            if len(takes) == 2:
+                threads["_read_stdout"].join(timeout=30)  # all of the output waits
+                _stop_and_wait(stop_event, threads)
+            return super().get_nowait()
+
+    monkeypatch.setattr(execution, "Queue", StopsDuringTheSecondTake)
+    lines: list[str] = []
+    command = [sys.executable, "-c", "for number in range(4000): print(number)"]
+    run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lines.append)
+    assert [line for line in lines if "Stopping" not in line] == [  # there is something to stop until the command is gone
+        "0",
+        f"[harness] {3999 - limit} lines of output left out here, to end the stop.",
+        *map(str, range(4000 - limit, 4000)),
+    ]
+
+
+def test_output_after_the_stop_is_redacted_and_let_go(tmp_path, monkeypatch, sigint, threads) -> None:
+    """It comes from a process that survives the stop and holds the output open. The password is the last line."""
+    queues: list[execution.Queue] = []
+
+    class Kept(execution.Queue):
+        def __init__(self) -> None:
+            super().__init__()
+            queues.append(self)
+
+    monkeypatch.setattr(execution, "Queue", Kept)
+    row = _ORG_TABLE.splitlines()[3]
+    survivor = (
+        "import os, time\ndef burst_once(happened):\n"
+        "    for _ in range(1500): os.path.exists(happened) or time.sleep(0.02)\n"
+        f"    print(*range(4999), {row!r}, sep='\\n', flush=True)\n"
+        "print('ready', flush=True); burst_once('stopped'); burst_once('returned')"
+    )
+    script = (
+        "import subprocess, sys, time\ntry:\n"
+        f"    subprocess.Popen([sys.executable, '-c', {survivor!r}], start_new_session=True); {_IDLE}\n"
+        "except KeyboardInterrupt: pass"
+    )
+    lines: list[str] = []
+
+    def on_line(line: str) -> None:
+        lines.append(line)
+        if line == "ready":
+            (tmp_path / "stopped").touch()
+            assert _wait_until(lambda: queues[0].qsize() == 5000)
+
+    result, _seconds = _stop_a_flood(tmp_path, script, on_line, threads=threads)
+    waiting = queues[0].qsize()
+    (tmp_path / "returned").touch()
+    threads["_read_stdout"].join(timeout=30)
+    assert not threads["_read_stdout"].is_alive()
+    assert (waiting, queues[0].qsize()) == (0, 0)
+    masked = row.replace(_PASSWORD, "<redacted>")
+    assert lines[-1001:] == ["[harness] 4000 lines of output left out here, to end the stop.", *map(str, range(4000, 4999)), masked]
+    assert result["tail"][-2:] == ["4998", masked]
+    assert result["failure_signature"] == masked.strip()
+
+
 def test_the_end_of_the_output_is_read_after_a_stop_during_a_slow_line(tmp_path, monkeypatch, sigint, threads) -> None:
     """The command is gone once the log has taken the line, and what it printed last is still being read."""
     logged = Event()
