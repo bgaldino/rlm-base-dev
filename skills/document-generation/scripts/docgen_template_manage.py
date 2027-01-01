@@ -7,9 +7,10 @@ upload/replace binary, create new templates, and download source or output files
 Org access: writes.
 
 Exit codes: 0 done (or --dry-run, or nothing to change); 1 the work failed: a failed query, a template or a file that
-the org does not hold, a write that the org refused or that is not proven; 2 wrong options, a local file that is
-missing, not a .docx, not writable or already there, no `sf` CLI, no requests package, an org that cannot be read, or
-`upload` or `replace` with a library file whose title only starts with the template's name; 130 stopped with Ctrl-C.
+the org does not hold, a write that the org refused or that is not proven, a download into a folder whose file system
+takes no hard link; 2 wrong options, a local file that is missing, not a .docx, not writable or already there, no `sf`
+CLI, no requests package, an org that cannot be read, or `upload` or `replace` with a library file whose title only
+starts with the template's name; 130 stopped with Ctrl-C.
 
 Requires: the requests package, listed in requirements.txt beside this script, for create, upload, replace and download.
 
@@ -43,6 +44,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -752,15 +754,15 @@ def cmd_download(args):
 
     # The org's text gives a file name and never a folder.
     output_path = args.output or os.path.basename(default_filename)
-    made = None  # the new file, made before the download: an existing path, a dangling link too, is refused
-    if os.environ.get("DOCGEN_FORCE_OVERWRITE") != "1":
-        try:
-            made = open(output_path, "xb")
-        except FileExistsError:
-            stop(f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path.")
-        except OSError as exc:
-            stop(f"cannot write the file ({exc.strerror}): {output_path}")
-    saved = False
+    overwrite = os.environ.get("DOCGEN_FORCE_OVERWRITE") == "1"
+    exists = f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path."
+    if not overwrite and os.path.lexists(output_path):  # an early answer only; the link below is what protects a file
+        stop(exists)
+    try:
+        handle, temporary = tempfile.mkstemp(prefix=".docgen-", dir=os.path.dirname(output_path) or ".")
+        os.close(handle)
+    except OSError as exc:
+        stop(f"cannot write the file ({exc.strerror}): {output_path}")
     try:
         print(f"Downloading ContentVersion {cv_id} -> {output_path}")
         status, answer, resp = _rest_call("get", f"ContentVersion/{cv_id}/VersionData", _get_rest_auth(args.target_org),
@@ -770,15 +772,27 @@ def cmd_download(args):
                 print(f"ERROR: the file was not downloaded: HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
             sys.exit(1)
         try:
-            with made or open(output_path, "wb") as output:
+            with open(temporary, "wb") as output:
                 output.write(resp.content)
+            mask = os.umask(0)
+            os.umask(mask)
+            os.chmod(temporary, 0o666 & ~mask)  # as open() makes a file; mkstemp's is for its owner alone
+            if overwrite:
+                os.replace(temporary, output_path)
         except OSError as exc:
             stop(f"cannot write the file ({exc.strerror}): {output_path}")
-        saved = True
+        if not overwrite:
+            try:
+                os.link(temporary, output_path)  # fails where anything has that name, and touches nothing of it
+            except FileExistsError:
+                stop(exists)
+            except OSError as exc:
+                print(f"ERROR: the file was not saved: the file system refused the link that gives it its name "
+                      f"({exc.strerror}): {output_path}", file=sys.stderr)
+                sys.exit(1)
     finally:
-        if made and not saved:  # no empty or partial file is left behind
-            made.close()
-            os.unlink(output_path)
+        with contextlib.suppress(FileNotFoundError):  # os.replace has moved it
+            os.unlink(temporary)
     print(f"  Saved: {output_path} ({len(resp.content) // 1024}KB)")
 
 

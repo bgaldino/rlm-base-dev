@@ -1607,11 +1607,12 @@ NO_ANSWER = object()
 def manage(monkeypatch, capsys, tmp_path):
     """Run main(). A query gives the rows of the object that it names, or fails when they are None. `edits` are the CLI's
     answers to its writes and `rest` those to the REST calls, each in turn, and then the ones that show success.
+    `during` is called while a GET is out.
     `steps` has every query's object and every write, in order."""
     class Lost(Exception):
         pass
 
-    def run(*words, edits=(), rest=(), sf=True, refuses=False, auth=None, package=True, **rows):
+    def run(*words, edits=(), rest=(), sf=True, refuses=False, auth=None, package=True, during=None, **rows):
         rows = {"DocumentTemplate": [DRAFT], "DocumentTemplateContentDoc": [LINK], "ContentVersion": [FILE_ROW],
                 "ContentWorkspace": [{"Id": "058000000000001AAA"}], "ContentDocument": [], **rows}
         steps, bodies, cli, api, tokens = [], [], list(edits), list(rest), []
@@ -1645,6 +1646,8 @@ def manage(monkeypatch, capsys, tmp_path):
                 steps.append(f"{method} {url.split('/sobjects/')[1]}")
                 created = CREATED_TEMPLATE if steps[-1] == POST_TEMPLATE else CREATED
                 bodies.append(json)
+                if during and method == "get":
+                    during()
                 status, body = api.pop(0) if api else {"post": created, "patch": (204, None), "get": (200, None)}[method]
                 if body is NO_ANSWER:
                     raise Lost("MARKER TOKEN")
@@ -1937,7 +1940,7 @@ class TestTemplateManage:
         (tmp_path / "B.bin").write_bytes(b"mine")
         for more in ([], ["-o", "B.bin"]):
             ran = manage("download", "--version-id", "068000000000001", *self.ORG, *more)
-            assert (ran.code, ran.steps, ran.out) == (2, ["Organization", "ContentVersion"], ""), more
+            assert (ran.code, ran.steps, ran.tokens, ran.out) == (2, ["Organization", "ContentVersion"], [], ""), more
             assert "'B.bin' already exists" in ran.err and (tmp_path / "B.bin").read_bytes() == b"mine"
 
     @pytest.mark.parametrize("command", ["upload", "replace"])
@@ -2002,16 +2005,56 @@ class TestTemplateManage:
             ran = manage(*words, *self.ORG, "--template-id", value)
             assert (ran.code, ran.steps, ran.out, ran.err.count("\n")) == (2, [], "", 1) and "starts with 2dt" in ran.err
 
-    def test_failed_download_removes_only_the_file_it_made(self, manage, monkeypatch, tmp_path):
-        """The old file stays as it was under overwrite; without it the new file goes, and its neighbours stay."""
+    def test_failed_download_leaves_every_file_as_it_was(self, manage, monkeypatch, tmp_path):
+        """No temporary file stays, and the old file is whole under overwrite, also when the write or the move fails."""
+        def fails(*_):
+            raise OSError(28, "No space")
         (tmp_path / "old.docx").write_bytes(b"old")
+        (tmp_path / "folder").mkdir()
+        manage("list", *self.ORG)  # the fixture's own files are there before the look
+
+        def files():
+            return {path.name: path.is_file() and path.read_bytes() for path in tmp_path.iterdir()}
+        before = files()
         for target, overwrite in (("old.docx", "1"), ("new.bin", "")):
             monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", overwrite)
-            manage("list", *self.ORG)  # the fixture's own files are there before the look
-            before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+            words = ["download", "--template", "T", *self.ORG, "-o", target]
             for answer in ((404, ORG_REFUSES), (0, NO_ANSWER), (302, None)):
-                ran = manage("download", "--template", "T", *self.ORG, "-o", target, rest=[answer])
-                assert ran.code == 1 and {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before, (target, answer)
+                assert (manage(*words, rest=[answer]).code, files()) == (1, before), (target, answer)
+            assert (manage(*words, auth=docgen_template_manage.SfTokenError("MARKER")).code, files()) == (2, before)
+            with monkeypatch.context() as patch:
+                patch.setattr(os, "chmod", fails)  # the bytes are written by then
+                ran = manage(*words)
+                assert (ran.code, files()) == (2, before) and "cannot write the file (No space)" in ran.err
+        monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", "1")
+        ran = manage("download", "--template", "T", *self.ORG, "-o", "folder")
+        assert (ran.code, files()) == (2, before) and "cannot write the file" in ran.err and "Saved" not in ran.out
+
+    def test_file_that_appears_during_the_download_is_not_touched(self, manage, tmp_path):
+        """Not a file, and not a dangling link either."""
+        words, target = ["download", "--template", "T", *self.ORG, "-o", "new.bin"], tmp_path / "new.bin"
+        for appears in (lambda: target.write_bytes(b"theirs"), lambda: target.symlink_to("nowhere")):
+            for answer, code, says in (((404, ORG_REFUSES), 1, "HTTP 404"), ((200, None), 2, "'new.bin' already exists")):
+                ran = manage(*words, rest=[answer], during=appears)
+                assert (ran.code, ran.err.count("\n")) == (code, 2) and says in ran.err and "Saved" not in ran.out
+                assert os.readlink(target) == "nowhere" if target.is_symlink() else target.read_bytes() == b"theirs"
+                assert not list(tmp_path.glob(".docgen-*"))
+                target.unlink()
+
+    def test_file_system_without_links(self, manage, monkeypatch, tmp_path):
+        def refuses(*_):
+            raise OSError(45, "Operation not supported")
+        monkeypatch.setattr(os, "link", refuses)
+        ran = manage("download", "--template", "T", *self.ORG, "-o", "new.bin")
+        assert (ran.code, ran.err.count("\n")) == (1, 2) and "refused the link" in ran.err and "Saved" not in ran.out
+        assert not (tmp_path / "new.bin").exists() and not list(tmp_path.glob(".docgen-*"))
+
+    def test_downloaded_file_has_the_permissions_of_any_new_file(self, manage, monkeypatch, tmp_path):
+        (tmp_path / "any").write_bytes(b"")
+        for overwrite in ("", "1"):
+            monkeypatch.setenv("DOCGEN_FORCE_OVERWRITE", overwrite)
+            assert manage("download", "--template", "T", *self.ORG, "-o", "new.bin").code == 0
+            assert (tmp_path / "new.bin").stat().st_mode == (tmp_path / "any").stat().st_mode
 
     def test_id_given_as_the_name_has_15_or_18_characters(self, manage):
         for value in ("2dt0000000000001", "2dt00000000000001", "2dt000000000001\n"):
