@@ -13,7 +13,10 @@ import subprocess
 import sys
 import unicodedata
 
-PLAIN_IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")  # of an error's texts, only one that is this in full is printed
+# Of an error's texts, only one that has one of these forms in full is printed.
+REFUSAL_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,59}")
+PLAIN_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,79}")
+LIKE_AN_ID = re.compile(r"(?=.*[0-9])(?:[A-Za-z0-9]{15}|[A-Za-z0-9]{18})")
 
 
 class OneOrg(argparse.Action):
@@ -79,12 +82,17 @@ def check_org(target_org):
     print(f"Org: {target_org}", file=sys.stderr)
 
 
+def is_plain_name(text):
+    """Whether an error's or a field's name may be printed: a short identifier that could not be a record's id."""
+    return isinstance(text, str) and bool(PLAIN_NAME.fullmatch(text)) and not LIKE_AN_ID.fullmatch(text)
+
+
 def run_query(soql, target_org, keys=()):
     """The records that `sf data query` gives, or None after one fixed line on stderr.
 
     An answer counts only when the CLI exited with 0 and the answer says that these are all the rows.
     Each row must be an object that holds `keys`, which are the fields that the caller needs.
-    The CLI's own message can name the org, so it is never printed. The error's `name` is, when it is a plain code.
+    The CLI's own message can name the org, so it is never printed. The error's `name` is, when it is a plain name.
     """
     try:
         done = subprocess.run(["sf", "data", "query", "-q", soql, "--target-org", target_org, "--json"],
@@ -102,7 +110,7 @@ def run_query(soql, target_org, keys=()):
             and result.get("done") is True and result.get("totalSize") == len(records)):
         return records
     name = answer.get("name")
-    code = f" ({name})" if isinstance(name, str) and PLAIN_IDENTIFIER.fullmatch(name) else ""
+    code = f" ({name})" if is_plain_name(name) else ""
     print(f"ERROR: a query to the org failed, or its answer could not be read{code}", file=sys.stderr)
     return None
 
@@ -111,7 +119,7 @@ def refusal_detail(answer):
     """What a failure line may add about a refused request, such as ` (INVALID_FIELD, fields: Foo__c)`, or "".
 
     `answer` is the parsed answer. A refusal is a list of objects with an `errorCode` and `fields`. Only those two are
-    shown, and only where they are plain identifiers: the `message` can quote the record or name the org. At most the
+    shown, and only a code in capitals and a plain field name that is not like a record's id: the `message` can quote the record or name the org. At most the
     first three refusals and the first five fields of each.
     """
     shown = []
@@ -120,8 +128,8 @@ def refusal_detail(answer):
             continue
         code, fields = refusal.get("errorCode"), refusal.get("fields")
         fields = fields[:5] if isinstance(fields, list) else []
-        names = [field for field in fields if isinstance(field, str) and PLAIN_IDENTIFIER.fullmatch(field)]
-        parts = [code] if isinstance(code, str) and PLAIN_IDENTIFIER.fullmatch(code) else []
+        names = [field for field in fields if is_plain_name(field)]
+        parts = [code] if isinstance(code, str) and REFUSAL_CODE.fullmatch(code) else []
         if names:
             parts.append(f"fields: {', '.join(names)}")
         if parts:

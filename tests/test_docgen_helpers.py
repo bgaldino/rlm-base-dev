@@ -512,6 +512,7 @@ class TestRunQuery:
     @pytest.mark.parametrize("name, shown", [
         ("INVALID_FIELD", " (INVALID_FIELD)"), ("NoOrgFound", " (NoOrgFound)"), ("", ""), (None, ""), (["MARKER"], ""),
         ("MARKER@example.com", ""), ("MARKER one", ""), ("MARKER\n", ""), ("MARKER-1", ""), ("MARK\u00c9R", ""),
+        ("N" * 80, f" ({'N' * 80})"), ("N" * 81, ""), ("7MARKER", ""), ("0jI000000000001AAA", ""), ("a0B000000000001", ""),
     ])
     def test_failed_query_shows_the_plain_code_alone(self, answer, capsys, name, shown):
         refused = {"status": 1, "name": name, "message": "MARKER for the org", "data": "MARKER"}
@@ -545,6 +546,21 @@ class TestRefusalDetail:
     ])
     def test_answer_that_is_no_refusal_list(self, answer):
         assert _odt_cli.refusal_detail(answer) == ""
+
+    @pytest.mark.parametrize("code, shown", [
+        ("A" * 60, True), ("A" * 61, False), ("A" * 40000, False), ("E2_BIG", True), ("7A", False), ("_A", False),
+        ("Not_Found", False), ("notFound", False)])
+    def test_code_form(self, code, shown):
+        assert _odt_cli.refusal_detail([{"errorCode": code, "fields": ["Name"]}]) == (
+            f" ({code}, fields: Name)" if shown else " (fields: Name)")
+
+    @pytest.mark.parametrize("field, shown", [
+        ("F" * 80, True), ("F" * 81, False), ("7Field", False), ("_Field", False),
+        ("a0B000000000001", False), ("a0B000000000001AAA", False), ("001000000000001AAA", False),
+        ("OutputFieldName", True), ("OmniDataTransforms", True), ("Field_000000001", True), ("Line0000000001__c", True),
+        ("a0B00000000001", True), ("a0B0000000000011", True)])
+    def test_field_form(self, field, shown):
+        assert _odt_cli.refusal_detail([{"errorCode": "A", "fields": [field]}]) == (f" (A, fields: {field})" if shown else " (A)")
 
     def test_first_three_refusals_and_first_five_fields(self):
         answer = [{"errorCode": f"E{n}", "fields": [f"F{n}{k}" for k in range(1, 7)]} for n in range(1, 5)]
