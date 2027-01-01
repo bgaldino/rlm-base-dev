@@ -356,7 +356,7 @@ data actually exists at that depth.
 parent-child array grouping — the engine flattens everything into
 one-entry-per-child.
 
-**Validation:** Run `python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py"`
+**Validation:** Run `python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org <sf_alias_or_username>`
 to detect mixed-depth violations automatically.
 
 ### Mixed Depth — When It's Safe vs Dangerous (Live-Verified)
@@ -495,9 +495,9 @@ FK field on the pivot) are always safe regardless of depth mixing.
   `Pivot:UsageResourceId`). Pattern: "resolve this FK to its target record."
 
 **Automated validation:**
-- `python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py"` — static analysis
+- `python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org <sf_alias_or_username>` — static analysis
   using the FilterValue heuristic (HIGH = child-of, LOW = all FK lookups)
-- `python3 "<skill_dir>/scripts/docgen_odt_execute.py"` — live execution to
+- `python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --record-id <id> --target-org <sf_alias_or_username>` — live execution to
   empirically verify actual output entry count for any Extract + record
 - `python scripts/docgen/docgen_template_generate.py` — full end-to-end
   generation (Extract → Transform → .docx → PDF) for template testing

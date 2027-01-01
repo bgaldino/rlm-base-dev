@@ -5,8 +5,8 @@ not tell you. Parent: [document-generation](../SKILL.md). The template scripts (
 `scripts/docgen/`.
 
 On the org run, the stored `Type` values found were `Extract` and `Transform`, and a new item with an unknown field was
-refused with the code alone (`INVALID_FIELD`), no field names. The other failure paths on this page are covered by the
-scripts' tests with a stand-in CLI. [Measured: 2026-12-31, 264, scratch, one org]
+refused with the code alone (`INVALID_FIELD`), no field names. The scripts' tests, with a stand-in CLI, cover failure
+paths on this page, but not every one. [Measured: 2026-12-31, 264, scratch, one org]
 
 ## Commands
 
@@ -17,14 +17,21 @@ scripts' tests with a stand-in CLI. [Measured: 2026-12-31, 264, scratch, one org
 | Validate an ODT's items | reads | `python3 "<skill_dir>/scripts/docgen_odt_validate.py" <odt_name_or_id> --target-org <sf_alias_or_username>` |
 | Compare two ODTs | reads | `python3 "<skill_dir>/scripts/docgen_odt_compare.py" <source> <target> --target-org <sf_alias_or_username>` |
 | Inspect an Extract's hierarchy (`--validate-only`, `--json`) | reads | `python3 "<skill_dir>/scripts/docgen_odt_inspect_hierarchy.py" <odt_name_or_id> --target-org <sf_alias_or_username>` |
-| Execute an Extract (`--json`, `--count`, `--field`) | reads | `python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --record-id <id> --target-org <sf_alias_or_username>` |
+| Execute an Extract (`--json`, `--count`, `--field FIELD`, `--api-version VERSION`) | reads | `python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --record-id <id> --target-org <sf_alias_or_username>` |
 | Execute a Transform | reads | `python3 "<skill_dir>/scripts/docgen_odt_execute.py" <odt_name> --input <file.json> --target-org <sf_alias_or_username>` |
 | Create an ODT from a spec (`--dry-run`, `--example extract\|transform`) | writes | `python3 "<skill_dir>/scripts/docgen_odt_create.py" <spec.json> --target-org <sf_alias_or_username>` |
 
 `--dry-run` and `--example` need no `--target-org`.
 
-Example output: `docgen_odt_validate.py` prints `✓ No errors found` for a mapper without errors, and
-`docgen_odt_execute.py --count` prints one count for each output array, such as `QuoteLineItems: 7`.
+Both forms of execute take the same output options. `--field FIELD` keeps only that output field, at the top level of
+the answer, and can be repeated. `--api-version VERSION` takes two digits, a dot and one digit, with or without the `v`
+(`v68.0`, the default, or `68.0`); anything else is exit 2. An ODT name with a space or another special character is
+percent-encoded in the path.
+
+Example output: `docgen_odt_validate.py` prints `✓ No errors found` for a mapper without errors. For an answer that is
+one object, `docgen_odt_execute.py --count` prints a count for each key that holds an array, such as
+`QuoteLineItems: 7`. For an answer that is a list, it prints `(root)` and counts only the arrays under keys that the
+first entry has.
 
 ## What they need
 
@@ -51,29 +58,38 @@ All five:
 
 - `--org` is refused with one line that names `--target-org`. A second, blank or control-character target is refused,
   and options can no longer be shortened.
-- A failed query, or an answer that cannot be read, prints one fixed line, with the error's code when that is a plain
-  identifier. The CLI's own message is no longer shown.
+- A query counts only when the CLI exits 0 and the answer says that it is complete (`done` true, `totalSize` equal to
+  the number of rows). A failed query, an incomplete answer, or one that cannot be read prints one fixed line, with the
+  error's code when that is a plain identifier. The CLI's own message is no longer shown.
 - `--help` prints the whole description, with the exit codes and the org access.
 
 `docgen_odt_validate.py`, `docgen_odt_compare.py`, `docgen_odt_inspect_hierarchy.py`:
 
 - A failed query for the mapper is no longer followed by `ODT '<name>' not found`; that line is for an answer with no
   row.
+- A row without a field that the script asked for is a failed query: exit 1, where the script before ended with a
+  traceback or gave a clean result.
+- Validate and inspect no longer end with a traceback on a `FilterValue` that is not text. Inspect shows an object query
+  without an output path as `?` in its tree (`null` with `--json`).
 
 `docgen_odt_create.py`:
 
 - Exit 2 for a spec that is missing, is not JSON, or has no `odt` key, no `Name` or no `Type`; for a spec or `odt` that
-  is not an object; and for `items` that is not a list of objects. All are found before any org call, with `--dry-run`
-  too.
+  is not an object; for `items` that is not a list of objects; and for an item that sets `OmniDataTransformationId`
+  (remove the key: each item goes to the new ODT). All are found before any org call, with `--dry-run` too.
 - Without `--target-org` or `--dry-run`: exit 2 with one line and no usage text.
-- The ODT counts as created only when the answer has `success` and an `id`; otherwise exit 1 and no item is sent.
-- An item that the org refused, an empty or unreadable answer, and a CLI that did not start each count as one failed
-  item. The run goes on, prints `N created, M failed` and exits 1.
+- A record, the ODT or an item, counts as created only when the CLI exits 0, `success` is `true` and the answer holds a
+  record id (15 or 18 letters and digits). If the CLI fails but its answer has `success` true, the line says that the
+  record may exist and to check the org before running again. The script does not send it again.
+- Without a created ODT: exit 1, and no item is sent.
+- An item that does not count as created, a refused one, an empty or unreadable answer and a CLI that did not start
+  among them, is one failed item. The run goes on, prints `N created, M failed` and exits 1.
 - A failed item's line has its number, its `OutputFieldName`, a fixed reason and, for a refusal, the org's error code
   and field names. Its type and the org's message are not shown.
 - The "Validate" next step gives the validate script's real path, the new ODT's id and `--target-org`.
 - A failed query in the formula check is reported; the exit code stays 0.
-- An object query whose `FilterValue` is not text, such as a number, is sent as it is, without a warning.
+- An object query whose `FilterValue` is neither text nor null, such as a number, is sent as it is, without a warning.
+  A key whose value is null, `FilterValue` among them, is left out of the record.
 
 `docgen_odt_execute.py`:
 
@@ -83,10 +99,14 @@ All five:
   any of these cases.
 - A failed call, an answer that is not JSON, a CLI that did not start and a `null` answer: exit 1, one fixed line each.
   For a refusal the line gives the org's error code and field names.
+- A refusal is a failed call, exit 1, also when the CLI exits 0: a list of objects that each carry an `errorCode`.
+  Before, the script printed `Status: OK` for it.
 
 ## Reading a refusal
 
-A refused record shows the org's error code and field names, not its sentence. To see the full sentence, repeat the one
+A refused record shows the org's error code and field names, not its sentence. A code is shown only in capitals,
+digits and underscores (at most 60 characters), and a field name only when it starts with a letter, has at most 80
+characters and is not shaped like a record id. To see the full sentence, repeat the one
 refused call by hand with `sf api request rest` (`--method POST`, the record as `--body`, the same path and
 `--target-org`). A call that the org then accepts creates the record.
 
@@ -97,10 +117,11 @@ refused call by hand with `sf api request rest` (`--method POST`, the record as 
 - It does not say that the formula query gave no rows although formulas were sent.
 - A formula row without `FormulaConverted` is reported as a null `FormulaConverted`.
 - After an unreadable answer to a create, the record may exist in the org.
-- `docgen_odt_execute.py` puts the ODT's name into the endpoint path without URL encoding, and sends `--record-id ""`
-  as it is.
-- It trusts the CLI's exit code. For a refused create of an item with an unknown field, `sf api request rest` exited
-  non-zero and answered with a list that carried an `errorCode`. [Measured: 2026-12-31, 264, scratch, one org]
+- Calls to the org after the start-up check have no time limit; a CLI that hangs there is waited for.
+- `docgen_odt_execute.py` sends `--record-id ""` as it is.
+- It tells a failed call by the CLI's exit code and, at exit 0, only by a refusal list or a `null` answer; any other
+  JSON answer is taken as the ODT's result. For a refused create of an item with an unknown field, `sf api request rest`
+  exited non-zero and answered with a list that carried an `errorCode`. [Measured: 2026-12-31, 264, scratch, one org]
   [Open: the exit code for other refused requests, a refused ODT run among them.]
 - For that refusal the script's line showed the code alone, with no field name. [Measured: 2026-12-31, 264, scratch,
   one org] [Open: the shape of other refusals.]
