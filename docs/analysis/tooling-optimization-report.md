@@ -483,7 +483,7 @@
 
 Each `.cursor/rules/*.mdc` is checked against the `skills/README.md` File-Specific Rules table for an equivalent skill or an explicit stand-alone note. See `.agents/context/rule-skill-coverage.md` for the full coverage matrix and recommendations.
 
-- ✅ `analysis-artifacts.mdc` — explicit stand-alone note
+- ✅ `analysis-artifacts.mdc` — mapped to `skills/todo-tracker/references/working-documents.md`
 - ✅ `apex-classes.mdc` — mapped to `skills/apex-authoring/SKILL.md`
 - ✅ `apex-scripts.mdc` — mapped to `skills/apex-authoring/references/anonymous-scripts.md`
 - ✅ `cci-python-tasks.mdc` — mapped to `skills/cci-orchestration/references/custom-task-authoring.md`

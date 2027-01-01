@@ -285,7 +285,7 @@ This table is the canonical list; `AGENTS.md` does not repeat it.
 
 | Rule | Triggers On | Equivalent Skill |
 |------|-------------|------------------|
-| `analysis-artifacts.mdc` | (always applies) | *(stand-alone — AI-generated working docs go in `.agents/artifacts/` under `todos/attachments/<id>/`, an existing `topics/<slug>/` or else `inbox/`; never its root or the public repo)* |
+| `analysis-artifacts.mdc` | (always applies) | `todo-tracker/references/working-documents.md` |
 | `sfdmu-export-json.mdc` | `**/export.json` | `sfdmu-data-plans/SKILL.md` |
 | `sfdmu-csv-data.mdc` | `datasets/sfdmu/**/*.csv` | `sfdmu-data-plans/SKILL.md` |
 | `cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` |

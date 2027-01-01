@@ -14,7 +14,7 @@
 
 | Rule file path | Glob pattern | Equivalent skill path | Has DO NOT section | Listed in skill README | Recommended owner/domain |
 |---|---|---|---|---|---|
-| `.cursor/rules/analysis-artifacts.mdc` | — | (stand-alone) | No | Yes | Repository Integration |
+| `.cursor/rules/analysis-artifacts.mdc` | — | `todo-tracker/references/working-documents.md` | No | Yes | Doc Consistency |
 | `.cursor/rules/apex-classes.mdc` | `unpackaged/**/*.cls`<br>`force-app/**/*.cls` | `apex-authoring/SKILL.md` | Yes | Yes | Apex |
 | `.cursor/rules/apex-scripts.mdc` | `scripts/apex/**/*.apex` | `apex-authoring/references/anonymous-scripts.md` | Yes | Yes | Apex |
 | `.cursor/rules/cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/references/custom-task-authoring.md` | Yes | Yes | CCI Orchestration |

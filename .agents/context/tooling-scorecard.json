@@ -174,8 +174,8 @@
   "rule_mappings": [
     {
       "rule": "analysis-artifacts.mdc",
-      "status": "standalone",
-      "target": "*(stand-alone \u2014 AI-generated working docs go in `.agents/artifacts/` under `todos/attachments/<id>/`, an existing `topics/<slug>/` or else `inbox/`; never its root or the public repo)*"
+      "status": "skill",
+      "target": "skills/todo-tracker/references/working-documents.md"
     },
     {
       "rule": "apex-classes.mdc",
