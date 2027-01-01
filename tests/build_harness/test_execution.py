@@ -710,6 +710,11 @@ def _stop_a_flood(tmp_path, script: str, on_line, *, once=lambda: True, threads=
     return result, time.monotonic() - stopped_at[0]
 
 
+def _number_left_out(lines: list[str]) -> int:
+    """How many lines of output the harness says it left out."""
+    return sum(int(line.split()[1]) for line in lines if "left out here" in line)
+
+
 @pytest.mark.parametrize("script", [
     _FLOOD,
     f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}])",  # it outlives its parent
@@ -732,9 +737,11 @@ def test_a_stop_leaves_out_most_of_the_output_that_still_waits(tmp_path, sigint,
         "except KeyboardInterrupt: print('cleaned up')\n"
     )
     lines: list[str] = []
-    result, _seconds = _stop_a_flood(tmp_path, script, lines.append, once=printed.exists, threads=threads)
+    result, seconds = _stop_a_flood(tmp_path, script, lines.append, once=printed.exists, threads=threads)
+    assert seconds < 20
     left_out = [line for line in lines if "left out here" in line]
-    assert sum(int(line.split()[1]) for line in left_out) > 30_000
+    assert _number_left_out(lines) > 30_000
+    assert _number_left_out(lines) + sum(line.startswith("row") for line in lines) == 60_000
     assert "cleaned up" in lines[lines.index(left_out[0]):]
     assert "cleaned up" in result["tail"]
 
@@ -766,11 +773,12 @@ def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path, threads)
         """The command is gone, and all of its output has been read."""
         return not threads["_read_stdout"].is_alive() and _gone(int(pid.read_text(encoding="utf-8")))
 
-    result, _seconds = _stop_a_flood(tmp_path, script, lines.append, once=ended, threads=threads)
+    result, seconds = _stop_a_flood(tmp_path, script, lines.append, once=ended, threads=threads)
+    assert seconds < 10
     assert result["exit_code"] == 0
-    assert any("left out here" in line for line in lines)
-    # Counted, not timed: how long they take is up to the log. The first one came before the stop.
-    assert sum(line.startswith("row") for line in lines) == 1 + execution.LINES_REPORTED_AFTER_STOP
+    reported = 1 + execution.LINES_REPORTED_AFTER_STOP  # the first one came before the stop
+    assert sum(line.startswith("row") for line in lines) == reported
+    assert _number_left_out(lines) == 20_000 - reported
     assert lines[-1] == "row 19999"
 
 
@@ -784,14 +792,17 @@ def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, s
     if not shipped_limit:
         monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", 0)
     lines: list[str] = []
+    taken_after_stop: list[str] = []
 
     class ProcessAhead(execution.Queue):
         def get_nowait(self) -> str:
-            # The first line is in `lines` only once the harness has dealt with the stop.
-            if lines and self.qsize() <= execution.LINES_REPORTED_AFTER_STOP:
+            if not lines:  # the first line is in `lines` only once the harness has dealt with the stop
+                return super().get_nowait()
+            if self.qsize() <= execution.LINES_REPORTED_AFTER_STOP:
                 _wait_until(lambda: self.qsize() > execution.LINES_REPORTED_AFTER_STOP
                             or not threads["_read_stdout"].is_alive())
-            return super().get_nowait()
+            taken_after_stop.append(super().get_nowait())
+            return taken_after_stop[-1]
 
     monkeypatch.setattr(execution, "Queue", ProcessAhead)
     script = (
@@ -800,7 +811,7 @@ def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, s
     )
     result, seconds = _stop_a_flood(tmp_path, script, lines.append, threads=threads)
     assert seconds < 15
-    assert "left out here" in lines[-1]
+    assert lines[-1] == f"[harness] {len(taken_after_stop)} lines of output left out here, to end the stop."
 
 
 def test_a_stop_that_could_not_be_checked_does_not_count_as_clean(tmp_path, monkeypatch, load) -> None:
