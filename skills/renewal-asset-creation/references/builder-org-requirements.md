@@ -13,6 +13,8 @@ that script reads [Repo: skills/renewal-asset-creation/scripts/build_renewal_buc
   this driver does not forward that option, so no flag here changes it: on an org whose treatments are
   named otherwise, run `build_quote_to_asset.py` directly with `--billing-timing`. This is why the skill
   declares the Billing need; that the treatment is Active is applied state.
+- **A contact on each account, where billing is set up.** Without a bill-to contact, order activation is refused
+  ("Enter the bill to contact") [Measured: 2026-12-31, 264, scratch, one org].
 - **Multicurrency.** The script reads and writes `CurrencyIsoCode`, which a single-currency org does not have.
 - **A standard price book entry** for each SKU in the account's currency. It reads the standard price book
   and takes no option for another.
