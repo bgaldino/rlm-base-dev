@@ -50,3 +50,47 @@ person installs it: `/plugin install salesforce-development@claude-plugins-offic
 clients, the scan's rows with and without `sf`, the two files it wrote there, and the guard's own script on `sf data` and
 `sf apex run`. Read, in its source: what the scan does with a default org, the rest of the guard, its
 install commands, `setup` and `login`.]
+
+## Where this library's rules are stricter
+
+A skill from that collection does not know this repository's conventions. These three hold whichever skill is loaded:
+
+- **Org flags.** An `sf` command takes `--target-org` with an `sf` alias or username; a `cci` command takes
+  `--org` with a CCI alias. The two keep separate alias lists, so never pass one kind of alias to the other
+  ([`AGENTS.md`, Org Identity](../../../AGENTS.md#org-identity-cci-vs-sf-cli)).
+- **Generated UX.** UX metadata (a FlexiPage, layout or profile, for example) is edited in `templates/`, never
+  by hand in `unpackaged/post_ux/`, a folder only this repository's tools write
+  ([`AGENTS.md`, DO NOT 1](../../../AGENTS.md#do-not--safety-guards)). A FlexiPage changed in an org comes back
+  through the drift tool (`python scripts/ux/ux_tool.py capture-drift`, then `apply-drift`), which carries
+  FlexiPages only ([`ux-assembly-retrieve.md`](../../repo-integration/references/ux-assembly-retrieve.md));
+  for any other type, make the change in its file under `templates/`.
+- **SFDMU plan loads.** Load a plan under `datasets/sfdmu/` with this repository's plan tasks (an `insert_*`
+  task, `load_sfdmu_data` for a plan that has none, or a flow that runs them), never with a generic data-write
+  skill such as `platform-data-manage`. The tasks fail on a rejected row the plan does not expect, where SFDMU
+  itself exits 0
+  ([`sfdmu-data-plans`, Quick Rule 9](../../sfdmu-data-plans/SKILL.md#quick-rules)).
+
+## Pin record
+
+Checked 2027-01-01 against the newest commit on the `main` branch of
+[`forcedotcom/sf-skills`](https://github.com/forcedotcom/sf-skills) that day:
+`fab973be4785b7f18d776479b74636c62490bb04`, committed 2026-12-15. This is what this library's text names or
+relies on, as found there [Read: 2027-01-01, a clone; nothing from it run or installed]:
+
+| Named here | At that commit |
+|---|---|
+| The `salesforce-development` plugin | `plugins/builder/salesforce-development/`, version 2.11.0 |
+| Its `platform-environment-validate` skill | In that plugin only, not in the top-level `skills/` folder |
+| Its `setup` and `login` commands | In that plugin's `commands/` folder |
+| `platform-data-manage` | In that plugin and in `skills/` |
+
+This library's text also names `platform-soql-query`, as a skill entry that the Salesforce MCP Server returns.
+That is not an install of the plugin, and the record does not cover it.
+
+**What the record does not cover:**
+
+- No version is required or enforced. The person installs the plugin themselves, from the marketplace their
+  client offers, and may get another version.
+- The collection has renamed skills before (on 2026-06-26, for example), so check a name again before relying
+  on it.
+- Skills that a refusal message from the plugin names are not listed here one by one.
