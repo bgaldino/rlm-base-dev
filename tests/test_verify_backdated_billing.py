@@ -550,8 +550,9 @@ class Sent(Exception):
     """Ends a run at its first write."""
 
 
-def dry_run(*words, rows=({"Id": "001A"},)):
-    """(exit code, the steps printed after the line that says nothing is sent, the objects read, the writes called)."""
+def dry_run(*words, rows=({"Id": "001A"},), preview=True):
+    """(exit code, the steps printed after the line that says nothing is sent, the objects read, the writes called).
+    With preview=False the run has no --dry-run, and its first org read is recorded and then raises."""
     writes, read, out = [], [], io.StringIO()
 
     def write(name):
@@ -562,6 +563,8 @@ def dry_run(*words, rows=({"Id": "001A"},)):
 
     def query(org, soql):
         read.append(soql.split(" FROM ")[1].split()[0])
+        if not preview:
+            raise Sent("read")
         return list(rows)
 
     real = {name: getattr(vb, name) for name in ("sf_rest", "sf_apex", "create_order", "invocable", "subprocess", "sf_query")}
@@ -569,7 +572,8 @@ def dry_run(*words, rows=({"Id": "001A"},)):
         setattr(vb, name, write(name))
     vb.subprocess, vb.sf_query = types.SimpleNamespace(run=write("the builder")), query
     real_argv, real_out = sys.argv, sys.stdout
-    sys.argv = ["verify_backdated_billing.py", "--target-org", "x", "--account", "A", "--dry-run", *words]
+    sys.argv = ["verify_backdated_billing.py", "--target-org", "x", "--account", "A",
+                *(["--dry-run"] if preview else []), *words]
     sys.stdout = out
     try:
         code = vb.main()
@@ -654,12 +658,20 @@ expect("a transfer's continued orders are each activated only if they are not",
        [USES, f"uses --order {ORDER}", f"create an order from quote {QUOTE}", *TRANSFER])
 for option, words in (("--asset", ("--asset", "")), ("--order", ("--asset", ASSET, "--order", "")),
                       ("--order", ("--asset", ASSET, "--order", "  "))):
+    for preview in (True, False):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, _, read, writes = dry_run("--scenario", "cancel", *words, rows=[{"Id": ASSET}], preview=preview)
+        run = "a dry run" if preview else "a real run"
+        expect(f"{run} refuses a blank record id before any read: {words}", (code, err.getvalue(), read, writes),
+               (2, f"verify_backdated_billing.py: error: {option} is blank, as an unset shell variable gives; "
+                   "give a record id\n", [], []))
+for omitted, words in (("--asset and --order", ()), ("--order", ("--asset", ASSET))):
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
-        code, _, read, writes = dry_run("--scenario", "cancel", *words, rows=[{"Id": ASSET}])
-    expect(f"a blank record id is refused before any read: {words}", (code, err.getvalue(), read, writes),
-           (2, f"verify_backdated_billing.py: error: {option} is blank, as an unset shell variable gives; give a record id\n",
-            [], []))
+        code, _, read, writes = dry_run("--scenario", "cancel", *words, preview=False)
+    expect(f"a real run does not refuse an omitted {omitted}: it goes on to its first read",
+           (code == 2, "is blank" in err.getvalue(), read, writes), (False, False, ["Account"], []))
 expect("an account that is not found stops a dry run as it stops a real run",
        (lambda got: (got[0], got[3]))(dry_run("--scenario", "cancel", rows=[])), (1, []))
 
