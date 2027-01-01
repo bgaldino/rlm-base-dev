@@ -1345,9 +1345,9 @@ def main():
                          "account, price book, product, price book entry, billing treatment and --anchor-sku asset, "
                          "which the first write's own Apex reads")
     args = ap.parse_args()
-    for option, value in (("--timeout", args.timeout), ("--interval", args.interval)):
-        if value < 1:  # else a poll fails after the first write, or (--interval 0) never pauses
-            ap.exit(2, f"{ap.prog}: error: {option} must be 1 or more, got {value}\n")
+    for option, value, least in (("--timeout", args.timeout, 1), ("--interval", args.interval, 0)):
+        if value < least:  # else a poll fails after the first write; --interval 0 polls without a pause
+            ap.exit(2, f"{ap.prog}: error: {option} must be {least} or more, got {value}\n")
     if args.ramp_years < 0 or any(q < 1 for q in args.ramp_quantities or []):
         ap.error("--ramp-years and every --ramp-quantities value must be positive")
     if args.ramp_years and not args.ramp_quantities:
