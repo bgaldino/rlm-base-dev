@@ -248,9 +248,9 @@ with tempfile.TemporaryDirectory() as _tmp, mock.patch.dict(os.environ, {"RLM_OU
     check("the look-up reads no input", [kw.get("stdin") for kw in SF_KWARGS], [subprocess.DEVNULL])
     check("four windows, four builds, exit 0", (code, len(calls)), (0, 4))
     cmd = calls[0] if calls else []
-    check("the builder is started by this Python and gets --org",
-          cmd[:4], [sys.executable, str(m.BUILDER), "--org", "o1"])
-    check("the builder does not get --target-org", "--target-org" in cmd, False)
+    check("the builder is started by this Python and gets --target-org",
+          cmd[:4], [sys.executable, str(m.BUILDER), "--target-org", "o1"])
+    check("the builder does not get the old --org", "--org" in cmd, False)
     check("the builder's fixed switches",
           [f for f in ("--allow-existing-asset", "--require-term-end", "--skip-usage-verify") if f not in cmd], [])
     check("--verify-usage drops --skip-usage-verify",

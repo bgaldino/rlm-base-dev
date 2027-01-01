@@ -18,8 +18,10 @@ Run:  python tests/test_verify_backdated_billing.py   (no org, stdlib only)
 """
 import datetime as dt
 import importlib.util
+import io
 import os
 import sys
+import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PATH = os.path.join(_HERE, "..", "scripts", "backdated_arc", "verify_backdated_billing.py")
@@ -194,7 +196,7 @@ vb.time.sleep = real_sleep
 
 # 5. argument checks fail before any org call.
 def args_error(*argv):
-    sys.argv = ["verify_backdated_billing.py", "--org", "x", "--account", "A", *argv]
+    sys.argv = ["verify_backdated_billing.py", "--target-org", "x", "--account", "A", *argv]
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
     try:
         vb.main()
@@ -205,6 +207,28 @@ def args_error(*argv):
         sys.stderr = stderr
     return False
 
+
+def org_option(*words):
+    """(exit code, stderr). A certain argument refusal ends the run before any org call."""
+    real_argv = sys.argv
+    sys.argv = ["verify_backdated_billing.py", *words, "--account", "A", "--scenario", "swap"]
+    err, real_err, code = io.StringIO(), sys.stderr, 0
+    sys.stderr = err
+    try:
+        vb.main()
+    except SystemExit as exc:
+        code = exc.code
+    finally:
+        sys.argv, sys.stderr = real_argv, real_err
+    return code, err.getvalue()
+
+
+code, err = org_option("--target-org", "x")
+expect("--target-org is taken: the run gets as far as the scenario's own argument check",
+       (code, "--to-sku is required" in err), (2, True))
+for words in (["--org", "x"], ["--org=x"], ["--target-org", "x", "--org", "y"]):
+    expect(f"{' '.join(words)} ends exit 2 with one line naming --target-org", org_option(*words),
+           (2, "ERROR: --org is now --target-org; give the org with --target-org\n"))
 
 A18, O18, O18B = "02ie60000038WQnAAM", "801e600000BopYrAAJ", "801e600000Bopk9AAB"
 expect("UI transfer with one order is refused",
@@ -469,5 +493,27 @@ expect("ramps have no UI-order mode",
        args_error("--scenario", "cancel", "--asset", A18, "--order", O18, "--ramp-years", "2"), True)
 expect("a no-op Monthly frequency change is refused",
        args_error("--scenario", "billing-frequency", "--to-frequency", "Monthly"), True)
+
+
+# The builder is a child process: the org has to reach it under the builder's own flag.
+def builder_argv(org):
+    sent, rows = [], iter([[], [{"Id": "02i"}]])  # no asset before the build, one after it
+    real_assets, real_subprocess = vb.assets, vb.subprocess
+
+    def fake_run(cmd, **kwargs):
+        sent.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    vb.assets = lambda org, acct, sku: next(rows)
+    vb.subprocess = types.SimpleNamespace(run=fake_run)
+    try:
+        vb.build_asset(org, "Account", "001A", "SKU", dt.date(2026, 7, 1), dt.date(2027, 6, 30), 1)
+    finally:
+        vb.assets, vb.subprocess = real_assets, real_subprocess
+    return sent[0]
+
+
+argv = builder_argv("given-org")
+expect("the builder is called with --target-org and the org", argv[1:4], [vb.BUILDER, "--target-org", "given-org"])
 
 sys.exit(harness.finish())

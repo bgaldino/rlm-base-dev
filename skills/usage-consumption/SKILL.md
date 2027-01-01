@@ -8,8 +8,9 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.5.1"
+  version: "3.0.0"
   writes_org: "true"
+  org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license,rate-management-license"
   min_door: "knowledge"
   full_doors: "build"
 ---
@@ -18,6 +19,8 @@ metadata:
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Covers **metered/consumption products**: the QuantumBit consumption demo and the usage
@@ -139,7 +142,7 @@ sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ### 3. Orchestrate
 
 ```bash
-python scripts/qb_usage.py orchestrate --org <alias>   # --help lists the options
+python scripts/qb_usage.py orchestrate --target-org <alias>   # --help lists the options
 ```
 
 Rating is asynchronous and multi-stage, and zero pending journals means
@@ -169,7 +172,7 @@ Watch for batch failures; do not assume success —
 ### 4. Verify — [verification.md](references/verification.md)
 
 ```bash
-python scripts/qb_usage.py report --org <alias> [--accounts "Name" ...]
+python scripts/qb_usage.py report --target-org <alias> [--accounts "Name" ...]
 sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <alias>
 ```
 
@@ -227,7 +230,7 @@ Do **not** start by inspecting rates. Check ordering first:
    period past its wait with the usage recorded by then.
 4. Were the journals uploaded to the **anchor**, not the commitment?
 
-Then `python scripts/qb_usage.py report --org <alias>` to see what actually landed.
+Then `python scripts/qb_usage.py report --target-org <alias>` to see what actually landed.
 
 ### Example 2 — "Add a commitment product to the demo"
 
@@ -268,13 +271,8 @@ cci task run validate_multicurrency_rates --org <cci_alias> # live design+runtim
 sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <sf_alias_or_username>
 ```
 
-Before a PR that touches usage data or behaviour:
-
-- Offline invariants pass, including `check_commitment_purp_has_no_periods`
-- Plan READMEs report **0 errors** repo-wide (not just the plan you edited)
-- If a product was added surgically, the owed full-build verification is recorded
-- Any newly established runtime rule is written into
-  `revenue-cloud-data-model/references/domains/usage.md`, not left in the PR description
+Before a PR that touches usage data or behaviour, work through the
+[pre-PR checklist](references/verification.md#pre-pr-checklist).
 
 ### Org read-back
 
@@ -283,7 +281,7 @@ write below, as `N0`.
 
 - **Asset build** (`build_quote_to_asset.py`). Wait for: none; the script polls for the asset
   itself. Query `SELECT Account.Name, Product2.StockKeepingUnit, Status FROM Asset WHERE Product2.StockKeepingUnit IN ('QB-DB','QB-DB-TOKEN')`
-  and run `python scripts/qb_usage.py report --org <sf_alias_or_username>` (it lists the entitlement buckets).
+  and run `python scripts/qb_usage.py report --target-org <sf_alias_or_username>` (it lists the entitlement buckets).
   Expect exactly one anchor asset per requested account and SKU (a second is a leftover unless
   `--allow-existing-asset` made it) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
   in [verification.md](references/verification.md).

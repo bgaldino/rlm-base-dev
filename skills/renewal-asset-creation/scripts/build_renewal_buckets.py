@@ -190,7 +190,7 @@ def org_problem(target_org):
 def run_one(args, row):
     cmd = [
         sys.executable, str(BUILDER),
-        "--org", args.target_org,  # the builder's own option name
+        "--target-org", args.target_org,
         "--accounts", row["account"],
         "--sku", row["sku"],
         "--start", row["start"],

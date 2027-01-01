@@ -114,7 +114,7 @@ Public Read Only [Help: ind.qocal_usageselling_record_sharing_settings].
 ## Sell one
 
 ```bash
-python scripts/build_quote_to_asset.py --org <sf_alias_or_username> --accounts "<account>" \
+python scripts/build_quote_to_asset.py --target-org <sf_alias_or_username> --accounts "<account>" \
     --sku QB-DB --start <first day of a month that ended more than three days ago> --end <day before an anniversary> --binding-target account
 ```
 

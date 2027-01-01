@@ -171,7 +171,7 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
 - **Org needs:** a skill's `org_needs` metadata key names what an org must hold
   before the skill's commands and scripts run: ids from `config/org_needs.json`,
   comma-separated with no spaces, or `"none"`. A skill with `writes_org: "true"` must have it
-  (one is let off by name, in `ORG_NEEDS_NOT_DECLARED_YET`); for any other skill it is optional. The generator copies the key into the manifest
+  (`ORG_NEEDS_NOT_DECLARED_YET`, the list of skills let off, is empty); for any other skill it is optional. The generator copies the key into the manifest
   entry, writes the skill's `references/org-needs.md` whole (each need's title, its queries,
   what they return when the need is met and where it comes from, then what to do when one is
   not met) and lists it under the entry's `sub_skills`, and ends the skill's Needs region

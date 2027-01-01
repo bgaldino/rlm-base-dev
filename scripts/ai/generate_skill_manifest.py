@@ -129,7 +129,7 @@ or for a record a row of `<sobject>.csv` with those values); `scratch_feature`, 
 a feature of an org definition under `orgs/`; or neither, for a platform thing no file here
 provides, and then the need's basis must be `measured`. The registry names no build flag:
 which flags deploy a path is in `cumulusci.yml`. A skill with `writes_org: "true"` must have
-the key; the one that does not yet is named in `ORG_NEEDS_NOT_DECLARED_YET`, and for any other
+the key (`ORG_NEEDS_NOT_DECLARED_YET`, the list of skills let off, is empty), and for any other
 skill the key is optional. A missing key, an unknown id, a need no skill names, a
 malformed entry and text that is not valid UTF-8 (an unpaired surrogate escape) are
 reported, and then nothing is written. A declaring skill gets a
@@ -1100,10 +1100,9 @@ ORG_NEEDS_POINTER = (f"**Org needs:** run the queries in [org-needs.md]({ORG_NEE
                      "the first command.")
 #: What the block calls this repository, before a need's `source` phrase and its paths.
 _PROJECT = "Revenue Cloud Base Foundations"
-#: Skills that write to an org and may still lack the `org_needs` key. One is left, until its
-#: scripts have moved into its folder. When it declares, empty this (`frozenset()`): a test in
-#: tests/test_generate_skill_manifest.py fails while a skill named here no longer needs it.
-ORG_NEEDS_NOT_DECLARED_YET = frozenset({"usage-consumption"})
+#: Skills that write to an org and may still lack the `org_needs` key. None is left; a test in
+#: tests/test_generate_skill_manifest.py fails while a skill is named here.
+ORG_NEEDS_NOT_DECLARED_YET = frozenset()
 _NEED_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _API_NAME = r"[A-Za-z][A-Za-z0-9_]*"
 #: look_for type -> (object queried, field matched, fields selected, file under `from`).

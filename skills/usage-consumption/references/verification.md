@@ -90,8 +90,8 @@ evidence — build assets first. Assets bound to an account, contract or custom 
 compared, and the log prints a `NOT CHECKED` line with the count.
 
 ```bash
-python scripts/qb_usage.py audit  --org <sf-alias>   # design-time: products, policies, rates
-python scripts/qb_usage.py report --org <sf-alias>   # runtime: buckets, drawdown, rating
+python scripts/qb_usage.py audit  --target-org <sf-alias>   # design-time: products, policies, rates
+python scripts/qb_usage.py report --target-org <sf-alias>   # runtime: buckets, drawdown, rating
 ```
 
 `validateRatedUsage.apex` is the assertion pass — run it after orchestration settles.
@@ -130,5 +130,5 @@ Before concluding the rates are wrong:
 - [ ] `python scripts/validate_sfdmu_v5_datasets.py` — no new failures against the known baseline
 - [ ] `python scripts/ai/check_plan_readme_consistency.py --strict` — **0 errors, 0 warnings repo-wide** (the bare command exits 0 on WARN-level drift — operation/externalId mismatch, missing-object rows — `--strict` is what `pr_gate.py` actually gates on)
 - [ ] New platform rule discovered? Add an invariant *and* record it in
-      `revenue-cloud-data-model/references/domains/usage.md`
-- [ ] Product loaded surgically into a live org? The full-build verification is still owed — say so explicitly
+      `revenue-cloud-data-model/references/domains/usage.md`, not left in the PR description
+- [ ] Product loaded surgically into a live org? The full-build verification is still owed — say so explicitly and record it

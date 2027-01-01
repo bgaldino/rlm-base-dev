@@ -107,8 +107,8 @@ poll requires a genuinely NEW asset id rather than accepting the old one.
 
 Usage
 -----
-    python scripts/build_quote_to_asset.py --org rlm-base__pr308
-    python scripts/build_quote_to_asset.py --org <alias> \
+    python scripts/build_quote_to_asset.py --target-org rlm-base__pr308
+    python scripts/build_quote_to_asset.py --target-org <alias> \
         --accounts "Infinitech,Kingsbridge Digital" \
         --sku QB-DB --start 2026-06-01 --end 2027-05-31
 
@@ -160,6 +160,24 @@ CALC_FAILED = {
 
 class StepError(RuntimeError):
     """A step failed in a way that should stop this account's chain."""
+
+
+class OrgOptionParser(argparse.ArgumentParser):
+    """The error for the old `--org` is one line that names the new option."""
+
+    def __init__(self, **options):
+        super().__init__(**options)
+        self._given = []
+
+    def parse_known_args(self, args=None, namespace=None):
+        self._given = list(sys.argv[1:] if args is None else args)
+        return super().parse_known_args(args, namespace)
+
+    def error(self, message):
+        if any(word == "--org" or word.startswith("--org=") for word in self._given):
+            print("ERROR: --org is now --target-org; give the org with --target-org", file=sys.stderr)
+            sys.exit(2)
+        super().error(message)
 
 
 # ----------------------------------------------------------------------
@@ -1173,9 +1191,9 @@ def build_one(org, account, args):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
+    ap = OrgOptionParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--org", required=True, help="sf CLI alias or username")
+    ap.add_argument("--target-org", required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", default=DEFAULT_ACCOUNTS,
                     help=f"comma-separated account names (default: {DEFAULT_ACCOUNTS})")
     ap.add_argument("--sku", default=DEFAULT_SKU, help=f"product StockKeepingUnit; a product without one can't be used (default: {DEFAULT_SKU})")
@@ -1315,13 +1333,13 @@ def main():
                          "pass a single --accounts value")
     if args.record_name and len(accounts) != 1:
         ap.error("--record-name names one account's opportunity and quote; pass a single --accounts value")
-    print(f"org={args.org}  sku={args.sku}  {args.start} -> {args.end}  "
+    print(f"org={args.target_org}  sku={args.sku}  {args.start} -> {args.end}  "
           f"accounts={len(accounts)}")
 
     failures = []
     for account in accounts:
         try:
-            build_one(args.org, account, args)
+            build_one(args.target_org, account, args)
         except StepError as exc:
             print(f"  FAILED       {exc}")
             failures.append((account, str(exc)))
