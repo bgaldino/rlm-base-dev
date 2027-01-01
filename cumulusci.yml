@@ -4140,7 +4140,9 @@ tasks:
       fails and leaves no procedure selected, so quotes do not price. With none selected run prepare_promotions_default, resume
       the build, then select your own procedure again. With the tso flag
       on it logs one warning, because a template source must not carry the step. Refuses, before the procedure is switched off, a
-      procedure on another context definition than the library (not measured on an org).
+      procedure on another context definition than the library (not measured on an org). A refusal at the read after the
+      switch-off leaves the procedure inactive, so pricing with it stops: the message names the activate_expression_set.py
+      command that activates it again, unchanged.
       Works on the default pricing procedure the Revenue Settings page selects, or on RLM_DefaultPricingProcedure when none is
       (read in a browser, see check_default_pricing_procedure). Step 3 of prepare_promotions_default.
     class_path: tasks.rlm_promotions_setup.ManagePromotionExecutionStep

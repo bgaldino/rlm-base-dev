@@ -103,6 +103,17 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     task_options = dict(PROCEDURE_OPTION)
     _saving = False  # True while the save's cycle runs: by its fresh read the procedure is switched off
 
+    def _unchanged_note(self) -> str:
+        """How a refusal ends: at the save's fresh read the procedure is already switched off, so say so and how to
+        switch it on again; before that, that nothing changed."""
+        if not self._saving:
+            return "This task changed no promotions setup."
+        return ("The procedure is now inactive, so pricing with it stops until it is active again. No change to its "
+                "steps was sent, so the 'may have partially applied' line above does not apply. To activate it again "
+                "unchanged, run python3 skills/expression-sets/scripts/activate_expression_set.py --target-org "
+                f"<sf_alias_or_username> --expression-set {self._pricing_procedure()} --version <the "
+                "ExpressionSetVersion Id in the DEACTIVATED line above> --activate --confirm.")
+
     def _refuse_foreign_steps(self, steps: List[Dict]):
         """Raise when a step has the name of one this flow writes but is another element: no task adds its own then,
         removes that one or sets the default. Asked by the merge every save builds its definition with, on each read
@@ -115,9 +126,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
                 "writes (another step type, action or parent), so this flow neither adds its own nor removes that one. "
                 "Rename that step in the pricing procedure builder, move it out of ApplyPromotions if it sits under "
                 "it, and run the task again. "
-                + ("No change to its steps was sent, so the 'may have partially applied' line above does not apply, "
-                   "and the procedure is left inactive until a run of the task saves it." if self._saving
-                   else "This task changed no promotions setup."))
+                + self._unchanged_note())
 
     def _refuse_other_context(self, definition: Dict):
         """Raise when the procedure in ``definition``, a Connect graph, is not on the context definition of this
@@ -141,9 +150,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
             + ". The platform saves a Promotion Execution step only with a library on the "
             "procedure's context, so a save would fail and leave the procedure inactive, and this flow cannot set it "
             f"up. {fix} and run the flow again. "
-            + ("No change to its steps was sent, so the 'may have partially applied' line above does not apply, "
-               "and the procedure is left inactive until a run of the task saves it." if self._saving
-               else "This task changed no promotions setup."))
+            + self._unchanged_note())
 
     def _apply_overlay(self, definition: Dict, overlay: Dict) -> Dict:
         """The overlay task's merge, which adds and discards steps by name, refused on a version with a step of this

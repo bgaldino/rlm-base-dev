@@ -160,8 +160,8 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    type, action and parent, so a group built by hand that matches them is taken out too. The save of step 9
    and of the removal asks again on each read it builds from, its fresh read after switching the procedure off
    included: a step that has become another element by then is refused before the PATCH, and the procedure is
-   left inactive until a run saves it; the overlay's "may have partially applied" line does not apply then (no
-   change to its steps was sent). Rename such a step, and move it out of `ApplyPromotions` if it sits under it.
+   left inactive ([Known limitations](#known-limitations)); the overlay's "may have partially applied" line does
+   not apply then (no change to its steps was sent). Rename such a step, and move it out of `ApplyPromotions` if it sits under it.
    [Repo: tasks/rlm_promotions_setup.py] It runs the checks the save of step 9 runs before its first write,
    through the same code: a part of the step or a changed one, an anchor step that is not at the top level, a
    version with no Rank, or a second active version stops the flow here. A
@@ -639,6 +639,12 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   definition skips the step. [Repo: tasks/rlm_promotions.py] [Measured: 2026-12-31, 264, one Enterprise scratch
   org (fresh harness build): with a copy of the shipped procedure selected, it was refused while the copy had no
   step and applied once the copy had it; the same quote applied and reverted with the shipped one selected]
+- **A refusal after the switch-off leaves the procedure inactive:** when the save's fresh read after switching the
+  procedure off is refused (a step that has become another element, or another context), pricing with it stops until
+  it is active again. Nothing in it was changed; the message names the command that activates it again,
+  `python3 skills/expression-sets/scripts/activate_expression_set.py --target-org <sf_alias_or_username>
+  --expression-set <procedure> --version <Id> --activate --confirm`, with the version Id from the DEACTIVATED
+  line above it. Not measured on an org. [Repo: tasks/rlm_promotions_setup.py]
 - **The context refusal:** not measured on an org; every pricing procedure on the orgs measured was on
   `RLM_SalesTransactionContext`. [Repo: tasks/rlm_promotions_setup.py]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
