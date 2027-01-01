@@ -803,9 +803,21 @@ check("it prints that nothing is sent, the pending count, and the limits of a re
       out.splitlines() == [
           "dry run on x: nothing is sent and no orchestration is started",
           "  3 journal(s) pending",
-          "  a real run would start orchestration: up to 8 passes, 90s apart (--passes, --interval); while no journal "
+          "  a real run would start orchestration: up to 8 passes, 90s apart (--passes, --interval); if no journal "
           "moves, up to 15m00s from the start for a running job (--max-wait); then 60s without a job before the "
           "rating jobs count as settled (--quiet-window)"], out)
+for passes in (0, -1):
+    fake = FakeOrg(journals=[3, 3], jobs=[DONE])
+    code, out, _ = run(fake, passes=passes, dry_run=True)
+    check(f"with --passes {passes} the plan says that a real run starts nothing and exits 1",
+          (code, fake.apex_runs, out.splitlines()[1:]) == (0, 0, [
+              "  3 journal(s) pending",
+              f"  with --passes {passes} no pass would run: a real run starts no orchestration and exits 1"]), out)
+    fake = FakeOrg(journals=[3, 3], jobs=[DONE])
+    code, out, _ = run(fake, passes=passes)
+    check("and so does the real run", (code, fake.apex_runs) == (1, 0), f"code={code}\n{out}")
+_, out, _ = run(FakeOrg(journals=[3, 0], jobs=[DONE]), max_wait=-1, dry_run=True)
+check("a negative --max-wait is printed in seconds", ", up to -1s from the start" in out, out)
 fake = FakeOrg(journals=[3, 0], jobs=[DONE], missing=["the class is missing"])
 code, out, _ = run(fake, dry_run=True)
 check("with the tools missing a dry run ends as a real run does: exit 3, the same lines",

@@ -1254,8 +1254,8 @@ def build_one(org, account, args):
     return True
 
 
-def main():
-    ap = OrgOptionParser(description=__doc__,
+def parse_args(argv=None, prog=None):
+    ap = OrgOptionParser(prog=prog, description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", default=DEFAULT_ACCOUNTS,
@@ -1344,7 +1344,7 @@ def main():
                     help="print the writes a real run would make for each account, and send none. Not checked: the "
                          "account, price book, product, price book entry, billing treatment and --anchor-sku asset, "
                          "which the first write's own Apex reads")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     for option, value, least in (("--timeout", args.timeout, 1), ("--interval", args.interval, 0)):
         if value < least:  # else a poll fails after the first write; --interval 0 polls without a pause
             ap.exit(2, f"{ap.prog}: error: {option} must be {least} or more, got {value}\n")
@@ -1404,6 +1404,11 @@ def main():
                          "pass a single --accounts value")
     if args.record_name and len(accounts) != 1:
         ap.error("--record-name names one account's opportunity and quote; pass a single --accounts value")
+    return args, accounts
+
+
+def main():
+    args, accounts = parse_args()
     print(f"org={args.target_org}  sku={args.sku}  {args.start} -> {args.end}  "
           f"accounts={len(accounts)}")
 

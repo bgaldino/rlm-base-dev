@@ -733,8 +733,12 @@ def cmd_orchestrate(args):
         if args.dry_run:
             print(f"dry run on {org}: nothing is sent and no orchestration is started")
             print(f"  {pending()} journal(s) pending")
+            if args.passes < 1:
+                print(f"  with --passes {args.passes} no pass would run: a real run starts no orchestration and exits 1")
+                return 0
+            limit = minutes(args.max_wait) if args.max_wait >= 0 else f"{args.max_wait}s"
             print(f"  a real run would start orchestration: up to {args.passes} passes, {args.interval}s apart "
-                  f"(--passes, --interval); while no journal moves, up to {minutes(args.max_wait)} from the start "
+                  f"(--passes, --interval); if no journal moves, up to {limit} from the start "
                   f"for a running job (--max-wait); then {args.quiet_window}s without a job before the rating jobs "
                   "count as settled (--quiet-window)")
             return 0

@@ -629,6 +629,17 @@ expect("a dry run of a ramp gives the builder the ramp",
        "".join(dry_run("--scenario", "cancel", "--ramp-years", "2", "--ramp-quantities", "1,2")[1][:1]).endswith(
            "--end 2028-04-30 --quantity 1 --billing-frequency Monthly --skip-usage-verify --ramp-years 2 "
            "--ramp-quantities 1.0,2.0 --ramp-kind line"), True)
+ramp = ("--scenario", "cancel", "--ramp-years", "2", "--ramp-quantities", "1,2", "--ramp-kind", "group")
+expect("a dry run of a group ramp passes the builder's own argument check", dry_run(*ramp)[0], 0)
+err, today = io.StringIO(), vb.TODAY
+vb.TODAY = dt.date(2028, 1, 1)
+with contextlib.redirect_stderr(err):
+    code, lines, read, writes = dry_run(*ramp)
+vb.TODAY = today
+expect("build arguments that the builder refuses end a dry run with exit 2 and no plan",
+       (code, len(lines), read, writes), (2, 1, ["Account"], []))
+expect("the error is the builder's own", "build_quote_to_asset.py: error: --ramp-kind group: year 1 from --start contains "
+       "29 February" in err.getvalue(), True)
 expect("a dry run with --asset reads the asset too, and builds nothing",
        dry_run("--scenario", "cancel", "--asset", ASSET, rows=[{"Id": ASSET}]),
        (0, [USES, "initiateCancellation: effective 2026-08-01", IF_QUOTE, ACTIVATE, BILL], ["Account", "Asset"], []))

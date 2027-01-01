@@ -61,6 +61,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from build_quote_to_asset import (  # noqa: E402
     API, OneOrg, OrgOptionParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
+    parse_args as parse_builder_args,
 )
 from soql_literal import is_record_id  # noqa: E402
 
@@ -872,6 +873,7 @@ def planned_steps(args, effective, start, end, quantity):
     else:
         command = builder_command(args.target_org, args.account, args.sku, start, end, quantity,
                                   args.ramp_years, args.ramp_quantities, args.ramp_kind)
+        parse_builder_args(command[2:], os.path.basename(BUILDER))  # exit 2 for arguments that the builder refuses
         steps = [f"build the asset: {shlex.join(command)}", invoice.format("asset's billing")]
     if args.prepare_only:
         return steps
@@ -1008,8 +1010,9 @@ def main():
                 raise StepError(f"asset {args.asset} isn't on {args.account}")
             asset = rows[0]["Id"]
         if args.dry_run:
+            steps = planned_steps(args, effective, start, end, qty)
             print("dry run: nothing is sent; a real run would take these steps, in this order:")
-            for number, step in enumerate(planned_steps(args, effective, start, end, qty), 1):
+            for number, step in enumerate(steps, 1):
                 print(f"  {number}. {step}")
             return 0
         if not args.asset:
