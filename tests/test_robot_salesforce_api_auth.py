@@ -139,6 +139,9 @@ def test_success_sets_auth_state():
     check("token stored", lib._access_token == TOKEN)
     check("instance URL stored", lib._instance_url == INSTANCE, lib._instance_url)
     check("Bearer header carries token", lib._headers()["Authorization"] == f"Bearer {TOKEN}")
+    check("neither the org nor its instance address is logged",
+          not any(ALIAS in msg or INSTANCE in msg for msg in logs), logs)
+    check("authentication is still announced", any("for the target org" in msg for msg in logs), logs)
     _no_leak("success", error, logs)
 
 

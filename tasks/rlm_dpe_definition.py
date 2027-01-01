@@ -253,7 +253,8 @@ class DeployDpeBundle(DpeDefinitionTask):
         for name, task in (self.project_config.tasks or {}).items():
             path = (task.get("options") or {}).get("path")
             if str(task.get("class_path")).endswith(f".{type(self).__name__}") and path == str(self.options["path"]):
-                return f"run:\ncci task run {name} --org {self.org_config.name} -o replace_when_different true"
+                # No org identifier: a CCI name can be the username, an email address, and the log is kept.
+                return f"run:\ncci task run {name} --org <cci_alias> -o replace_when_different true"
         return "run this task again with the same options and replace_when_different true."
 
     def _deploy_bundle(self, bundle: Path, what: str):

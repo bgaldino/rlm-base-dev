@@ -327,6 +327,10 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         proc, out, emitted = self.run_robot("info", loglevel="INFO", exclude=NAV_TAGS)
         self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])
         self.assert_clean(proc, out, emitted)
+        # The guard's own line names no org: a CCI name can be a username, and the log is kept.
+        log = (out / "output.xml").read_text(encoding="utf-8")
+        self.assertIn("in the target org through an authenticated session", log)
+        self.assertNotIn("in org my-alias", log)
 
     def test_failed_navigation_message_is_redacted(self):
         proc, out, emitted = self.run_robot("navfail", include=["expect-fail"], extra_env={"STUB_NAV_FAIL": "1"})

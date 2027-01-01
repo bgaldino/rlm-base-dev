@@ -39,7 +39,8 @@ def deploy(
         raise UxOptionError(f"Nothing to deploy: {output_path} does not exist.")
 
     sources = [str(p) for p in source_paths] if source_paths else [str(output_path)]
-    logger.info(f"Deploying {', '.join(sources)} → {target_org}")
+    # No org identifier: the name can be a username, an email address, and a build log is kept.
+    logger.info(f"Deploying {', '.join(sources)} for the target org")
     output = run_sf_json(
         [
             "project", "deploy", "start",

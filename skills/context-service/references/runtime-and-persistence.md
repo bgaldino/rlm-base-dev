@@ -530,18 +530,21 @@ or within a single request.
 > NetUnitPrice, Product2Id, PricebookEntryId, …"}`. So the failure test is
 > **`Status ∈ {CompletedWithFailures, Failure}` OR `errorNodes` non-empty** — a
 > populated `errorNodes` on a `Completed` row is still a failure. This is exactly
-> what `_runtime.summarize_persist_tracker` computes (`is_failure`).
+> what `_runtime.summarize_persist_tracker` computes (`is_failure`); it also counts a `Response` with
+> `isSuccess: false`, `success: false` or an `errorCode` as a failure.
 >
 > **The runtime scripts confirm this for you.**
 > `context_session.py --persist` and `persist_context_instance.py` poll the
 > tracker by `Id` after persist (`_runtime.confirm_persist`), print
 > `persist outcome: OK …` / `persist outcome: FAILED …`, and **exit non-zero on a
-> confirmed failure** or when the query of the tracker fails. No row, or a job still running when the poll ends,
-> exits 0, so read the printed outcome. Control the
+> confirmed failure** or when the query of the tracker fails. No row, a job still running when the poll ends,
+> or a tracker response that is cut off exits non-zero too: the outcome is not confirmed. Control the
 > poll with `--persist-poll-seconds` / `--poll-seconds` (default 30) and opt out
-> with `--no-confirm-persist` / `--no-confirm` (the session then does not fail for a missing `referenceId`).
+> with `--no-confirm-persist` / `--no-confirm` (an answer without a `referenceId`, or an `id` in its place, still exits
+> non-zero).
 > `create_context_instance.py` / the session likewise abort (non-zero, no
-> `contextId` emitted) when create returns `isSuccess:false` or no `contextId`.
+> `contextId` emitted) when create reports a failure or gives no `contextId`. After a refused update, tag write
+> or query the session sends no persist and exits non-zero.
 
 > **⚠ Persist SKIPS a clean record and REJECTS a dirty record whose node carries
 > non-updateable fields.** Two distinct outcomes, both visible in the tracker

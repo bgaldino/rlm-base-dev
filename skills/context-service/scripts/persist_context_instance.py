@@ -27,8 +27,9 @@ mapping when the name is omitted).
 
 Org access: writes.
 
-Exit codes: 0 sent and not known to have failed (read the outcome that it prints), or logged by ``--dry-run``; 1 a call
-or the persist failed, no ``referenceId`` came back, or the query for the outcome failed, so that it is unknown; 2 wrong options, no such definition or mapping,
+Exit codes: 0 the tracker confirmed it, or with ``--no-confirm`` it was sent, or logged by ``--dry-run``; 1 a call
+or the persist failed, no ``referenceId`` or ``id`` came back, or the query for the outcome failed, or it had no row,
+a job still running or a response that cannot be read, so that it is unknown; 2 wrong options, no such definition or mapping,
 no ``sf`` CLI, or no connection or sign-in to the org. A connection or
 sign-in lost after a write was sent gives 1. Where the write is the
 command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
@@ -123,17 +124,16 @@ def main(argv=None) -> int:
         eprint("[dry-run] persist only logged — nothing written.")
         return 0
 
-    result = result if isinstance(result, dict) else {}
-
     # A synchronous semantic failure (isSuccess:false) means the persist was
     # rejected outright — there is no async job to confirm. Fail fast (F4).
     sync_failure = response_failure(result)
     if sync_failure is not None:
         if args.json:
             print(json.dumps({"persist": result}, indent=2, default=str))
-        eprint(f"Error: persist returned isSuccess:false — {sync_failure}")
+        eprint(f"Error: persist returned a failure — {sync_failure}")
         return 1
 
+    result = result if isinstance(result, dict) else {}
     reference_id = result.get("referenceId") or result.get("id")
 
     # persist-records is async: the referenceId is an AsyncOperationTracker Id,
@@ -162,7 +162,9 @@ def main(argv=None) -> int:
             eprint("persist outcome: not confirmed (--no-confirm); check "
                    f"AsyncOperationTracker Id={reference_id}.")
 
-    if unknown or (isinstance(outcome, dict) and outcome.get("is_failure")):
+    if unknown or (isinstance(outcome, dict) and outcome.get("is_failure") is not False):
+        if args.json and outcome is not None:
+            print_persist_outcome(outcome)
         return 1
     # A live persist that did not fail synchronously yet returned no referenceId
     # cannot be confirmed — do not report a success we cannot substantiate (F4).

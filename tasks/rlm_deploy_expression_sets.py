@@ -534,7 +534,7 @@ class DeployExpressionSets(Deploy):
             org_versions = self._org_versions(definitions)
             findings = version_findings(
                 expected, org_versions,
-                target_org=getattr(getattr(self, "org_config", None), "username", None))
+                target_org="<sf_alias_or_username>")  # logged: names no org
             notes = {d: rank_order_warning(org_versions.get(d) or []) for d in definitions}
         except Exception as exc:  # noqa: BLE001 — a query or an unreadable version date
             # The read-back could not run (a persisting transient error after the

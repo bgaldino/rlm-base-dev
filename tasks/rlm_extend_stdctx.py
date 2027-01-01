@@ -7,7 +7,7 @@ import requests
 from requests.exceptions import ConnectionError, Timeout, ChunkedEncodingError
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_flag, option_text, project_api_version
+from tasks.soql_utils import network_reason, option_flag, option_text, project_api_version, url_path
 
 from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
 from cumulusci.core.flowrunner import jinja2_env
@@ -34,6 +34,8 @@ _RECOVER_MAX_INTERVAL = 120     # cap on the exponential inter-probe wait
 
 # ExtendStandardContext is a custom task that extends the SFDXBaseTask provided by CumulusCI.
 class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
+
+    _last_network_error = None  # why the last request got no answer, without the host
 
     # Task options are used to set up configuration settings for this particular task.
     task_options = {
@@ -152,6 +154,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
         self.context_id = None
         self._last_response_status = None
         self._last_response_body = None
+        dropped = ""  # the POST's network failure, kept: recovery's own requests replace it
         response = self._make_request("post", url, headers=headers, json=payload)
         if response is not None:
             self.context_id = response.get("contextDefinitionId")
@@ -201,6 +204,8 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     f"      No response from server — attempting to recover by developerName..."
                 )
                 recovery_reason = "network_drop"
+                if self._last_network_error:
+                    dropped = f" The POST failed with {self._last_network_error}"
                 self.context_id = self._recover_context_id(developer_name)
             else:
                 # Got a response, but it had no contextDefinitionId (empty/non-JSON
@@ -216,7 +221,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             self._process_context_id()
         else:
             raise RuntimeError(
-                self._recovery_failure_message(developer_name, recovery_reason)
+                self._recovery_failure_message(developer_name, recovery_reason) + dropped
             )
 
     def _is_missing_base_context_error(self):
@@ -455,7 +460,10 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
 
     def _status_text(self):
         status = self._last_response_status
-        return f"HTTP {status}" if status is not None else "no response from the server"
+        if status is not None:
+            return f"HTTP {status}"
+        reason = self._last_network_error
+        return f"no response from the server: {reason}" if reason else "no response from the server"
 
     def _write(self, method, url, headers, payload, what):
         """Send a write; a failed one raises, so the build does not pass on a half-applied definition."""
@@ -661,8 +669,9 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     )
                     time.sleep(wait)
                     continue
+                # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.error(
-                    f"Failed {method.upper()} request to {url}: {response.text}"
+                    f"Failed {method.upper()} request to {url_path(url)}: {response.text}"
                 )
                 self._last_response_status = response.status_code
                 self._last_response_body = response.text
@@ -672,13 +681,17 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                 if attempt < max_attempts:
                     wait = _RETRY_BACKOFF * (2 ** (attempt - 1))
                     self.logger.warning(
-                        f"      Network error on attempt {attempt}/{max_attempts}: {exc}. "
+                        f"      {method.upper()} {url_path(url)} failed on attempt {attempt}/{max_attempts} "
+                        f"({network_reason(exc, url, self.org_config.username)}). "
                         f"Retrying in {wait}s..."
                     )
                     time.sleep(wait)
                 else:
+                    # No org identifier: the host is the org's instance address, and the log is kept.
+                    self._last_network_error = network_reason(last_exc, url, self.org_config.username)
                     self.logger.error(
-                        f"Failed {method.upper()} request to {url} after {max_attempts} attempt(s): {last_exc}"
+                        f"Failed {method.upper()} request to {url_path(url)} "
+                        f"after {max_attempts} attempt(s): {self._last_network_error}"
                     )
                     self._last_response_status = None
                     self._last_response_body = None

@@ -73,8 +73,9 @@ class PublishAgents(BaseSalesforceTask):
             return
 
         target = self.org_config.username
+        # No org identifier: a CCI name can be the username, an email address, and the log is kept.
         self.logger.info(
-            f"Publishing {len(bundles)} authoring bundle(s) to {target}: "
+            f"Publishing {len(bundles)} authoring bundle(s) for the target org: "
             + ", ".join(bundles)
         )
 

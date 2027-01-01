@@ -21,7 +21,7 @@ USER = "user@example.test"
 # The restore command carries the absolute path, so it works from anywhere inside the project.
 RESTORE = (
     f"sf project deploy start --source-dir {shlex.quote(os.path.abspath(ENABLE))} "
-    f"--target-org {USER} --ignore-conflicts"
+    f"--target-org <sf_alias_or_username> --ignore-conflicts"
 )
 
 

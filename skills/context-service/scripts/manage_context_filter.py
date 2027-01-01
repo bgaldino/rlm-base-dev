@@ -50,6 +50,7 @@ _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
     from context_service._client import (  # noqa: E402
+        raise_if_refused,
         ContextClientError,
         CommandArgumentParser,
         exit_code,
@@ -186,7 +187,8 @@ def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, 
         body["description"] = text
     filter_id = old.get("contextDefinitionFilterId")
     if existing:
-        connect_request("PATCH", f"{_base(ctx_id)}/{filter_id}", body, target_org=org, dry_run=dry_run)
+        raise_if_refused(connect_request("PATCH", f"{_base(ctx_id)}/{filter_id}", body, target_org=org, dry_run=dry_run),
+                         f"update the filter {name}")
     else:
         answer = connect_request("POST", _base(ctx_id), {"filters": [body]}, target_org=org, dry_run=dry_run)
         filter_id = next((f.get("contextDefinitionFilterId") for f in answer.get("contextDefinitionFilterList") or []), None)

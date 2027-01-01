@@ -38,10 +38,13 @@ of **record IDs** from root to target (e.g. ``0Q0...quoteId`` for a root record,
 node when no specific record targeting is needed (silently returns success but
 does not mutate the value — node-name paths behave identically).
 
+After a refused update, tag write or query the session sends no persist and exits 1. The line "persist not sent" is
+printed when ``--persist`` was given and the refusal was in an answer, not when the request itself failed.
+
 Org access: writes.
 
 Exit codes: 0 every step was sent and none is known to have failed, or ``--dry-run`` logged them; 1 a call or a step
-failed; 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in
+failed, or the outcome of the persist is not confirmed (with ``--no-confirm-persist``: no ``referenceId`` or ``id`` came back); 2 wrong options, unusable records, no such definition or mapping, no ``sf`` CLI, or no connection or sign-in
 to the org. A connection or sign-in lost after a write was sent gives 1. Where the write is the
 command's first call to the org, no ``sf`` CLI, connection or sign-in gives 1, not 2.
 
@@ -220,7 +223,7 @@ def main(argv=None) -> int:
     parser.add_argument("--no-confirm-persist", action="store_true",
                         help="Skip the AsyncOperationTracker poll after --persist "
                              "(do not wait for the async outcome; a missing "
-                             "referenceId then does not fail the run).")
+                             "referenceId, or id, still fails the run).")
     parser.add_argument("--persist-poll-seconds", type=float, default=30.0,
                         help="Max seconds to poll AsyncOperationTracker for the "
                              "persist outcome (default 30).")
@@ -355,12 +358,14 @@ def main(argv=None) -> int:
     # A confirmed persist failure is a non-zero exit — the tool exists to catch
     # exactly this, so it must not report success on a dirty persist.
     outcome = summary.get("persist_outcome")
-    if isinstance(outcome, dict) and outcome.get("is_failure"):
+    if isinstance(outcome, dict) and outcome.get("is_failure") is not False:
+        if args.json:
+            print_persist_outcome(outcome)
         return 1
     if summary.get("create_failed"):
         return 1
     # Any semantic (isSuccess:false) failure on update/tag/query/persist, or a
-    # polled persist that returned no referenceId, is a non-zero exit (F4).
+    # persist that returned no referenceId, is a non-zero exit (F4).
     failures = summary.get("semantic_failures")
     if failures:
         for f in failures:
