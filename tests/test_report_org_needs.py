@@ -317,7 +317,8 @@ def test_a_row_without_what_was_asked_for():
               code == 1 and f"Could not tell: {need}" in out and "a row without the values" in out
               and line_of(out, "Present:") == "Present: none" and "Not present" not in out
               and leaks(out, err) == [], (code, out, err))
-    for label, rows in (("no row", []), ("an empty row", [{}]), ("a number for a row", [7])):
+    for label, rows in (("no row", []), ("an empty row", [{}]), ("a number for a row", [7]),
+                        ("two good rows", [{"Id": "00D000000000001AAA"}, {"Id": "00D000000000002AAA"}])):
         code, out, err, calls = run_check({"rows": {"FROM Organization": rows}})
         check(f"{label} for the org itself: exit 2, one line, and no further call",
               code == 2 and len(calls) == 1 and len(err.splitlines()) == 1
@@ -413,6 +414,6 @@ def test_build_steps_of_this_repository():
 
 
 if __name__ == "__main__":
-    harness = Harness("report_org_needs", expected=93)
+    harness = Harness("report_org_needs", expected=94)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

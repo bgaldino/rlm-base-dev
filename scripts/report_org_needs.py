@@ -306,7 +306,7 @@ def check(root: Path, org: str, chosen: list[str], shown: list, needs: dict, rea
     if chosen:
         try:
             rows = ask(org, "SELECT Id FROM Organization LIMIT 1", read)
-            if not rows or not all(usable("record", [], row) for row in rows):
+            if len(rows) != 1 or not usable("record", [], rows[0]):
                 raise NoAnswer("sf's answer does not show an org")
         except NoAnswer as exc:
             raise Unusable(f"cannot read the org given with --target-org: {exc}; check its name "
