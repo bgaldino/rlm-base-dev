@@ -32,6 +32,13 @@ def url_path(url) -> str:
     return MALFORMED_ADDRESS if path is None else path
 
 
+def check_address(method, url, exc) -> None:
+    """Raise `exc` for an address with no host to read. Call it before building a request: `requests` may raise
+    a plain ValueError for such an address, which a handler cannot tell from a programming error."""
+    if _host_and_path(url)[0] is None:
+        raise exc(f"{method.upper()} {MALFORMED_ADDRESS} failed: the address cannot be read")
+
+
 def _org_value(org_config, name) -> str:
     """One value of the org as text; "" when there is none or it cannot be read."""
     try:
@@ -46,8 +53,10 @@ def without_org(text, org_config, url=None) -> str:
 
     The values are the username, the org id (18 and 15 characters) and the host of the org's instance
     address and of `url`, the address the task used. Each is replaced wherever it occurs, in any case and
-    next to any character. Nothing is guessed: another host, or an encoded spelling of this one, stays. A
-    host without a dot is left alone, because it can be a part of an ordinary word.
+    next to any character. Nothing is guessed, so these stay: another host, or a spelling of this one that
+    neither the org config nor `url` holds; an encoded spelling, such as a percent-encoded username in a query
+    string; and, when the org config holds only the 15-character id, the last three characters of the
+    18-character one. A host without a dot is left alone, because it can be a part of an ordinary word.
     """
     org_id = _org_value(org_config, "org_id")
     known = {_org_value(org_config, "username"): "<username>", org_id: "<org_id>", org_id[:15]: "<org_id>"}

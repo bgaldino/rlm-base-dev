@@ -5,7 +5,8 @@ from typing import List
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import (
-    network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote, url_path, without_org,
+    check_address, network_reason, option_flag, option_text, project_api_version, requested_names, soql_quote, url_path,
+    without_org,
 )
 
 # Why: skills/cci-orchestration/references/custom-task-authoring.md → Import Pattern (tasks.* first) and Task Options (no offline process_bool_arg fallback).
@@ -254,6 +255,7 @@ class RefreshDecisionTable(SFDXBaseTask):
 
     # Make an HTTP request using the requests library and handle the response
     def _make_request(self, method, url, **kwargs):
+        check_address(method, url, CommandException)
         # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Dropped connections.
         for attempt in range(1, CONNECTION_ATTEMPTS + 1):
             try:
@@ -268,10 +270,6 @@ class RefreshDecisionTable(SFDXBaseTask):
                     f"({network_reason(exc, url, self.org_config)}); retrying"
                 )
                 time.sleep(2 * attempt)
-            except ValueError as exc:
-                # requests refuses an address it cannot read; with a netrc file it is a plain ValueError.
-                raise CommandException(
-                    f"{method.upper()} {url_path(url)} failed: {network_reason(exc, url, self.org_config)}") from exc
         if response.ok:
             return response.json()
         else:

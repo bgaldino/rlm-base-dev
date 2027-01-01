@@ -15,7 +15,7 @@ import requests
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import (
-    network_reason, option_flag, option_text, project_api_version, soql_quote, url_path, without_org,
+    check_address, network_reason, option_flag, option_text, project_api_version, soql_quote, url_path, without_org,
 )
 
 from cumulusci.core.keychain import BaseProjectKeychain
@@ -669,12 +669,12 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if dry_run:
             self.logger.info(f"[dry-run] {method.upper()} {path} {kwargs.get('json')}")
             return {}
+        check_address(method, url, ContextRequestRefused)
         # Creating an extension takes longer than the limit for a read (about 40 s on a 264 scratch org).
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT if method == "get" else _MUTATION_TIMEOUT)
         try:
             response = requests.request(method, url, **kwargs)
-        except (requests.RequestException, ValueError) as error:
-            # ValueError: with a netrc file, requests raises it bare for an address it cannot read.
+        except requests.RequestException as error:
             reason = network_reason(error, url, getattr(self, "org_config", None))
             raise ContextRequestRefused(f"{method.upper()} {path} failed: {reason}") from error
         body = None

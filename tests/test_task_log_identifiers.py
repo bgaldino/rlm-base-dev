@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import traceback
 import types
 import unittest
 from pathlib import Path
@@ -40,10 +41,10 @@ def make_task(cls, options=None, **org):
 
 
 def load(name):
-    """A module of tasks/, also after CumulusCI has emptied the ``tasks`` package's path."""
-    package = sys.modules.get("tasks")
-    if package is not None:
-        package.__path__ = [str(REPO / "tasks")]
+    """A module of tasks/. CumulusCI empties the ``tasks`` package's path when it is first imported, so it is
+    imported first: otherwise a test that loads a module of several ``tasks`` imports passes only after another."""
+    importlib.import_module("cumulusci.core.config.project_config")
+    sys.modules["tasks"].__path__ = [str(REPO / "tasks")]
     return importlib.import_module(f"tasks.{name}")
 
 
@@ -661,30 +662,17 @@ class MalformedAddressTest(LogCase):
                          soql_utils.network_reason(
                              OSError(f"7 failure-{HOST.upper()}x"), INSTANCE, types.SimpleNamespace(username=7)))
 
-    def test_a_real_request_to_a_malformed_address_keeps_the_original_error(self):
-        import requests
-
-        module = load("rlm_context_service")
-        task = make_task(module.ManageContextDefinition)
-        # With a netrc file, requests reads the address for its lookup first and raises a plain ValueError.
-        with tempfile.TemporaryDirectory() as empty, \
-                mock.patch.dict(os.environ, {"NETRC": os.path.join(empty, "netrc")}), \
-                self.assertRaises(module.ContextRequestRefused) as raised:
-            task._make_request("get", self.BAD)
-        self.assertIsInstance(raised.exception.__cause__, requests.RequestException)
-        self.assertEqual("GET <malformed address> failed: InvalidURL: <malformed address>", str(raised.exception))
-
     def test_a_retry_line_for_a_malformed_address_does_not_raise(self):
         import time
 
-        module = load("rlm_refresh_decision_table")
-        task = make_task(module.RefreshDecisionTable)
+        module = load("rlm_enable_dro_fallout_jeopardy")  # does not check the address before it sends
+        task = make_task(module.EnableDroFalloutJeopardy)
         answered = mock.Mock(ok=True, status_code=204, text="")
         answered.json.return_value = {}
         dropped = module.requests.exceptions.ConnectionError(f"no route to {self.BAD}")
         with mock.patch.object(time, "sleep"), \
                 mock.patch.object(module.requests, "request", side_effect=[dropped, answered]):
-            logged = self.logged(lambda: task._make_request("get", self.BAD))
+            logged = self.logged(lambda: task._request("get", self.BAD))
         self.assertIn("GET <malformed address> failed on attempt 1/3 (ConnectionError: <malformed address>)", logged)
         self.assertNotIn("bad", logged)
 
@@ -912,73 +900,118 @@ class OrgAnswerSinkTest(LogCase):
                                           lambda: task._write("patch", self.URL, {}, {}, "update it")))
 
 
-class NetrcMalformedAddressTest(LogCase):
-    """With a netrc file, requests reads the address for its lookup first and raises a plain ValueError.
+class UnreadableAddressTest(LogCase):
+    """The two REST helpers check the address before they build a request; a programming error stays itself.
 
-    NETRC names an empty synthetic file, so no real one is read.
+    NETRC names an empty synthetic file, so no real one is read: with one, requests raises a plain ValueError for a
+    malformed address.
     """
 
-    BAD = "https://[bad/things"
-
-    def send(self, module, task):
-        with tempfile.TemporaryDirectory() as folder:
-            netrc = Path(folder) / "netrc"
-            netrc.write_text("")
-            with mock.patch.dict(os.environ, {"NETRC": str(netrc)}), \
-                    mock.patch.object(module.requests.Session, "send", side_effect=AssertionError("sent")):
-                task._make_request("get", self.BAD)
-
-    def check(self, module_name, class_name, kind):
-        module = load(module_name)
-        task = make_task(getattr(module, class_name))
-        with self.assertRaises(getattr(module, kind)) as raised:
-            self.send(module, task)
-        self.assertIs(ValueError, type(raised.exception.__cause__))
-        self.assertEqual("GET <malformed address> failed: ValueError: <malformed address>", str(raised.exception))
-
-    def test_the_context_service_task_reports_a_malformed_address(self):
-        self.check("rlm_context_service", "ManageContextDefinition", "ContextRequestRefused")
-
-    def test_the_decision_table_refresh_reports_a_malformed_address(self):
-        self.check("rlm_refresh_decision_table", "RefreshDecisionTable", "CommandException")
-
-
-class PromotionStateMessageTest(LogCase):
-    """A raised message names the state file without the org id in its name."""
-
-    ORG_ID = "00Dxx0000000001AAA"
+    HELPERS = (("rlm_context_service", "ManageContextDefinition", "ContextRequestRefused"),
+               ("rlm_refresh_decision_table", "RefreshDecisionTable", "CommandException"))
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.module = load("rlm_promotions")
-        self.path = self.module.state_path(str(Path(folder.name) / "promo.json"), self.ORG_ID)
-        self.shown = str(Path(folder.name) / "promo.json.<org_id>.state.json")
+        netrc = Path(folder.name) / "netrc"
+        netrc.write_text("")
+        environ = mock.patch.dict(os.environ, {"NETRC": str(netrc)})
+        environ.start()
+        self.addCleanup(environ.stop)
 
-    def assert_message(self, call):
-        with self.assertRaises(Exception) as raised:
+    def test_a_malformed_address_is_the_tasks_own_error_before_any_request(self):
+        for module_name, class_name, kind in self.HELPERS:
+            with self.subTest(module_name):
+                module = load(module_name)
+                task = make_task(getattr(module, class_name))
+                with mock.patch.object(module.requests, "request") as request, \
+                        self.assertRaises(getattr(module, kind)) as raised:
+                    task._make_request("get", "https://[bad/things")
+                request.assert_not_called()
+                self.assertEqual("GET <malformed address> failed: the address cannot be read", str(raised.exception))
+
+    def test_an_error_in_the_request_itself_is_not_a_refusal(self):
+        for module_name, class_name, _ in self.HELPERS:
+            with self.subTest(module_name):
+                module = load(module_name)
+                task = make_task(getattr(module, class_name))
+                with mock.patch.object(module.requests.Session, "send", side_effect=AssertionError("sent")), \
+                        self.assertRaises(ValueError) as raised:
+                    task._make_request("get", RestCallTest.URL, params=[("bad",)])
+                self.assertIs(ValueError, type(raised.exception))
+
+    def test_the_context_lookup_does_not_swallow_an_error_in_the_request(self):
+        module, task = ContextRequestRaisedTest.task(self)
+        found = mock.Mock(ok=True, status_code=200, text="{}")
+        found.json.return_value = {"contextDefinitionId": "0ctX"}
+        with mock.patch.object(module.requests, "request", side_effect=[ValueError("a bug"), found]), \
+                self.assertRaisesRegex(ValueError, "a bug"):
+            task._resolve_context_definition_id("Ctx")
+
+
+class PromotionStateMessageTest(LogCase):
+    """A raised message names the state file without the org id in its name, and so does its traceback."""
+
+    ORG_ID = "00Dxx0000000001AAA"
+    NOTHING = {"deactivated": [], "activated": False}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.module = load("rlm_promotions")
+        self.task = make_task(self.module.ManagePromotions, org_id=self.ORG_ID)
+        self.name_state_file("promo.json")
+
+    def name_state_file(self, definition):
+        self.path = self.module.state_path(str(self.folder / definition), self.ORG_ID)
+        self.shown = str(self.folder / f"{definition}.<org_id>.state.json")
+
+    def apply(self):
+        with mock.patch.object(self.task, "_resolve", return_value=({"name": "L"}, {"code": "P"}, {"name": "M"})), \
+                mock.patch.object(self.task, "_other_library"):
+            self.task._apply({"name": "Sale"}, {"Id": "0c9x", "IsActive": True}, [], None, False, self.path)
+
+    def revert(self, reactivate=None, active=True):
+        self.task._revert({"name": "Sale"}, {"Id": "0c9x", "IsActive": active}, self.path, reactivate, False, None, False)
+
+    def assert_message(self, call, reason):
+        with self.assertRaises(self.module.CommandException) as raised:
             call()
-        self.assertNotIn(self.ORG_ID, str(raised.exception))
+        self.assertNotIn(self.ORG_ID, "".join(traceback.format_exception(raised.exception)))
         self.assertIn(self.shown, str(raised.exception))
+        self.assertIn(reason, str(raised.exception))
 
     def test_an_unreadable_state_file(self):
         self.path.write_text("{not json")
-        self.assert_message(lambda: self.module.read_state(self.path))
+        self.assert_message(self.revert, "is unreadable")
 
-    def test_an_os_error_that_quotes_the_file(self):
-        self.path.mkdir()  # reading a folder fails, and the error's own text quotes the path
-        self.assert_message(lambda: self.module.read_state(self.path))
+    def test_a_folder_in_the_place_of_the_file_is_read(self):
+        self.path.mkdir()
+        self.assert_message(self.revert, "Is a directory")
+
+    def test_a_folder_in_the_place_of_the_file_is_written(self):
+        self.path.mkdir()
+        with mock.patch.object(self.module, "state_for", return_value=dict(self.NOTHING, activated=True)):
+            self.assert_message(self.apply, "Is a directory")
+            self.assert_message(lambda: self.revert(active=False), "Is a directory")
+
+    def test_a_name_that_the_suffix_makes_too_long(self):
+        self.name_state_file("d" * 235)
+        self.assert_message(self.revert, "File name too long")
 
     def test_a_state_file_of_another_promotion(self):
-        self.module.write_state(self.path, "Other", {"deactivated": [], "activated": False})
-        self.assert_message(lambda: self.module.state_for(self.path, "Sale"))
+        self.path.write_text(json.dumps(dict(self.NOTHING, promotion="Other")))
+        self.assert_message(self.revert, "belongs to promotion 'Other'")
 
     def test_a_revert_without_or_against_the_record(self):
-        task = make_task(self.module.ManagePromotions, org_id=self.ORG_ID)
-        defn, promo = {"name": "Sale"}, {"Id": "0c9x", "IsActive": True}
-        self.assert_message(lambda: task._revert(defn, promo, self.path, None, False, None, False))
-        self.module.write_state(self.path, "Sale", {"deactivated": ["Old"], "activated": True})
-        self.assert_message(lambda: task._revert(defn, promo, self.path, "Old", False, None, False))
+        self.assert_message(self.revert, "No state file")
+        self.path.write_text(json.dumps({"promotion": "Sale", "deactivated": ["Old"], "activated": True}))
+        self.assert_message(lambda: self.revert("Old"), "records an apply")
+
+    def test_only_the_org_id_is_replaced_in_the_name(self):
+        self.name_state_file("x.backup.state.json")
+        self.assert_message(self.revert, "No state file")
 
 
 class AccessReportRaisedTest(LogCase):
