@@ -129,6 +129,14 @@ check("augment prorates the source amount", "ProductAmount = delta * perUnitAmou
 GOOD = ["--target-org", "o1", "--accounts", "A", "--selling-model", "Term Annual"]
 
 
+class FixedDate(dt.date):
+    """main() reads the clock. Over a 29 February a 365-day far edge is within a 12-month term, and then no start is late."""
+
+    @classmethod
+    def today(cls):
+        return cls(TODAY.year, TODAY.month, TODAY.day)
+
+
 def drive(*argv, child=0, builder=None):
     """Run main() with a stand-in for the builder: (exit code, stderr, the command lines it started)."""
     calls, out, err = [], io.StringIO(), io.StringIO()
@@ -138,6 +146,7 @@ def drive(*argv, child=0, builder=None):
         return SimpleNamespace(stdout="", stderr="", returncode=child)
 
     with mock.patch.object(sys, "argv", ["build_renewal_buckets.py", *argv]), \
+            mock.patch.object(m, "dt", SimpleNamespace(date=FixedDate, timedelta=dt.timedelta)), \
             mock.patch.object(m.subprocess, "run", fake), mock.patch.object(m, "BUILDER", builder or m.BUILDER), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
