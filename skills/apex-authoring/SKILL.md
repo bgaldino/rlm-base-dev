@@ -1,19 +1,21 @@
 ---
 name: apex-authoring
 description: >-
-  Author and review Apex classes and tests in Revenue Cloud Foundations: sharing keywords, Id validation,
-  bulk-safe SOQL and DML, partial-success DML, error handling and test patterns. Use when adding or
-  editing a .cls file under force-app or unpackaged; use apex-security-hardening for USER_MODE and
-  permission sets, and troubleshooting for scripts/apex anonymous scripts.
+  Author and review Apex classes, tests and anonymous scripts in Revenue Cloud Foundations: sharing keywords,
+  Id validation, bulk-safe SOQL and DML, partial-success DML, error handling and test patterns. Use when adding
+  or editing a .cls file under force-app or unpackaged, or a scripts/apex/*.apex script; use
+  apex-security-hardening for USER_MODE and permission sets, and troubleshooting to find out why a script failed.
 metadata:
   area: builds
   title: "Apex Authoring"
-  router: "Write or review Apex classes and tests (sharing, Id validation, bulk safety)"
+  router: "Write or review Apex classes and tests (sharing, Id validation, bulk safety), or an anonymous `scripts/apex/` script (`apex-authoring/references/anonymous-scripts.md`)"
+  writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
-# Apex Authoring — Classes and Tests
+# Apex Authoring — Classes, Tests and Anonymous Scripts
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
@@ -35,14 +37,17 @@ the long form any agent can read. [Repo: .cursor/rules/apex-classes.mdc]
    update, so a caller cannot act on another record's children.
 4. **Keep SOQL and DML out of loops.** Query once with `IN :set`, mutate with list DML, use `GROUP BY`
    aggregates for counts and sums, and a frontier-based walk for hierarchies.
-5. **Never use a semi-join on a polymorphic lookup** (`BindingObjectId`, `RelatedObjectId`, `WhatId`): it
-   matches nothing and DML still reports success. Materialise the Ids and bind the set.
+5. **Don't rely on a semi-join on a polymorphic lookup** (`BindingObjectId`, `RelatedObjectId`, `WhatId`): it can
+   fail to resolve, and then it matches nothing and reports success. Not every such lookup does
+   ([measured](../troubleshooting/references/usage-and-billing-errors.md#a-soql-semi-join-silently-matches-nothing)).
+   Materialise the Ids and bind the set, or test the semi-join on a record you know.
 6. **Read partial-success results.** `Database.update(rows, false)` and `Database.delete(rows, false)` return
    per-row results; surface failures at a level the default log shows (not `LoggingLevel.FINE`).
 7. **Return a structured error or throw `AuraHandledException`** for `@AuraEnabled` methods; do not swallow
    with an empty `catch`. Controllers in `unpackaged/post_billing_ui/classes/` pin this in their tests.
 8. **Ship tests with every new `@InvocableMethod`, `@AuraEnabled` or public static method:** null/empty
-   input, the happy path, the modify path and the error path. Prefer `Assert.*` in new tests.
+   input, the happy path, the modify path and the error path ([the cases by kind](#test-cases-by-kind-of-method)).
+   Prefer `Assert.*` in new tests.
 
 ## DO NOT
 
@@ -64,7 +69,8 @@ the long form any agent can read. [Repo: .cursor/rules/apex-classes.mdc]
 | Add or change a `.cls` under `force-app/` or `unpackaged/` | This skill |
 | Add `WITH USER_MODE` / `as user`, derive permission-set grants | `apex-security-hardening` |
 | Decide whether a class goes in `force-app/` or an `unpackaged/post_*` bundle | `repo-integration` |
-| Write or debug an anonymous `scripts/apex/*.apex` script | `troubleshooting` (rule `apex-scripts.mdc`) |
+| Write or change an anonymous `scripts/apex/*.apex` script | [`anonymous-scripts.md`](references/anonymous-scripts.md) |
+| Find out why an anonymous script or its build step failed | `troubleshooting` |
 | Call Apex from a Python CCI task | `cci-orchestration/references/custom-task-authoring.md` |
 | Write the LWC that calls the controller | `lwc-authoring` |
 
@@ -109,6 +115,14 @@ Walk with a frontier set (`WHERE ParentQuoteLineGroupId IN :frontier`, then `fro
 re-query the whole accumulated set each pass. Count per group with
 `SELECT QuoteLineGroupId g, COUNT(Id) n ... GROUP BY QuoteLineGroupId`, not by fetching every row.
 
+### Test cases by kind of method
+
+| Method | Cases |
+|---|---|
+| `@InvocableMethod` | Null or empty input gives a failed output; the create path; the modify path; the error path |
+| `@AuraEnabled` | An invalid Id; valid input; boundary conditions |
+| A hierarchy walk | An empty set; one node; a parent with a child; a chain of several levels |
+
 ### Minimum Quote test fixture
 
 ```apex
@@ -143,6 +157,29 @@ python scripts/ai/analyze_agent_tooling.py check
 The first command lists classes with no sharing keyword; the known kinds are listed under "Conventions seen in
 this repo", so read each hit rather than counting it. Apex tests run in an org (`sf apex run test --target-org
 <sf_alias>`); do not claim coverage from a read of the code.
+
+### Org read-back
+
+- **An anonymous script you ran** (`sf apex run --file <script> --target-org <sf_alias_or_username>`, or its CCI
+  task). A successful run says nothing about rows that partial-success DML refused, so query what the script set.
+  - Wait for: none, only when the script does DML and starts nothing. When it starts asynchronous work (a queued job, a
+    batch chain, a flow that its DML triggers), wait as the skill that owns that work says. A consume script that starts
+    rating, for example, returns before any result exists: use the terminal and failed-job checks in
+    [`usage-consumption` → Org read-back](../usage-consumption/SKILL.md#org-read-back).
+  - Activation: query every object the script activates. After `activateRatingRecords.apex` that is four: run
+    `sf data query -q "SELECT Status, COUNT(Id) FROM UnitOfMeasureClass GROUP BY Status" --target-org <sf_alias_or_username>`
+    and the same query on `UsageResource`, `ProductUsageResource` and `ProductUsageGrant`. Expect only `Active` rows in
+    the first two, and in the last two no `Draft` row, or a known reason for each.
+  - Deletion: query the set the script selects, with its own filter and exclusions, not the whole object, and expect no
+    row. A run that stopped on its row budget is not complete. The Reset item of
+    [the same read-back](../usage-consumption/SKILL.md#org-read-back) is a worked, scoped comparison.
+  - When the script sets known values on records you can name, use `scripts/verify_org_state.py` (`AGENTS.md` →
+    **Writes to an Org**).
+
+## Sub-files
+
+- [`anonymous-scripts.md`](references/anonymous-scripts.md): read before you write or change a script under
+  `scripts/apex/`. Activation and deletion order, errors that scripts here run into, file names.
 
 ## Related
 

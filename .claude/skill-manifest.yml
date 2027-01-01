@@ -625,7 +625,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.3.1"
+      version: "2.4.0"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"
@@ -1001,6 +1001,8 @@ foundations:
       full_doors: "workstation"
       purpose: "Durable work items across three workstations and multiple agents: the claim-before-you-work protocol whose push is the lock, enforced closeout, and the public-issue vs private-pack split"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/todo-tracker/references/working-documents.md
       provenance: hand-authored alongside the tracker itself
       caveats:
         - "The packs live in the PRIVATE rlm-base-artifacts repo, cloned to .agents/artifacts/. Without that clone the tooling does not exist on the workstation"
@@ -1167,8 +1169,15 @@ foundations:
       path: skills/apex-authoring/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
-      purpose: "Apex class and test authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling"
+      org_needs: "none"
+      purpose: "Apex class, test and anonymous script authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling, activation and deletion order"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/apex-authoring/references/anonymous-scripts.md
+      related_skills:
+        - repo-integration
+        - troubleshooting
+        - usage-consumption
 
     - id: lwc-authoring
       path: skills/lwc-authoring/SKILL.md
@@ -1330,10 +1339,10 @@ foundations:
         - data-processing-engine
         - salesforce-contracts
       tooling:
-        - scripts/docgen/docgen_template_extract_tokens.py
-        - scripts/docgen/docgen_template_build.py
-        - scripts/docgen/docgen_template_manage.py
-        - scripts/docgen/docgen_template_generate.py
+        - skills/document-generation/scripts/docgen_template_extract_tokens.py
+        - skills/document-generation/scripts/docgen_template_build.py
+        - skills/document-generation/scripts/docgen_template_manage.py
+        - skills/document-generation/scripts/docgen_template_generate.py
 
     - id: salesforce-contracts
       path: skills/salesforce-contracts/SKILL.md

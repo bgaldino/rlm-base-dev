@@ -125,6 +125,6 @@ expected to filter an Analytics API export [inferred]. [Open: a per-quote filter
 | `ExtractOmniDataTransformName` | Extract ODT name | Must match exactly |
 | `MapperOmniDataTransformName` | Transform ODT name | Must match exactly |
 | `UsageType` | `Invoice`, `Quote`, etc. | Object context |
-| `Status` | `Active` / `Draft` / `Archived` | Must be Draft to edit. `Inactive` is not a value: deactivate with `IsActive=false`, `Status=Draft` [Repo: `scripts/docgen/docgen_template_manage.py` `cmd_deactivate`]; `Inactive` is absent from the picklist values in the org describe [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build; describe] |
+| `Status` | `Active` / `Draft` / `Archived` | Must be Draft to edit. `Inactive` is not a value: deactivate with `IsActive=false`, `Status=Draft` [Repo: `skills/document-generation/scripts/docgen_template_manage.py` `cmd_deactivate`]; `Inactive` is absent from the picklist values in the org describe [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build; describe] |
 | `IsActive` | `true` / `false` | Must be false to edit |
 | `TargetTokenObject` | `Contract`, `Opportunity`, `Order`, `Quote` | The object column; there is no `TargetObject` field [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build; describe] |

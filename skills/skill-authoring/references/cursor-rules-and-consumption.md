@@ -33,7 +33,7 @@ Then include:
 After adding a rule:
 
 1. Add it to the `skills/README.md` File-Specific Rules table, which is
-   the canonical list. `AGENTS.md` points at it and needs no edit.
+   the canonical list. `AGENTS.md` needs no edit.
 2. Confirm it does not replace the skill; it should only route or remind.
 
 ---

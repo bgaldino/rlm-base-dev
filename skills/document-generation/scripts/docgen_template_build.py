@@ -7,30 +7,54 @@ Supports:
   - Adding static images to an existing .docx
   - Listing/auditing structure of an existing .docx
 
-Requires: pip install python-docx
+Requires: the python-docx package, listed in requirements.txt beside this script. `--help` and `--example` work
+without it.
+
+Org access: none.
+
+Exit codes: 0 done; 1 the work failed; 2 wrong options or no command, a layout file or a .docx that is missing or
+cannot be read, a layout or --tokens that is not a JSON object, or no python-docx package.
 
 Usage:
-  python scripts/docgen/docgen_template_build.py create layout.json --output template.docx
-  python scripts/docgen/docgen_template_build.py replace template.docx --tokens '{"OldToken": "NewToken"}'
-  python scripts/docgen/docgen_template_build.py audit template.docx
-  python scripts/docgen/docgen_template_build.py --example > layout.json
+  python3 "<skill_dir>/scripts/docgen_template_build.py" create layout.json --output template.docx
+  python3 "<skill_dir>/scripts/docgen_template_build.py" replace template.docx --tokens '{"OldToken": "NewToken"}'
+  python3 "<skill_dir>/scripts/docgen_template_build.py" audit template.docx
+  python3 "<skill_dir>/scripts/docgen_template_build.py" --example > layout.json
 """
 import argparse
 import json
 import re
 import sys
+from pathlib import Path
 
-try:
-    from docx import Document
-    from docx.shared import Inches, Pt, Cm, RGBColor
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.enum.table import WD_TABLE_ALIGNMENT
-except ImportError:
-    print(
-        "ERROR: python-docx required. Install with: pip install python-docx",
-        file=sys.stderr,
-    )
-    sys.exit(1)
+
+def load_docx():
+    """The python-docx package, imported only when a command needs it; without it, one line and exit 2."""
+    try:
+        import docx
+        import docx.enum.text
+        import docx.shared
+    except ImportError:
+        requirements = Path(__file__).resolve().parent / "requirements.txt"
+        print(f'ERROR: the python-docx package is missing; install it with: pip install -r "{requirements}"',
+              file=sys.stderr)
+        sys.exit(2)
+    return docx
+
+
+def bad_input(message):
+    """One line on stderr and exit 2."""
+    print(f"ERROR: {' '.join(message.splitlines())}", file=sys.stderr)
+    sys.exit(2)
+
+
+def open_docx(path):
+    """The document in the file. Exit 2 with one line when it cannot be opened."""
+    docx = load_docx()
+    try:
+        return docx.Document(path)
+    except Exception:  # python-docx raises a different error for each way in which a file is no .docx
+        bad_input(f"the .docx file is missing or cannot be read: {path}")
 
 
 LAYOUT_EXAMPLE = {
@@ -104,6 +128,7 @@ LAYOUT_EXAMPLE = {
 
 
 def apply_alignment(paragraph, alignment_str):
+    WD_ALIGN_PARAGRAPH = load_docx().enum.text.WD_ALIGN_PARAGRAPH
     alignments = {
         "left": WD_ALIGN_PARAGRAPH.LEFT,
         "center": WD_ALIGN_PARAGRAPH.CENTER,
@@ -114,7 +139,9 @@ def apply_alignment(paragraph, alignment_str):
 
 
 def create_from_layout(layout, output_path):
-    doc = Document()
+    docx = load_docx()
+    Inches, Pt, RGBColor = docx.shared.Inches, docx.shared.Pt, docx.shared.RGBColor
+    doc = docx.Document()
 
     page = layout.get("page", {})
     margin = page.get("margin_inches", 1.0)
@@ -191,7 +218,7 @@ def create_from_layout(layout, output_path):
 
 
 def replace_tokens(docx_path, token_map, output_path):
-    doc = Document(docx_path)
+    doc = open_docx(docx_path)
     count = 0
 
     for para in doc.paragraphs:
@@ -218,7 +245,7 @@ def replace_tokens(docx_path, token_map, output_path):
 
 
 def audit_docx(docx_path):
-    doc = Document(docx_path)
+    doc = open_docx(docx_path)
     print(f"Auditing: {docx_path}")
     print(f"  Sections: {len(doc.sections)}")
     print(f"  Paragraphs: {len(doc.paragraphs)}")
@@ -262,7 +289,7 @@ def audit_docx(docx_path):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Build or modify .docx document templates"
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     subparsers = parser.add_subparsers(dest="command")
 
@@ -299,24 +326,27 @@ def main():
         return
 
     if not args.command:
-        parser.print_help()
-        return
+        parser.error("give a command: create, replace or audit (or use --example)")
 
     if args.command == "create":
         try:
             with open(args.layout) as f:
                 layout = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError) as e:
-            print(f"ERROR: {e}", file=sys.stderr)
-            sys.exit(1)
+        except OSError:
+            bad_input(f"the layout file is missing or cannot be read: {args.layout}")
+        except ValueError:
+            bad_input(f"the layout file is not JSON: {args.layout}")
+        if not isinstance(layout, dict):
+            bad_input(f"the layout file is not a JSON object: {args.layout}")
         create_from_layout(layout, args.output)
 
     elif args.command == "replace":
         try:
             token_map = json.loads(args.tokens)
-        except json.JSONDecodeError as e:
-            print(f"ERROR: Invalid JSON in --tokens: {e}", file=sys.stderr)
-            sys.exit(1)
+        except ValueError:
+            bad_input("the value of --tokens is not JSON")
+        if not isinstance(token_map, dict):
+            bad_input("the value of --tokens is not a JSON object")
         replace_tokens(args.docx, token_map, args.output)
 
     elif args.command == "audit":

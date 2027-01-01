@@ -40,6 +40,9 @@ capabilities to the rlm-base-dev repository.
 - **DO NOT** add `layoutAssignment` or `applicationVisibilities` to `force-app/` profiles
 - **DO NOT** add `EmailTemplatePage` flexipages to `templates/flexipages/`
 - **DO NOT** add object `.object-meta.xml` with `actionOverrides` back to `force-app/`
+- **DO NOT** copy a standalone flexipage into a second feature's directory: keep one standalone per page and add the
+  second feature's part as a patch. When two active features hold the same page, the later one in `_STANDALONE_ORDER`
+  (`scripts/ux/_flags.py`) replaces the other whole. `RLM_Invoice_Record_Page` is in two today (`payments`, `billing`)
 - **DO NOT** change `Upsert` to `Insert` + `deleteOldData: true` without user approval
 
 ---

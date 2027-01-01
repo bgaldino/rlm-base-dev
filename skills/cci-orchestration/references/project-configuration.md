@@ -1,7 +1,7 @@
-# `cumulusci.yml` in this project: orgs, common flags, anchors, task names and task classes
+# `cumulusci.yml` in this project: orgs, common flags, anchors, task names, groups and task classes
 
 Part of the `cci-orchestration` skill ([`SKILL.md`](../SKILL.md)). Read this to find a scratch org config, what a common flag does, which
-flags need each other, an anchor's name, how to name a task, or the task class that already does a job. The generated references list every task, flow and flag.
+flags need each other, an anchor's name, how to name a task, which group it goes in, or the task class that already does a job. The generated references list every task, flow and flag.
 
 ## Scratch org definitions
 
@@ -74,6 +74,23 @@ Custom task definitions use this naming convention:
 - `deploy_*` — deploy metadata bundles
 - `refresh_dt_*` — refresh decision tables
 - `manage_*` — comprehensive management tasks (list, query, activate, etc.)
+
+## Groups and descriptions
+
+`cci task list` and `cci flow list` show each task and flow under its `group:`. Use one of these, spelled the same way:
+
+| Group | For |
+|-------|-----|
+| `Revenue Lifecycle Management` | The core tasks and flows; the default choice |
+| `Data Maintenance` | Deleting or resetting a data plan's records; previewing or purging the org's Recycle Bin |
+| `Data Management - Extract` | Extracting data from an org to CSV |
+| `Data Management - Idempotency` | Idempotency tests |
+| `Data Management - Currency` | Exchange rates and converted amounts in the data plans; exchange rates in a running org |
+| `UX Personalization` | Assembling flexipages, layouts, profiles and applications; the App Launcher order |
+| `E2E Testing` | Robot Framework UI tests |
+| `RLM Administration` | Flows that stamp a build's provenance into the org |
+
+A description says which objects the task changes. Do not list the objects it leaves out.
 
 ## Custom task classes
 

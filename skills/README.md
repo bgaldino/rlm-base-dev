@@ -94,7 +94,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 
 | I need to... | Skill | Needs | Entry Point |
 |-------------|-------|-------|-------------|
-| Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | knowledge → workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
+| Write or review Apex classes and tests (sharing, Id validation, bulk safety), or an anonymous `scripts/apex/` script (`apex-authoring/references/anonymous-scripts.md`) | Apex Authoring | knowledge → workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
 | Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | knowledge → workstation | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
 | Run build harness profiles/resume/report | Build Harness | build | [build-harness/SKILL.md](build-harness/SKILL.md) |
 | Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
@@ -150,7 +150,7 @@ Read it rather than guessing flags:
 | Scripts | Owning skill |
 |---------|--------------|
 | `scripts/build_harness/*` (local and isolated builds, CLI and TUI) | `build-harness` |
-| `scripts/docgen/*` (template scripts; install its `requirements.txt` first) | `document-generation` |
+| `skills/document-generation/scripts/*` (install its `requirements.txt` first for `build` and for `manage`'s file commands) | `document-generation` |
 | `skills/document-generation/scripts/*` (ODT scripts) | `document-generation` |
 | `scripts/erd/*` | `schema-validation` |
 | `skills/context-service/scripts/*` | `context-service` |
@@ -281,19 +281,19 @@ For the full lifecycle checklist, read `skill-authoring/SKILL.md`.
 Rules in `.cursor/rules/` auto-inject when Cursor edits matching files.
 Non-Cursor agents can read these files directly or use the equivalent skill:
 
-This table is the canonical list — `AGENTS.md` points here rather than repeating it.
+This table is the canonical list; `AGENTS.md` does not repeat it.
 
 | Rule | Triggers On | Equivalent Skill |
 |------|-------------|------------------|
-| `analysis-artifacts.mdc` | (always applies) | *(stand-alone — AI-generated working docs go in `.agents/artifacts/` under `todos/attachments/<id>/`, an existing `topics/<slug>/` or else `inbox/`; never its root or the public repo)* |
+| `analysis-artifacts.mdc` | (always applies) | `todo-tracker/references/working-documents.md` |
 | `sfdmu-export-json.mdc` | `**/export.json` | `sfdmu-data-plans/SKILL.md` |
 | `sfdmu-csv-data.mdc` | `datasets/sfdmu/**/*.csv` | `sfdmu-data-plans/SKILL.md` |
 | `cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` |
 | `cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/references/custom-task-authoring.md` |
-| `apex-scripts.mdc` | `scripts/apex/**/*.apex` | `troubleshooting/SKILL.md` |
+| `apex-scripts.mdc` | `scripts/apex/**/*.apex` | `apex-authoring/references/anonymous-scripts.md` |
 | `apex-classes.mdc` | `unpackaged/**/*.cls`, `force-app/**/*.cls` | `apex-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `lwc-components.mdc` | `unpackaged/**/lwc/**/*.{html,js}`, `force-app/**/lwc/**/*.{html,js}` | `lwc-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `ux-templates.mdc` | `templates/**` | `repo-integration/SKILL.md` |
-| `robot-tests.mdc` | `robot/**/*.robot` | `robot-testing/SKILL.md` |
+| `robot-tests.mdc` | `robot/**/*.robot`, `robot/**/*.py` | `robot-testing/SKILL.md` |
 | `doc-review.mdc` | `cumulusci.yml`, `tasks/**/*.py`, `datasets/sfdmu/**/export.json`, `datasets/sfdmu/**/*.csv`, `robot/**/*.robot`, `skills/**/*.md` | `doc-consistency/SKILL.md` |
 | `context-plans.mdc` | `datasets/context_plans/**/*.json` | `context-service/SKILL.md` |
