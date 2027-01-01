@@ -81,7 +81,7 @@ def run_report(as_of):
     qb.sf_query = fake_query
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        qb.cmd_report(types.SimpleNamespace(org="x", accounts=None, as_of=as_of))
+        qb.cmd_report(types.SimpleNamespace(target_org="x", accounts=None, as_of=as_of))
     return out.getvalue()
 
 
@@ -134,7 +134,7 @@ def run_rated(targets, accounts=None):
     qb.sf_query = fake_query
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        qb.cmd_report(types.SimpleNamespace(org="x", accounts=accounts, as_of=None))
+        qb.cmd_report(types.SimpleNamespace(target_org="x", accounts=accounts, as_of=None))
     return out.getvalue(), seen[0], asked[0]
 
 

@@ -175,7 +175,7 @@ def run(fake, passes=4, quiet_window=60, org_check=None, max_wait=900):
     with contextlib.redirect_stdout(out):
         try:
             code = qb.cmd_orchestrate(types.SimpleNamespace(
-                org="x", passes=passes, interval=90, quiet_window=quiet_window,
+                target_org="x", passes=passes, interval=90, quiet_window=quiet_window,
                 max_wait=max_wait))
         except qb.ApexRunError as exc:
             code, error = None, exc
@@ -525,7 +525,7 @@ seen = []
 real_orchestrate, real_argv = qb.cmd_orchestrate, sys.argv
 try:
     qb.cmd_orchestrate = lambda args: seen.append(args.max_wait) or 0
-    sys.argv = ["qb_usage.py", "orchestrate", "--org", "x"]
+    sys.argv = ["qb_usage.py", "orchestrate", "--target-org", "x"]
     qb.main()
     sys.argv += ["--max-wait", "1800"]
     qb.main()
@@ -793,5 +793,65 @@ code, out, error = run(fake, passes=1)
 check("it raises ApexRunError before any Apex is sent",
       code is None and "pending-journal query" in str(error) and fake.apex_runs == 0,
       f"code={code} error={error}\n{out}")
+
+print("--org is now --target-org")
+
+
+def org_option(func, command, *words):
+    """(exit code, stderr, the orgs the command was handed). The command is stubbed, so no org is read."""
+    seen = []
+    real_argv, real_command = sys.argv, getattr(qb, func)
+    sys.argv = ["qb_usage.py", command, *words]
+    setattr(qb, func, lambda args: seen.append(args.target_org) or 0)
+    err, code = io.StringIO(), 0
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            qb.main()
+    except SystemExit as exc:
+        code = exc.code
+    finally:
+        sys.argv = real_argv
+        setattr(qb, func, real_command)
+    return code, err.getvalue(), seen
+
+
+for command in ("audit", "report", "orchestrate"):
+    got = org_option(f"cmd_{command}", command, "--target-org", "x")
+    check(f"{command} takes --target-org", got == (0, "", ["x"]), repr(got))
+    for words in (["--org", "x"], ["--org=x"], ["--target-org", "x", "--org", "y"]):
+        got = org_option(f"cmd_{command}", command, *words)
+        check(f"{command} {' '.join(words)} ends exit 2 with one line naming --target-org",
+              got == (2, "ERROR: --org is now --target-org; give the org with --target-org\n", []), repr(got))
+
+
+class FirstQuery(Exception):
+    """Ends a real handler at the first thing it asks the org."""
+
+
+def first_org_sent(command):
+    """(the orgs sent, what stopped the run). The handler is the real one; only its queries are fakes."""
+    sent = []
+
+    def fake(org, *args, **kwargs):
+        sent.append(org)
+        raise FirstQuery
+
+    real = (sys.argv, qb.sf_query, qb.sf_rows, qb.usage_tools_problems)
+    sys.argv = ["qb_usage.py", command, "--target-org", "given-org"]
+    qb.sf_query = qb.sf_rows = qb.usage_tools_problems = fake
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            qb.main()
+    except Exception as exc:
+        return sent, type(exc).__name__
+    finally:
+        sys.argv, qb.sf_query, qb.sf_rows, qb.usage_tools_problems = real
+    return sent, None
+
+
+for command in ("audit", "report", "orchestrate"):
+    got = first_org_sent(command)
+    check(f"{command}'s real handler sends the --target-org value with its first query",
+          got == (["given-org"], "FirstQuery"), repr(got))
 
 sys.exit(harness.finish())

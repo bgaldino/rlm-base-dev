@@ -30,7 +30,7 @@ harness = Harness("build quote ramp args")
 
 def refused(*argv):
     """True if main() exits with an argument error before touching an org."""
-    sys.argv = ["build_quote_to_asset.py", "--org", "x", "--accounts", "A", "--sku", "S", *argv]
+    sys.argv = ["build_quote_to_asset.py", "--target-org", "x", "--accounts", "A", "--sku", "S", *argv]
     # Every sf_* helper goes through _run, so stubbing it too keeps any org call out.
     trip = lambda *a, **k: (_ for _ in ()).throw(AssertionError("reached the org"))
     real_build, bq.build_one = bq.build_one, trip
@@ -89,7 +89,7 @@ CONTRACT = "800000000000001AAA"
 def parsed(*argv):
     """The args main() hands to build_one, or None if it refused them."""
     seen = []
-    sys.argv = ["build_quote_to_asset.py", "--org", "x", "--accounts", "A", "--sku", "S", *argv]
+    sys.argv = ["build_quote_to_asset.py", "--target-org", "x", "--accounts", "A", "--sku", "S", *argv]
     real, bq.build_one = bq.build_one, lambda org, account, args: seen.append(args)
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -262,5 +262,28 @@ expect("a commitment product is refused before the opportunity exists",
 expect("a pack can be bound to the account", built_with("account", "Pack"),
        (ACCOUNT_ID, ACCOUNT_ID))
 expect("a commitment without the option still sells", built_with("", "Commit"), ("", ""))
+
+# --org is now --target-org
+def org_option(*words):
+    """(exit code, stderr, the orgs build_one was handed). build_one is stubbed, so no org is read."""
+    seen = []
+    real_argv, real_build = sys.argv, bq.build_one
+    sys.argv = ["build_quote_to_asset.py", *words, "--accounts", "A", "--sku", "S"]
+    bq.build_one = lambda org, account, args: seen.append((org, args.target_org)) or True
+    err, code = io.StringIO(), 0
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            bq.main()
+    except SystemExit as exc:
+        code = exc.code
+    finally:
+        sys.argv, bq.build_one = real_argv, real_build
+    return code, err.getvalue(), seen
+
+
+expect("--target-org names the org each account is built in", org_option("--target-org", "x")[2], [("x", "x")])
+for words in (["--org", "x"], ["--org=x"], ["--target-org", "x", "--org", "y"]):
+    expect(f"{' '.join(words)} ends exit 2 with one line naming --target-org", org_option(*words),
+           (2, "ERROR: --org is now --target-org; give the org with --target-org\n", []))
 
 sys.exit(harness.finish())
