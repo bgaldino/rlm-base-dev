@@ -102,6 +102,18 @@ def test_inactive_hosted_access_is_reactivated():
     assert t.creates == []
 
 
+def test_missing_hosted_access_is_created_with_the_full_payload():
+    t = FakeTask()
+    t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER))
+    assert t.creates == [("McpServerAccess", {"DeveloperName": n, "MasterLabel": l, "Active": True})
+                         for n, l in rlm_mcp.SALESFORCE_MCP_SERVER], t.creates
+    t = FakeTask()
+    t._ensure_custom_access(SERVER_ID)
+    assert t.creates == [("McpServerAccess", {"DeveloperName": rlm_mcp.CUSTOM_SERVER_DEVELOPER_NAME,
+                                              "MasterLabel": rlm_mcp.CUSTOM_SERVER_LABEL,
+                                              "Active": True, "McpServerId": SERVER_ID})], t.creates
+
+
 def test_active_hosted_access_is_skipped_and_missing_is_created():
     t = FakeTask(access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": True}])
     t._ensure_hosted(
@@ -778,47 +790,91 @@ def _prepare_mcp_steps():
     return config, config["flows"]["prepare_mcp"]["steps"]
 
 
+FLAGS = ("mcp", "tso", "mcp_custom_server")
+
+
 def _runs(step, **flags):
-    """Evaluate a step's `when` with the given feature flags (every other flag on)."""
+    """Evaluate a step's `when` with exactly these feature flags; reading any other one fails."""
+    assert set(flags) == set(FLAGS), flags
+
     class Project:
         def __getattr__(self, name):
-            return flags.get(name.replace("project__custom__", ""), True)
+            return flags[name.replace("project__custom__", "")]
     return bool(eval(step["when"], {}, {"project_config": Project()}))
+
+
+def _merged_options(config, step):
+    """The options a step's task runs with: the task's defaults under the step's own."""
+    return dict(config["tasks"].get(step.get("task"), {}).get("options", {}), **step.get("options", {}))
 
 
 def _salesforce_mcp_steps():
     config, steps = _prepare_mcp_steps()
-    activate = [s for s in steps.values()
-                if config["tasks"].get(s.get("task"), {}).get("options", {}).get("salesforce_mcp_server")]
-    assign = [s for s in steps.values() if "assign_permission_sets" in s.get("task", "")
-              and "force__HeadlessToolkitManage" in s.get("options", {}).get("api_names", [])]
+    activate = [s for s in steps.values() if _merged_options(config, s).get("salesforce_mcp_server")]
+    assign = [s for s in steps.values()
+              if "force__HeadlessToolkitManage" in _merged_options(config, s).get("api_names", [])]
     assert len(activate) == 1 and len(assign) == 1, (activate, assign)
     return activate[0], assign[0]
+
+
+def test_mcp_is_off_by_default():
+    import yaml
+    custom = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["project"]["custom"]
+    assert custom["mcp"] is False and custom["tso"] is False, (custom["mcp"], custom["tso"])
+
+
+def test_prepare_mcp_steps_for_every_flag_combination():
+    # The review's table: which steps run for mcp, tso and the custom flag.
+    _, steps = _prepare_mcp_steps()
+    want = {(True, False, False): {1, 4, 5, 6}, (True, False, True): {1, 2, 3, 4, 5, 6},
+            (True, True, False): {1, 4}, (True, True, True): {1, 2, 3, 4}}
+    for mcp in (False, True):
+        for tso in (False, True):
+            for custom in (False, True):
+                ran = {int(n) for n, step in steps.items()
+                       if _runs(step, mcp=mcp, tso=tso, mcp_custom_server=custom)}
+                assert ran == want.get((mcp, tso, custom), set()), (mcp, tso, custom, ran)
+
+
+def test_prepare_mcp_step_options_as_merged():
+    # Step 4 activates the Revenue Cloud servers, step 5 only the three rows (through the bound class).
+    config, steps = _prepare_mcp_steps()
+    by_number = {int(n): s for n, s in steps.items()}
+    four, five = _merged_options(config, by_number[4]), _merged_options(config, by_number[5])
+    assert four.get("operation", "ensure") == "ensure" and not four.get("salesforce_mcp_server"), four
+    assert not four.get("platform_servers") and "custom_server" not in four, four
+    assert five.get("salesforce_mcp_server") is True and five.get("operation", "ensure") == "ensure", five
+    assert config["tasks"][by_number[5]["task"]]["class_path"] == "tasks.rlm_mcp.ConfigureSalesforceMcpServer"
+    assert _merged_options(config, by_number[6]).get("api_names") == ["force__HeadlessToolkitManage"]
+    assert "user_alias" not in _merged_options(config, by_number[6])  # the running user only
 
 
 def test_prepare_mcp_runs_no_step_with_mcp_off():
     _, steps = _prepare_mcp_steps()
     for number, step in steps.items():
         assert "when" in step, number
-        assert not _runs(step, mcp=False, tso=False), number
-        assert not _runs(step, mcp=False, tso=True), number
+        for tso in (False, True):
+            for custom in (False, True):
+                assert not _runs(step, mcp=False, tso=tso, mcp_custom_server=custom), number
 
 
 def test_salesforce_mcp_steps_run_with_mcp_on_and_tso_off():
     for step in _salesforce_mcp_steps():
-        assert _runs(step, mcp=True, tso=False), step
+        for custom in (False, True):  # neither step depends on the custom flag
+            assert _runs(step, mcp=True, tso=False, mcp_custom_server=custom), (step, custom)
 
 
 def test_salesforce_mcp_steps_skip_with_tso_and_mcp_both_on():
     # Owner decision: a Trialforce source org gets neither the three activations nor the
     # HeadlessToolkitManage assignment, even with mcp on.
     activate, assign = _salesforce_mcp_steps()
-    assert not _runs(activate, mcp=True, tso=True), activate
-    assert not _runs(assign, mcp=True, tso=True), assign
-    # The steps that predate them still run with tso on.
+    for custom in (False, True):
+        assert not _runs(activate, mcp=True, tso=True, mcp_custom_server=custom), activate
+        assert not _runs(assign, mcp=True, tso=True, mcp_custom_server=custom), assign
+    # The steps that predate them still run with tso on (the custom flag on: steps 2-3 need it).
     _, steps = _prepare_mcp_steps()
     others = [s for s in steps.values() if s not in (activate, assign)]
-    assert others and all(_runs(s, mcp=True, tso=True) for s in others), others
+    assert others and all(_runs(s, mcp=True, tso=True, mcp_custom_server=True) for s in others), others
 
 
 def test_salesforce_mcp_server_option_activates_only_the_three_servers():
@@ -1080,8 +1136,13 @@ def test_headless_toolkit_held_beside_a_same_named_set_inserts_nothing():
     # the one meant, so nothing is inserted.
     sf = _Sf(perms=[("HeadlessToolkitManage", "force"), ("HeadlessToolkitManage", "acme")],
              results=[], held=["0PS0"])
-    _assign_task(sf)._run_task()
+    t = _assign_task(sf)
+    t._run_task()
     assert _posted_ids(sf) == [], sf.posted
+    # Resolved to the platform's set, found already held, not reported absent.
+    assert t._perm_ids == {"0PS0": "force__HeadlessToolkitManage"}, t._perm_ids
+    warned = [m for level, m in t.lines if level == "warning"]
+    assert len(warned) == 1 and "already assigned" in warned[0] and "005U" in warned[0], t.lines
 
 
 def test_headless_toolkit_only_another_packages_set_warns_and_assigns_nothing():
@@ -1094,10 +1155,16 @@ def test_headless_toolkit_only_another_packages_set_warns_and_assigns_nothing():
 
 
 def test_headless_toolkit_platform_set_is_assigned_by_its_id():
+    import json
     ok = [{"success": True, "id": "0Pa1"}]
     sf = _Sf(perms=[("HeadlessToolkitManage", "acme"), ("HeadlessToolkitManage", "force")], results=ok)
     _assign_task(sf)._run_task()
-    assert _posted_ids(sf) == ["0PS1"], sf.posted
+    # The running user (the stub finds a user only by the configured username) gets the set's Id.
+    assert [json.loads(b)["records"] for b in sf.posted] == [[{
+        "attributes": {"type": "PermissionSetAssignment"}, "AssigneeId": "005U",
+        "PermissionSetId": "0PS1"}]], sf.posted
+    users = [q for q in sf.queries if "FROM User" in q]
+    assert len(users) == 1 and "Username = 'u@example.com'" in users[0], users
 
 
 def test_headless_toolkit_a_local_set_of_the_same_name_is_not_assigned():
@@ -1249,6 +1316,8 @@ def test_salesforce_mcp_server_not_offered_is_reported_and_offered_is_activated(
                "industries_pricing_ngp": _Resp(400, disabled)}
     _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)), post=replies)
     labels = dict(rlm_mcp.SALESFORCE_MCP_SERVER)
+    assert t.posted == [{"DeveloperName": n, "MasterLabel": l, "Active": True}
+                        for n, l in rlm_mcp.SALESFORCE_MCP_SERVER], t.posted
     assert t.created == [labels["platform_headless"], labels["platform_sobject_reads"]], t.created
     assert t.unavailable == [labels["industries_pricing_ngp"]] and t.failed == [], (t.unavailable, t.failed)
     t._report()  # not offered does not fail the build
