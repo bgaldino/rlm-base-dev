@@ -102,7 +102,8 @@ Each SKILL.md must also hold a `## Validation Checks` section and, exactly when 
 metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
 Headings in code fences and HTML comments do not count. A missing or misplaced section is
 reported with the metadata problems, and then nothing is written, the manifest included.
-A skill's file that cannot be read stops the run there: one line, exit 1, nothing written.
+A skill's file that cannot be opened or decoded stops the run there: one line, exit 1,
+nothing written. A folder that cannot be searched still ends in a traceback, as before.
 The run does not guard against files that appear, vanish or change while it runs, so do not
 edit skills during one.
 When it does write, no file is left empty or half-written: every output is encoded and
