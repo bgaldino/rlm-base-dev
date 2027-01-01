@@ -1512,6 +1512,18 @@ def test_a_broken_link_for_a_skill_md_is_still_found_without_git():
                       and len(out.splitlines()) == 1 and changed_files(before, every_file(root)) == [], (code, out))
 
 
+def test_a_backslash_in_a_name_is_not_read_as_an_escape():
+    said = []
+    for name in ("we\nird", "we\\nird"):
+        with TemporaryDirectory() as root:
+            skill_tree(root)
+            write(root, f"skills/beta/{name}.md")
+            Path(root, f"skills/beta/{name}.md").write_bytes(b"\xff\n")
+            said.append(index_run("--root", root)[1].split(" cannot be read")[0])
+    check("a line feed and the two characters backslash-n give different lines",
+          said == [r"[ERROR] skills/beta/we\nird.md", r"[ERROR] skills/beta/we\\nird.md"], said)
+
+
 def test_a_run_after_a_failed_read_is_like_a_first_run():
     for rel, build in SKILL_FILES.items():
         with TemporaryDirectory() as clean, TemporaryDirectory() as root:
@@ -2640,6 +2652,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=589)
+    harness = Harness("generate_skill_manifest", expected=590)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

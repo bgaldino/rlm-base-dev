@@ -212,8 +212,8 @@ class Result:
 
 
 def _one_line(path: str) -> str:
-    """`path` for an error line: control characters and line breaks escaped."""
-    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+    """`path` for an error line: control characters, line breaks and backslashes escaped."""
+    return "".join(c if c.isprintable() and c != "\\" else c.encode("unicode_escape").decode("ascii")
                    for c in path)
 
 
