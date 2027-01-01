@@ -540,6 +540,7 @@ def test_upload_and_replace_stop_when_link_unverified():
                 mock.patch.object(manage, "_resolve_template", lambda *a, **k: {"Id": "2dt1", "Name": "T", "IsActive": False}), \
                 mock.patch.object(manage, "_find_library", lambda org: "058"), \
                 mock.patch.object(manage, "_template_doc_id", lambda *a, **k: "069A"), \
+                mock.patch.object(manage, "_get_rest_auth", lambda org: ("https://x", "t")), \
                 mock.patch.object(manage, "_ensure_content_link", lambda *a, **k: False), \
                 mock.patch("requests.post", lambda *a, **k: posted.append(a)):
             try:
