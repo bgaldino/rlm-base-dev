@@ -8,8 +8,8 @@ Org access: writes.
 
 Exit codes: 0 done (or --dry-run, or nothing to change); 1 the work failed: a failed query, a template or a file that
 the org does not hold, a write that the org refused or that is not proven; 2 wrong options, a local file that is
-missing, not a .docx or not writable, no `sf` CLI, no requests package, an org that cannot be read, or `upload` or
-`replace` with a library file whose title only starts with the template's name; 130 stopped with Ctrl-C.
+missing, not a .docx, not writable or already there, no `sf` CLI, no requests package, an org that cannot be read, or
+`upload` or `replace` with a library file whose title only starts with the template's name; 130 stopped with Ctrl-C.
 
 Requires: the requests package, listed in requirements.txt beside this script, for create, upload, replace and download.
 
@@ -50,6 +50,7 @@ _no_bytecode = sys.dont_write_bytecode
 sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
 try:
     from _odt_cli import OdtArgumentParser, OneOrg, check_org, is_plain_name, refusal_detail, run_query, stop  # noqa: E402
+    from docgen_odt_create import RECORD_ID  # noqa: E402
     from _soql import soql_escape, soql_like_prefix  # noqa: E402
     from sf_token import SfTokenError, org_auth  # noqa: E402
 finally:
@@ -66,7 +67,6 @@ TEMPLATE_FIELDS = {
                      "ContextMappingName", "ContextFilterName", "ContextTransformationName", "CustomClassName"),
                     TEXT_OR_NULL),
 }
-RECORD_ID = re.compile(r"[A-Za-z0-9]{15}|[A-Za-z0-9]{18}")
 
 
 class FileNotResolved(SystemExit):
@@ -508,6 +508,7 @@ def cmd_upload(args):
               f"as a new version of ContentDocument {doc_id}, linked to the template first if it has no link")
         return
 
+    auth = _get_rest_auth(args.target_org)  # asked for first: without it, no link is made either
     if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.target_org):
         print("ERROR: the template's file link is not verified; nothing was uploaded.",
               file=sys.stderr)
@@ -515,8 +516,8 @@ def cmd_upload(args):
     print(f"Uploading to: {template['Name']} (ContentDocument: {doc_id})")
     print(f"  File: {args.file} ({len(content) // 1024}KB)")
 
-    cv_id = _rest_create("ContentVersion", _version_body(template["Name"], content, ContentDocumentId=doc_id),
-                         _get_rest_auth(args.target_org), "the file was not uploaded")
+    cv_id = _rest_create("ContentVersion", _version_body(template["Name"], content, ContentDocumentId=doc_id), auth,
+                         "the file was not uploaded")
     if cv_id is None:
         sys.exit(1)
     print(f"  Created ContentVersion: {cv_id}")
@@ -665,6 +666,7 @@ def cmd_replace(args):
               f"as a new version of ContentDocument {doc_id}, linked to the template first if it has no link{', and the template is inactive during the upload' if template['IsActive'] else ''}")
         return
 
+    auth = _get_rest_auth(args.target_org)  # asked for first: without it, no link is made either
     if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.target_org):
         print("ERROR: the template's file link is not verified; nothing was uploaded.",
               file=sys.stderr)
@@ -674,7 +676,6 @@ def cmd_replace(args):
 
     was_active = template["IsActive"]
     print("  Deactivating, uploading, reactivating..." if was_active else "  Already inactive; uploading...")
-    auth = _get_rest_auth(args.target_org)
     with _deactivated(template, args.target_org):
         cv_id = _rest_create("ContentVersion", _version_body(template["Name"], content, ContentDocumentId=doc_id), auth,
                              "the file was not uploaded")
@@ -714,7 +715,10 @@ def cmd_download(args):
         cv_id = cv_records[0]["Id"]
         default_filename = f"{template['Name']}.docx"
 
-    output_path = args.output or default_filename
+    # The org's text gives a file name and never a folder.
+    output_path = args.output or os.path.basename(default_filename)
+    if os.path.exists(output_path) and not os.environ.get("DOCGEN_FORCE_OVERWRITE"):
+        stop(f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path.")
     print(f"Downloading ContentVersion {cv_id} -> {output_path}")
 
     status, answer, resp = _rest_call("get", f"ContentVersion/{cv_id}/VersionData", _get_rest_auth(args.target_org),
@@ -723,9 +727,6 @@ def cmd_download(args):
         if status is not None:
             print(f"ERROR: the file was not downloaded: HTTP {status}{refusal_detail(answer)}", file=sys.stderr)
         sys.exit(1)
-
-    if os.path.exists(output_path) and not os.environ.get("DOCGEN_FORCE_OVERWRITE"):
-        stop(f"'{output_path}' already exists. Set DOCGEN_FORCE_OVERWRITE=1 or choose a different --output path.")
 
     try:
         Path(output_path).write_bytes(resp.content)
@@ -736,7 +737,7 @@ def cmd_download(args):
 
 def main():
     parser = OdtArgumentParser(description=__doc__)
-    subparsers = parser.add_subparsers(dest="command")
+    subparsers = parser.add_subparsers(dest="command", required=True)
 
     # list
     list_p = subparsers.add_parser("list", help="List all DocumentTemplates")
@@ -814,19 +815,20 @@ def main():
 
     # download
     dl_p = subparsers.add_parser("download", help="Download template .docx or ContentVersion")
-    dl_p.add_argument("--template", help="Template name to download source .docx")
-    dl_p.add_argument("--version-id", help="ContentVersion Id (068XXXXXXXXXXXXAAA) to download directly")
+    source = dl_p.add_mutually_exclusive_group()
+    source.add_argument("--template", help="Template name to download source .docx")
+    source.add_argument("--version-id", help="ContentVersion Id (068XXXXXXXXXXXXAAA) to download directly")
     dl_p.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username of the org")
-    dl_p.add_argument("--output", "-o", help="Output file path")
+    dl_p.add_argument("--output", "-o", help="Output file path (default: the file's name in the org, in the current folder)")
 
     for writer in (deact_p, act_p, up_p, cr_p, upd_p, rep_p):
         writer.add_argument("--dry-run", action="store_true", help="Read the org, print the change and write nothing")
 
     args = parser.parse_args()
 
-    if not args.command:
-        parser.print_help()
-        return
+    file_id = getattr(args, "content_doc_id", None)
+    if file_id is not None and not _is_id(file_id):
+        stop(f"--content-doc-id must be a record id, 15 or 18 letters and digits, got: '{file_id}'")
 
     commands = {
         "list": cmd_list,

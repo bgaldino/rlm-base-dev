@@ -1807,3 +1807,48 @@ class TestTemplateManage:
         for answer, says in (((404, ORG_REFUSES), "HTTP 404 (INVALID_FIELD"), ((0, NO_ANSWER), "got no answer\n")):
             ran = manage("download", "--template", "T", *self.ORG, "-o", "new.bin", rest=[answer])
             assert ran.code == 1 and says in ran.err and not Path("new.bin").exists()
+
+    def test_no_command_is_a_wrong_option(self, manage):
+        ran = manage()
+        assert (ran.code, ran.steps, ran.out) == (2, [], "") and "the following arguments are required: command" in ran.err
+
+    def test_download_without_an_output_takes_only_a_file_name_from_the_org(self, manage, tmp_path):
+        by_id, by_name = ["--version-id", "068000000000001"], ["--template", "T"]
+        outside = tmp_path.parent / f"{tmp_path.name}-outside"
+        for words, rows, name in (
+                (by_id, {"ContentVersion": [{**FILE_ROW, "Title": "A/B"}]}, "B.bin"),
+                (by_id, {"ContentVersion": [{**FILE_ROW, "Title": f"../{outside.name}"}]}, f"{outside.name}.bin"),
+                (by_id, {"ContentVersion": [{**FILE_ROW, "Title": str(outside), "FileExtension": "pdf"}]}, f"{outside.name}.pdf"),
+                (by_name, {"DocumentTemplate": [{**DRAFT, "Name": "A/C"}]}, "C.docx")):
+            ran = manage("download", *words, *self.ORG, **rows)
+            assert (ran.code, ran.err) == (0, "Org: o\n") and Path(name).read_bytes() == b"PK-file", name
+            assert f"-> {name}\n" in ran.out and not list(tmp_path.parent.glob(f"{outside.name}*")), name
+
+    def test_download_looks_for_an_existing_file_first(self, manage, tmp_path):
+        (tmp_path / "B.bin").write_bytes(b"mine")
+        for more in ([], ["-o", "B.bin"]):
+            ran = manage("download", "--version-id", "068000000000001", *self.ORG, *more)
+            assert (ran.code, ran.steps, ran.out) == (2, ["Organization", "ContentVersion"], ""), more
+            assert "'B.bin' already exists" in ran.err and (tmp_path / "B.bin").read_bytes() == b"mine"
+
+    @pytest.mark.parametrize("command", ["upload", "replace"])
+    def test_content_doc_id_has_the_form_of_an_id(self, manage, command):
+        for value in ("", " ", "069", "069000000000001A", "069000000000001AAA\n", "069000000000001 Name=x"):
+            for more in ([], ["--dry-run"]):
+                ran = manage(command, "T", "new.docx", *self.ORG, "--content-doc-id", value, *more)
+                assert (ran.code, ran.steps, ran.out, ran.err.count("\n")) == (2, [], "", 1), value
+                assert "--content-doc-id must be a record id" in ran.err
+        for value in ("069000000000001", "069000000000001AAA"):
+            ran = manage(command, "T", "new.docx", *self.ORG, "--content-doc-id", value, "--dry-run")
+            assert ran.code == 0 and f"ContentDocument {value}," in ran.out
+
+    def test_download_takes_a_template_or_a_version(self, manage):
+        ran = manage("download", "--template", "T", "--version-id", "068000000000001", *self.ORG)
+        assert (ran.code, ran.steps, ran.out) == (2, [], "") and "not allowed with argument" in ran.err
+
+    @pytest.mark.parametrize("command", ["upload", "replace"])
+    def test_failed_sign_in_leaves_no_new_link(self, manage, command):
+        rows = {"DocumentTemplate": [ACTIVE], "DocumentTemplateContentDoc": [],
+                "ContentDocument": [{"Id": "069000000000001AAA", "Title": "It's"}]}
+        ran = manage(command, "T", "new.docx", *self.ORG, auth=docgen_template_manage.SfTokenError("MARKER"), **rows)
+        assert (ran.code, ran.writes, ran.err.count("\n")) == (2, [], 2) and "no address and access token" in ran.err
