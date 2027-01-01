@@ -150,11 +150,14 @@ step 9**, the first time. If the flow stops, run it again. Every step is safe to
    `NetUnitPrice` and the others in `datasets/expression_set_overlays/promotion_execution.json`). A name resolves
    when a variable of the version, or a step parameter or condition already in it, uses it (a name used only in a
    formula is not found); a save that fails would leave the procedure inactive. It stops when it would save
-   the step into a selected procedure on a context definition other than `RLM_SalesTransactionContext`, which
-   the flow's library is on: the platform saves the step only with a library on the procedure's context
-   [Platform behaviour, traced]. It stops too when a step has the
+   the step into a procedure on another context definition than the one the library of step 8 is on, once the
+   org has that library: the platform saves the step only with a library on the procedure's context
+   [Platform behaviour, traced]. The save of step 9 compares the two on each read it builds from, so with no
+   library yet the flow stops there, after steps 2 to 8 have run ([Known limitations](#known-limitations)).
+   It stops too when a step has the
    name of a step this flow writes but is another element (another step type, action or parent); the removal
-   and step 10 refuse that step as well, so the flow never takes out a step it did not write. The save of step 9
+   and step 10 refuse that step as well. The removal takes out the steps that match this flow's on name, step
+   type, action and parent, so a group built by hand that matches them is taken out too. The save of step 9
    and of the removal asks again on each read it builds from, its fresh read after switching the procedure off
    included: a step that has become another element by then is refused before the PATCH, and the procedure is
    left inactive until a run saves it; the overlay's "may have partially applied" line does not apply then (no
@@ -271,8 +274,9 @@ second run of the flow; 264, one Enterprise scratch org each] [Open: a whole reb
 On an org that prices with a procedure of its own, the deploy leaves that procedure and its step alone, but
 `configure_revenue_settings` clears the selection and then saves the shipped procedure. While Promotions for
 Transactions is on and the shipped procedure lacks the step, the page refuses that save: the task ends with exit 1
-and **no pricing procedure is selected**, so quotes do not price. To go on, in this order: with no procedure
-selected, run `prepare_promotions_default`, which then adds the step to the shipped procedure; resume the build;
+and **no pricing procedure is selected**, so quotes do not price. To go on, in this order (expected, not
+measured): with no procedure selected, run `prepare_promotions_default`, which then adds the step to the shipped
+procedure; resume the build;
 then select your own procedure again on the Revenue Settings page. It still has its step. The warning of
 `activate_and_deploy_expression_sets` says the same. [Measured: 2026-12-31, 264, Enterprise scratch org, the
 deploy task after a hand deactivation, then `configure_revenue_settings`; the read-back showed the selection empty
@@ -635,6 +639,9 @@ line promotions with a coupon code. [Measured: 2026-12-30, 264, scratch, two org
   definition skips the step. [Repo: tasks/rlm_promotions.py] [Measured: 2026-12-31, 264, one Enterprise scratch
   org (fresh harness build): with a copy of the shipped procedure selected, it was refused while the copy had no
   step and applied once the copy had it; the same quote applied and reverted with the shipped one selected]
+- **The context refusal:** not measured on an org; every pricing procedure on the orgs measured was on
+  `RLM_SalesTransactionContext`. With no library of step 8 yet, step 1 has nothing to compare, and the flow
+  stops at step 9 after steps 2 to 8 have run. [Repo: tasks/rlm_promotions_setup.py]
 - **A revert retried with no adjustment left:** when the quote has no adjustment of the promotion before the
   Force reprice, the read-back cannot tell this reprice from an earlier one; the task does not poll
   for a new one. [Repo: tasks/rlm_promotions.py]
