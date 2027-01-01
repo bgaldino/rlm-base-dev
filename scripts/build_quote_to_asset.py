@@ -1013,6 +1013,39 @@ def verify_usage_buckets(org, asset_ids, binding_target=""):
 
 
 # ----------------------------------------------------------------------
+def planned_writes(account, args, line_end):
+    """The writes a real run makes for one account, in order. `<...>` is a value that an earlier write returns."""
+    opportunity, quote = record_names(args.record_name, account)
+    place = (f"place Quote {quote!r} on <opportunity id>: lines {', '.join([args.sku, *(args.with_sku or [])])}, "
+             f"quantity {args.quantity}, {args.start} to {line_end}, "
+             + (f"selling model {args.selling_model}" if args.selling_model else "first selling model by name")
+             + f", billing {args.billing_frequency}, timing {args.billing_timing}, boundary {args.period_boundary} "
+             "(each as the selling model allows)")
+    bound = (f"<{args.anchor_sku} asset id>" if args.anchor_sku
+             else "<account id>" if args.binding_target == "account" else args.binding_target)
+    if bound:
+        place += f", line 1 bound to {bound}"
+    if args.with_sku and args.bind_extra_lines:
+        place += ", the other lines bound to line 1"
+    writes = [f"insert Opportunity {opportunity!r}: account {account!r}, close date {args.end}", place]
+    if args.ramp_years:
+        quantities = f"place the segment quantities {', '.join(map(str, args.ramp_quantities))}"
+        if args.ramp_kind == "group":
+            writes[-1] += ", in one quote line group"
+            writes += ["place <group id> as yearly segment 1 (EditGroup)",
+                       *(f"clone segment {n - 1} into segment {n}" for n in range(2, args.ramp_years + 1)),
+                       "place a RampScheduleGroup on <quote id>, if the quote has none",
+                       "update the segments that are not under <ramp schedule group id>"]
+        else:
+            writes.append(f"ramp <quote line id> into {args.ramp_years} yearly segments (ramp-deal-create)")
+        writes.append(quantities)
+    writes += ["create an Order from <quote id>", f"activate <order id>, effective {args.start}"]
+    if args.link_commitment:
+        writes.append(f"link <new {args.sku} asset id> to the account's newest {args.link_commitment} asset "
+                      "(UsageCmtAssetRelatedObj), if not yet linked")
+    return writes
+
+
 def build_one(org, account, args):
     print(f"\n{'=' * 74}\n{account}\n{'=' * 74}")
 
@@ -1059,6 +1092,15 @@ def build_one(org, account, args):
             raise StepError(f"--binding-target {args.binding_target} doesn't belong to account "
                             f"{account!r} ({named[0]['Id']})")
 
+    group = bool(args.ramp_years) and args.ramp_kind == "group"
+    # A group ramp's lines start as segment 1: one Yearly segment of 365 days.
+    line_end = (dt.date.fromisoformat(args.start) + dt.timedelta(days=364)).isoformat() if group else args.end
+    if args.dry_run:
+        print("  dry run      nothing is sent; a real run would make these writes, in this order:")
+        for n, write in enumerate(planned_writes(account, args, line_end), 1):
+            print(f"    {n}. {write}")
+        return True
+
     skus = [args.sku] + list(args.with_sku or [])
     ids = create_opportunity(org, account, skus, args.start,
                              args.end, args.billing_timing, args.selling_model,
@@ -1089,9 +1131,6 @@ def build_one(org, account, args):
                             f"a TermDefined model. Pass --selling-model NAME (e.g. "
                             f"'Term Annual').")
 
-    group = bool(args.ramp_years) and args.ramp_kind == "group"
-    # A group ramp's lines start as segment 1: one Yearly segment of 365 days.
-    line_end = (dt.date.fromisoformat(args.start) + dt.timedelta(days=364)).isoformat() if group else args.end
     quote_id = place_quote(org, ids, account, args.start, line_end,
                            args.quantity, args.period_boundary, args.billing_frequency,
                            args.bind_extra_lines, group=group, record_name=args.record_name)
@@ -1276,6 +1315,10 @@ def main():
                          "per year under a RampScheduleGroup; no CanRamp needed)")
     ap.add_argument("--timeout", type=int, default=300, help="per-poll timeout seconds")
     ap.add_argument("--interval", type=int, default=10, help="poll interval seconds")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the writes a real run would make for each account, and send none. Not checked: the "
+                         "account, price book, product, price book entry, billing treatment and --anchor-sku asset, "
+                         "which the first write's own Apex reads")
     args = ap.parse_args()
     if args.ramp_years < 0 or any(q < 1 for q in args.ramp_quantities or []):
         ap.error("--ramp-years and every --ramp-quantities value must be positive")
@@ -1351,6 +1394,8 @@ def main():
     ok = len(accounts) - len(failures)
     outcome = ("created an asset (usage buckets NOT verified: --skip-usage-verify)"
                if args.skip_usage_verify else "reached an asset with usage buckets")
+    if args.dry_run:
+        outcome = "planned (--dry-run: nothing was sent)"
     print(f"{ok}/{len(accounts)} account(s) {outcome}")
     for account, msg in failures:
         print(f"  FAIL  {account}: {msg}")
