@@ -1387,13 +1387,13 @@ def test_a_skill_file_that_is_never_readable_is_one_line():
 
 
 @contextmanager
-def unsearchable(folder):
+def unsearchable(folder, number=errno.EACCES):
     """As if `folder` had no search permission: nothing below it can be looked up. Patched, so root sees it too."""
     real_stat = Path.stat
 
     def denied(self, *args, **kwargs):
         if folder in self.parents:
-            raise PermissionError(errno.EACCES, NO_PERMISSION, str(self))
+            raise OSError(number, os.strerror(number), str(self))
         return real_stat(self, *args, **kwargs)
 
     Path.stat = denied
@@ -1522,6 +1522,40 @@ def test_a_backslash_in_a_name_is_not_read_as_an_escape():
             said.append(index_run("--root", root)[1].split(" cannot be read")[0])
     check("a line feed and the two characters backslash-n give different lines",
           said == [r"[ERROR] skills/beta/we\nird.md", r"[ERROR] skills/beta/we\\nird.md"], said)
+
+
+def test_any_other_failure_to_look_a_file_up_is_reported_too():
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        skill_tree(root)
+        before = every_file(root)
+        with unsearchable(root / "skills/beta", errno.EIO):
+            code, out = index_run("--root", str(root))
+        check("an I/O error on the lookup is one line, and no file changed",
+              (code, out) == (1, f"[ERROR] skills/beta/SKILL.md cannot be read ({os.strerror(errno.EIO)})\n")
+              and changed_files(before, every_file(root)) == [], (code, out))
+
+
+def test_check_shows_the_diffs_beside_a_manifest_problem():
+    with TemporaryDirectory() as root:
+        skill_tree(root)
+        write(root, ".claude/skill-manifest.yml", HEADER + "\n".join([ALPHA, BETA, STALE]) + FOOTER)
+        code, out = index_run("--check", "--root", root)
+        check("--check with a problem and drift prints both",
+              code == 1 and "[ERROR] stale: declared" in out and "+++ .claude/skill-manifest.yml (generated)" in out,
+              (code, out))
+
+
+def test_a_manifest_problem_with_nothing_to_write_still_fails():
+    with TemporaryDirectory() as root:
+        skill_tree(root)
+        index_run("--root", root)
+        manifest = Path(root, ".claude/skill-manifest.yml")
+        manifest.write_text(manifest.read_text().replace(FOOTER, "\n" + STALE + FOOTER))
+        for argv in ((), ("--check",)):
+            code, out = index_run(*argv, "--root", root)
+            check(f"a problem and no drift exits 1: {argv}",
+                  code == 1 and out.startswith("[ERROR] stale: declared") and len(out.splitlines()) == 1, (code, out))
 
 
 def test_a_run_after_a_failed_read_is_like_a_first_run():
@@ -2652,6 +2686,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=590)
+    harness = Harness("generate_skill_manifest", expected=594)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
