@@ -58,8 +58,8 @@ updates:
       - /robot
       - /scripts/build_harness/tui
       - /scripts/doc_snapshot
-      - /scripts/docgen
       - /scripts/setup_ui
+      - /skills/document-generation/scripts
     schedule:
       interval: weekly
       day: monday

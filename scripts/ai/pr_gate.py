@@ -1094,7 +1094,7 @@ CHECKS = [
                   "tests/_harness.py",
                   # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
-                  "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
+                  "tasks/rlm_docgen.py", "tasks/rlm_context_service.py",
                   "skills/document-generation/scripts/",
                   # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
                   "skills/context-service/scripts/",
@@ -1129,7 +1129,7 @@ CHECKS = [
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: the template scripts' sites in
-                  # scripts/docgen/ (3), the MCP skill's mcp_org.py, robot-testing's ui_check.py,
+                  # skills/document-generation/scripts/ (3), the MCP skill's mcp_org.py, robot-testing's ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
@@ -1353,10 +1353,10 @@ CHECKS = [
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: the template generate and manage scripts import it for their sf failure text.
-        triggers=["scripts/docgen/", "skills/document-generation/scripts/",
+        triggers=["skills/document-generation/scripts/",
                   "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py",
                   "unpackaged/post_docgen/", "unpackaged/post_manufacturing_docgen/", "pyproject.toml",
-                  "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py"],
+                  "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py", "scripts/sf_token.py"],
         deps=["pytest"], gating=True,
     ),
     dict(

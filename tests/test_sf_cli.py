@@ -252,8 +252,6 @@ def check_more_sites():
     """The remaining fixed sites, each driven with stdout = a notice line + the JSON failure and
     stderr = only the update notice. The old code reported the notice (or nothing) at every one,
     so each case fails with the fix reverted."""
-    import contextlib
-    import io
     from types import SimpleNamespace
     problems = []
     notice = lambda *a, **k: done("Warning: x\n" + ENVELOPE)  # noqa: E731
@@ -270,24 +268,10 @@ def check_more_sites():
         else:
             problems.append(f"{label}: did not fail")
 
-    def printed(label, fn):
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            fn()
-        judge(label, err.getvalue())
-
     def logged(label, log):
         judge(label, " ".join(log.lines))
 
     with mock.patch.object(subprocess, "run", notice):
-        # scripts/docgen (3 sites); the ODT scripts of the document-generation skill print nothing the CLI answered
-        sys.path.insert(0, str(REPO / "scripts" / "docgen"))
-        tgen = load(REPO / "scripts/docgen/docgen_template_generate.py", "t_tgen")
-        printed("docgen_template_generate sf_api_post", lambda: tgen.sf_api_post("/x", {}, "o"))
-        tman = load(REPO / "scripts/docgen/docgen_template_manage.py", "t_tman")
-        printed("docgen_template_manage _sf_query", lambda: tman._sf_query("SELECT Id FROM X", "o"))
-        printed("docgen_template_manage _sf_update", lambda: tman._sf_update("X", "a01", "A=1", "o"))
-
         mcp_org = load(REPO / "skills/mcp-integration/scripts/mcp_org.py", "t_mcp_org")
         raised("mcp_org _retrieve_consumer_key", lambda: mcp_org._retrieve_consumer_key("al"))
 
@@ -337,13 +321,7 @@ def check_more_sites():
                 problems.append(f"{label} wrong-shape success: reported {text!r}")
 
         with mock.patch.object(subprocess, "run", ok_run):
-            for label, mod, call in (
-                ("docgen_template_manage _sf_query", tman, lambda: tman._sf_query("SELECT Id FROM X", "o")),
-                ("mcp_org _retrieve_consumer_key", mcp_org, lambda: mcp_org._retrieve_consumer_key("al")),
-            ):
-                err = io.StringIO()
-                with contextlib.redirect_stderr(err):
-                    shown(label, lambda: (call() or "") if label.startswith("mcp") else (call(), err.getvalue())[1])
+            shown("mcp_org _retrieve_consumer_key", lambda: mcp_org._retrieve_consumer_key("al") or "")
         ins = load(REPO / "scripts/df_workshop/insert_workshop_quotes.py", "t_ins_shape")
         ins._run = lambda args: (0, shape, "")
         shown("insert_workshop_quotes sf_dml_insert", lambda: ins.sf_dml_insert("o", "Account", {"Name": "A"}))

@@ -16,7 +16,7 @@ sample free of custom fields.
 ## Run it
 
 You need a clone (the context and document scripts are in the repository), `python-docx` and `requests`
-(`pip install -r scripts/docgen/requirements.txt requests`), and a scratch or sandbox org in which:
+(`pip install -r skills/document-generation/scripts/requirements.txt requests`), and a scratch or sandbox org in which:
 
 - you have the licenses and permissions for DPE and for document generation
   ([docgen-setup.md](../../../docs/guides/docgen-setup.md));
@@ -34,16 +34,15 @@ sf project deploy start --metadata-dir $SAMPLE --wait 10 --target-org <sf_alias_
 python3 skills/data-processing-engine/scripts/deploy_dpe.py --target-org <sf_alias_or_username> --file $SAMPLE/Sample_Context_Aggregate.batchCalcJobDefinition
 python skills/context-service/scripts/link_transformation.py --target-org <sf_alias_or_username> --context Sample_Context --dpe Sample_Context_Aggregate
 sf apex run --file $SAMPLE/seed_sample_quote.apex --target-org <sf_alias_or_username>
-python scripts/docgen/docgen_template_build.py create $SAMPLE/sample_quote_aggregate.layout.json -o /tmp/aggregate.docx
-python scripts/docgen/docgen_template_manage.py create Sample_Quote_Aggregate /tmp/aggregate.docx --org <sf_alias_or_username> \
-  --mapping-method ContextService --context-definition Sample_Context --context-mapping SampleQuoteMapping \
-  --context-transformation Sample_Context_Aggregate --usage-type Revenue_Lifecycle_Management --activate
+# Build the template from $SAMPLE/sample_quote_aggregate.layout.json and create it in the org, active, with
+# the document-generation skill: mapping method ContextService, context definition Sample_Context, mapping
+# SampleQuoteMapping, transformation Sample_Context_Aggregate, usage type Revenue_Lifecycle_Management
 sf data query -q "SELECT Id, Name FROM Quote WHERE Name LIKE 'Sample Quote 0%'" --target-org <sf_alias_or_username>
-python scripts/docgen/docgen_template_generate.py --record-id <quote_id> --template-id <template_id> --org <sf_alias_or_username> --no-convert
-python scripts/docgen/docgen_template_manage.py download --version-id <content_version_id> --org <sf_alias_or_username> --output /tmp/result.docx
+# Generate the document for that quote without conversion, and download it by its ContentVersion id
 ```
 
-The template's `create` command prints `<template_id>`, and the generate command prints `<content_version_id>`.
+The three template steps are the `document-generation` skill's; its `create` prints the template id and its generate
+script prints the file's id when the process returns one.
 
 Deploy the context once: a second deploy would drop the links, which an active version refuses. The seed script can run
 again; it makes only what is missing.
