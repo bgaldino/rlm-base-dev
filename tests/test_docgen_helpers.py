@@ -485,7 +485,7 @@ def whole(rows, status=0, **result):
 
 # One row, and an answer that does not say in the CLI's own form that this is all of them.
 NOT_KNOWN_TO_BE_ALL = [{"totalSize": True}, {"totalSize": 1.0}, {"totalSize": "1"}, {"totalSize": MISSING},
-                       {"status": False}, {"status": 0.0}, {"done": MISSING}, {"done": 1}]
+                       {"status": False}, {"status": 0.0}, {"status": 1}, {"done": MISSING}, {"done": 1}]
 
 
 class TestRunQuery:
