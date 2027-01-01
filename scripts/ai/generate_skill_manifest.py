@@ -102,7 +102,9 @@ Each SKILL.md must also hold a `## Validation Checks` section and, exactly when 
 metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
 Headings in code fences and HTML comments do not count. A missing or misplaced section is
 reported with the metadata problems, and then nothing is written, the manifest included.
-So is a skill's file that cannot be read, even once (see UnreadableSkillFile).
+A skill's file that cannot be read stops the run there: one line, exit 1, nothing written.
+The run does not guard against files that appear, vanish or change while it runs, so do not
+edit skills during one.
 When it does write, no file is left empty or half-written: every output is encoded and
 staged before any file is replaced, so a failure up to there leaves all of them as they
 were. A failure while the files are being replaced can leave some replaced and some not;
@@ -203,40 +205,23 @@ class Result:
     problems: list[str] = field(default_factory=list)
     changed_ids: list[str] = field(default_factory=list)
     added_ids: list[str] = field(default_factory=list)
-    #: The problems that are a failed read of a skill's file.
-    unreadable: list[str] = field(default_factory=list)
 
 
-class UnreadableSkillFile(ValueError):
-    """A failed read of a skill's file. The run then writes nothing: each file is read several
-    times, and a later read that works would bring only some of the outputs up to date."""
+class UnreadableSkillFile(OSError):
+    """A skill's file that cannot be read, bad UTF-8 included. It ends the run (see main)."""
 
-    def __init__(self, path: Path, cause: OSError | UnicodeError, absent: bool) -> None:
-        self.path, self.absent = path, absent
-        self.reason = (cause.strerror if isinstance(cause, OSError) else None) or str(cause)
-        super().__init__(f"{path} cannot be read ({self.reason})")
-
-    def line(self, root: Path) -> str:
-        """The one line that reports it, the same in every pass."""
-        return f"{self.path.relative_to(root).as_posix()} cannot be read ({self.reason})"
-
-
-#: This run's listed pages (every page is listed before it is read), and its failed reads.
-_SEEN: dict[Path, UnreadableSkillFile | None] = {}
+    def __str__(self) -> str:
+        return f"{self.filename} cannot be read ({self.strerror})"
 
 
 def _read_skill_file(path: Path, newline: str | None = None) -> str:
-    """The text of a file in a skill's folder; `newline` as in `open`. Raises UnreadableSkillFile,
-    the same one for every later read; `absent` if the file is not there and was not listed."""
-    if failed := _SEEN.get(path):
-        raise failed
+    """The text of a skill's file; `newline` as for `open`."""
     try:
         with open(path, encoding="utf-8", newline=newline) as handle:
             return handle.read()
     except (OSError, UnicodeError) as exc:
-        failed = _SEEN[path] = UnreadableSkillFile(
-            path, exc, absent=isinstance(exc, FileNotFoundError) and path not in _SEEN)
-        raise failed from exc
+        reason = getattr(exc, "strerror", None) or str(exc)
+        raise UnreadableSkillFile(getattr(exc, "errno", None), reason, str(path)) from exc
 
 
 def _scalar(value: str) -> str:
@@ -466,8 +451,6 @@ def _folder_files(root: Path, skill_id: str, excluded: set[str],
     else:
         candidates = [p.relative_to(root).as_posix() for p in (root / prefix).rglob("*.md")
                       if p.is_file()]
-    for rel in candidates:
-        _SEEN.setdefault(root / rel)
     return sorted(rel for rel in candidates if rel != prefix + "SKILL.md" and rel not in excluded)
 
 
@@ -681,12 +664,9 @@ def _new_entry(skill_id: str, root: Path, problems: list[str],
     No placeholder is ever written: an existing purpose is kept as written, so a blank one
     would pass every later run and check. Without an entry the skill stays undeclared,
     and the problem is reported until the description or a hand-written entry fixes it.
-    Raises UnreadableSkillFile, which an entry written by hand would not fix.
     """
     try:
         purpose = description(root / SKILLS_DIR / skill_id / "SKILL.md")
-    except UnreadableSkillFile:
-        raise
     except ValueError as exc:
         problems.append(f"{skill_id}: its SKILL.md description cannot be read ({exc}); fix it "
                         f"or add the entry by hand")
@@ -715,8 +695,6 @@ def _new_entry(skill_id: str, root: Path, problems: list[str],
              "      consumed_by_pmos: []"]
     try:
         return _regenerate_entry(entry, skill_id, root, listed)
-    except UnreadableSkillFile:
-        raise
     except ValueError as exc:
         # Same as an existing entry: report it and leave the skill undeclared, rather than
         # aborting the run for every other skill.
@@ -765,10 +743,6 @@ def render(text: str, root: Path) -> Result:
             continue
         try:
             new = _regenerate_entry(body, skill_id, root, listed)
-        except UnreadableSkillFile as exc:
-            result.unreadable.append(exc.line(root))
-            rendered.append(entry)
-            continue
         except ValueError as exc:
             result.problems.append(f"{skill_id}: left as written; {exc}")
             rendered.append(entry)
@@ -784,11 +758,7 @@ def render(text: str, root: Path) -> Result:
     for skill_id in on_disk:
         if skill_id in declared:
             continue
-        try:
-            new = _new_entry(skill_id, root, result.problems, listed)
-        except UnreadableSkillFile as exc:
-            result.unreadable.append(exc.line(root))
-            continue
+        new = _new_entry(skill_id, root, result.problems, listed)
         if new is None:
             continue
         if rendered and (not rendered[-1] or rendered[-1][-1].strip()):
@@ -796,7 +766,6 @@ def render(text: str, root: Path) -> Result:
         rendered.append(new)
         result.added_ids.append(skill_id)
 
-    result.problems += result.unreadable
     new_block = preamble + [line for entry in rendered for line in entry]
     result.text = "\n".join(lines[:start] + new_block + lines[end:])
     return result
@@ -1623,9 +1592,6 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
         rel = f"{SKILLS_DIR}/{skill_id}/SKILL.md"
         try:
             meta = skill_metadata(root / rel)
-        except UnreadableSkillFile as exc:
-            problems.append(exc.line(root))
-            continue
         except ValueError as exc:
             problems.append(f"{rel}: its metadata cannot be read ({exc})")
             continue
@@ -1651,11 +1617,7 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
             problems.append(f"{rel}: {exc}")
             continue
         writes_org = meta.get("writes_org") == "true"
-        try:
-            problems += [f"{rel}: {p}" for p in section_problems(root / rel, writes_org)]
-        except UnreadableSkillFile as exc:
-            problems.append(exc.line(root))
-            continue
+        problems += [f"{rel}: {p}" for p in section_problems(root / rel, writes_org)]
         if writes_org and org_needs is None and skill_id not in ORG_NEEDS_NOT_DECLARED_YET:
             problems.append(f'{rel}: metadata org_needs is missing, and a skill with writes_org: '
                             f'"true" must say what the org has to hold first: add org_needs: '
@@ -1820,8 +1782,6 @@ def render_indexes(root: Path) -> IndexResult:
             if skill.org_needs:
                 region += ["", ORG_NEEDS_POINTER]
             result.files[rel] = (current, _replace_needs(current, region))
-        except UnreadableSkillFile as exc:
-            result.problems.append(exc.line(root))
         except ValueError as exc:
             result.problems.append(f"{rel}: {exc}")
         # The file the pointer leads to. Its name is the generator's in every skill.
@@ -1829,9 +1789,8 @@ def render_indexes(root: Path) -> IndexResult:
         try:
             current = _read_skill_file(root / rel, newline="")
         except UnreadableSkillFile as exc:
-            if not exc.absent:
-                result.problems.append(exc.line(root))
-                continue
+            if not isinstance(exc.__cause__, FileNotFoundError):
+                raise
             current = None
         if not skill.org_needs:
             if current is not None:
@@ -1907,17 +1866,20 @@ def main(argv: list[str] | None = None) -> int:
                         help="repository root (default: this script's checkout)")
     args = parser.parse_args(argv)
 
-    _SEEN.clear()
     manifest = args.root / MANIFEST
     text = manifest.read_text(encoding="utf-8")
-    result = render(text, args.root)
-    indexes = render_indexes(args.root)
+    try:
+        result = render(text, args.root)
+        indexes = render_indexes(args.root)
+    except UnreadableSkillFile as exc:
+        rel = Path(exc.filename).relative_to(args.root).as_posix()
+        print(f"[ERROR] {rel} cannot be read ({exc.strerror})")
+        return 1
     # A bad door value fails in both passes (the manifest entry, then the index). Print the
     # index pass's line, which names the SKILL.md path, and drop the manifest pass's repeat.
     index_causes = [p.split(": ", 1)[-1] for p in indexes.problems]
     shown = [p for p in result.problems if not any(c in p for c in index_causes)]
     shown += indexes.problems
-    shown = list(dict.fromkeys(shown))  # a file that no pass could read is one line
     for problem in shown:
         print(f"[ERROR] {problem}")
     problems = bool(result.problems or indexes.problems)
@@ -1930,7 +1892,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"{MANIFEST}, {AGENTS_INDEX} and {ROUTER}: current")
         return 0
-    if not args.check and (indexes.problems or result.unreadable):
+    if not args.check and indexes.problems:
         print("Nothing written: fix the problems above first.")
         return 1
     if not args.check:

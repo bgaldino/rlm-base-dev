@@ -101,9 +101,9 @@ def load(root: Path) -> tuple[dict[str, gen.Skill], dict[str, dict]]:
     try:
         skills, problems = gen.index_skills(root, gen._listed_files(root))
         needs, found = gen.check_org_needs(root, skills, complete=not problems)
-    except OSError as exc:  # one that the generator does not report as a problem itself
+    except OSError as exc:  # a SKILL.md that is a folder, is not UTF-8 or may not be read
         raise Unusable(f"{exc.filename or 'a skill file'} cannot be read "
-                       f"({type(exc).__name__})") from exc
+                       f"({exc.strerror or type(exc).__name__})") from exc
     if problems + found:
         raise Unusable(f"{(problems + found)[0]} (all problems: python "
                        f"scripts/ai/generate_skill_manifest.py --check)")

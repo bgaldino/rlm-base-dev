@@ -918,7 +918,8 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
     text = Path(manifest["_manifest_path"]).read_text(encoding="utf-8")
     try:
         result = generator.render(text, root)
-    except SystemExit as exc:
+        indexes = generator.render_indexes(root)
+    except (SystemExit, generator.UnreadableSkillFile) as exc:
         print(f"  [ERROR] skill list cannot be generated: {exc}")
         return False
     for problem in result.problems:
@@ -931,7 +932,6 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
               f"Run: python scripts/ai/generate_skill_manifest.py")
         ok = False
     # The AGENTS.md list and the router are generated from each SKILL.md's metadata.
-    indexes = generator.render_indexes(root)
     for problem in indexes.problems:
         print(f"  [ERROR] skill index: {problem}")
     stale = [rel for rel, (old, new) in indexes.files.items() if old != new]

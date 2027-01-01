@@ -1317,23 +1317,33 @@ def changed_files(before, after):
     return sorted(rel for rel in {*before, *after} if before.get(rel) != after.get(rel))
 
 
-def error_lines(out):
-    return [line for line in out.splitlines() if line.startswith("[ERROR]")]
+def org_needs_page_tree(root):
+    block_tree(root)
+    index_run("--root", root)
+    index_write(root, "AGENTS.md", f"{gen.BEGIN}\n{gen.END}\n")  # so that there is something to write
 
 
-#: A declared skill, a new one, and a page that only the scans for links and commands read.
-SKILL_FILES = ("skills/beta/SKILL.md", "skills/delta/SKILL.md", "skills/delta/ref/one.md")
+def skill_tree(root):
+    tree(root, [ALPHA, BETA])
 
 
-def test_one_failed_read_of_a_skill_file_writes_nothing():
-    """Any one of them: the file may be readable again for the next pass, which would then write its part."""
-    for rel in SKILL_FILES:
+#: A declared skill, a new one, a page that only the scans for links and commands read, and an
+#: org needs file, each in a tree that is out of date.
+SKILL_FILES = {"skills/beta/SKILL.md": skill_tree, "skills/delta/SKILL.md": skill_tree,
+               "skills/delta/ref/one.md": skill_tree,
+               "skills/s/references/org-needs.md": org_needs_page_tree}
+NO_PERMISSION = "Permission denied"
+
+
+def test_a_failed_read_of_a_skill_file_stops_the_run():
+    """Whichever read it is: one line, exit 1 and the same files, paths and bytes."""
+    for rel, build in SKILL_FILES.items():
         for argv in ((), ("--check",)):
             wrong, nth = [], 0
             while True:
                 nth += 1
                 with TemporaryDirectory() as root:
-                    tree(root, [ALPHA, BETA])
+                    build(root)
                     before = every_file(root)
                     with read_fault(Path(root, rel), lambda n: n == nth and errno.EACCES) as reads:
                         try:
@@ -1342,84 +1352,84 @@ def test_one_failed_read_of_a_skill_file_writes_nothing():
                             code, out = "traceback", str(exc)
                     if not any(reads):
                         break
-                    errors, changed = error_lines(out), changed_files(before, every_file(root))
-                    if (code, errors, changed) != (1, [f"[ERROR] {rel} cannot be read (Permission denied)"], []):
-                        wrong.append((nth, code, errors, changed))
+                    changed = changed_files(before, every_file(root))
+                    if (code, out, changed) != (1, f"[ERROR] {rel} cannot be read ({NO_PERMISSION})\n", []):
+                        wrong.append((nth, code, out, changed))
             check(f"whichever read of {rel} fails, {argv or 'write mode'} gives one line and changes no file",
-                  nth > 2 and not wrong, f"{nth - 1} reads; wrong: {wrong}")
+                  nth > 1 and not wrong, f"{nth - 1} reads; wrong: {wrong}")
 
 
-def test_a_skill_file_that_can_never_be_read_is_one_line():
-    for rel in SKILL_FILES[:2]:
-        for reason in ("Is a directory", "Permission denied"):
+def test_a_skill_file_that_is_never_readable_is_one_line():
+    def folder(page):
+        page.unlink()
+        page.mkdir()
+
+    def not_utf8(page):
+        page.write_bytes(page.read_bytes() + b"\xff\n")
+
+    for rel, build in SKILL_FILES.items():
+        for reason, spoil in (("Is a directory", folder), ("'utf-8' codec", not_utf8)):
+            if spoil is folder and rel.endswith("one.md"):
+                continue  # a folder is no page, so nothing reads it
             for argv in ((), ("--check",)):
                 with TemporaryDirectory() as root:
-                    tree(root, [ALPHA, BETA])
-                    page = Path(root, rel)
-                    if reason == "Is a directory":
-                        page.unlink()
-                        page.mkdir()
+                    build(root)
+                    spoil(Path(root, rel))
                     before = every_file(root)
-                    with read_fault(page, lambda n: reason == "Permission denied" and errno.EACCES):
+                    try:
                         code, out = index_run(*argv, "--root", root)
-                    check(f"one error line with the path and the reason, and no file changed: {rel}, {reason}, {argv}",
-                          code == 1 and every_file(root) == before
-                          and error_lines(out) == [f"[ERROR] {rel} cannot be read ({reason})"], out)
+                    except OSError as exc:
+                        code, out = "traceback", str(exc)
+                    check(f"one line with the path and the reason, and no file changed: {rel}, {reason}, {argv}",
+                          code == 1 and out.startswith(f"[ERROR] {rel} cannot be read ({reason}")
+                          and out.count("\n") == 1 and changed_files(before, every_file(root)) == [], (code, out))
 
 
-def test_two_reasons_for_one_file_are_one_line():
+def test_a_run_after_a_failed_read_is_like_a_first_run():
+    for rel, build in SKILL_FILES.items():
+        with TemporaryDirectory() as clean, TemporaryDirectory() as root:
+            build(clean)
+            build(root)
+            want = index_run("--root", clean)
+            with read_fault(Path(root, rel), lambda n: errno.EACCES):
+                try:
+                    failed = index_run("--root", root)[0]
+                except OSError:
+                    failed = "traceback"
+            again = index_run("--root", root)
+            check(f"the next run in the same process succeeds and writes what a first run does: {rel}",
+                  failed == 1 and want[0] == 0 and again == want and every_file(root) == every_file(clean),
+                  (failed, again, want))
+
+
+def test_the_manifest_check_reports_a_failed_read_as_its_own_error():
     with TemporaryDirectory() as root:
-        tree(root, [ALPHA, BETA])
-        with read_fault(Path(root, SKILL_FILES[0]), lambda n: errno.EACCES if n == 1 else errno.EIO):
-            out = index_run("--root", root)[1]
-        check("a file that fails for another reason in the next pass is one line, with the first reason",
-              error_lines(out) == [f"[ERROR] {SKILL_FILES[0]} cannot be read (Permission denied)"], out)
-
-
-def test_an_org_needs_file_that_was_there_is_never_taken_as_absent():
-    """It can vanish for the one open that decides whose file it is, and be back before the write."""
-    def handwritten(root, body="# S\n\nIntro.\n"):
-        block_tree(root, body=body)
-        index_write(root, ORG_FILE, "# My notes\n")
-        return ORG_FILE
-
-    def handwritten_and_only_listed_before(root):
-        """A root command in SKILL.md ends the command scan before it opens the page."""
-        return handwritten(root, '# S\n\n`python3 "<skill_dir>/../../scripts/x.py"`\n')
-
-    def undeclared_but_all_else_current(root):
-        tree(root, [ALPHA, BETA])
+        skill_tree(root)
         index_run("--root", root)
-        rel = f"skills/beta/{gen.ORG_NEEDS_FILE}"
-        index_write(root, rel, "# My notes\n")
-        manifest = ".claude/skill-manifest.yml"
-        index_write(root, manifest, gen.render(index_read(root, manifest), Path(root)).text)
-        return rel
+        manifest = {"_manifest_path": str(Path(root, ".claude/skill-manifest.yml")),
+                    "foundations": {"_resolved": type("Resolved", (), {"path": Path(root)})}}
 
-    for build in (handwritten, handwritten_and_only_listed_before, undeclared_but_all_else_current):
-        for argv in ((), ("--check",)):
-            with TemporaryDirectory() as root:
-                rel = build(root)
-                before = every_file(root)
-                with read_fault(Path(root, rel), lambda n: 0) as reads:
-                    refused = index_run(*argv, "--root", root)
-                last = len(reads)
-                if build is handwritten_and_only_listed_before:
-                    check(f"the page is opened once, for its owner: {argv}", last == 1, last)
-                with read_fault(Path(root, rel), lambda n: n == last and errno.ENOENT) as reads:
-                    code, out = index_run(*argv, "--root", root)
-                check(f"a page gone for its last read is a failed read, and no file changes: {build.__name__}, {argv}",
-                      refused[0] == 1 and "cannot be read" not in refused[1] and any(reads)
-                      and code == 1 and error_lines(out) == [f"[ERROR] {rel} cannot be read (No such file or directory)"]
-                      and changed_files(before, every_file(root)) == [], f"{last} reads; {out}")
-    with TemporaryDirectory() as root:
-        block_tree(root, body="# S\n\nIntro.\n")
-        codes = [index_run("--root", root)[0]]
-        first = index_read(root, ORG_FILE)
-        os.remove(Path(root, ORG_FILE))
-        codes.append(index_run("--root", root)[0])
-        check("one that was not there is written, and so is one deleted since the run before",
-              codes == [0, 0] and index_read(root, ORG_FILE) == first, codes)
+        def audit():
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                try:
+                    ok = skill_manifest._audit_generated(manifest)
+                except OSError as exc:
+                    ok = str(exc)
+            return ok, buf.getvalue()
+
+        page, wrong, nth = Path(root, "skills/beta/SKILL.md"), [], 0
+        while True:
+            nth += 1
+            with read_fault(page, lambda n: n == nth and errno.EACCES) as reads:
+                got = audit()
+            if not any(reads):
+                break
+            if got != (False, f"  [ERROR] skill list cannot be generated: {page} cannot be read ({NO_PERMISSION})\n"):
+                wrong.append((nth, got))
+        check("skill_manifest.py --check: whichever read fails, one line in its own form",
+              nth > 1 and not wrong, wrong)
+        check("and it passes when the file can be read again", audit()[0] is True, audit())
 
 
 def test_a_region_away_from_the_heading_is_rewritten_in_place():
@@ -2502,6 +2512,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=540)
+    harness = Harness("generate_skill_manifest", expected=544)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
