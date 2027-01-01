@@ -10,7 +10,7 @@ get subtly wrong (a line starting today, a quote in the running user's currency
 instead of the account's). `scripts/build_quote_to_asset.py` produces it reproducibly.
 
 ```bash
-python scripts/build_quote_to_asset.py --org <sf-alias> \
+python scripts/build_quote_to_asset.py --target-org <sf-alias> \
     --accounts "Infinitech,Kingsbridge Digital" \
     --sku QB-DB --start 2026-06-01 --end 2027-05-31
 ```
@@ -68,8 +68,8 @@ A commitment and its anchor are sold as **separate quotes**, assetized
 independently, then tied together through `UsageCmtAssetRelatedObj`:
 
 ```bash
-python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" --sku QB-DB-TOKEN
-python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
+python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" --sku QB-DB-TOKEN
+python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" \
     --sku QB-CMT-TKN-TIER --link-commitment QB-DB-TOKEN
 ```
 
@@ -95,7 +95,7 @@ stand alone — activation fails with *"the usage product is missing a binding
 instance"*. Bind it to an anchor asset that already exists on the account:
 
 ```bash
-python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
+python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
 
@@ -150,7 +150,7 @@ An anchor that is itself bound to the account can't be the pack's target: Place 
 
 | Option | Purpose |
 |--------|---------|
-| `--sku` / `--accounts` / `--org` | What to sell, to whom, where |
+| `--sku` / `--accounts` / `--target-org` | What to sell, to whom, where |
 | `--start` / `--end` | Backdating and line period (default start `2026-06-01`) |
 | `--selling-model` | Pick the PricebookEntry by model **NAME** (e.g. `Term Monthly`) or TYPE. A type matching several entries is **rejected as ambiguous** rather than guessed |
 | `--link-commitment ANCHOR_SKU` | Post-assetization `UsageCmtAssetRelatedObj` link — **required** for a commitment to affect rating |

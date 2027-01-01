@@ -90,8 +90,8 @@ evidence — build assets first. Assets bound to an account, contract or custom 
 compared, and the log prints a `NOT CHECKED` line with the count.
 
 ```bash
-python scripts/qb_usage.py audit  --org <sf-alias>   # design-time: products, policies, rates
-python scripts/qb_usage.py report --org <sf-alias>   # runtime: buckets, drawdown, rating
+python scripts/qb_usage.py audit  --target-org <sf-alias>   # design-time: products, policies, rates
+python scripts/qb_usage.py report --target-org <sf-alias>   # runtime: buckets, drawdown, rating
 ```
 
 `validateRatedUsage.apex` is the assertion pass — run it after orchestration settles.
