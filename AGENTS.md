@@ -372,9 +372,12 @@ runtime `contextId` is a request-scoped opaque handle that does not survive sepa
 Persist is **async**: confirm via `AsyncOperationTracker`, not the returned `referenceId`.
 `Completed` alone is not success: `errorNodes` in the row's `Response` must be empty.
 
-Every agent obeys `.cursor/rules/analysis-artifacts.mdc` (rule table: `skills/README.md`).
-
 ## Documentation Conventions
 
 All `.md` files under `docs/` use **lower-kebab-case** filenames; for folders, see
 [Where a new document goes](docs/index.md#where-a-new-document-goes).
+
+AI-generated working documents (analysis, audit, research, handoff, scratch) are never committed to this
+repository. They go in `.agents/artifacts/`, a separate private clone, placed as
+[working documents](skills/todo-tracker/references/working-documents.md) says. Without that clone, do not create the
+folder: use `$TMPDIR`, or say where the content belongs.

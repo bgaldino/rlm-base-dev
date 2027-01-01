@@ -281,7 +281,7 @@ For the full lifecycle checklist, read `skill-authoring/SKILL.md`.
 Rules in `.cursor/rules/` auto-inject when Cursor edits matching files.
 Non-Cursor agents can read these files directly or use the equivalent skill:
 
-This table is the canonical list — `AGENTS.md` points here rather than repeating it.
+This table is the canonical list; `AGENTS.md` does not repeat it.
 
 | Rule | Triggers On | Equivalent Skill |
 |------|-------------|------------------|
