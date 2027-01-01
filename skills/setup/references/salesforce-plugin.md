@@ -57,9 +57,12 @@ A skill from that collection does not know this repository's conventions. These 
 
 - **Org flags.** `--target-org` takes an `sf` alias or username and `--org` takes a CCI alias; never pass one to
   the other ([`AGENTS.md`, Org Identity](../../../AGENTS.md#org-identity-cci-vs-sf-cli)).
-- **Generated UX.** UX metadata that a generator or a retrieve produces (a FlexiPage, layout or profile, for
-  example) goes into `templates/`, never `unpackaged/post_ux/`, which this repository's assembler writes
-  ([`AGENTS.md`, DO NOT 1](../../../AGENTS.md#do-not--safety-guards)).
+- **Generated UX.** UX metadata that another skill generates (a FlexiPage, layout or profile, for example) is
+  source: put it in `templates/`, and never write or edit it by hand in `unpackaged/post_ux/`. Only this
+  repository's assembler and its drift tool write that folder
+  ([`AGENTS.md`, DO NOT 1](../../../AGENTS.md#do-not--safety-guards)). To bring a change made in an org back,
+  use the drift workflow (`python scripts/ux/ux_tool.py capture-drift`, then `apply-drift`), not a plain
+  retrieve ([`ux-assembly-retrieve.md`](../../repo-integration/references/ux-assembly-retrieve.md)).
 - **SFDMU plan loads.** Load a plan under `datasets/sfdmu/` with this repository's plan tasks (the `insert_*`
   tasks, or a flow that runs them), never with a generic data-write skill such as `platform-data-manage`. The
   tasks fail on a rejected row the plan does not expect, where SFDMU itself exits 0
@@ -67,7 +70,8 @@ A skill from that collection does not know this repository's conventions. These 
 
 ## Pin record
 
-Checked 2027-01-01: [`forcedotcom/sf-skills`](https://github.com/forcedotcom/sf-skills) at
+Checked 2027-01-01 against the newest commit on the `main` branch of
+[`forcedotcom/sf-skills`](https://github.com/forcedotcom/sf-skills) that day:
 `fab973be4785b7f18d776479b74636c62490bb04`, committed 2026-12-15. This is what this library's text names or
 relies on, as found there [Read: 2027-01-01, a clone; nothing from it run or installed]:
 
