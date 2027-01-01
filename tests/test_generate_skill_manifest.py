@@ -1452,6 +1452,33 @@ def test_a_control_character_in_a_path_does_not_split_the_line():
                       shown in said and len(said.splitlines()) == 1, said)
 
 
+def test_nothing_reads_the_file_again_after_it_failed():
+    for rel, build in SKILL_FILES.items():
+        for argv in ((), ("--check",)):
+            with TemporaryDirectory() as root:
+                build(root)
+                with read_fault(Path(root, rel), lambda n: errno.EACCES) as reads:
+                    code = index_run(*argv, "--root", root)[0]
+                check(f"the first failed read ends the run, with no second pass: {rel}, {argv}",
+                      code == 1 and len(reads) == 1, (code, len(reads)))
+
+
+def test_git_is_asked_again_by_every_run():
+    """A listing kept from an earlier call in the same process would leave a new page out."""
+    with TemporaryDirectory() as root:
+        skill_tree(root)
+        subprocess.run(["git", "init", "-q", root], check=True,
+                       env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+        with read_fault(Path(root, "skills/beta/SKILL.md"), lambda n: errno.EACCES):
+            failed = index_run("--root", root)[0]
+        for name, after in (("first.md", "a failed run"), ("second.md", "a successful run")):
+            write(root, f"skills/beta/{name}")
+            code, out = index_run("--root", root)
+            listed = entry_of(Path(root, ".claude/skill-manifest.yml").read_text(), "beta")
+            check(f"a page added after {after} is listed by the next run",
+                  failed == 1 and code == 0 and f"        - skills/beta/{name}" in listed, (failed, code, out, listed))
+
+
 def test_a_run_after_a_failed_read_is_like_a_first_run():
     for rel, build in SKILL_FILES.items():
         with TemporaryDirectory() as clean, TemporaryDirectory() as root:
@@ -2579,6 +2606,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=570)
+    harness = Harness("generate_skill_manifest", expected=580)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
