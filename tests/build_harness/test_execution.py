@@ -859,6 +859,7 @@ def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp
 def test_a_step_that_ended_by_itself_is_not_waited_for(tmp_path) -> None:
     """The terminal went away while the step's last output was shown: there is nothing to stop."""
     lines = []
+    terminal_gone = OSError(5, "Input/output error")
     pid = tmp_path / "pid"
     script = f"import os; open({str(pid)!r}, 'w').write(str(os.getpid())); print('last')"
 
@@ -866,10 +867,11 @@ def test_a_step_that_ended_by_itself_is_not_waited_for(tmp_path) -> None:
         lines.append(line)
         if line == "last":
             assert _wait_until(lambda: _gone(int(pid.read_text(encoding="utf-8"))))  # the step ends meanwhile
-            raise OSError(5, "Input/output error")
+            raise terminal_gone
 
-    with pytest.raises(OSError):
+    with pytest.raises(OSError) as raised:
         run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
+    assert raised.value is terminal_gone  # and not an error of the wait above: a failed `ps` is an OSError too
     assert lines == ["last"]
 
 
