@@ -30,7 +30,7 @@ or is interrupted. ``tasks/rlm_community.py`` does the same for a Network's send
 
 The file must hold exactly one ``AwsAccountId`` parameter whose value is the placeholder;
 anything else fails the deploy, so a real id retrieved or pasted back into the file is
-caught before it ships. ``tests/test_external_credentials.py`` checks the same offline.
+caught before it ships. ``tests/cci_tasks/test_external_credentials.py`` checks the same offline.
 """
 import io
 import os

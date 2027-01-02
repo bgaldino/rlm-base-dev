@@ -851,7 +851,7 @@ CHECKS = [
     ),
     dict(
         name="wait_for_org_readiness_suite",
-        cmd=["python", "tests/test_wait_for_org_readiness.py"],
+        cmd=["python", "tests/cci_tasks/test_wait_for_org_readiness.py"],
         # Kept out of stdlib_offline_suites (deps=[]) on purpose: refreshed_tables() imports
         # jinja2.sandbox to evaluate the refresh flow's when: conditions, and one test reads the
         # real flow through CumulusCI's project config (skipped without it). CumulusCI brings
@@ -860,7 +860,7 @@ CHECKS = [
         # Declared here, not inherited from whichever other check a selection happens to
         # include. cumulusci.yml: the refresh flow and its when: gates are what the suite reads.
         # The recipe mapping payloads: every table they map must be in a refresh list.
-        triggers=["tasks/rlm_wait_for_org_readiness.py", "tests/test_wait_for_org_readiness.py",
+        triggers=["tasks/rlm_wait_for_org_readiness.py", "tests/cci_tasks/test_wait_for_org_readiness.py",
                   "tasks/rlm_rebuild_search_index.py", "tasks/soql_utils.py",
                   "tasks/rlm_refresh_decision_table.py", "cumulusci.yml",
                   "datasets/tooling/PricingRecipeTableMappings/"],
@@ -868,14 +868,14 @@ CHECKS = [
     ),
     dict(
         name="extend_stdctx_recovery",
-        cmd=["python", "tests/test_extend_stdctx.py"],
+        cmd=["python", "tests/cci_tasks/test_extend_stdctx.py"],
         # Kept out of stdlib_offline_suites (deps=[]) on purpose: tasks/rlm_extend_stdctx.py imports
         # cumulusci.tasks.sfdx/cumulusci.core.keychain unconditionally rather than behind a
         # try/except ImportError fallback — the module was never written to be importable without
         # it, and adding that guard is a bigger footprint than this pack (126 / #264-64) needs.
         # tasks/soql_utils.py: the task reads its options through it (todo 488). cumulusci.yml:
         # the test pins extend_context_definitions' wiring and the creates' when: gates (todo 526).
-        triggers=["tests/_harness.py", "tasks/rlm_extend_stdctx.py", "tests/test_extend_stdctx.py", "tasks/soql_utils.py",
+        triggers=["tests/_harness.py", "tasks/rlm_extend_stdctx.py", "tests/cci_tasks/test_extend_stdctx.py", "tasks/soql_utils.py",
                   "cumulusci.yml"],
         deps=["cumulusci"], gating=True,
     ),
@@ -892,12 +892,12 @@ CHECKS = [
         # Offline definition, payload and apply/revert flow of manage_promotions (todo 186).
         # Run through pytest (its `__main__` calls pytest.main); FlowWiringTests reads
         # cumulusci.yml with PyYAML. pyproject.toml shapes pytest collection.
-        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py", "tests/test_promotions_setup.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py", "tests/cci_tasks/test_promotions_setup.py"],
         # tasks/soql_utils.py: the task reads its options through it (todo 488).
         # The setup tasks build on the overlay task and the settings helpers. FlowWiringTests also reads
         # every shipped expression set, settings file and org definition.
         triggers=["tasks/rlm_promotions.py", "skills/promotions/assets/", "tests/test_promotions_task.py",
-                  "tasks/rlm_promotions_setup.py", "tests/test_promotions_setup.py",
+                  "tasks/rlm_promotions_setup.py", "tests/cci_tasks/test_promotions_setup.py",
                   "tasks/rlm_expression_set_connect.py", "tasks/rlm_configure_product_discovery_settings.py",
                   "skills/expression-sets/scripts/", "datasets/expression_set_overlays/",
                   "force-app/main/default/expressionSetDefinition/", "unpackaged/", "orgs/",
@@ -907,10 +907,10 @@ CHECKS = [
     ),
     dict(
         name="cci_task_option_values",
-        cmd=["python", "tests/test_cci_task_option_values.py"],
+        cmd=["python", "tests/cci_tasks/test_cci_task_option_values.py"],
         # Task options in cumulusci.yml are values, not {description, required} specs (todo 492).
         triggers=["cumulusci.yml", "tasks/rlm_assign_permission_set_groups.py",
-                  "tests/test_cci_task_option_values.py",
+                  "tests/cci_tasks/test_cci_task_option_values.py",
                   # the suite imports the shared check() aggregator (todo 568)
                   "tests/_harness.py"],
         deps=["cumulusci"], gating=True,
@@ -935,7 +935,7 @@ CHECKS = [
     ),
     dict(
         name="aaf_tasks",
-        cmd=["python", "tests/test_aaf_tasks.py"],
+        cmd=["python", "tests/cci_tasks/test_aaf_tasks.py"],
         # The mfg-aaf load resolves every parent before SFDMU loads anything and reads the facts
         # back; the extraction refuses a fact without its category code. Runs the shipped plan.
         triggers=["tests/_harness.py", "tasks/rlm_aaf_load.py", "tasks/rlm_checked_load.py", "tasks/rlm_sfdmu.py",
@@ -946,12 +946,12 @@ CHECKS = [
                   "datasets/sfdmu/mfg/en-US/mfg-pricing/PricebookEntry.csv",
                   # The task classes, plan path, permission set grants and forecast range are pinned.
                   "cumulusci.yml", "unpackaged/post_manufacturing_aaf/",
-                  "tests/test_aaf_tasks.py"],
+                  "tests/cci_tasks/test_aaf_tasks.py"],
         deps=["cumulusci"], gating=True,
     ),
     dict(
         name="mfg_rebates",
-        cmd=["python", "tests/test_rebates.py"],
+        cmd=["python", "tests/cci_tasks/test_rebates.py"],
         # The job deploy leaves a job on the org alone and puts the org's own back when a requested
         # replacement fails; the load stops without that job and reads back what it wrote.
         triggers=["tests/_harness.py", "tasks/rlm_dpe_definition.py", "tasks/rlm_checked_load.py",
@@ -960,7 +960,7 @@ CHECKS = [
                   "scripts/sfdmu_conditional_steps.py",
                   "datasets/sfdmu/mfg/en-US/mfg-rebates/", "unpackaged/post_manufacturing_rebates/",
                   "scripts/apex/createTestRebateJournal.apex", "cumulusci.yml",
-                  "tests/test_rebates.py"],
+                  "tests/cci_tasks/test_rebates.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
@@ -1028,10 +1028,10 @@ CHECKS = [
                   "templates/applications/conditional/",
                   # tests/metadata/test_collections_dashboard_access.py reads this app patch.
                   "templates/applications/patches/billing_ui/",
-                  # tests/test_deploy_expression_sets.py reads it: what it excludes
+                  # tests/cci_tasks/test_deploy_expression_sets.py reads it: what it excludes
                   # is never deployed, so the read-back must not expect it.
                   ".forceignore",
-                  # tests/test_configure_revenue_settings_guard.py asserts the task's default pricing
+                  # tests/cci_tasks/test_configure_revenue_settings_guard.py asserts the task's default pricing
                   # procedure label equals this suite's default, so an edit to either must run it.
                   "robot/rlm-base/tests/setup/configure_revenue_settings.robot",
                   ".agents/", ".claude/", ".cursor/", "skills/", "docs/references/",
@@ -1073,7 +1073,7 @@ CHECKS = [
     ),
     dict(
         name="task_class_loading",
-        cmd=["python", "tests/test_task_class_loading.py"],
+        cmd=["python", "tests/cci_tasks/test_task_class_loading.py"],
         # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
         # does. A class can stop loading by an edit to any module it imports, so those folders are inputs. The
         # suite fails when a skill whose scripts a task uses is missing here.
@@ -1083,7 +1083,7 @@ CHECKS = [
                   "skills/context-service/references/toolkit-scripts.md",
                   "skills/context-service/assets/contextServiceLifecycle.apex",
                   "skills/product-catalog-loading/scripts/", "skills/sfdmu-data-plans/scripts/",
-                  "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
+                  "cumulusci.yml", "tests/_harness.py", "tests/cci_tasks/test_task_class_loading.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
@@ -1098,8 +1098,8 @@ CHECKS = [
         triggers=["tasks/rlm_expression_set_connect.py", "tasks/rlm_cml.py",
                   # tests/test_expression_set_schema.py imports the shared check() aggregator.
                   "tests/_harness.py",
-                  # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
-                  "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
+                  # tests/cci_tasks/test_soql_option_hardening.py covers these task modules (pack 457, 467).
+                  "tasks/soql_utils.py", "tests/cci_tasks/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py",
                   "skills/document-generation/scripts/",
                   # tests/skills/document-generation/test_docgen_context_tooling.py covers the template command and the DPE link.
@@ -1140,30 +1140,30 @@ CHECKS = [
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
                   # harness_suites (tests/build_harness/test_execution.py), and
-                  # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
+                  # rlm_repair_pricing_schedules by tests/cci_tasks/test_repair_pricing_schedules_toggle.py.
                   "scripts/sf_errors.py", "tests/script_tools/test_sf_cli.py", "skills/usage-consumption/scripts/",
                   "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
                   "skills/robot-testing/scripts/", "scripts/session_url.py",
-                  "tests/test_approval_email_templates.py",
+                  "tests/cci_tasks/test_approval_email_templates.py",
                   "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
                   "tests/skills/cci-orchestration/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
-                  "tests/test_rlm_cml_import_failure.py",
-                  "tests/test_rlm_cml_validate.py",
-                  "tests/test_rlm_community.py",
+                  "tests/cci_tasks/test_rlm_cml_import_failure.py",
+                  "tests/cci_tasks/test_rlm_cml_validate.py",
+                  "tests/cci_tasks/test_rlm_community.py",
                   # It reads the three placeholders the site deploys substitute.
                   "unpackaged/post_billing_portal/force-app/main/default/networks/",
                   "unpackaged/post_payments/sites/", "unpackaged/post_prm/force-app/main/default/networks/",
                   "tasks/rlm_mcp.py", "tests/test_rlm_mcp_configure.py",
-                  # tests/test_project_api_version.py covers these task modules (pack 479).
-                  "tests/test_project_api_version.py",
+                  # tests/cci_tasks/test_project_api_version.py covers these task modules (pack 479).
+                  "tests/cci_tasks/test_project_api_version.py",
                   "tasks/rlm_apply_procedure_plan_overlay.py",
                   "tasks/rlm_sfdmu.py",
                   "tasks/rlm_configure_pricing_recipe_table_mappings.py",
                   "tasks/rlm_repair_pricing_schedules.py",
                   # pack 503: the toggle suite also checks the settings paths cumulusci.yml configures.
-                  "tests/test_repair_pricing_schedules_toggle.py", "cumulusci.yml",
+                  "tests/cci_tasks/test_repair_pricing_schedules_toggle.py", "cumulusci.yml",
                   "tasks/resources/pricing_settings_disable/",
                   "unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml",
                   "tasks/rlm_recalculate_permission_set_groups.py",
@@ -1192,39 +1192,39 @@ CHECKS = [
                   "tests/data/expression_set/",
                   "datasets/expression_set_overlays/",
                   "docs/references/expression-set-overlay-examples/",
-                  # tests/test_task_log_identifiers.py loads these task modules as `cci` does, so it
+                  # tests/cci_tasks/test_task_log_identifiers.py loads these task modules as `cci` does, so it
                   # needs CumulusCI too; these are the ones not already named above. It loads several by
                   # a name held in a table, which the import-coverage rule cannot read: add a module
                   # here when a table in that suite gains one.
-                  "tests/test_task_log_identifiers.py",
+                  "tests/cci_tasks/test_task_log_identifiers.py",
                   "tasks/rlm_access_report.py", "tasks/rlm_activate_agents.py", "tasks/rlm_agents_common.py",
                   "tasks/rlm_apex_file.py", "tasks/rlm_deactivate_agents.py", "tasks/rlm_dpe_definition.py",
                   "tasks/rlm_enable_dro_fallout_jeopardy.py", "tasks/rlm_fix_scratch_identity.py",
                   "tasks/rlm_promotions.py", "tasks/rlm_quote_to_cash.py", "tasks/rlm_workshop_fixtures.py"],
-        # cumulusci too: tests/test_soql_option_hardening.py imports tasks/rlm_extend_stdctx.py,
+        # cumulusci too: tests/cci_tasks/test_soql_option_hardening.py imports tasks/rlm_extend_stdctx.py,
         # which subclasses CumulusCI's base classes with no fallback.
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
         name="yaml_offline_suites",
-        cmd=["python", "tests/test_decision_table_tasks.py",
+        cmd=["python", "tests/cci_tasks/test_decision_table_tasks.py",
              "tests/metadata/test_cumulusci_when_guards.py",
-             "tests/test_deactivate_changed_decision_tables.py",
-             "tests/test_clm_clause_sets.py",
-             "tests/test_fulfillment_scope_tolerance.py",
-             "tests/test_enable_dro_fallout_jeopardy.py",
-             "tests/test_enable_revenue_insights.py",
+             "tests/cci_tasks/test_deactivate_changed_decision_tables.py",
+             "tests/cci_tasks/test_clm_clause_sets.py",
+             "tests/cci_tasks/test_fulfillment_scope_tolerance.py",
+             "tests/cci_tasks/test_enable_dro_fallout_jeopardy.py",
+             "tests/cci_tasks/test_enable_revenue_insights.py",
              "tests/test_skill_manifest_audit.py",
              "tests/script_tools/test_report_org_needs.py",
-             "tests/test_prepare_constraints_validation.py",
+             "tests/cci_tasks/test_prepare_constraints_validation.py",
              "tests/doc_snapshot/test_doc_snapshot_presets.py",
              "tests/doc_snapshot/test_snapshot_guard.py",
              "tests/repo/test_workflow_policy.py",
              "tests/repo/test_docker_publish.py",
-             "tests/test_deploy_with_fragments.py",
-             "tests/test_external_credentials.py",
-             "tests/test_access_catalog.py",
-             "tests/test_guided_selling_access.py",
+             "tests/cci_tasks/test_deploy_with_fragments.py",
+             "tests/cci_tasks/test_external_credentials.py",
+             "tests/cci_tasks/test_access_catalog.py",
+             "tests/cci_tasks/test_guided_selling_access.py",
              "tests/metadata/test_brand_independence.py",
              "tests/metadata/test_flag_rules.py",
              "tests/sfdmu/test_load_order.py",
@@ -1241,16 +1241,16 @@ CHECKS = [
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   # test_prepare_constraints_validation.py asserts the shipped model sets under here.
                   "datasets/constraints/",
-                  "tests/test_decision_table_tasks.py",
+                  "tests/cci_tasks/test_decision_table_tasks.py",
                   "tests/metadata/test_cumulusci_when_guards.py",
-                  "tests/test_deactivate_changed_decision_tables.py",
-                  "tests/test_clm_clause_sets.py",
+                  "tests/cci_tasks/test_deactivate_changed_decision_tables.py",
+                  "tests/cci_tasks/test_clm_clause_sets.py",
                   "unpackaged/pre/5_decisiontables/",
                   "unpackaged/post_prm_pricing/decisionTables/",
-                  "tests/test_fulfillment_scope_tolerance.py",
-                  "tests/test_enable_dro_fallout_jeopardy.py",
+                  "tests/cci_tasks/test_fulfillment_scope_tolerance.py",
+                  "tests/cci_tasks/test_enable_dro_fallout_jeopardy.py",
                   "tasks/rlm_enable_dro_fallout_jeopardy.py",
-                  "tests/test_enable_revenue_insights.py",
+                  "tests/cci_tasks/test_enable_revenue_insights.py",
                   "tests/test_skill_manifest_audit.py",
                   # test_report_org_needs.py reads the registry (config/, below), every skill's metadata
                   # and cumulusci.yml, through the generator and the org reader.
@@ -1258,11 +1258,11 @@ CHECKS = [
                   "scripts/verify_org_state.py", "skills/", "tests/script_tools/test_report_org_needs.py",
                   # Those two import these when they start.
                   "scripts/_output_root.py", "scripts/soql_literal.py", "scripts/ai/analyze_agent_tooling.py",
-                  "tests/test_prepare_constraints_validation.py",
+                  "tests/cci_tasks/test_prepare_constraints_validation.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
-                  "config/", "tests/test_access_catalog.py",
+                  "config/", "tests/cci_tasks/test_access_catalog.py",
                   # test_guided_selling_access.py also reads the four guided selling bundles (unpackaged/).
-                  "tests/test_guided_selling_access.py",
+                  "tests/cci_tasks/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
                   # the manufacturing product plan names with the bundle that ships them.
@@ -1304,17 +1304,17 @@ CHECKS = [
                   # quote_est_tax: the partner permission set and the setting must deploy with
                   # the flag off and on, and no other settings file (unpackaged/pre, a scratch
                   # def) may set enableQuoteEstimatedTaxCPQ behind the flag's back.
-                  "tests/test_deploy_with_fragments.py", "unpackaged/pre/", "unpackaged/post_prm/",
+                  "tests/cci_tasks/test_deploy_with_fragments.py", "unpackaged/pre/", "unpackaged/post_prm/",
                   "unpackaged/post_quote_est_tax_settings/", "orgs/", "force-app/main/default/settings/",
                   "templates/",
                   # todo 481: the SalesforceContractsExtCredentials AwsAccountId is a placeholder
                   # deploy_post_integrations fills in the deploy zip. The suite scans every file, of any
                   # type, under unpackaged/, force-app/ and templates/ for a committed 12-digit
                   # parameterValue.
-                  "tests/test_external_credentials.py", "unpackaged/", "force-app/",
+                  "tests/cci_tasks/test_external_credentials.py", "unpackaged/", "force-app/",
                   # It also asserts the launchers forward RLM_AWS_ACCOUNT_ID by name only.
                   "docker/rlm", "docker/compose.yaml", ".devcontainer/devcontainer.json"],
-        # cumulusci and requests too: tests/test_access_catalog.py imports the assignment and
+        # cumulusci and requests too: tests/cci_tasks/test_access_catalog.py imports the assignment and
         # recalculation tasks, which subclass CumulusCI's base classes and import requests.
         deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
@@ -1479,7 +1479,7 @@ CHECKS = [
         cmd=["python", "-m", "pytest", "-q",
              "tests/metadata/test_billing_portal_config.py",
              "tests/test_generate_cci_reference.py",
-             "tests/test_create_invoice_schedulers.py"],
+             "tests/cci_tasks/test_create_invoice_schedulers.py"],
         # pyproject.toml sets [tool.pytest.ini_options], so a collection change there must select
         # this pytest-driven check rather than let it land unexercised.
         triggers=["cumulusci.yml", "scripts/ai/generate_cci_reference.py",
@@ -1488,7 +1488,7 @@ CHECKS = [
                   "tests/test_generate_cci_reference.py", "pyproject.toml",
                   "tasks/rlm_billing.py", "tasks/soql_utils.py",
                   "datasets/sfdmu/qb/en-US/qb-billing/InvoiceSchedulers.json",
-                  "tests/test_create_invoice_schedulers.py",
+                  "tests/cci_tasks/test_create_invoice_schedulers.py",
                   "tests/_harness.py", "tests/conftest.py"],
         deps=["pytest", "PyYAML", "requests"], gating=True,
     ),
@@ -1533,7 +1533,7 @@ CHECKS = [
 STDLIB_SUITES = [
     "tests/metadata/test_add_product_sentences.py",
     "tests/test_agent_launch_checks.py",
-    "tests/test_agents_common.py",
+    "tests/cci_tasks/test_agents_common.py",
     "tests/robot_resources/test_analytics_setup_helper.py",
     "tests/metadata/test_billing_flow_copies.py",
     "tests/metadata/test_billing_ledger_rules.py",
@@ -1573,8 +1573,8 @@ STDLIB_SUITES = [
     "tests/test_claude_hooks.py",
     "tests/skills/constraint-models/test_cml_tool.py",
     "tests/test_commit_signatures.py",
-    "tests/test_configure_product_discovery_settings.py",
-    "tests/test_configure_revenue_settings_guard.py",
+    "tests/cci_tasks/test_configure_product_discovery_settings.py",
+    "tests/cci_tasks/test_configure_revenue_settings_guard.py",
     "tests/skills/context-service/test_context_apply.py",
     "tests/skills/context-service/test_context_delete.py",
     "tests/skills/context-service/test_context_filter_script.py",
@@ -1585,28 +1585,28 @@ STDLIB_SUITES = [
     "tests/sfdmu/test_currency_refresh.py",
     "tests/skills/decision-tables/test_decision_tables_client.py",
     "tests/skills/decision-tables/test_decision_tables_toolkit.py",
-    "tests/test_deploy_expression_sets.py",
+    "tests/cci_tasks/test_deploy_expression_sets.py",
     "tests/skills/setup-tiers/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
     "tests/skills/data-processing-engine/test_dpe_scripts.py",
     "tests/skills/expression-sets/test_expression_sets_toolkit.py",
-    "tests/test_fix_document_template_binaries.py",
-    "tests/test_fix_scratch_identity.py",
+    "tests/cci_tasks/test_fix_document_template_binaries.py",
+    "tests/cci_tasks/test_fix_scratch_identity.py",
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
     "tests/skills/implementation-planning/test_implementation_planning_ledger.py",
     "tests/test_large_stx_favorites.py",
-    "tests/test_manage_expression_sets_constraint_activation.py",
-    "tests/test_manage_expression_sets_filters.py",
-    "tests/test_manage_flows.py",
+    "tests/cci_tasks/test_manage_expression_sets_constraint_activation.py",
+    "tests/cci_tasks/test_manage_expression_sets_filters.py",
+    "tests/cci_tasks/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
     "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
     "tests/skills/implementation-planning/test_org_truth.py",
     "tests/script_tools/test_output_root.py",
-    "tests/test_patch_liable_summary_dpe.py",
+    "tests/cci_tasks/test_patch_liable_summary_dpe.py",
     "tests/sfdmu/test_post_process_extraction.py",
-    "tests/test_procedure_plan_overlay_activation.py",
+    "tests/cci_tasks/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
     "tests/test_propose_skill_doors.py",
     "tests/test_pr_review.py",
@@ -1617,13 +1617,13 @@ STDLIB_SUITES = [
     "tests/test_renewal_bucket_planner.py",
     "tests/test_renewal_quotes_access.py",
     "tests/test_rlm_apex_file.py",
-    "tests/test_rlm_configure_search_index.py",
-    "tests/test_rlm_enable_change_data_capture.py",
+    "tests/cci_tasks/test_rlm_configure_search_index.py",
+    "tests/cci_tasks/test_rlm_enable_change_data_capture.py",
     "tests/robot_resources/test_robot_salesforce_api_auth.py",
     "tests/skills/apex-security-hardening/test_run_as_probe.py",
     "tests/script_tools/test_script_soql_literal.py",
     "tests/script_tools/test_sf_rest.py",
-    "tests/test_search_index_readiness.py",
+    "tests/cci_tasks/test_search_index_readiness.py",
     "tests/setup_ui/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/sfdmu/test_sfdmu_id_lookups.py",
@@ -1641,7 +1641,7 @@ STDLIB_SUITES = [
     "tests/toolchain/test_update_toolchain_node.py",
     "tests/toolchain/test_update_toolchain_setup_ui.py",
     "tests/toolchain/test_update_toolchain_sf.py",
-    "tests/test_validate_keys_targets.py",
+    "tests/cci_tasks/test_validate_keys_targets.py",
     "tests/toolchain/test_validate_setup_chrome.py",
     "tests/toolchain/test_validate_setup_pipx.py",
     "tests/toolchain/test_validate_setup_sf.py",
@@ -1654,19 +1654,19 @@ STDLIB_SUITES = [
 # dependency is declared and installed rather than inherited by luck from another check's transitive
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
-    "tests/test_approval_email_templates.py",
+    "tests/cci_tasks/test_approval_email_templates.py",
     "tests/skills/document-generation/test_docgen_context_tooling.py",
     "tests/skills/cci-orchestration/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
-    "tests/test_rlm_cml_import_failure.py",
-    "tests/test_rlm_cml_validate.py",
-    "tests/test_rlm_community.py",
-    "tests/test_project_api_version.py",
-    "tests/test_repair_pricing_schedules_toggle.py",
+    "tests/cci_tasks/test_rlm_cml_import_failure.py",
+    "tests/cci_tasks/test_rlm_cml_validate.py",
+    "tests/cci_tasks/test_rlm_community.py",
+    "tests/cci_tasks/test_project_api_version.py",
+    "tests/cci_tasks/test_repair_pricing_schedules_toggle.py",
     "tests/test_rlm_mcp_configure.py",
     "tests/script_tools/test_sf_cli.py",
-    "tests/test_soql_option_hardening.py",
-    "tests/test_task_log_identifiers.py",
+    "tests/cci_tasks/test_soql_option_hardening.py",
+    "tests/cci_tasks/test_task_log_identifiers.py",
 ]
 
 # Which check runs which spliced list — named once, read by both `resolve()` (to build the argv) and

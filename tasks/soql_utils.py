@@ -104,7 +104,7 @@ def soql_like_prefix(prefix) -> str:
 
 
 # CumulusCI's process_bool_arg vocabulary (cumulusci/core/utils.py), compared case-insensitively.
-# tests/test_soql_option_hardening.py checks it against the installed CumulusCI.
+# tests/cci_tasks/test_soql_option_hardening.py checks it against the installed CumulusCI.
 TRUE_WORDS = ("yes", "y", "true", "on", "1")
 FALSE_WORDS = ("no", "n", "false", "off", "0")
 

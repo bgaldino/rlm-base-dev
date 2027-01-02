@@ -129,7 +129,7 @@ def generate_tasks_reference(data: dict) -> str:
                 lines.append("**Options:**")
                 lines.append("")
                 # Every entry is a default value; option specs live in the class's task_options
-                # (tests/test_cci_task_option_values.py keeps specs out of cumulusci.yml).
+                # (tests/cci_tasks/test_cci_task_option_values.py keeps specs out of cumulusci.yml).
                 for opt_name, opt_val in options.items():
                     if opt_name == "steps" and isinstance(opt_val, list) and all(
                         isinstance(entry, dict) and entry.get("task") for entry in opt_val

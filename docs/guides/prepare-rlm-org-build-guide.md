@@ -142,7 +142,7 @@ Under Docker, `./docker/rlm` and `docker/compose.yaml` forward `RLM_AWS_ACCOUNT_
 
 If you did use `-o aws_account_id`, remember that `cci error gist` uploads `cci.log` to a GitHub gist, and that log starts with the command line, `-o` values included.
 
-Never commit the value. If the file holds anything other than the placeholder (for example after a retrieve from an org), `deploy_post_integrations` fails, and so does the offline gate (`tests/test_external_credentials.py`).
+Never commit the value. If the file holds anything other than the placeholder (for example after a retrieve from an org), `deploy_post_integrations` fails, and so does the offline gate (`tests/cci_tasks/test_external_credentials.py`).
 
 ---
 

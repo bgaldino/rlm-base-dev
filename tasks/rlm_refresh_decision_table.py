@@ -28,7 +28,7 @@ CONNECTION_ATTEMPTS = 3
 
 def queued_guidance(is_incremental):
     """What to check once a queued refresh completes. Kept identical to the copy in
-    rlm_manage_decision_tables.py; tests/test_decision_table_tasks.py holds them together."""
+    rlm_manage_decision_tables.py; tests/cci_tasks/test_decision_table_tasks.py holds them together."""
     # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Queued is not refreshed.
     # False requests no incremental; it is not a request for a full refresh.
     requested = ("an incremental request does not fix the type that runs" if is_incremental

@@ -60,7 +60,7 @@ Salesforce documents `outputValues.Status` as `Queued` or `Failed`. So both task
 
 `queued_guidance()` gives one rule for both modes, because Release 264 may run a request that did not ask for incremental as
 incremental (`lifecycle-and-refresh.md` → *Release 264 chooses the refresh type*). It exists in both files, and
-`tests/test_decision_table_tasks.py` holds the two copies together.
+`tests/cci_tasks/test_decision_table_tasks.py` holds the two copies together.
 
 ### The API-version pin (`manage_decision_tables`)
 
@@ -129,7 +129,7 @@ Resending is harmless: at worst a table is queued twice.
 ### Importing without CumulusCI
 
 Both modules guard their CumulusCI imports, as `tasks/rlm_apex_file.py` does and
-`cci-orchestration/references/custom-task-authoring.md` prescribes, so `tests/test_decision_table_tasks.py`
+`cci-orchestration/references/custom-task-authoring.md` prescribes, so `tests/cci_tasks/test_decision_table_tasks.py`
 runs without CumulusCI installed. `rlm_refresh_decision_table.py` once lacked the guard, and the
 suite died on its import before a single check ran. There is no offline copy of
 `process_bool_arg`: `option_flag` is plain Python in `tasks/soql_utils.py`, so the tasks and
