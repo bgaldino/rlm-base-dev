@@ -14,12 +14,13 @@ These are independent of the CCI task's suite (``tests/test_expression_set_schem
 which tests ``tasks/`` and
 the validator's rules (``_schema``) — this file tests the skill's scripts only.
 
-Run:  python tests/test_expression_sets_toolkit.py
+Run:  python tests/skills/expression-sets/test_expression_sets_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
 """
 
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -27,7 +28,7 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO_ROOT / "skills" / "expression-sets" / "scripts"), str(REPO_ROOT)]
 from expression_sets._graph import (  # noqa: E402
     SCOPE_CUSTOM,
@@ -65,7 +66,9 @@ from expression_sets._tooling import (  # noqa: E402
 )
 from export_expression_set_overlay import build_overlay  # noqa: E402
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("expression sets toolkit")
 check = harness.check

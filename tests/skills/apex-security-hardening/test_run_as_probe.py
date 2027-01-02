@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for skills/apex-security-hardening/scripts/run_as_probe.py: the generated Apex and the sf commands.
 
-Run:  python tests/test_run_as_probe.py
+Run:  python tests/skills/apex-security-hardening/test_run_as_probe.py
 
 No org needed: `subprocess.run` is replaced by a fake that answers the three sf calls
 (create the class, run the test, delete the class).
@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("run_as_probe", ROOT / "skills" / "apex-security-hardening" / "scripts" / "run_as_probe.py")
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
