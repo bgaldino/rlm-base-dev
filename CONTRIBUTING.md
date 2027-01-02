@@ -163,7 +163,7 @@ cci task run validate_setup                                # toolchain + repo sa
 python scripts/ai/generate_cci_reference.py                # after any cumulusci.yml edit — commit the output
 python scripts/ai/check_plan_readme_consistency.py         # plan README ↔ export.json/CSVs (expects 0 errors)
 python scripts/validate_sfdmu_v5_datasets.py               # SFDMU v5 plan compliance — see the baseline note
-python tests/<name>.py                                     # top-level suites — run directly, never via pytest
+python tests/[<area>/]<name>.py                            # suites in tests/ and its area folders — run directly, never via pytest
 python -m pytest tests/build_harness tests/txn_data_harness # harness suites — pytest-collected
 python scripts/ai/check_mirror_safety.py --base origin/main # no internal-source citations in the files you changed (exit 0)
 ```
@@ -173,14 +173,17 @@ public mirror, so a file that cites an internal source fails it. The pre-merge g
 (`scripts/ai/pr_gate.py`) runs the same check, over every file, on every run. Rules and options:
 [`scripts/ai/README.md`](scripts/ai/README.md#check_mirror_safetypy).
 
-`pyproject.toml` explains the split: top-level `tests/*.py` use a self-contained
-`check()` aggregator and would false-pass under pytest, so they are run directly;
-the harness suites are the pytest-collected ones. A new top-level suite imports the shared
-aggregator, `from _harness import Harness` (see `tests/_harness.py`), rather than writing its own:
-it reports a raising group, an aborted run, an empty run and a check after the summary as
-failures, which hand-rolled copies have each reported as passes. This is enforced:
-`tests/test_harness.py` fails on any top-level suite that neither imports `Harness` from `_harness` nor hands
-itself to a test framework (`pytest.main`, or `unittest.main` for a unittest TestCase suite).
+`pyproject.toml` explains the split: the suites in `tests/*.py` and in its area folders
+(`tests/doc_snapshot/`, for example) use a self-contained `check()` aggregator and would
+false-pass under pytest, so they are run directly; the harness suites are the pytest-collected
+ones. A new suite imports the shared aggregator, `from _harness import Harness` (see
+`tests/_harness.py`), rather than writing its own: it reports a raising group, an aborted run,
+an empty run and a check after the summary as failures, which hand-rolled copies have each
+reported as passes. A suite in an area folder puts `tests/` on `sys.path` first; copy that line
+from a suite already in one. This is enforced: `tests/test_harness.py` fails on any suite in
+`tests/` or in a folder directly under it (the pytest-collected and data folders apart) that
+neither imports `Harness` from `_harness` nor hands itself to a test framework (`pytest.main`,
+or `unittest.main` for a unittest TestCase suite).
 A suite of plain `assert` tests ends with `sys.exit(harness.run_tests(globals()))`. The build-harness suite needs
 `pip install -r scripts/build_harness/tui/requirements.txt`, and txn-data-harness
 additionally needs `requests` and `PyYAML`.
