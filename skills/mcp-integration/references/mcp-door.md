@@ -14,8 +14,8 @@ measured beyond that.
 
 The server exposed `discover`, `describe`, `dispatch`, `dispatch_readonly` and
 `display_widget` (`salesforce-mcp-server.md`, *Registering an agent and connecting a client*,
-item 5); the public reference adds `salesforce_home`, which the measured org did not list (same file,
-*What the activated servers expose*). Order of use:
+item 5); the public reference adds `salesforce_home`, which the measured org did not list [Public docs:
+hosted MCP servers reference, read 2027-01-01] (same file, *What the activated servers expose*). Order of use:
 
 1. **`discover`** with the task in plain words ("create a single record"). It returns
    entries named like `sor://createRecord-createRecord` or

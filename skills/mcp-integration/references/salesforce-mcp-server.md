@@ -166,7 +166,7 @@ public reference and traced source. `McpServerToolDefinition` held only the cust
 - **`platform_headless` (`headless`)**: a client listed `discover`, `describe`, `dispatch`,
   `dispatch_readonly` and `display_widget` (item 5, a 264.15 org); the public reference adds
   `salesforce_home`, which that org did not list [Open: whether a later patch lists it]. `dispatch` is the only write path; on the app's Governance tab
-  an admin can turn it off and choose "Don't require consent" or "Require consent every 15 minutes"
+  an admin can turn `dispatch` off and choose "Don't require consent" or "Require consent every 15 minutes"
   (when consent is required, reads need it too). A `dispatch_readonly` call that attempts DML gets
   `INVALID_OPERATION`. [Public docs: hosted MCP servers reference, read 2027-01-01]
 - **`platform_sobject_reads` (`sobject-reads` [inferred])**: read-only: `getObjectSchema`, `soqlQuery`, `find`,
@@ -182,19 +182,17 @@ public reference and traced source. `McpServerToolDefinition` held only the cust
   - `sync_pricing_data` refreshes the data in the pricing lookup tables, the same job as the
     repo's `sync_pricing_data` task [inferred] and the Pricing Data Sync Connect resource, which
     syncs the default recipe's tables or those of a given `pricingRecipeId`. [Dev guide:
-    connect-resources-pricing-data-sync] [Repo: tasks/rlm_sync_pricing_data.py] Read back with the
-    decision-tables skill's *Org read-back*, for the tables that recipe maps (the
-    `PricingRecipeTableMapping` query in pricing-setup): each table's later sync stamp must pass the
-    time of the call, with the other checks that section lists. Without `cci`, run its `DecisionTable`
-    query through `dispatch_readonly`. A Fresh result from `check_decision_table_freshness`
-    alone does not show that the call ran: the tables may have been Fresh before it. [inferred]
+    connect-resources-pricing-data-sync] [Repo: tasks/rlm_sync_pricing_data.py] What a sync covers:
+    pricing-setup → [Sync pricing data](../../pricing-setup/references/import-export-and-bulk-data.md#sync-pricing-data).
+    Read back both tools with pricing-setup's *Recipe mapping and sync* read-back; a Fresh result
+    from `check_decision_table_freshness` alone does not show that a sync ran. [inferred]
   - `create_pricing_recipe` maps lookup tables (each with a pricing component type) and a procedure
     onto an **existing** recipe, through the Pricing Recipe Mapping resource; it does not create the
     recipe. It needs the pricing admin user permission. [Platform behaviour, traced] [Dev guide:
-    connect-resources-price-recipe-mapping] Read back with the `PricingRecipeTableMapping` query in
-    pricing-setup, run before and after the call: the mappings you asked for must be the new rows,
-    and the rows from before unchanged (one row per type can already be there from the build). A mapping made this way is not in
+    connect-resources-price-recipe-mapping] Its read-back is above; what it does to a type
+    that is already mapped is not measured [Open: `create_pricing_recipe` for a mapped type]. A mapping made this way is not in
     `datasets/tooling/PricingRecipeTableMappings/`, so a rebuilt org likely does not have it. [inferred]
+- [Open: running the Tooling read-backs above through `dispatch_readonly`]
 - [Open: `tools/list` on `sobject-reads` and `pricing-ngp`, whether a registered agent's token
   reaches them, and their endpoint paths; only `platform/headless` was called]
 
@@ -290,7 +288,7 @@ Check a TSO before capturing a template from it: the first query must return a r
 
 - **Permission set assignment** (`sf org assign permset --name HeadlessToolkitManage`):
   synchronous. The assignment query lists every user you assigned.
-- **Activation in Setup or by `prepare_mcp`**: synchronous. The `McpServerAccess` query returns
+- **Activation in Setup, by `prepare_mcp` or by `configure_salesforce_mcp_server`**: synchronous. The `McpServerAccess` query returns
   each row you activated with `Active = true` and `McpServerId` null.
 - **Agent registration** (in the app; there is no API route): synchronous.
   `sf data query -q "SELECT DeveloperName, DistributionState FROM ExternalClientApplication WHERE DeveloperName LIKE 'AiAgent_%'" --target-org <sf_alias_or_username>`
