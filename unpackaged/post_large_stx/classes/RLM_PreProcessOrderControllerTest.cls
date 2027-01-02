@@ -627,6 +627,7 @@ private class RLM_PreProcessOrderControllerTest {
         System.runAs(editor) {
             Assert.isTrue([SELECT RecordId, HasEditAccess FROM UserRecordAccess
                 WHERE UserId = :editor.Id AND RecordId = :o.Id].HasEditAccess, 'The user can edit the order');
+            Assert.isTrue(Schema.SObjectType.OrderItem.isUpdateable(), 'The user can edit order products');
             Assert.isFalse(Schema.SObjectType.OrderItem.fields.BillingTreatmentId.isUpdateable(),
                 'The user cannot edit the line treatment');
             m = (Map<String, Object>) JSON.deserializeUntyped(RLM_PreProcessOrderController.startPreprocess(o.Id));
