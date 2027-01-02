@@ -8,12 +8,12 @@
 
 ## The pipeline and where it breaks
 
-On a large-deal order created from a quote (`createOrdersFromQuote`), the order's
-line items were written by direct DML, so the order is flagged "modified since
-pricing" and **preprocess validation rejects it** until an explicit reprice clears
-that flag. The feature therefore does: **reprice → wait for pricing to commit →
-preprocess → activate.** The classic first-attempt failure is enqueueing preprocess
-before the (async) reprice has actually committed.
+A large-deal order created from a quote (`createOrdersFromQuote`) can carry
+`ValidationResult = TransactionIncomplete`, which **preprocess validation rejects**
+until a reprice clears it; not every such order carries it (see Signal 1). The
+feature reprices every large-deal order whatever that flag says: **reprice → wait for
+pricing to commit → preprocess → activate.** The classic first-attempt failure is
+enqueueing preprocess before the (async) reprice has actually committed.
 
 ## Signal 1 — `Order.ValidationResult` (the authoritative "prices current" gate)
 
@@ -21,6 +21,8 @@ before the (async) reprice has actually committed.
   Click Reprice All and try again." error fires while `Order.ValidationResult` is
   **non-null** (`TransactionIncomplete`, set when items are changed via direct DML;
   also `MissingContributor`).
+- An order read right after `createOrdersFromQuote` does not always carry it: two
+  10-line large orders from a quote had it null [Measured: 2027-01-01, 264, scratch].
 - A **successful** pricing run **clears `ValidationResult` back to null**.
 - ⇒ **Gate enqueue-preprocess on `Order.ValidationResult == null`** — this is the field
   the platform actually checks. `CalculationStatus` is a *secondary* confirmation that
@@ -101,10 +103,14 @@ is gone after a reset.
 ## Implementation in this repo
 
 `unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls` —
-`startPreprocess` (reprice, whose graph carries the exclude-billing treatment of `RLM Large Deal Policy` for
-lines with none or with that treatment already; returns phase, `access_refused` when the user lacks the edit
-access the reprice needs (the order, or the order products' Billing Treatment), and the LWC then stops without a
-retry), `getPricingStatus`
+`startPreprocess` (reprice, whose graph carries the exclude-billing treatment of the active, Default-selection
+`RLM Large Deal Policy` for lines with none or with that treatment already; with no such treatment, or more than
+one, the graph is the header alone, and for more than one the result carries a `notice` the LWC shows. Returns
+phase, `access_refused` when the user lacks the access the reprice needs (edit on the order; read on Billing
+Treatments and their Name, Status and Exclude From Billing fields, and on the order products' Billing Treatment,
+checked before the lookup, so even when no treatment exists; edit on that field when lines are sent), and the
+LWC then stops without a retry),
+`getPricingStatus`
 (`classifyPricingPhase` gates on `ValidationResult == null` + terminal status + no
 pending async), `enqueuePreprocess` (re-verify + server idempotency). The LWC
 `rlmPreProcessOrderAction` drives the reprice-wait poll + bounded re-reprice.

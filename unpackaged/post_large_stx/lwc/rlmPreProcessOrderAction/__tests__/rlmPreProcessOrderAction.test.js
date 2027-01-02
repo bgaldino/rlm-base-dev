@@ -1,9 +1,11 @@
 // Prepare for Activation: an access refusal from startPreprocess stops at once with its own
-// message; a reprice that does not settle is still retried, then reported as not settled.
+// message; a reprice that does not settle is still retried, then reported as not settled; a
+// notice from startPreprocess is shown while the run carries on.
 import { createElement } from "lwc";
 import RlmPreProcessOrderAction from "c/rlmPreProcessOrderAction";
 import getOrderInfo from "@salesforce/apex/RLM_PreProcessOrderController.getOrderInfo";
 import startPreprocess from "@salesforce/apex/RLM_PreProcessOrderController.startPreprocess";
+import getPricingStatus from "@salesforce/apex/RLM_PreProcessOrderController.getPricingStatus";
 
 // The sfdx-lwc-jest stubs have no lightning/actions module.
 jest.mock(
@@ -140,6 +142,27 @@ describe("c-rlm-pre-process-order-action", () => {
     // The action is idle again, so the user can close it or retry after access is granted.
     expect(prepareButton(el)).not.toBeNull();
     expect(prepareButton(el).disabled).toBe(false);
+  });
+
+  it("shows a notice from the start and carries on without a retry", async () => {
+    const NOTICE = "No order product was given the exclude treatment: stand-in reason.";
+    startPreprocess.mockResolvedValue(
+      JSON.stringify({ success: true, isLargeDeal: true, phase: "repricing", notice: NOTICE }),
+    );
+    getPricingStatus.mockResolvedValue(
+      JSON.stringify({ success: true, phase: "pricing_in_progress", calculationStatus: "Saving" }),
+    );
+    const el = await mountLargeDraft();
+    await clickPrepare(el);
+    jest.advanceTimersByTime(10000);
+    await flush();
+
+    expect(startPreprocess).toHaveBeenCalledTimes(1);
+    expect(getPricingStatus).toHaveBeenCalled();
+    const notice = el.shadowRoot.querySelector('[data-id="notice"]');
+    expect(notice).not.toBeNull();
+    expect(notice.textContent.trim()).toBe(NOTICE);
+    expect(messageText(el)).not.toContain("Pricing did not settle");
   });
 
   it("still retries a reprice that does not settle, then reports it", async () => {
