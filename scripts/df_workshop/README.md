@@ -107,7 +107,7 @@ allows it on either route: BillingFrequency ⇄ BillingTreatment coupling.) So t
 quotes must be **re-created
 through `POST /connect/rev/sales-transaction/actions/place`** (Place Sales
 Transaction) and priced (`pricingPref: system`), letting the org generate the
-children. This mirrors `scripts/build_quote_to_asset.py`.
+children. This mirrors `skills/usage-consumption/scripts/build_quote_to_asset.py`.
 
 A **ramp** is N QuoteLineItems for the same product sharing a **`RampIdentifier`**,
 each a segment (`SegmentName` Year-1/2/…, `IsPrimarySegment`, `SegmentType=Yearly`)

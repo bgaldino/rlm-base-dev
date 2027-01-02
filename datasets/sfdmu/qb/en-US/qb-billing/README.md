@@ -229,7 +229,7 @@ Billing Frequency of its related Quote Line Item, and try again.
 ```
 
 With the flag `false` these two rules deadlock for a frequency that differs from
-the pricing term (Monthly on an annual entry, as `scripts/build_quote_to_asset.py`
+the pricing term (Monthly on an annual entry, as `skills/usage-consumption/scripts/build_quote_to_asset.py`
 sends by default): the frequency cannot be left null and cannot be set, so **no
 such line can be created for a TermDefined product** by any route — direct DML
 *or* the Place Sales Transaction API. Nothing supplies a default: neither
@@ -243,7 +243,7 @@ was later accepted with no treatment on the line (measured with the flag on; the
 traced rule in the billing-setup skill, item 3, needs no treatment either way).
 
 This is why every treatment ships with the flag enabled. It is exercised by
-`scripts/build_quote_to_asset.py`, which builds a backdated quote → order →
+`skills/usage-consumption/scripts/build_quote_to_asset.py`, which builds a backdated quote → order →
 asset chain for usage-rating tests.
 
 ## Key Object Groups

@@ -15,7 +15,7 @@ A snapshot; the files are the source [Repo]:
 - Invoice email template: `create_default_invoice_email_template` in `cumulusci.yml`.
 - Billing UI (aging, split invoices, journals): `unpackaged/post_billing_ui/`, deployed by
   `deploy_post_billing_ui` (its generator script is a one-shot bootstrap; do not re-run it).
-- Backdated billing check: `scripts/backdated_arc/verify_backdated_billing.py`.
+- Backdated billing check: `skills/usage-consumption/scripts/verify_backdated_billing.py`.
 - Quote to cash, end to end: `cli quote-to-cash` in the Transaction Data Harness and the
   opt-in `verify_quote_to_cash` CCI task; procedure in `docs/guides/quote-to-cash-runbook.md`.
 

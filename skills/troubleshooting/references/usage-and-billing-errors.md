@@ -29,12 +29,12 @@ run starts the whole chain, but it returns long before the jobs are done: **wait
 another run only if journals are still `Pending` when none is running. `qb_usage.py orchestrate` waits for them.
 
 ```bash
-python scripts/qb_usage.py audit --target-org <sf_alias_or_username>          # what config/entitlements exist
-python scripts/qb_usage.py orchestrate --target-org <sf_alias_or_username>    # start it and wait for its jobs
-python scripts/qb_usage.py report --target-org <sf_alias_or_username>         # what actually rated
+python skills/usage-consumption/scripts/qb_usage.py audit --target-org <sf_alias_or_username>          # what config/entitlements exist
+python skills/usage-consumption/scripts/qb_usage.py orchestrate --target-org <sf_alias_or_username>    # start it and wait for its jobs
+python skills/usage-consumption/scripts/qb_usage.py report --target-org <sf_alias_or_username>         # what actually rated
 ```
 
-`qb_usage.py` assumes an org this repository built with the qb sample data and the optional tools bundle (`unpackaged/post_utils`): `orchestrate` calls that bundle's Apex class `RLM_UsageOrchestrationController`, which starts the flow `RLM_OrchestrateUsageManagement`, and `audit` and `report` read a fixed list of qb sample SKUs [Repo: scripts/qb_usage.py].
+`qb_usage.py` assumes an org this repository built with the qb sample data and the optional tools bundle (`unpackaged/post_utils`): `orchestrate` calls that bundle's Apex class `RLM_UsageOrchestrationController`, which starts the flow `RLM_OrchestrateUsageManagement`, and `audit` and `report` read a fixed list of qb sample SKUs [Repo: skills/usage-consumption/scripts/qb_usage.py].
 
 ### The usage summary job fails with `USER_ERROR_ACCESS_MISSING`
 
