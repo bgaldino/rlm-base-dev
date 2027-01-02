@@ -4,10 +4,11 @@ the class formula on both line objects, the filters in activateLedgerRuleFilters
 
 A mismatch fails in no visible way in an org: the line posts to 4100 instead.
 
-Run: `python tests/test_billing_ledger_rules.py` (offline, no dependencies).
+Run: `python tests/metadata/test_billing_ledger_rules.py` (offline, no dependencies).
 """
 import csv
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -15,15 +16,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from _harness import Harness  # noqa: E402
 from repo_paths import tracked_paths  # noqa: E402
 from tasks import rlm_ledger_rules as task_module  # noqa: E402
 from tasks.rlm_apex_file import ApexException  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 harness = Harness("billing ledger rules")
 check = harness.equal
 

@@ -48,7 +48,7 @@ concepts, CLI usage, and this project's specific configuration.
 - **DO NOT** use CCI alias with `sf` CLI (`sf data query --target-org beta` fails)
 - **DO NOT** add steps to `prepare_rlm_org` before their dependencies are deployed
 - **DO NOT** put `when:` on a `flow:` step — CCI silently discards it and the child
-  flow runs unconditionally. `tests/test_cumulusci_when_guards.py` fails on this
+  flow runs unconditionally. `tests/metadata/test_cumulusci_when_guards.py` fails on this
 - **DO NOT** purge a Recycle Bin (`empty_recycle_bin.py` or its task with `execute`, or the flow `purge_recycle_bin`
   outside a build) without the user's yes for that org: nothing restores a purged record. Preview first, read its list.
   The yes must name the read-back too: it is a second purge. Without it, report "unverified: human must read back".
@@ -276,7 +276,7 @@ guard into the `StepSpec` inside its `if "task" in step_config:` branch; the `if
 branch expands the child steps and never reads it. A `when:` on a `flow:` step is
 therefore **discarded**, and the child flow runs unconditionally — silently, with nothing
 logged. To gate a sub-flow, put the guard on each of its child `task:` steps.
-`tests/test_cumulusci_when_guards.py` rejects any new occurrence.
+`tests/metadata/test_cumulusci_when_guards.py` rejects any new occurrence.
 
 CCI evaluates `when:` as a Python expression at runtime. Available variables:
 
@@ -341,7 +341,7 @@ Offline, no org:
   generated references (`references/tasks-reference.md`, `references/flows-reference.md`, `references/feature-flags.md`).
 - `python tests/test_doc_build_steps.py` after inserting or removing flow steps.
 - `cci task run validate_setup` (no org) for the local toolchain.
-- Tests for the rules above: `tests/test_cumulusci_when_guards.py` (no `when:` on a `flow:` step),
+- Tests for the rules above: `tests/metadata/test_cumulusci_when_guards.py` (no `when:` on a `flow:` step),
   `tests/test_cci_task_org_option.py` (a task that reads `org_config` accepts `--org`), and
   `tests/test_generate_cci_reference.py`.
 - Every task you add or change has `group:` and `description:` (some older tasks lack them, so do not

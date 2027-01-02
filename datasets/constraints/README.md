@@ -105,7 +105,7 @@ directory. These options do not replace shipped-blob validation.
 
 `validate_cml` does not read the catalog, so it can't see a value the model names and no
 picklist option stores, or an option its list lacks. The engine compares an option's
-**Value**, not its Name or Code. For the manufacturing models, `python tests/test_mfg_model_values.py`
+**Value**, not its Name or Code. For the manufacturing models, `python tests/metadata/test_mfg_model_values.py`
 checks both against the plan's file.
 
 `validate_cml` warns on the two shapes of an `Asset`-sourced relation that refused owned accounts in the
@@ -258,7 +258,7 @@ differ, because each of these faults showed on an org [Measured: 2026-12-26, 264
 | A generator line of quantity 2 or more had no solution, and once the other faults were fixed it was refused when the quote was saved through the API ("Cannot have a fractional quantity"). `SwitchgearBay` carries `@(split = true)` and `GeneratorSet` did not | `GeneratorSet` carries `@(split = true)` too |
 
 When you export this model from an org that still has the source's text, these lines come back.
-`python tests/test_mfg_model_values.py` catches the first three faults and the last three, not the fourth.
+`python tests/metadata/test_mfg_model_values.py` catches the first three faults and the last three, not the fourth.
 
 ### Limits
 

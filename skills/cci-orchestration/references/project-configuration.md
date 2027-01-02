@@ -47,7 +47,7 @@ with (error), and some where a flag does nothing or only part of its work (warni
 harness before it creates an org) reads it. Run `cci task run check_flag_rules` after changing flags;
 it needs no org. `flag_rules_allow` builds past an error rule, by id
 ([how](../../../docs/guides/build-harness.md#contradicting-flags)). When a new gate makes one flag need
-another, fix the build first; if nobody needs the two apart, add a rule. `tests/test_flag_rules.py`
+another, fix the build first; if nobody needs the two apart, add a rule. `tests/metadata/test_flag_rules.py`
 fails when a flag set that breaks no rule names a component it does not deploy.
 
 ## YAML anchors

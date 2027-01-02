@@ -30,20 +30,22 @@ The generator line type is split, so a line of quantity above 1 becomes one gene
 
 Not followed: a value F is compared with through another field, as `entranceType == controlPlacement` does.
 
-Run from the repo root: python tests/test_mfg_model_values.py (no org, no dependencies).
+Run from the repo root: python tests/metadata/test_mfg_model_values.py (no org, no dependencies).
 """
 import csv
+import os
 import re
 import signal
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from _harness import Harness  # noqa: E402
 
 harness = Harness("mfg model values")
 check = harness.equal
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 CATALOG = REPO / "datasets/sfdmu/mfg/en-US/mfg-pcm"
 MODELS = REPO / "datasets/constraints/mfg"
 

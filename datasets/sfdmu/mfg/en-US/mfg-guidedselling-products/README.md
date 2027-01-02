@@ -6,7 +6,7 @@ Says which manufacturing products each guided selling answer should find. It wri
 
 `#N/A` in a cell is a value too: **the load clears that field on that product.** A reload therefore always ends with the file's values, and clears an answer that someone set by hand where the file has `#N/A`. To keep an answer, put it in the file.
 
-A value is a question's answer, word for word. The questions and the fields ship in [`unpackaged/post_manufacturing_guidedselling/`](../../../../../unpackaged/post_manufacturing_guidedselling/README.md). To change an answer, change the question, the script, the field and this plan together; `tests/test_flag_rules.py` compares them.
+A value is a question's answer, word for word. The questions and the fields ship in [`unpackaged/post_manufacturing_guidedselling/`](../../../../../unpackaged/post_manufacturing_guidedselling/README.md). To change an answer, change the question, the script, the field and this plan together; `tests/metadata/test_flag_rules.py` compares them.
 
 ## Load it
 
