@@ -10,8 +10,21 @@ procedures. Each procedure needs an active version.
 
 Inputs the helper fills in when the request does not carry them:
 
-* ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line.
-  Without them ListPrice is empty and NetUnitPrice is 0.
+* ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line. A header value that is
+  absent or not a non-empty string takes ``--pricebook`` / ``--currency`` (default USD); a header that
+  still has no price book or currency exits 2 before any query, as does an option given as an empty
+  string. A line keeps its own value, else takes the header's. Without them ListPrice is empty and
+  NetUnitPrice is 0.
+* ``ProductSellingModel`` on a line without one, read from the org: the line's
+  ``PricebookEntry`` model, else the one model of the ``Product``'s active entries
+  in the line's price book and currency (the book alone in a single-currency org). Without it the line
+  prices to 0 with an empty ListPrice and no failure. These checks run only on such a line, each exit
+  2: no model, several, no entry or product, a ``PricebookEntry``, ``Product`` or
+  ``Pricebook`` that is present but not 15 or 18 letters and digits, a ``CurrencyIsoCode`` that is
+  present but not a non-empty string, or an entry that is inactive or names another product, price
+  book or currency (no currency in a single-currency org) than the line. A line that carries a model
+  is sent as given, a nested ``SalesTransactionItem`` is not filled, and whether the model itself is
+  active is not checked.
 * ``EndDate`` = ``StartDate`` + term - 1 day for a line with ``SubscriptionTerm``
   and ``SubscriptionTermUnit``. An end date a full year out counts one term too
   many.
@@ -19,7 +32,7 @@ Inputs the helper fills in when the request does not carry them:
   ``Anniversary``; dates as date-times.
 
 Request file (JSON): ``{"header": {...}, "lines": [{...}, ...]}``. Keys are
-context attribute names (``Product``, ``PricebookEntry``, ``Quantity``,
+context attribute names (``Product``, ``PricebookEntry``, ``ProductSellingModel``, ``Quantity``,
 ``UnitPrice``, ``Discount``, ``SubscriptionTerm``, ``SubscriptionTermUnit``,
 ``SellingModelType``, ``PricingTermUnit``, ...).
 
@@ -31,16 +44,22 @@ Auth is the ``sf`` CLI (``--target-org`` is the SF alias, never the CCI alias).
 
 Org access: reads.
 
-Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 a call failed, the org has no such context definition
-or mapping, the action reported a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
-stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and a
-``lines`` list of objects, a numeric ``SubscriptionTerm``), bad arguments, no ``sf`` CLI, or no connection or sign-in
-to the org. ``WARNING:`` lines on stderr (printed whether or not a line failed; exit unchanged) mean the waterfall
-was missing or named fewer lines than were priced, so a failure inside it could not be checked for those lines.
+Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 a call failed, the org has no such context
+definition or mapping, the action reported a failure, or the price waterfall reports a failed line (the
+``FAILED:`` lines on stderr say which); 2 a request file that is unreadable or not the documented shape (a
+``header`` object and a ``lines`` list of objects, a numeric ``SubscriptionTerm``), a header with no price book
+or currency once the options are applied, ``--pricebook`` or ``--currency`` given as an empty string, a line
+without a selling model whose model cannot be found (none, several, or neither a ``PricebookEntry`` nor a
+``Product`` on the line), whose ``PricebookEntry``, ``Product``, ``Pricebook`` or ``CurrencyIsoCode`` is present
+but no id or currency, or whose entry is inactive or names another product, book or currency than the line, bad
+arguments, no ``sf`` CLI, or no connection or sign-in to the org. ``WARNING:`` lines on stderr (printed whether
+or not a line failed; exit unchanged) mean the waterfall was missing or named fewer lines than were priced, so a
+failure inside it could not be checked for those lines.
 """
 
 import argparse
 import json
+import re
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -122,17 +141,26 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         raise ExpressionSetClientError('"header" must be a JSON object.')
     if not isinstance(lines_in, list) or not all(isinstance(x, dict) for x in lines_in):
         raise ExpressionSetClientError('"lines" must be a list of JSON objects.')
+    for flag, option in (("--currency", currency), ("--pricebook", pricebook)):
+        if option == "":
+            raise ExpressionSetClientError(f"{flag} is empty; pass a value or leave {flag} out.")
     header = dict(header)
-    header.setdefault("CurrencyIsoCode", currency)
-    if pricebook:
-        header.setdefault("Pricebook", pricebook)
+    for key, option in (("CurrencyIsoCode", currency), ("Pricebook", pricebook)):
+        value = header.get(key)  # a null or empty header value prices the lines at 0: the option instead
+        if option and not (isinstance(value, str) and value):
+            header[key] = option
+    # Before any query: without both the lines price at 0.
+    for key, flag in (("Pricebook", "--pricebook"), ("CurrencyIsoCode", "--currency")):
+        value = header.get(key)
+        if not (isinstance(value, str) and value):
+            raise ExpressionSetClientError(
+                f"The header has no {key}: set {key} on the header or pass {flag}.")
     header["businessObjectType"] = "Quote"
     lines: List[Dict[str, Any]] = []
     for n, raw in enumerate(lines_in, start=1):
         line = dict(raw)
-        line.setdefault("CurrencyIsoCode", currency)
-        if pricebook:
-            line.setdefault("Pricebook", pricebook)
+        for key in ("CurrencyIsoCode", "Pricebook"):  # a key the line omits: the header's
+            line.setdefault(key, header[key])
         line.setdefault("StartDate", start_date)
         if (not line.get("EndDate") and line.get("SubscriptionTerm")
                 and line.get("SubscriptionTermUnit")):
@@ -159,6 +187,164 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         lines.append(line)
     header["SalesTransactionItem"] = lines
     return {"SalesTransaction": header}
+
+
+def _in_list(ids: List[str]) -> str:
+    return ", ".join(f"'{soql_literal(i)}'" for i in sorted(set(ids)))
+
+
+def _is_id(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?", value) is not None
+
+
+# Every character str.splitlines breaks at, written as its escape: a diagnostic stays one line.
+_LINE_BREAKS = {ord(c): c.encode("unicode_escape").decode("ascii")
+                for c in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"}
+
+
+def _one_line(text: str) -> str:
+    return text.translate(_LINE_BREAKS)
+
+
+def _missing_columns(exc: ExpressionSetClientError) -> List[str]:
+    """The columns an ``INVALID_FIELD`` reply names as missing ("No such column 'X' on entity ...").
+
+    Only the reply's messages are read: the error text and the messages echo the query, so a field
+    it selects is in them whichever column the org refused.
+    """
+    try:
+        rows = json.loads(exc.body or "")
+    except (TypeError, ValueError):
+        return []
+    rows = rows if isinstance(rows, list) else [rows]
+    return [m.group(1) for r in rows
+            if isinstance(r, dict) and r.get("errorCode") == "INVALID_FIELD"
+            for m in [re.search(r"No such column '([^']+)'", str(r.get("message") or ""))] if m]
+
+
+def _select_entries(transport: Transport, columns: List[str], where: str,
+                    with_currency: bool = True) -> "tuple[List[Dict[str, Any]], bool]":
+    """``PricebookEntry`` rows with ``columns``, plus ``CurrencyIsoCode`` where the org has it;
+    returns the rows and whether it has it. A single-currency org has no such field: every
+    entry is in its one currency."""
+    def query(cols: List[str]) -> str:
+        return "SELECT " + ", ".join(cols) + " FROM PricebookEntry WHERE " + where
+    if with_currency:
+        try:
+            return transport.soql(query(columns + ["CurrencyIsoCode"])), True
+        except ExpressionSetClientError as exc:
+            if "CurrencyIsoCode" not in _missing_columns(exc):
+                raise
+    return transport.soql(query(columns)), False
+
+
+def _entry_conflicts(row: Dict[str, Any], line: Dict[str, Any], with_currency: bool) -> List[str]:
+    """How a line's own ``PricebookEntry`` disagrees with the line: inactive, or another product,
+    price book or currency than the line names."""
+    found = [] if row.get("IsActive") else ["it is inactive"]
+    for field, key in (("Product2Id", "Product"), ("Pricebook2Id", "Pricebook")):
+        if key in line and str(row.get(field))[:15] != line[key][:15]:
+            found.append(f"its {field} is {row.get(field)}, the line's {key} {line[key]}")
+    if with_currency and "CurrencyIsoCode" in line and row.get("CurrencyIsoCode") != line["CurrencyIsoCode"]:
+        found.append(f"its CurrencyIsoCode is {row.get('CurrencyIsoCode')}, the line's "
+                     f"{line['CurrencyIsoCode']}")
+    return found
+
+
+def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> List[str]:
+    """Set ``ProductSellingModel`` on each line that lacks it, from the org; returns the
+    lines it could not fill (empty list = every line has one). ``pricing_data`` is what
+    ``build_pricing_data`` returns: every line carries a ``Pricebook`` and ``CurrencyIsoCode``.
+
+    A line without it prices to 0 with an empty ListPrice and no failure. The model
+    comes from the line's ``PricebookEntry`` (a line that omits ``Product`` also takes the
+    entry's, for the same reason); a line without one takes the single
+    selling model of the ``Product``'s active entries in the line's price book and
+    currency (its own, else the header's, as ``build_pricing_data`` sets them). No model,
+    several, or neither field on the line is reported, not guessed, and so is a
+    key that is present but invalid, and an entry that is inactive or names another product,
+    price book or currency than the line. Whether the selling model itself is active is not checked.
+    """
+    header = pricing_data["SalesTransaction"]
+    lines = header["SalesTransactionItem"]
+    todo = [(n, line) for n, line in enumerate(lines, start=1)
+            if not line.get("ProductSellingModel")]
+    if not todo:
+        return []
+    # A key that is present is checked, whatever its value; only an omitted key is left out.
+    # Before any query: a value goes into SOQL or is compared by its first 15 characters.
+    bad = [f"{where}: {key} {json.dumps(item[key])} is not a record id (15 or 18 letters and "
+           f"digits); set {key} to the record's id." if key != "CurrencyIsoCode" else
+           f"{where}: CurrencyIsoCode {json.dumps(item[key])} is not a currency code; set it to "
+           "one, such as USD."
+           for where, item in [(f"Line {n}", line) for n, line in todo]
+           for key in ("PricebookEntry", "Product", "Pricebook", "CurrencyIsoCode")
+           if key in item and not (_is_id(item[key]) if key != "CurrencyIsoCode"
+                                   else isinstance(item[key], str) and item[key])]
+    if bad:
+        return bad
+    pbe_ids = [line["PricebookEntry"] for _, line in todo if "PricebookEntry" in line]
+    product_ids = [line["Product"] for _, line in todo
+                   if "PricebookEntry" not in line and "Product" in line]
+    by_pbe: Dict[str, Dict[str, Any]] = {}
+    multi_currency = True
+    if pbe_ids:
+        rows, multi_currency = _select_entries(
+            transport, ["Id", "ProductSellingModelId", "Product2Id", "Pricebook2Id", "IsActive"],
+            f"Id IN ({_in_list(pbe_ids)})")
+        for r in rows:
+            by_pbe[str(r.get("Id"))[:15]] = r
+    entries: List[Dict[str, Any]] = []
+    if product_ids:
+        entries, multi_currency = _select_entries(
+            transport, ["Product2Id", "Pricebook2Id", "ProductSellingModelId", "ProductSellingModel.Name"],
+            f"IsActive = true AND ProductSellingModelId != null AND Product2Id IN ({_in_list(product_ids)})",
+            with_currency=multi_currency)  # False once the entry query found a single-currency org
+    problems: List[str] = []
+    fix = "set ProductSellingModel (or PricebookEntry) on the line"
+    for n, line in todo:
+        pbe = line.get("PricebookEntry")
+        if "PricebookEntry" in line:
+            row = by_pbe.get(str(pbe)[:15])
+            conflicts = _entry_conflicts(row, line, multi_currency) if row else []
+            if not row:
+                problems.append(f"Line {n}: no PricebookEntry {pbe} in the org; {fix}.")
+            elif conflicts:
+                problems.append(f"Line {n}: PricebookEntry {pbe} does not fit the line: "
+                                f"{'; '.join(conflicts)}; use an active entry for the line's "
+                                "product, price book and currency, or set ProductSellingModel.")
+            elif not row.get("ProductSellingModelId"):
+                problems.append(f"Line {n}: PricebookEntry {pbe} has no ProductSellingModel; {fix}.")
+            else:
+                line["ProductSellingModel"] = row["ProductSellingModelId"]
+                line.setdefault("Product", row["Product2Id"])  # without it the line also prices to 0
+            continue
+        product = line.get("Product")
+        if "Product" not in line:
+            problems.append(f"Line {n}: no ProductSellingModel, PricebookEntry or Product to find one.")
+            continue
+        book = line["Pricebook"]
+        models: Dict[str, str] = {}
+        for r in entries:
+            if (str(r.get("Product2Id"))[:15] == product[:15]
+                    and str(r.get("Pricebook2Id"))[:15] == book[:15]
+                    and (not multi_currency or r.get("CurrencyIsoCode") == line.get("CurrencyIsoCode"))):
+                psm = r.get("ProductSellingModel")
+                models[r["ProductSellingModelId"]] = (
+                    psm.get("Name") if isinstance(psm, dict) else None) or "?"
+        if len(models) == 1:
+            line["ProductSellingModel"] = next(iter(models))
+        elif not models:
+            where = f"price book {book}"
+            if multi_currency:
+                where += f", {line.get('CurrencyIsoCode')}"
+            problems.append(f"Line {n}: Product {product} has no active PricebookEntry with a "
+                            f"selling model in {where}; {fix}.")
+        else:
+            names = ", ".join(f"{k} ({v})" for k, v in sorted(models.items()))
+            problems.append(f"Line {n}: Product {product} has {len(models)} selling models in "
+                            f"price book {book}: {names}; {fix}.")
+    return problems
 
 
 def resolve_context_ids(transport: Transport, definition_id: Optional[str] = None,
@@ -357,8 +543,11 @@ def main(argv=None) -> int:
     p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias/username.")
     p.add_argument("--procedure", required=True, help="Pricing procedure API name.")
     p.add_argument("--request", required=True, help="JSON file: {header, lines}.")
-    p.add_argument("--pricebook", help="Pricebook2 Id for the header and every line.")
-    p.add_argument("--currency", default="USD", help="CurrencyIsoCode (default USD).")
+    p.add_argument("--pricebook",
+                   help="Pricebook2 Id for a header whose Pricebook is absent or empty "
+                        "(a line that omits Pricebook takes the header's).")
+    p.add_argument("--currency", default="USD",
+                   help="CurrencyIsoCode for a header whose CurrencyIsoCode is absent or empty (default USD).")
     p.add_argument("--start-date", default=date.today().isoformat(),
                    help="Default line StartDate (default: today, local date; use the org's date if it differs).")
     p.add_argument("--context-definition-id", help="Use this context definition (default: looked up).")
@@ -366,14 +555,14 @@ def main(argv=None) -> int:
                    "QuoteEntitiesMapping).")
     p.add_argument("--api-version", default=DEFAULT_API_VERSION)
     p.add_argument("--print-request", action="store_true",
-                   help="Print the action body and stop (no call).")
+                   help="Print the action body and stop (reads the org; no pricing call).")
     p.add_argument("--json", action="store_true", help="Print the raw response.")
     args = p.parse_args(argv)
 
     try:
         request = json.loads(Path(args.request).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        eprint(f"Error: could not read the request file: {exc}")
+        eprint("Error: could not read the request file: " + _one_line(str(exc)))
         return 2
     try:
         data = build_pricing_data(request, pricebook=args.pricebook,
@@ -383,6 +572,11 @@ def main(argv=None) -> int:
         return 2
     t = Transport(args.target_org, args.api_version)
     try:
+        missing = fill_selling_models(t, data)
+        if missing:
+            for msg in missing:  # one physical line each: a value from the request or org may hold a line break
+                eprint("Error: " + _one_line(msg))
+            return 2
         cd, cm = resolve_context_ids(t, args.context_definition_id, args.context_mapping_id)
         body = build_action_body(args.procedure, cd, cm, data)
         if args.print_request:
@@ -390,13 +584,13 @@ def main(argv=None) -> int:
             return 0
         response = t.connect("POST", "actions/standard/runSalesforceHeadlessPricing", body)
     except ExpressionSetClientError as exc:
-        eprint(f"FAILED: {exc}")
+        eprint(f"FAILED: {_one_line(str(exc))}")  # the formatted error spans lines
         return exit_code(exc)
     problems = response_problems(response)
     if args.json:
         print(json.dumps(response, indent=2))
     for msg in problems:
-        eprint(f"FAILED: {msg}")
+        eprint("FAILED: " + _one_line(msg))  # the org's message may hold a line break
     for msg in waterfall_warnings(response):
         eprint(f"WARNING: {msg}")
     if not args.json:
