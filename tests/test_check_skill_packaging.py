@@ -336,6 +336,58 @@ def test_root_must_be_the_top_of_its_repository():
               len(found) == 1 and "not the top of its repository" in found[0], found)
 
 
+def nested(folder):
+    """A good tree in `folder` that has no git metadata, so its listings are the parent's."""
+    Path(folder, ".git").mkdir(parents=True)  # keeps build() from running git init here
+    build(folder)
+    Path(folder, ".git").rmdir()
+    return folder
+
+
+def refused(found):
+    return len(found) == 1 and "not the top of its repository" in found[0]
+
+
+def test_a_top_whose_name_ends_in_white_space():
+    for name in ("repo ", "repo\t", "re\rpo"):
+        with TemporaryDirectory() as holder:
+            root = Path(holder, name)
+            build(root)
+            found, run = csp.check(root), cli(str(root))
+            check(f"a checkout named {name!r} is its own top", found == [] and run.returncode == 0,
+                  (found, run.stdout + run.stderr))
+
+
+def test_a_sibling_link_does_not_stand_in_for_the_top():
+    with TemporaryDirectory() as holder:
+        parent = Path(holder, "repo ")
+        subprocess.run(["git", "init", "-q", str(parent)], check=True, env=ENV)
+        inner = nested(Path(parent, "copy"))
+        os.symlink(inner, Path(holder, "repo"))  # what trimming the top's name would name
+        found, run = csp.check(inner), cli(str(inner))
+        check("the nested copy is still refused", refused(found) and run.returncode == 1,
+              (found, run.stdout + run.stderr))
+
+
+def test_a_top_level_probe_that_fails_never_passes():
+    run = subprocess.run
+    for label, status, answer in (("fails", 128, b""), ("fails but answers", 128, None), ("answers nothing", 0, b"")):
+        with TemporaryDirectory() as parent:
+            subprocess.run(["git", "init", "-q", parent], check=True, env=ENV)
+            inner = nested(Path(parent, "inner"))
+            said = os.fsencode(inner.resolve()) + b"\n" if answer is None else answer
+
+            def probe(cmd, *args, **kwargs):
+                if "--show-toplevel" in cmd:
+                    out = os.fsdecode(said) if kwargs.get("text") else said
+                    return subprocess.CompletedProcess(cmd, status, out, out[:0])
+                return run(cmd, *args, **kwargs)
+            with mock.patch.object(subprocess, "run", probe), mock.patch("sys.stdout"):
+                found, code = csp.check(inner), csp.main(["--root", str(inner)])
+            check(f"a probe that {label} is a problem and exit 1",
+                  code == 1 and any("cannot find the top of the repository" in p for p in found), (code, found))
+
+
 def test_a_linked_worktree_is_a_top():
     with TemporaryDirectory() as main_tree, TemporaryDirectory() as holder:
         staged(main_tree)
