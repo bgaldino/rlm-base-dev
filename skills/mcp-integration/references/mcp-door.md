@@ -4,16 +4,18 @@ Sub-file of [SKILL.md](../SKILL.md). For a person with no local toolchain (no `s
 `cci`): an agent that has the Salesforce MCP Server connector (`platform/headless`) can
 reach a prepared org through it. Setup, authentication and what the server finds are in
 [salesforce-mcp-server.md](salesforce-mcp-server.md); this file is only how to use the
-four tools in the numbered list below once connected; `display_widget` is not covered.
+four tools in the numbered list below once connected; `display_widget` and `salesforce_home`
+are not covered.
 
-Tags: each measured claim carries its own `[Measured: <date>, release 264, one scratch org,
-one client]` tag; nothing here is measured beyond that.
+Tags: each measured or documented claim carries a `[Measured: ...]` or `[Public docs: ...]` tag; nothing here is
+measured beyond that.
 
 ## The tools
 
-The server exposes `discover`, `describe`, `dispatch`, `dispatch_readonly` and
-`display_widget` (`salesforce-mcp-server.md`, *Registering an agent and connecting a
-client*). Order of use:
+The server exposed `discover`, `describe`, `dispatch`, `dispatch_readonly` and
+`display_widget` (`salesforce-mcp-server.md`, *Registering an agent and connecting a client*,
+item 5); the public reference adds `salesforce_home`, which the measured org did not list [Public docs:
+hosted MCP servers reference, read 2027-01-01] (same file, *What the activated servers expose*). Order of use:
 
 1. **`discover`** with the task in plain words ("create a single record"). It returns
    entries named like `sor://createRecord-createRecord` or
@@ -81,9 +83,11 @@ before creating anything; do not create test or probe records otherwise.
   `/services/data/v<API version>/headless/invocableaction`, `skillUri`
   `sor://createRecord-createRecord`, `writeMode` `"checked"`, and body
   `{"action":"createRecord-createRecord","inputs":{"objectApiName":"<Object>","recordData":{...}}}`.
-  One Account was created (HTTP 200) and a separate query read back one row. `"checked"` is
-  the value that was sent; what it does was not measured, so do not treat it as a safety
-  net. [Measured: 2026-12-19, release 264, one scratch org, one client]
+  One Account was created (HTTP 200) and a separate query read back one row. [Measured:
+  2026-12-19, release 264, one scratch org, one client] The public reference calls `writeMode`
+  (`direct` or `checked`) advisory only, so it is not a safety net; whether a call asks for
+  consent is the Headless Toolkit's Governance tab setting, not the call's. [Public docs: hosted MCP
+  servers reference, read 2027-01-01]
 - **Update and delete.** Not measured. `discover` for "delete a single record" returned no
   generic delete-one-record entry, only object-specific actions for other products
   [Measured: 2026-12-19, release 264, one scratch org, one client]. If `discover` and

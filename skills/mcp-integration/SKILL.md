@@ -242,13 +242,13 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   `SELECT Id, Name FROM ApexClass WHERE Name = 'RLM_CloneSalesTransaction'` return one row each, the
   second only for the custom server. On an org created before 264.15 the `RLM_McpClient_oauth.ecaOauth` retrieved under
   `<tmp>` lists `commaSeparatedOauthScopes` equal to the shipped file (`Api, RefreshToken, SFApiPlatform, MCP`), or label
-  the scopes "unverified: human must read back"; on 264.15+ it is expected absent (the tolerated refusal, Quick Rule 1).
+  the scopes "unverified: human must read back"; on 264.15+ it is expected absent (Quick Rule 1).
   `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_McpSalesTransactions'`
   lists each user you assigned.
 - **Salesforce MCP Server rows** (`configure_salesforce_mcp_server`, `prepare_mcp` step 5).
-  `sf data query --use-tooling-api --target-org <sf_alias_or_username> -q "SELECT DeveloperName, MasterLabel, Active FROM
+  `sf data query --use-tooling-api --target-org <sf_alias_or_username> -q "SELECT DeveloperName, Active, McpServerId FROM
   McpServerAccess WHERE DeveloperName IN ('platform_sobject_reads','platform_headless','industries_pricing_ngp')"`
-  returns each with `Active` true, or the ensure run logged it `NOT OFFERED`. Match on `DeveloperName`; labels may differ.
+  returns exactly one row per name, `Active` true and `McpServerId` null, or the run logged `NOT OFFERED` for it.
 - **`force__HeadlessToolkitManage`** (step 6). `SELECT Assignee.Username FROM PermissionSetAssignment WHERE
   PermissionSet.Name = 'HeadlessToolkitManage' AND PermissionSet.NamespacePrefix = 'force'` lists the running
   user (or the `user_alias` users), or the step warned "Not assigned" and `SELECT NamespacePrefix FROM
