@@ -13,6 +13,12 @@
         </div>
       </template>
 
+      <template if:true={notice}>
+        <div class="slds-box slds-box_x-small slds-m-bottom_small slds-theme_warning" data-id="notice" role="status">
+          {notice}
+        </div>
+      </template>
+
       <dl class="slds-list_horizontal slds-wrap slds-m-bottom_small">
         <dt class="slds-item_label slds-text-color_weak slds-truncate">Order</dt>
         <dd class="slds-item_detail slds-truncate">{orderNumber}</dd>

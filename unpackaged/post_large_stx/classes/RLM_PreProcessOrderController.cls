@@ -67,8 +67,20 @@ public with sharing class RLM_PreProcessOrderController {
      */
     @TestVisible
     private static final String LARGE_DEAL_EXCLUDE_TREATMENT = 'RLM Large Deal - Exclude from Billing';
+    // The seed's policy, keyed as the seed keys it: this name and Default selection.
+    @TestVisible
+    private static final String LARGE_DEAL_POLICY = 'RLM Large Deal Policy';
     private static Id largeDealExcludeTreatmentId;
     private static Boolean excludeTreatmentResolved = false;
+    // Set when the user can read more than one Active, exclude-billing treatment under the seed's
+    // policy: no line is then sent one.
+    private static Boolean excludeTreatmentAmbiguous = false;
+    @TestVisible
+    private static final String AMBIGUOUS_TREATMENT_NOTICE =
+        'No order product was given the "' + LARGE_DEAL_EXCLUDE_TREATMENT + '" billing treatment: more'
+        + ' than one active treatment of that name is under the active, Default-selection "'
+        + LARGE_DEAL_POLICY + '" billing policies (one or more of that name). Ask an administrator'
+        + ' to keep only one.';
 
 
     /** Lightweight order context for the action UI (gating + current state). */
@@ -106,15 +118,23 @@ public with sharing class RLM_PreProcessOrderController {
 
     /**
      * Phase 1 of Prepare-for-Activation. For a large deal, kick the async reprice
-     * (orders created via createOrdersFromQuote carry ValidationResult=
+     * (an order created via createOrdersFromQuote can carry ValidationResult=
      * TransactionIncomplete, which the preprocess job rejects as "the prices aren't
-     * updated"); the reprice request also carries the exclude-billing treatment for
+     * updated"; two large orders from a quote read right after creation had it null
+     * [Measured: 2027-01-01, 264, scratch, 10 lines], so the reprice runs either way);
+     * the reprice request also carries the exclude-billing treatment for
      * the lines that need it, for the reprice's save to write. Does NOT enqueue the
      * preprocess job — that is enqueuePreprocess(), called by the LWC only after it
      * polls getPricingStatus() and confirms pricing committed. This split removes
      * the race where preprocess validated against still-async pricing and failed on
      * the first click. Standard orders return phase='ready_to_enqueue' (no reprice,
-     * no treatment written) so the LWC enqueues immediately.
+     * no treatment written) so the LWC enqueues immediately. An access refusal
+     * (no read on billing treatments or the line treatment field, or no edit on the
+     * order or the line treatment)
+     * returns success=false with phase='access_refused', so the LWC stops without
+     * retrying; any other failure carries no phase. When more than one treatment
+     * matches the seed's keys, the reprice sends the header only and the result carries
+     * a 'notice' saying so; the LWC shows it and carries on.
      */
     @AuraEnabled(cacheable=false)
     public static String startPreprocess(String orderId) {
@@ -133,13 +153,20 @@ public with sharing class RLM_PreProcessOrderController {
             Boolean isLarge = orders[0].IsLargeDeal == true;
             // Large-deal reprice prices ASYNCHRONOUSLY (dispatch keyed on IsLargeDeal)
             // and its graph sends the exclude-billing treatment for its save to write;
-            // throws only on a synchronous accept failure. No-op for standard/unknown.
+            // throws on an access refusal or a synchronous accept failure. No-op for
+            // standard/unknown.
             repriceLargeDealOrderIfNeeded(oid);
-            return JSON.serialize(new Map<String, Object>{
+            Map<String, Object> result = new Map<String, Object>{
                 'success' => true,
                 'isLargeDeal' => isLarge,
                 'phase' => isLarge ? 'repricing' : 'ready_to_enqueue'
-            });
+            };
+            if (isLarge && excludeTreatmentAmbiguous) {
+                result.put('notice', AMBIGUOUS_TREATMENT_NOTICE);
+            }
+            return JSON.serialize(result);
+        } catch (RLM_AccessRefusedException e) {
+            return errorJson('Preprocess error: ' + e.getMessage(), ACCESS_REFUSED_PHASE);
         } catch (Exception e) {
             return errorJson('Preprocess error: ' + e.getMessage());
         }
@@ -397,18 +424,17 @@ public with sharing class RLM_PreProcessOrderController {
 
     /**
      * Reprice a large-deal order via a Place Sales Transaction (PATCH header, Force
-     * pricing, Skip configuration). Orders created via createOrdersFromQuote report
-     * a "completed" CalculationStatus but still fail preprocess validation with "the
-     * prices aren't updated. Click Reprice All" until an explicit reprice runs — so
-     * the reprice is unconditional for large deals rather than gated on
-     * CalculationStatus. For a large deal the executor returns on ACCEPT — pricing
-     * runs ASYNCHRONOUSLY (dispatch keyed on IsLargeDeal), so a true `isSuccess`
-     * here does NOT mean pricing has committed. The caller must not enqueue
-     * preprocess off this return: the LWC polls getPricingStatus() until
-     * `ValidationResult == null` (pricing committed) first. This method only throws
-     * on a synchronous accept failure. No-op for standard orders and unknown ids.
-     * The graph (repriceRecords) also carries the exclude-billing treatment for the
-     * reprice's save to write; this method does no DML of its own.
+     * pricing, Skip configuration). The reprice runs for every large-deal order, not
+     * gated on CalculationStatus or ValidationResult (see startPreprocess). For a large
+     * deal the executor returns on ACCEPT — pricing runs ASYNCHRONOUSLY (dispatch keyed
+     * on IsLargeDeal), so a true `isSuccess` here does NOT mean pricing has committed.
+     * The caller must not enqueue preprocess off this return: the LWC polls
+     * getPricingStatus() until `ValidationResult == null` (pricing committed) first.
+     * Throws RLM_AccessRefusedException before anything is sent when an access check
+     * fails, and RLM_PreProcessException when the executor does not accept the graph.
+     * No-op for standard orders and unknown ids. The graph (repriceRecords) also
+     * carries the exclude-billing treatment for the reprice's save to write; this
+     * method does no DML of its own.
      */
     @TestVisible
     private static void repriceLargeDealOrderIfNeeded(Id orderId) {
@@ -430,8 +456,15 @@ public with sharing class RLM_PreProcessOrderController {
     private static final String NO_ORDER_EDIT_MESSAGE =
         'You need edit access to this order to prepare it for activation.';
     @TestVisible
+    private static final String NO_TREATMENT_READ_MESSAGE =
+        'You need read access to Billing Treatments and to the Billing Treatment field of order'
+        + ' products to prepare this order for activation.';
+    @TestVisible
     private static final String NO_TREATMENT_EDIT_MESSAGE =
         'You need edit access to the Billing Treatment of order products to prepare this order for activation.';
+    // The phase startPreprocess returns with an access refusal; the LWC matches it.
+    @TestVisible
+    private static final String ACCESS_REFUSED_PHASE = 'access_refused';
 
     /**
      * The Place Sales Transaction save runs with full access rights, so confirm the
@@ -447,14 +480,14 @@ public with sharing class RLM_PreProcessOrderController {
             LIMIT 1
         ];
         if (access.isEmpty() || access[0].HasEditAccess != true) {
-            throw new RLM_PreProcessException(NO_ORDER_EDIT_MESSAGE);
+            throw new RLM_AccessRefusedException(NO_ORDER_EDIT_MESSAGE);
         }
         // A header-only reprice (no seed treatment, or no line to send) needs only order
         // edit: the line pricing it writes is covered by that, since OrderItem sharing
         // follows the order. The field checks guard only the treatment PATCHes.
         if (sendsLines && (!Schema.SObjectType.OrderItem.isUpdateable()
                 || !Schema.SObjectType.OrderItem.fields.BillingTreatmentId.isUpdateable())) {
-            throw new RLM_PreProcessException(NO_TREATMENT_EDIT_MESSAGE);
+            throw new RLM_AccessRefusedException(NO_TREATMENT_EDIT_MESSAGE);
         }
     }
 
@@ -493,8 +526,11 @@ public with sharing class RLM_PreProcessOrderController {
      * The reprice graph for a large-deal order: a PATCH of the order header, then one
      * OrderItem PATCH per line that needs the exclude-billing treatment, carrying only
      * BillingTreatmentId = that treatment. Empty for a standard order or an unknown id
-     * (no reprice); the header alone when the seed treatment is absent (billing feature
-     * off) or no line needs it.
+     * (no reprice). The header alone when no line needs it, when no treatment is found
+     * under an active, Default-selection RLM Large Deal Policy (the seed's policy
+     * renamed, deactivated or its selection changed), or when more than one is found:
+     * the graph then sets no line's treatment. A user without read on billing
+     * treatments is refused before the lookup, even when none exists.
      *
      * Why inside the reprice: the reprice's save cleared a treatment written by
      * separate DML before it, and a line write after pricing committed marked the
@@ -508,21 +544,29 @@ public with sharing class RLM_PreProcessOrderController {
      * Which lines: those with no treatment, and those that already carry the exclude
      * treatment, so a retried reprice sends it again (a reprice cleared a treatment
      * written by DML before it; that it clears one an earlier reprice wrote is
-     * [inferred]). A line with any other treatment is
-     * not sent; whether the reprice's save keeps it is not measured [Open].
+     * [inferred]). A line with any other treatment is not sent, and it kept that
+     * treatment after the reprice, preprocessing and activation: on a large order of 10 lines,
+     * 5 on a billable treatment kept it and the other 5 got the exclude treatment
+     * [Measured: 2027-01-01, 264, scratch, 10 lines at quantity 1, a custom list-price
+     * pricing procedure]. That billable treatment was also the products' billing-policy
+     * default, so the run does not show whether the save kept it or resolved it again
+     * [Open: a billable treatment outside the products' billing policy]; see the large-deal
+     * section of datasets/sfdmu/qb/en-US/qb-billing/README.md.
      *
-     * Size: three queries (the order, the treatment, the order's lines) and one graph record per line sent,
-     * so the request grows linearly with the line count: 1 + N records. The REST form
-     * of this request held 1,002 records (1,001 lines) in about 171 KB [Measured: 2026-12-24,
-     * 264, scratch, REST, with the LargeTransactionPilot feature]. No DML, so the DML-row limit does not apply; 1,001 lines is the
-     * largest order measured, and whether the reprice caps a larger graph is not known
+     * Size: four queries (the order, the treatments the user can read, those under the seed
+     * policy, the order's lines; two or three when no single treatment is found) and one
+     * graph record per line sent, so the request grows linearly with the line count:
+     * 1 + N records. The REST form of this request held 1,002 records (1,001 lines) in about
+     * 171 KB [Measured: 2026-12-24, 264, scratch, REST, with the LargeTransactionPilot feature].
+     * No DML, so the DML-row limit does not apply; 1,001 lines is the largest order measured, and whether the reprice caps a larger graph is not known
      * [Open: an order of several thousand lines]. At 1,001 lines the Apex graph took about 112 KB of
      * heap and under 40 ms of CPU to build; startPreprocess used about 260 ms of CPU,
      * 4 queries and no DML, and sent one reprice [Measured: 2027-01-01, 264, scratch,
      * harness build without the LargeTransactionPilot feature]. The edit-access check adds one
      * query [Repo: unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls], and a
      * 10-line order used 5 [Measured: 2027-01-01, 264, scratch, harness build without the
-     * LargeTransactionPilot feature].
+     * LargeTransactionPilot feature]; both counts predate the seed-policy scoping, which adds one
+     * query [Repo: unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls].
      */
     @TestVisible
     private static List<RevSalesTrxn.RecordWithReferenceRequest> repriceRecords(Id orderId) {
@@ -560,33 +604,86 @@ public with sharing class RLM_PreProcessOrderController {
 
     /**
      * Cached lookup of the seed Exclude-from-Billing treatment. Name isn't a unique
-     * key, so also require ExcludeFromBilling = 'Yes': we must never write a billable
-     * same-named treatment onto large-deal order items, because it would leave them
-     * billable, which the seed exists to prevent.
+     * key, so also require ExcludeFromBilling = 'Yes': a billable same-named treatment
+     * is never sent. And require the treatment to be Active under a policy keyed as
+     * seedLargeDealBillingTreatment.apex keys it (named RLM Large Deal Policy, Default
+     * selection) and Active, as the seed leaves it. Only treatments the user can read
+     * count, and the match is by these keys, not by the seed's record: when the seed's
+     * treatment is hidden or inactive, another visible one with the same keys, under any
+     * policy so keyed, is used. The treatment
+     * is sent for the lines repriceRecords selects, whatever their product's billing
+     * policy. When more than one treatment passes these filters (say, two active policies
+     * of that name), none is used and excludeTreatmentAmbiguous is set, so no line is
+     * sent one that may not be the seed's. Returns null then, and when none passes.
+     * Throws RLM_AccessRefusedException when the user cannot read the treatment fields
+     * the lookup and the line query filter on.
      */
     @TestVisible
     private static Id resolveLargeDealExcludeTreatmentId() {
+        // Checked on every call, not cached: a later caller may be another user.
+        assertCanReadTreatments();
         if (!excludeTreatmentResolved) {
             excludeTreatmentResolved = true;
-            List<BillingTreatment> bts = [
+            // The treatments the user can read, in user mode as before.
+            Map<Id, BillingTreatment> visible = new Map<Id, BillingTreatment>([
                 SELECT Id FROM BillingTreatment
                 WHERE Name = :LARGE_DEAL_EXCLUDE_TREATMENT
                   AND Status = 'Active'
                   AND ExcludeFromBilling = 'Yes'
                 WITH USER_MODE
-                LIMIT 1
+            ]);
+            // Of those, the one under the seed policy, read in system mode for the policy
+            // only. RLM_LargeSalesTransaction grants read on BillingTreatment, not on
+            // BillingPolicy, and to a user without BillingPolicy read the user-mode query
+            // has no BillingPolicyId field ("No such column") [Measured: 2027-01-01, 264,
+            // scratch, Apex test run as a user with the standard billing operations set].
+            // LIMIT 2: a second row is enough to know the match is not unique.
+            List<BillingTreatment> bts = visible.isEmpty() ? new List<BillingTreatment>() : [
+                SELECT Id FROM BillingTreatment
+                WHERE Id IN :visible.keySet()
+                  AND BillingPolicy.Name = :LARGE_DEAL_POLICY
+                  AND BillingPolicy.BillingTreatmentSelection = 'Default'
+                  AND BillingPolicy.Status = 'Active'
+                WITH SYSTEM_MODE
+                LIMIT 2
             ];
-            largeDealExcludeTreatmentId = bts.isEmpty() ? null : bts[0].Id;
+            excludeTreatmentAmbiguous = bts.size() > 1;
+            largeDealExcludeTreatmentId = bts.size() == 1 ? bts[0].Id : null;
         }
         return largeDealExcludeTreatmentId;
     }
 
-    private static String errorJson(String msg) {
-        return JSON.serialize(new Map<String, Object>{
-            'success' => false,
-            'errorMessage' => String.isBlank(msg) ? 'Unknown error' : msg
-        });
+    /**
+     * The treatment lookup and the line query read in user mode, so a user without read
+     * on these fails there. Refuse that up front as an access refusal, which a retry
+     * cannot fix, rather than as a query error.
+     */
+    private static void assertCanReadTreatments() {
+        if (!Schema.SObjectType.BillingTreatment.isAccessible()
+                || !Schema.SObjectType.BillingTreatment.fields.Name.isAccessible()
+                || !Schema.SObjectType.BillingTreatment.fields.Status.isAccessible()
+                || !Schema.SObjectType.BillingTreatment.fields.ExcludeFromBilling.isAccessible()
+                || !Schema.SObjectType.OrderItem.fields.BillingTreatmentId.isAccessible()) {
+            throw new RLM_AccessRefusedException(NO_TREATMENT_READ_MESSAGE);
+        }
     }
 
-    public class RLM_PreProcessException extends Exception {}
+    private static String errorJson(String msg) {
+        return errorJson(msg, null);
+    }
+
+    private static String errorJson(String msg, String phase) {
+        Map<String, Object> m = new Map<String, Object>{
+            'success' => false,
+            'errorMessage' => String.isBlank(msg) ? 'Unknown error' : msg
+        };
+        if (phase != null) {
+            m.put('phase', phase);
+        }
+        return JSON.serialize(m);
+    }
+
+    public virtual class RLM_PreProcessException extends Exception {}
+    // The running user lacks the read or edit access the reprice needs; a retry cannot fix it.
+    public class RLM_AccessRefusedException extends RLM_PreProcessException {}
 }

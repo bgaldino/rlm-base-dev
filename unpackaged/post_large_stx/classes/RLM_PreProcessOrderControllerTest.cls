@@ -314,6 +314,104 @@ private class RLM_PreProcessOrderControllerTest {
     }
 
     @isTest
+    static void testResolveExcludeTreatment_TwoPolicies_PicksSeedPolicy() {
+        // Two policies each hold an Active exclude treatment of the seed's name; the one
+        // under another policy is created first. The lookup, like the seed script, takes
+        // the one under the Default-selection RLM Large Deal Policy, and the reprice
+        // graph sends that one.
+        Id otherId = seedTreatment('PreProc Second Large Deal Policy', RLM_PreProcessOrderController.LARGE_DEAL_EXCLUDE_TREATMENT);
+        Id seedId = seedExcludeTreatment();
+        Assert.areNotEqual(otherId, seedId, 'Two same-named treatments exist');
+        Order o = buildOrderWithItems(true, 2);
+        Test.startTest();
+        Id resolved = RLM_PreProcessOrderController.resolveLargeDealExcludeTreatmentId();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        Test.stopTest();
+        Assert.areEqual(seedId, resolved, 'The treatment under the seed policy is picked');
+        Assert.areEqual(3, nodes.size(), 'The header and one record per line');
+        for (Integer i = 1; i < nodes.size(); i++) {
+            Assert.areEqual(new Map<String, Object>{ 'BillingTreatmentId' => seedId },
+                nodes[i].record.fieldValues, 'Each line is sent the seed policy treatment');
+        }
+    }
+
+    @isTest
+    static void testResolveExcludeTreatment_OtherPolicyOnly_ReturnsNull() {
+        // A same-named exclude treatment under another policy is not the seed's: as in the
+        // seed script it is left alone, and the reprice sends the header only.
+        seedTreatment('PreProc Second Large Deal Policy', RLM_PreProcessOrderController.LARGE_DEAL_EXCLUDE_TREATMENT);
+        Order o = buildOrderWithItem(true);
+        Test.startTest();
+        Id resolved = RLM_PreProcessOrderController.resolveLargeDealExcludeTreatmentId();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        Test.stopTest();
+        Assert.isNull(resolved, 'A treatment outside the seed policy is not picked');
+        Assert.areEqual(1, nodes.size(), 'No seed treatment: the header alone');
+    }
+
+    @isTest
+    static void testResolveExcludeTreatment_SeedNameNotDefaultSelection_ReturnsNull() {
+        // The seed script keys its policy on the name AND Default selection; a same-named
+        // policy with another selection is not the seed's policy.
+        seedTreatment('RLM Large Deal Policy', RLM_PreProcessOrderController.LARGE_DEAL_EXCLUDE_TREATMENT, 'Yes', 'Manual');
+        Test.startTest();
+        Id resolved = RLM_PreProcessOrderController.resolveLargeDealExcludeTreatmentId();
+        Test.stopTest();
+        Assert.isNull(resolved, 'A same-named policy that is not Default selection is not the seed policy');
+    }
+
+    @isTest
+    static void testResolveExcludeTreatment_TwoSeedNamedPolicies_HeaderOnlyWithNotice() {
+        // Two active, Default-selection policies both named as the seed's, each with an
+        // active exclude treatment: the lookup cannot tell which is the seed's, so no line
+        // is sent a treatment and the start says why, as a success the action carries on from.
+        Id firstId = seedExcludeTreatment();
+        Id secondId = seedExcludeTreatment();
+        Assert.areNotEqual(firstId, secondId, 'Two treatments match the seed keys');
+        Order o = buildOrderWithItems(true, 2);
+        CapturingPlacer c = capture();
+        Test.startTest();
+        Map<String, Object> m = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_PreProcessOrderController.startPreprocess(o.Id));
+        Id resolved = RLM_PreProcessOrderController.resolveLargeDealExcludeTreatmentId();
+        Test.stopTest();
+        Assert.isNull(resolved, 'An ambiguous match resolves to no treatment');
+        Assert.areEqual(true, m.get('success'), 'The start succeeds: ' + m);
+        Assert.areEqual('repricing', m.get('phase'), 'The order is still repriced: ' + m);
+        Assert.areEqual(RLM_PreProcessOrderController.AMBIGUOUS_TREATMENT_NOTICE, m.get('notice'),
+            'The start says why no line was sent: ' + m);
+        Assert.areEqual(1, c.graphs.size(), 'One reprice is sent');
+        Assert.areEqual(1, c.graphs[0].size(), 'The header alone');
+        Assert.areEqual('refHeader', c.graphs[0][0].referenceId, 'The one record is the header');
+        assertLinesUntreated(o.Id, 2);
+    }
+
+    @isTest
+    static void testResolveExcludeTreatment_DraftSeedPolicy_ReturnsNull() {
+        // The seed leaves its policy Active; a Draft policy of the seed's name and selection
+        // is not the seed's, even with an active exclude treatment.
+        seedTreatment('RLM Large Deal Policy', RLM_PreProcessOrderController.LARGE_DEAL_EXCLUDE_TREATMENT,
+            'Yes', 'Default', false);
+        Order o = buildOrderWithItem(true);
+        Test.startTest();
+        Id resolved = RLM_PreProcessOrderController.resolveLargeDealExcludeTreatmentId();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        Test.stopTest();
+        Assert.isNull(resolved, 'A treatment under a Draft policy is not picked');
+        Assert.areEqual(1, nodes.size(), 'No seed treatment: the header alone');
+        assertLinesUntreated(o.Id, 1);
+    }
+
+    // Re-reads the order's lines after the call: none was given a billing treatment.
+    private static void assertLinesUntreated(Id orderId, Integer expected) {
+        List<OrderItem> lines = [SELECT BillingTreatmentId FROM OrderItem WHERE OrderId = :orderId];
+        Assert.areEqual(expected, lines.size(), 'The order keeps its lines');
+        for (OrderItem oi : lines) {
+            Assert.isNull(oi.BillingTreatmentId, 'No line was given a treatment');
+        }
+    }
+
+    @isTest
     static void testRepriceRecords_LargeDeal_PatchPerLineWithoutTreatment() {
         // The reprice graph carries the header and one OrderItem PATCH per line with no
         // treatment, each setting only BillingTreatmentId to the exclude treatment.
@@ -359,7 +457,7 @@ private class RLM_PreProcessOrderControllerTest {
         Integer queriesUsed = Limits.getQueries() - queriesBefore;
         Test.stopTest();
         Assert.areEqual(201, nodes.size(), 'The header and 200 line records');
-        Assert.areEqual(3, queriesUsed, 'Order, treatment and lines');
+        Assert.areEqual(4, queriesUsed, 'Order, visible treatments, the seed-policy one, and lines');
     }
 
     @isTest
@@ -520,6 +618,7 @@ private class RLM_PreProcessOrderControllerTest {
         Test.stopTest();
         Assert.areEqual(true, m.get('success'), 'Start succeeds: ' + m);
         Assert.areEqual('repricing', m.get('phase'), 'A large order reprices');
+        Assert.isFalse(m.containsKey('notice'), 'One matching treatment: no notice: ' + m);
         Assert.areEqual(1, c.graphs.size(), 'One reprice is sent');
         Assert.areEqual('PrepareForActivationReprice', c.graphIds[0], 'The reprice graph id');
         Assert.areEqual(before.keySet(), linePatches(c.graphs[0], o.Id, treatmentId),
@@ -640,11 +739,83 @@ private class RLM_PreProcessOrderControllerTest {
         Assert.areEqual(before, storedTreatments(o.Id), 'The stored lines are unchanged');
     }
 
+    @isTest
+    static void testStartPreprocess_LargeDeal_NoTreatmentReadRefused() {
+        // A user who can read and edit the order but not read billing treatments is refused
+        // by the read check before the lookup; that is an access refusal, so the action
+        // stops without a retry, and nothing is sent.
+        seedExcludeTreatment();
+        Order o = buildOrderWithItems(true, 2);
+        Map<Id, Id> before = storedTreatments(o.Id);
+        User editor = orderUser(true, false);
+        update new Order(Id = o.Id, OwnerId = editor.Id);
+        CapturingPlacer c = capture();
+        Map<String, Object> m;
+        Test.startTest();
+        System.runAs(editor) {
+            Assert.areEqual(1, [SELECT COUNT() FROM Order WHERE Id = :o.Id WITH USER_MODE], 'The user can read the order');
+            // Without the billing license the line's treatment field is not readable either,
+            // though the set grants it.
+            Assert.isFalse(Schema.SObjectType.BillingTreatment.isAccessible(), 'The user cannot read treatments');
+            m = (Map<String, Object>) JSON.deserializeUntyped(RLM_PreProcessOrderController.startPreprocess(o.Id));
+        }
+        Test.stopTest();
+        Assert.areEqual(false, m.get('success'), 'A user without treatment read is refused: ' + m);
+        Assert.areEqual('access_refused', m.get('phase'), 'The refusal carries the phase: ' + m);
+        Assert.areEqual('Preprocess error: ' + RLM_PreProcessOrderController.NO_TREATMENT_READ_MESSAGE,
+            m.get('errorMessage'), 'The refusal names the missing read access');
+        Assert.areEqual(0, c.graphs.size(), 'Nothing is sent to the executor');
+        Assert.areEqual(before, storedTreatments(o.Id), 'The stored lines are unchanged');
+    }
+
+    @isTest
+    static void testStartPreprocess_Refusals_CarryAccessRefusedPhase() {
+        // Both access refusals carry phase access_refused, which the action reads to stop
+        // without a retry; a reprice error does not carry it.
+        seedExcludeTreatment();
+        Order refused = buildOrderWithItems(true, 1);
+        Order treatmentRefused = buildOrderWithItems(true, 1);
+        Order failing = buildOrderWithItems(true, 1);
+        User reader = orderUser(false);
+        User editor = orderUser(true);
+        update new Order(Id = treatmentRefused.Id, OwnerId = editor.Id);
+        CapturingPlacer c = capture();
+        c.results.add('[stand-in reprice error]');
+        Map<String, Object> noOrderEdit;
+        Map<String, Object> noTreatmentEdit;
+        Test.startTest();
+        System.runAs(reader) {
+            noOrderEdit = (Map<String, Object>) JSON.deserializeUntyped(
+                RLM_PreProcessOrderController.startPreprocess(refused.Id));
+        }
+        System.runAs(editor) {
+            noTreatmentEdit = (Map<String, Object>) JSON.deserializeUntyped(
+                RLM_PreProcessOrderController.startPreprocess(treatmentRefused.Id));
+        }
+        Map<String, Object> repriceError = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_PreProcessOrderController.startPreprocess(failing.Id));
+        Test.stopTest();
+        Assert.areEqual(false, noOrderEdit.get('success'), 'No order edit is refused: ' + noOrderEdit);
+        Assert.areEqual('access_refused', noOrderEdit.get('phase'), 'No order edit: ' + noOrderEdit);
+        Assert.areEqual(false, noTreatmentEdit.get('success'), 'No treatment edit is refused: ' + noTreatmentEdit);
+        Assert.areEqual('access_refused', noTreatmentEdit.get('phase'), 'No treatment edit: ' + noTreatmentEdit);
+        Assert.areEqual(false, repriceError.get('success'), 'The reprice error fails the start: ' + repriceError);
+        Assert.isTrue(String.valueOf(repriceError.get('errorMessage')).contains('Reprice failed: '),
+            'The reprice error is surfaced: ' + repriceError);
+        Assert.isNull(repriceError.get('phase'), 'A reprice error is not an access refusal: ' + repriceError);
+        Assert.areEqual(1, c.graphs.size(), 'Only the admin start reaches the executor');
+    }
+
     /**
      * A user who can read orders, order products and billing treatments, and edit orders
      * when canEditOrder is set; OrderItem.BillingTreatmentId is read-only either way.
      */
     private static User orderUser(Boolean canEditOrder) {
+        return orderUser(canEditOrder, true);
+    }
+
+    /** As above; without canReadTreatment the user gets no billing license or set, so no treatment read. */
+    private static User orderUser(Boolean canEditOrder, Boolean canReadTreatment) {
         User admin = new User(Id = UserInfo.getUserId());
         User u;
         System.runAs(admin) {
@@ -657,12 +828,14 @@ private class RLM_PreProcessOrderControllerTest {
                 EmailEncodingKey = 'UTF-8', LanguageLocaleKey = 'en_US'
             );
             insert u;
-            // BillingTreatment needs the billing permission set license, as for a seller.
-            List<PermissionSetLicense> psls = [
-                SELECT Id FROM PermissionSetLicense WHERE DeveloperName = 'RevLifecycleMgmtBillingPsl' LIMIT 1
-            ];
-            Assert.isFalse(psls.isEmpty(), 'The RevLifecycleMgmtBillingPsl permission set license is missing');
-            insert new PermissionSetLicenseAssign(AssigneeId = u.Id, PermissionSetLicenseId = psls[0].Id);
+            if (canReadTreatment) {
+                // BillingTreatment needs the billing permission set license, as for a seller.
+                List<PermissionSetLicense> psls = [
+                    SELECT Id FROM PermissionSetLicense WHERE DeveloperName = 'RevLifecycleMgmtBillingPsl' LIMIT 1
+                ];
+                Assert.isFalse(psls.isEmpty(), 'The RevLifecycleMgmtBillingPsl permission set license is missing');
+                insert new PermissionSetLicenseAssign(AssigneeId = u.Id, PermissionSetLicenseId = psls[0].Id);
+            }
             PermissionSet ps = new PermissionSet(Name = 'PreProcReader' + key.left(8), Label = 'PreProc Reader ' + key.left(8));
             insert ps;
             List<ObjectPermissions> objs = new List<ObjectPermissions>();
@@ -678,13 +851,15 @@ private class RLM_PreProcessOrderControllerTest {
             }
             insert fls;
             insert new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = ps.Id);
-            // The platform's billing operations set: read on BillingTreatment, no edit on Order.
-            List<PermissionSet> billing = [
-                SELECT Id FROM PermissionSet WHERE Name = 'RevenueLifecycleManagementBillingOperations' LIMIT 1
-            ];
-            Assert.isFalse(billing.isEmpty(),
-                'The RevenueLifecycleManagementBillingOperations permission set is missing');
-            insert new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = billing[0].Id);
+            if (canReadTreatment) {
+                // The platform's billing operations set: read on BillingTreatment, no edit on Order.
+                List<PermissionSet> billing = [
+                    SELECT Id FROM PermissionSet WHERE Name = 'RevenueLifecycleManagementBillingOperations' LIMIT 1
+                ];
+                Assert.isFalse(billing.isEmpty(),
+                    'The RevenueLifecycleManagementBillingOperations permission set is missing');
+                insert new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = billing[0].Id);
+            }
         }
         return u;
     }
@@ -759,8 +934,21 @@ private class RLM_PreProcessOrderControllerTest {
     }
 
     private static Id seedTreatment(String policyName, String treatmentName, String excludeFromBilling) {
+        return seedTreatment(policyName, treatmentName, excludeFromBilling, 'Default');
+    }
+
+    private static Id seedTreatment(String policyName, String treatmentName, String excludeFromBilling, String selection) {
+        return seedTreatment(policyName, treatmentName, excludeFromBilling, selection, true);
+    }
+
+    /**
+     * As the seed does: an Active treatment, then its policy Active with the treatment as its
+     * default; the policy stays Draft when activatePolicy is false.
+     */
+    private static Id seedTreatment(String policyName, String treatmentName, String excludeFromBilling, String selection,
+            Boolean activatePolicy) {
         BillingPolicy p = new BillingPolicy(
-            Name = policyName, Status = 'Draft', BillingTreatmentSelection = 'Default'
+            Name = policyName, Status = 'Draft', BillingTreatmentSelection = selection
         );
         insert p;
         BillingTreatment t = new BillingTreatment(
@@ -783,6 +971,9 @@ private class RLM_PreProcessOrderControllerTest {
         }
         t = new BillingTreatment(Id = t.Id, Status = 'Active');
         update t;
+        if (activatePolicy) {
+            update new BillingPolicy(Id = p.Id, DefaultBillingTreatmentId = t.Id, Status = 'Active');
+        }
         return t.Id;
     }
 }
