@@ -1076,6 +1076,19 @@ def test_mcp_auth_logout(tmp):
               (rv == 1 and errout.splitlines().count(want) == 1 and "LOGIN OK" not in out
                and "cached auth" not in out + errout),
               f"{rv} {out!r} {errout!r}")
+    # login through a refresh that returns no new refresh token: the kept one is read back.
+    ra._refresh = lambda *a: ({"access_token": "AT-" + MARK, "expires_in": 3600}, False)
+    for third, what, good in (((0, old, ""), "finds the kept token", True),
+                              (stall, "times out", False), ((44, "", ""), "finds nothing", False)):
+        fake, _ = keychain({"find-generic-password": [(0, old, ""), (0, old, ""), third],
+                            "add-generic-password": (0, "", "")})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "login", "--instance", A)
+        check(f"mcp_auth.py login after a refresh with no new refresh token whose read-back {what}: "
+              + ("LOGIN OK, exit 0" if good else "the may-or-may-not FAIL, exit 1, no success line"),
+              (rv == 0 and "LOGIN OK" in out and "FAIL" not in errout) if good else
+              (rv == 1 and errout.count("FAIL") == 1 and "may or may not be stored" in errout
+               and "LOGIN OK" not in out), f"{rv} {out!r} {errout!r}")
     # login's last word comes from its own write and read-back only: a later lookup that stalls, exits 1
     # or finds an older entry must not change it. The list's third answer is for any lookup after that.
     mine = (0, json.dumps({"refresh_token": "RT-" + MARK}), "")

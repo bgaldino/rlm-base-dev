@@ -639,8 +639,8 @@ def get_access_token(interactive=True, force=False, confirm=False):
                 tok, dead = _refresh(inst, cid, csec, rt)
                 if tok and tok.get("access_token"):
                     _persist(acct, blob, tok)
-                    if confirm and tok.get("refresh_token"):   # the rotated token, not the dead one
-                        _confirm_stored(acct, tok["refresh_token"])
+                    if confirm:   # the rotated token (not the dead one), or the kept one if none came
+                        _confirm_stored(acct, blob["refresh_token"])
                     return tok["access_token"]
                 if dead:
                     sys.stderr.write("  cached refresh token is invalid (revoked/expired) — re-authenticating\n")
