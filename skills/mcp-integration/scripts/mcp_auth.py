@@ -285,13 +285,14 @@ def _raw_set(account, value):
 def _read_file_store(p, strict=False):
     """The token file as a map; {} when it is absent. A file that cannot be read or is not a JSON
     map reads as {} for a lookup, but raises StoreError when `strict`: a caller about to replace the
-    file must not replace other accounts' entries with an empty map."""
-    if not os.path.exists(p):
-        return {}
+    file must not replace other accounts' entries with an empty map. Only a file that is not there
+    reads as absent: an existence test would also call a file in an unsearchable folder absent."""
     try:
         with open(p) as f:
             data = json.load(f)
         problem = None if isinstance(data, dict) else "it is not a JSON map"
+    except FileNotFoundError:
+        return {}
     except Exception as e:
         data, problem = None, "%s: %s" % (type(e).__name__, e)
     if problem is None:

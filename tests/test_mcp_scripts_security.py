@@ -958,6 +958,33 @@ def test_mcp_auth_logout(tmp):
               f"{rv} {out!r} {err!r} {Path(fp).read_text()!r}")
         check(f"caching a credential over {what}: refused, file untouched",
               raised and fp in raised and Path(fp).read_text() == body, f"{raised!r} {Path(fp).read_text()!r}")
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        # A token file linked into a folder the user cannot search: the existence test cannot see
+        # it, so it must be read and refused, not taken as absent.
+        locked = os.path.join(tmp, "locked")
+        os.mkdir(locked)
+        real = os.path.join(locked, "refresh-tokens.json")
+        Path(real).write_text(json.dumps({acct: "RT", other: "RTB"}))
+        os.remove(fp)
+        os.symlink(real, fp)
+        os.chmod(locked, 0o000)
+        try:
+            rv, out, err = capture(ra.main, ["logout", "--instance", A])
+            try:
+                ra._raw_set(acct, "RT2")
+                raised = None
+            except ra.StoreError as e:
+                raised = str(e)
+            still_link = os.path.islink(fp)
+        finally:
+            os.chmod(locked, 0o700)
+        kept = json.loads(Path(real).read_text())
+        check("mcp_auth.py logout with a token file in a folder it cannot search: exit 1, file untouched",
+              rv == 1 and "forgot" not in out and "no cached" not in out and "unchanged" in err
+              and kept == {acct: "RT", other: "RTB"}, f"{rv} {out!r} {err!r} {kept}")
+        check("caching a credential over a token file in a folder it cannot search: refused, link kept",
+              raised and fp in raised and still_link, f"{raised!r} {still_link}")
+        os.remove(fp)
     Path(fp).write_text(json.dumps({acct: "RT", other: "RTB"}))
     rv, out, err = capture(ra.main, ["logout", "--instance", A])
     left = json.loads(Path(fp).read_text())
