@@ -1199,6 +1199,24 @@ def test_mcp_auth_logout(tmp):
               rv == 1 and out == "" and Path(fp).read_text() == both
               and err == logout_fail("taking the lock failed (OSError); nothing was changed"),
               f"{rv} {out!r} {err!r}")
+        # An error while a lock is released does not undo the outcome: logout still says it forgot.
+        real_flock, real_close = ra.fcntl.flock, os.close
+
+        def unlock_fails(fd, op):
+            if op == ra.fcntl.LOCK_UN:
+                raise OSError(5, "Input/output error " + MARK)
+            return real_flock(fd, op)
+
+        def close_fails(fd):
+            real_close(fd)
+            raise OSError(5, "Input/output error " + MARK)
+        for what, target, fake in (("an unlock", ra.fcntl, unlock_fails), ("a close", os, close_fails)):
+            Path(fp).write_text(both)
+            with mock.patch.object(target, "flock" if target is ra.fcntl else "close", fake):
+                rv, out, err = _run_main(ra, "logout", "--instance", A)
+            check(f"mcp_auth.py logout when {what} of the lock fails afterwards: says it forgot, exit 0",
+                  rv == 0 and out == f"forgot cached refresh token for {acct}\n" and err == f"org: {A}\n"
+                  and json.loads(Path(fp).read_text()) == {other: "RTB"}, f"{rv} {out!r} {err!r}")
 
     Path(fp).write_text(both)
     rv, out, err = _run_main(ra, "logout", "--instance", A)

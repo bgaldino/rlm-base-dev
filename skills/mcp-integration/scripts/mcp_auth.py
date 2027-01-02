@@ -286,9 +286,11 @@ def _flock(name):
     try:
         yield
     finally:
-        try:
+        # An error while releasing is dropped: the outcome already reached stands, and closing the fd
+        # releases the lock in any case.
+        with contextlib.suppress(OSError):
             fcntl.flock(fd, fcntl.LOCK_UN)
-        finally:
+        with contextlib.suppress(OSError):
             os.close(fd)
 
 
