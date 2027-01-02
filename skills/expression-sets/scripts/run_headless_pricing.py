@@ -257,7 +257,8 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
     ``build_pricing_data`` returns: every line carries a ``Pricebook`` and ``CurrencyIsoCode``.
 
     A line without it prices to 0 with an empty ListPrice and no failure. The model
-    comes from the line's ``PricebookEntry``; a line without one takes the single
+    comes from the line's ``PricebookEntry`` (a line that omits ``Product`` also takes the
+    entry's, for the same reason); a line without one takes the single
     selling model of the ``Product``'s active entries in the line's price book and
     currency (its own, else the header's, as ``build_pricing_data`` sets them). No model,
     several, or neither field on the line is reported, not guessed, and so is a
@@ -316,6 +317,7 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
                 problems.append(f"Line {n}: PricebookEntry {pbe} has no ProductSellingModel; {fix}.")
             else:
                 line["ProductSellingModel"] = row["ProductSellingModelId"]
+                line.setdefault("Product", row["Product2Id"])  # without it the line also prices to 0
             continue
         product = line.get("Product")
         if "Product" not in line:

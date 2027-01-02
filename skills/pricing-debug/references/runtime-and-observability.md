@@ -383,6 +383,9 @@ in scientific notation; stored trailing zeros are returned at full precision.
   `PricebookEntry`, price book and currency but no selling model priced `ListPrice` empty and `NetUnitPrice` 0,
   and the action reported no failure; with the model, `ListPrice` 3,240. A line with the model and no
   `PricebookEntry` priced 3,240 too [Measured: 2027-01-01, 264, Enterprise scratch org].
+- `Product` on every line. A line with the model and `PricebookEntry` but no `Product` priced `ListPrice`
+  empty and `NetUnitPrice` 0, and the action reported no failure
+  [Measured: 2027-01-02, 264, Enterprise scratch org].
 - End date = start + term - 1 day. A full-year end date counts one term too many (a term count of 2 for a 1-year term).
 - Date-times, not bare dates; `PeriodBoundary` Anniversary; a per-line `SalesTransactionItemSource`; a root `SalesTransaction` with a `SalesTransactionItem` array and no `id` keys.
 
@@ -392,8 +395,9 @@ fills these in, runs one request (nothing saved) and prints each line's `ListPri
 A header price book or currency that is absent or not a non-empty string takes `--pricebook` or `--currency`
 (default USD). A header still without a book or a currency exits 2 before any query, naming the option to pass,
 and so does an option given as an empty string. A line's price book and currency are its own, else the header's.
-A line without `ProductSellingModel` takes its `PricebookEntry`'s model, or, with no entry, the one model
-of the `Product`'s active entries in the line's price book and currency (the book alone in a
+A line without `ProductSellingModel` takes its `PricebookEntry`'s model, and its product when the line has no
+`Product` (that line then priced 3,240 [Measured: 2027-01-02, 264, Enterprise scratch org]); with no entry, it
+takes the one model of the `Product`'s active entries in the line's price book and currency (the book alone in a
 single-currency org, which has no entry currency). A product with several (QB
 Additional API has Evergreen Monthly, Term Annual and Term Monthly), none, or a line with neither field
 exits 2 with an `Error:` line naming the line; set `ProductSellingModel` or `PricebookEntry` on it

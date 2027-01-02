@@ -3669,6 +3669,11 @@ def test_headless_fills_selling_model():
     check("the model comes from the line's entry (15 or 18 characters), else the product's one "
           "entry in the line's book and currency; a model on the line is kept",
           rc == 0 and sent == [monthly, monthly, annual, kept], (rc, sent, err))
+    rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEB2")},
+                         {"PricebookEntry": sid("01u", "PBEB2"), "Product": prod_b[:15]}], items=True)
+    check("a line with only an entry is sent with the entry's Product (priced 0 without it); "
+          "a Product on the line is kept",
+          rc == 0 and [x.get("Product") for x in sent] == [prod_b, prod_b[:15]], (rc, sent, err))
     rc, sent, err = run([{"Product": prod_a}, {"PricebookEntry": sid("01u", "PBEB2")}], _Single)
     check("a single-currency org (no PricebookEntry.CurrencyIsoCode): the product's one model "
           "in the book is found without the currency",
