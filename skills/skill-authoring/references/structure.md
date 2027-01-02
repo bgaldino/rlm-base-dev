@@ -210,7 +210,7 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
 - A `Completed` tracker row with an empty `Response` object counts as a confirmed persist, and one without a `Response` as not
   confirmed. Whether the platform sends either is not measured.
 - The lint accepts a positional argument named `token`.
-- The three scripts of `usage-consumption` do not end with 2 on a missing `sf` or no sign-in: they end with 1, and
+- The three scripts of `usage-consumption` do not end with 2 on a missing `sf` or no sign-in: once they attempt a call they end with 1, and
   `qb_usage.py report` with 0 on no sign-in. Its `references/orchestration-and-reset.md` has each script's exits.
 
 The two path lines, the import of a helper (here `sf_token`) that leaves no bytecode, and an action that refuses a second
