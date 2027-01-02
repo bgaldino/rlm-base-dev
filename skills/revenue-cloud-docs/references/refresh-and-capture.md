@@ -65,7 +65,7 @@ After a capture, `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot 
 `scripts/doc_snapshot/requirements.txt` first:
 
 ```bash
-python "<skill_dir>/../../tests/test_snapshot_guard.py"
-python "<skill_dir>/../../tests/test_snapshot_help.py"
-python "<skill_dir>/../../tests/test_snapshot_site_guide.py"
+python "<skill_dir>/../../tests/doc_snapshot/test_snapshot_guard.py"
+python "<skill_dir>/../../tests/doc_snapshot/test_snapshot_help.py"
+python "<skill_dir>/../../tests/doc_snapshot/test_snapshot_site_guide.py"
 ```

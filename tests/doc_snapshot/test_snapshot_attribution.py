@@ -1,6 +1,6 @@
 """Offline tests for _core.backfill_attribution (footer for retained atlas articles).
 
-Run:  python3 tests/test_snapshot_attribution.py   (stdlib only)
+Run:  python3 tests/doc_snapshot/test_snapshot_attribution.py   (stdlib only)
 """
 
 import os
@@ -8,14 +8,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from scripts.doc_snapshot import check as check_mod, cli, guard  # noqa: E402
 from scripts.doc_snapshot import site_guide as sg  # noqa: E402
 from scripts.doc_snapshot._core import (  # noqa: E402
     _is_help_host, attribution_note, attribution_state, backfill_attribution, has_footer, is_failure)
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("snapshot attribution")
 check = harness.check
