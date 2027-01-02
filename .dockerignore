@@ -16,7 +16,7 @@
 #     slash is anchored and mirrored as is.
 #   - A bare path excludes the whole subtree; `dir/**` would still leave the
 #     empty directory behind, so the trailing `/` or `/**` is dropped.
-# tests/test_dockerignore.py fails on a .gitignore entry that is not mirrored with
+# tests/repo/test_dockerignore.py fails on a .gitignore entry that is not mirrored with
 # that scope, on a sample of each private class that would still be copied, and
 # on any tracked file these patterns would drop.
 

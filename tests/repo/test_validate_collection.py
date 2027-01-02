@@ -2,7 +2,7 @@
 
 Runs the validator on small temporary collections for each rule it enforces, and on the checked-in
 collection, which must have no errors and no warnings. Stdlib only.
-Run with: python tests/test_validate_collection.py
+Run with: python tests/repo/test_validate_collection.py
 """
 import contextlib
 import io
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "postman" / "utilities"))
 import validate_collection as vc  # noqa: E402
 

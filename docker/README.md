@@ -295,7 +295,7 @@ Compose, uncomment the `../:/work` line in [`compose.yaml`](compose.yaml).
 | [`test/smoke.sh`](test/smoke.sh) | Non-destructive regression suite: toolchain (including `validate_setup`), state wiring (both paths), org-aware read-only checks, safe-error guards, launcher, and the `up`/`exec`/`down` lifecycle. Run `docker/test/smoke.sh` after changes. It runs no Robot suite: a change to Chromium, ChromeDriver, Playwright or the Robot packages needs a live `prepare_rlm_org` in the container. |
 | [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json) | Cursor / VS Code Dev Container definition (image, `/work` mount, extensions). |
 | [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml) | CI that builds and pushes the image to GHCR: weekly, on an `image-v*` tag, or on a manual run. |
-| `.dockerignore` (repo root) | Keeps secrets, caches, large runtime outputs, and git-ignored local state out of the baked snapshot, so a local build bakes what a CI checkout would. `tests/test_dockerignore.py` fails when a `.gitignore` entry is not mirrored with the same scope (any depth vs. root-anchored). |
+| `.dockerignore` (repo root) | Keeps secrets, caches, large runtime outputs, and git-ignored local state out of the baked snapshot, so a local build bakes what a CI checkout would. `tests/repo/test_dockerignore.py` fails when a `.gitignore` entry is not mirrored with the same scope (any depth vs. root-anchored). |
 
 The persistent-workspace lifecycle (`up`/`attach`/`down`) keeps a named
 container alive via the entrypoint's `serve` mode (`exec sleep infinity`), so
