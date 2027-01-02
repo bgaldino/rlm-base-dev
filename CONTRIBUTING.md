@@ -180,8 +180,9 @@ ones. A new suite imports the shared aggregator, `from _harness import Harness` 
 `tests/_harness.py`), rather than writing its own: it reports a raising group, an aborted run,
 an empty run and a check after the summary as failures, which hand-rolled copies have each
 reported as passes. A suite in an area folder puts `tests/` on `sys.path` first; copy that line
-from a suite already in one. This is enforced: `tests/test_harness.py` fails on any suite in
-`tests/` or in a folder directly under it (the pytest-collected and data folders apart) that
+from a suite at the same depth (a suite in `tests/skills/<skill-name>/` is one folder deeper than
+one in `tests/<area>/`). This is enforced: `tests/test_harness.py` fails on any suite in
+`tests/` or at any depth in its folders (the pytest-collected and data folders apart) that
 neither imports `Harness` from `_harness` nor hands itself to a test framework (`pytest.main`,
 or `unittest.main` for a unittest TestCase suite).
 A suite of plain `assert` tests ends with `sys.exit(harness.run_tests(globals()))`. The build-harness suite needs
