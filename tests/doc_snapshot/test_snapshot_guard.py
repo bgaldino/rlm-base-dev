@@ -6,7 +6,7 @@ portal's not-found page written over a Help article, a developer-guide page cut
 to a stub (with the first 3.2 KB of its prior capture), and a page whose text
 really changed (blank description cells, verified at source) which must pass.
 
-Run:  python3 tests/test_snapshot_guard.py   (needs PyYAML)
+Run:  python3 tests/doc_snapshot/test_snapshot_guard.py   (needs PyYAML)
 """
 
 import asyncio
@@ -17,16 +17,18 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
 from scripts.doc_snapshot import guard  # noqa: E402
 from scripts.doc_snapshot.dev_guide import DevGuideSnapshot  # noqa: E402
 from scripts.doc_snapshot.help_portal import HelpSnapshot  # noqa: E402
 
-FIX = Path(__file__).resolve().parent / "fixtures" / "doc_snapshot_guard"
+FIX = Path(__file__).resolve().parent.parent / "fixtures" / "doc_snapshot_guard"
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("snapshot guard")
 check = harness.check
