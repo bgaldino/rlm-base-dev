@@ -389,15 +389,16 @@ in scientific notation; stored trailing zeros are returned at full precision.
 `python3 skills/expression-sets/scripts/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
 fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`,
 `NetTotalPrice` and `PricingTermCount` [Repo: `skills/expression-sets/scripts/run_headless_pricing.py`]. `--print-request` shows the body.
-A line's price book and currency are its own, else the header's when it is a non-empty string, else
-`--pricebook` and `--currency`; a header value that is null or empty is replaced by the option too.
+A header price book or currency that is absent, null or empty takes `--pricebook` or `--currency` (default
+USD). A header still without a book or a currency exits 2 before any query, naming the option to pass,
+and so does an option given as an empty string. A line's price book and currency are its own, else the header's.
 A line without `ProductSellingModel` takes its `PricebookEntry`'s model, or, with no entry, the one model
 of the `Product`'s active entries in the line's price book and currency (the book alone in a
 single-currency org, which has no entry currency). A product with several (QB
 Additional API has Evergreen Monthly, Term Annual and Term Monthly), none, or a line with neither field
 exits 2 with an `Error:` line naming the line; set `ProductSellingModel` or `PricebookEntry` on it
 [Measured: 2027-01-01, 264, Enterprise scratch org].
-Only on a line without a selling model, so does a line with no price book anywhere, a `PricebookEntry`,
+Only on a line without a selling model, so does a `PricebookEntry`,
 `Product` or `Pricebook` that is present but not 15 or 18 letters and digits, or a `CurrencyIsoCode`
 present but not a non-empty string (checked before any query; a null value counts as present), or a
 `PricebookEntry` that is inactive or names another product, price book or currency (not the currency in a

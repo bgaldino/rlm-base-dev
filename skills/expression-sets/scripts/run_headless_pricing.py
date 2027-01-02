@@ -10,15 +10,16 @@ procedures. Each procedure needs an active version.
 
 Inputs the helper fills in when the request does not carry them:
 
-* ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line: a line's own value, else
-  the header's when it is a non-empty string, else ``--pricebook`` / ``--currency``; a header value
-  that is not a non-empty string is replaced by the option when one is given. Without them ListPrice
-  is empty and NetUnitPrice is 0.
+* ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line. A header value that is
+  absent or not a non-empty string takes ``--pricebook`` / ``--currency`` (default USD); a header that
+  still has no price book or currency exits 2 before any query, as does an option given as an empty
+  string. A line keeps its own value, else takes the header's. Without them ListPrice is empty and
+  NetUnitPrice is 0.
 * ``ProductSellingModel`` on a line without one, read from the org: the line's
   ``PricebookEntry`` model, else the one model of the ``Product``'s active entries
   in the line's price book and currency (the book alone in a single-currency org). Without it the line
   prices to 0 with an empty ListPrice and no failure. These checks run only on such a line, each exit
-  2: no model, several, no entry or product, no price book, a ``PricebookEntry``, ``Product`` or
+  2: no model, several, no entry or product, a ``PricebookEntry``, ``Product`` or
   ``Pricebook`` that is present but not 15 or 18 letters and digits, a ``CurrencyIsoCode`` that is
   present but not a non-empty string, or an entry that is inactive or names another product, price
   book or currency (no currency in a single-currency org) than the line. A line that carries a model
@@ -43,16 +44,17 @@ Auth is the ``sf`` CLI (``--target-org`` is the SF alias, never the CCI alias).
 
 Org access: reads.
 
-Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 a call failed, the org has no such context definition
-or mapping, the action reported a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
-stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and a
-``lines`` list of objects, a numeric ``SubscriptionTerm``), a line without a selling model whose model cannot
-be found (none, several, no price book, or neither a ``PricebookEntry`` nor a ``Product`` on the line), whose
-``PricebookEntry``, ``Product``, ``Pricebook`` or ``CurrencyIsoCode`` is present but no id or currency,
-or whose entry does not fit its effective book and currency, bad arguments, no ``sf`` CLI, or no connection
-or sign-in to the org. ``WARNING:`` lines on stderr (printed whether or not a line failed; exit unchanged)
-mean the waterfall was missing or named fewer lines than were priced, so a failure inside it could not be
-checked for those lines.
+Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 a call failed, the org has no such context
+definition or mapping, the action reported a failure, or the price waterfall reports a failed line (the
+``FAILED:`` lines on stderr say which); 2 a request file that is unreadable or not the documented shape (a
+``header`` object and a ``lines`` list of objects, a numeric ``SubscriptionTerm``), a header with no price book
+or currency once the options are applied, ``--pricebook`` or ``--currency`` given as an empty string, a line
+without a selling model whose model cannot be found (none, several, or neither a ``PricebookEntry`` nor a
+``Product`` on the line), whose ``PricebookEntry``, ``Product``, ``Pricebook`` or ``CurrencyIsoCode`` is present
+but no id or currency, or whose entry is inactive or names another product, book or currency than the line, bad
+arguments, no ``sf`` CLI, or no connection or sign-in to the org. ``WARNING:`` lines on stderr (printed whether
+or not a line failed; exit unchanged) mean the waterfall was missing or named fewer lines than were priced, so a
+failure inside it could not be checked for those lines.
 """
 
 import argparse
