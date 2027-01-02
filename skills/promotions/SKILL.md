@@ -32,12 +32,12 @@ proves it. It is written for workshops and tests.
 cumulusci.yml]. On a fresh build the promotions rule library is absent, so a build step would have nothing to
 run against; the refresh action was absent too on a build that had no Revenue Insights step [Measured:
 2026-11-30, 264, partial fresh scratch build]. With Revenue Insights on, the action and
-`QuoteLineItemRecommendation` exist [Measured: 2026-12-30, 264, scratch, one org]. The build's Revenue Insights
-step (`enable_revenue_insights`) is skipped with `tso`; otherwise it runs with whichever Playwright environment
-it resolves, and warns, leaving the switch as it was, when it resolves none [Repo:
-tasks/rlm_enable_revenue_insights.py]. A second, weaker reason for template-based orgs: populated rule libraries
-and `Promotion` rows are not known to survive a spin or clone, so run the setup once per org afterwards
-[Measured: 2026-11-10, 264, demo org record dates, not a clone test].
+`QuoteLineItemRecommendation` exist [Measured: 2026-12-30, 264, scratch, one org]; when the build's
+`enable_revenue_insights` leaves the switch as it was (with `tso`, or without Playwright):
+[Org prerequisites](references/post-spin-runbook.md#org-prerequisites). A second, weaker reason for
+template-based orgs: populated rule libraries and `Promotion` rows are not known to survive a spin or
+clone, so run the setup once per org afterwards [Measured: 2026-11-10, 264, demo org record dates, not a
+clone test].
 [Open: spin an org from a template of an org with a populated promotions library and count RuleLibrary and
 Promotion rows; control: the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule
@@ -79,9 +79,10 @@ libraries, the pricing step, the default library, then `manage_promotions`).
    manage_promotions__quote_id <id>]`, after you have read the warning above.** If it stops, run it again: each
    step reuses what is right. Steps 8 to 10 refuse an org with another default library or Promotion Execution step. Use
    the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>` for later promotions
-   or `-o operation revert` (with `quote_id` it reprices the whole quote with Force, unless the promotion
-   stays active or was deleted); a revert leaves the libraries, the step and the settings. The cases that
-   stop a step: [post-spin-runbook.md](references/post-spin-runbook.md#setup-flow-prepare_promotions).
+   or `-o operation revert` (with `quote_id` it [reprices the whole quote with
+   Force](references/post-spin-runbook.md#revert)); a revert leaves the libraries, the step and the settings.
+   The cases that stop a step:
+   [post-spin-runbook.md](references/post-spin-runbook.md#setup-flow-prepare_promotions).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
    rows show the result.
@@ -132,7 +133,7 @@ libraries, the pricing step, the default library, then `manage_promotions`).
 |------|---------|
 | [create-apply-verify.md](references/create-apply-verify.md) | The four calls, request shapes, update path, verify query |
 | [matching-and-tie-rules.md](references/matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
-| [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel. Also the org default promotions library: what it does to pricing and Revenue Settings when the procedure lacks the step, and the recovery |
+| [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, amend, renew and cancel; the org default library without the step, and the recovery |
 | [post-spin-runbook.md](references/post-spin-runbook.md) | Org prerequisites, the flow step by step, the way back when Configure is blocked, switching promotions off, apply and revert, what is not known to persist |
 
 Shipped helpers: `tasks/rlm_promotions.py` (`manage_promotions` and the cart library),
@@ -186,8 +187,8 @@ Example 3 — a line stays skipped.
 - No other flow runs it: `FlowWiringTests` in `tests/test_promotions_task.py` fails if another flow reaches a
   promotions flow or task, whatever its flags, or if a shipped file has the pricing step or a default library.
 - Every `[Open:` item is listed by `rg -n '\[Open:' skills/promotions`.
-- After a live run: the verify query returns a row for the new promotion, and a second run creates no
-  second promotion.
+- After a live run, run it a second time; after each, the Org read-back below must pass (still one
+  `Promotion` row).
 - Prose lines at 112 characters or fewer; no org names, ids or private paths in committed text.
 
 ### Org read-back
@@ -217,8 +218,8 @@ Run each query after the write and compare; the task's own "Applied" log line is
   (`sf api request rest`; `<n>` is the integer form of `VersionNumber`); `mappingName` must list `accountId`, `contactId` and `productSellingModel`, and
   all eleven of `TRANSACTION_TAG_MAPPINGS` in `tasks/rlm_promotions_setup.py` for the first one.
   The context definition itself is unverified: human must read back. `QuoteLineItemRecommendation`,
-  `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema, so confirm each field with
-  `sf sobject describe` on the org before relying on the queries; treat an unknown field as unconfirmed.
+  `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema: confirm each field with
+  `sf sobject describe` on the org first; an unknown field is unconfirmed.
 - **Pricing step:** wait until the task has ended. `<procedure>` is an API name: the one in parentheses
   in step 1's log line, or `RLM_DefaultPricingProcedure` when step 1 warned that none is selected.
   Its version must be active:
