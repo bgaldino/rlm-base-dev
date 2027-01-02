@@ -1,8 +1,10 @@
 # The Catalog Search Index
 
-> Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when changing what search finds or filters on, deciding between a Full and a Partial
-> rebuild, waiting for a rebuild, or setting up guided selection. Source tags follow [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
-> `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. Moved from `product-catalog-modeling` unchanged.
+> Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when changing what search finds or filters on,
+> deciding between a Full and a Partial rebuild, waiting for a rebuild, sorting results, or setting up guided
+> selection. Source tags follow
+> [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
+> `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`.
 > How reps browse, and which products they may see: [`discovery-and-clone.md`](../../product-catalog-modeling/references/discovery-and-clone.md).
 
 ## Indexed search and guided selection
@@ -93,3 +95,48 @@
   [Measured: 2026-12-25, 264, one Enterprise scratch org, one language].
 - The Product Discovery default component-group window may not use the PCM index for code or SKU
   search (Browse Catalogs does). `[Open: check on the target org]`
+
+## Sorting results: sort rules and `orderBy`
+
+`[S]` = `[Measured: 2027-01-01, 264, scratch]`.
+Sort rules (admin-defined sort options for product lists) are not available in 264
+[Platform behaviour, traced in part]; the measured checks below agree [S]. Sort with `orderBy`.
+
+- `GET /connect/pcm/index/configurations?includeSortRules=true` returned HTTP 403 with `statusCode`
+  `FORBIDDEN` and, in `errors[0]`, `errorCode` `PCM_RUNTIME_040092`, `messageTitle` "Sort rules not
+  enabled", `messageDetail` "Sort rules feature is not enabled for this org. Contact your Salesforce
+  admin."; the top-level `indexConfigurations` list was empty. The same GET with `includeSortRules=false`
+  returned the org's 4 configurations. [S]
+- A PUT that carries a non-empty `sortRules` list is refused by the same check; an empty or absent list skips
+  the check [Platform behaviour, traced]. The check reads a release-level switch, not an org setting,
+  permission or metadata [Platform behaviour, traced in part], so the message's advice to contact an admin
+  does not help on 264 [inferred].
+- None of the four settings retrieved (Product Catalog Management, Product Discovery, Product, Revenue
+  Management) has a sort-rule field, and no sObject or Tooling sObject name contains "sort". [S]
+- **For a caller:** on 264, search results and product lists cannot be re-ranked through sort rules
+  [Platform behaviour, traced in part]. Browse Catalogs offered only a name toggle
+  [Measured: 2026-11-26, 264, ent-sb0 harness build]; see
+  [`verified-behavior.md`](../../product-catalog-modeling/references/verified-behavior.md#1-searching-and-sorting-products-through-the-api).
+  If a client sends `includeSortRules`, send false on the GET that precedes a PUT; it returned the full list
+  [S]. The refused GET lists no configurations [S], and a PUT of that empty `indexConfigurations` list would
+  replace the full list described above [inferred].
+- **Use `orderBy` instead** (syntax and the custom-field case: the `verified-behavior.md` link above).
+  `POST /connect/cpq/products/search` with `catalogId`, `searchTerm` `Quantum`, `limit` 8,
+  `enablePricing` and `enableQualification` false, and `orderBy` `["ProductCode:asc"]` or
+  `["ProductCode:desc"]`, returned these product codes in order [S]:
+
+  | No `orderBy` | `ProductCode:asc` | `ProductCode:desc` |
+  |---|---|---|
+  | QB-BDL-CRTL | QB-BDL-CRTL | TEST-SUB |
+  | QB-CS | QB-BDL-ENTR | QB-TRN-FUND |
+  | QB-COMPLETE | QB-BDL-STND | QB-TRN-ESSNTLS |
+  | QB-DB | QB-CMT-TKN-BND | QB-QTY-CMT |
+  | QB-MTY-CMT | QB-CMT-TKN-EACH | QB-MTY-CMT |
+  | QB-QTY-CMT | QB-CMT-TKN-FLAT | QB-GEN-AI-LIC |
+  | QB-DB-TOKEN | QB-CMT-TKN-TIER | QB-DB-TOKEN |
+  | QB-CMT-TKN-BND | QB-COMPLETE | QB-DB |
+
+  `total` was 8, equal to `limit`, in all three responses, though the three pages hold 17 distinct
+  products [S]: `total` counted the page, not the matches [inferred], so don't use it to decide whether to
+  page. Both sorted pages hold products the unsorted page does not [S], so the sort was applied before
+  `limit`, over more than the unsorted first page [inferred].

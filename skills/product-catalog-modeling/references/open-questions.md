@@ -14,6 +14,7 @@ The main open items marked `[Open: ...]` in this skill and its sub-files; each s
   show, whether the step runs on the Place path, and whether the shipped `CERT007` rows price, order and renew
   correctly. See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md).
 - **The next release.** Re-run the measured results before relying on them there [Open: re-run the measured results on a scratch org of the next release and compare each].
-- **Sort rules and the `language` parameter** with the gate or data translation on, and the Sort Settings tab
-  location: see
-  [`verified-behavior.md`](verified-behavior.md#1-searching-and-sorting-products-through-the-api).
+- **Sort rules** on an org where they are available (and the Sort Settings tab location), and the **`language`
+  parameter** with data translation on: see
+  [`verified-behavior.md`](verified-behavior.md#1-searching-and-sorting-products-through-the-api) and
+  [`verified-behavior.md`](verified-behavior.md#2-the-language-parameter-of-the-pcm-connect-apis).

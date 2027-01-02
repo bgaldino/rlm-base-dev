@@ -144,7 +144,7 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   picklist default, replacing an attribute assignment, setting up a classification-based dynamic group, variation parents or category
   disqualification, or changing a product image or its host.
 - [`search-index.md`](references/search-index.md): read when changing what search matches or filters, choosing Full or Partial,
-  waiting for a rebuild, restoring a configuration, or setting up guided selection.
+  waiting for a rebuild, restoring a configuration, sorting results, or setting up guided selection.
 - [`browsing-setup.md`](references/browsing-setup.md): read when changing the browse flow, Product Discovery Settings or the
   qualification procedure, or listing products elsewhere.
 - [`deep-clone.md`](references/deep-clone.md): read when copying products: the API and its limits, what can be customized, and how
