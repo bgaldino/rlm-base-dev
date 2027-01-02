@@ -199,7 +199,8 @@ the procedure and collect one report per machine.
   check fails, the script names the command to run, goes on, and fails after step 9. An environment
   that fails the final check stays there. Each one that the script rebuilds gets its browser again;
   when that fails, the script only warns, and step 9 (`validate_setup`) decides, by the environment
-  that the checkout uses.
+  that the checkout the script is in uses. CumulusCI does not run from a linked worktree, so run
+  the script from a clone.
   `python tests/setup_ui/test_setup_ui.py` covers which environment a checkout uses.
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;

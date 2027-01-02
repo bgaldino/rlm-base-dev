@@ -55,7 +55,15 @@ def rebuild_functions():
 
 OVERRIDE = ("When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, "
             "and this command needs it unset.")
-STAND_IN = 'refresh_venv() { VENV_REBUILT=0; printf "REFRESH %s: %s\\n" "$2" "$1"; }\n'
+# The script's own functions up to refresh_venv, which is then replaced.
+STAND_IN = rebuild_functions() + 'refresh_venv() { VENV_REBUILT=0; printf "REFRESH %s: %s\\n" "$2" "$1"; }\n'
+
+
+def step7():
+    m = re.search(r'^GATE_FAILED=""\n.*?^\[ -z "\$GATE_FAILED" \] \|\| warn[^\n]*\n', SCRIPT.read_text(encoding="utf-8"), re.M | re.S)
+    if not m:
+        raise AssertionError('step 7, from `GATE_FAILED=""` to its warning, not found in update-toolchain.sh')
+    return m.group(0)
 
 
 def failed_steps(out):
@@ -116,6 +124,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
                    f'REPO_ROOT="{checkout or self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
                    'fail_later() { printf "FAIL_LATER %s\\n" "$*"; }\n'
+                   'notice_later() { printf "NOTICE %s\\n" "$*"; }\n'
                    + refresh)
         # From another folder: the script is started from anywhere.
         proc = subprocess.run([BASH, "-c", prelude + step8() + "echo WENT ON\n"], cwd=self.tmp,
@@ -135,6 +144,14 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertIn("LOG Browser setup venv: Playwright 1.0, browser 2.0\n", out)
         self.assertIn("browser setup venv: 1 found", out)
         self.assertNotIn("WARN", out)
+
+    def test_none_is_created_over_a_link_to_nothing(self):
+        """With real Git: the path it lists and the one the installer names for the main checkout are the same."""
+        (self.repo / ".venv-ui").symlink_to(self.tmp / "removed")
+        out = self.run_step()
+        self.assertNotIn("creating", out)
+        self.assertIn("browser setup venv: 0 found, links not counted,", out)
+        self.assertEqual(os.readlink(self.repo / ".venv-ui"), str(self.tmp / "removed"))
 
     def test_none_is_created_when_the_variable_names_another_interpreter(self):
         out = self.run_step(**{utils.PYTHON_VARIABLE: "/other/.venv-ui/bin/python"})
@@ -197,10 +214,11 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertFalse((self.repo / ".venv-ui").exists())
 
     def run_to_the_end(self, refresh=STAND_IN, step9_exit=0, **env):
-        """Run steps 8 and 9 with the script's own warn, fail_later and finish_run. ``cci`` is a stand-in that
-        exits with ``step9_exit``, and writes each argument in brackets to the file ``cci-calls``, one call to a line."""
+        """Run steps 8 and 9 with the script's own warn, fail_later and finish_run, from another folder. ``cci`` is a
+        stand-in that exits with ``step9_exit``, writes each argument in brackets to the file ``cci-calls``, one call to a
+        line, and the folder it was run in to ``cci-folder``."""
         (self.tmp / "bin").mkdir(exist_ok=True)
-        (self.tmp / "bin" / "cci").write_text(f'#!/bin/sh\n{{ printf "[%s]" "$@"; echo; }} >> "{self.tmp / "cci-calls"}"\nexit {step9_exit}\n')
+        (self.tmp / "bin" / "cci").write_text(f'#!/bin/sh\n{{ printf "[%s]" "$@"; echo; }} >> "{self.tmp / "cci-calls"}"\npwd -P > "{self.tmp / "cci-folder"}"\nexit {step9_exit}\n')
         (self.tmp / "bin" / "cci").chmod(0o755)
         text = (f'set -euo pipefail\nREPO_ROOT="{self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\nGATE_FAILED=""\n'
                 + reporting_functions() + refresh + step8() + step9())
@@ -224,6 +242,11 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         """It is the task as cumulusci.yml defines it: no option is given, so a missing one fails."""
         self.run_to_the_end()
         self.assertEqual((self.tmp / "cci-calls").read_text(), "[task][run][validate_setup]\n")
+
+    def test_step_9_runs_in_the_checkout_that_holds_the_script(self):
+        """The script is started from anywhere, and ``cci`` takes its project from the folder it is run in."""
+        self.run_to_the_end()
+        self.assertEqual((self.tmp / "cci-folder").read_text(), f"{self.repo}\n")
 
     def test_the_old_one_of_a_stopped_repair_is_left_and_named(self):
         old = self.repo / ".venv-ui.old"
@@ -392,6 +415,129 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertIn(f"{other}/.venv-ui was rebuilt, but it isn't ready (", proc.stderr)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("Done.", proc.stdout)
+
+
+class NothingIsRebuiltThroughALink(unittest.TestCase):
+    """The script's own steps 7 and 8 and refresh_venv, which the gate, TUI and browser setup environments share.
+    The Python it would build with is a stand-in that only records what it is asked to do."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.python = self.script(self.tmp / "python", f'echo "$*" >> "{self.tmp / "built"}"\n'
+                                                        '[ "$3" != --where ] || pwd')
+
+    def script(self, path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"#!/bin/sh\n{body}\n")
+        path.chmod(0o755)
+        return path
+
+    def environment(self, folder):
+        """An environment on an older Python that records that it was asked for its version, and a file to keep."""
+        self.script(folder / "bin" / "python", f'echo asked >> "{self.tmp / "probed"}"\necho 3.13.0')
+        (folder / "marker").write_text("the only one")
+        return folder
+
+    def refresh(self, venv, label):
+        text = ("set -euo pipefail\n"
+                f'PY_TARGET=3.13.99\nPY_TARGET_BASE=/nowhere\nPY_TARGET_BIN="{self.python}"\n'
+                + "".join(f'{name}() {{ printf "{name.upper()} %s\\n" "$*"; }}\n'
+                          for name in ("log", "warn", "fail_later", "notice_later"))
+                + "gate_python() { :; }\n" + rebuild_functions()
+                + f'rc=0; refresh_venv {shlex.quote(str(venv))} "{label}" || rc=$?\necho "rc=$rc rebuilt=$VENV_REBUILT"\n')
+        proc = subprocess.run([BASH, "-c", text], cwd=self.tmp, capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return proc.stdout.splitlines()
+
+    def run_block(self, block, checkout, create=False):
+        """Run step 7 or 8 for one checkout: Git and the gate resolver are stand-ins that name it. With
+        ``create``, step 8 may also create the checkout's missing ``.venv-ui``."""
+        text = ("set -euo pipefail\n"
+                f'REPO_ROOT={shlex.quote(str(checkout))}\nPY_TARGET=3.13.99\nPY_TARGET_BASE=/nowhere\nPY_TARGET_BIN="{self.python}"\n'
+                + "".join(f'{name}() {{ printf "{name.upper()} %s\\n" "$*"; }}\n'
+                          for name in ("log", "warn", "fail_later", "notice_later"))
+                + f'gate_python() {{ [ "${{1:-}}" != --default-venv ] || echo {shlex.quote(str(checkout / ".venv"))}; }}\n'
+                + f'git() {{ echo {shlex.quote(f"worktree {checkout}")}; }}\n'
+                + rebuild_functions() + block + "echo WENT ON\n")
+        env = {k: v for k, v in os.environ.items() if k not in ("RLM_GATE_PYTHON", utils.PYTHON_VARIABLE)}
+        if not create:
+            env[utils.PYTHON_VARIABLE] = "/named"
+        proc = subprocess.run([BASH, "-c", text], cwd=self.tmp, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue(proc.stdout.endswith("WENT ON\n"), proc.stdout)
+        return proc.stdout.splitlines()
+
+    def test_every_kind_of_link_is_named_and_left_alone(self):
+        environments = (("Gate interpreter", step7(), ".venv", ".venv", "FAIL_LATER"),
+                        ("TUI venv", step8(), ".harness/tui-venv", ".harness/tui-venv", "NOTICE_LATER"),
+                        ("TUI venv", step8(), ".harness/tui-venv", ".harness", "NOTICE_LATER"),
+                        ("Browser setup venv", step8(), ".venv-ui", ".venv-ui", "NOTICE_LATER"))
+        number = 0
+        for label, block, venv, linked, how in environments:
+            for kind in ("a folder", "nothing", "itself", "a file"):
+                with self.subTest(label=label, linked=linked, leads_to=kind):
+                    number += 1
+                    checkout, target = self.tmp / f"checkout {number}", self.tmp / f"elsewhere {number}"
+                    link = checkout / linked
+                    link.parent.mkdir(parents=True, exist_ok=True)
+                    if kind == "a folder":
+                        environment = self.environment(target / os.path.relpath(venv, linked))
+                    elif kind == "a file":
+                        target.write_text("the only one")
+                    elif kind == "itself":
+                        target = link
+                    link.symlink_to(target)
+                    out = self.run_block(block, checkout)
+                    said = [line for line in out if line.split()[0] in ("WARN", "FAIL_LATER", "NOTICE_LATER")]
+                    self.assertEqual(said, [f"{how} {label}: {link} is a link to {target}, "
+                                            "so nothing there was rebuilt or installed"], out)
+                    self.assertNotIn("not found — create it", "\n".join(out))
+                    if kind == "a folder":
+                        self.assertEqual((environment / "marker").read_text(), "the only one")
+                    elif kind == "a file":
+                        self.assertEqual(target.read_text(), "the only one")
+                    self.assertFalse((self.tmp / "probed").exists())
+                    self.assertFalse((self.tmp / "built").exists())
+
+    def test_a_linked_main_browser_venv_is_not_taken_for_a_missing_one(self):
+        for kind in ("a folder", "nothing", "itself", "a file"):
+            with self.subTest(leads_to=kind):
+                checkout, target = self.tmp / f"checkout {kind}", self.tmp / f"elsewhere {kind}"
+                checkout.mkdir()
+                link = checkout / ".venv-ui"
+                if kind == "a folder":
+                    self.environment(target)
+                elif kind == "a file":
+                    target.write_text("the only one")
+                elif kind == "itself":
+                    target = link
+                link.symlink_to(target)
+                (self.tmp / "built").unlink(missing_ok=True)
+                out = self.run_block(step8(), checkout, create=True)
+                said = [line for line in out if line.split()[0] in ("WARN", "FAIL_LATER", "NOTICE_LATER")]
+                self.assertEqual(said, [f"NOTICE_LATER Browser setup venv: {link} is a link to {target}, "
+                                        "so nothing there was rebuilt or installed"], out)
+                self.assertNotIn("creating", "\n".join(out))
+                self.assertEqual((self.tmp / "built").read_text(), "-m tasks.setup_ui_utils --where\n")
+
+    def test_refresh_venv_refuses_a_link_by_itself(self):
+        target = self.environment(self.tmp / "elsewhere")
+        link = self.tmp / "checkout" / ".venv-ui"
+        link.parent.mkdir()
+        link.symlink_to(target)
+        out = self.refresh(link, "Browser setup venv")
+        self.assertEqual(out[-1], "rc=1 rebuilt=0", out)
+        self.assertFalse((self.tmp / "built").exists())
+
+    def test_a_real_folder_is_still_rebuilt_also_with_a_linked_python(self):
+        venv = self.environment(self.tmp / "checkout" / ".venv-ui")
+        python = venv / "bin" / "python"
+        python.rename(self.tmp / "base python")
+        python.symlink_to(self.tmp / "base python")
+        out = self.refresh(venv, "Browser setup venv")
+        self.assertEqual((self.tmp / "built").read_text(), f"-m venv --clear {venv}\n", out)
+        self.assertEqual(out[-1], "rc=0 rebuilt=1")
 
 
 if __name__ == "__main__":

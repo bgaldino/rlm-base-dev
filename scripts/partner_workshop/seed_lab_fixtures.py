@@ -83,6 +83,7 @@ sys.path += [str(HARNESS), str(HARNESS / "_shared")]  # the package txn_data_har
 
 ACCOUNT = "Infinitech"
 RUN_PREFIX = "WS-FIX"
+TARGET_ORG = "<sf_alias_or_username>"  # stands for the org in a printed command
 RAMP_SKU = "TEST-SUB"
 RAMP_QUANTITIES = (1, 2, 3)
 POLL_TIMEOUT = 300
@@ -590,7 +591,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 # and the fixture counts as buildable only once that passes (one bucket each).
                 precheck(client, fixture, account)
                 would_build += 1
-                print("   would run: " + " ".join(ramp_command("python", args.org, dt.date.today())[1:])
+                # A suggestion to paste elsewhere: it names no org. The build above gets the real value.
+                print("   would run: " + " ".join(ramp_command("python", TARGET_ORG, dt.date.today())[1:])
                       if fixture.ramp else "   would create it")
         except Exception as exc:  # noqa: BLE001 - report and carry on with the next fixture
             failures += 1
