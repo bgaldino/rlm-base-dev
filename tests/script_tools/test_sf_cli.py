@@ -17,6 +17,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "usage-consumption" / "scripts"))
 # tests/ itself, for the shared harness (_harness.py).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 

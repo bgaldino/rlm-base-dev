@@ -8,8 +8,9 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "3.1.0"
+  version: "4.0.0"
   writes_org: "true"
+  destructive: "true"
   org_needs: "qb-catalog,usage-tools,billing-license,usage-management-license,rate-management-license"
   min_door: "knowledge"
   full_doors: "build"
@@ -33,6 +34,8 @@ that is not the one you configured. Assume nothing worked until a validator says
 Scenarios and worked arithmetic: `docs/guides/qb-consumption-demo-scenarios.md`.
 End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 
+`<skill_dir>` is the absolute path of the folder that holds this file.
+
 ## Quick Rules
 
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
@@ -49,14 +52,14 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Wait for the jobs.** One run starts the whole chain but returns early.
-   `python scripts/qb_usage.py orchestrate` waits for you.
+   `python3 "<skill_dir>/scripts/qb_usage.py" orchestrate` waits for you.
 5. **A commitment sale is three steps** — anchor, then commitment, then a
    `UsageCmtAssetRelatedObj` link. Without the link the commitment is inert.
 6. **A commitment PURP may carry ONLY `UsageCommitmentPolicyId`** — platform-enforced
    for `Commit` / `CommitmentQuantity` / `CommitmentSpend`.
 7. **Verify with a validator, not by reading numbers.** Offline:
    `python tests/test_qb_multicurrency_data.py`. Live:
-   `sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <alias>`.
+   `sf apex run --file "<skill_dir>/scripts/_shared/validateRatedUsage.apex" --target-org <alias>`.
 8. **Tear down with a convergent loop.** The usage graph's delete constraints are
    circular; no fixed order works.
 
@@ -65,6 +68,10 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 - **DO NOT** record usage into a period a run (by hand or daily) has closed — a `UsageSummary` at
   `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**, and the
   journals stay `Pending` forever with no error
+- **DO NOT** run `clearUsageData.apex` on any org but a disposable scratch org. It deletes the usage journals
+  (`UsageType = 'UsageManagement'`), `UsageSummary`, `UsageRatableSummary`, `UsageBillingPeriodItem` and
+  `UsageEntitlementEntry` rows of **every account in the org** (set `ACCOUNT_NAME` in a copy for one), and
+  the skill has no way to restore them
 - **DO NOT** expect `clearUsageData.apex` to reopen a closed period. It drains the
   summaries but the period state survives, so re-recording into the **same** period
   strands the journals exactly as above. Re-testing one period needs a full account
@@ -125,15 +132,16 @@ verify              → amount = qty × rate, commitment before grant
 ### 1. Build the asset — [building-usage-assets.md](references/building-usage-assets.md)
 
 Usage needs an asset carrying entitlements, and the interesting cases are
-**backdated** so a period has ended. `scripts/build_quote_to_asset.py` produces that
+**backdated** so a period has ended. `<skill_dir>/scripts/build_quote_to_asset.py` produces that
 state reproducibly. Read the sub-file before touching quote creation. Use Place, as
 the script does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
 
 ### 2. Record usage
 
 ```bash
-# edit MULTIPLIER / USAGE_DATE / ONLY_ACCOUNTS at the top of the script first
-sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
+# copy "<skill_dir>/scripts/_shared/consumeUsageProfile.apex" to your own folder, never edit the skill's file;
+# in the copy set MULTIPLIER / USAGE_DATE / ONLY_ACCOUNTS at the top first
+sf apex run --file "<your_folder>/consumeUsageProfile.apex" --target-org <alias>
 ```
 
 `USAGE_DATE` must be in a period past its wait. `MULTIPLIER` scales the declared profile —
@@ -142,7 +150,7 @@ sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ### 3. Orchestrate
 
 ```bash
-python scripts/qb_usage.py orchestrate --target-org <alias>   # --help lists the options
+python3 "<skill_dir>/scripts/qb_usage.py" orchestrate --target-org <alias>   # --help lists the options
 ```
 
 Rating is asynchronous and multi-stage, and zero pending journals means
@@ -174,14 +182,14 @@ Watch for batch failures; do not assume success —
 ### 4. Verify — [verification.md](references/verification.md)
 
 ```bash
-python scripts/qb_usage.py report --target-org <alias> [--accounts "Name" ...]
-sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <alias>
+python3 "<skill_dir>/scripts/qb_usage.py" report --target-org <alias> [--accounts "Name" ...]
+sf apex run --file "<skill_dir>/scripts/_shared/validateRatedUsage.apex" --target-org <alias>
 ```
 
 ### 5. Reset
 
 ```bash
-sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>   # org-wide, usage only
+sf apex run --file "<skill_dir>/scripts/_shared/clearUsageData.apex" --target-org <alias>   # org-wide, usage only
 ```
 
 Per-account, the in-org utility is `RLM_AccountUtilities.delAccountRelatedObjects`
@@ -232,7 +240,7 @@ Do **not** start by inspecting rates. Check ordering first:
    period past its wait with the usage recorded by then.
 4. Were the journals uploaded to the **anchor**, not the commitment?
 
-Then `python scripts/qb_usage.py report --target-org <alias>` to see what actually landed.
+Then `python3 "<skill_dir>/scripts/qb_usage.py" report --target-org <alias>` to see what actually landed.
 
 ### Example 2 — "Add a commitment product to the demo"
 
@@ -246,18 +254,7 @@ Then `python scripts/qb_usage.py report --target-org <alias>` to see what actual
 
 ### Example 3 — "Reset the demo org and start over"
 
-Pick the tool by what must survive:
-
-- **Clearing usage but keeping the assets** — only for a period **still open** (none settles yet):
-  `clearUsageData.apex` alone. It preserves `AssetRateCardEntry` by default —
-  those rows are created with the asset and are **not** recreated for an existing
-  one, so deleting them strands a rate-less asset. Set
-  `DELETE_ASSET_RATE_CARD_ENTRIES = true` only when reloading `qb-rates` or when
-  the assets are going away too.
-- **Re-testing the SAME period**: a usage clear is **not enough**.
-  Reset the account and rebuild the asset ([why](references/orchestration-and-reset.md#why-a-usage-clear-is-not-enough)).
-- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it does **not** delete `Asset` records.
-  Use the full per-account reset (`RLM_AccountUtilities`, or Account Utilities in the org) first.
+Pick the tool by what must survive: [which reset to use](references/orchestration-and-reset.md#which-reset-to-use).
 
 If a reset fails with a delete error, do not add another ordered delete step —
 confirm the teardown is a convergent loop and that no savepoint is discarding its
@@ -270,7 +267,7 @@ python tests/test_qb_multicurrency_data.py                  # the 18 offline inv
 python scripts/validate_sfdmu_v5_datasets.py                # plan v5 compliance
 python scripts/ai/check_plan_readme_consistency.py --strict  # plan README ↔ CSVs
 cci task run validate_multicurrency_rates --org <cci_alias> # live design+runtime
-sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <sf_alias_or_username>
+sf apex run --file "<skill_dir>/scripts/_shared/validateRatedUsage.apex" --target-org <sf_alias_or_username>
 ```
 
 Before a PR that touches usage data or behaviour, work through the
@@ -283,7 +280,7 @@ write below, as `N0`.
 
 - **Asset build** (`build_quote_to_asset.py`). Wait for: none; the script polls for the asset
   itself. Query `SELECT Account.Name, Product2.StockKeepingUnit, Status FROM Asset WHERE Product2.StockKeepingUnit IN ('QB-DB','QB-DB-TOKEN')`
-  and run `python scripts/qb_usage.py report --target-org <sf_alias_or_username>` (it lists the entitlement buckets).
+  and run `python3 "<skill_dir>/scripts/qb_usage.py" report --target-org <sf_alias_or_username>` (it lists the entitlement buckets).
   Expect exactly one anchor asset per requested account and SKU (a second is a leftover unless
   `--allow-existing-asset` made it) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
   in [verification.md](references/verification.md).

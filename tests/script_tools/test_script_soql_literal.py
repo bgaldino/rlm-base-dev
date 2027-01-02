@@ -60,13 +60,13 @@ for bad in ("", ID15[:14], ID18[:16], ID18[:17], ID18 + "A", ID18 + "\n", ID15 +
     check(f"is_record_id refuses {bad!r}", not is_record_id(bad))
 
 print("todo 502: each changed escaper gives soql_quote's result")
-qb = load("qb_usage", "scripts/qb_usage.py")
+qb = load("qb_usage", "skills/usage-consumption/scripts/qb_usage.py")
 check("qb_usage.soql_str", qb.soql_str(NASTY) == LIT, qb.soql_str(NASTY))
 ext = load("df_extract", "scripts/df_workshop/extract_workshop_quotes.py")
 check("extract_workshop_quotes.soql_str", ext.soql_str(NASTY) == LIT, ext.soql_str(NASTY))
 ins = load("df_insert", "scripts/df_workshop/insert_workshop_quotes.py")
 check("insert_workshop_quotes.soql_str", ins.soql_str(NASTY) == LIT, ins.soql_str(NASTY))
-bq = load("build_quote_to_asset", "scripts/build_quote_to_asset.py")
+bq = load("build_quote_to_asset", "skills/usage-consumption/scripts/build_quote_to_asset.py")
 check("build_quote_to_asset.soql_str", bq.soql_str(NASTY) == LIT, bq.soql_str(NASTY))
 check("build_quote_to_asset.esc (Apex literals)", f"'{bq.esc(NASTY)}'" == LIT, bq.esc(NASTY))
 cca = load("check_classification_attrs", "skills/product-catalog-loading/scripts/check_classification_attrs.py")
@@ -79,7 +79,7 @@ for module in ("context_service._client", "decision_tables._client",
     check(f"{module}.soql_literal", f"'{got}'" == LIT, got)
 
 print("todo 502: verify_backdated_billing quotes org Ids and refuses a non-Id argument")
-vb = load("verify_backdated_billing", "scripts/backdated_arc/verify_backdated_billing.py")
+vb = load("verify_backdated_billing", "skills/usage-consumption/scripts/verify_backdated_billing.py")
 vb.log = lambda msg: None
 check("soql_ids quotes each Id", vb.soql_ids([NASTY, ID18]) == f"{LIT},'{ID18}'", vb.soql_ids([NASTY, ID18]))
 sent = []

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit tests for scripts/backdated_arc/verify_backdated_billing.py (todo 246).
+"""Offline unit tests for skills/usage-consumption/scripts/verify_backdated_billing.py (todo 246).
 
 The org-facing steps need a live org; the pieces that decide PASS/FAIL do not:
 
@@ -26,7 +26,7 @@ import sys
 import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_PATH = os.path.join(_HERE, "..", "scripts", "backdated_arc", "verify_backdated_billing.py")
+_PATH = os.path.join(_HERE, "..", "skills", "usage-consumption", "scripts", "verify_backdated_billing.py")
 spec = importlib.util.spec_from_file_location("verify_backdated_billing", _PATH)
 vb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vb)
@@ -540,6 +540,8 @@ def builder_argv(org):
 
 argv = builder_argv("given-org")
 expect("the builder is called with --target-org and the org", argv[1:4], [vb.BUILDER, "--target-org", "given-org"])
+expect("the builder that is run is the one beside the verifier in the skill", os.path.realpath(argv[1]),
+       os.path.realpath(os.path.join(_HERE, "..", "skills", "usage-consumption", "scripts", "build_quote_to_asset.py")))
 
 
 # A dry run prints the fixed steps of its path and calls nothing that writes.

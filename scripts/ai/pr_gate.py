@@ -1141,8 +1141,8 @@ CHECKS = [
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
                   # harness_suites (tests/build_harness/test_execution.py), and
                   # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
-                  "scripts/sf_errors.py", "tests/script_tools/test_sf_cli.py", "scripts/qb_usage.py",
-                  "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
+                  "scripts/sf_errors.py", "tests/script_tools/test_sf_cli.py", "skills/usage-consumption/scripts/",
+                  "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
                   "skills/robot-testing/scripts/", "scripts/session_url.py",
                   "tests/test_approval_email_templates.py",

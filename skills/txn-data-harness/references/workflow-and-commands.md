@@ -147,11 +147,11 @@ Cleanup works from the run manifests, which only the folder they were written un
 find: from a plugin install, run from the same folder as the run, or set `RLM_OUTPUT_ROOT` to
 it. For copy-paste cleanup recipes, use `docs/guides/txn-data-harness.md`.
 
-## Adjacent tool: `scripts/build_quote_to_asset.py`
+## Adjacent tool: `skills/usage-consumption/scripts/build_quote_to_asset.py`
 
 Usage rating needs **assets carrying usage entitlements**, and the interesting cases
 are **backdated** so a billing period has actually ended — a state this harness does
-not produce. `scripts/build_quote_to_asset.py` builds that chain reproducibly
+not produce. `skills/usage-consumption/scripts/build_quote_to_asset.py` builds that chain reproducibly
 (Opportunity → Quote via Place Sales Transaction → Order via `createOrdersFromQuote`
 → activation → asset), then verifies the usage buckets.
 

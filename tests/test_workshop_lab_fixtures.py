@@ -38,7 +38,7 @@ def _load(name, rel):
 
 
 fx = _load("seed_lab_fixtures", "scripts/partner_workshop/seed_lab_fixtures.py")
-bq = _load("build_quote_to_asset", "scripts/build_quote_to_asset.py")
+bq = _load("build_quote_to_asset", "skills/usage-consumption/scripts/build_quote_to_asset.py")
 task = _load("rlm_workshop_fixtures", "tasks/rlm_workshop_fixtures.py")
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -140,7 +140,6 @@ def _fake_modules(**modules):
     """Stand in for txn_data_harness submodules: name -> namespace."""
     import importlib
     pkg = importlib.import_module("txn_data_harness")
-    # scripts/ stands first on the path here (build_quote_to_asset puts it there), and holds a folder of this name.
     assert pkg.__file__ and pkg.__file__.startswith(str(fx.HARNESS)), pkg
     saved = {}
     for short, fake in modules.items():
@@ -704,6 +703,11 @@ def _ramp_args_refused(cmd):
 
 
 def test_ramp_dates_pass_build_quote_to_asset():
+    builder = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "skills", "usage-consumption",
+                           "scripts", "build_quote_to_asset.py")
+    assert os.path.isfile(builder), builder
+    equal("the ramp command runs the skill's builder",
+          os.path.realpath(fx.ramp_command("python", "org", dt.date(2027, 1, 1))[1]), os.path.realpath(builder))
     day = dt.date(2027, 1, 1)
     refused = []
     while day < dt.date(2029, 1, 1):  # two years, across 29 February 2028

@@ -395,7 +395,7 @@ These work on an org and belong to the `usage-consumption` skill, which says whe
 
 | Tool | Purpose |
 |------|---------|
-| `python "<skill_dir>/../../scripts/qb_usage.py" audit \| report \| orchestrate` | Inspect usage config, report rated results, drive orchestration passes |
+| `qb_usage.py audit \| report \| orchestrate` | Inspect usage config, report rated results, drive orchestration passes |
 | `scripts/apex/consumeUsageProfile.apex` | Record the declared QB monthly profile against every anchor (`MULTIPLIER`, `USAGE_DATE`, `ONLY_ACCOUNTS`) |
 | `scripts/apex/validateRatedUsage.apex` | Assert `amount = qty × rate` and commitment-drains-before-grant |
 | `scripts/apex/clearUsageData.apex` | Convergent org-wide usage teardown |
