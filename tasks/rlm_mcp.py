@@ -105,9 +105,9 @@ PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
 # The GA Salesforce MCP Server access rows, activated alone by `-o salesforce_mcp_server True`
 # (prepare_mcp, mcp on and tso off). The platform_headless label is the one Setup shows
 # [Repo: skills/mcp-integration/references/salesforce-mcp-server.md]; the other two labels
-# are taken from their names [inferred], and a differing label only warns. All three rows were
-# activated this way and read back Active with McpServerId null. [Measured: 2027-01-01, 264.15
-# scratch org]
+# are taken from their names [inferred], and a differing label only warns. On a rerun all three
+# rows read back Active with McpServerId null: stored rows, not their first creation. [Measured:
+# 2027-01-01, 264.15 scratch org]
 SALESFORCE_MCP_SERVER: Tuple[Tuple[str, str], ...] = (
     ("platform_headless", "headless"),
     ("platform_sobject_reads", "sobject-reads"),
