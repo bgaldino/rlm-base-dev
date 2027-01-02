@@ -401,7 +401,7 @@ check("no suite is both claimed and excluded",
       not (set(pr_gate.EXCLUDED_SUITES) & pr_gate.CLAIMED_SUITES))
 check("a suite is never run twice — no dedicated check's suite is also in a bulk list",
       "tests/test_branch_scope.py" not in pr_gate.STDLIB_SUITES
-      and "tests/test_erd_doc_counts.py" not in pr_gate.STDLIB_SUITES)
+      and "tests/erd/test_erd_doc_counts.py" not in pr_gate.STDLIB_SUITES)
 
 # Whatever a check's argv is, it has to be an argv that *runs* the suites it names. `--collect-only`
 # is the sharpest example: pytest walks the files, reports what it found and exits 0 without running

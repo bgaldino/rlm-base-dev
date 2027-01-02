@@ -22,7 +22,7 @@ metadata:
 <!-- END GENERATED: needs -->
 
 Revenue Cloud v68.0 (Winter '27 / Release 264) — **265 objects, 4,290 platform fields, 1,111 relationships** across 9 domains.
-`tests/test_erd_doc_counts.py` holds these totals to `docs/erds/erd-data.json`.
+`tests/erd/test_erd_doc_counts.py` holds these totals to `docs/erds/erd-data.json`.
 
 The ERD reflects **canonical Revenue Cloud platform schema only**. Custom fields (any `__c` suffix, including project-deployed `RLM_*__c` and managed-package fields) are excluded by validation tooling so the schema stays platform-pure.
 
@@ -206,7 +206,7 @@ For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
 
 This skill is read-only reference; it writes nothing to an org.
 
-- `python "<skill_dir>/../../tests/test_erd_doc_counts.py"` passes: the headline counts and every per-domain count in this
+- `python "<skill_dir>/../../tests/erd/test_erd_doc_counts.py"` passes: the headline counts and every per-domain count in this
   skill and `references/domains/*.md` equal `docs/erds/erd-data.json`.
 - A named object or field resolves: `query_erd.py describe <Object>` lists it. A custom
   `__c` field is never in the ERD; check it with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.

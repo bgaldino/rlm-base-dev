@@ -7,7 +7,7 @@ This suite fails when any of that disagrees with the committed 264 describe snap
 (`scripts/erd/schema_diff/264-schema.json`), and carries a negative control for each gate so a gate that
 stopped firing is itself a failure.
 
-    python tests/test_erd_field_gate.py
+    python tests/erd/test_erd_field_gate.py
 
 Offline: it reads committed files only.
 """
@@ -19,10 +19,12 @@ import re
 import sys
 import tempfile
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ERD_DIR = os.path.join(REPO, "docs", "erds")
 SD = os.path.join(REPO, "scripts", "erd", "schema_diff")
 sys.path.insert(0, os.path.join(REPO, "scripts", "erd"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import build_erds  # noqa: E402
 import build_mermaid  # noqa: E402

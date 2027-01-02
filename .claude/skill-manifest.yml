@@ -1607,7 +1607,7 @@ foundations:
       api_version: v68.0
 
     erd_data:
-      # Counts are gated against docs/erds/erd-data.json by tests/test_erd_doc_counts.py;
+      # Counts are gated against docs/erds/erd-data.json by tests/erd/test_erd_doc_counts.py;
       # change them only by regenerating the ERD (docs/erds/README.md).
       path: docs/erds/erd-data.json
       query_cli: scripts/ai/query_erd.py
