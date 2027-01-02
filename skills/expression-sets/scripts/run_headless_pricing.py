@@ -11,8 +11,9 @@ procedures. Each procedure needs an active version.
 Inputs the helper fills in when the request does not carry them:
 
 * ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line: a line's own value, else
-  the header's when it is a non-empty string, else ``--pricebook`` / ``--currency``; the header keeps
-  its own only when it is a non-empty string. Without them ListPrice is empty and NetUnitPrice is 0.
+  the header's when it is a non-empty string, else ``--pricebook`` / ``--currency``; a header value
+  that is not a non-empty string is replaced by the option when one is given. Without them ListPrice
+  is empty and NetUnitPrice is 0.
 * ``ProductSellingModel`` on a line without one, read from the org: the line's
   ``PricebookEntry`` model, else the one model of the ``Product``'s active entries
   in the line's price book and currency (the book alone in a single-currency org). Without it the line
