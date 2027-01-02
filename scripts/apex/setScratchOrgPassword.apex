@@ -8,5 +8,5 @@
 //
 // Keep it one statement. The value is made where it is used, so no variable, debug line or request
 // holds it, and a refusal stops the build. The ending is for orgs whose policy asks for an upper case
-// letter and a symbol. tests/test_scratch_org_password.py checks this.
+// letter and a symbol. tests/setup_ui/test_scratch_org_password.py checks this.
 System.setPassword(UserInfo.getUserId(), EncodingUtil.convertToHex(Crypto.generateAesKey(256)) + 'A!');

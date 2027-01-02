@@ -23,7 +23,7 @@ its path is ever reported.
 shows "Change Your Password" instead of the page (``scripts/scratch_password.py``, shared with Playwright).
 
 Fetching the URL and redacting text are in ``scripts/session_url.py``, shared with the browser
-helpers that do not use Robot. Tests: ``tests/test_robot_session_url_logging.py``.
+helpers that do not use Robot. Tests: ``tests/robot_resources/test_robot_session_url_logging.py``.
 """
 
 import re

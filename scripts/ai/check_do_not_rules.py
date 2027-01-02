@@ -65,7 +65,7 @@ POST_UX_LOCAL = {"drift_report.json", "retrieve_scope.json"}
 MANIFEST = "assembly_manifest.json"
 
 # (export.json path, object API name) pairs that carry deleteOldData with the owner's approval. This check
-# refuses it on an Insert; tests/test_sfdmu_csv_expectation.py reads this list and refuses it on any operation.
+# refuses it on an Insert; tests/sfdmu/test_sfdmu_csv_expectation.py reads this list and refuses it on any operation.
 # None since mfg-aaf moved to Upsert (2026-12-25).
 APPROVED_INSERT_DELETE = set()
 

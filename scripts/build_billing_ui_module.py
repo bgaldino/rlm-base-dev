@@ -12,7 +12,7 @@ plus a handful of controllers) are hand-authored — see that directory's README
 
 Importing this module has no side effects: the build runs only under
 `if __name__ == "__main__"` (via main()), so the rename helpers can be unit-tested in
-isolation — see tests/test_build_billing_ui_module.py.
+isolation — see tests/ux/test_build_billing_ui_module.py.
 
 Overrides (env var or CLI arg), used by the tests so a run never touches the repo tree:
   RLM_BILLING_LWC_SRC / argv[1] — source bundle root (default extracted/maaron-billinglwc)

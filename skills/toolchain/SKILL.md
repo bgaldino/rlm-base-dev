@@ -175,13 +175,13 @@ the procedure and collect one report per machine.
 - `cci task run validate_setup -o auto_fix false -o auto_fix_robot false` reports no
   `Failed` line, and any `Warnings` are reported as findings (no org needed).
 - `python3 scripts/ai/gate_python.py` prints the gate interpreter and exits 0.
-- `python tests/test_toolchain_audit.py` passes after any change to the audit doc or
+- `python tests/toolchain/test_toolchain_audit.py` passes after any change to the audit doc or
   `scripts/ai/toolchain_audit.py`: every row names a check the script has, no table
   cell holds a command, and the script runs nothing that changes the machine. It also
   runs the §3 Node checks against a scratch HOME, with the guide's `~/.zshenv` NVM
   block, so a template edit that lets a nested shell change Node fails it (skipped
   without zsh and direnv).
-- `python tests/test_update_toolchain_node.py` passes after any change to the update
+- `python tests/toolchain/test_update_toolchain_node.py` passes after any change to the update
   script's Node or sf step (steps 3-4). It runs both against a fake nvm and stub
   `node`, `npm` and `sf`, offline: a `node` shim ahead of nvm's on PATH, only Node
   installed and no global moved, a failed pin, a failed `nvm install` and a Node
@@ -193,14 +193,14 @@ the procedure and collect one report per machine.
   command run as printed; only the old default's version; never a failure), and
   every `default` alias case (exact, floating, none, `system` directly or through
   an alias, with or without a system Node on PATH, already current).
-- `python tests/test_update_toolchain_setup_ui.py` passes after any change to the update script's
+- `python tests/toolchain/test_update_toolchain_setup_ui.py` passes after any change to the update script's
   step 8 or to `tasks/setup_ui_utils.py`: `.venv-ui` is created in the main checkout only, not when
   `RLM_SETUP_UI_PYTHON` is set or Git names no main checkout. When that install or its final
   check fails, the script names the command to run, goes on, and fails after step 9. An environment
   that fails the final check stays there. Each one that the script rebuilds gets its browser again;
   when that fails, the script only warns, and step 9 (`validate_setup`) decides, by the environment
   that the checkout uses.
-  `python tests/test_setup_ui.py` covers which environment a checkout uses.
+  `python tests/setup_ui/test_setup_ui.py` covers which environment a checkout uses.
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);

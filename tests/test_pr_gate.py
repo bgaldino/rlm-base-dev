@@ -394,7 +394,7 @@ check("every exclusion states a reason",
 # only mechanism that puts the decision in front of a reviewer. Laundering one from STDLIB_SUITES
 # into EXCLUDED_SUITES with a plausible-sounding reason was otherwise a green, silent edit.
 check("the set of suites held outside the gate is the reviewed one",
-      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh", "tests/test_setup_ui_browser.py"},
+      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh", "tests/setup_ui/test_setup_ui_browser.py"},
       "edit EXCLUDED_SUITES here and in pr_gate.py together: "
       f"{sorted(pr_gate.EXCLUDED_SUITES)}")
 check("no suite is both claimed and excluded",
@@ -4349,7 +4349,7 @@ for _rel in ("tools/helper.pyc", "root.pyc", "docs/a/__pycache__/marker.txt", "_
 for _rel in ("docs/a/__pycache__old/marker", "docs/a.pyc.md"):
     check(f"the look-alike {_rel} does not select skill_packaging", not pr_gate.selects(_sp, [_rel]), _rel)
 
-# tests/test_sfdmu_csv_expectation.py walks the whole of `skills/`. The enumeration below cannot see
+# tests/sfdmu/test_sfdmu_csv_expectation.py walks the whole of `skills/`. The enumeration below cannot see
 # that read: named_paths() keeps a slash-free name only when it is a root-level file, and `skills` is
 # a folder. So the selection is asserted here, with a path no narrower trigger would match.
 _sce = check_named("sfdmu_csv_expectation")
@@ -4377,7 +4377,7 @@ NOT_INPUTS = {
         # this passed locally and failed in CI until it was declared.
         ".git/config.worktree": "the per-worktree config of the same throwaway repo (todo 237)",
     },
-    "tests/test_setup_ui.py": {
+    "tests/setup_ui/test_setup_ui.py": {
         "robot/rlm-base/tests": "named only to assert the Revenue Insights task never runs a Robot suite",
     },
     "tests/test_build_skills_zip.py": {

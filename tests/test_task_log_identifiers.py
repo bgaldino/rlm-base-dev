@@ -115,7 +115,7 @@ class ScriptWrapperTest(LogCase):
 
 
 class SfdmuTest(LogCase):
-    """The lines a scratch org reaches. The load and extract commands: tests/test_sfdmu_id_lookup_wiring.py."""
+    """The lines a scratch org reaches. The load and extract commands: tests/sfdmu/test_sfdmu_id_lookup_wiring.py."""
 
     def task(self, class_name, options=None):
         sfdmu = load("rlm_sfdmu")

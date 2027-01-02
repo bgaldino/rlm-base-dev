@@ -46,7 +46,7 @@ def _check(passes, readme_rows, extra_readme_lines=None, csvs=None, export_optio
     """Materialize a synthetic plan dir (export.json + README.md [+ CSVs]) and run check_plan().
 
     `passes` is a list of objectSets, each a list of object configs — same shape
-    tests/test_sfdmu_csv_expectation.py uses, so a case can put the same object in more than one
+    tests/sfdmu/test_sfdmu_csv_expectation.py uses, so a case can put the same object in more than one
     pass. `readme_rows` are literal object-table row strings (built by `_row()`, or a raw ignore-
     marker row); `extra_readme_lines` go anywhere else in the file (e.g. an OMIT_MARKER).
     """

@@ -89,7 +89,7 @@ jobs:
           # Move the pin by a live test:
           # change the version and apply (or re-apply) the `ci:prepare-org` label.
           # Whatever it moves to stays on the major line pinned in .nvmrc
-          # (tests/test_node_line.py checks they agree).
+          # (tests/toolchain/test_node_line.py checks they agree).
           node-version: "26.14.0"
 
       - name: Cache npm download cache

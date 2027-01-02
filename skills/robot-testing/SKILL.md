@@ -51,7 +51,7 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 - **Never add a keyword that reads the page URL**, because mid-login it can still be a frontdoor URL. That covers `Get Location(s)`, `Location Should ...`, `Wait Until Location ...`, `Log Location`, `Get Source`/`Log Source`, `Get/Add/Delete Cookie(s)`, `Switch/Close Window`, `Get Window Titles/Names/Identifiers/Handles`, JS `location.href/search/hash` and `document.URL`, and every keyword that finds an element by an `a`/`img`/`input` tag (`Click Link/Image/Button`, `Mouse Down On Link/Image`, `Page Should (Not) Contain Link/Image/Button/Checkbox/Radio Button/Textfield`, `Select/Unselect Checkbox`, `Checkbox Should (Not) Be Selected`, `Textfield Should Contain`, `Textfield Value Should Be`). Use `Click Element` or similar with an `id:`/`css:`/`xpath:` locator, and read the URL through `Get Record Id From Current Url` / `Current Url Should Be Record Page`.
 - **Never set a `loglevel` other than `TRACE`/`NONE`** on a SeleniumLibrary keyword that has one: a failed check writes the page source at any level the run records. Do not run suites with `--loglevel TRACE` against a real org.
 - `REVENUE_SETTINGS_URL` has no default (no committed org host): pass it only for a run without `ORG_ALIAS`. It, like an explicit `url=` argument, is logged as given: it must be a plain page URL, never a frontdoor/`sid=`/`otp=` one.
-- Check with `python tests/test_robot_session_url_logging.py` (no org; gated by `pr_gate.py`), and run `python scripts/ai/check_robot_session_urls.py [results dir ...]` on the results of every live run you cite as verification.
+- Check with `python tests/robot_resources/test_robot_session_url_logging.py` (no org; gated by `pr_gate.py`), and run `python scripts/ai/check_robot_session_urls.py [results dir ...]` on the results of every live run you cite as verification.
 
 **Read [`session-urls.md`](references/session-urls.md) before you** add or change a navigation, URL-reading or log-level keyword, or turn on browser tracing, and when either check fails: the full list of forbidden keywords, what the test flags and cannot see, and why `Set Log Level NONE` is not enough.
 
@@ -155,7 +155,7 @@ stock Chrome's renderer crashes on Setup pages; see
 a major-version mismatch (FAIL when the browser is overridden, WARN otherwise), a browser override
 with no driver set (WARN) and an override that does not run cleanly (FAIL).
 
-**ChromeDriver 158+ and LWC synthetic shadow (2026-11).** ChromeDriver 158 (verified through 159) checks elements against its own saved copy of `window.ShadowRoot`, which Lightning replaces, so any WebDriver XPath lookup (or script return) that includes an element in a synthetic shadow tree raises `StaleElementReferenceException`. The browser version does not matter. Every browser the resources open calls `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`) right after `Create Webdriver`; it registers a script for each new document that points ChromeDriver back at the page's `window.ShadowRoot`. A new browser-open keyword must call it too (`tests/test_validate_setup_chrome.py` sweeps `E2ECommon.robot` and `SetupToggles.robot` for it). No Chrome pin is needed.
+**ChromeDriver 158+ and LWC synthetic shadow (2026-11).** ChromeDriver 158 (verified through 159) checks elements against its own saved copy of `window.ShadowRoot`, which Lightning replaces, so any WebDriver XPath lookup (or script return) that includes an element in a synthetic shadow tree raises `StaleElementReferenceException`. The browser version does not matter. Every browser the resources open calls `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`) right after `Create Webdriver`; it registers a script for each new document that points ChromeDriver back at the page's `window.ShadowRoot`. A new browser-open keyword must call it too (`tests/toolchain/test_validate_setup_chrome.py` sweeps `E2ECommon.robot` and `SetupToggles.robot` for it). No Chrome pin is needed.
 
 ---
 
@@ -181,7 +181,7 @@ Selenium; `<skill_dir>` is the absolute path of the folder that holds this file)
   it is never verification of a behavioral change (see **Verification**).
 - `python scripts/ai/check_robot_session_urls.py <results dir>` exits 0 on the Robot results of a
   live run (no session URL in `output.xml` or `log.html`). Name the folder: only then does an empty one fail.
-- `python tests/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
+- `python tests/toolchain/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
   (no org) reports the Chrome and driver pair.
 - Review: no `//` in Robot JavaScript, no authenticated URL in a variable or argument, and a
   new browser-open keyword calls `Allow Synthetic Shadow Element References`.
