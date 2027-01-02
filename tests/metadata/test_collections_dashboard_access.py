@@ -7,14 +7,14 @@ must name the page, and the page the component. The page,
 tab and permission set ship together in unpackaged/post_billing_ui (billing_ui), so none of
 them may reference metadata from a bundle that can be off while billing_ui is on.
 
-Stdlib only; the gate runs it as `python tests/test_collections_dashboard_access.py`.
+Stdlib only; the gate runs it as `python tests/metadata/test_collections_dashboard_access.py`.
 """
 import re
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = REPO_ROOT / "unpackaged" / "post_billing_ui"
 NS = {"sf": "http://soap.sforce.com/2006/04/metadata"}
 COMPONENT = BUNDLE / "lwc" / "rlmCollectionsDashboard"

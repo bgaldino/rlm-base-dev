@@ -759,7 +759,7 @@ CHECKS = [
     ),
     dict(
         name="repo_paths_shared",
-        cmd=["python", "tests/test_repo_paths.py"],
+        cmd=["python", "tests/script_tools/test_repo_paths.py"],
         # The shared git-tracking helpers (scripts/repo_paths.py, pack 167 — one copy of
         # "which of these paths does git track", now used by both the plan-README gate and
         # diff_schemas.py's --impact report) plus the diff_schemas object-name parsing fix
@@ -769,7 +769,7 @@ CHECKS = [
         # diff_schemas caller it loads, the sfdmu_export parser diff_schemas delegates to,
         # and the suite itself. This is also the only check that runs on a diff_schemas edit.
         triggers=["tests/_harness.py", "scripts/repo_paths.py", "scripts/erd/schema_diff/diff_schemas.py",
-                  "scripts/sfdmu_export.py", "tests/test_repo_paths.py"],
+                  "scripts/sfdmu_export.py", "tests/script_tools/test_repo_paths.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -1022,11 +1022,11 @@ CHECKS = [
                   "config/org_needs.json",
                   # tests/test_large_stx_favorites.py loads the shipped Favorite file.
                   "config/large_stx_favorites.json",
-                  # tests/test_mfg_component_names.py reads the manufacturing folders in these, and
-                  # tests/test_collection_plan_page_fields.py a page template in the first.
+                  # tests/metadata/test_mfg_component_names.py reads the manufacturing folders in these, and
+                  # tests/metadata/test_collection_plan_page_fields.py a page template in the first.
                   "templates/flexipages/standalone/", "templates/layouts/", "templates/objects/",
                   "templates/applications/conditional/",
-                  # tests/test_collections_dashboard_access.py reads this app patch.
+                  # tests/metadata/test_collections_dashboard_access.py reads this app patch.
                   "templates/applications/patches/billing_ui/",
                   # tests/test_deploy_expression_sets.py reads it: what it excludes
                   # is never deployed, so the read-back must not expect it.
@@ -1134,14 +1134,14 @@ CHECKS = [
                   "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
-                  # branches tests/test_sf_cli.py imports and exercises: the template scripts' sites in
+                  # branches tests/script_tools/test_sf_cli.py imports and exercises: the template scripts' sites in
                   # skills/document-generation/scripts/ (3), the MCP skill's mcp_org.py, robot-testing's ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
                   # harness_suites (tests/build_harness/test_execution.py), and
                   # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
-                  "scripts/sf_errors.py", "tests/test_sf_cli.py", "skills/usage-consumption/scripts/",
+                  "scripts/sf_errors.py", "tests/script_tools/test_sf_cli.py", "skills/usage-consumption/scripts/",
                   "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
                   "skills/robot-testing/scripts/", "scripts/session_url.py",
@@ -1208,14 +1208,14 @@ CHECKS = [
     dict(
         name="yaml_offline_suites",
         cmd=["python", "tests/test_decision_table_tasks.py",
-             "tests/test_cumulusci_when_guards.py",
+             "tests/metadata/test_cumulusci_when_guards.py",
              "tests/test_deactivate_changed_decision_tables.py",
              "tests/test_clm_clause_sets.py",
              "tests/test_fulfillment_scope_tolerance.py",
              "tests/test_enable_dro_fallout_jeopardy.py",
              "tests/test_enable_revenue_insights.py",
              "tests/test_skill_manifest_audit.py",
-             "tests/test_report_org_needs.py",
+             "tests/script_tools/test_report_org_needs.py",
              "tests/test_prepare_constraints_validation.py",
              "tests/doc_snapshot/test_doc_snapshot_presets.py",
              "tests/doc_snapshot/test_snapshot_guard.py",
@@ -1225,8 +1225,8 @@ CHECKS = [
              "tests/test_external_credentials.py",
              "tests/test_access_catalog.py",
              "tests/test_guided_selling_access.py",
-             "tests/test_brand_independence.py",
-             "tests/test_flag_rules.py",
+             "tests/metadata/test_brand_independence.py",
+             "tests/metadata/test_flag_rules.py",
              "tests/sfdmu/test_load_order.py",
              "tests/sfdmu/test_audit_data_plans.py",
              "tests/build_stamp/test_build_stamp.py",
@@ -1242,7 +1242,7 @@ CHECKS = [
                   # test_prepare_constraints_validation.py asserts the shipped model sets under here.
                   "datasets/constraints/",
                   "tests/test_decision_table_tasks.py",
-                  "tests/test_cumulusci_when_guards.py",
+                  "tests/metadata/test_cumulusci_when_guards.py",
                   "tests/test_deactivate_changed_decision_tables.py",
                   "tests/test_clm_clause_sets.py",
                   "unpackaged/pre/5_decisiontables/",
@@ -1255,7 +1255,7 @@ CHECKS = [
                   # test_report_org_needs.py reads the registry (config/, below), every skill's metadata
                   # and cumulusci.yml, through the generator and the org reader.
                   "scripts/report_org_needs.py", "scripts/ai/generate_skill_manifest.py",
-                  "scripts/verify_org_state.py", "skills/", "tests/test_report_org_needs.py",
+                  "scripts/verify_org_state.py", "skills/", "tests/script_tools/test_report_org_needs.py",
                   # Those two import these when they start.
                   "scripts/_output_root.py", "scripts/soql_literal.py", "scripts/ai/analyze_agent_tooling.py",
                   "tests/test_prepare_constraints_validation.py",
@@ -1267,10 +1267,10 @@ CHECKS = [
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
                   # the manufacturing product plan names with the bundle that ships them.
                   "templates/", "datasets/sfdmu/qb/", "datasets/sfdmu/mfg/en-US/mfg-pcm/",
-                  "tests/test_brand_independence.py",
+                  "tests/metadata/test_brand_independence.py",
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
-                  "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
+                  "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/metadata/test_flag_rules.py",
                   # test_load_order.py compares the custom fields every plan fills with those deployed before it.
                   "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/sfdmu/test_load_order.py",
                   # test_flag_rules.py also compares the guided selling answers with the product values and the index fields.
@@ -1350,17 +1350,18 @@ CHECKS = [
     ),
     dict(
         name="docgen_suite",
-        # A pytest-style suite directly under tests/ (the harness directories below hold ~30
-        # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
-        # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
-        # (before that, a direct run exited 0 having run nothing).
+        # Two pytest-style suites, one directly under tests/ and one in tests/metadata/ (the harness
+        # directories below hold ~30 more). The first's tests are methods of `class Test…` bodies and
+        # the second's are plain pytest functions, so both are invoked through pytest; each `__main__`
+        # hands its file to pytest.main, so running a file directly with `python` works too (before
+        # that, a direct run exited 0 having run nothing).
         # test_docgen_template_tokens.py compares the shipped templates with their data mappers.
-        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/metadata/test_docgen_template_tokens.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: the template generate and manage scripts import it for their sf failure text.
         triggers=["skills/document-generation/scripts/",
-                  "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py",
+                  "tests/test_docgen_helpers.py", "tests/metadata/test_docgen_template_tokens.py",
                   "unpackaged/post_docgen/", "unpackaged/post_manufacturing_docgen/", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py", "scripts/sf_token.py"],
         deps=["pytest"], gating=True,
@@ -1476,14 +1477,14 @@ CHECKS = [
         # its prepare_billing wiring; it patches requests.post, so requests is a dependency.
         name="billing_portal_suites",
         cmd=["python", "-m", "pytest", "-q",
-             "tests/test_billing_portal_config.py",
+             "tests/metadata/test_billing_portal_config.py",
              "tests/test_generate_cci_reference.py",
              "tests/test_create_invoice_schedulers.py"],
         # pyproject.toml sets [tool.pytest.ini_options], so a collection change there must select
         # this pytest-driven check rather than let it land unexercised.
         triggers=["cumulusci.yml", "scripts/ai/generate_cci_reference.py",
                   "unpackaged/post_billing_portal/",
-                  "tests/test_billing_portal_config.py",
+                  "tests/metadata/test_billing_portal_config.py",
                   "tests/test_generate_cci_reference.py", "pyproject.toml",
                   "tasks/rlm_billing.py", "tasks/soql_utils.py",
                   "datasets/sfdmu/qb/en-US/qb-billing/InvoiceSchedulers.json",
@@ -1530,20 +1531,20 @@ CHECKS = [
 # and fail it for a reason that has nothing to do with the change. `unlisted_suites()`
 # reports anything in tests/ that no check claims, so adding one is not silently ignored.
 STDLIB_SUITES = [
-    "tests/test_add_product_sentences.py",
+    "tests/metadata/test_add_product_sentences.py",
     "tests/test_agent_launch_checks.py",
     "tests/test_agents_common.py",
     "tests/robot_resources/test_analytics_setup_helper.py",
-    "tests/test_billing_flow_copies.py",
-    "tests/test_billing_ledger_rules.py",
-    "tests/test_bsg_modal_dates_source.py",
+    "tests/metadata/test_billing_flow_copies.py",
+    "tests/metadata/test_billing_ledger_rules.py",
+    "tests/metadata/test_bsg_modal_dates_source.py",
     "tests/ux/test_build_billing_ui_module.py",
     "tests/build_stamp/test_build_info_metadata.py",
     "tests/build_stamp/test_rlm_stamp_commit.py",
     "tests/test_build_quote_ramp_args.py",
     "tests/test_build_skills_zip.py",
-    "tests/test_collection_plan_page_fields.py",
-    "tests/test_collections_dashboard_access.py",
+    "tests/metadata/test_collection_plan_page_fields.py",
+    "tests/metadata/test_collections_dashboard_access.py",
     "tests/toolchain/test_check_node_ca.py",
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
@@ -1560,10 +1561,10 @@ STDLIB_SUITES = [
     "tests/test_check_sfdmu_layering.py",
     "tests/sfdmu/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
-    "tests/test_mfg_billing_names.py",
-    "tests/test_mfg_flow_faults.py",
-    "tests/test_mfg_component_names.py",
-    "tests/test_mfg_model_values.py",
+    "tests/metadata/test_mfg_billing_names.py",
+    "tests/metadata/test_mfg_flow_faults.py",
+    "tests/metadata/test_mfg_component_names.py",
+    "tests/metadata/test_mfg_model_values.py",
     "tests/test_amend_past_date_confirm.py",
     "tests/test_new_quote_flow.py",
     "tests/test_asset_lifecycle_flows.py",
@@ -1602,7 +1603,7 @@ STDLIB_SUITES = [
     "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
     "tests/test_org_truth.py",
-    "tests/test_output_root.py",
+    "tests/script_tools/test_output_root.py",
     "tests/test_patch_liable_summary_dpe.py",
     "tests/sfdmu/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
@@ -1620,15 +1621,15 @@ STDLIB_SUITES = [
     "tests/test_rlm_enable_change_data_capture.py",
     "tests/robot_resources/test_robot_salesforce_api_auth.py",
     "tests/test_run_as_probe.py",
-    "tests/test_script_soql_literal.py",
-    "tests/test_sf_rest.py",
+    "tests/script_tools/test_script_soql_literal.py",
+    "tests/script_tools/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
     "tests/setup_ui/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/sfdmu/test_sfdmu_id_lookups.py",
     "tests/sfdmu/test_sfdmu_csv_line_endings.py",
     "tests/sfdmu/test_sfdmu_conditional_steps.py",
-    "tests/test_sf_token.py",
+    "tests/script_tools/test_sf_token.py",
     "tests/doc_snapshot/test_snapshot_attribution.py",
     "tests/doc_snapshot/test_snapshot_dev_guide.py",
     "tests/doc_snapshot/test_snapshot_help.py",
@@ -1645,7 +1646,7 @@ STDLIB_SUITES = [
     "tests/toolchain/test_validate_setup_pipx.py",
     "tests/toolchain/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
-    "tests/test_verify_org_state.py",
+    "tests/script_tools/test_verify_org_state.py",
     "tests/test_workshop_lab_fixtures.py",
 ]
 
@@ -1663,7 +1664,7 @@ REQUESTS_SUITES = [
     "tests/test_project_api_version.py",
     "tests/test_repair_pricing_schedules_toggle.py",
     "tests/test_rlm_mcp_configure.py",
-    "tests/test_sf_cli.py",
+    "tests/script_tools/test_sf_cli.py",
     "tests/test_soql_option_hardening.py",
     "tests/test_task_log_identifiers.py",
 ]

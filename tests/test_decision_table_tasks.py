@@ -48,7 +48,7 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 # a run that stops early and a check after the summary, which this file's hand-built accounting
 # was hardened against over eleven review rounds. `expected` keeps the exact count (completeness,
 # not just completion): raise it when you add checks. 199 = the 200 checks left after the
-# cumulusci.yml when: lint moved to tests/test_cumulusci_when_guards.py; the old terminal
+# cumulusci.yml when: lint moved to tests/metadata/test_cumulusci_when_guards.py; the old terminal
 # sentinel check is gone, since finish() is now what proves the run reached the end.
 harness = Harness("decision-table task", expected=199)
 check = harness.check
@@ -841,7 +841,7 @@ when = commerce[0].get("when", "") if commerce else ""
 # Use that engine when it is importable so the check is faithful. Python `eval` is the
 # fallback, and the two differ in a way that matters: Jinja2 resolves an unknown attribute
 # to a falsy Undefined and raises nothing, while `eval` raises AttributeError. The
-# unknown-flag check in tests/test_cumulusci_when_guards.py closes that gap in BOTH engines,
+# unknown-flag check in tests/metadata/test_cumulusci_when_guards.py closes that gap in BOTH engines,
 # across every flow, which is why it is not optional.
 try:
     from jinja2.sandbox import ImmutableSandboxedEnvironment
@@ -912,7 +912,7 @@ else:
     )
 
 # The repo-wide cumulusci.yml when: guard lint that used to follow here is now
-# tests/test_cumulusci_when_guards.py (todo 568).
+# tests/metadata/test_cumulusci_when_guards.py (todo 568).
 
 # ---------------------------------------------------------------------------
 # 5. Operator-facing text must not contradict the flow.

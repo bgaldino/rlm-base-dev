@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 PLATFORM_MAPPERS = {"BillingDocumentGenerationTransformInvoiceDetails"}  # not in the repository

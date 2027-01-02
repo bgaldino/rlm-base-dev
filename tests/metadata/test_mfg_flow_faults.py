@@ -37,18 +37,20 @@ Rules, most of them broken before, none of which gives an error at deploy time:
   step, so a Finish there completed it with no service contract. After a failed read there is no
   screen to go back to either, so that one has no footer.
 
-Run from the repo root: python tests/test_mfg_flow_faults.py (no org, no dependencies).
+Run from the repo root: python tests/metadata/test_mfg_flow_faults.py (no org, no dependencies).
 """
+import os
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from _harness import Harness  # noqa: E402
 
 harness = Harness("mfg flow faults")
 check = harness.equal
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 FLOWS = REPO / "unpackaged/post_manufacturing/flows_and_actions/flows"
 RCA = REPO / "unpackaged/post_manufacturing_core/permissionsets/RLM_MFG_RCA.permissionset-meta.xml"
 NS = "{http://soap.sforce.com/2006/04/metadata}"

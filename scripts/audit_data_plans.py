@@ -113,7 +113,7 @@ KNOWN_FINDINGS: Dict[Tuple[str, str, str, str], str] = {
                                                      "RebateProgramPayoutPeriod")))
        for obj in objs},
     # Custom fields that only the mfg_guidedselling flag deploys, with the plan that fills them, so
-    # the qb-org describe lacks them. tests/test_flag_rules.py compares the plan's values with the fields.
+    # the qb-org describe lacks them. tests/metadata/test_flag_rules.py compares the plan's values with the fields.
     **{("mfg/en-US/mfg-guidedselling-products", "Product2", "unknown-field", f"RLM_MFG_{field}__c"):
        "deployed only with mfg_guidedselling, not in the qb-org describe"
        for field in ("Generator_Application", "Emission_Certification", "Seismic_Certification",

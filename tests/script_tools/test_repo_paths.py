@@ -19,7 +19,7 @@ the two behaviors pack 167 CHANGED in `diff_schemas.py`:
 Builds a hermetic git repo in a tempdir (same pattern as
 test_check_plan_readme_discovery.py), never touching this checkout's git state.
 
-Run: `python tests/test_repo_paths.py` (offline, no org; spawns git in a
+Run: `python tests/script_tools/test_repo_paths.py` (offline, no org; spawns git in a
 throwaway tempdir, no network).
 """
 from __future__ import annotations
@@ -32,8 +32,10 @@ import subprocess
 import sys
 import tempfile
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import repo_paths as rp  # noqa: E402
 

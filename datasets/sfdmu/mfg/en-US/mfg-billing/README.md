@@ -39,7 +39,7 @@ sf data query --query "SELECT Name, Status, CanChangeBillingFrequency FROM Billi
 ## Ledger rules
 
 Every account and rule here is also in `qb-billing`, value for value (it has more accounts, and an intercompany rule), so the two sets
-agree on these records (`tests/test_billing_ledger_rules.py`). Accounts match on `AccountingCode`; the platform builds an account's `Name` from its code and name.
+agree on these records (`tests/metadata/test_billing_ledger_rules.py`). Accounts match on `AccountingCode`; the platform builds an account's `Name` from its code and name.
 
 What a US invoice line credits, and a credit memo line or a void debits:
 

@@ -1,6 +1,6 @@
 """A build with quantumbit off must complete: nothing that runs without the flag may need the QuantumBit bundle.
 
-    python tests/test_brand_independence.py
+    python tests/metadata/test_brand_independence.py
 
 Reads cumulusci.yml, the deployed folders, the page templates, and the qb and mfg product plans. No org needed.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
 
 from tasks import access_catalog as ac  # noqa: E402

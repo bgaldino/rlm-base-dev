@@ -22,7 +22,7 @@
   with an unverified receipt, or with a message on stderr and no receipt file; a pass stays 0 and a
   mismatch 1, also when nothing reads their output.
 
-The other cases run the real read_org against a patched subprocess.run. Run: `python tests/test_verify_org_state.py`.
+The other cases run the real read_org against a patched subprocess.run. Run: `python tests/script_tools/test_verify_org_state.py`.
 """
 from __future__ import annotations
 
@@ -39,11 +39,13 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 spec = importlib.util.spec_from_file_location("vos", REPO / "scripts" / "verify_org_state.py")
 M = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(M)
 
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("verify org state")
