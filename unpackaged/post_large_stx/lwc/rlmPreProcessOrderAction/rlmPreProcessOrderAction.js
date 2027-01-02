@@ -13,6 +13,10 @@ const PRICING_POLL_CAP = 60; // ~2.5 minutes per reprice leg
 const MAX_REPRICE_ATTEMPTS = 2; // re-reprices after the first kick (3 total)
 const STABLE_POLLS_REQUIRED = 3; // committed must hold this many consecutive polls
 const BACKOFF_TICKS = [1, 2, 4]; // poll intervals to wait before each re-reprice (~2.5/5/10s)
+// startPreprocess returns this phase when the user lacks the read or edit access the reprice needs.
+// A retry cannot grant it, so the action stops at once instead of retrying.
+const ACCESS_REFUSED_PHASE = "access_refused";
+const SERVER_ERROR_PREFIX = "Preprocess error: ";
 
 export default class RlmPreProcessOrderAction extends LightningElement {
   _recordId;
@@ -40,6 +44,10 @@ export default class RlmPreProcessOrderAction extends LightningElement {
   @track message;
   @track messageVariant = "info"; // info | success | error
   @track progressText;
+  // From startPreprocess: why no order product was sent the exclude treatment.
+  // Shown until the next accepted start or Prepare for Activation click;
+  // Activate Order and auto-activate leave it.
+  @track notice;
 
   _requestId;
   _pollHandle;
@@ -132,6 +140,7 @@ export default class RlmPreProcessOrderAction extends LightningElement {
   async handlePrepare() {
     this.clearPolling();
     this.running = true;
+    this.notice = undefined;
     this._repriceAttempt = 0;
     this._preprocessEnqueued = false;
     await this.kickReprice();
@@ -147,10 +156,16 @@ export default class RlmPreProcessOrderAction extends LightningElement {
     try {
       const res = JSON.parse(await startPreprocess({ orderId: this.recordId }));
       if (!res.success) {
+        if (res.phase === ACCESS_REFUSED_PHASE) {
+          this.handleAccessRefused(res.errorMessage);
+          return;
+        }
         // Synchronous reprice reject counts as a failed attempt (bounded retry).
         this.handleRepriceFailure(res.errorMessage || "Reprice failed to start.");
         return;
       }
+      // Each accepted start replaces the notice: a retry that finds one match clears an earlier warning.
+      this.notice = res.notice || undefined;
       if (res.phase === "ready_to_enqueue") {
         // Standard order: no pricing wait needed.
         await this.enqueueAndPoll();
@@ -161,6 +176,22 @@ export default class RlmPreProcessOrderAction extends LightningElement {
     } catch (e) {
       this.handleRepriceFailure(this.errText(e));
     }
+  }
+
+  // The user lacks the access the reprice needs: nothing was sent, and a retry would be refused the same way.
+  handleAccessRefused(msg) {
+    this.clearPolling();
+    this._stableCommittedPolls = 0;
+    this.running = false;
+    this.progressText = undefined;
+    let reason = msg || "You need access to this order and its billing treatments to prepare it for activation.";
+    if (reason.startsWith(SERVER_ERROR_PREFIX)) {
+      reason = reason.substring(SERVER_ERROR_PREFIX.length);
+    }
+    this.setMessage(
+      "This order was not prepared: " + reason + " Ask an administrator for that access, then try again.",
+      "error",
+    );
   }
 
   // Bounded re-reprice with backoff; gives up after MAX_REPRICE_ATTEMPTS.
