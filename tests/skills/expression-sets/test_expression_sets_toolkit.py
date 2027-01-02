@@ -3572,12 +3572,17 @@ def test_headless_fills_selling_model():
             rows = entries if self.multi_currency else [
                 {k: v for k, v in e.items() if k != "CurrencyIsoCode"}
                 for e in entries if e["CurrencyIsoCode"] == "USD"]
+            # Only the selected columns come back, as from the org, so a column dropped from a SELECT shows.
+            cols = {c.strip().split(".")[0] for c in q.split("SELECT ", 1)[1].split(" FROM ", 1)[0].split(",")}
+
+            def project(found):
+                return [{k: v for k, v in e.items() if k in cols} for e in found]
             if "FROM PricebookEntry WHERE Id IN" in q:  # SOQL matches a 15- or 18-character id
-                return [e for e in rows if f"'{e['Id'][:15]}" in q]
+                return project([e for e in rows if f"'{e['Id'][:15]}" in q])
             if "FROM PricebookEntry" in q:  # the query's own filters, so dropping one shows
-                return [e for e in rows if f"'{e['Product2Id']}'" in q
-                        and (e["IsActive"] or "IsActive = true" not in q)
-                        and (e["ProductSellingModelId"] or "ProductSellingModelId != null" not in q)]
+                return project([e for e in rows if f"'{e['Product2Id']}'" in q
+                                and (e["IsActive"] or "IsActive = true" not in q)
+                                and (e["ProductSellingModelId"] or "ProductSellingModelId != null" not in q)])
             raise AssertionError(q)
 
     class _Single(_T):
