@@ -1229,6 +1229,8 @@ class BuildManagerApp(App[None]):
 
         `everything` handles them all, for when the run is over, and then shows no output lines.
         """
+        if not everything and self._output_screen is not None and not self._output_screen.is_mounted:
+            return  # it is still building its controls: the events wait, in order, for the next tick
         until = time.monotonic() + 0.1
         while everything or time.monotonic() < until:
             try:
