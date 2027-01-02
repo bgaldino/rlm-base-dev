@@ -542,8 +542,10 @@ def main(argv=None) -> int:
     p.add_argument("--procedure", required=True, help="Pricing procedure API name.")
     p.add_argument("--request", required=True, help="JSON file: {header, lines}.")
     p.add_argument("--pricebook",
-                   help="Pricebook2 Id for a header without one (a line without one takes the header's).")
-    p.add_argument("--currency", default="USD", help="CurrencyIsoCode (default USD).")
+                   help="Pricebook2 Id for a header whose Pricebook is absent or empty "
+                        "(a line that omits Pricebook takes the header's).")
+    p.add_argument("--currency", default="USD",
+                   help="CurrencyIsoCode for a header whose CurrencyIsoCode is absent or empty (default USD).")
     p.add_argument("--start-date", default=date.today().isoformat(),
                    help="Default line StartDate (default: today, local date; use the org's date if it differs).")
     p.add_argument("--context-definition-id", help="Use this context definition (default: looked up).")
