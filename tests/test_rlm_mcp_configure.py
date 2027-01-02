@@ -17,7 +17,9 @@ the tools that depend on it, (7) a binding to a legacy identifier is rebound,
 including a hosted server the org refuses on create or on reactivation (NOT
 OFFERED, not FAILED), (10) `list` wording for a missing hosted server, and (11) the
 Salesforce MCP Server steps of prepare_mcp: every step needs `mcp`, the two new steps skip
-with `tso` on, and metadata_experts / salesforce_api_context are never activated.
+with `tso` on, and metadata_experts / salesforce_api_context are never activated, and (12) the
+read-backs after the writes, against a fake that returns only the rows a query's WHERE clause
+matches, each with only the fields it selects.
 """
 import logging
 import sys
@@ -32,6 +34,27 @@ from tasks.rlm_mcp import ConfigureMcpServers  # noqa: E402
 SERVER_ID = "SRV1"
 
 
+ACCESS_FIELDS = {"Id", "DeveloperName", "MasterLabel", "McpServerId", "Active"}
+
+
+def _access_rows(stored, soql, where=True):
+    """McpServerAccess rows as the Tooling API returns them: only those the WHERE clause matches
+    (`Field IN ('a', 'b')`, matched case-sensitively, unlike SOQL), each carrying only the selected fields (null when the stored row has
+    none). A field the object lacks is refused, as the API answers 400."""
+    import re
+    select, rest = soql.split("SELECT", 1)[1].split(" FROM McpServerAccess", 1)
+    fields = [f.strip() for f in select.split(",")]
+    assert set(fields) <= ACCESS_FIELDS, f"no such McpServerAccess field: {soql}"
+    rows = list(stored)
+    clause = rest.strip()
+    if clause and where:
+        match = re.fullmatch(r"WHERE (\w+) IN \(([^)]*)\)", clause)
+        assert match and match.group(1) in ACCESS_FIELDS, soql
+        values = re.findall(r"'([^']*)'", match.group(2))
+        rows = [r for r in rows if r.get(match.group(1)) in values]
+    return [{f: r.get(f) for f in fields} for r in rows]
+
+
 class FakeTask(ConfigureMcpServers):
     def __init__(self, access=None, tools=None, bindings=None):
         self.logger = logging.getLogger("fake")
@@ -39,6 +62,8 @@ class FakeTask(ConfigureMcpServers):
         self.created, self.skipped, self.failed, self.warnings = [], [], [], []
         self.unavailable = []
         self.access = access or []
+        self.access_queries = []  # every McpServerAccess query received
+        self.apply_where = True  # False: return rows whatever the WHERE says
         self.tools = tools or []
         self.bindings = bindings or []
         self.creates = []  # (sobject, body)
@@ -52,7 +77,8 @@ class FakeTask(ConfigureMcpServers):
 
     def _tooling_query(self, soql):
         if "FROM McpServerAccess" in soql:
-            return self.access
+            self.access_queries.append(soql)
+            return _access_rows(self.access, soql, where=self.apply_where)
         if "FROM McpServerToolDefinition" in soql:
             return self.tools
         if "FROM McpServerToolApiDefinition" in soql:
@@ -344,20 +370,29 @@ def _with_requests(task, fn):
 def _org(task, fn, post=None, patch=None, persist=True):
     """Run fn with requests stubbed as an org. `post` is one reply or {DeveloperName: reply};
     `patch` is one reply. With `persist`, a 2xx write is stored in task.access, as the org would;
-    without it, the store stays as it was (a write the org did not keep). Bodies go to task.posted."""
+    without it, the store stays as it was (a write the org did not keep); a set of DeveloperNames
+    keeps only the creates of those names (a body with no DeveloperName is not kept), and keeps no
+    PATCH. Bodies go to task.posted."""
     import json as _json
     task.posted, task.patched = [], []
 
     def do_post(url, headers=None, json=None):
         task.posted.append(json)
-        reply = post[json["DeveloperName"]] if isinstance(post, dict) else post
-        if reply.status_code < 400 and persist:
+        if isinstance(post, dict):  # an unmapped access create is a test bug: KeyError
+            reply = post[json["DeveloperName"]] if "DeveloperName" in json else _Resp(201, "{}")
+        else:
+            reply = post
+        if not url.endswith("/sobjects/McpServerAccess/"):  # a definition is not an access row
+            return reply
+        keep = (persist if isinstance(persist, bool)
+                else "DeveloperName" in json and json["DeveloperName"] in persist)
+        if reply.status_code < 400 and keep:
             task.access.append(dict(json, Id=_json.loads(reply.text or "{}").get("id")))
         return reply
 
     def do_patch(url, headers=None, json=None):
         task.patched.append((url.rsplit("/", 1)[-1], json))
-        if patch.status_code < 400 and persist:
+        if patch.status_code < 400 and persist is True:
             for record in task.access:
                 if record["Id"] == url.rsplit("/", 1)[-1]:
                     record.update(json)
@@ -847,6 +882,42 @@ def test_prepare_mcp_step_options_as_merged():
     assert config["tasks"][by_number[5]["task"]]["class_path"] == "tasks.rlm_mcp.ConfigureSalesforceMcpServer"
     assert _merged_options(config, by_number[6]).get("api_names") == ["force__HeadlessToolkitManage"]
     assert "user_alias" not in _merged_options(config, by_number[6])  # the running user only
+
+
+def test_prepare_mcp_activation_steps_carry_no_dry_run():
+    # A dry_run on an activation step (in the step or the task's defaults) would build an org
+    # whose servers were never activated, with the flow passing.
+    config, steps = _prepare_mcp_steps()
+    classes = {"tasks.rlm_mcp.ConfigureMcpServers", "tasks.rlm_mcp.ConfigureSalesforceMcpServer"}
+    activate = {n: s for n, s in steps.items()
+                if config["tasks"].get(s.get("task"), {}).get("class_path") in classes}
+    assert len(activate) == 2, activate
+    for number, step in activate.items():
+        assert "dry_run" not in _merged_options(config, step), (number, step)
+    # No flow that includes prepare_mcp, directly or through another flow, sets dry_run for
+    # either activation task.
+    names = {s["task"] for s in activate.values()}
+    assert len(names) == 2, names
+    _assert_no_dry_run_through_includes(config, names)
+
+
+def _assert_no_dry_run_through_includes(config, names, target="prepare_mcp"):
+    flows = config["flows"]
+    seen, pending, includers = {target}, [target], []
+    while pending:
+        current = pending.pop()
+        for flow_name, flow in flows.items():
+            for number, step in (flow.get("steps") or {}).items():
+                if step.get("flow") == current:
+                    includers.append((flow_name, number, step))
+                    if flow_name not in seen:
+                        seen.add(flow_name)
+                        pending.append(flow_name)
+    assert includers, "no flow includes prepare_mcp"
+    for flow_name, number, step in includers:
+        for task_name in names:
+            given = (step.get("options") or {}).get(task_name) or {}
+            assert "dry_run" not in given, (flow_name, number, task_name, given)
 
 
 def test_prepare_mcp_runs_no_step_with_mcp_off():
@@ -1429,6 +1500,126 @@ def test_custom_access_create_the_org_did_not_keep_fails():
     assert t.failed == [], t.failed
 
 
+def _read_back_with(stored, expected):
+    """_read_back_access against `stored` rows; returns (failures, log lines)."""
+    t = HttpTask(None, access=stored)
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m),
+                              "error": lambda self, m: lines.append(m)})()
+    t._read_back_access(expected)
+    return t.failed, lines
+
+
+SF_EXPECTED = {n: (l, None) for n, l in rlm_mcp.SALESFORCE_MCP_SERVER}
+
+
+def _assert_scoped_read_back(task, expected):
+    """One read-back query, scoped by WHERE DeveloperName IN exactly the expected names."""
+    assert len(task.access_queries) == 1, task.access_queries
+    query = task.access_queries[0]
+    assert " WHERE DeveloperName IN (" in query, query
+    import re
+    names = set(re.findall(r"'([^']*)'", query.split(" WHERE ", 1)[1]))
+    assert names == set(expected), (names, set(expected))
+
+
+def test_read_back_fails_one_missing_row_among_good_ones():
+    t = HttpTask(None, access=_sf_rows()[:2])
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m),
+                              "error": lambda self, m: lines.append(m)})()
+    t._read_back_access(SF_EXPECTED)
+    _assert_scoped_read_back(t, SF_EXPECTED)
+    failed = t.failed
+    assert len(failed) == 1 and "industries_pricing_ngp is 0 records" in failed[0], failed
+    assert not any("each stored once" in m for m in lines), lines
+
+
+def test_read_back_fails_a_wrong_non_null_hosted_link():
+    rows = _sf_rows()
+    rows[1]["McpServerId"] = "SRV9"
+    failed, _ = _read_back_with(rows, SF_EXPECTED)
+    assert len(failed) == 1 and "platform_sobject_reads" in failed[0], failed
+    assert "linked to server SRV9, expected none" in failed[0], failed
+
+
+def test_read_back_fails_a_wrong_custom_link():
+    name = rlm_mcp.CUSTOM_SERVER_DEVELOPER_NAME
+    row = {"Id": "A9", "DeveloperName": name, "MasterLabel": rlm_mcp.CUSTOM_SERVER_LABEL,
+           "Active": True, "McpServerId": "OLD"}
+    failed, _ = _read_back_with([row], {name: ("custom", SERVER_ID)})
+    assert len(failed) == 1 and f"linked to server OLD, expected {SERVER_ID}" in failed[0], failed
+    # The right link passes, so the check reads the stored value, not its presence.
+    failed, _ = _read_back_with([dict(row, McpServerId=SERVER_ID)], {name: ("custom", SERVER_ID)})
+    assert failed == [], failed
+
+
+def test_read_back_ignores_rows_of_other_names():
+    # The fake skips the WHERE here, so the task's own name filter is what is tested.
+    other = [dict(r, DeveloperName="x_" + r["DeveloperName"]) for r in _sf_rows()]
+    t = HttpTask(None, access=other)
+    t.apply_where = False
+    t._read_back_access(SF_EXPECTED)
+    failed = t.failed
+    assert len(failed) == 3 and all("0 records" in f for f in failed), failed
+
+
+def _run_ensure_against_org(options, keep):
+    """Run _run_task to its end against a stubbed org whose creates of `keep` (DeveloperNames)
+    are stored; the custom server's definition and tools exist. Returns the error or None."""
+    class T(HttpTask):
+        def _preflight(self):
+            pass
+
+        def _preflight_custom(self):
+            pass
+
+        def _custom_server_id(self):
+            return SERVER_ID
+
+        def _ensure_tools(self, server_id):
+            pass
+
+    t = T(None)
+    t.options = options
+    t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
+    return _org(t, lambda: _raises(t._run_task), post=_Resp(201, '{"id": "NEW"}'), persist=keep), t
+
+
+def test_run_task_fails_when_a_read_back_fails():
+    # Through the task's own exit: a failed read-back must make the task fail.
+    names = [n for n, _ in rlm_mcp.SALESFORCE_MCP_SERVER]
+    err, t = _run_ensure_against_org({"salesforce_mcp_server": "True"}, keep=set(names[:2]))
+    assert err and "1 MCP configuration step(s) failed" in err, err
+    assert t.failed == ["pricing-ngp: read back after the write, access industries_pricing_ngp is "
+                        "0 records"], t.failed
+    err, t = _run_ensure_against_org({"salesforce_mcp_server": "True"}, keep=set(names))
+    assert err is None and t.failed == [], (err, t.failed)
+
+
+def test_run_task_reads_back_the_hosted_batch_and_the_custom_row():
+    # Step 4 writes the hosted rows, then the custom row: each batch is read back.
+    hosted = {n for n, _ in rlm_mcp.CORE_HOSTED}
+    custom = rlm_mcp.CUSTOM_SERVER_DEVELOPER_NAME
+    options = {"custom_server": "True"}
+    for keep, missing in ((hosted, custom), ({custom}, sorted(hosted)[0])):
+        err, t = _run_ensure_against_org(options, keep=keep)
+        assert err and any(missing in f and "read back" in f for f in t.failed), (keep, err, t.failed)
+        if keep == {custom}:  # every hosted row is reported, not just the first
+            for name in hosted:
+                assert any(name in f and "read back" in f for f in t.failed), (name, t.failed)
+    err, t = _run_ensure_against_org(options, keep=hosted | {custom})
+    assert err is None and t.failed == [], (err, t.failed)
+    # Each read-back is scoped to exactly its batch's names.
+    import re
+    read_backs = [q for q in t.access_queries if " WHERE " in q]
+    assert all(" WHERE DeveloperName IN (" in q for q in read_backs), read_backs
+    scopes = [set(re.findall(r"'([^']*)'", q.split(" WHERE ", 1)[1])) for q in read_backs]
+    assert scopes == [hosted, {custom}], scopes
+
+
 def test_toolkit_assignment_with_no_composite_result_fails():
     sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[])
     err = _raises(_assign_task(sf)._run_task)
@@ -1442,6 +1633,42 @@ def test_toolkit_assignment_with_a_truncated_composite_result_fails():
     t.options["api_names"] = ["force__HeadlessToolkitManage", "Other"]
     err = _raises(t._run_task)
     assert err and "result" in err, err
+
+
+def test_toolkit_assignment_with_a_surplus_composite_result_fails():
+    ok = {"success": True, "id": "0Pa1"}
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[ok, dict(ok, id="0Pa2")])
+    err = _raises(_assign_task(sf)._run_task)
+    assert err and "1 permission set assignment(s) sent, 2 result(s)" in err, err
+
+
+class _SfReturning(_Sf):
+    """_Sf whose PermissionSetAssignment read-back returns exactly `rows`, as an org might.
+    It ignores the query's WHERE, so the rows it returns reach the task's own pair check."""
+    def __init__(self, rows, **kw):
+        super().__init__(**kw)
+        self.read_back_rows = rows
+
+    def query(self, soql):
+        if "FROM PermissionSetAssignment " in soql:
+            self.queries.append(soql)
+            return {"totalSize": len(self.read_back_rows), "records": self.read_back_rows}
+        return super().query(soql)
+
+
+def test_toolkit_assignment_read_back_needs_the_user_and_set_pair():
+    # 0PS0 is the platform's set and 005U the running user; each row matches only one of them.
+    ok = [{"success": True, "id": "0Pa1"}]
+    for rows in ([{"AssigneeId": "005X", "PermissionSetId": "0PS0"}],  # another user only
+                 [{"AssigneeId": "005U", "PermissionSetId": "0PS9"}],  # another set only
+                 [{"AssigneeId": "005X", "PermissionSetId": "0PS0"},
+                  {"AssigneeId": "005U", "PermissionSetId": "0PS9"}]):  # both, never the pair
+        sf = _SfReturning(rows, perms=[("HeadlessToolkitManage", "force")], results=ok)
+        err = _raises(_assign_task(sf)._run_task)
+        assert err and "not held" in err and "005U" in err, (rows, err)
+    sf = _SfReturning([{"AssigneeId": "005U", "PermissionSetId": "0PS0"}],
+                      perms=[("HeadlessToolkitManage", "force")], results=ok)
+    assert _raises(_assign_task(sf)._run_task) is None
 
 
 def test_toolkit_assignment_success_that_changed_no_holding_fails():
@@ -1467,9 +1694,10 @@ def test_toolkit_assignment_read_back_passes_when_the_org_kept_it():
 
 # ─── configure_salesforce_mcp_server is bound to the three rows ──────────────
 
-def _named_task_run(task_name, overrides):
+def _named_task_run(task_name, overrides, tso=True, flow=True):
     """Run the cumulusci.yml task's class with its options merged under `overrides`, as CCI merges
-    runtime options over task defaults. Returns (error or None, calls)."""
+    runtime options over task defaults, with the tso flag and in a flow step or not. Returns
+    (error or None, calls)."""
     import importlib
     config, _ = _prepare_mcp_steps()
     entry = config["tasks"][task_name]
@@ -1497,8 +1725,8 @@ def _named_task_run(task_name, overrides):
     t.options = dict(entry.get("options", {}), **overrides)
     t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
     t.project_config = type("P", (), {"project__custom__mcp_custom_server": False,
-                                      "project__custom__tso": True})()
-    t.flow = object()
+                                      "project__custom__tso": tso})()
+    t.flow = object() if flow else None
     try:
         t._run_task()
     except Exception as e:
@@ -1509,11 +1737,21 @@ def _named_task_run(task_name, overrides):
 def test_salesforce_only_task_refuses_an_override_to_another_write_set():
     for value in (False, "false", "0"):
         err, calls = _named_task_run("configure_salesforce_mcp_server", {"salesforce_mcp_server": value})
-        assert err and "salesforce_mcp_server" in err and calls == [], (value, err, calls)
+        assert err and "always runs with salesforce_mcp_server True" in err and calls == [], (value, err, calls)
     # Blank is unset, so the task keeps its one mode: in a tso flow, refused like the default.
     for value in ("", "  ", None):
         err, calls = _named_task_run("configure_salesforce_mcp_server", {"salesforce_mcp_server": value})
         assert err and "tso" in err and calls == [], (value, err, calls)
+
+
+def test_salesforce_only_task_refuses_a_false_value_outside_a_tso_flow():
+    # The task's own refusal, not the tso one: with tso off, and run by hand outside a flow.
+    for tso, flow in ((False, True), (False, False), (True, False)):
+        for value in (False, "false", "0"):
+            err, calls = _named_task_run("configure_salesforce_mcp_server",
+                                         {"salesforce_mcp_server": value}, tso=tso, flow=flow)
+            assert err and "always runs with salesforce_mcp_server True" in err, (tso, flow, value, err)
+            assert "refused in a flow step with the tso flag on" not in err and calls == [], (tso, flow, value, err, calls)
 
 
 def test_salesforce_only_task_writes_only_the_three_rows_whatever_else_is_passed():
