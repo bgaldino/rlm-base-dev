@@ -2,7 +2,7 @@
 # Integration test for scripts/bash/update-toolchain.sh step 5 (CumulusCI under pipx):
 # runs the step, as the script holds it, against real pipx in a throwaway PIPX_HOME and
 # HOME. Your own CumulusCI, pipx, pyenv Pythons and shell files are not touched.
-# tests/test_update_toolchain_cci.py covers the same logic offline with a stub pipx; this
+# tests/toolchain/test_update_toolchain_cci.py covers the same logic offline with a stub pipx; this
 # checks it against what pipx really does. Not run by pr_gate (network, ~10 min): run it
 # after changing step 5, and on each workstation you want to vouch for.
 #

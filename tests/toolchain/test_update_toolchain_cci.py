@@ -14,7 +14,7 @@ This runs the script's own step-5 block, from `CCI_VENV=` up to step 6's header,
 `set -euo pipefail`, against a stub pipx that records its calls. No real pipx, pip or network.
 Stdlib only.
 
-Run with: python tests/test_update_toolchain_cci.py
+Run with: python tests/toolchain/test_update_toolchain_cci.py
 """
 import json
 import os
@@ -27,7 +27,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "bash" / "update-toolchain.sh"
 # /bin/bash first: on macOS it is bash 3.2, where an empty array under `set -u` is an error.
 BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"

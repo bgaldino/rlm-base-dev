@@ -72,7 +72,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          # .nvmrc is the single source for the Node line (tests/test_node_line.py).
+          # .nvmrc is the single source for the Node line (tests/toolchain/test_node_line.py).
           node-version-file: .nvmrc
           # Off explicitly: setup-node turns npm caching on by itself once package.json gains a
           # packageManager field, and a restored cache is state this job did not build.

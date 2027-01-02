@@ -5,7 +5,7 @@ named `pyenv uninstall` and `pipx inject`. An agent took the wrong column and ra
 held. These tests keep the shape that makes that impossible: every command lives in the
 script, every table row names a check the script has, no table cell holds a runnable
 command, and nothing the script runs changes the machine.
-Stdlib only. Run with: python tests/test_toolchain_audit.py
+Stdlib only. Run with: python tests/toolchain/test_toolchain_audit.py
 """
 import contextlib
 import io
@@ -19,7 +19,7 @@ import time
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "ai"))
 import toolchain_audit as ta  # noqa: E402
 

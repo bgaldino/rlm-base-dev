@@ -155,7 +155,7 @@ stock Chrome's renderer crashes on Setup pages; see
 a major-version mismatch (FAIL when the browser is overridden, WARN otherwise), a browser override
 with no driver set (WARN) and an override that does not run cleanly (FAIL).
 
-**ChromeDriver 158+ and LWC synthetic shadow (2026-11).** ChromeDriver 158 (verified through 159) checks elements against its own saved copy of `window.ShadowRoot`, which Lightning replaces, so any WebDriver XPath lookup (or script return) that includes an element in a synthetic shadow tree raises `StaleElementReferenceException`. The browser version does not matter. Every browser the resources open calls `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`) right after `Create Webdriver`; it registers a script for each new document that points ChromeDriver back at the page's `window.ShadowRoot`. A new browser-open keyword must call it too (`tests/test_validate_setup_chrome.py` sweeps `E2ECommon.robot` and `SetupToggles.robot` for it). No Chrome pin is needed.
+**ChromeDriver 158+ and LWC synthetic shadow (2026-11).** ChromeDriver 158 (verified through 159) checks elements against its own saved copy of `window.ShadowRoot`, which Lightning replaces, so any WebDriver XPath lookup (or script return) that includes an element in a synthetic shadow tree raises `StaleElementReferenceException`. The browser version does not matter. Every browser the resources open calls `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`) right after `Create Webdriver`; it registers a script for each new document that points ChromeDriver back at the page's `window.ShadowRoot`. A new browser-open keyword must call it too (`tests/toolchain/test_validate_setup_chrome.py` sweeps `E2ECommon.robot` and `SetupToggles.robot` for it). No Chrome pin is needed.
 
 ---
 
@@ -181,7 +181,7 @@ Selenium; `<skill_dir>` is the absolute path of the folder that holds this file)
   it is never verification of a behavioral change (see **Verification**).
 - `python scripts/ai/check_robot_session_urls.py <results dir>` exits 0 on the Robot results of a
   live run (no session URL in `output.xml` or `log.html`). Name the folder: only then does an empty one fail.
-- `python tests/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
+- `python tests/toolchain/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
   (no org) reports the Chrome and driver pair.
 - Review: no `//` in Robot JavaScript, no authenticated URL in a variable or argument, and a
   new browser-open keyword calls `Allow Synthetic Shadow Element References`.

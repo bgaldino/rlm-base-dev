@@ -10,7 +10,7 @@ set, so no browser is downloaded, and the script that `--check` starts is a stan
 is a stand-in too, which only prints what it was called with, except in the tests of a rebuild: they
 run the script's own, on environments that hold a stand-in for Playwright. Stdlib only.
 
-Run with: python tests/test_update_toolchain_setup_ui.py
+Run with: python tests/toolchain/test_update_toolchain_setup_ui.py
 """
 import os
 import re
@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from tasks import setup_ui_utils as utils  # noqa: E402
 

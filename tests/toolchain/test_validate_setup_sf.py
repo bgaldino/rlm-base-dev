@@ -5,7 +5,7 @@ the repo), and WARNs on any other shadowed copy.
 
 Fake `sf` executables on a temporary PATH; no real sf, no org. Stdlib only.
 
-Run with: python tests/test_validate_setup_sf.py
+Run with: python tests/toolchain/test_validate_setup_sf.py
 """
 import logging
 import os
@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from tasks.rlm_validate_setup import FAIL, PASS, WARN, ValidateSetup  # noqa: E402

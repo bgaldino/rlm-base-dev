@@ -3,7 +3,7 @@
 The case that matters is the one npm can't show: two shell blocks each assign their own
 bundle, the later one wins, and Node loses the other's certificates while a registry with
 a public certificate still answers. The zsh cases run only where zsh exists.
-Stdlib only. Run with: python tests/test_check_node_ca.py
+Stdlib only. Run with: python tests/toolchain/test_check_node_ca.py
 """
 import contextlib
 import io
@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "ai"))
 import check_node_ca as cnc  # noqa: E402
 
