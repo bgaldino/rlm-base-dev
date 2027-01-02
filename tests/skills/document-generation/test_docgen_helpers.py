@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 
 # Add docgen scripts to path: the template scripts, and the skill's folder with the ODT scripts
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent.parent
 SKILL_SCRIPTS = REPO / "skills" / "document-generation" / "scripts"
 sys.path.insert(0, str(SKILL_SCRIPTS))
 
@@ -1597,7 +1597,7 @@ class TestTemplateGenerate:
 
 if __name__ == "__main__":
     # A pytest-style suite: run directly, it would otherwise exit 0 having collected nothing.
-    # Hand the file to pytest so `python tests/test_docgen_helpers.py` runs it like the gate does.
+    # Hand the file to pytest so `python tests/skills/document-generation/test_docgen_helpers.py` runs it like the gate does.
     import pytest
     sys.exit(pytest.main(["-q", __file__]))
 

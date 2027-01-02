@@ -227,7 +227,7 @@ python3 "<skill_dir>/scripts/run_as_probe.py" --target-org <sf_alias> --username
   1, `systemModeRows` 2) and a System Administrator saw 2; before the rule existed the
   test user saw 2 [Measured: 2026-11-30, 264 scratch org]. Rule detail:
   `salesforce-contracts/references/sharing-and-access.md`.
-- Offline test (in a clone): `python3 tests/test_run_as_probe.py` (generated Apex and the `sf` commands).
+- Offline test (in a clone): `python3 tests/skills/apex-security-hardening/test_run_as_probe.py` (generated Apex and the `sf` commands).
 
 ## The gotchas table (hard-won)
 

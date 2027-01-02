@@ -14,7 +14,7 @@
 - shipped plans: where a row's value in one of those key fields differs from the one its attribute
   definition sets, an insert leaves the definition's, so the plan must update the field in a later object set.
 
-Run: `python tests/test_check_classification_attrs.py` (offline, no org).
+Run: `python tests/skills/product-catalog-loading/test_check_classification_attrs.py` (offline, no org).
 """
 from __future__ import annotations
 
@@ -30,13 +30,15 @@ import sys
 from unittest import mock
 import tempfile
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent.parent
 spec = importlib.util.spec_from_file_location("cca", REPO / "skills/product-catalog-loading/scripts/check_classification_attrs.py")
 M = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(M)
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("check classification attrs")
 check = harness.equal

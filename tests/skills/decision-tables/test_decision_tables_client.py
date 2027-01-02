@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """Small offline contract suite for the Decision Table sf-CLI transport.
 
-Run: ``python tests/test_decision_tables_client.py``.
+Run: ``python tests/skills/decision-tables/test_decision_tables_client.py``.
 No org is contacted: the subprocess/request boundary is replaced with fakes.
 """
 
 import base64
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "decision-tables" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "skills" / "decision-tables" / "scripts"))
 from decision_tables import _client  # noqa: E402
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("decision tables client")
 check = harness.check

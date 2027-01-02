@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline tests for skills/context-service/scripts/manage_context_filter.py with a fake org.
 
-    python tests/test_context_filter_script.py
+    python tests/skills/context-service/test_context_filter_script.py
 """
 import contextlib
 import io
@@ -11,10 +11,11 @@ import sys
 import tempfile
 from unittest import mock
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
-sys.path.insert(0, os.path.join(REPO_ROOT, "tests"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 from _harness import Harness  # noqa: E402
 
 import manage_context_filter as mcf  # noqa: E402

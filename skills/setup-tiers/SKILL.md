@@ -232,7 +232,7 @@ Python.
 
 ## Validation Checks
 
-Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector with injected
+Offline: `python tests/skills/setup-tiers/test_detect_doors.py` (in a clone) covers the detector with injected
 tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone

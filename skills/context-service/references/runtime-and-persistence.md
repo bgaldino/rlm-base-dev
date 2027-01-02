@@ -649,7 +649,7 @@ the transport, with one deliberate refinement for the read-shaped POSTs:
 
 Offline (no org):
 
-- `python tests/test_context_runtime.py` — body-builder shapes, mapping
+- `python tests/skills/context-service/test_context_runtime.py` — body-builder shapes, mapping
   resolution, query flattening + compound decode, hydration skeleton, and the
   dry-run / reuse session contracts (all via a fake transport).
 - `--help` and `--dry-run` on each script exercise import + argument wiring

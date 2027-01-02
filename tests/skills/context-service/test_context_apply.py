@@ -2,9 +2,9 @@
 """Unit tests for _apply traversal-hydration and diff_context fetch batching.
 
 Self-contained — no pytest (matches this repo's lightweight test convention; see
-tests/test_context_payload.py). Run from the repo root with base Python:
+tests/skills/context-service/test_context_payload.py). Run from the repo root with base Python:
 
-    python tests/test_context_apply.py
+    python tests/skills/context-service/test_context_apply.py
 
 Exits 0 when all checks pass, 1 otherwise.
 Run it as a script, not under pytest: the checks record a failure without raising, and the
@@ -33,10 +33,12 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 import context_service._apply as _apply  # noqa: E402
 import context_service._client as _client  # noqa: E402
