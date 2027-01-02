@@ -139,6 +139,9 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         raise ExpressionSetClientError('"header" must be a JSON object.')
     if not isinstance(lines_in, list) or not all(isinstance(x, dict) for x in lines_in):
         raise ExpressionSetClientError('"lines" must be a list of JSON objects.')
+    for flag, option in (("--currency", currency), ("--pricebook", pricebook)):
+        if option == "":
+            raise ExpressionSetClientError(f"{flag} is empty; pass a value or leave {flag} out.")
     header = dict(header)
     for key, option in (("CurrencyIsoCode", currency), ("Pricebook", pricebook)):
         value = header.get(key)  # a null or empty header value prices the lines at 0: the option instead
@@ -179,6 +182,12 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         line.setdefault("PeriodBoundary", "Anniversary")
         line["businessObjectType"] = "QuoteLineItem"
         lines.append(line)
+    # Checked after the lines, before any query: without both the lines price at 0.
+    for key, flag in (("Pricebook", "--pricebook"), ("CurrencyIsoCode", "--currency")):
+        value = header.get(key)
+        if not (isinstance(value, str) and value):
+            raise ExpressionSetClientError(
+                f"The header has no {key}: set {key} on the header or pass {flag}.")
     header["SalesTransactionItem"] = lines
     return {"SalesTransaction": header}
 
@@ -253,7 +262,7 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
     comes from the line's ``PricebookEntry``; a line without one takes the single
     selling model of the ``Product``'s active entries in the line's price book and
     currency (its own, else the header's, as ``build_pricing_data`` sets them). No model,
-    several, no price book, or neither field on the line is reported, not guessed, and so is a
+    several, or neither field on the line is reported, not guessed, and so is a
     key that is present but invalid, and an entry that is inactive or names another product,
     price book or currency than the line. Whether the selling model itself is active is not checked.
     """
@@ -273,9 +282,6 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
            for key in ("PricebookEntry", "Product", "Pricebook", "CurrencyIsoCode")
            if key in item and not (_is_id(item[key]) if key != "CurrencyIsoCode"
                                    else isinstance(item[key], str) and item[key])]
-    bad += [f"Line {n}: no price book to find its selling model in; set Pricebook on the line or "
-            "the header, or pass --pricebook." for n, line in todo
-            if "Pricebook" not in line and ("PricebookEntry" in line or "Product" in line)]
     if bad:
         return bad
     pbe_ids = [line["PricebookEntry"] for _, line in todo if "PricebookEntry" in line]

@@ -952,6 +952,9 @@ def _patch(module, **names):
 _TOOLING_NAMES = ("capture_labels", "restore_labels_after_clobber")
 
 
+BOOK = "01s000000000001AAA"  # a price book id for headless runs: the header must carry one
+
+
 def _patch_cli(module, **names):
     """_patch for a mutator CLI: label capture/restore are looked up in _tooling
     (by its capture_version_labels/restore_version_labels), so patch them there."""
@@ -3353,18 +3356,18 @@ def test_headless_response_failures():
         try:
             for extra in ([], ["--json"]):
                 with contextlib.redirect_stdout(io.StringIO()):
-                    rc = hp.main(["--target-org", "x", "--procedure", "P",
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK,
                                   "--request", str(req)] + extra)
                 check(f"a failed action exits 1 {extra}", rc == 1, rc)
             RESPONSE[0] = wf_resp
             for extra in ([], ["--json"]):
                 with contextlib.redirect_stdout(io.StringIO()):
-                    rc = hp.main(["--target-org", "x", "--procedure", "P",
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK,
                                   "--request", str(req)] + extra)
                 check(f"a line failed in the price waterfall exits 1 {extra}", rc == 1, rc)
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                rc = hp.main(["--target-org", "x", "--procedure", "P",
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK,
                               "--request", str(req), "--json"])
             check("--json: the failure goes to stderr and stdout stays one JSON document",
                   rc == 1 and "FAILED: price waterfall: line HEADLESS_LINE_1: END_DATE_MISSING"
@@ -3372,7 +3375,7 @@ def test_headless_response_failures():
                   and json.loads(out.getvalue()) == wf_resp, err.getvalue())
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK, "--request", str(req)])
             check("plain: the failure goes to stderr, the line results to stdout",
                   rc == 1 and "FAILED: price waterfall" in err.getvalue()
                   and "FAILED" not in out.getvalue() and "line 1:" in out.getvalue())
@@ -3380,7 +3383,7 @@ def test_headless_response_failures():
             err = io.StringIO()
             try:
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK, "--request", str(req)])
             finally:
                 undo_problems()
             failed = [x for x in err.getvalue().splitlines() if "org says" in x or "second line" in x]
@@ -3391,13 +3394,13 @@ def test_headless_response_failures():
             RESPONSE[0] = full
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK, "--request", str(req)])
             check("a good response with a full waterfall exits 0 and prints no FAILED or WARNING",
                   rc == 0 and err.getvalue() == "" and "line 1:" in out.getvalue(), err.getvalue())
             RESPONSE[0] = resp()
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                rc = hp.main(["--target-org", "x", "--procedure", "P",
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK,
                               "--request", str(req), "--json"])
             check("a clean run exits 0", rc == 0, rc)
             check("a clean run with no waterfall warns on stderr only",
@@ -3406,7 +3409,7 @@ def test_headless_response_failures():
             RESPONSE[0] = [{"isSuccess": False, "outputValues": {"pricingResult": line}}]
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK, "--request", str(req)])
             check("a failed run still prints the WARNING for an uncovered waterfall",
                   "WARNING" in err.getvalue() and "FAILED" in err.getvalue(), err.getvalue())
             RESPONSE[0] = resp()
@@ -3457,7 +3460,7 @@ def test_headless_bad_request_shapes():
                 req.write_text(json.dumps(body))
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK, "--request", str(req)])
                 msg = err.getvalue().strip().splitlines()
                 check(f"{name}: exit 2 with one Error line", rc == 2 and len(msg) == 1
                       and msg[0].startswith("Error:"), (rc, msg))
@@ -3467,7 +3470,7 @@ def test_headless_bad_request_shapes():
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
                     try:
-                        hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                        hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK, "--request", str(req)])
                     except AssertionError:
                         pass  # reached the transport: the shape was accepted
                 check(f"a valid request {list(ok_body)} is not rejected",
@@ -3476,7 +3479,7 @@ def test_headless_bad_request_shapes():
                 {"SubscriptionTerm": 1, "SubscriptionTermUnit": "Annual"}]}))
             err = io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req),
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--pricebook", BOOK, "--request", str(req),
                               "--start-date", "not-a-date"])
             msg = err.getvalue().strip().splitlines()
             check("a bad --start-date with a term: exit 2 with one Error line",
@@ -3697,9 +3700,23 @@ def test_headless_fills_selling_model():
     rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA1")}], header={"Pricebook": pb2}, args=())
     check("an explicit entry is compared with the header's price book",
           rc == 2 and f"Pricebook2Id is {pb}, the line's Pricebook {pb2}" in err, (rc, err))
-    rc, sent, err = run([{"Product": prod_a, "Pricebook": pb}], header={"Pricebook": ""}, args=())
-    check("a header price book that is empty does not refuse a line with its own",
-          rc == 0 and sent == [annual], (rc, sent, err))
+    for value in (None, ""):
+        del made[:]
+        rc, sent, err = run([{"Product": prod_a, "Pricebook": pb}, {"Product": prod_a, "ProductSellingModel": kept,
+                              "Pricebook": pb}], header={"Pricebook": value}, args=())
+        check(f"a header price book of {value!r} and no --pricebook: exit 2 before any query, naming "
+              "--pricebook, even when every line has its own",
+              rc == 2 and err.strip().splitlines() == [
+                  "Error: The header has no Pricebook: set Pricebook on the header or pass --pricebook."]
+              and not any(t.queries for t in made), (rc, err, [t.queries for t in made]))
+    for flag, args in (("--currency", ("--pricebook", pb, "--currency", "")),
+                       ("--pricebook", ("--pricebook", ""))):
+        del made[:]
+        rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA2")}], args=args)
+        check(f"{flag} given as an empty string: exit 2 before any query, naming {flag}",
+              rc == 2 and err.strip().splitlines() == [
+                  f"Error: {flag} is empty; pass a value or leave {flag} out."]
+              and not any(t.queries for t in made), (rc, err, [t.queries for t in made]))
     for value in (None, ""):
         rc, sent, err = run([{"Product": prod_a, "ProductSellingModel": kept}, {"Product": prod_a}],
                             header={"Pricebook": value, "CurrencyIsoCode": value},
@@ -3714,17 +3731,13 @@ def test_headless_fills_selling_model():
         check(f"a header price book and currency of {value!r} are sent as --pricebook and --currency",
               body and body["Pricebook"] == pb2 and body["CurrencyIsoCode"] == "USD", body)
     del made[:]
-    rc, sent, err = run([{"Product": prod_a}], header={"Pricebook": ""}, args=())
-    check("a header price book that is empty and no --pricebook: the line has no price book, exit 2",
-          rc == 2 and "no price book" in err and made and not made[0].queries, (rc, err))
-    del made[:]
     rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA1")}, {"Product": prod_a},
                          {"Product": prod_a, "ProductSellingModel": kept}], args=())
-    errs = err.strip().splitlines()
-    check("no price book on the line, the header or --pricebook: each line needing a lookup stops "
-          "with exit 2 before any query",
-          rc == 2 and len(errs) == 2 and all("price book" in e for e in errs)
-          and made and not made[0].queries, (rc, err, made and made[0].queries))
+    check("no price book on the header or --pricebook: one Error line naming --pricebook, exit 2 "
+          "before any query",
+          rc == 2 and err.strip().splitlines() == [
+              "Error: The header has no Pricebook: set Pricebook on the header or pass --pricebook."]
+          and not any(t.queries for t in made), (rc, err, [t.queries for t in made]))
     del made[:]
     bad = [{"Product": "{ProductId}"}, {"Product": {"Id": prod_a}}, {"PricebookEntry": "01u}"},
            {"Product": prod_a, "Pricebook": pb[:15] + "extra"}, {"Product": prod_a + "\n"}]
