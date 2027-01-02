@@ -39,9 +39,12 @@ def main() -> int:
                 if app.stop_warning:
                     print(app.stop_warning, file=sys.stderr, flush=True)
                 if app.org_not_deleted:
+                    reason = f": {app.not_deleted_reason}" if app.not_deleted_reason else "."
                     print(
-                        f"The scratch org '{app.org_not_deleted}' was NOT deleted. If it still exists, delete it with: "
-                        f"cci org scratch_delete {app.org_not_deleted}",
+                        f"Could not confirm that '{app.org_not_deleted}' was deleted{reason}\n"
+                        f"If the scratch org still exists, delete it with: cci org scratch_delete {app.org_not_deleted}\n"
+                        "If CumulusCI has no record of it: "
+                        f"sf org delete scratch --target-org rlm-base__{app.org_not_deleted}",
                         file=sys.stderr,
                         flush=True,
                     )

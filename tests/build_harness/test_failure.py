@@ -10,6 +10,10 @@ parse.
 
 from __future__ import annotations
 
+import importlib.util
+import subprocess
+import sys
+
 import pytest
 
 from scripts.build_harness.harness.failure import (
@@ -17,6 +21,7 @@ from scripts.build_harness.harness.failure import (
     TRANSIENT_PATTERNS,
     classify_signature,
     infer_failure_signature,
+    scratch_delete_outcome,
 )
 
 
@@ -118,3 +123,40 @@ class TestInferFailureSignature:
         lines = ["error: real failure", "", "   "]
         # Walks backward: "   " (no keyword) then "" (no keyword) then "error:..."
         assert infer_failure_signature(lines) == "error: real failure"
+
+
+_ADVICE = "Use `cci org remove demo` to remove it from your keychain."
+_SKIP = "Skipping org deletion: the scratch org does not exist."
+
+
+@pytest.mark.parametrize("exit_code, lines, expected", [
+    (0, [], ("deleted", "")),
+    (0, ["[01/02/27 10:00:00] Deleting scratch org", "Successfully marked scratch org x for deletion"], ("deleted", "")),
+    (0, ["Failed to delete scratch org", _ADVICE], ("refused", "Failed to delete scratch org")),
+    (0, ["[Errno 28] No space left on device", _ADVICE], ("refused", "[Errno 28] No space left on device")),
+    (1, ["Error: Org demo is not a scratch org", "Run this command for more information about debugging errors: cci error --help"],
+     ("refused", "Error: Org demo is not a scratch org")),
+    (1, [], ("refused", "exit code 1")),
+    (0, [f"[01/02/27 10:00:00] {_SKIP}"], ("skipped", "CumulusCI has no record that the org was created, so it did not try")),
+])
+def test_scratch_delete_outcome(exit_code, lines, expected) -> None:
+    assert scratch_delete_outcome(exit_code, lines) == expected
+
+
+@pytest.mark.skipif(importlib.util.find_spec("cumulusci") is None, reason="needs CumulusCI, for its own text")
+@pytest.mark.parametrize("columns", [40, 80])
+def test_the_skip_is_recognised_in_what_cumulusci_prints(monkeypatch, columns) -> None:
+    """Its own code logs it here, for an org that is a stand-in, and wraps it at the terminal's width.
+
+    In a process of its own: importing CumulusCI empties the path of this repository's `tasks` package.
+    """
+    monkeypatch.setenv("COLUMNS", str(columns))
+    code = (
+        "import logging\nfrom types import SimpleNamespace\nfrom cumulusci.cli.logger import init_logger\n"
+        "from cumulusci.core.config.scratch_org_config import ScratchOrgConfig\ninit_logger()\n"
+        "org = SimpleNamespace(created=False, logger=logging.getLogger('cumulusci'))\n"
+        "ScratchOrgConfig.delete_org(org)\n"
+    )
+    printed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    assert (len(printed.strip().splitlines()) > 1) == (columns == 40)
+    assert scratch_delete_outcome(0, printed.splitlines())[0] == "skipped"

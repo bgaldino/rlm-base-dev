@@ -1099,6 +1099,30 @@ def test_resume_on_the_signed_up_org_runs_and_deletes_it(tmp_path, monkeypatch) 
                         ["cci", "org", "scratch_delete", paused["org_alias"]]]
 
 
+@pytest.mark.parametrize("exit_code, tail, status, reason", [
+    (0, ["Deleting scratch org"], "success", ""),
+    (0, ["Failed to delete scratch org", "Use `cci org remove a` to remove it from your keychain."],
+     "failed", "Failed to delete scratch org"),
+    (0, ["Skipping org deletion: the scratch org does not exist."], "skipped", "CumulusCI has no record"),
+    (1, ["Error: Org a is not a scratch org"], "failed", "Error: Org a is not a scratch org"),
+    (127, [], "failed", "Command not found: cci"),
+])
+def test_only_a_confirmed_delete_is_recorded_as_one(tmp_path, monkeypatch, exit_code, tail, status, reason) -> None:
+    """CumulusCI exits with 0 also when it could not delete the org, or did not try."""
+    scenario_dir, _commands, config = _identity_harness(tmp_path, monkeypatch, "run-delete-outcome")
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _SIGNED_UP_ID)
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_k: {
+        "duration_seconds": 0.1, "exit_code": exit_code if cmd[2] == "scratch_delete" else 0,
+        "failure_signature": reason if exit_code and cmd[2] == "scratch_delete" else "", "failure_class": "none",
+        "tail": tail if cmd[2] == "scratch_delete" else []})
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "success"  # the build's own result
+    assert result["org_deleted"] is (status == "success")
+    row = json.loads((scenario_dir / "step_results.jsonl").read_text().splitlines()[-1])
+    assert (row["target_name"], row["status"], row["exit_code"]) == ("scratch_delete", status, exit_code)
+    assert row["failure_signature"].startswith(reason) and bool(row["failure_signature"]) == bool(reason)
+
+
 def test_scratch_delete_is_skipped_when_the_alias_changes_org_during_resume(tmp_path, monkeypatch) -> None:
     scenario_dir, commands, config = _identity_harness(tmp_path, monkeypatch, "run-id-midway")
     paused = _pause_after_first_step(monkeypatch, config)

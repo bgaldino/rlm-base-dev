@@ -1,6 +1,6 @@
 """Failure-signature heuristics shared by the CLI runner and TUI runner.
 
-Two helpers and two pattern lists:
+Three helpers and two pattern lists:
 
 - ``classify_signature(text)`` returns ``"transient"`` / ``"deterministic"`` /
   ``"unknown"`` based on substring matches against the pattern lists. Used by
@@ -12,6 +12,9 @@ Two helpers and two pattern lists:
   on every non-zero exit). Falls back to the final line if no error-keyword
   line is found, and returns ``""`` for an empty input.
 
+- ``scratch_delete_outcome(exit_code, lines)`` says whether
+  ``cci org scratch_delete`` deleted the org, which its exit code does not.
+
 Keeping both implementations in one module guarantees the CLI and TUI agree on
 what counts as a "transient" failure (worth retrying) and what counts as the
 human-readable failure_signature shown in reports and the TUI banner.
@@ -19,7 +22,7 @@ human-readable failure_signature shown in reports and the TUI banner.
 
 from __future__ import annotations
 
-from typing import Iterable, List
+from typing import Iterable, List, Tuple
 
 # Substrings (lowercased) that strongly suggest a network-/availability-level
 # blip worth one or two retries before giving up.
@@ -72,6 +75,10 @@ _SIGNATURE_KEYWORDS: tuple[str, ...] = (
     "traceback",
 )
 
+# What `cci org scratch_delete` prints when it exits with 0 and the org may still exist.
+_DELETE_REFUSED = "cci org remove"  # its advice after any error of the delete itself
+_DELETE_SKIPPED = "Skipping org deletion"  # its own record says that the org was never created
+
 
 def classify_signature(text: str) -> str:
     """Bucket a failure signature into transient / deterministic / unknown."""
@@ -101,3 +108,19 @@ def infer_failure_signature(lines: Iterable[str]) -> str:
         if any(token in lowered for token in _SIGNATURE_KEYWORDS):
             return candidate.strip()
     return materialized[-1].strip()
+
+
+def scratch_delete_outcome(exit_code: int, lines: Iterable[str]) -> Tuple[str, str]:
+    """Return ``("deleted" | "refused" | "skipped", reason)`` for what `cci org scratch_delete` printed.
+
+    Only "deleted" means that the org is gone. After the other two it may be there or not: an error can also
+    come after the delete, and CumulusCI's record can be missing for an org that was created.
+    """
+    printed = [line for line in lines if line.strip()]
+    text = " ".join(" ".join(printed).split())  # CumulusCI wraps its log lines at the terminal's width
+    if exit_code == 0 and _DELETE_SKIPPED in text:
+        return "skipped", "CumulusCI has no record that the org was created, so it did not try"
+    if exit_code != 0 or _DELETE_REFUSED in text:
+        errors = [line for line in printed if _DELETE_REFUSED not in line]
+        return "refused", infer_failure_signature(errors) or f"exit code {exit_code}"
+    return "deleted", ""

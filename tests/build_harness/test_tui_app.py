@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
+import importlib.util
 import os
 import queue
 import signal
@@ -141,8 +141,15 @@ def _delete(monkeypatch, *, returncode: int = 0, stdout: str = "") -> tuple[list
     return commands, manager, notices
 
 
-def _cumulusci_delete_command():
-    return pytest.importorskip("cumulusci.cli.org", reason="CumulusCI is not installed here").org_scratch_delete
+needs_cumulusci = pytest.mark.skipif(
+    importlib.util.find_spec("cumulusci") is None, reason="needs CumulusCI, for its own delete command")
+_run_process = subprocess.run  # the tests replace the app's
+
+
+def _with_cumulusci(code: str, *arguments: str) -> str:
+    """What the code prints, in a process of its own: importing CumulusCI empties the path of our `tasks` package."""
+    code = f"import inspect, sys\nfrom cumulusci.cli.org import org_scratch_delete as command\n{code}"
+    return _run_process([sys.executable, "-c", code, *arguments], capture_output=True, text=True, check=True).stdout
 
 
 def test_the_delete_command_is_the_one_cumulusci_has(monkeypatch) -> None:
@@ -152,30 +159,38 @@ def test_the_delete_command_is_the_one_cumulusci_has(monkeypatch) -> None:
     assert notices == ["Deleted scratch org 'demo'."]
 
 
+@needs_cumulusci
 def test_cumulusci_accepts_the_delete_command(monkeypatch) -> None:
     """Parsed by the real command's own parameters. Nothing runs: no keychain and no org."""
-    command = _cumulusci_delete_command()
     (argv,), _, _ = _delete(monkeypatch)
-    assert command.name == argv[2]
-    assert "demo" in command.make_context(argv[2], argv[3:]).params.values()
+    parse = "print(command.name, command.make_context(command.name, sys.argv[1:]).params)"
+    printed = _with_cumulusci(parse, *argv[3:])
+    assert printed.startswith(argv[2] + " ") and "'demo'" in printed
 
 
-def test_a_delete_that_cumulusci_could_not_do_is_not_reported_as_done(monkeypatch, capsys) -> None:
+@needs_cumulusci
+def test_a_delete_that_cumulusci_could_not_do_is_not_reported_as_done(monkeypatch) -> None:
     """It prints the error and exits with 0. Its own code prints it here, for an org that is a stand-in."""
-    class Org:
-        scratch = True
-
-        def delete_org(self) -> None:
-            raise RuntimeError("Failed to delete scratch org")
-
-    class Runtime:
-        class keychain:
-            get_org = staticmethod(lambda _name: Org())
-
-    inspect.unwrap(_cumulusci_delete_command().callback)(Runtime, "demo")
-    _, manager, notices = _delete(monkeypatch, stdout=capsys.readouterr().out)
+    printed = _with_cumulusci("""
+class runtime:
+    class keychain:
+        class get_org:
+            scratch = True
+            def __init__(self, name): pass
+            def delete_org(self): raise RuntimeError("Failed to delete scratch org")
+inspect.unwrap(command.callback)(runtime, "demo")
+""")
+    _, manager, notices = _delete(monkeypatch, stdout=printed)
     assert manager.org_not_deleted == "demo"
-    assert len(notices) == 1 and notices[0].startswith("scratch_delete failed for 'demo'")
+    assert manager.not_deleted_reason == "Failed to delete scratch org"
+    assert notices == ["Could not confirm that 'demo' was deleted: Failed to delete scratch org"]
+
+
+def test_a_delete_that_cumulusci_skipped_is_not_reported_as_done(monkeypatch) -> None:
+    """Its own record of the org can be missing after a signup that worked."""
+    _, manager, notices = _delete(monkeypatch, stdout="Skipping org deletion: the scratch org does not exist.")
+    assert manager.org_not_deleted == "demo"
+    assert len(notices) == 1 and notices[0].startswith("Could not confirm that 'demo' was deleted: CumulusCI has no record")
 
 
 def _building(
@@ -576,7 +591,7 @@ def test_what_waits_when_the_app_ends_abruptly_still_counts(monkeypatch, capsys,
     assert deleted == ["demo"]
     assert exit_code == code
     printed = capsys.readouterr().err
-    assert "'demo' was NOT deleted" in printed  # the stand-in for the delete never says that it worked
+    assert "Could not confirm that 'demo' was deleted" in printed  # the stand-in for the delete never says that it worked
 
 
 def test_a_result_that_comes_as_the_window_finds_nothing_waiting_is_the_only_one(monkeypatch) -> None:
@@ -616,13 +631,17 @@ def test_a_result_that_comes_as_the_window_finds_nothing_waiting_is_the_only_one
     assert asyncio.run(scenario()) == "BUILD SUCCEEDED"
 
 
-def _run_to_its_result(monkeypatch, manager: app.BuildManagerApp, run_build) -> tuple[list[str], str, str, list[str]]:
+def _run_to_its_result(
+    monkeypatch, manager: app.BuildManagerApp, run_build, *, ended_after: str = ""
+) -> tuple[list[str], str, str, list[str]]:
     """Run a stand-in build. Returns the results it queued, the banner, the log and the deleted orgs."""
     class Recorded(queue.Queue):
         def put(self, event, *args, **kwargs) -> None:
             if event.kind in app.RUN_RESULTS:
                 results.append(str(event.kind))
             super().put(event, *args, **kwargs)
+            if event.kind == ended_after:
+                raise SystemExit
 
     async def scenario() -> tuple[str, str]:
         async with manager.run_test(size=(140, 50)):
@@ -656,6 +675,25 @@ def test_a_result_still_counts_when_the_thread_is_ended_while_it_logs_it(monkeyp
     assert results == ["run_failed"]
     assert banner == "BUILD FAILED"
     assert deleted == ["demo"]
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_the_first_result_of_a_run_is_the_one_that_counts(monkeypatch, tmp_path) -> None:
+    """The thread is ended right after it gave the result, so it reports a missing one too."""
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.COMMAND_FINISHED,
+                             payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_SUCCEEDED, payload={}))
+        return 0
+
+    monkeypatch.setattr(app, "TUI_RUNS_ROOT", tmp_path / "tui-runs")
+    results, banner, shown, deleted = _run_to_its_result(
+        monkeypatch, app.BuildManagerApp(), run_build, ended_after="run_succeeded")
+    assert results == ["run_succeeded", "run_failed"]
+    assert banner == "BUILD SUCCEEDED"
+    assert "stopped unexpectedly" not in shown
+    assert deleted == []
 
 
 def test_an_error_after_the_result_does_not_change_the_result(monkeypatch, tmp_path) -> None:
@@ -816,11 +854,13 @@ def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why
 
     monkeypatch.setattr(app.BuildManagerApp, "run", run)
     monkeypatch.setattr(app.BuildManagerApp, "_run_cci_ui_command", lambda _manager, command, **_kwargs: (
-        subprocess.CompletedProcess(command, 1 if why == "the delete failed" else 0, "", "")))
+        subprocess.CompletedProcess(command, 1 if why == "the delete failed" else 0, "", "Error: no such org")))
     monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
     assert entry.main() == 0
     assert ran == [["step cleaned up"]]
-    assert ("'demo' was NOT deleted" in capsys.readouterr().err) == (why != "deleted")
+    printed = capsys.readouterr().err
+    assert ("Could not confirm that 'demo' was deleted" in printed) == (why != "deleted")
+    assert ("was deleted: Error: no such org" in printed) == (why == "the delete failed")
 
 
 @pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT])

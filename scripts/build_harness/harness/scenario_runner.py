@@ -19,6 +19,7 @@ from scripts.build_harness.harness.config import (
     prepare_scenario_project_root,
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
+from scripts.build_harness.harness.failure import classify_signature, scratch_delete_outcome
 from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, write_json
 from scripts.build_harness.harness.org_identity import (
     check_adopted_org,
@@ -988,18 +989,20 @@ def run_single_scenario(
                 cwd=project_root,
                 emit_output=stream_output,
             )
-            deleted_org = delete_result["exit_code"] == 0
+            outcome, reason = scratch_delete_outcome(delete_result["exit_code"], delete_result["tail"])
+            reason = delete_result["failure_signature"] or reason  # it also says why a command did not start
+            deleted_org = outcome == "deleted"
             record_event(
                 {
                     "phase": "cleanup",
                     "step_number": 999,
                     "target_type": "org",
                     "target_name": "scratch_delete",
-                    "status": "success" if delete_result["exit_code"] == 0 else "failed",
+                    "status": {"deleted": "success", "refused": "failed", "skipped": "skipped"}[outcome],
                     "duration_seconds": delete_result["duration_seconds"],
                     "exit_code": delete_result["exit_code"],
-                    "failure_signature": delete_result["failure_signature"],
-                    "failure_class": delete_result["failure_class"],
+                    "failure_signature": reason,
+                    "failure_class": classify_signature(reason) if outcome == "refused" else "none",
                     "retries_used": 0,
                 }
             )

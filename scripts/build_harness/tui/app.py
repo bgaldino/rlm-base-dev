@@ -28,6 +28,7 @@ from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, He
 
 from scripts.build_harness.harness.config import compose_flags, org_command_root
 from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
+from scripts.build_harness.harness.failure import scratch_delete_outcome
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
@@ -876,6 +877,7 @@ class BuildManagerApp(App[None]):
         self._exiting = False
         self._exit_org_alias = ""  # the org the exit screen asks about
         self.org_not_deleted = ""  # for the terminal, when the app ends: the last build's org, if it should be gone and is not
+        self.not_deleted_reason = ""  # what CumulusCI said about it, if it was asked
         self.stop_warning = ""  # what the last stop left behind; "" when it was clean
 
     def on_mount(self) -> None:
@@ -984,7 +986,7 @@ class BuildManagerApp(App[None]):
         self._running_step_numbers.clear()
         self._stop_event.clear()
         self.stop_warning = ""
-        self.org_not_deleted = ""  # this build may use the name again
+        self.org_not_deleted = self.not_deleted_reason = ""  # this build may use the name again
         self._org_created_in_run = False
         with self._run_logger_lock:
             self._run_logger = None
@@ -1283,8 +1285,9 @@ class BuildManagerApp(App[None]):
                 if phase == "create_org" and step_number == 0 and exit_code == 0:
                     self._org_created_in_run = True
             if event.kind in RUN_RESULTS:
-                if self._run_finished_monotonic is None:
-                    self._run_finished_monotonic = time.monotonic()
+                if self._run_finished_monotonic is not None:
+                    continue  # the first result counts
+                self._run_finished_monotonic = time.monotonic()
                 status = {
                     RunEventKind.RUN_SUCCEEDED: "success",
                     RunEventKind.RUN_FAILED: "failed",
@@ -1331,19 +1334,15 @@ class BuildManagerApp(App[None]):
         if result is None:
             return
 
-        # CumulusCI also exits with 0 when it could not delete the org. It then says how to remove it instead.
-        if result.returncode == 0 and "cci org remove" not in (result.stdout or ""):
+        printed = f"{result.stdout or ''}\n{result.stderr or ''}".splitlines()
+        outcome, self.not_deleted_reason = scratch_delete_outcome(result.returncode, printed)
+        if outcome == "deleted":
             self._exit_org_alias = self.org_not_deleted = ""
             self.notify(f"Deleted scratch org '{alias}'.")
             return
-
-        combined = (result.stdout or "") + "\n" + (result.stderr or "")
-        lines = [line.strip() for line in combined.splitlines() if line.strip()]
-        tail = lines[-1] if lines else ""
-        message = f"scratch_delete failed for '{alias}'"
-        if tail:
-            message = f"{message}: {tail}"
-        self.notify(message, severity="warning")
+        self.notify(
+            f"Could not confirm that '{alias}' was deleted: {self.not_deleted_reason}", severity="warning", markup=False
+        )
 
     def open_org_in_browser(self, alias: str) -> None:
         alias = alias.strip()
