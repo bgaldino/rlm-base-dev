@@ -81,9 +81,11 @@ Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build h
 | Licences | `GlobalPromotionsMgmtBasicPsl` and `RevPromotionsManagementPsl` active; only `PromotionViewer` permission set |
 
 [Measured: 2026-11-30, 264, partial fresh scratch build, stopped at step 23]
-After step 26 switched Revenue Insights on, a fresh build had the recommendation object and the refresh
-action [Measured: 2026-12-30, 264, scratch, one org]; with `tso`, or when the step warns, the build leaves the
-switch as it was. [Repo: tasks/rlm_enable_revenue_insights.py]
+After step 26 (`prepare_revenue_settings`, its task `enable_revenue_insights`) switched Revenue Insights
+on, a fresh build had the recommendation object and the refresh action [Measured: 2026-12-30, 264, scratch,
+one org]; with `tso`, or when the step warns (Playwright is not set up), the build leaves the switch as it
+was.
+[Repo: cumulusci.yml, tasks/rlm_enable_revenue_insights.py]
 [Open: repeat the direct `RuleLibrary` insert and the promotions `GET` on a complete build;
 control: the same probes on this partial build. The describe, count and permission-set probes were
 repeated: see the paragraph on the 2026-12-21 complete build below]
@@ -581,9 +583,10 @@ line took that discount, not the list price.
 only the promoted one. Without `quote_id` nothing is repriced, and a quote that carries the promotion's adjustment
 keeps the discount until it is repriced with Force. Nor is anything repriced when the promotion is still active
 after the revert (it was active before apply, or `-o reactivate` kept it on): a reprice keeps an active
-promotion's adjustment, and the quote keeps the discount [inferred]. Revert reads back each promotion it
-switches off or on; one that does not read as intended stops the revert with the state file still listing it
-(none with `-o reactivate`), so a rerun tries it again. [Repo: tasks/rlm_promotions.py]
+promotion's adjustment, and the quote keeps the discount [inferred]; nor after the promotion was deleted.
+Revert reads back each promotion it switches off or on; one that does not read as intended stops the revert
+with the state file still listing it (none with `-o reactivate`), so a rerun tries it again.
+[Repo: tasks/rlm_promotions.py]
 
 A second revert reports "Already reverted" and, with `-o quote_id`, still refreshes and reprices the quote,
 unless the promotion is still active or was deleted. A corrupt state file, or one
