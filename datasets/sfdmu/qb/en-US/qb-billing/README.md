@@ -488,6 +488,9 @@ for them.
   40 ms of CPU to build, and `startPreprocess` used about 260 ms of CPU, 4 queries
   and no DML. All 1,001 lines carried the exclude treatment after preprocessing and
   after activation [Measured: 2027-01-01, 264, scratch, harness build without the
+  `LargeTransactionPilot` feature]. The edit-access check adds one query
+  [Repo: unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls], and a 10-line
+  order used 5 [Measured: 2027-01-01, 264, scratch, harness build without the
   `LargeTransactionPilot` feature]. 1,001 lines is the largest order measured [Open: an
   order of several thousand lines, where the reprice may cap the request's size].
 - Written apart from the reprice, the treatment does not stay: written before it, the
