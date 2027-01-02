@@ -5,11 +5,11 @@ Org access: signs in.
 It signs in to the org that --instance names and mints tokens for it; `token` prints one. It reads and writes none of the
 org's records.
 
-Exit 0 when done; 1 when `status` finds no cached sign-in, the browser sign-in failed, or `logout`, `login` or
-`token` could not change the credential store or could not confirm a change (a timeout, or a read-back
-that failed after a write: the FAIL line then says the credential may or may not be stored); 2 for wrong
-options, missing settings or settings of another org; 4 when the refresh failed and the cached sign-in was
-kept; 5 when the org refused client_credentials.
+Exit 0 when done; 1 when `status` finds no cached sign-in or cannot read the store, the browser sign-in
+failed, or `logout`, `login` or `token` could not change the credential store or could not confirm a change
+(a timeout, or a read-back that failed after a write: the FAIL line then says the credential may or may not
+be stored); 2 for wrong options, missing settings or settings of another org; 4 when the refresh failed and
+the cached sign-in was kept; 5 when the org refused client_credentials.
 
 WHY THIS EXISTS
   The SF MCP gateway rejects the `sf` CLI's own session token (401 "Invalid token" —
@@ -726,7 +726,11 @@ def main(argv):
         return 0
     if cmd == "status":
         inst = _inst(); cid, _ = _cid_csec(); acct = _account(inst, cid)
-        blob = _store_get(acct)
+        try:
+            blob = _store_get(acct)
+        except StoreError as e:
+            sys.stderr.write(f"FAIL: status could not read the credential store: {e}\n")
+            return 1
         loc = "Keychain" if _is_macos() else _file_path()
         has_rt = bool(blob.get("refresh_token"))
         at, exp = blob.get("access_token"), blob.get("access_expiry")

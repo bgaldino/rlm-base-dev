@@ -999,6 +999,14 @@ def test_mcp_auth_logout(tmp):
         check(f"mcp_auth.py logout with {what}: one exact FAIL line naming {name}, exit 1",
               rv == 1 and out == "" and errout == want, f"{rv} {out!r} {errout!r}")
 
+    # `status` when the store cannot be read: one FAIL line with the class name, never a traceback.
+    fake, _ = keychain({"find-generic-password": sp.TimeoutExpired(["security", MARK], 60)})
+    with mock.patch.object(ra.subprocess, "run", fake):
+        rv, out, errout = _run_main(ra, "status", "--instance", A)
+    check("mcp_auth.py status when the Keychain lookup times out: one exact FAIL line, exit 1",
+          rv == 1 and out == "" and errout == f"org: {A}\nFAIL: status could not read the credential store: "
+          "the Keychain lookup failed (TimeoutExpired); nothing was read\n", f"{rv} {out!r} {errout!r}")
+
     # Keychain add: a non-zero exit is one FAIL line with the exit code, never a traceback that shows the
     # command line (it holds both tokens); every Keychain call is given a timeout.
     real_login = ra._browser_login
@@ -1087,6 +1095,19 @@ def test_mcp_auth_logout(tmp):
         check(f"caching a credential over {what}: refused, file untouched",
               raised == refused % problem and Path(fp).read_text() == body,
               f"{raised!r} {Path(fp).read_text()!r}")
+
+    # `status` when the cache folder cannot be created: one FAIL line with the class name.
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        shut = os.path.join(tmp, "shut")
+        os.mkdir(shut, 0o000)
+        try:
+            with mock.patch.dict(os.environ, {"RLM_MCP_AUTH_DIR": os.path.join(shut, "cache")}):
+                rv, out, err = _run_main(ra, "status", "--instance", A)
+        finally:
+            os.chmod(shut, 0o700)
+        check("mcp_auth.py status when the cache folder cannot be created: one exact FAIL line, exit 1",
+              rv == 1 and out == "" and err == f"org: {A}\nFAIL: status could not read the credential store: "
+              "the token file lookup failed (PermissionError); nothing was read\n", f"{rv} {out!r} {err!r}")
 
     # A token file that is a link is refused by logout, login and token, whatever the link points at:
     # a readable file, a missing one, or one in a folder that cannot be searched.
