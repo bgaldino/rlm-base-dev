@@ -14,16 +14,20 @@ Moved out of tests/test_decision_table_tasks.py (todo 568, from 085/086). It wal
 every flag, which has nothing to do with decision tables. Expressions are evaluated in CumulusCI's
 own Jinja2 engine when it is importable, with an eval fallback otherwise.
 
-    python tests/test_cumulusci_when_guards.py
+    python tests/metadata/test_cumulusci_when_guards.py
 """
+import os
 import re
+import sys
 from pathlib import Path
 
 import yaml
 
-from _harness import Harness
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 
 # Four checks, each over every flow, so the count does not depend on the data.
 harness = Harness("cumulusci.yml when: guard lint", expected=4)

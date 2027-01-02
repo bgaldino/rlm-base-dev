@@ -9,7 +9,7 @@
  * but, measured on a 264 org, none of these fields and no BillingAccount access. System
  * Administrator bypasses field access, so both tests run as a Minimum Access user holding only
  * the licenses and sets named below. The fields list must match the page's Record.* items;
- * tests/test_collection_plan_page_fields.py checks the page against the permission set offline.
+ * tests/metadata/test_collection_plan_page_fields.py checks the page against the permission set offline.
  *
  * The user helper below is copied from RLM_BillingUITestUsers on purpose: that class lives in
  * post_billing_ui, which is not deployed when billing_ui is off, and this class must still

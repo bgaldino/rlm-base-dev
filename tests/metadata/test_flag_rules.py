@@ -1,6 +1,6 @@
 """config/flag_rules.yml: the check works, the shipped flag sets pass, and the rules match the repository.
 
-    python tests/test_flag_rules.py
+    python tests/metadata/test_flag_rules.py
 
 The last class scans what each flag set deploys for a name nothing in that set ships. It shows that a
 rule is still needed, and that no rule is missing. No org needed. The scan reads names only, so it cannot
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
 
 from scripts.ux import _flags as ux  # noqa: E402

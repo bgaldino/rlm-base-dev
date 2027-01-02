@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 FLAG_PATTERN = re.compile(
     r"project_config\.project__custom__([A-Za-z_][A-Za-z0-9_]*)"
 )
@@ -60,7 +60,7 @@ def test_sample_portal_user_steps_follow_the_seed_that_creates_its_account():
 
 if __name__ == "__main__":
     # A pytest-style suite: run directly, it would otherwise exit 0 having collected nothing.
-    # Hand the file to pytest so `python tests/test_billing_portal_config.py` runs it like the gate does.
+    # Hand the file to pytest so `python tests/metadata/test_billing_portal_config.py` runs it like the gate does.
     import pytest
     import sys
     sys.exit(pytest.main(["-q", __file__]))

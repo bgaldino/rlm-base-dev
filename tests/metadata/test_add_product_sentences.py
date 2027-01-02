@@ -5,14 +5,14 @@ must agree: RLM_AI_AddProductToQuoteService.cls (which returns the sentences), t
 RLM_AI_Add_Product_To_Quote Flow (whose fault path returns its own copy of the uncertain sentence,
 never the fault message) and the agent's instructions (which quote parts of two sentences).
 
-No org, no network. Run:  python tests/test_add_product_sentences.py
+No org, no network. Run:  python tests/metadata/test_add_product_sentences.py
 """
 import re
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 AGENTS = REPO / "unpackaged" / "post_agents"
 SERVICE = AGENTS / "classes" / "RLM_AI_AddProductToQuoteService.cls"
 FLOW = AGENTS / "flows" / "RLM_AI_Add_Product_To_Quote.flow-meta.xml"

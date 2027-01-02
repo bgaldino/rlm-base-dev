@@ -5,13 +5,13 @@ guard keeps a date read back through a local or UTC Date from returning in a zon
 a date read in one zone and written in another moves by a day (the defect). The only Date the
 modal makes is the current instant, handed to Intl with the user's zone (billingDates.todayInTimeZone).
 
-Stdlib only; the gate runs it as `python tests/test_bsg_modal_dates_source.py`.
+Stdlib only; the gate runs it as `python tests/metadata/test_bsg_modal_dates_source.py`.
 """
 import re
 import unittest
 from pathlib import Path
 
-MODAL = Path(__file__).resolve().parents[1] / "unpackaged/post_billing_ui/lwc/rlmBillingScheduleGroupModal"
+MODAL = Path(__file__).resolve().parents[2] / "unpackaged/post_billing_ui/lwc/rlmBillingScheduleGroupModal"
 FORBIDDEN = re.compile(
     r"toISOString|toJSON|\.get(UTC)?(FullYear|Month|Date|Day)\(|\.set(UTC)?(FullYear|Month|Date)\("
     r"|Date\.parse|new Date\([^)]"

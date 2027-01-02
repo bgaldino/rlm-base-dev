@@ -1,6 +1,6 @@
 # Flag sets a build cannot finish with (error) or that ask for something it will not fully do (warning).
 # Read by tasks/flag_rules.py: check_flag_rules (step 0 of prepare_core), the build harness and its
-# terminal UI. Tested by tests/test_flag_rules.py.
+# terminal UI. Tested by tests/metadata/test_flag_rules.py.
 #
 #   when      every flag listed has this value: the rule applies
 #   needs     every flag listed must then have this value

@@ -8,7 +8,7 @@ run from its own root or a folder inside it writes where it always did; from any
 output goes to that folder. A script inside a skill folder follows skill_output_root, which adds the
 case of a skill installed without this repository and refuses to write inside a skill.
 
-Run: python tests/test_output_root.py   (stdlib only; no org, no network)
+Run: python tests/script_tools/test_output_root.py   (stdlib only; no org, no network)
 """
 
 import contextlib
@@ -21,8 +21,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = Path(HERE).parent
-sys.path.insert(0, HERE)
+REPO_ROOT = Path(HERE).parent.parent
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from _harness import Harness  # noqa: E402
 

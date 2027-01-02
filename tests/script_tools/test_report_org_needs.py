@@ -5,7 +5,7 @@ They run the real script on this repository's skills and registry. `check` meets
 which answers each query from a small file and writes down what it was asked; no org is reached.
 The build steps are checked on a made-up cumulusci.yml, and once on the real one (PyYAML).
 
-Run: python tests/test_report_org_needs.py
+Run: python tests/script_tools/test_report_org_needs.py
 """
 import io
 import json
@@ -18,8 +18,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import report_org_needs as tool  # noqa: E402
 from _harness import Harness  # noqa: E402
