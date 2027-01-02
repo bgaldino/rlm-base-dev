@@ -48,7 +48,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
 ## Quick Rules
 
 1. **`cci flow run prepare_mcp --org <alias>` stands up the build's org-side surface**;
-   with `tso` off it activates the Salesforce MCP Server, not its agent (Quick Rule 10) (Quick Rule 3).
+   with `tso` off it activates the Salesforce MCP Server, not its agent (Quick Rules 3 and 10).
    `prepare_mcp` is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
    `wait_for_org_readiness` follow), gated on the `mcp` feature flag, default
    **off**: the hosted `revenue-cloud` server needs the Revenue Cloud MCP pilot permission
