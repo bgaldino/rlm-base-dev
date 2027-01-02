@@ -3,7 +3,7 @@
 Pages come from small saved HTML in tests/fixtures/doc_snapshot_site/ through an
 injected fetcher: no network, no browser.
 
-Run:  python3 tests/test_snapshot_site_guide.py   (stdlib only)
+Run:  python3 tests/doc_snapshot/test_snapshot_site_guide.py   (stdlib only)
 """
 
 import json
@@ -14,12 +14,12 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
 from scripts.doc_snapshot import site_guide as sg  # noqa: E402
 from scripts.doc_snapshot._core import OptionsError, SnapshotError  # noqa: E402
 
-FIX = Path(__file__).resolve().parent / "fixtures" / "doc_snapshot_site"
+FIX = Path(__file__).resolve().parent.parent / "fixtures" / "doc_snapshot_site"
 G = "/docs/revenue/revenue-management/guide/"
 BASE = "https://developer.salesforce.com" + G
 START = BASE + "rlm-get-started.html"
@@ -27,7 +27,9 @@ ARCHIVE = BASE + "revenue-management-pdf-archive.html"
 ARCHIVE_HTML = (FIX / "archive" / "revenue-management-pdf-archive.html").read_text(encoding="utf-8")
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("snapshot site guide")
 check = harness.check

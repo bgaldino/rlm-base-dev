@@ -9,14 +9,14 @@ needed: `_validate_discovery` uses only `self.options`, and `_discover_articles`
 only calls `page.goto` / `page.wait_for_timeout` / `page.evaluate`, all of
 which the stub fakes.
 
-Run:  python3 tests/test_snapshot_help.py   (stdlib only)
+Run:  python3 tests/doc_snapshot/test_snapshot_help.py   (stdlib only)
 """
 
 import asyncio
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
 from scripts.doc_snapshot.guard import refusal_reason  # noqa: E402
 from scripts.doc_snapshot.help_portal import (  # noqa: E402
@@ -26,7 +26,9 @@ from scripts.doc_snapshot.help_portal import (  # noqa: E402
 )
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("snapshot help")
 check = harness.check

@@ -553,6 +553,21 @@ def related(root, skill_id="alpha"):
                               gen._folder_files(Path(root), skill_id, set(), listed), listed)
 
 
+def test_listed_files_compares_the_top_as_git_names_it():
+    with TemporaryDirectory() as holder:
+        parent = Path(holder, "repo ")
+        write(parent, "skills/alpha/SKILL.md")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", str(parent)], check=True, env=env)
+        got = gen._listed_files(parent)
+        check("a checkout named with a trailing space is its own top", got == {"skills/alpha/SKILL.md"}, got)
+        inner = Path(parent, "copy")
+        write(inner, "skills/alpha/SKILL.md")
+        os.symlink(inner, Path(holder, "repo"))  # what trimming the top's name would name
+        got = gen._listed_files(inner)
+        check("a sibling link does not make a folder inside it a top", got is None, got)
+
+
 def test_related_skills_links():
     for label, (body, expected) in LINK_CASES.items():
         with TemporaryDirectory() as root:
@@ -2784,6 +2799,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=636)
+    harness = Harness("generate_skill_manifest", expected=638)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

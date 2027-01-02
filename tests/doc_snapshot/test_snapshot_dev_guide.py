@@ -4,13 +4,13 @@ Exercises `_flatten_toc` (and indirectly `_find_section`/`_node_page_id`) withou
 a browser or Playwright install: the method takes the TOC + section filters as
 arguments and uses no instance state, so an instance built with `__new__` suffices.
 
-Run:  python3 tests/test_snapshot_dev_guide.py   (stdlib only)
+Run:  python3 tests/doc_snapshot/test_snapshot_dev_guide.py   (stdlib only)
 """
 
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from scripts.doc_snapshot.dev_guide import (  # noqa: E402
     DevGuideSnapshot,
@@ -18,7 +18,9 @@ from scripts.doc_snapshot.dev_guide import (  # noqa: E402
 )
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("snapshot dev guide")
 check = harness.check
