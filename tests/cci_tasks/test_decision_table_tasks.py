@@ -716,6 +716,8 @@ try:
             return {"records": []}
 
     class _FakeRequests:
+        RequestException = _ConnErr
+
         class exceptions:
             ConnectionError = _ConnErr
             Timeout = _ConnErr
@@ -744,9 +746,11 @@ try:
         try:
             RefreshDecisionTable._make_request(task, "post", "https://example.invalid/x")
             check("a connection that never recovers raises", False, "returned")
-        except _ConnErr:
-            check("a connection that never recovers raises",
-                  _refresh.requests.calls == _refresh.CONNECTION_ATTEMPTS, f"calls={_refresh.requests.calls}")
+        except _refresh.CommandException as raised:
+            check("a connection that never recovers raises the task's own error",
+                  _refresh.requests.calls == _refresh.CONNECTION_ATTEMPTS
+                  and str(raised) == "POST /x failed: _ConnErr: Connection reset by peer",
+                  f"calls={_refresh.requests.calls} {raised}")
     finally:
         _refresh.requests, _refresh.time.sleep = real_requests, real_sleep
 except Exception as exc:
