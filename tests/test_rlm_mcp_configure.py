@@ -1394,8 +1394,14 @@ def test_read_back_fails_a_duplicate_or_a_row_linked_to_a_server():
              post=_Resp(201, '{"id": "NEW"}'), persist=False)
         t.failed.clear()
         t.access = stored
+        lines = []
+        t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                                  "warning": lambda self, m: lines.append(m),
+                                  "error": lambda self, m: lines.append(m)})()
         t._read_back_access({n: (l, None) for n, l in rlm_mcp.SALESFORCE_MCP_SERVER})
         assert len(t.failed) == 3, (stored, t.failed)
+        # A failed read-back never also logs the passing line.
+        assert not any("access record(s), each stored once" in m for m in lines), lines
 
 
 def test_read_back_passes_hosted_rows_active_with_no_server_link():
@@ -1450,7 +1456,8 @@ def test_toolkit_assignment_read_back_passes_when_the_org_kept_it():
     t = _assign_task(sf)
     lines = []
     t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
-                              "warning": lambda self, m: lines.append(m)})()
+                              "warning": lambda self, m: lines.append(m),
+                              "error": lambda self, m: lines.append(m)})()
     t._run_task()
     assert any("FROM PermissionSetAssignment WHERE" in q for q in sf.queries), sf.queries
     assert any("Read back after assigning: 1 user and permission set pair(s) held" in m
