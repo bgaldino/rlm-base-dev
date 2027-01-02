@@ -270,10 +270,12 @@ instructions for particular parts, such as
 [retired Apex classes](../../skills/troubleshooting/references/data-and-deploy-errors.md#deleted-apex-classes-still-on-an-already-built-org)
 and [two unused integration provider definitions](whats-new.md#mock-integrations-on-an-older-org).
 
-**When to leave the org alone.** Read the whole diff between the commit the org was built from and
-the target commit. If nothing that a build step reads, deploys or loads changed, leave the org
-alone and don't score. If you are unsure about a file, treat it as a change. If you can't tell
-which commit the org was built from, rebuild.
+**When to leave the org alone.** Only when you know both of these: nothing that a build step reads,
+deploys or loads has changed, counting the flags and options the build ran with; and the org is
+still what that completed build produced, with nothing written to it since. If you don't know
+either one, treat it as a change and rebuild. To judge the first, read the whole diff between the
+commit the org was built from and the target commit, and treat a file you are unsure about as a
+change. When both hold, leave the org alone and don't score.
 
 **Score the change.** Score the whole diff once. Give each question the highest score that any
 change earns, and if you can't tell, take the higher.
@@ -291,7 +293,7 @@ change earns, and if you can't tell, take the higher.
 | Result | Recommendation |
 |---|---|
 | 2 for **Left behind**: something still runs, opens or gives access | Rebuild, whatever the total |
-| 2 for **Data**: values can't be restored, or extra rows stay | Rebuild, whatever the total |
+| 2 for **Data**: values are lost or stranded, or a dropped or re-keyed seed row stays as an extra | Rebuild, whatever the total |
 | The target needs a setting off that can't be turned off, such as Timeline ([Help](../salesforce/264/help/articles/ind.collections_enable_timeline.htm.md)) | Rebuild, from an org that has it off |
 | Any other total of 5 or more | Rebuild |
 | Any other total of 0 to 4 | Candidate for a refresh rehearsal; until one has been done, rebuild |
