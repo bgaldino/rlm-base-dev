@@ -107,7 +107,7 @@ QB_USAGE_SKUS = [
 # sf CLI plumbing
 # ----------------------------------------------------------------------
 def soql_str(value):
-    """Quote a value as a SOQL string literal (scripts/soql_literal.py's rule).
+    """Quote a value as a SOQL string literal (_shared/soql_literal.py's rule).
 
     Account names legitimately contain apostrophes (O'Brien). Unescaped, the query
     fails, sf_query returns [], and the report shows "no buckets" instead of an

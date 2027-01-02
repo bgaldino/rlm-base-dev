@@ -183,7 +183,7 @@ Watch for batch failures; do not assume success —
 
 ```bash
 python3 "<skill_dir>/scripts/qb_usage.py" report --target-org <alias> [--accounts "Name" ...]
-sf apex run --file "<skill_dir>/scripts/_shared/validateRatedUsage.apex" --target-org <alias>
+sf apex run --file "<skill_dir>/scripts/_shared/validateRatedUsage.apex" --target-org <alias>  # June 2026; else copy, change both dates
 ```
 
 ### 5. Reset

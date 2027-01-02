@@ -119,7 +119,7 @@ the output as well as the code. Two limits hold for every row:
 |---|---|
 | `0` | `audit`: no problem counted. `report`: it ran to the end and no query failed, with rows or with none. `orchestrate`: the journals aggregated and the rating jobs settled; with `--dry-run`, the plan printed |
 | `1` | `audit`: a problem counted, or no usage products read, as with no sign-in. `report`: a query failed, as with no sign-in; it prints what it could read and then how many failed. `orchestrate`: not ready or a failed run ([below](#how-orchestrate-decides-it-is-done)), no sign-in, a real run with `--passes` below 1, or a negative `--quiet-window` once the run reaches its quiet wait (a traceback, possibly after orchestration started) |
-| `2` | A refused argument, or an `sf` CLI that cannot be started, in all three. `orchestrate` also: a real run stalled, with journals pending and no job running. A stall prints its report on standard output; the missing tool prints one line on standard error |
+| `2` | A refused argument, or an `sf` CLI that cannot be started, in all three. `orchestrate` also: a real run stalled, with journals pending and no job running. To tell them apart: a stall prints its report on standard output; the missing tool prints one line on standard error before any org call; a refused argument prints the parser's message |
 | `3` | `orchestrate`, a dry run too: the Apex class or the flow was not found, and nothing was started |
 
 `audit` and `report` print `org=<the --target-org value>` first. In both, a reply that is not JSON, or a JSON object
@@ -154,7 +154,7 @@ Limits of these codes:
 - No sign-in ends all three with `1`, not `2`.
 - `orchestrate` keeps `3` for a class or flow it does not find.
 - Without `--ramp-years`, `build_quote_to_asset.py` does not refuse a `--start` or `--end` that is not a calendar date.
-  The value goes on to the org; what the org does with it has not been run.
+  The value goes on to the org (not run against an org).
 - An empty `--effective` takes the default date.
 - Most refusals print the usage text before the `error:` line.
 

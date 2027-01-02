@@ -324,7 +324,7 @@ period amount of 44,033.42.
 
 ## Verifier script
 
-`skills/usage-consumption/scripts/verify_backdated_billing.py` runs one scenario end to end on one account
+`verify_backdated_billing.py`, a script of the `usage-consumption` skill, runs one scenario end to end on one account
 (build, invoice, change, activate, invoice, check), and prints `PASS`/`FAIL` with the reason.
 It assumes the qb sample catalog: left out, `--sku` is the product `QB-API-PROD` and
 `--selling-model` is `Term Annual`, and the upgrade example below names `QB-API-MGMT`. On a
@@ -381,7 +381,7 @@ the run would use, in a real run as in a preview.
   - The built ramp runs N years, so the effective-date limit below is stricter than it needs to be.
   - `renew-early --renewal-ramp-years N` renews into a Yearly ramp.
 - Usage products: their usage-resource schedules bill through rating, so the check skips them
-  (`scripts/apex/validateRatedUsage.apex` covers rating). Backdating them is refused anyway, see
+  (the `usage-consumption` skill's `validateRatedUsage.apex` covers rating). Backdating them is refused anyway, see
   *What Help allows*.
 - Use one account per scenario. It needs a contact and a billing address, and no asset of
   `--sku` (default `QB-API-PROD`) yet. A transfer's `--target-account` needs a contact and a

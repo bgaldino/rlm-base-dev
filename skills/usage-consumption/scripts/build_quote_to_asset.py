@@ -234,7 +234,7 @@ def _run(args, timeout=300):
 
 
 def soql_str(value):
-    """Quote a value as a SOQL string literal (scripts/soql_literal.py's rule).
+    """Quote a value as a SOQL string literal (_shared/soql_literal.py's rule).
 
     Account names legitimately contain apostrophes (O'Brien), which would
     otherwise break the query -- and sf_query returns [] on failure, so the
