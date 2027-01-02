@@ -594,6 +594,23 @@ def test_mcp_auth(tmp):
                                "access_expiry": __import__("time").time() + 3600}
     rv, out, _ = capture(ra.main, ["login", "--instance", A])
     check("login with a cached refresh token reports LOGIN OK", rv == 0 and "LOGIN OK" in out, f"{rv} {out!r}")
+    ra._store_get = lambda a: {"access_token": "AT", "access_expiry": __import__("time").time() + 3600}
+    rv, out, err = capture(ra.main, ["login", "--instance", A])
+    check("login with a valid cached access token but no refresh token: one FAIL line, exit 1, no LOGIN OK",
+          rv == 1 and "LOGIN OK" not in out and sum("FAIL" in l for l in err.splitlines()) == 1
+          and "no refresh token" in err, f"{rv} {out!r} {err!r}")
+    reads = iter(({"refresh_token": "RT"},
+                  {"access_token": "AT2", "access_expiry": __import__("time").time() + 3600}))
+    ra._store_get = lambda a: next(reads)   # another process left a new access token and no refresh token
+    rv, out, err = capture(ra.main, ["login", "--instance", A])
+    check("login whose re-read under the lock holds an access token and no refresh token: "
+          "one FAIL line, exit 1",
+          rv == 1 and "LOGIN OK" not in out and sum("FAIL" in l for l in err.splitlines()) == 1
+          and "no refresh token" in err, f"{rv} {out!r} {err!r}")
+    ra._store_get = lambda a: {"access_token": "AT", "access_expiry": __import__("time").time() + 3600}
+    rv, out, _ = capture(ra.main, ["token", "--instance", A])
+    check("token with a valid cached access token and no refresh token still prints it",
+          rv == 0 and out == "AT\n", f"{rv} {out!r}")
     os.environ.pop("SF_USER_ID")
 
 

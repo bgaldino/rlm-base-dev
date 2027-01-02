@@ -590,6 +590,16 @@ def _persist(acct, blob, tok):
     _store_set(acct, blob)
 
 
+def _cached(at, blob, confirm, inst):
+    """A cached access token; under `confirm`, exit 1 when the same blob holds no refresh token."""
+    if confirm and not blob.get("refresh_token"):
+        sys.stderr.write("FAIL: the cache holds an access token but no refresh token, so nothing outlives "
+                         f"it. Run `mcp_auth.py logout --instance {inst}`, then `login` again; if it recurs, "
+                         "check the ECA's refresh-token policy.\n")
+        raise SystemExit(1)
+    return at
+
+
 def get_access_token(interactive=True, force=False, confirm=False):
     """Return a valid access token.
 
@@ -607,8 +617,9 @@ def get_access_token(interactive=True, force=False, confirm=False):
     `force` discards the cached access token and mints a new one — used by the proxy when the
     gateway answers 401 mid-session (token aged out), so a long session self-heals.
     `confirm` reads the refresh token back after step 2 (StoreUnknown unless it is stored), as step 3
-    always does, and makes a step 3 response with no refresh token exit 1. `login` sets it: where this run
-    writes, its result comes from that write and read-back alone, never a later lookup.
+    always does, and makes a step 3 response, or a cached access token, with no refresh token exit 1.
+    `login` sets it: where this run writes, its result comes from that write and read-back alone, never
+    a later lookup.
     """
     inst = _inst(); cid, csec = _cid_csec()
     if CLIENT_CREDENTIALS:
@@ -627,7 +638,7 @@ def get_access_token(interactive=True, force=False, confirm=False):
     at = blob.get("access_token")
     exp = blob.get("access_expiry")
     if at and exp and time.time() < (exp - 120):
-        return at
+        return _cached(at, blob, confirm, inst)
 
     # 2) refresh with the cached refresh token (rotates it — persist the new one). Serialised
     #    across processes; the blob is RE-READ under the lock because another process may
@@ -637,7 +648,7 @@ def get_access_token(interactive=True, force=False, confirm=False):
             blob = _store_get(acct)
             at, exp = blob.get("access_token"), blob.get("access_expiry")
             if at and exp and time.time() < (exp - 120) and at != stale:
-                return at                      # someone else already refreshed
+                return _cached(at, blob, confirm, inst)   # someone else already refreshed
             rt = blob.get("refresh_token")
             if rt:
                 tok, dead = _refresh(inst, cid, csec, rt)
