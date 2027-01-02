@@ -6,9 +6,10 @@ It signs in to the org that --instance names and mints tokens for it; `token` pr
 org's records.
 
 Exit 0 when done; 1 when `status` finds no cached sign-in, the browser sign-in failed, or `logout`, `login` or
-`token` could not change the credential store (the store is left as it was); 2 for wrong options, missing
-settings or settings of another org; 4 when the refresh failed and the cached sign-in was kept; 5 when the org refused
-client_credentials.
+`token` could not change the credential store or could not confirm a change (a timeout, or a read-back
+that failed after a write: the FAIL line then says the credential may or may not be stored); 2 for wrong
+options, missing settings or settings of another org; 4 when the refresh failed and the cached sign-in was
+kept; 5 when the org refused client_credentials.
 
 WHY THIS EXISTS
   The SF MCP gateway rejects the `sf` CLI's own session token (401 "Invalid token" —
@@ -59,8 +60,8 @@ USAGE
       use_instance(address)                # the org the person named for this run
       access = get_access_token()          # silent if cached; else prints OPEN_THIS_URL and waits
 """
-import argparse, base64, contextlib, errno, hashlib, http.server, json, os, re, secrets, shlex, socket, subprocess
-import stat, sys, tempfile, threading, time
+import argparse, base64, contextlib, hashlib, http.server, json, os, re, secrets, shlex, socket, subprocess
+import errno, stat, sys, tempfile, threading, time
 from pathlib import Path
 try:
     import fcntl                      # POSIX only; the lock degrades to a no-op elsewhere
@@ -213,7 +214,12 @@ def _write_private(path, text):
 
 
 class StoreError(Exception):
-    """The credential store could not be read or changed; nothing was written."""
+    """The credential store could not be read or changed; the message says what that left."""
+
+
+class StoreUnknown(StoreError):
+    """A change whose outcome is not known (a timeout, or a read-back that failed after a write): the
+    credential may or may not be stored."""
 
 
 KEYCHAIN_NOT_FOUND = 44   # security(1) exit for errSecItemNotFound (-25300)
@@ -238,9 +244,22 @@ _SECURITY = {"find-generic-password": ("the Keychain lookup", "nothing was read"
 
 
 def _security(*args):
-    """Run one `security` subcommand, with a timeout; StoreError when it cannot run."""
-    with _store_errors(*_SECURITY[args[0]]):
-        return subprocess.run(["security", *args], capture_output=True, text=True, timeout=KEYCHAIN_TIMEOUT)
+    """Run one `security` subcommand, with a timeout; StoreError when it cannot run. StoreUnknown when an
+    add or delete ran and gave no exit code to read (a timeout, or output that cannot be decoded)."""
+    what, after = _SECURITY[args[0]]
+    with _store_errors(what, after):
+        try:
+            return subprocess.run(["security", *args], capture_output=True, text=True, timeout=KEYCHAIN_TIMEOUT)
+        except (UnicodeError, subprocess.SubprocessError) as e:
+            if args[0] == "find-generic-password":
+                raise
+            raise StoreUnknown(f"the outcome of {what} is unknown ({type(e).__name__}); "
+                               "the credential may or may not be stored") from None
+
+
+def _read_back_failed(e):
+    """StoreUnknown for a read-back that failed after a write."""
+    return StoreUnknown(f"reading it back failed: {e}; the credential may or may not be stored")
 
 
 def _security_failed(sub, code):
@@ -373,7 +392,8 @@ def _store_set(account, blob):
 
 def _store_del(account):
     """Remove the account's stored credential. True if one was removed, False if none was stored;
-    StoreError if the store could not be changed (the credential may still be stored)."""
+    StoreError if the store could not be changed (the credential may still be stored); StoreUnknown
+    if the outcome is not known."""
     if _is_macos():
         r = _security("delete-generic-password", "-s", SERVICE, "-a", account)
         if r.returncode == 0:
@@ -608,7 +628,9 @@ def get_access_token(interactive=True, force=False):
                     try:
                         _store_del(acct)
                     except StoreError as e:   # the browser login below replaces it
-                        sys.stderr.write(f"  WARNING: could not remove it: {e}\n")
+                        said = ("could not confirm it was removed" if isinstance(e, StoreUnknown)
+                                else "could not remove it")
+                        sys.stderr.write(f"  WARNING: {said}: {e}\n")
                 else:
                     # Interactive too: the refresh token is not known to be dead, so a blip
                     # must not cost a browser login (or replace a working credential).
@@ -635,6 +657,12 @@ def get_access_token(interactive=True, force=False):
         raise SystemExit(1)
     if tok.get("refresh_token"):
         _persist(acct, {}, tok)
+        try:                                   # the success line only after the read-back
+            kept = _store_get(acct).get("refresh_token")
+        except StoreError as e:
+            raise _read_back_failed(e) from None
+        if kept != tok["refresh_token"]:
+            raise StoreUnknown("reading it back did not find it; the credential may or may not be stored")
         print(f"  cached auth for {acct} ({'Keychain' if _is_macos() else _file_path()})", flush=True)
     else:
         sys.stderr.write("  WARNING: no refresh_token in response — check ECA refresh-token "
@@ -661,7 +689,13 @@ def main(argv):
     if cmd == "login":
         try:
             get_access_token(interactive=True)
-            cached = _store_get(_account(_inst(), _cid_csec()[0])).get("refresh_token")
+            try:
+                cached = _store_get(_account(_inst(), _cid_csec()[0])).get("refresh_token")
+            except StoreError as e:
+                raise _read_back_failed(e) from None
+        except StoreUnknown as e:
+            sys.stderr.write(f"FAIL: login could not confirm the credential was cached: {e}\n")
+            return 1
         except StoreError as e:
             sys.stderr.write(f"FAIL: login did not cache the credential: {e}\n")
             return 1
@@ -675,6 +709,9 @@ def main(argv):
     if cmd == "token":
         try:
             print(get_access_token(interactive=True))
+        except StoreUnknown as e:
+            sys.stderr.write(f"FAIL: token could not confirm the credential was cached: {e}\n")
+            return 1
         except StoreError as e:
             sys.stderr.write(f"FAIL: token did not cache the credential: {e}\n")
             return 1
@@ -704,6 +741,9 @@ def main(argv):
     try:
         with _account_lock(acct):   # the lock a refresh holds, so one in flight cannot restore the entry
             removed = _store_del(acct)
+    except StoreUnknown as e:
+        sys.stderr.write(f"FAIL: logout could not confirm the credential for {acct} was forgotten: {e}\n")
+        return 1
     except StoreError as e:
         sys.stderr.write(f"FAIL: logout did not forget the credential for {acct}: {e}\n")
         return 1

@@ -526,8 +526,9 @@ def test_mcp_auth(tmp):
     os.environ["SF_USER_ID"] = "005BBBBBBBBBBBBBBB"
     check("the token cache key differs per user of one org",
           a_key != ra._account("https://a.example.com", "KEY") and a_key.endswith("|005AAAAAAAAAAAAAAA"))
-    stored = []
-    ra._store_set = lambda a, b: stored.append(a)
+    stored, kept = [], {}
+    ra._store_set = lambda a, b: (stored.append(a), kept.update({a: b}))
+    ra._store_get = lambda a: dict(kept.get(a, {}))
     ra._browser_login = lambda *a: {"access_token": "AT", "refresh_token": "RT",
                                     "id": "https://login.example.com/id/00DX/005AAAAAAAAAAAAAAA"}
     rv, _, err = capture(ra.get_access_token, True)
@@ -540,6 +541,7 @@ def test_mcp_auth(tmp):
     rv, _, _ = capture(ra.get_access_token, True)
     check("a browser login as the alias's user is cached under its key",
           rv == "AT" and stored == [ra._account("https://a.example.com", "KEY")], f"{rv} {stored}")
+    kept.clear()
     check("a 15-character id in the token matches the 18-character SF_USER_ID",
           ra._token_user_matches({"id": "https://x/id/00DX/005BBBBBBBBBBBB"}))
     check("a token response without an id fails closed", not ra._token_user_matches({}))
@@ -936,7 +938,8 @@ def test_mcp_auth_logout(tmp):
           SUITE_HOME is not None and os.path.expanduser("~") == SUITE_HOME, os.path.expanduser("~"))
 
     def keychain(answers):
-        """A stand-in `security`: answers maps the subcommand to (exit, stdout, stderr) or an exception."""
+        """A stand-in `security`: answers maps the subcommand to (exit, stdout, stderr) or an exception, or
+        to a list of them, one per call."""
         calls = []
 
         def fake(cmd, *a, **k):
@@ -944,6 +947,8 @@ def test_mcp_auth_logout(tmp):
                 return real_run(cmd, *a, **k)
             calls.append((cmd, k))
             got = answers[cmd[1]]
+            if isinstance(got, list):
+                got = got.pop(0)
             if isinstance(got, BaseException):
                 raise got
             if k.get("check") and got[0]:           # as subprocess.run does
@@ -953,6 +958,10 @@ def test_mcp_auth_logout(tmp):
 
     def logout_fail(why, who=acct):
         return f"org: {A}\nFAIL: logout did not forget the credential for {who}: {why}\n"
+
+    def logout_unknown(why):
+        return f"org: {A}\nFAIL: logout could not confirm the credential for {acct} was forgotten: {why}\n"
+    UNKNOWN = "the outcome of %s is unknown (%s); the credential may or may not be stored"
 
     KC_DEL = "the Keychain delete failed (%s); the credential may still be stored"
     KC_ADD = "the Keychain add failed (%s); the credential was not cached"
@@ -976,32 +985,50 @@ def test_mcp_auth_logout(tmp):
     # A failure of the `security` command itself: its class, never its text, and never a traceback.
     bad_bytes = UnicodeDecodeError("utf-8", MARK.encode() + b"\xff", len(MARK), len(MARK) + 1,
                                    "invalid start byte")
-    for exc, name, what in ((FileNotFoundError(2, "No such file or directory: 'security'"), "FileNotFoundError",
-                             "a missing security command"),
-                            (bad_bytes, "UnicodeDecodeError", "security output that cannot be decoded"),
-                            (sp.TimeoutExpired(["security", MARK], 60), "TimeoutExpired",
-                             "a security call that stalls")):
+    # A delete that ran but gave no exit code to read may have removed the item: never "did not forget".
+    for exc, name, what, want in (
+            (FileNotFoundError(2, "No such file or directory: 'security'"), "FileNotFoundError",
+             "a missing security command", logout_fail(KC_DEL % "FileNotFoundError")),
+            (bad_bytes, "UnicodeDecodeError", "security output that cannot be decoded",
+             logout_unknown(UNKNOWN % ("the Keychain delete", "UnicodeDecodeError"))),
+            (sp.TimeoutExpired(["security", MARK], 60), "TimeoutExpired", "a security call that stalls",
+             logout_unknown(UNKNOWN % ("the Keychain delete", "TimeoutExpired")))):
         fake, _ = keychain({"delete-generic-password": exc})
         with mock.patch.object(ra.subprocess, "run", fake):
             rv, out, errout = _run_main(ra, "logout", "--instance", A)
         check(f"mcp_auth.py logout with {what}: one exact FAIL line naming {name}, exit 1",
-              rv == 1 and out == "" and errout == logout_fail(KC_DEL % name), f"{rv} {out!r} {errout!r}")
+              rv == 1 and out == "" and errout == want, f"{rv} {out!r} {errout!r}")
 
     # Keychain add: a non-zero exit is one FAIL line with the exit code, never a traceback that shows the
     # command line (it holds both tokens); every Keychain call is given a timeout.
     real_login = ra._browser_login
     ra._browser_login = lambda *a: {"access_token": "AT-" + MARK, "refresh_token": "RT-" + MARK,
                                     "expires_in": 3600}
-    for add, name in (((1, "", f"security: {MARK}"), "security exit 1"),
-                      (sp.TimeoutExpired(["security", "-w", "RT-" + MARK], 60), "TimeoutExpired")):
+    # A timeout is not a failure to cache: the add may have finished. Only a read-back that finds the
+    # credential after an add that exited 0 earns the success line.
+    could_not = "FAIL: %s could not confirm the credential was cached: "
+    stall = sp.TimeoutExpired(["security", MARK], 60)
+    for add, finds, name, says in (
+            ((1, "", f"security: {MARK}"), [(44, "", "")], "an add that exits 1",
+             "FAIL: %s did not cache the credential: " + KC_ADD % "security exit 1"),
+            (sp.TimeoutExpired(["security", "-w", "RT-" + MARK], 60), [(44, "", "")], "an add that times out",
+             could_not + UNKNOWN % ("the Keychain add", "TimeoutExpired")),
+            ((0, "", ""), [(44, "", ""), stall], "a read-back that times out",
+             could_not + "reading it back failed: the Keychain lookup failed (TimeoutExpired); nothing was "
+                         "read; the credential may or may not be stored"),
+            ((0, "", ""), [(44, "", ""), (44, "", "")], "a read-back that finds nothing",
+             could_not + "reading it back did not find it; the credential may or may not be stored")):
         for cmd in ("login", "token"):
-            fake, calls = keychain({"find-generic-password": (44, "", ""), "add-generic-password": add})
+            fake, calls = keychain({"find-generic-password": list(finds), "add-generic-password": add})
             with mock.patch.object(ra.subprocess, "run", fake):
                 rv, out, errout = _run_main(ra, cmd, "--instance", A)
-            want = f"FAIL: {cmd} did not cache the credential: {KC_ADD % name}"
-            check(f"mcp_auth.py {cmd} when the Keychain add fails ({name}): one exact FAIL line, exit 1, "
-                  "no token shown",
+            want = says % cmd
+            rest = errout.replace(want, "")
+            check(f"mcp_auth.py {cmd} when caching ends in {name}: one exact FAIL line, exit 1, "
+                  "no token shown, no success line",
                   rv == 1 and errout.splitlines().count(want) == 1 and errout.count("FAIL") == 1
+                  and "cached auth" not in out + errout
+                  and all(w not in rest for w in ("did not", "not cached"))
                   and MARK not in out + errout and "Traceback" not in errout, f"{rv} {out!r} {errout!r}")
             untimed = [c[0][1] for c in calls if not (k := c[1].get("timeout")) or k <= 0]
             check(f"every Keychain call during {cmd} has a timeout", calls and not untimed, f"{untimed}")
@@ -1215,7 +1242,8 @@ def test_mcp_auth_logout(tmp):
         rv, out, err = _run_main(ra, "login", "--instance", A)
     check("mcp_auth.py login when the read-back of the cached credential fails: the exact FAIL line, exit 1",
           rv == 1 and out == ""
-          and err == f"org: {A}\nFAIL: login did not cache the credential: the token file could not be read\n",
+          and err == f"org: {A}\nFAIL: login could not confirm the credential was cached: reading it back "
+                     "failed: the token file could not be read; the credential may or may not be stored\n",
           f"{rv} {out!r} {err!r}")
 
 
