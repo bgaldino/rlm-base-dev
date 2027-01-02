@@ -160,12 +160,12 @@ Re-check any tool name written into a prompt, a connector config or a skill once
 ## What the activated servers expose
 
 Only `platform_headless` was listed by a client (item 5 above); the other tool names come from the
-public reference and traced source. `McpServerToolDefinition` held only the custom server's tools
+public reference; the pricing server is described from traced source. `McpServerToolDefinition` held only the custom server's tools
 [Measured: 2027-01-01, 264.15, scratch], so hosted tools cannot be listed from Tooling. [inferred]
 
 - **`platform_headless` (`headless`)**: a client listed `discover`, `describe`, `dispatch`,
   `dispatch_readonly` and `display_widget` (item 5, a 264.15 org); the public reference adds
-  `salesforce_home`, which that org did not list [Open: whether a later patch lists it]. `dispatch` is the only write path; on the app's Governance tab
+  `salesforce_home`, which that org did not list [Open: whether a later patch lists it]. `dispatch` is the only write path (read-back: [mcp-door.md](mcp-door.md)); on the app's Governance tab
   an admin can turn `dispatch` off and choose "Don't require consent" or "Require consent every 15 minutes"
   (when consent is required, reads need it too). A `dispatch_readonly` call that attempts DML gets
   `INVALID_OPERATION`. [Public docs: hosted MCP servers reference, read 2027-01-01]
@@ -174,10 +174,10 @@ public reference and traced source. `McpServerToolDefinition` held only the cust
   reference, read 2027-01-01]
 - **`industries_pricing_ngp` (`pricing-ngp` [inferred])**: Salesforce Pricing tools such as the
   price waterfall and pricing recipes; it needs Salesforce Pricing and targets sandbox, scratch and
-  Developer Edition orgs. Some of its tools change the org, such as syncing pricing data and mapping
-  tables onto a recipe. [Platform behaviour, traced] After any such call, read back with
-  pricing-setup's *Recipe mapping and sync* read-back.
-- [Open: running pricing-setup's Tooling read-backs through `dispatch_readonly`]
+  Developer Edition orgs. Two of its tools change the org: one syncs pricing data and one maps tables onto a recipe.
+  [Platform behaviour, traced] After either call, read back with pricing-setup's *Recipe mapping and
+  sync* bullet under [Org read-back](../../pricing-setup/SKILL.md#org-read-back); whether those reads
+  run through `dispatch_readonly` is open. [Open: which other `pricing-ngp` tools write, and their read-back]
 - [Open: `tools/list` on `sobject-reads` and `pricing-ngp`, whether a registered agent's token
   reaches them, and their endpoint paths; only `platform/headless` was called]
 
@@ -257,7 +257,7 @@ Check a TSO before capturing a template from it: the first query must return a r
 
 - **Permission set assignment** (`sf org assign permset --name HeadlessToolkitManage`):
   synchronous. The assignment query lists every user you assigned.
-- **Activation in Setup, by `prepare_mcp` or by `configure_salesforce_mcp_server`**: synchronous. The `McpServerAccess` query returns
+- **Activation (in Setup, or by `prepare_mcp` or `configure_salesforce_mcp_server`)**: synchronous. The `McpServerAccess` query returns
   each row you activated with `Active = true` and `McpServerId` null.
 - **Agent registration** (in the app; there is no API route): synchronous.
   `sf data query -q "SELECT DeveloperName, DistributionState FROM ExternalClientApplication WHERE DeveloperName LIKE 'AiAgent_%'" --target-org <sf_alias_or_username>`
