@@ -11,7 +11,7 @@ gives an error at deploy time:
 - RLM_PRM_QuoteCreation grants the three fields that the partner version needs beyond the sales rep's own
   set, and nothing more. With none of them the button fails on every account; without
   one of them it fails on some or all.
-  tests/test_access_catalog.py checks that the build gives the set to the sales rep.
+  tests/cci_tasks/test_access_catalog.py checks that the build gives the set to the sales rep.
 
 Run from the repo root: python tests/test_new_quote_flow.py (no org, no dependencies).
 """

@@ -583,10 +583,10 @@ check("that rule can see an uncovered import, rather than passing because the tr
       >= {"tasks/rlm_expression_set_connect.py"})
 check("that rule also sees a module beside the suite (`from _harness import Harness` is "
       "tests/_harness.py), so a harness change selects every check that runs a suite importing it",
-      "tests/_harness.py" in first_party_imports("tests/cci_tasks/test_manage_flows.py")
+      "tests/_harness.py" in first_party_imports("tests/test_doc_build_steps.py")
       # and from a suite in an area folder, where the harness is one level up
       and "tests/_harness.py" in first_party_imports("tests/doc_snapshot/test_snapshot_guard.py"),
-      sorted(first_party_imports("tests/cci_tasks/test_manage_flows.py")
+      sorted(first_party_imports("tests/test_doc_build_steps.py")
              | first_party_imports("tests/doc_snapshot/test_snapshot_guard.py")))
 check("that rule sees a module a suite loads dynamically: load(\"x\"), import_module and a spec loader",
       first_party_imports("tests/cci_tasks/test_soql_option_hardening.py")
