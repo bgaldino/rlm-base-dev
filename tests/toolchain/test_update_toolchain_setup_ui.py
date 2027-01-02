@@ -116,6 +116,7 @@ class UpdateToolchainSetupUi(unittest.TestCase):
                    f'REPO_ROOT="{checkout or self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
                    'fail_later() { printf "FAIL_LATER %s\\n" "$*"; }\n'
+                   'notice_later() { printf "NOTICE %s\\n" "$*"; }\n'
                    + refresh)
         # From another folder: the script is started from anywhere.
         proc = subprocess.run([BASH, "-c", prelude + step8() + "echo WENT ON\n"], cwd=self.tmp,
@@ -398,6 +399,66 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertIn(f"{other}/.venv-ui was rebuilt, but it isn't ready (", proc.stderr)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("Done.", proc.stdout)
+
+
+class NothingIsRebuiltThroughALink(unittest.TestCase):
+    """The script's own refresh_venv, which the gate, TUI and browser setup environments share. The Python it
+    would build with is a stand-in that only records what it is asked to do."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.python = self.script(self.tmp / "python", f'echo "$*" >> "{self.tmp / "built"}"')
+
+    def script(self, path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"#!/bin/sh\n{body}\n")
+        path.chmod(0o755)
+        return path
+
+    def environment(self, folder):
+        """An environment on an older Python that records that it was asked for its version, and a file to keep."""
+        self.script(folder / "bin" / "python", f'echo asked >> "{self.tmp / "probed"}"\necho 3.13.0')
+        (folder / "marker").write_text("the only one")
+        return folder
+
+    def refresh(self, venv, label):
+        text = ("set -euo pipefail\n"
+                f'PY_TARGET=3.13.99\nPY_TARGET_BASE=/nowhere\nPY_TARGET_BIN="{self.python}"\n'
+                + "".join(f'{name}() {{ printf "{name.upper()} %s\\n" "$*"; }}\n'
+                          for name in ("log", "warn", "fail_later", "notice_later"))
+                + "gate_python() { :; }\n" + rebuild_functions()
+                + f'rc=0; refresh_venv {shlex.quote(str(venv))} "{label}" || rc=$?\necho "rc=$rc rebuilt=$VENV_REBUILT"\n')
+        proc = subprocess.run([BASH, "-c", text], cwd=self.tmp, capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return proc.stdout.splitlines()
+
+    def test_a_linked_environment_is_named_and_left_alone(self):
+        cases = (("Gate interpreter", ".venv", ".venv", "FAIL_LATER"),
+                 ("TUI venv", ".harness/tui-venv", ".harness/tui-venv", "NOTICE_LATER"),
+                 ("TUI venv", ".harness/tui-venv", ".harness", "NOTICE_LATER"),
+                 ("Browser setup venv", ".venv-ui", ".venv-ui", "NOTICE_LATER"))
+        for number, (label, venv, linked, how) in enumerate(cases):
+            with self.subTest(linked=linked, label=label):
+                checkout, target = self.tmp / f"checkout {number}", self.tmp / f"elsewhere {number}"
+                environment = self.environment(target / os.path.relpath(venv, linked))
+                (checkout / linked).parent.mkdir(parents=True, exist_ok=True)
+                (checkout / linked).symlink_to(target)
+                out = self.refresh(checkout / venv, label)
+                self.assertEqual(out, [f"{how} {label}: {checkout / linked} is a link to {target}, "
+                                       "so nothing there was rebuilt or installed", "rc=1 rebuilt=0"])
+                self.assertEqual((environment / "marker").read_text(), "the only one")
+                self.assertFalse((self.tmp / "probed").exists())
+                self.assertFalse((self.tmp / "built").exists())
+
+    def test_a_real_folder_is_still_rebuilt_also_with_a_linked_python(self):
+        venv = self.environment(self.tmp / "checkout" / ".venv-ui")
+        python = venv / "bin" / "python"
+        python.rename(self.tmp / "base python")
+        python.symlink_to(self.tmp / "base python")
+        out = self.refresh(venv, "Browser setup venv")
+        self.assertEqual((self.tmp / "built").read_text(), f"-m venv --clear {venv}\n", out)
+        self.assertEqual(out[-1], "rc=0 rebuilt=1")
 
 
 if __name__ == "__main__":

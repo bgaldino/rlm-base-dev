@@ -37,7 +37,8 @@
 #   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
 #      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
 #      Python patch can be uninstalled; a rebuilt .venv-ui gets its browser again,
-#      and when that fails it is only a warning: step 9 decides. The main checkout
+#      and when that fails it is only a warning: step 9 decides. A venv that is a
+#      link, here or in step 7, is named and left alone. The main checkout
 #      gets a .venv-ui (Playwright, a required part of setup) when it has none, unless
 #      $RLM_SETUP_UI_PYTHON names another interpreter; when it can't be created, the
 #      script fails after step 9
@@ -722,10 +723,21 @@ venv_base() {
   home="$(venv_home "$1")"
   if [ -n "$home" ]; then (cd "$home" 2>/dev/null && pwd -P) || true; fi
 }
-# VENV_REBUILT says whether the last call rebuilt it.
+# VENV_REBUILT says whether the last call rebuilt it. Returns 1 when the caller is to
+# leave it alone: it's a link, or it's in use and due a rebuild.
 refresh_venv() {
-  local venv="$1" label="$2" version home keep lost="" req rebuild=1
+  local venv="$1" label="$2" version home keep lost="" req rebuild=1 link="$1" said
   VENV_REBUILT=0
+  # Nothing is rebuilt through a link: `venv --clear` empties the folder it leads to.
+  # A linked .harness leads the TUI venv inside it elsewhere too. bin/python is a link
+  # in every venv, and that one is fine.
+  case "$venv" in */.harness/tui-venv) [ ! -L "${venv%/*}" ] || link="${venv%/*}" ;; esac
+  if [ -L "$link" ]; then
+    said="$label: $link is a link to $(readlink "$link"), so nothing there was rebuilt or installed"
+    # The gate needs its environment; the last step judges the others.
+    if [ "$label" = "Gate interpreter" ]; then fail_later "$said"; else notice_later "$said"; fi
+    return 1
+  fi
   version="$("$venv/bin/python" -c 'import platform; print(platform.python_version())' 2>/dev/null || true)"
   home="$(venv_home "$venv")"
   if [ "$version" = "$PY_TARGET" ] && [ "$(venv_base "$venv")" = "$PY_TARGET_BASE" ]; then
@@ -803,7 +815,7 @@ elif ! GATE_VENV="$(gate_python --default-venv)"; then
   warn "Gate interpreter: $REPO_ROOT is not a git checkout — skipping"
 elif [ -d "$GATE_VENV" ]; then
   if ! refresh_venv "$GATE_VENV" "Gate interpreter"; then
-    : # in use and due a rebuild: left untouched, and the failure is already recorded
+    : # a link, or in use and due a rebuild: left untouched, and the failure is already recorded
   elif venv_in_use "$GATE_VENV"; then
     # Current, but a gate run is using it: `pip install --upgrade` could replace a
     # package under that run, so its requirements wait for the next run.
