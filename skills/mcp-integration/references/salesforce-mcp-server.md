@@ -70,7 +70,7 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   tied to the Salesforce user licence, and is assigned to nobody by default; Setup assigns it to
   the admin who turns on the Claude card. [Platform behaviour, traced] [Measured: 0 assignments on every org
   probed] With `mcp` on and `tso` off, `prepare_mcp` step 6 assigns it to the build user, the CCI
-  org's default user (`org_config.username`). [Repo: cumulusci.yml] [Open: see the `headless-360` item below]
+  org's default user (`org_config.username`). [Repo: cumulusci.yml] A rerun read it back held: see the `headless-360` item below.
 - **The app is `/lwr/application/eah-app`**, the AppMenuItem's `StartUrl`.
   `/lightning/app/standard__HeadlessToolkit` shows "This app doesn't have any navigation
   items". An `AppMenuItem` query returns no row for a user without
@@ -127,7 +127,7 @@ Re-check any tool name written into a prompt, a connector config or a skill once
    `DeveloperName=platform_headless`, `MasterLabel=headless`, `Active=true`, `McpServerId`
    null: the shape `configure_mcp_servers` writes for a hosted server. [Measured] It is in
    `SALESFORCE_MCP_SERVER` [Repo: tasks/rlm_mcp.py], which `prepare_mcp` activates with
-   `tso` off [Open: the build's activation; see *What this means for the repo*]. A TSO deliberately gets none of these rows nor `HeadlessToolkitManage`, and no flow
+   `tso` off (its rerun read-back: *What this means for the repo*). A TSO deliberately gets none of these rows nor `HeadlessToolkitManage`, and no flow
    runs on an org spun from it: run `cci task run configure_salesforce_mcp_server` and assign
    `HeadlessToolkitManage` by hand, which the spin may lack (item 4 of *How an org gets the
    Headless Toolkit*; SKILL.md Quick Rule 9). The detail page showed "This server no

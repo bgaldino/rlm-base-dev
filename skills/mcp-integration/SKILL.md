@@ -35,7 +35,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   registered-agent path (Quick Rule 10). A person with a connector on a prepared org and no local
   toolchain uses it as [mcp-door.md](references/mcp-door.md) describes. "Prepared" means the org has
   the Headless Toolkit, a registered agent and the server activated. The skill router labels that setup `mcp`; it is not the `mcp` build flag below, which
-  with `tso` off activates this server and assigns `HeadlessToolkitManage` [Open: Quick Rule 3] but registers no agent. Measured through the connector so far: SOQL reads and one
+  with `tso` off activates this server and assigns `HeadlessToolkitManage` (Quick Rule 3) but registers no agent. Measured through the connector so far: SOQL reads and one
   record create, on one scratch org with one client; update and delete unmeasured.
 - **The build's `mcp` flag surface**, off by default, is the pre-264.15 path plus the server above: the
   org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
@@ -48,7 +48,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
 ## Quick Rules
 
 1. **`cci flow run prepare_mcp --org <alias>` stands up the build's org-side surface**;
-   with `tso` off it activates the Salesforce MCP Server, not its agent (Quick Rule 10) [Open: Quick Rule 3].
+   with `tso` off it activates the Salesforce MCP Server, not its agent (Quick Rule 10) (Quick Rule 3).
    `prepare_mcp` is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
    `wait_for_org_readiness` follow), gated on the `mcp` feature flag, default
    **off**: the hosted `revenue-cloud` server needs the Revenue Cloud MCP pilot permission
@@ -62,7 +62,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
    `deploy_post_mcp` deploys the ECA; `deploy_post_mcp_custom` the clone invocable and
    `RLM_McpSalesTransactions`, assigned to the running user; `configure_mcp_servers` activates
    the servers; with `tso` off `configure_salesforce_mcp_server` and a `HeadlessToolkitManage`
-   assignment (no such set: a warning) follow [Open: Quick Rule 3]. Only `McpServerDefinition` (tools and
+   assignment (no such set: a warning) follow (Quick Rule 3). Only `McpServerDefinition` (tools and
    bindings inline) is deployable metadata; activations (`McpServerAccess`) are Tooling-only.
 3. **`configure_mcp_servers` is idempotent and reports what it did.** Every write checks
    first and logs `already`. Use `-o operation list` to audit an org without writing,
@@ -109,7 +109,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
     edition licence on an org created on 264.15 or later; there is no scratch feature to
     add. A Trialforce spin can lack it (one did), so check the TSO for `HeadlessToolkitManage`
     before capturing a template. Nobody has `HeadlessToolkitManage` by
-    default; with `mcp` on and `tso` off the build assigns it to the build user [Open: Quick Rule 3]. Agent registration is app-only; no API or metadata route is known. For
+    default; with `mcp` on and `tso` off the build assigns it to the build user (Quick Rule 3). Agent registration is app-only; no API or metadata route is known. For
     setup and use, see *The Salesforce MCP Server* below.
 
 ## DO NOT
@@ -164,7 +164,7 @@ for destructive writes, readable errors), the three binding styles (`CONNECT`, `
 
 This section is the build path, from a full clone (`build`). Its ECA deploy is refused on an org
 created on 264.15 or later (Quick Rule 1); one already deployed works until 2027-12-08. For the Salesforce MCP Server,
-steps 5-6 (Quick Rule 2) activate its rows and assign `HeadlessToolkitManage` [Open: Quick Rule 3]; register the agent in the
+steps 5-6 (Quick Rule 2) activate its rows and assign `HeadlessToolkitManage` (Quick Rule 3); register the agent in the
 Headless Toolkit app.
 
 ```bash
@@ -250,9 +250,10 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   McpServerAccess WHERE DeveloperName IN ('platform_sobject_reads','platform_headless','industries_pricing_ngp')"`
   returns each with `Active` true, or the ensure run logged it `NOT OFFERED`. Match on `DeveloperName`; labels may differ.
 - **`force__HeadlessToolkitManage`** (step 6). `SELECT Assignee.Username FROM PermissionSetAssignment WHERE
-  PermissionSet.Name = 'HeadlessToolkitManage' AND PermissionSet.NamespacePrefix = 'force'` lists the running user, or the
-  step warned "Not assigned" and `SELECT NamespacePrefix FROM PermissionSet WHERE Name = 'HeadlessToolkitManage'` has
-  no `force` row (no other set of that Name is assigned).
+  PermissionSet.Name = 'HeadlessToolkitManage' AND PermissionSet.NamespacePrefix = 'force'` lists the running
+  user (or the `user_alias` users), or the step warned "Not assigned" and `SELECT NamespacePrefix FROM
+  PermissionSet WHERE Name = 'HeadlessToolkitManage'` has no `force` row (no other set of that Name is
+  assigned).
 - **Gateway behaviour** (`tools/list` returns the tools, a call succeeds): not readable from the task
   or these queries. It needs a signed-in client; report it as unverified: human must read back.
 
