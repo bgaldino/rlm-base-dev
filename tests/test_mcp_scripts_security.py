@@ -973,7 +973,9 @@ def test_mcp_auth_logout(tmp):
              0, f"no cached refresh token for {acct}; nothing to forget\n", f"org: {A}\n",
              "no Keychain item to delete: says nothing was cached, exit 0"),
             (1, f"security: {MARK}", 1, "", logout_fail(KC_DEL % "security exit 1"),
-             "a Keychain delete that fails: the exit code only, exit 1, never says it forgot")):
+             "a Keychain delete that fails: the exit code only, exit 1, never says it forgot"),
+            (-9, "", 1, "", logout_unknown(UNKNOWN % ("the Keychain delete", "signal 9")),
+             "a Keychain delete ended by a signal: may or may not be stored, exit 1")):
         fake, calls = keychain({"delete-generic-password": (code, MARK, err)})
         with mock.patch.object(ra.subprocess, "run", fake):
             rv, out, errout = _run_main(ra, "logout", "--instance", A)
@@ -1019,6 +1021,8 @@ def test_mcp_auth_logout(tmp):
     for add, finds, name, says in (
             ((1, "", f"security: {MARK}"), [(44, "", "")], "an add that exits 1",
              "FAIL: %s did not cache the credential: " + KC_ADD % "security exit 1"),
+            ((-9, "", ""), [(44, "", "")], "an add ended by a signal",
+             could_not + UNKNOWN % ("the Keychain add", "signal 9")),
             (sp.TimeoutExpired(["security", "-w", "RT-" + MARK], 60), [(44, "", "")], "an add that times out",
              could_not + UNKNOWN % ("the Keychain add", "TimeoutExpired")),
             ((0, "", ""), [(44, "", ""), stall], "a read-back that times out",

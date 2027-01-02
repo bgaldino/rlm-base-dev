@@ -7,10 +7,10 @@ org's records.
 
 Exit 0 when done; 1 when `status` finds no cached sign-in or cannot read the store, the browser sign-in
 failed, `login` got no refresh token (that run cached nothing), or `logout`, `login` or `token` could not
-change the credential store or could not confirm a change (a timeout, or a read-back that failed after a
-write: the FAIL line then says the credential may or may not be stored); 2 for wrong options, missing
-settings or settings of another org; 4 when the refresh failed and the cached sign-in was kept; 5 when the
-org refused client_credentials.
+change the credential store or could not confirm a change (a timeout, a `security` call ended by a
+signal, or a read-back that failed after a write: the FAIL line then says the credential may or may not
+be stored); 2 for wrong options, missing settings or settings of another org; 4 when the refresh failed
+and the cached sign-in was kept; 5 when the org refused client_credentials.
 
 WHY THIS EXISTS
   The SF MCP gateway rejects the `sf` CLI's own session token (401 "Invalid token" —
@@ -219,8 +219,8 @@ class StoreError(Exception):
 
 
 class StoreUnknown(StoreError):
-    """A change whose outcome is not known (a timeout, or a read-back that failed after a write): the
-    credential may or may not be stored."""
+    """A change whose outcome is not known (a timeout, a signal, or a read-back that failed after a write):
+    the credential may or may not be stored."""
 
 
 KEYCHAIN_NOT_FOUND = 44   # security(1) exit for errSecItemNotFound (-25300)
@@ -274,8 +274,12 @@ def _confirm_stored(acct, rt):
 
 
 def _security_failed(sub, code):
-    """StoreError for a `security` exit other than success: the exit code only, never its output."""
+    """StoreError for a `security` exit other than success: the exit code only, never its output.
+    StoreUnknown for an add or delete ended by a signal (a negative code): it may have finished."""
     what, after = _SECURITY[sub]
+    if code < 0 and sub != "find-generic-password":
+        return StoreUnknown(f"the outcome of {what} is unknown (signal {-code}); "
+                            "the credential may or may not be stored")
     return StoreError(f"{what} failed (security exit {code}); {after}")
 
 
