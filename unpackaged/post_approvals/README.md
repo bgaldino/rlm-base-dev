@@ -21,4 +21,4 @@ Partner users read the approval fields through `RLM_Partner_Community_User_Perm_
 
 ## Keep it separate
 
-Nothing that deploys with `approvals` off may name a component of this bundle: that deploy would fail. Put a field grant in a permission set here, a page element in `templates/flexipages/patches/approvals/`, and a grant that must stay in another bundle's set in a `DeployWithFragments` fragment with `flag: approvals`. `tests/test_access_catalog.py` checks the permission sets and `tests/test_ux_tool.py` the page templates.
+Nothing that deploys with `approvals` off may name a component of this bundle: that deploy would fail. Put a field grant in a permission set here, a page element in `templates/flexipages/patches/approvals/`, and a grant that must stay in another bundle's set in a `DeployWithFragments` fragment with `flag: approvals`. `tests/test_access_catalog.py` checks the permission sets and `tests/ux/test_ux_tool.py` the page templates.

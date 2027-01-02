@@ -34,7 +34,7 @@ the fetched rates are per 1 USD.
    - `-o iso_codes EUR,GBP` fetches only those currencies.
    - `-o fetch false` fetches nothing: edit a rate in qb-pricing's file by hand, then run this to carry it through.
    - `-o csv_path <file>` updates the rates of one file and **no price**, so the two no longer match.
-2. Run `python tests/test_currency_prices.py` and `python tests/test_qb_multicurrency_data.py`: every amount in another
+2. Run `python tests/sfdmu/test_currency_prices.py` and `python tests/test_qb_multicurrency_data.py`: every amount in another
    currency must follow the USD amount and the rate. No test reads the rates that documents quote: search the repository
    for each old rate (`git grep -n -F <old rate>`), and recalculate the example amounts beside it and those in the plan READMEs.
    `docs/guides/qb-consumption-demo-scenarios.md` quotes rates rounded, which that search misses.

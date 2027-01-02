@@ -89,7 +89,7 @@ The load never deletes anything, so an org that already holds the step keeps it.
 naming the step; remove it by hand on that org. A plan that already lacks the step (for example, an
 extraction from such an org) loads without it when the credential is missing, and fails when the credential
 exists. Because no default build has the credential, an offline test
-(`tests/test_sfdmu_conditional_steps.py`) checks that every name in a tracked `conditional_steps.json` is in its
+(`tests/sfdmu/test_sfdmu_conditional_steps.py`) checks that every name in a tracked `conditional_steps.json` is in its
 plan's CSV, so a renamed step fails the gate. Only the plan-root CSVs are filtered: the load fails if
 `objectset_source/` holds a copy of either one. Do not extract with `copy_to_plan true` from an org without the
 credential: that writes CSVs without the step into the tracked plan. Logic: `scripts/sfdmu_conditional_steps.py`.

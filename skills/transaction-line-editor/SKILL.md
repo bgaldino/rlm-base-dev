@@ -164,7 +164,7 @@ For a page change:
 ```bash
 cci task run assemble_and_deploy_ux -o deploy false        # assembly succeeds locally
 git diff --stat -- templates/flexipages unpackaged/post_ux # only the pages you meant to change
-python -m pytest tests/test_ux_tool.py -q                  # assembler and patch-op tests
+python -m pytest tests/ux/test_ux_tool.py -q                  # assembler and patch-op tests
 python scripts/ai/pr_gate.py --base origin/main
 ```
 

@@ -5,7 +5,7 @@ validate_setup requires Playwright, and that a build does not while Document Bui
     python tests/test_enable_revenue_insights.py
 
 Offline, against the repository's own cumulusci.yml. What the step does in a browser is covered in
-tests/test_setup_ui.py and tests/test_setup_ui_browser.py.
+tests/setup_ui/test_setup_ui.py and tests/setup_ui/test_setup_ui_browser.py.
 """
 import re
 import types
@@ -85,7 +85,7 @@ class FlowWiringTest(unittest.TestCase):
             self.assertIn(words, " ".join(task["description"].split()), words)
 
     def test_setup_requires_playwright_and_a_build_does_not_while_the_robot_fallback_is_there(self):
-        # The harness preflight is in tests/test_setup_ui.py. When the Document Builder task loses its Robot
+        # The harness preflight is in tests/setup_ui/test_setup_ui.py. When the Document Builder task loses its Robot
         # suite, both calls lose the option and both tests go.
         # Neither downloads anything unasked: auto_fix_ui is off in the task, and the flow step does not turn it on.
         options = self.cfg["tasks"]["validate_setup"]["options"]

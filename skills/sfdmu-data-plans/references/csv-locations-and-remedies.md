@@ -83,7 +83,7 @@ Two shapes owe no root CSV at all:
 
 `validate_sfdmu_v5_datasets.py` enforces exactly this (`_objects_owing_root_csv`), except the
 provisional CSV for a `$$`-reached `Readonly` anchor (above), which no validator or checker gates, and
-`tests/test_sfdmu_csv_expectation.py` pins both directions. Read the operation from the pass, never
+`tests/sfdmu/test_sfdmu_csv_expectation.py` pins both directions. Read the operation from the pass, never
 from the merged config: the validator's own `_parse_object_configs` keeps only the **first**
 declaration, so an object Readonly or `excluded` in pass 1 and `Upsert` in pass 2 looks exempt when
 it is not — SFDMU itself processes each pass independently at runtime.
@@ -98,7 +98,7 @@ containers. `[]` and `{}` are *falsy* in Python but *truthy* in JS, so a declara
 treat the object as still writable and demand a CSV — a false missing-CSV Critical. `is_js_truthy`
 returns `True` for any list/dict and defers to `bool()` otherwise, matching what SFDMU actually does
 at runtime. Do not "simplify" a call site back to a plain Python truthiness check; the divergence is
-the whole point (pinned in `tests/test_sfdmu_export.py`). By the same rule the validator does **not**
+the whole point (pinned in `tests/sfdmu/test_sfdmu_export.py`). By the same rule the validator does **not**
 trust value *types* elsewhere either: a present-but-wrong-type `apiVersion` (`null`, a number, a
 list) is reported like a missing one, since SFDMU needs the `"68.0"` **string** to build query URLs.
 
@@ -155,7 +155,7 @@ removing its cause.
   `objectset_source/`, `processed/`, `source/`, `logs/`) when *discovering* plans, via
   `_SKIP_SEGMENTS` (which also holds `extractions` and `reconcile`, the gitignored local output
   directories; a name matches at **any** path depth, so never ship a plan under a directory so
-  named — `tests/test_sfdmu_csv_expectation.py` fails if one is tracked), plus `*.bak` via a
+  named — `tests/sfdmu/test_sfdmu_csv_expectation.py` fails if one is tracked), plus `*.bak` via a
   separate suffix branch in `_is_skippable_export` — named
   because grepping `_SKIP_SEGMENTS` for the `.bak` behavior does not find it. Note that `objectset_source/` is skipped only as a plan root: within a plan the
   validator reads it as a first-class CSV location — see [*Where a plan's CSVs live*](#where-a-plans-csvs-live)

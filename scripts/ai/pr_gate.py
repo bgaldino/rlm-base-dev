@@ -705,7 +705,7 @@ CHECKS = [
     ),
     dict(
         name="sfdmu_csv_expectation",
-        cmd=["python", "tests/test_sfdmu_csv_expectation.py"],
+        cmd=["python", "tests/sfdmu/test_sfdmu_csv_expectation.py"],
         # Gating for its own reason, independent of `sfdmu_datasets` below: this suite is about
         # whether the validator still asks for a root CSV where one is owed. It runs on synthetic
         # fixtures, so it is green on a clean tree and can gate regardless of what the live
@@ -740,21 +740,21 @@ CHECKS = [
         # primitives to the module (pack 191) — a parser-only edit changes the validator behavior
         # this suite asserts (root-CSV expectation, live baseline) without touching the validator.
         triggers=["scripts/validate_sfdmu_v5_datasets.py", "scripts/sfdmu_export.py",
-                  "tests/test_sfdmu_csv_expectation.py", "tests/_harness.py",
+                  "tests/sfdmu/test_sfdmu_csv_expectation.py", "tests/_harness.py",
                   "tests/test_pr_gate.py", "datasets/sfdmu/",
                   "AGENTS.md", "scripts/ai/", "docs/features/", "skills/"],
         deps=[], gating=True,
     ),
     dict(
         name="sfdmu_export_parser",
-        cmd=["python", "tests/test_sfdmu_export.py"],
+        cmd=["python", "tests/sfdmu/test_sfdmu_export.py"],
         # The shared, dependency-free export.json parsing primitives (pack 191) and the
         # validator delegators that must not drift back apart from them. Hermetic — synthetic
         # inputs only, green on a clean tree — so it gates for its own reason. Triggers are
         # exactly the files the suite reads: the module, the validator (its delegation
         # assertions), and the suite itself.
         triggers=["tests/_harness.py", "scripts/sfdmu_export.py", "scripts/validate_sfdmu_v5_datasets.py",
-                  "tests/test_sfdmu_export.py"],
+                  "tests/sfdmu/test_sfdmu_export.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -806,14 +806,14 @@ CHECKS = [
     ),
     dict(
         name="node_line",
-        cmd=["python", "tests/test_node_line.py"],
+        cmd=["python", "tests/toolchain/test_node_line.py"],
         # Every file that names the Node major line, so bumping any one alone runs the check that
         # they still agree with .nvmrc. Its own check rather than a STDLIB_SUITES entry: a Dockerfile
         # or workflow edit should cost this sub-second suite, not the whole offline bundle.
         # .gitignore: it also checks that the bytecode cache .envrc sets up is ignored.
         triggers=[".nvmrc", ".envrc", ".gitignore", "package.json", "docker/Dockerfile",
                   ".github/workflows/",
-                  "scripts/bash/update-toolchain.sh", "tests/test_node_line.py",
+                  "scripts/bash/update-toolchain.sh", "tests/toolchain/test_node_line.py",
                   # The instructions that name the line, which the suite also compares. Every
                   # guide, since the suite also checks none of them loads nvm a second way or
                   # writes pyenv lines into a shell startup file.
@@ -917,7 +917,7 @@ CHECKS = [
     ),
     dict(
         name="sfdmu_id_lookup_wiring",
-        cmd=["python", "tests/test_sfdmu_id_lookup_wiring.py"],
+        cmd=["python", "tests/sfdmu/test_sfdmu_id_lookup_wiring.py"],
         # LoadSFDMUData's parent-Id lookup step (todo 298): the sf CLI org is never the access
         # token, and every load runs in a temp copy that leaves the tracked plan untouched. Also
         # DeleteSFDMUData's named-sobjects teardown of the all-Upsert qb-pricing plan.
@@ -930,7 +930,7 @@ CHECKS = [
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   # A field the org lacks fails the load: the cases load the shipped transaction types.
                   "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes/",
-                  "tests/test_sfdmu_id_lookup_wiring.py"],
+                  "tests/sfdmu/test_sfdmu_id_lookup_wiring.py"],
         deps=["cumulusci"], gating=True,
     ),
     dict(
@@ -1036,10 +1036,10 @@ CHECKS = [
                   "robot/rlm-base/tests/setup/configure_revenue_settings.robot",
                   ".agents/", ".claude/", ".cursor/", "skills/", "docs/references/",
                   "AGENTS.md", "CLAUDE.md", "README.md",
-                  # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
+                  # tests/toolchain/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
-                  # tests/test_validate_setup_pipx.py and tests/test_update_toolchain_cci.py
+                  # tests/toolchain/test_validate_setup_pipx.py and tests/toolchain/test_update_toolchain_cci.py
                   # pass it to `pipx runpip`, and the step-5 suite reads its package names.
                   "robot/requirements.txt",
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
@@ -1048,13 +1048,13 @@ CHECKS = [
                   # tests/test_run_as_probe.py checks the probe pins its class to this file's
                   # sourceApiVersion.
                   "sfdx-project.json",
-                  # Loaded by path (spec loader) from tests/test_robot_salesforce_api_auth.py,
+                  # Loaded by path (spec loader) from tests/robot_resources/test_robot_salesforce_api_auth.py,
                   # so the import-coverage rule cannot see it; named here so an edit to the
-                  # library runs its auth suite. tests/test_validate_setup_chrome.py loads the
+                  # library runs its auth suite. tests/toolchain/test_validate_setup_chrome.py loads the
                   # three Chrome helpers the same way and reads the two browser-open resources
                   # (every Chrome session must get the synthetic shadow fix);
-                  # tests/test_analytics_setup_helper.py loads AnalyticsSetupHelper.py and
-                  # tests/test_record_action_helper.py loads RecordActionHelper.py.
+                  # tests/robot_resources/test_analytics_setup_helper.py loads AnalyticsSetupHelper.py and
+                  # tests/robot_resources/test_record_action_helper.py loads RecordActionHelper.py.
                   "robot/rlm-base/resources/SalesforceAPI.py",
                   "robot/rlm-base/resources/AnalyticsSetupHelper.py",
                   "robot/rlm-base/resources/RecordActionHelper.py",
@@ -1227,8 +1227,8 @@ CHECKS = [
              "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
              "tests/test_flag_rules.py",
-             "tests/test_load_order.py",
-             "tests/test_audit_data_plans.py",
+             "tests/sfdmu/test_load_order.py",
+             "tests/sfdmu/test_audit_data_plans.py",
              "tests/build_stamp/test_build_stamp.py",
              "tests/build_stamp/test_stamp_doc_examples.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
@@ -1272,7 +1272,7 @@ CHECKS = [
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
                   # test_load_order.py compares the custom fields every plan fills with those deployed before it.
-                  "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/test_load_order.py",
+                  "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/sfdmu/test_load_order.py",
                   # test_flag_rules.py also compares the guided selling answers with the product values and the index fields.
                   "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
                   # It also checks that this script names every manufacturing document template.
@@ -1282,7 +1282,7 @@ CHECKS = [
                   # newest schema snapshots that looks for.
                   "scripts/audit_data_plans.py", "scripts/ai/check_sfdmu_layering.py",
                   "scripts/sfdmu_id_lookups.py", "scripts/sf_rest.py",
-                  "scripts/erd/schema_diff/", "tests/test_audit_data_plans.py",
+                  "scripts/erd/schema_diff/", "tests/sfdmu/test_audit_data_plans.py",
                   # The build stamp reads a v1 record's feature flags through PyYAML. Its suite also
                   # scans every module of the package; the second one compares the page's examples
                   # with the fixtures. The stamp records the API version of sfdx-project.json, and
@@ -1322,9 +1322,9 @@ CHECKS = [
         # The scratch org password is random and checked, and no setup step fills in the form for it. The
         # checks on the Apex script and on typing report a file, a line and a rule without quoting the line.
         name="scratch_org_password",
-        cmd=["python", "tests/test_scratch_org_password.py"],
+        cmd=["python", "tests/setup_ui/test_scratch_org_password.py"],
         triggers=["scripts/apex/setScratchOrgPassword.apex", "scripts/scratch_password.py", "scripts/setup_ui/",
-                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/test_scratch_org_password.py"],
+                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/setup_ui/test_scratch_org_password.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
@@ -1341,8 +1341,8 @@ CHECKS = [
         # The real SeleniumLibrary is a dependency so the suite can check its log-level slot
         # table against the installed signatures (it fails, not skips, without it under CI).
         name="robot_session_url_suite",
-        cmd=["python", "tests/test_robot_session_url_logging.py"],
-        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
+        cmd=["python", "tests/robot_resources/test_robot_session_url_logging.py"],
+        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/robot_resources/test_robot_session_url_logging.py",
                   # What SessionUrlGuard.py loads.
                   "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py"],
         # It also loads every setup-suite task module, one of which imports requests.
@@ -1497,10 +1497,10 @@ CHECKS = [
         # template or flag change selects it too; sf is stubbed, so no org is needed. It also
         # checks that the tracked post_ux manifest is one a clean checkout can deploy.
         name="ux_tool_suite",
-        cmd=["python", "-m", "pytest", "-q", "tests/test_ux_tool.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/ux/test_ux_tool.py"],
         triggers=["scripts/ux/", "templates/", "tasks/rlm_ux_assembly.py", "cumulusci.yml",
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
-                  "tests/test_ux_tool.py", "tests/_harness.py", "tests/conftest.py",
+                  "tests/ux/test_ux_tool.py", "tests/_harness.py", "tests/conftest.py",
                   "pyproject.toml", "unpackaged/post_ux/",
                   # the suite checks templates name none of these outside patches gated on their flag
                   "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/",
@@ -1533,18 +1533,18 @@ STDLIB_SUITES = [
     "tests/test_add_product_sentences.py",
     "tests/test_agent_launch_checks.py",
     "tests/test_agents_common.py",
-    "tests/test_analytics_setup_helper.py",
+    "tests/robot_resources/test_analytics_setup_helper.py",
     "tests/test_billing_flow_copies.py",
     "tests/test_billing_ledger_rules.py",
     "tests/test_bsg_modal_dates_source.py",
-    "tests/test_build_billing_ui_module.py",
+    "tests/ux/test_build_billing_ui_module.py",
     "tests/build_stamp/test_build_info_metadata.py",
     "tests/build_stamp/test_rlm_stamp_commit.py",
     "tests/test_build_quote_ramp_args.py",
     "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",
     "tests/test_collections_dashboard_access.py",
-    "tests/test_check_node_ca.py",
+    "tests/toolchain/test_check_node_ca.py",
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
     "tests/test_check_mirror_safety.py",
@@ -1558,7 +1558,7 @@ STDLIB_SUITES = [
     "tests/test_check_skill_size.py",
     "tests/test_check_skill_staleness.py",
     "tests/test_check_sfdmu_layering.py",
-    "tests/test_sfdmu_lookup_links.py",
+    "tests/sfdmu/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
@@ -1580,8 +1580,8 @@ STDLIB_SUITES = [
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
-    "tests/test_currency_prices.py",
-    "tests/test_currency_refresh.py",
+    "tests/sfdmu/test_currency_prices.py",
+    "tests/sfdmu/test_currency_refresh.py",
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
@@ -1604,7 +1604,7 @@ STDLIB_SUITES = [
     "tests/test_org_truth.py",
     "tests/test_output_root.py",
     "tests/test_patch_liable_summary_dpe.py",
-    "tests/test_post_process_extraction.py",
+    "tests/sfdmu/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
     "tests/test_propose_skill_doors.py",
@@ -1612,38 +1612,38 @@ STDLIB_SUITES = [
     "tests/test_qb_multicurrency_data.py",
     "tests/test_qb_usage_orchestrate.py",
     "tests/test_qb_usage_report.py",
-    "tests/test_record_action_helper.py",
+    "tests/robot_resources/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
     "tests/test_renewal_quotes_access.py",
     "tests/test_rlm_apex_file.py",
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
-    "tests/test_robot_salesforce_api_auth.py",
+    "tests/robot_resources/test_robot_salesforce_api_auth.py",
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
     "tests/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
-    "tests/test_setup_ui.py",
+    "tests/setup_ui/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
-    "tests/test_sfdmu_id_lookups.py",
-    "tests/test_sfdmu_csv_line_endings.py",
-    "tests/test_sfdmu_conditional_steps.py",
+    "tests/sfdmu/test_sfdmu_id_lookups.py",
+    "tests/sfdmu/test_sfdmu_csv_line_endings.py",
+    "tests/sfdmu/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
     "tests/doc_snapshot/test_snapshot_attribution.py",
     "tests/doc_snapshot/test_snapshot_dev_guide.py",
     "tests/doc_snapshot/test_snapshot_help.py",
     "tests/doc_snapshot/test_snapshot_site_guide.py",
     "tests/test_sync_skill_copies.py",
-    "tests/test_toolchain_audit.py",
+    "tests/toolchain/test_toolchain_audit.py",
     "tests/test_ui_check.py",
-    "tests/test_update_toolchain_cci.py",
-    "tests/test_update_toolchain_node.py",
-    "tests/test_update_toolchain_setup_ui.py",
-    "tests/test_update_toolchain_sf.py",
+    "tests/toolchain/test_update_toolchain_cci.py",
+    "tests/toolchain/test_update_toolchain_node.py",
+    "tests/toolchain/test_update_toolchain_setup_ui.py",
+    "tests/toolchain/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
-    "tests/test_validate_setup_chrome.py",
-    "tests/test_validate_setup_pipx.py",
-    "tests/test_validate_setup_sf.py",
+    "tests/toolchain/test_validate_setup_chrome.py",
+    "tests/toolchain/test_validate_setup_pipx.py",
+    "tests/toolchain/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
     "tests/test_verify_org_state.py",
     "tests/test_workshop_lab_fixtures.py",
@@ -1716,7 +1716,7 @@ CLAIMED_SUITES = _claimed_suites()
 # "nothing runs it" and "we decided not to run it" cannot be confused, and so neither can
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
-    "tests/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
+    "tests/setup_ui/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
                                       ".github/workflows/setup-ui-browser.yml runs it",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }

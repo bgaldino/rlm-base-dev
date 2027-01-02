@@ -3,11 +3,14 @@
 // billing schedules for a large deal (IsLargeDeal=true): "We can't process billing
 // for such large transactions." (measured 2026-12-24, 264, 10 lines at quantity 1,
 // two scratch builds, with and without the LargeTransactionPilot feature). The platform's
-// LegalEntity treatment-selection resolver is not bulk-safe at large-deal scale.
+// LegalEntity treatment-selection resolver is reported as unreliable at high line
+// counts [Open: not measured here].
 // This seed creates a Default-selection policy + a treatment marked
-// ExcludeFromBilling=Yes that the controller writes onto large-deal order items.
-// The write does not stay, so billing-treatment resolution still runs: see the
-// large-deal section of datasets/sfdmu/qb/en-US/qb-billing/README.md.
+// ExcludeFromBilling=Yes that the controller sends inside its reprice for
+// large-deal order items that have no treatment, for the reprice's save to write,
+// so preprocessing sets no other treatment on those lines [inferred]. Every line of a
+// large order carried it after preprocessing and activation [Measured: 2027-01-01, 264, scratch, harness build without the LargeTransactionPilot feature, 10 and 1,001 lines]:
+// see the large-deal section of datasets/sfdmu/qb/en-US/qb-billing/README.md.
 //
 // NOTE: A nonbillable treatment (ExcludeFromBilling=Yes) CANNOT have billing
 // treatment items (platform validation), so unlike normal treatments it has no

@@ -161,4 +161,4 @@ the Channel Program pages and the PRM pricing patches even though
 | `_diff.py` | `diff()` and the drift report |
 | `_writeback.py` | `writeback()`: reverse the patches, refresh the patch files from the org, prove the result, write all or nothing |
 
-Tests: `tests/test_ux_tool.py` (offline; sf calls are stubbed).
+Tests: `tests/ux/test_ux_tool.py` (offline; sf calls are stubbed).
