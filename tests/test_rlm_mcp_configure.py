@@ -1723,6 +1723,47 @@ def test_toolkit_assignment_passing_line_names_the_running_user_and_the_set():
     assert "005A" not in passed[0], passed
 
 
+def test_toolkit_assignment_already_held_is_read_back_on_a_rerun():
+    # A rerun: the pair is already held, so nothing is sent, but the pair is still read back.
+    perms = [("HeadlessToolkitManage", "force")]
+    sf = _Sf(perms=perms, results=[], held=["0PS0"])
+    t = _assign_task(sf)
+    lines = _lines_of(t)
+    t._run_task()
+    assert sf.posted == [], sf.posted
+    assert [q for q in sf.queries if "FROM PermissionSetAssignment " in q], sf.queries
+    assert any(m.startswith("Read back after assigning: 1 ") for m in lines), lines
+    # The holding is gone by the read-back: the rerun fails.
+    sf = _SfReturning([], perms=perms, results=[], held=["0PS0"])
+    err = _raises(_assign_task(sf)._run_task)
+    assert sf.posted == [] and err and "not held" in err, (sf.posted, err)
+
+
+def test_access_already_active_is_read_back_on_a_rerun():
+    # A rerun: all three rows are already active, so nothing is written, but they are read back.
+    t = HttpTask(None, access=_sf_rows())
+    lines = _lines_of(t)
+    _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)), post={}, patch=None)
+    assert t.posted == [] and t.patched == [] and t.failed == [], (t.posted, t.patched, t.failed)
+    assert len(t.access_queries) == 2, t.access_queries
+    assert any("read back 3 access record(s)" in m for m in lines), lines
+    # A row is gone between the first read and the read-back: the rerun fails.
+
+    class Vanishing(HttpTask):
+        def _tooling_query(self, soql):
+            rows = super()._tooling_query(soql)
+            if len(self.access_queries) == 1:
+                self.access = [r for r in self.access if r["DeveloperName"] != "platform_headless"]
+            return rows
+
+    t = Vanishing(None, access=_sf_rows())
+    lines = _lines_of(t)
+    _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)), post={}, patch=None)
+    assert t.posted == [] and len(t.access_queries) == 2, (t.posted, t.access_queries)
+    assert t.failed == ["headless: read back after the write, access platform_headless is 0 records"], t.failed
+    assert not any("each stored once" in m for m in lines), lines
+
+
 
 # ─── configure_salesforce_mcp_server is bound to the three rows ──────────────
 
