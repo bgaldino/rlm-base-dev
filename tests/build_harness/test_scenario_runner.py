@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_harness.harness.execution import PreflightFailure
+from scripts.build_harness.harness.execution import PreflightFailure, run_command
 from scripts.build_harness.harness.io import write_json
 from scripts.build_harness.harness.config import Step
 from scripts.build_harness.harness import org_identity, scenario_runner
@@ -1097,6 +1097,53 @@ def test_resume_on_the_signed_up_org_runs_and_deletes_it(tmp_path, monkeypatch) 
     assert _resume(config, paused)["status"] == "success"
     assert commands == [["cci", "task", "run", "second", "--org", paused["org_alias"]],
                         ["cci", "org", "scratch_delete", paused["org_alias"]]]
+
+
+@pytest.mark.parametrize("exit_code, tail, status, reason", [
+    (0, ["Deleting scratch org"], "success", ""),
+    (0, ["Failed to delete scratch org", "Use `cci org remove a` to remove it from your keychain."],
+     "failed", "Failed to delete scratch org"),
+    (0, ["Skipping org deletion: the scratch org does not exist."], "skipped", "CumulusCI has no record"),
+    (1, ["Error: Org a is not a scratch org"], "failed", "Error: Org a is not a scratch org"),
+    (127, [], "failed", "Command not found: cci"),
+])
+def test_only_a_confirmed_delete_is_recorded_as_one(tmp_path, monkeypatch, exit_code, tail, status, reason) -> None:
+    """CumulusCI exits with 0 also when it could not delete the org, or did not try."""
+    scenario_dir, _commands, config = _identity_harness(tmp_path, monkeypatch, "run-delete-outcome")
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _SIGNED_UP_ID)
+    monkeypatch.setattr(scenario_runner, "run_command", lambda _r, cmd, *_a, **_k: {
+        "duration_seconds": 0.1, "exit_code": exit_code if cmd[2] == "scratch_delete" else 0,
+        "failure_signature": reason if exit_code and cmd[2] == "scratch_delete" else "", "failure_class": "none",
+        "tail": tail if cmd[2] == "scratch_delete" else []})
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "success"  # the build's own result
+    assert result["org_deleted"] is (status == "success")
+    row = json.loads((scenario_dir / "step_results.jsonl").read_text().splitlines()[-1])
+    assert (row["target_name"], row["status"], row["exit_code"]) == ("scratch_delete", status, exit_code)
+    assert row["failure_signature"].startswith(reason) and bool(row["failure_signature"]) == bool(reason)
+
+
+@pytest.mark.parametrize("columns", [22, 27, 80])
+def test_a_skipped_delete_is_recognised_at_any_terminal_width(
+    tmp_path, monkeypatch, cumulusci_skips_the_delete, columns
+) -> None:
+    """CumulusCI wraps its log lines, also inside a word, at the width it is given."""
+    scenario_dir, _commands, config = _identity_harness(tmp_path, monkeypatch, "run-delete-width")
+    monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: _SIGNED_UP_ID)
+    (scenario_dir / "cci_project").mkdir(parents=True)
+    stand_in = scenario_runner.run_command
+
+    def _run_command(root, cmd, log_path, **kwargs):
+        if cmd[2] != "scratch_delete":
+            return stand_in(root, cmd, log_path, **kwargs)
+        return run_command(root, cumulusci_skips_the_delete, log_path, **kwargs)
+
+    monkeypatch.setattr(scenario_runner, "run_command", _run_command)
+    monkeypatch.setenv("COLUMNS", str(columns))
+    result = scenario_runner.run_single_scenario(**config, keep_orgs=False, is_resume=False)
+    assert result["status"] == "success" and result["org_deleted"] is False
+    row = json.loads((scenario_dir / "step_results.jsonl").read_text().splitlines()[-1])
+    assert (row["target_name"], row["status"], row["exit_code"]) == ("scratch_delete", "skipped", 0)
 
 
 def test_scratch_delete_is_skipped_when_the_alias_changes_org_during_resume(tmp_path, monkeypatch) -> None:

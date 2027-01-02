@@ -12,7 +12,7 @@ import yaml
 
 from scripts.build_harness.harness.execution import PreflightFailure
 from scripts.build_harness.tui import runner
-from scripts.build_harness.tui.state import BuildConfig, RunEvent
+from scripts.build_harness.tui.state import BuildConfig, RunEvent, RunEventKind
 
 
 def _emit_collector(events: List[RunEvent]):
@@ -503,3 +503,31 @@ def test_run_build_reports_an_override_it_cannot_read(tmp_path, monkeypatch) -> 
     assert (code, commands) == (20, [])
     failed = [e for e in events if e.kind.name == "RUN_FAILED"]
     assert len(failed) == 1 and "comma-separated list" in failed[0].payload["message"]
+
+
+@pytest.mark.parametrize("printed, displayed, recorded", [
+    ("org_id  00D000000000001AAA", "00D000000000002AAA", "00D000000000001AAA"),
+    ("no such row", "00D000000000002AAA", "00D000000000002AAA"),
+    ("no such row", None, ""),
+])
+def test_the_id_of_the_org_that_was_signed_up_is_reported(tmp_path, monkeypatch, printed, displayed, recorded) -> None:
+    """CumulusCI's own record of the signup first: the alias may be given to another org at any time."""
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setattr(runner, "load_cci", lambda _: {
+        "project": {"name": "a-project", "custom": {}}, "flows": {"prepare_rlm_org": {"steps": {}}},
+        "orgs": {"scratch": {"ent": {"config_file": "orgs/ent.json", "days": 30}}}})
+    monkeypatch.setattr(runner, "load_prepare_steps", lambda _: [])
+    monkeypatch.setattr(runner, "cleanup_scenario_project_root", lambda _root: None)
+    asked: List[str] = []
+    monkeypatch.setattr(runner, "display_org_id", lambda _root, alias: asked.append(alias) or displayed)
+
+    def _run_command(command, *, emit, **_kwargs):
+        emit(RunEvent(kind=RunEventKind.COMMAND_OUTPUT, payload={"line": printed}))
+        return {"duration_seconds": 0.01, "exit_code": 0, "failure_signature": ""}
+
+    monkeypatch.setattr(runner, "_run_command", _run_command)
+    events: List[RunEvent] = []
+    runner.run_build(config=_build_config(overrides={}), stop_event=Event(), emit=_emit_collector(events))
+    assert [(event.payload["org_id"], event.payload["sf_alias"]) for event in events if "org_id" in event.payload] == [
+        (recorded, "a-project__ent-tui-a3f9")]
+    assert asked == ([] if printed.startswith("org_id") else ["a-project__ent-tui-a3f9"])

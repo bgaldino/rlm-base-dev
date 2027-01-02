@@ -160,7 +160,7 @@ the TUI falls back to the first shape in the list.
 - Command Palette (`Ctrl+P`): run `Set Default Org` to persist the highlighted/current org shape to `settings.local.json`
 - Command Palette writes user overrides to `settings.local.json` (keeps repo defaults clean)
 - Use **Exit** or Ctrl+X to exit the application. Escape goes back on setup and wizard screens; on the home screen it exits the application. The isolated review screen only goes back after its check or submission has finished.
-- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` during the wait and the org is kept. The terminal says so whenever the org was not deleted. Don't end the wait with `kill -9`: the step would run on alone
+- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` before the check of that delete has started and the org can be left, with the warning. That includes the moment in which a build that has ended still tidies up. Once the check has started, closing waits for it. If the build fails while the question is open, nothing is deleted until you choose; `Back` lets the automatic cleanup run. If it succeeds or is cancelled meanwhile, `Delete Org and Exit` sends one checked delete when the window has not handled that result yet. When it has, it sends nothing, and the terminal gives the recorded id, to compare with `sf org display`, or says that none was recorded. The terminal warns whenever it could not confirm that the org was deleted, for the last build started in the window. The wait for a check and delete has no limit beyond the commands' own: about two minutes at worst. Don't end the wait with `kill -9`: the step would run on alone
 - `Stop Build` and quitting both say when a step did not stop in time and was killed, and name the process and anything a data load left behind
 
 ## Local build notes
@@ -175,6 +175,13 @@ the TUI falls back to the first shape in the list.
 - Flag groups and inline descriptions are sourced dynamically from `project.custom` comments/order in `cumulusci.yml`.
 - Step 2 pre-fills a valid, low-collision alias using `<shape>-tui-<4char>`.
 - If a run fails after scratch org creation, the TUI deletes that org by default (only if it was created in the current run). Set `delete_org_on_failure` to `false` in `settings.local.json` to preserve the org for inspection.
+- Before each delete, also for `Delete Org and Exit`, the TUI checks that the alias still names the org that this build signed up. It records the org's id and its Salesforce CLI alias after the signup, and compares that id with the one the alias names now, for the Salesforce CLI and for CumulusCI. If no id was recorded, an id cannot be read or they differ, it sends no delete and prints `Could not confirm that '<alias>' was deleted: Scratch deletion skipped: ...` with the reason.
+- The terminal suggests delete commands only when that check matched and the delete then failed or timed out. Otherwise it gives the recorded id, to compare with `sf org display` before you delete anything: the alias may name another org by now.
+- Limits of that check:
+  - The delete itself goes by alias, as in the harness. If the alias is given to another org between the check and the delete command, or during the signup before the id is read, that other org is the one named. The check narrows that window and does not close it.
+  - If the id cannot be read after the signup, the TUI goes on with the build, where the harness stops. A later cleanup then deletes nothing and says so.
+  - Stopping a build during the signup gives no warning that an org may remain.
+  - After a delete that could not start or timed out, the terminal does not give the reason.
 - Output screen behavior:
   - `Total Elapsed` freezes on success/failure/cancel
   - active step duration updates live in the table

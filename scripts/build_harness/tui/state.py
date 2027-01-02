@@ -22,6 +22,7 @@ class RunEventKind(StrEnum):
     STEP_SUCCEEDED = "step_succeeded"
     STEP_FAILED = "step_failed"
     STOP_WARNING = "stop_warning"
+    ORG_DELETE_FINISHED = "org_delete_finished"
 
 
 @dataclass

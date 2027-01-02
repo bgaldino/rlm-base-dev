@@ -17,6 +17,7 @@ from scripts.build_harness.harness.failure import (
     TRANSIENT_PATTERNS,
     classify_signature,
     infer_failure_signature,
+    scratch_delete_outcome,
 )
 
 
@@ -118,3 +119,23 @@ class TestInferFailureSignature:
         lines = ["error: real failure", "", "   "]
         # Walks backward: "   " (no keyword) then "" (no keyword) then "error:..."
         assert infer_failure_signature(lines) == "error: real failure"
+
+
+_ADVICE = "Use `cci org remove demo` to remove it from your keychain."
+_SKIP = "Skipping org deletion: the scratch org does not exist."
+
+
+@pytest.mark.parametrize("exit_code, lines, expected", [
+    (0, [], ("deleted", "")),
+    (0, ["[01/02/27 10:00:00] Deleting scratch org", "Successfully marked scratch org x for deletion"], ("deleted", "")),
+    (0, ["Failed to delete scratch org", _ADVICE], ("refused", "Failed to delete scratch org")),
+    (0, ["[Errno 28] No space left on device", _ADVICE], ("refused", "[Errno 28] No space left on device")),
+    (1, ["Error: Org demo is not a scratch org", "Run this command for more information about debugging errors: cci error --help"],
+     ("refused", "Error: Org demo is not a scratch org")),
+    (1, [], ("refused", "exit code 1")),
+    (0, ["[01/02/27 10:00:00] Skipping org", "                    deletion: the scratch org does not exist."],
+     ("skipped", "CumulusCI has no record that the org was created, so it did not try")),
+    (0, [f"[01/02/27 10:00:00] {_SKIP}"], ("skipped", "CumulusCI has no record that the org was created, so it did not try")),
+])
+def test_scratch_delete_outcome(exit_code, lines, expected) -> None:
+    assert scratch_delete_outcome(exit_code, lines) == expected
