@@ -40,6 +40,11 @@ async def _output_controls(manager: app.BuildManagerApp) -> None:
     )
 
 
+def _log_lines(output: app.OutputScreen) -> list[str]:
+    """What the log shows. It holds back what is written to it until it knows its size, so wait for the lines."""
+    return [line.text.strip() for line in output.query_one("#log", RichLog).lines]
+
+
 def _hold_back_the_buttons(monkeypatch) -> Event:
     """The output screen's button row is not built before the returned event is set."""
     build = Event()
@@ -263,8 +268,9 @@ def test_the_window_keeps_up_with_a_step_that_prints_without_pause(monkeypatch) 
             banner = manager.screen.query_one("#run-banner", Static)
             while not banner.has_class("banner-visible") and time.monotonic() < pressed + 20:
                 await asyncio.sleep(0.05)
-            log = manager.screen.query_one("#log", RichLog)
-            return time.monotonic() - pressed, "\n".join(line.text for line in log.lines)
+            seconds = time.monotonic() - pressed
+            await _until(lambda: _log_lines(manager.screen), "the log shows its lines")
+            return seconds, "\n".join(_log_lines(manager.screen))
 
     stopped: list[bool] = []
     monkeypatch.setattr(app, "run_build", run_build)
@@ -342,7 +348,8 @@ def test_events_wait_for_the_output_screen_to_build_its_controls(monkeypatch) ->
             assert manager._event_queue.qsize() == 5
             build.set()
             await _until(lambda: output.query("#run-banner.banner-visible"), "the result is shown")
-            return [line.text.strip() for line in output.query_one("#log", RichLog).lines]
+            await _until(lambda: len(_log_lines(output)) >= 5, "the log shows the five events")
+            return _log_lines(output)
 
     build = _hold_back_the_buttons(monkeypatch)
     monkeypatch.setattr(app, "run_build", run_build)
