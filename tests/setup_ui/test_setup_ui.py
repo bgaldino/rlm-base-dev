@@ -1019,6 +1019,43 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(os.readlink(link), str(self.tmp / "removed"))
         self.assertFalse((self.tmp / "removed").exists())
 
+    def test_a_link_to_another_folder_is_named_as_that_and_not_as_the_main_checkouts(self):
+        self.install(self.tmp / "elsewhere", "echo old pin; exit 3")
+        self.install(self.main)
+        target = self.tmp / "elsewhere" / ".venv-ui"
+        for checkout in (self.linked, self.clone):
+            shutil.rmtree(checkout / ".venv-ui", ignore_errors=True)
+            (checkout / ".venv-ui").symlink_to(target)
+            state, detail = utils.check_setup_ui(checkout)
+            self.assertEqual((state, detail), (utils.MISSING, f"old pin (.venv-ui is a link to another folder, {target})"))
+            self.assertFalse(utils.is_borrowed(detail))
+            with mock.patch.object(utils, "_run_install") as install, self.assertRaisesRegex(RuntimeError, "Remove the link"):
+                utils.install_setup_ui(checkout)
+            install.assert_not_called()
+            self.assertEqual(os.readlink(checkout / ".venv-ui"), str(target))
+
+    def test_the_main_checkouts_own_link_to_another_folder_is_named_as_that(self):
+        self.install(self.tmp / "elsewhere")
+        (self.main / ".venv-ui").symlink_to(self.tmp / "elsewhere" / ".venv-ui")
+        said = (utils.READY, f"ok (.venv-ui is a link to another folder, {self.tmp}/elsewhere/.venv-ui)")
+        self.assertEqual(utils.check_setup_ui(self.main), said)
+        # For a linked worktree that is the main checkout's environment, reached either way.
+        borrowed = (utils.READY, f"ok ({utils._BORROWED}, {self.tmp}/elsewhere/.venv-ui)")
+        self.assertEqual(utils.check_setup_ui(self.linked), borrowed)
+        (self.linked / ".venv-ui").symlink_to(self.main / ".venv-ui")
+        self.assertEqual(utils.check_setup_ui(self.linked), borrowed)
+
+    def test_what_to_do_about_a_link_to_another_folder_is_to_remove_it(self):
+        self.install(self.tmp / "elsewhere", "echo no; exit 3")
+        (self.main / ".venv-ui").symlink_to(self.tmp / "elsewhere" / ".venv-ui")
+        state, detail = utils.check_setup_ui(self.main)
+        for how in (utils.how_to_set_up(state, detail), utils.how_to_set_up(utils.BROKEN, detail)):
+            self.assertIn("Remove the link .venv-ui at the root of this checkout", how)
+            self.assertIn("python3 -m tasks.setup_ui_utils", how)
+            self.assertNotIn(utils.SETUP_COMMAND, how)
+        wrong = utils.how_to_set_up(utils.BROKEN, detail + " named by CHROME_BINARY")
+        self.assertNotIn(utils.SETUP_COMMAND, wrong)
+
     def test_the_variable_comes_before_both(self):
         self.install(self.main)
         with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: "/not/there"}):

@@ -10,6 +10,9 @@ these is used:
 3. in a linked worktree without one, the main checkout's, when it can be run from here (``.git`` is a
    folder there; a clone that keeps its Git data elsewhere has only its own)
 
+A ``.venv-ui`` that is a link is followed. Where it leads somewhere other than the main checkout's, the
+check says so and names the folder. The installer here installs nothing through a link.
+
 It is never looked for in the home folder or anywhere else outside a checkout. Its browser is inside it
 too, not in Playwright's per-user cache, unless the caller sets ``PLAYWRIGHT_BROWSERS_PATH``.
 
@@ -40,6 +43,7 @@ _ANY_SCRIPT = "scripts/setup_ui/enable_document_builder.py"  # every script ther
 _NOT_INSTALLED = 3  # the exit code of --check when something has to be installed
 
 _BORROWED = "in the main checkout's environment"
+_LINKED = ".venv-ui is a link to another folder"
 
 READY, MISSING, BROKEN = "ready", "missing", "broken"
 
@@ -85,10 +89,10 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
     python = setup_ui_python(repo_root)
     whose = ""
     if not os.environ.get(PYTHON_VARIABLE):  # that one can be any path, also one with no folder above it
-        # By the real folder: a .venv-ui here can be a link to the main checkout's.
+        # By the real folder: a .venv-ui here can be a link, to the main checkout's or anywhere else.
         folder = os.path.realpath(python.parents[1])
         if folder != os.path.join(os.path.realpath(repo_root), ".venv-ui"):
-            whose = f" ({_BORROWED}, {folder})"
+            whose = f" ({_BORROWED if _is_main_checkouts(repo_root, folder) else _LINKED}, {folder})"
     if not python.exists():
         where = f"{PYTHON_VARIABLE} ({python})" if os.environ.get(PYTHON_VARIABLE) else ".venv-ui"
         return MISSING, f"{where} does not exist"
@@ -103,6 +107,14 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
     return state, detail + whose
 
 
+def _is_main_checkouts(repo_root: Path, folder: str) -> bool:
+    """Whether ``folder`` is the ``.venv-ui`` of a main checkout that is not this one."""
+    home = environment_checkout(repo_root)
+    if home is None or os.path.realpath(home) == os.path.realpath(repo_root):
+        return False
+    return folder == os.path.realpath(home / ".venv-ui")
+
+
 def wrong_browser(detail: str) -> bool:
     """``--check`` started the browser that CHROME_BINARY names, and only that failed."""
     return "named by CHROME_BINARY" in detail
@@ -115,14 +127,19 @@ def is_borrowed(detail: str) -> bool:
 
 def how_to_set_up(state: str = MISSING, detail: str = "") -> str:
     own = os.environ.get(PYTHON_VARIABLE)  # not this clone's .venv-ui, so auto_fix_ui leaves it alone
+    linked = _LINKED in detail  # nothing is installed through a link
     if wrong_browser(detail):  # and it installs no browser while CHROME_BINARY is set
-        return "Set CHROME_BINARY to a browser that runs, or unset it" + ("" if own or is_borrowed(detail) else f" and run: {SETUP_COMMAND}")
+        return "Set CHROME_BINARY to a browser that runs, or unset it" + (
+            "" if own or linked or is_borrowed(detail) else f" and run: {SETUP_COMMAND}")
     if own:
         return (f"{PYTHON_VARIABLE} is set, so repair that environment by hand, "
                 f"its browser with {BROWSERS_VARIABLE}=0 (in Docker: pull or rebuild the image)")
     if is_borrowed(detail):
         return (f"Run this in the main checkout: {SETUP_COMMAND}. Or, when this branch pins another version, give "
                 "this checkout its own, at its root: python3 -m tasks.setup_ui_utils")
+    if linked:
+        return ("Remove the link .venv-ui at the root of this checkout, then run, at that root: "
+                "python3 -m tasks.setup_ui_utils")
     return f"{'Repair it' if state == BROKEN else 'Set it up'} with: {SETUP_COMMAND}"
 
 

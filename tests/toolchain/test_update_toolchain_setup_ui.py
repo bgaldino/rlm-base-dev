@@ -197,10 +197,11 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertFalse((self.repo / ".venv-ui").exists())
 
     def run_to_the_end(self, refresh=STAND_IN, step9_exit=0, **env):
-        """Run steps 8 and 9 with the script's own warn, fail_later and finish_run. ``cci`` is a stand-in that
-        exits with ``step9_exit``, and writes each argument in brackets to the file ``cci-calls``, one call to a line."""
+        """Run steps 8 and 9 with the script's own warn, fail_later and finish_run, from another folder. ``cci`` is a
+        stand-in that exits with ``step9_exit``, writes each argument in brackets to the file ``cci-calls``, one call to a
+        line, and the folder it was run in to ``cci-folder``."""
         (self.tmp / "bin").mkdir(exist_ok=True)
-        (self.tmp / "bin" / "cci").write_text(f'#!/bin/sh\n{{ printf "[%s]" "$@"; echo; }} >> "{self.tmp / "cci-calls"}"\nexit {step9_exit}\n')
+        (self.tmp / "bin" / "cci").write_text(f'#!/bin/sh\n{{ printf "[%s]" "$@"; echo; }} >> "{self.tmp / "cci-calls"}"\npwd -P > "{self.tmp / "cci-folder"}"\nexit {step9_exit}\n')
         (self.tmp / "bin" / "cci").chmod(0o755)
         text = (f'set -euo pipefail\nREPO_ROOT="{self.repo}"\nPY_TARGET_BIN="{self.python}"\nPY_TARGET=3.13.99\nGATE_FAILED=""\n'
                 + reporting_functions() + refresh + step8() + step9())
@@ -224,6 +225,11 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         """It is the task as cumulusci.yml defines it: no option is given, so a missing one fails."""
         self.run_to_the_end()
         self.assertEqual((self.tmp / "cci-calls").read_text(), "[task][run][validate_setup]\n")
+
+    def test_step_9_runs_in_the_checkout_that_holds_the_script(self):
+        """The script is started from anywhere, and ``cci`` takes its project from the folder it is run in."""
+        self.run_to_the_end()
+        self.assertEqual((self.tmp / "cci-folder").read_text(), f"{self.repo}\n")
 
     def test_the_old_one_of_a_stopped_repair_is_left_and_named(self):
         old = self.repo / ".venv-ui.old"

@@ -41,7 +41,8 @@
 #      gets a .venv-ui (Playwright, a required part of setup) when it has none, unless
 #      $RLM_SETUP_UI_PYTHON names another interpreter; when it can't be created, the
 #      script fails after step 9
-#   9. cci task run validate_setup
+#   9. cci task run validate_setup, in the checkout this script is in, wherever
+#      it was started from
 #
 # A step that fails without stopping the run is listed again at the end, and
 # the script exits nonzero rather than printing "Done".
@@ -939,7 +940,8 @@ done
 
 # ── 9. Verify ───────────────────────────────────────────────────────────────
 log "Running validate_setup"
-cci task run validate_setup || fail_later "validate_setup failed (output above)"
+# cci takes its project from the folder it is run in.
+(cd "$REPO_ROOT" && cci task run validate_setup) || fail_later "validate_setup failed (output above)"
 
 [ -z "$GATE_FAILED" ] || STEP_FAILED+=("Gate interpreter: $GATE_FAILED, so the local gate (scripts/ai/pr_gate.py) can't run all its checks")
 finish_run
