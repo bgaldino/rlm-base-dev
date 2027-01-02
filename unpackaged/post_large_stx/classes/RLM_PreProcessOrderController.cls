@@ -416,26 +416,74 @@ public with sharing class RLM_PreProcessOrderController {
         if (records.isEmpty()) {
             return;
         }
-        RevSalesTrxn.GraphRequest graph =
-            new RevSalesTrxn.GraphRequest('PrepareForActivationReprice', records);
-        // Typed nulls so the overloaded execute() signature resolves unambiguously.
-        RevSalesTrxn.CatalogRatesPreferenceEnum ratesPref = null;
-        RevSalesTrxn.TaxPreferenceEnum taxPref = null;
-        RevSalesTrxn.PlaceSalesTransactionResponse resp =
-            RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
-                graph,
-                RevSalesTrxn.PricingPreferenceEnum.FORCE,
-                RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
-                new RevSalesTrxn.ConfigurationOptionsInput(),
-                null,
-                ratesPref,
-                taxPref,
-                null
-            );
-        if (resp == null || !resp.isSuccess) {
-            throw new RLM_PreProcessException(
-                'Reprice failed: ' + (resp != null ? String.valueOf(resp.errorResponse) : 'null response')
-            );
+        // The reprice save runs with full access, so check here what `update as user`
+        // used to enforce; nothing is sent when the check fails.
+        assertCanEditOrder(orderId, records.size() > 1);
+        String error = placer.place('PrepareForActivationReprice', records);
+        if (error != null) {
+            throw new RLM_PreProcessException('Reprice failed: ' + error);
+        }
+    }
+
+    @TestVisible
+    private static final String NO_ORDER_EDIT_MESSAGE =
+        'You need edit access to this order to prepare it for activation.';
+    @TestVisible
+    private static final String NO_TREATMENT_EDIT_MESSAGE =
+        'You need edit access to the Billing Treatment of order products to prepare this order for activation.';
+
+    /**
+     * The Place Sales Transaction save runs with full access rights, so confirm the
+     * running user may edit this order and, when the graph carries line PATCHes, edit
+     * OrderItem.BillingTreatmentId. UserRecordAccess answers for the running user and
+     * takes no USER_MODE clause.
+     */
+    private static void assertCanEditOrder(Id orderId, Boolean sendsLines) {
+        List<UserRecordAccess> access = [
+            SELECT RecordId, HasEditAccess
+            FROM UserRecordAccess
+            WHERE UserId = :UserInfo.getUserId() AND RecordId = :orderId
+            LIMIT 1
+        ];
+        if (access.isEmpty() || access[0].HasEditAccess != true) {
+            throw new RLM_PreProcessException(NO_ORDER_EDIT_MESSAGE);
+        }
+        // A header-only reprice (no seed treatment, or no line to send) needs only order
+        // edit: the line pricing it writes is covered by that, since OrderItem sharing
+        // follows the order. The field checks guard only the treatment PATCHes.
+        if (sendsLines && (!Schema.SObjectType.OrderItem.isUpdateable()
+                || !Schema.SObjectType.OrderItem.fields.BillingTreatmentId.isUpdateable())) {
+            throw new RLM_PreProcessException(NO_TREATMENT_EDIT_MESSAGE);
+        }
+    }
+
+    // Sends the reprice graph. A test replaces it, since the managed executor cannot run
+    // in a test; the live check covers the real call.
+    @TestVisible
+    private static RepricePlacer placer = new RepricePlacer();
+
+    // Call only after assertCanEditOrder: the save it starts runs with full access.
+    public virtual inherited sharing class RepricePlacer {
+        // Returns null on success, otherwise the error text.
+        public virtual String place(String graphId, List<RevSalesTrxn.RecordWithReferenceRequest> records) {
+            // Typed nulls so the overloaded execute() signature resolves unambiguously.
+            RevSalesTrxn.CatalogRatesPreferenceEnum ratesPref = null;
+            RevSalesTrxn.TaxPreferenceEnum taxPref = null;
+            RevSalesTrxn.PlaceSalesTransactionResponse resp =
+                RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
+                    new RevSalesTrxn.GraphRequest(graphId, records),
+                    RevSalesTrxn.PricingPreferenceEnum.FORCE,
+                    RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
+                    new RevSalesTrxn.ConfigurationOptionsInput(),
+                    null,
+                    ratesPref,
+                    taxPref,
+                    null
+                );
+            if (resp == null) {
+                return 'null response';
+            }
+            return resp.isSuccess ? null : String.valueOf(resp.errorResponse);
         }
     }
 
@@ -469,7 +517,10 @@ public with sharing class RLM_PreProcessOrderController {
      * [Open: an order of several thousand lines]. At 1,001 lines the Apex graph took about 112 KB of
      * heap and under 40 ms of CPU to build; startPreprocess used about 260 ms of CPU,
      * 4 queries and no DML, and sent one reprice [Measured: 2027-01-01, 264, scratch,
-     * harness build without the LargeTransactionPilot feature].
+     * harness build without the LargeTransactionPilot feature]. The edit-access check adds one
+     * query [Repo: unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls], and a
+     * 10-line order used 5 [Measured: 2027-01-01, 264, scratch, harness build without the
+     * LargeTransactionPilot feature].
      */
     @TestVisible
     private static List<RevSalesTrxn.RecordWithReferenceRequest> repriceRecords(Id orderId) {
