@@ -159,6 +159,8 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     _read_fresh = False  # True once the save's merge has the fresh read after the switch-off
     _patch_sent = False  # True once the save has sent, or tried to send, its definition PATCH
     _was_active = True  # whether the version the save works on was active before the run
+    _dry_run = False  # the save's dry_run: it switches nothing off and writes nothing
+    _activate_after = True  # the save's activate_after_apply: false leaves the procedure plans it switched off inactive
     _library_rows: Optional[List[Dict]] = None  # the promotions libraries as read at the start of the run
     _library_made_later = False  # True for steps 1 and 8, which run before the flow makes its library
     _health_unread = False  # True once the engine's read of the procedure's health after a failure has failed
@@ -166,18 +168,24 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
     def _unchanged_note(self) -> str:
         """How a refusal ends when the recovery is confirmed: at the save's fresh read the procedure is off (switched
         off, or already off before the run), so say so and how to switch it on again; before that, that nothing
-        changed. Any recovery not confirmed by a read in this run ends with _not_confirmed_note instead."""
+        changed; in a dry run, that nothing was written. Any recovery not confirmed by a read in this run ends with
+        _not_confirmed_note instead."""
         if not self._saving:
             return "This task changed no promotions setup."
+        if self._dry_run:
+            return ("This was a dry run, so nothing was written: the procedure and its procedure plans are as they "
+                    "were before the run.")
         if not self._was_active:
             return ("The procedure was inactive before this run and stays inactive. No change to its steps was sent, "
                     "so the 'may have partially applied' and 'half-written' lines above do not apply: no re-import is "
                     "needed.")
         return ("The procedure is inactive, so pricing with it stops until it is active again. No change to its "
                 "steps was sent, so the 'may have partially applied' and 'half-written' lines above do not apply: no "
-                f"re-import is needed. To activate it again unchanged, run {self._activate_command()}. The run "
-                "restores the procedure plans it switched off, unless a restore command for a procedure plan is "
-                "printed above: run that too.")
+                f"re-import is needed. To activate it again unchanged, run {self._activate_command()}. "
+                + ("The run restores the procedure plans it switched off, unless a restore command for a procedure "
+                   "plan is printed above: run that too." if self._activate_after else
+                   "With activate_after_apply false this run leaves the procedure plans it switched off inactive too: "
+                   "run the restore command printed above for each, or check any whose state was not read."))
 
     def _not_confirmed_note(self) -> str:
         """How a refusal ends when a write of the recovery, or the read after it, failed: one text, whatever the
@@ -244,6 +252,7 @@ class PromotionsSetupTask(PromotionsProcedureApi, ApplyExpressionSetOverlay):
         self._saving, self._refused_before_patch, self._read_fresh, self._patch_sent = True, None, False, False
         self._health_unread = False
         self._was_active = bool(kwargs["esv"].get("IsActive"))
+        self._dry_run, self._activate_after = bool(kwargs["dry_run"]), bool(kwargs["activate_after"])
         mutate = kwargs["mutate"]
 
         def mutate_noting_a_refusal():
