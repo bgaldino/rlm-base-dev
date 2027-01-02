@@ -102,7 +102,7 @@ Core product records (313 products) with product-level attribute overrides, 10 s
 
 **Weekly and N-term billing example (todo 254).** `Term Weekly` (Term-Defined, 1, `PricingTermUnit` `Weekly`) is sold on one product, `TEST-SUB` (QuantumBit Subscription), beside its monthly and annual models; `qb-pricing` prices it at USD 7 a week. N-term billing has no catalog record: it is the quote line's or order product's `BillingTerm`, the number of billing periods one billing period item covers (default 1) [Help: `ind.billing_multiple_term_billing`]. To show both, quote `TEST-SUB` on Term Weekly with `BillingFrequency` `Weekly`, a `PeriodBoundary`, and a `BillingTerm`. Measured on a fresh 264 build with billing (2026-11-28, Place Sales Transaction, USD): a 12-week line priced at 84; after order activation each line had one billing schedule with `BillingTermUnit` `Week`, 7 a period with `BillingTerm` 1 and 28 with `BillingTerm` 4. Neither line needed a billing treatment of its own, since the frequency equals the pricing term (`billing-setup`, Quick Rule 3). A weekly line can't later change to or from another frequency [Help: `ind.billing_frequency_change_flow_impact`].
 
-Known limitations: `scripts/build_quote_to_asset.py --billing-frequency` and the transaction harness's term units don't offer Weekly yet, so a weekly quote is placed through the API or the UI.
+Known limitations: `skills/usage-consumption/scripts/build_quote_to_asset.py --billing-frequency` and the transaction harness's term units don't offer Weekly yet, so a weekly quote is placed through the API or the UI.
 
 ### Bundles and Components (Objects 16-18)
 

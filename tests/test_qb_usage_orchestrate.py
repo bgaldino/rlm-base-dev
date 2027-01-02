@@ -35,7 +35,7 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 harness = Harness("qb usage orchestrate")
 check = harness.check
 
-spec = importlib.util.spec_from_file_location("qb_usage", REPO / "scripts/qb_usage.py")
+spec = importlib.util.spec_from_file_location("qb_usage", REPO / "skills/usage-consumption/scripts/qb_usage.py")
 qb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qb)
 real_sf_rows, real_sf_query = qb.sf_rows, qb.sf_query     # run() puts fakes in their place

@@ -1,8 +1,9 @@
 # Orchestration Timing, Exit Codes and the Convergent Reset
 
 Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
-your own ends too early, when a commitment rate or an overage amount looks wrong, when a
-usage clear did not let you re-test a period, or before changing either reset. Goes with [SKILL.md](../SKILL.md).
+your own ends too early, when you need what an exit of one of the three scripts means, when a commitment rate or an
+overage amount looks wrong, when a usage clear did not let you re-test a period, or before changing either reset.
+Goes with [SKILL.md](../SKILL.md).
 
 ## When a period closes
 
@@ -81,7 +82,7 @@ period dates can be edited.
 
 ## Preview with `orchestrate --dry-run`
 
-`python scripts/qb_usage.py orchestrate --target-org <alias> --dry-run` starts nothing. It makes the same check for
+`python3 "<skill_dir>/scripts/qb_usage.py" orchestrate --target-org <alias> --dry-run` starts nothing. It makes the same check for
 the Apex class and the flow (exit `3` if one is not found), reads the count of pending journals, prints it and exits
 `0`. With `--passes` of 1 or more it also prints the `--passes`, `--interval`, `--max-wait` and `--quiet-window` a
 real run would use.
@@ -93,12 +94,58 @@ and the plan does not predict a step that the real run skips or refuses because 
 - It still writes a local temp file, the Apex a real run would send, removed on a normal return and on a failed read.
   Nothing is sent from it.
 - `--passes`, `--quiet-window` and `--max-wait` are not range-checked. With `--passes` below 1, the plan says that no pass
-  would run: a real run starts no orchestration and exits `1`.
+  would run: a real run starts no orchestration and exits `1` (the class and flow check comes first, and exits `3`).
 
 The script refuses, with exit `2` and before any org call: an option name that is not written in full, on any of its
 subcommands; `--target-org` given more than once, blank, or with a control character; and `orchestrate --interval`
 below 0. Such an exit `2` prints an `error:` line and is not a stall. A real run with `--interval 0` polls without a
 pause between passes; the quiet window still waits (`--quiet-window`).
+
+## Exit codes of the three scripts
+
+What each exit ordinarily means today. All three exit `0` for `--help`. A missing `sf` CLI or no sign-in does not give
+`2`, so read the output as well as the code. Two limits hold for every row:
+
+- **Exit `1` is also any error the script does not catch,** with a traceback and possibly before its summary prints:
+  a missing `sf` CLI once a call is attempted, a reply in a shape it does not expect, or a date its arithmetic cannot
+  hold (a year near 9999). The rows name the common cases, not all of them.
+- **Exit `0` does not prove that every read succeeded or that every name you gave was acted on.** The cases known
+  are stated under each table.
+
+**`qb_usage.py`** (`audit`, `report`, `orchestrate`):
+
+| Exit | When |
+|---|---|
+| `0` | `audit`: no problem counted. `report`: it ran to the end, even when a query failed. `orchestrate`: the journals aggregated and the rating jobs settled; with `--dry-run`, the plan printed |
+| `1` | A missing `sf` CLI, in all three (a traceback). `audit`: a problem counted, or no usage products read, as with no sign-in. `orchestrate`: not ready or a failed run ([below](#how-orchestrate-decides-it-is-done)), no sign-in, a real run with `--passes` below 1, or a negative `--quiet-window` once the run reaches its quiet wait (a traceback, possibly after orchestration started) |
+| `2` | A refused argument, in all three. `orchestrate`: a real run stalled, with journals pending and no job running |
+| `3` | `orchestrate`, a dry run too: the Apex class or the flow was not found, and nothing was started |
+
+In `audit` and `report` a reply that is not JSON, or a JSON object with no result, prints `query failed:` and is read
+as no rows. So `report` exits `0` with no sign-in, and `audit` can exit `0` after a failed read. The `sf` exit status
+does not decide it: a reply that carries rows is taken as read even when `sf` exited non-zero.
+
+**`build_quote_to_asset.py`:**
+
+| Exit | When |
+|---|---|
+| `0` | No account failed: each one processed reached an asset, with usage buckets unless `--skip-usage-verify`; with `--dry-run`, no plan failed. Also when `--accounts` names no account, as an empty value does (`0/0`) |
+| `1` | At least one account failed, in a dry run too: a step or a read failed (as with no sign-in) or an `sf` call timed out. A missing `sf` CLI (a traceback) |
+| `2` | A refused argument, before any account is processed |
+
+In a dry run without `--allow-existing-asset`, an account named twice is planned once and the repeat is not counted:
+the summary line reads `1/2 account(s) planned` and the exit is still `0`. Read the count, not only the code.
+
+**`verify_backdated_billing.py`:**
+
+| Exit | When |
+|---|---|
+| `0` | The scenario passed (for `rollback`, a refusal whose text contains `period has started` is the pass, a substring test that does not prove why it was refused; a refusal without it fails); `--prepare-only` built and invoiced the asset and printed the next command; or `--dry-run` printed the plan |
+| `1` | A step, a read or a check failed, in a dry run too (as with no sign-in). A missing `sf` CLI, an impossible `--effective` date such as `2026-02-30`, or a timed-out `sf` call (each a traceback; a timeout inside the build it starts is a `FAIL` line instead) |
+| `2` | An argument that the parser or the script's own checks refuse, such as an `--effective` that is not a 1st. In a dry run also arguments for the build that the builder refuses; a real run ends `1` for those |
+
+One read does not fail it: when the currency read is refused or returns nothing, amounts are compared at two decimal
+places.
 
 ## How `orchestrate` decides it is done
 
@@ -107,9 +154,10 @@ checked, and a dry run's exit `0` means only that the plan printed.
 
 The command polls the rating jobs itself, so exit `0` already covers them (the jobs only: a period still inside its wait can stay `InProgress` after an exit `0`); treat exit
 `1` as "check again", not as a failed run, unless it comes with a traceback, usually naming
-`ApexRunError`: then a count of the journals or the jobs, or an Apex run, failed. (A read that only
+`ApexRunError`: then a count of the journals or the jobs, or an Apex run, failed (a `ValueError` instead is a
+negative `--quiet-window`). (A read that only
 describes what the org shows prints "could not read" and does not change the exit code.) Contract is stated at the top of
-`scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
+`<skill_dir>/scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
 (`RLM_UsageOrchestrationController`, deployed with the optional tools in `unpackaged/post_utils`,
 so an org built with `utils` off lacks it) and for the flow `RLM_OrchestrateUsageManagement`. If a
 read does not find one (it is not there, or the running user cannot see it), the command names it,
@@ -187,6 +235,19 @@ worth knowing:
   `RLM_AccountUtilities` it deliberately runs *before* the savepoint: inside it, one
   later exception would roll back every usage row removed and the reset could never
   converge across reruns.
+
+## Which reset to use
+
+- **Clearing usage but keeping the assets** — only for a period **still open** (none settles yet):
+  `clearUsageData.apex` alone. It preserves `AssetRateCardEntry` by default —
+  those rows are created with the asset and are **not** recreated for an existing
+  one, so deleting them strands a rate-less asset. Set
+  `DELETE_ASSET_RATE_CARD_ENTRIES = true` only when reloading `qb-rates` or when
+  the assets are going away too.
+- **Re-testing the SAME period**: a usage clear is **not enough**.
+  Reset the account and rebuild the asset ([why](#why-a-usage-clear-is-not-enough)).
+- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it does **not** delete `Asset` records.
+  Use the full per-account reset (`RLM_AccountUtilities`, or Account Utilities in the org) first.
 
 ## Why a usage clear is not enough
 
