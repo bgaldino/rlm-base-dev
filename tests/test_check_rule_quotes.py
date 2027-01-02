@@ -266,7 +266,8 @@ class RuleQuotes(unittest.TestCase):
         self.rule("- Never edit the output.")
         for opener, content, closer in (("```markdown", "    ```", "   ```"), ("  ~~~", "      ~~~", "     ~~~"),
                                         ("- ```", "      ```", "     ```"), ("```", "\t```", "```"),
-                                        ("```", "```text", "```")):
+                                        ("```", "```text", "```"),
+                                        (" ```", "text", "\t```")):  # the tab is four columns, just inside
             with self.subTest(opener=opener, content=content):
                 self.write(SOURCE, f"{opener}\n{content}\n- Never edit the output.\n\n{closer}\n")
                 self.assert_one_problem("nothing like it")
