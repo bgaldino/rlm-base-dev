@@ -1401,8 +1401,15 @@ def test_read_back_fails_a_duplicate_or_a_row_linked_to_a_server():
 def test_read_back_passes_hosted_rows_active_with_no_server_link():
     # Measured on a 264 org: the three GA rows read back Active with McpServerId null.
     t = HttpTask(None)
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m),
+                              "error": lambda self, m: lines.append(m)})()
     _org(t, lambda: t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER)), post=_Resp(201, '{"id": "NEW"}'))
     assert t.failed == [] and len(t.access) == 3, (t.failed, t.access)
+    # A passing read-back says so, so a run's log shows that it ran.
+    passed = [m for m in lines if "read back 3 access record(s)" in m]
+    assert passed and all(n in passed[0] for n, _ in rlm_mcp.SALESFORCE_MCP_SERVER), lines
     t._report()
 
 
@@ -1440,8 +1447,14 @@ def test_toolkit_assignment_success_that_changed_no_holding_fails():
 
 def test_toolkit_assignment_read_back_passes_when_the_org_kept_it():
     sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[{"success": True, "id": "0Pa1"}])
-    _assign_task(sf)._run_task()
+    t = _assign_task(sf)
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m)})()
+    t._run_task()
     assert any("FROM PermissionSetAssignment WHERE" in q for q in sf.queries), sf.queries
+    assert any("Read back after assigning: 1 user and permission set pair(s) held" in m
+               for m in lines), lines
 
 
 

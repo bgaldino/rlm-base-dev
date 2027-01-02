@@ -449,6 +449,7 @@ class ConfigureMcpServers(BaseTask):
             "SELECT Id, DeveloperName, McpServerId, Active FROM McpServerAccess "
             f"WHERE DeveloperName IN ({names})"
         )
+        bad = 0
         for name, (label, server_id) in expected.items():
             found = [r for r in rows if r.get("DeveloperName") == name]
             if len(found) != 1:
@@ -459,9 +460,14 @@ class ConfigureMcpServers(BaseTask):
                 problem = f"linked to server {found[0].get('McpServerId')}, expected {server_id or 'none'}"
             else:
                 continue
+            bad += 1
             message = f"{label}: read back after the write, access {name} is {problem}"
             self.failed.append(message)
             self.logger.error(f"  FAILED    {message}")
+        if not bad:
+            self.logger.info(
+                f"  read back {len(expected)} access record(s), each stored once, active, with its "
+                f"expected server link: {', '.join(sorted(expected))}")
 
     # ─── Custom server ──────────────────────────────────────────────────────
 
@@ -1085,3 +1091,6 @@ class AssignPermissionSetsIfPresent(AssignPermissionSets):
         if missing:
             raise CommandException(
                 "Read back after assigning, not held: " + ", ".join(missing))
+        self.logger.info(
+            f"Read back after assigning: {len(users) * len(self._perm_ids)} user and permission set "
+            f"pair(s) held ({', '.join(sorted(self._perm_ids.values()))})")
