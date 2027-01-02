@@ -180,7 +180,7 @@ The `qbrix` patch takes New Opportunity, New Case, New Lead and Share off the hi
 
 Only the `utils` patches place a component `unpackaged/post_utils` ships: no template outside them
 names one, so a build with `utils` off assembles pages that need none of them
-(`tests/test_ux_tool.py` checks both).
+(`tests/ux/test_ux_tool.py` checks both).
 
 **One Account page for every brand.** `RLM_Account_Record_Page` has one source, in `base/`, and the
 same flags give the same page whether `quantumbit` is on or off. Nothing on it is part of a brand.
@@ -201,7 +201,7 @@ Opportunity action from `force-app/`.
 
 A build with `quantumbit` off gets every page the app opens: the Home, Transaction Journal and
 Usage Summary pages are base pages, and only the demo setup guide on the Home page comes from the
-`quantumbit` patch. `tests/test_ux_tool.py` assembles the flags that change a page (`PAGE_FLAG_CHANGES` names the two cases left out), with
+`quantumbit` patch. `tests/ux/test_ux_tool.py` assembles the flags that change a page (`PAGE_FLAG_CHANGES` names the two cases left out), with
 `quantumbit` on and off, and checks that every page an app or object names is in the output, that
 every facet a page uses is defined in it, and that no patch misses its anchor.
 
@@ -230,7 +230,7 @@ The `docgen` patch adds only the docgen action (`Quote.RLM_Create_Proposal`).
 The approval action and approval-tracking fields it once also inserted live in
 `unpackaged/post_approvals/`, so they come from the `approvals` patch alone and a
 docgen build without approvals references none of them.
-`tests/test_ux_tool.py` checks the compound gates against `cumulusci.yml`.
+`tests/ux/test_ux_tool.py` checks the compound gates against `cumulusci.yml`.
 
 **Skip rule**: `EmailTemplatePage` type flexipages cannot be deployed via Metadata API
 (platform restriction). During assembly, these pages are skipped, each skip is logged as a

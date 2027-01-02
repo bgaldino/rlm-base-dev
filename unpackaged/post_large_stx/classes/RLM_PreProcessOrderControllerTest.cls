@@ -37,7 +37,7 @@ private class RLM_PreProcessOrderControllerTest {
         String resp = RLM_PreProcessOrderController.startPreprocess(o.Id);
         Test.stopTest();
         Map<String, Object> m = (Map<String, Object>) JSON.deserializeUntyped(resp);
-        System.assertEquals(true, m.get('success'), 'Standard order phase 1 succeeds (reprice/stamp no-op)');
+        System.assertEquals(true, m.get('success'), 'Standard order phase 1 succeeds (no reprice)');
         System.assertEquals('ready_to_enqueue', m.get('phase'), 'Standard order is ready to enqueue');
         System.assertEquals(false, m.get('isLargeDeal'), 'Standard order flagged not-large');
     }
@@ -305,7 +305,7 @@ private class RLM_PreProcessOrderControllerTest {
     @isTest
     static void testResolveExcludeTreatment_AbsentReturnsNull() {
         // Fresh test org with no seed treatment → resolver returns null and
-        // stamping self-skips (preprocess proceeds unchanged).
+        // the reprice sends no treatment (preprocess proceeds unchanged).
         System.assertEquals(
             null,
             RLM_PreProcessOrderController.resolveLargeDealExcludeTreatmentId(),
@@ -314,58 +314,126 @@ private class RLM_PreProcessOrderControllerTest {
     }
 
     @isTest
-    static void testStamp_NoTreatment_NoOp() {
-        Order o = buildOrderWithItem(true);
+    static void testRepriceRecords_LargeDeal_PatchPerLineWithoutTreatment() {
+        // The reprice graph carries the header and one OrderItem PATCH per line with no
+        // treatment, each setting only BillingTreatmentId to the exclude treatment.
+        Id treatmentId = seedExcludeTreatment();
+        Order o = buildOrderWithItems(true, 3);
+        Map<Id, OrderItem> items = new Map<Id, OrderItem>([SELECT Id FROM OrderItem WHERE OrderId = :o.Id]);
         Test.startTest();
-        RLM_PreProcessOrderController.stampLargeDealExcludeTreatment(o.Id);
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
         Test.stopTest();
-        // No seed treatment → nothing stamped, no error.
+        Assert.areEqual(4, nodes.size(), 'The header and one record per line');
+        Assert.areEqual('refHeader', nodes[0].referenceId, 'The order header comes first');
+        Assert.areEqual(String.valueOf(o.Id), String.valueOf(nodes[0].record.id), 'The header patches the order');
+        Assert.areEqual('PATCH', nodes[0].record.method, 'The header is a PATCH');
+        Assert.isTrue(nodes[0].record.fieldValues.isEmpty(), 'The header sends no fields');
+        Set<Id> sent = new Set<Id>();
+        Set<String> referenceIds = new Set<String>();
+        for (Integer i = 1; i < nodes.size(); i++) {
+            sent.add(Id.valueOf(String.valueOf(nodes[i].record.id)));
+            referenceIds.add(nodes[i].referenceId);
+            Assert.areEqual('PATCH', nodes[i].record.method, 'Each line is a PATCH');
+            Assert.areEqual(
+                new Map<String, Object>{ 'BillingTreatmentId' => treatmentId },
+                nodes[i].record.fieldValues,
+                'Each line sends only the exclude treatment'
+            );
+        }
+        Assert.areEqual(items.keySet(), sent, 'Every line with no treatment is sent, once');
+        Assert.areEqual(3, referenceIds.size(), 'Reference ids are unique');
         for (OrderItem oi : [SELECT BillingTreatmentId FROM OrderItem WHERE OrderId = :o.Id]) {
-            System.assertEquals(null, oi.BillingTreatmentId, 'No treatment to stamp when seed absent');
+            Assert.isNull(oi.BillingTreatmentId, 'Building the graph writes nothing: the reprice save does');
         }
     }
 
     @isTest
-    static void testStamp_LargeDeal_StampsItems() {
-        Id treatmentId = seedExcludeTreatment();
-        Order o = buildOrderWithItem(true);
-        Test.startTest();
-        RLM_PreProcessOrderController.stampLargeDealExcludeTreatment(o.Id);
-        Test.stopTest();
-        List<OrderItem> ois = [SELECT BillingTreatmentId FROM OrderItem WHERE OrderId = :o.Id];
-        System.assertNotEquals(0, ois.size(), 'Order has items');
-        for (OrderItem oi : ois) {
-            System.assertEquals(treatmentId, oi.BillingTreatmentId, 'Large-deal OI stamped with exclude treatment');
-        }
-    }
-
-    @isTest
-    static void testStamp_LargeDeal_BulkItems() {
-        // Exercise the list-DML path with many items so the bulk stamp is covered
-        // at more than one record (the stamp uses a single `update`, so it is
-        // bulk-safe; this guards against a regression to per-record DML).
-        Id treatmentId = seedExcludeTreatment();
+    static void testRepriceRecords_LargeDeal_Bulk() {
+        // 200 lines give 201 records with a fixed number of queries, so the build
+        // runs no query per line.
+        seedExcludeTreatment();
         Order o = buildOrderWithItems(true, 200);
         Test.startTest();
-        RLM_PreProcessOrderController.stampLargeDealExcludeTreatment(o.Id);
+        Integer queriesBefore = Limits.getQueries();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        Integer queriesUsed = Limits.getQueries() - queriesBefore;
         Test.stopTest();
-        List<OrderItem> ois = [SELECT BillingTreatmentId FROM OrderItem WHERE OrderId = :o.Id];
-        System.assertEquals(200, ois.size(), 'All 200 items present');
-        for (OrderItem oi : ois) {
-            System.assertEquals(treatmentId, oi.BillingTreatmentId, 'Every large-deal OI stamped');
+        Assert.areEqual(201, nodes.size(), 'The header and 200 line records');
+        Assert.areEqual(3, queriesUsed, 'Order, treatment and lines');
+    }
+
+    @isTest
+    static void testRepriceRecords_LargeDeal_MixedLines() {
+        // A line that already has the exclude treatment is sent again (a retried reprice
+        // would otherwise clear it); a line with another treatment is never sent.
+        Id treatmentId = seedExcludeTreatment();
+        Id otherId = seedOtherTreatment();
+        Order o = buildOrderWithItems(true, 4);
+        List<OrderItem> items = [SELECT Id FROM OrderItem WHERE OrderId = :o.Id ORDER BY Id];
+        items[0].BillingTreatmentId = otherId;
+        items[1].BillingTreatmentId = treatmentId;
+        update new List<OrderItem>{ items[0], items[1] };
+        Test.startTest();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        Test.stopTest();
+        Set<Id> sent = new Set<Id>();
+        for (Integer i = 1; i < nodes.size(); i++) {
+            sent.add(Id.valueOf(String.valueOf(nodes[i].record.id)));
+        }
+        Assert.areEqual(new Set<Id>{ items[1].Id, items[2].Id, items[3].Id }, sent,
+            'Lines with no treatment or the exclude one are sent; the other treatment is kept');
+    }
+
+    @isTest
+    static void testRepriceRecords_LargeDeal_NoLineWithoutTreatment_HeaderOnly() {
+        seedExcludeTreatment();
+        Id otherId = seedOtherTreatment();
+        Order o = buildOrderWithItems(true, 2);
+        List<OrderItem> items = [SELECT Id FROM OrderItem WHERE OrderId = :o.Id];
+        for (OrderItem oi : items) {
+            oi.BillingTreatmentId = otherId;
+        }
+        update items;
+        Test.startTest();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        Test.stopTest();
+        Assert.areEqual(1, nodes.size(), 'No line needs the treatment: the header alone');
+        Assert.areEqual('refHeader', nodes[0].referenceId, 'The one record is the header');
+    }
+
+    @isTest
+    static void testRepriceRecords_NoSeedTreatment_HeaderOnly() {
+        // Seed treatment absent (billing feature off): the reprice still runs, header only.
+        Order o = buildOrderWithItem(true);
+        Test.startTest();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        Test.stopTest();
+        Assert.areEqual(1, nodes.size(), 'No seed treatment: the header alone');
+    }
+
+    @isTest
+    static void testRepriceRecords_StandardOrder_Empty() {
+        // A standard order is not repriced, so no record (and no line PATCH) is built,
+        // and Prepare for Activation leaves its lines as they were.
+        seedExcludeTreatment();
+        Order o = buildOrderWithItems(false, 2);
+        Test.startTest();
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = RLM_PreProcessOrderController.repriceRecords(o.Id);
+        String resp = RLM_PreProcessOrderController.startPreprocess(o.Id);
+        Test.stopTest();
+        Assert.areEqual(0, nodes.size(), 'A standard order gets no reprice graph');
+        Map<String, Object> m = (Map<String, Object>) JSON.deserializeUntyped(resp);
+        Assert.areEqual('ready_to_enqueue', m.get('phase'), 'A standard order goes straight to enqueue');
+        for (OrderItem oi : [SELECT BillingTreatmentId FROM OrderItem WHERE OrderId = :o.Id]) {
+            Assert.isNull(oi.BillingTreatmentId, 'A standard order is never given the exclude treatment');
         }
     }
 
     @isTest
-    static void testStamp_StandardOrder_NoOp() {
-        seedExcludeTreatment();
-        Order o = buildOrderWithItem(false);
-        Test.startTest();
-        RLM_PreProcessOrderController.stampLargeDealExcludeTreatment(o.Id);
-        Test.stopTest();
-        for (OrderItem oi : [SELECT BillingTreatmentId FROM OrderItem WHERE OrderId = :o.Id]) {
-            System.assertEquals(null, oi.BillingTreatmentId, 'Standard order is never stamped');
-        }
+    static void testRepriceRecords_UnknownId_Empty() {
+        Assert.areEqual(0,
+            RLM_PreProcessOrderController.repriceRecords(Id.valueOf('801000000000000AAA')).size(),
+            'An unknown order id builds no graph');
     }
 
     @isTest
@@ -394,6 +462,231 @@ private class RLM_PreProcessOrderControllerTest {
         }
         Test.stopTest();
         System.assertEquals(false, threw, 'Unknown order id reprice is a safe no-op (does not throw)');
+    }
+
+    /** Records each reprice graph the controller sends; returns the queued results (null = success). */
+    private class CapturingPlacer extends RLM_PreProcessOrderController.RepricePlacer {
+        List<String> graphIds = new List<String>();
+        List<List<RevSalesTrxn.RecordWithReferenceRequest>> graphs =
+            new List<List<RevSalesTrxn.RecordWithReferenceRequest>>();
+        List<String> results = new List<String>();
+        override public String place(String graphId, List<RevSalesTrxn.RecordWithReferenceRequest> records) {
+            graphIds.add(graphId);
+            graphs.add(records);
+            return results.isEmpty() ? null : results.remove(0);
+        }
+    }
+
+    private static CapturingPlacer capture() {
+        CapturingPlacer c = new CapturingPlacer();
+        RLM_PreProcessOrderController.placer = c;
+        return c;
+    }
+
+    /** Line Ids the graph PATCHes, asserting each is a PATCH of only the exclude treatment. */
+    private static Set<Id> linePatches(List<RevSalesTrxn.RecordWithReferenceRequest> graph, Id orderId, Id treatmentId) {
+        Assert.areEqual('refHeader', graph[0].referenceId, 'The order header comes first');
+        Assert.areEqual(String.valueOf(orderId), String.valueOf(graph[0].record.id), 'The header patches the order');
+        Set<Id> sent = new Set<Id>();
+        for (Integer i = 1; i < graph.size(); i++) {
+            Assert.areEqual('PATCH', graph[i].record.method, 'Each line is a PATCH');
+            Assert.areEqual(new Map<String, Object>{ 'BillingTreatmentId' => treatmentId },
+                graph[i].record.fieldValues, 'Each line sends only the exclude treatment');
+            sent.add(Id.valueOf(String.valueOf(graph[i].record.id)));
+        }
+        Assert.areEqual(graph.size() - 1, sent.size(), 'Each line is sent once');
+        return sent;
+    }
+
+    private static Map<Id, Id> storedTreatments(Id orderId) {
+        Map<Id, Id> m = new Map<Id, Id>();
+        for (OrderItem oi : [SELECT Id, BillingTreatmentId FROM OrderItem WHERE OrderId = :orderId]) {
+            m.put(oi.Id, oi.BillingTreatmentId);
+        }
+        return m;
+    }
+
+    @isTest
+    static void testStartPreprocess_LargeDeal_SendsLinePatchesToExecutor() {
+        // The graph handed to the executor carries the header and one line PATCH per
+        // untreated line; the controller itself writes no line.
+        Id treatmentId = seedExcludeTreatment();
+        Order o = buildOrderWithItems(true, 3);
+        Map<Id, Id> before = storedTreatments(o.Id);
+        CapturingPlacer c = capture();
+        Test.startTest();
+        Map<String, Object> m = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_PreProcessOrderController.startPreprocess(o.Id));
+        Test.stopTest();
+        Assert.areEqual(true, m.get('success'), 'Start succeeds: ' + m);
+        Assert.areEqual('repricing', m.get('phase'), 'A large order reprices');
+        Assert.areEqual(1, c.graphs.size(), 'One reprice is sent');
+        Assert.areEqual('PrepareForActivationReprice', c.graphIds[0], 'The reprice graph id');
+        Assert.areEqual(before.keySet(), linePatches(c.graphs[0], o.Id, treatmentId),
+            'Every untreated line rides the graph sent to the executor');
+        Assert.areEqual(before, storedTreatments(o.Id), 'No line is written outside the graph');
+    }
+
+    @isTest
+    static void testStartPreprocess_LargeDeal_BillableLineNotSent() {
+        // A line with a billable treatment is not sent, so the reprice is not asked to
+        // overwrite it; untreated and exclude lines are sent. Whether the real save keeps
+        // the billable treatment is not something this fake can show.
+        Id treatmentId = seedExcludeTreatment();
+        Id billableId = seedTreatment('PreProc Billable Policy', 'PreProc Billable Treatment', 'No');
+        Order o = buildOrderWithItems(true, 3);
+        List<OrderItem> items = [SELECT Id FROM OrderItem WHERE OrderId = :o.Id ORDER BY Id];
+        items[0].BillingTreatmentId = billableId;
+        items[2].BillingTreatmentId = treatmentId;
+        update new List<OrderItem>{ items[0], items[2] };
+        Map<Id, Id> before = storedTreatments(o.Id);
+        CapturingPlacer c = capture();
+        Test.startTest();
+        Map<String, Object> m = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_PreProcessOrderController.startPreprocess(o.Id));
+        Test.stopTest();
+        Assert.areEqual(true, m.get('success'), 'Start succeeds: ' + m);
+        Assert.areEqual(1, c.graphs.size(), 'One reprice is sent');
+        Assert.areEqual(new Set<Id>{ items[1].Id, items[2].Id }, linePatches(c.graphs[0], o.Id, treatmentId),
+            'The billable line is not sent');
+        Assert.areEqual(before, storedTreatments(o.Id), 'The billable line keeps its treatment; nothing else is written');
+    }
+
+    @isTest
+    static void testStartPreprocess_LargeDeal_ErrorSurfacedRetryResendsLines() {
+        // A graph error is surfaced and the controller writes nothing of its own; a retry
+        // after a stand-in partial save resends the lines it treated and those it did not.
+        Id treatmentId = seedExcludeTreatment();
+        Order o = buildOrderWithItems(true, 4);
+        CapturingPlacer c = capture();
+        c.results.add('[partial save: 2 of 4 lines]');
+        Test.startTest();
+        Map<String, Object> first = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_PreProcessOrderController.startPreprocess(o.Id));
+        Assert.areEqual(false, first.get('success'), 'A failed graph result fails the start');
+        Assert.isTrue(String.valueOf(first.get('errorMessage')).contains('Reprice failed: [partial save'),
+            'The graph error is surfaced: ' + first);
+        Map<Id, Id> afterFirst = storedTreatments(o.Id);
+        for (Id t : afterFirst.values()) {
+            Assert.isNull(t, 'A failed reprice leaves no line written by the controller');
+        }
+        // Stand in for the partial save: two lines carry the exclude treatment.
+        List<OrderItem> items = [SELECT Id FROM OrderItem WHERE OrderId = :o.Id ORDER BY Id];
+        items[0].BillingTreatmentId = treatmentId;
+        items[1].BillingTreatmentId = treatmentId;
+        update new List<OrderItem>{ items[0], items[1] };
+        Map<Id, Id> before = storedTreatments(o.Id);
+        Map<String, Object> retry = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_PreProcessOrderController.startPreprocess(o.Id));
+        Test.stopTest();
+        Assert.areEqual(true, retry.get('success'), 'The retry succeeds: ' + retry);
+        Assert.areEqual(2, c.graphs.size(), 'Each start sends one graph');
+        Assert.areEqual(before.keySet(), linePatches(c.graphs[0], o.Id, treatmentId), 'The first graph sends every line');
+        Assert.areEqual(before.keySet(), linePatches(c.graphs[1], o.Id, treatmentId),
+            'The retry resends treated and untreated lines');
+        Assert.areEqual(before, storedTreatments(o.Id), 'The retry writes no line outside the graph');
+    }
+
+    @isTest
+    static void testStartPreprocess_LargeDeal_ReadOnlyUserRefused() {
+        // The reprice save runs with full access, so a user who can read but not edit the
+        // order is refused before anything is sent, and the lines stay as they were.
+        seedExcludeTreatment();
+        Order o = buildOrderWithItems(true, 2);
+        Map<Id, Id> before = storedTreatments(o.Id);
+        User reader = orderUser(false);
+        CapturingPlacer c = capture();
+        Map<String, Object> m;
+        Test.startTest();
+        System.runAs(reader) {
+            Assert.areEqual(1, [SELECT COUNT() FROM Order WHERE Id = :o.Id WITH USER_MODE], 'The user can read the order');
+            Assert.isFalse([SELECT RecordId, HasEditAccess FROM UserRecordAccess
+                WHERE UserId = :reader.Id AND RecordId = :o.Id].HasEditAccess, 'The user cannot edit the order');
+            m = (Map<String, Object>) JSON.deserializeUntyped(RLM_PreProcessOrderController.startPreprocess(o.Id));
+        }
+        Test.stopTest();
+        Assert.areEqual(false, m.get('success'), 'A read-only user is refused: ' + m);
+        Assert.areEqual('Preprocess error: ' + RLM_PreProcessOrderController.NO_ORDER_EDIT_MESSAGE,
+            m.get('errorMessage'), 'The refusal names the missing edit access');
+        Assert.areEqual(0, c.graphs.size(), 'Nothing is sent to the executor');
+        Assert.areEqual(before, storedTreatments(o.Id), 'The stored lines are unchanged');
+    }
+
+    @isTest
+    static void testStartPreprocess_LargeDeal_TreatmentReadOnlyUserRefused() {
+        // A user who can edit the order but not OrderItem.BillingTreatmentId is refused
+        // before the graph with line PATCHes is sent, and the lines stay as they were.
+        seedExcludeTreatment();
+        Order o = buildOrderWithItems(true, 2);
+        Map<Id, Id> before = storedTreatments(o.Id);
+        User editor = orderUser(true);
+        update new Order(Id = o.Id, OwnerId = editor.Id);
+        CapturingPlacer c = capture();
+        Map<String, Object> m;
+        Test.startTest();
+        System.runAs(editor) {
+            Assert.isTrue([SELECT RecordId, HasEditAccess FROM UserRecordAccess
+                WHERE UserId = :editor.Id AND RecordId = :o.Id].HasEditAccess, 'The user can edit the order');
+            Assert.isTrue(Schema.SObjectType.OrderItem.isUpdateable(), 'The user can edit order products');
+            Assert.isFalse(Schema.SObjectType.OrderItem.fields.BillingTreatmentId.isUpdateable(),
+                'The user cannot edit the line treatment');
+            m = (Map<String, Object>) JSON.deserializeUntyped(RLM_PreProcessOrderController.startPreprocess(o.Id));
+        }
+        Test.stopTest();
+        Assert.areEqual(false, m.get('success'), 'A user without treatment edit is refused: ' + m);
+        Assert.areEqual('Preprocess error: ' + RLM_PreProcessOrderController.NO_TREATMENT_EDIT_MESSAGE,
+            m.get('errorMessage'), 'The refusal names the missing treatment edit access');
+        Assert.areEqual(0, c.graphs.size(), 'Nothing is sent to the executor');
+        Assert.areEqual(before, storedTreatments(o.Id), 'The stored lines are unchanged');
+    }
+
+    /**
+     * A user who can read orders, order products and billing treatments, and edit orders
+     * when canEditOrder is set; OrderItem.BillingTreatmentId is read-only either way.
+     */
+    private static User orderUser(Boolean canEditOrder) {
+        User admin = new User(Id = UserInfo.getUserId());
+        User u;
+        System.runAs(admin) {
+            Profile prof = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
+            String key = String.valueOf(Crypto.getRandomInteger()).replace('-', '');
+            u = new User(
+                ProfileId = prof.Id, LastName = 'PreProc Reader', Alias = 'ppread',
+                Email = 'ppread' + key + '@example.com', Username = 'ppread' + key + '@example.com',
+                TimeZoneSidKey = 'America/Los_Angeles', LocaleSidKey = 'en_US',
+                EmailEncodingKey = 'UTF-8', LanguageLocaleKey = 'en_US'
+            );
+            insert u;
+            // BillingTreatment needs the billing permission set license, as for a seller.
+            List<PermissionSetLicense> psls = [
+                SELECT Id FROM PermissionSetLicense WHERE DeveloperName = 'RevLifecycleMgmtBillingPsl' LIMIT 1
+            ];
+            Assert.isFalse(psls.isEmpty(), 'The RevLifecycleMgmtBillingPsl permission set license is missing');
+            insert new PermissionSetLicenseAssign(AssigneeId = u.Id, PermissionSetLicenseId = psls[0].Id);
+            PermissionSet ps = new PermissionSet(Name = 'PreProcReader' + key.left(8), Label = 'PreProc Reader ' + key.left(8));
+            insert ps;
+            List<ObjectPermissions> objs = new List<ObjectPermissions>();
+            for (String sot : new List<String>{ 'Account', 'Order', 'Product2', 'Pricebook2' }) {
+                objs.add(new ObjectPermissions(ParentId = ps.Id, SobjectType = sot, PermissionsRead = true,
+                    PermissionsEdit = canEditOrder && sot == 'Order'));
+            }
+            insert objs;
+            List<FieldPermissions> fls = new List<FieldPermissions>();
+            for (String f : new List<String>{ 'OrderItem.BillingTreatmentId' }) {
+                fls.add(new FieldPermissions(ParentId = ps.Id, SobjectType = f.substringBefore('.'),
+                    Field = f, PermissionsRead = true, PermissionsEdit = false));
+            }
+            insert fls;
+            insert new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = ps.Id);
+            // The platform's billing operations set: read on BillingTreatment, no edit on Order.
+            List<PermissionSet> billing = [
+                SELECT Id FROM PermissionSet WHERE Name = 'RevenueLifecycleManagementBillingOperations' LIMIT 1
+            ];
+            Assert.isFalse(billing.isEmpty(),
+                'The RevenueLifecycleManagementBillingOperations permission set is missing');
+            insert new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = billing[0].Id);
+        }
+        return u;
     }
 
     /** Minimal large-deal order. Lets setup failures surface as a test failure
@@ -453,19 +746,42 @@ private class RLM_PreProcessOrderControllerTest {
 
     /** Seeds the Active Exclude-from-Billing treatment; returns its id. */
     private static Id seedExcludeTreatment() {
+        return seedTreatment('RLM Large Deal Policy', RLM_PreProcessOrderController.LARGE_DEAL_EXCLUDE_TREATMENT);
+    }
+
+    /** An Active treatment under another name (the controller selects lines by treatment Id): a line's own treatment, never to be overwritten. */
+    private static Id seedOtherTreatment() {
+        return seedTreatment('PreProc Other Policy', 'PreProc Other Treatment');
+    }
+
+    private static Id seedTreatment(String policyName, String treatmentName) {
+        return seedTreatment(policyName, treatmentName, 'Yes');
+    }
+
+    private static Id seedTreatment(String policyName, String treatmentName, String excludeFromBilling) {
         BillingPolicy p = new BillingPolicy(
-            Name = 'RLM Large Deal Policy', Status = 'Draft', BillingTreatmentSelection = 'Default'
+            Name = policyName, Status = 'Draft', BillingTreatmentSelection = 'Default'
         );
         insert p;
         BillingTreatment t = new BillingTreatment(
-            Name = 'RLM Large Deal - Exclude from Billing',
+            Name = treatmentName,
             Status = 'Draft',
             BillingPolicyId = p.Id,
-            ExcludeFromBilling = 'Yes',
+            ExcludeFromBilling = excludeFromBilling,
             IsMilestoneBilling = false
         );
         insert t;
-        t.Status = 'Active';
+        if (excludeFromBilling == 'No') {
+            // A billable treatment needs an Active item before it can be activated.
+            insert new BillingTreatmentItem(
+                Name = treatmentName + ' Item', BillingTreatmentId = t.Id, BillingType = 'Advance',
+                Controller = 'BillingScheduleGroup', Status = 'Draft', Type = 'Remainder', ProcessingOrder = 1,
+                Sequencing = 'Manual', Handling0Amount = 'CreateInvoice');
+            BillingTreatmentItem item = [SELECT Id FROM BillingTreatmentItem WHERE BillingTreatmentId = :t.Id];
+            item.Status = 'Active';
+            update item;
+        }
+        t = new BillingTreatment(Id = t.Id, Status = 'Active');
         update t;
         return t.Id;
     }

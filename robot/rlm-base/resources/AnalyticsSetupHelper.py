@@ -14,7 +14,7 @@ fix in ChromeOptionsHelper.py) a WebDriver XPath lookup on Setup pages either
 misses or raises ``StaleElementReferenceException``.
 ``WebDriverWait`` ignores only ``NoSuchElementException``, so an XPath wait
 aborted before any fallback ran (measured 2026-11-24 on a fresh 264 scratch
-org; tests/test_analytics_setup_helper.py pins the behaviour).
+org; tests/robot_resources/test_analytics_setup_helper.py pins the behaviour).
 
 Usage in robot file:
     Library    ../../resources/AnalyticsSetupHelper.py

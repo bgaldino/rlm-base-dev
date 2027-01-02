@@ -57,10 +57,13 @@ public with sharing class RLM_PreProcessOrderController {
     };
 
     /**
-     * Seed treatment (created by seed_large_deal_billing_treatment) used to make
-     * large-deal billing-treatment resolution a no-op. ExcludeFromBilling=Yes,
-     * Default-selection policy, no LegalEntity — avoids the non-bulk-safe
-     * legal-entity resolver that fails at large-deal scale.
+     * Seed treatment (created by seed_large_deal_billing_treatment) sent inside a
+     * large-deal order's reprice for its lines (see repriceRecords). The lines kept it
+     * through preprocessing, so preprocessing set no other treatment on them; that it
+     * resolves a treatment only for lines that have none, and so skips the legal-entity
+     * lookup reported as unreliable at high line counts, is [inferred from the measured
+     * result in repriceRecords] [Open: the lookup itself not measured]. ExcludeFromBilling=Yes,
+     * Default-selection policy, no LegalEntity.
      */
     @TestVisible
     private static final String LARGE_DEAL_EXCLUDE_TREATMENT = 'RLM Large Deal - Exclude from Billing';
@@ -105,12 +108,13 @@ public with sharing class RLM_PreProcessOrderController {
      * Phase 1 of Prepare-for-Activation. For a large deal, kick the async reprice
      * (orders created via createOrdersFromQuote carry ValidationResult=
      * TransactionIncomplete, which the preprocess job rejects as "the prices aren't
-     * updated") and pre-stamp the exclude-billing treatment. Does NOT enqueue the
+     * updated"); the reprice request also carries the exclude-billing treatment for
+     * the lines that need it, for the reprice's save to write. Does NOT enqueue the
      * preprocess job — that is enqueuePreprocess(), called by the LWC only after it
      * polls getPricingStatus() and confirms pricing committed. This split removes
      * the race where preprocess validated against still-async pricing and failed on
-     * the first click. Standard orders return phase='ready_to_enqueue' (reprice +
-     * stamp are no-ops) so the LWC enqueues immediately, preserving prior behavior.
+     * the first click. Standard orders return phase='ready_to_enqueue' (no reprice,
+     * no treatment written) so the LWC enqueues immediately.
      */
     @AuraEnabled(cacheable=false)
     public static String startPreprocess(String orderId) {
@@ -127,12 +131,10 @@ public with sharing class RLM_PreProcessOrderController {
                 return errorJson('Order not found or not accessible.');
             }
             Boolean isLarge = orders[0].IsLargeDeal == true;
-            // Large-deal reprice prices ASYNCHRONOUSLY (dispatch keyed on IsLargeDeal);
+            // Large-deal reprice prices ASYNCHRONOUSLY (dispatch keyed on IsLargeDeal)
+            // and its graph sends the exclude-billing treatment for its save to write;
             // throws only on a synchronous accept failure. No-op for standard/unknown.
             repriceLargeDealOrderIfNeeded(oid);
-            // Pre-stamp the exclude-from-billing treatment (idempotent; no-op for
-            // standard orders / when the seed treatment is absent).
-            stampLargeDealExcludeTreatment(oid);
             return JSON.serialize(new Map<String, Object>{
                 'success' => true,
                 'isLargeDeal' => isLarge,
@@ -405,85 +407,162 @@ public with sharing class RLM_PreProcessOrderController {
      * preprocess off this return: the LWC polls getPricingStatus() until
      * `ValidationResult == null` (pricing committed) first. This method only throws
      * on a synchronous accept failure. No-op for standard orders and unknown ids.
+     * The graph (repriceRecords) also carries the exclude-billing treatment for the
+     * reprice's save to write; this method does no DML of its own.
      */
     @TestVisible
     private static void repriceLargeDealOrderIfNeeded(Id orderId) {
+        List<RevSalesTrxn.RecordWithReferenceRequest> records = repriceRecords(orderId);
+        if (records.isEmpty()) {
+            return;
+        }
+        // The reprice save runs with full access, so check here what `update as user`
+        // used to enforce; nothing is sent when the check fails. Index 0 is the header;
+        // every later record is a line PATCH.
+        assertCanEditOrder(orderId, records.size() > 1);
+        String error = placer.place('PrepareForActivationReprice', records);
+        if (error != null) {
+            throw new RLM_PreProcessException('Reprice failed: ' + error);
+        }
+    }
+
+    @TestVisible
+    private static final String NO_ORDER_EDIT_MESSAGE =
+        'You need edit access to this order to prepare it for activation.';
+    @TestVisible
+    private static final String NO_TREATMENT_EDIT_MESSAGE =
+        'You need edit access to the Billing Treatment of order products to prepare this order for activation.';
+
+    /**
+     * The Place Sales Transaction save runs with full access rights, so confirm the
+     * running user may edit this order and, when the graph carries line PATCHes, edit
+     * OrderItem.BillingTreatmentId. UserRecordAccess answers for the running user and
+     * takes no USER_MODE clause.
+     */
+    private static void assertCanEditOrder(Id orderId, Boolean sendsLines) {
+        List<UserRecordAccess> access = [
+            SELECT RecordId, HasEditAccess
+            FROM UserRecordAccess
+            WHERE UserId = :UserInfo.getUserId() AND RecordId = :orderId
+            LIMIT 1
+        ];
+        if (access.isEmpty() || access[0].HasEditAccess != true) {
+            throw new RLM_PreProcessException(NO_ORDER_EDIT_MESSAGE);
+        }
+        // A header-only reprice (no seed treatment, or no line to send) needs only order
+        // edit: the line pricing it writes is covered by that, since OrderItem sharing
+        // follows the order. The field checks guard only the treatment PATCHes.
+        if (sendsLines && (!Schema.SObjectType.OrderItem.isUpdateable()
+                || !Schema.SObjectType.OrderItem.fields.BillingTreatmentId.isUpdateable())) {
+            throw new RLM_PreProcessException(NO_TREATMENT_EDIT_MESSAGE);
+        }
+    }
+
+    // Sends the reprice graph. A test replaces it, since the managed executor cannot run
+    // in a test; the live check covers the real call.
+    @TestVisible
+    private static RepricePlacer placer = new RepricePlacer();
+
+    // Call only after assertCanEditOrder: the save it starts runs with full access. It is
+    // public so the test can replace it; org Apex could call the executor directly anyway.
+    public virtual inherited sharing class RepricePlacer {
+        // Returns null on success, otherwise the error text.
+        public virtual String place(String graphId, List<RevSalesTrxn.RecordWithReferenceRequest> records) {
+            // Typed nulls so the overloaded execute() signature resolves unambiguously.
+            RevSalesTrxn.CatalogRatesPreferenceEnum ratesPref = null;
+            RevSalesTrxn.TaxPreferenceEnum taxPref = null;
+            RevSalesTrxn.PlaceSalesTransactionResponse resp =
+                RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
+                    new RevSalesTrxn.GraphRequest(graphId, records),
+                    RevSalesTrxn.PricingPreferenceEnum.FORCE,
+                    RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
+                    new RevSalesTrxn.ConfigurationOptionsInput(),
+                    null,
+                    ratesPref,
+                    taxPref,
+                    null
+                );
+            if (resp == null) {
+                return 'null response';
+            }
+            return resp.isSuccess ? null : String.valueOf(resp.errorResponse);
+        }
+    }
+
+    /**
+     * The reprice graph for a large-deal order: a PATCH of the order header, then one
+     * OrderItem PATCH per line that needs the exclude-billing treatment, carrying only
+     * BillingTreatmentId = that treatment. Empty for a standard order or an unknown id
+     * (no reprice); the header alone when the seed treatment is absent (billing feature
+     * off) or no line needs it.
+     *
+     * Why inside the reprice: the reprice's save cleared a treatment written by
+     * separate DML before it, and a line write after pricing committed marked the
+     * order unpriced (ValidationResult), which preprocessing and activation then
+     * refused [Measured: 2026-12-24, 264, scratch, one build without the
+     * LargeTransactionPilot feature, 10 lines]. This graph sends the
+     * treatment in the request for the save to write; every line still carried it
+     * after preprocessing and after activation
+     * [Measured: 2027-01-01, 264, scratch, harness build without the LargeTransactionPilot feature, 10 and 1,001 lines].
+     *
+     * Which lines: those with no treatment, and those that already carry the exclude
+     * treatment, so a retried reprice sends it again (a reprice cleared a treatment
+     * written by DML before it; that it clears one an earlier reprice wrote is
+     * [inferred]). A line with any other treatment is
+     * not sent; whether the reprice's save keeps it is not measured [Open].
+     *
+     * Size: three queries (the order, the treatment, the order's lines) and one graph record per line sent,
+     * so the request grows linearly with the line count: 1 + N records. The REST form
+     * of this request held 1,002 records (1,001 lines) in about 171 KB [Measured: 2026-12-24,
+     * 264, scratch, REST, with the LargeTransactionPilot feature]. No DML, so the DML-row limit does not apply; 1,001 lines is the
+     * largest order measured, and whether the reprice caps a larger graph is not known
+     * [Open: an order of several thousand lines]. At 1,001 lines the Apex graph took about 112 KB of
+     * heap and under 40 ms of CPU to build; startPreprocess used about 260 ms of CPU,
+     * 4 queries and no DML, and sent one reprice [Measured: 2027-01-01, 264, scratch,
+     * harness build without the LargeTransactionPilot feature]. The edit-access check adds one
+     * query [Repo: unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls], and a
+     * 10-line order used 5 [Measured: 2027-01-01, 264, scratch, harness build without the
+     * LargeTransactionPilot feature].
+     */
+    @TestVisible
+    private static List<RevSalesTrxn.RecordWithReferenceRequest> repriceRecords(Id orderId) {
+        List<RevSalesTrxn.RecordWithReferenceRequest> records =
+            new List<RevSalesTrxn.RecordWithReferenceRequest>();
         List<Order> orders = [
             SELECT Id, IsLargeDeal FROM Order WHERE Id = :orderId WITH USER_MODE LIMIT 1
         ];
         if (orders.isEmpty() || orders[0].IsLargeDeal != true) {
-            return;
+            return records;
         }
         RevSalesTrxn.RecordResource header =
             new RevSalesTrxn.RecordResource(Order.getSObjectType(), 'PATCH', orderId);
         header.fieldValues = new Map<String, Object>();
-        List<RevSalesTrxn.RecordWithReferenceRequest> records =
-            new List<RevSalesTrxn.RecordWithReferenceRequest>{
-                new RevSalesTrxn.RecordWithReferenceRequest('refHeader', header)
-            };
-        RevSalesTrxn.GraphRequest graph =
-            new RevSalesTrxn.GraphRequest('PrepareForActivationReprice', records);
-        // Typed nulls so the overloaded execute() signature resolves unambiguously.
-        RevSalesTrxn.CatalogRatesPreferenceEnum ratesPref = null;
-        RevSalesTrxn.TaxPreferenceEnum taxPref = null;
-        RevSalesTrxn.PlaceSalesTransactionResponse resp =
-            RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
-                graph,
-                RevSalesTrxn.PricingPreferenceEnum.FORCE,
-                RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
-                new RevSalesTrxn.ConfigurationOptionsInput(),
-                null,
-                ratesPref,
-                taxPref,
-                null
-            );
-        if (resp == null || !resp.isSuccess) {
-            throw new RLM_PreProcessException(
-                'Reprice failed: ' + (resp != null ? String.valueOf(resp.errorResponse) : 'null response')
-            );
-        }
-    }
+        records.add(new RevSalesTrxn.RecordWithReferenceRequest('refHeader', header));
 
-    /**
-     * For large-deal orders, stamp the Exclude-from-Billing treatment onto order
-     * items that don't yet have a billing treatment. The resolver only fetches
-     * treatments for items where BillingTreatmentId == null, so pre-stamping turns
-     * the buggy bulk legal-entity query into a no-op. Idempotent (never overwrites
-     * an existing treatment) and a no-op when the order isn't a large deal or the
-     * seed treatment is absent (e.g. billing feature off).
-     */
-    @TestVisible
-    private static void stampLargeDealExcludeTreatment(Id orderId) {
-        List<Order> orders = [SELECT Id, IsLargeDeal FROM Order WHERE Id = :orderId WITH USER_MODE LIMIT 1];
-        if (orders.isEmpty() || orders[0].IsLargeDeal != true) {
-            return;
-        }
         Id treatmentId = resolveLargeDealExcludeTreatmentId();
         if (treatmentId == null) {
-            return;
+            return records;
         }
-        List<OrderItem> toStamp = [
+        Integer n = 0;
+        for (OrderItem oi : [
             SELECT Id FROM OrderItem
-            WHERE OrderId = :orderId AND BillingTreatmentId = null
+            WHERE OrderId = :orderId
+              AND (BillingTreatmentId = null OR BillingTreatmentId = :treatmentId)
             WITH USER_MODE
-        ];
-        if (toStamp.isEmpty()) {
-            return;
+        ]) {
+            RevSalesTrxn.RecordResource line =
+                new RevSalesTrxn.RecordResource(OrderItem.getSObjectType(), 'PATCH', oi.Id);
+            line.fieldValues = new Map<String, Object>{ 'BillingTreatmentId' => treatmentId };
+            records.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + n++, line));
         }
-        for (OrderItem oi : toStamp) {
-            oi.BillingTreatmentId = treatmentId;
-        }
-        // 2,700-line repro is well within the 10k DML-row limit. Orders large
-        // enough to exceed it can't be stamped in one synchronous transaction;
-        // such scale would require an async/batch path (out of scope here).
-        update as user toStamp;
+        return records;
     }
 
     /**
      * Cached lookup of the seed Exclude-from-Billing treatment. Name isn't a unique
-     * key, so also require ExcludeFromBilling = 'Yes': we must never stamp a billable
-     * same-named treatment onto large-deal order items (that would re-introduce the
-     * billing-schedule rejection this seed exists to avoid).
+     * key, so also require ExcludeFromBilling = 'Yes': we must never write a billable
+     * same-named treatment onto large-deal order items, because it would leave them
+     * billable, which the seed exists to prevent.
      */
     @TestVisible
     private static Id resolveLargeDealExcludeTreatmentId() {

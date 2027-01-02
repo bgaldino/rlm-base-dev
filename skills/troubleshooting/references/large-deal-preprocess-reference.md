@@ -101,7 +101,7 @@ is gone after a reset.
 ## Implementation in this repo
 
 `unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls` —
-`startPreprocess` (reprice + stamp, returns phase), `getPricingStatus`
+`startPreprocess` (reprice, whose graph carries the exclude-billing treatment for lines with none or with that treatment already; returns phase), `getPricingStatus`
 (`classifyPricingPhase` gates on `ValidationResult == null` + terminal status + no
 pending async), `enqueuePreprocess` (re-verify + server idempotency). The LWC
 `rlmPreProcessOrderAction` drives the reprice-wait poll + bounded re-reprice.
