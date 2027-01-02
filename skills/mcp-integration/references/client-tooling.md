@@ -172,8 +172,9 @@ managed ECA's consumer key
 ([registering an agent](salesforce-mcp-server.md#registering-an-agent-and-connecting-a-client)), but
 `SF_CID=<Agent ID>` alone is not a known path: `mcp_auth.py` asks for the `api` scope as well, and
 `mcp_org.py`'s default server list does not include `platform/headless`. [Repo:
-skills/mcp-integration/scripts/mcp_auth.py, mcp_org.py] [Open: `mcp_auth.py login` with
-`SF_CID=<Agent ID>` against the Salesforce MCP Server] Connect a registered agent with the
+skills/mcp-integration/scripts/mcp_auth.py, mcp_org.py] `mcp_org.py env` also sets `SF_CID` to
+that ECA's key (`RLM_McpClient` by default), over one set by hand. [Open: `mcp_auth.py login` with `SF_CID=<Agent ID>`, or
+`RLM_MCP_ECA=AiAgent_<Name>`, against the Salesforce MCP Server] Connect a registered agent with the
 client's own OAuth (Claude Code `--client-id <Agent ID>`).
 
 ## Prerequisites

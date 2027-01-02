@@ -248,7 +248,7 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
 - **Salesforce MCP Server rows** (`configure_salesforce_mcp_server`, `prepare_mcp` step 5).
   `sf data query --use-tooling-api --target-org <sf_alias_or_username> -q "SELECT DeveloperName, MasterLabel, Active, McpServerId FROM
   McpServerAccess WHERE DeveloperName IN ('platform_sobject_reads','platform_headless','industries_pricing_ngp')"`
-  returns each with `Active` true and `McpServerId` null, or the ensure run logged `NOT OFFERED`. Match `DeveloperName`.
+  returns each with `Active` true and `McpServerId` null, or the ensure run logged `NOT OFFERED`. Match `DeveloperName`; labels may differ.
 - **`force__HeadlessToolkitManage`** (step 6). `SELECT Assignee.Username FROM PermissionSetAssignment WHERE
   PermissionSet.Name = 'HeadlessToolkitManage' AND PermissionSet.NamespacePrefix = 'force'` lists the running
   user (or the `user_alias` users), or the step warned "Not assigned" and `SELECT NamespacePrefix FROM
