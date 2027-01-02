@@ -339,7 +339,7 @@ check("the footer gate runs `check --active` and selects on the snapshot tree, t
       selected_names(["scripts/doc_snapshot/check.py"]))
 check("only the whole-repo checks carry a suffix selector",
       [c["name"] for c in pr_gate.CHECKS if c.get("suffixes")]
-      == ["permission_set_dependencies", "doc_build_steps"],
+      == ["skill_packaging", "permission_set_dependencies", "doc_build_steps"],
       [c["name"] for c in pr_gate.CHECKS if c.get("suffixes")])
 check("a permission set selects the Account/Contact dependency check via the suffix",
       "permission_set_dependencies" in selected_names(
@@ -4335,6 +4335,12 @@ for _rel in ("scripts/bin/x", "docs/SKILL.md", "tests/workflows/x", "docs/skills
              "src/hooks/hooks.json", "scripts/themes/x", "binary.txt", "commands.md"):
     check(f"the look-alike {_rel} does not select skill_packaging",
           not pr_gate.selects(_sp, [_rel]), _rel)
+# It refuses tracked bytecode anywhere in the repository, by the zip builder's path rule.
+for _rel in ("tools/helper.pyc", "root.pyc", "docs/a/__pycache__/marker.txt", "__pycache__/marker",
+             "scripts/ai/build_skills_zip.py"):
+    check(f"{_rel} alone selects skill_packaging", pr_gate.selects(_sp, [_rel]), _rel)
+for _rel in ("docs/a/__pycache__old/marker", "docs/a.pyc.md"):
+    check(f"the look-alike {_rel} does not select skill_packaging", not pr_gate.selects(_sp, [_rel]), _rel)
 
 # tests/test_sfdmu_csv_expectation.py walks the whole of `skills/`. The enumeration below cannot see
 # that read: named_paths() keeps a slash-free name only when it is a root-level file, and `skills` is
@@ -6491,7 +6497,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 1029
+EXPECTED = 1036
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

@@ -1424,7 +1424,9 @@ foundations:
         - skills/setup/references/connect-troubleshooting.md
       related_skills:
         - decision-tables
+        - repo-integration
         - setup-tiers
+        - sfdmu-data-plans
         - toolchain
 
     - id: pricing-debug

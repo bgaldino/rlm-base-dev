@@ -14,6 +14,7 @@ covers the lines that tell a person which Node to install (the setup guides, the
 in `$NVM_DIR` or `$XDG_CONFIG_HOME/nvm`), or a workstation with the installer's nvm never gets
 the pin, and the guide's `.envrc` template must carry the same code. The block also runs here
 against fake nvm installs, to show which one it picks and what it says when there is none.
+`.envrc`'s Python block and its bytecode cache default get the same two checks.
 
 The setup guides must not teach a second way to load nvm: no line that sources `nvm.sh`
 without `--no-use` (nvm's auto-use then runs in every shell, and a shell started from the repo
@@ -245,7 +246,11 @@ def envrc_node_block():
 
 
 def envrc_python_block():
-    return section(read(".envrc"), "# ── Python via pyenv", "# ── Node via nvm")
+    return section(read(".envrc"), "# ── Python via pyenv", "# ── Python bytecode cache")
+
+
+def envrc_bytecode_block():
+    return section(read(".envrc"), "# ── Python bytecode cache", "# ── Node via nvm")
 
 
 def guide_node_block():
@@ -780,9 +785,64 @@ class EnvrcPythonBlock(unittest.TestCase):
                          ".envrc's _PY_LINE must be update-toolchain.sh's PY_LINE")
 
     def test_guide_template_mirrors_envrc(self):
-        guide = section(read("docs/guides/dev-environment-setup.md"), "# Python via pyenv", "# Node via nvm")
+        guide = section(read("docs/guides/dev-environment-setup.md"), "# Python via pyenv", "# Python bytecode cache")
         self.assertEqual(code_lines(guide), code_lines(envrc_python_block()),
                          "dev-environment-setup.md's .envrc template must carry .envrc's Python code")
+
+
+@unittest.skipUnless(shutil.which("bash"), "needs bash, which direnv runs .envrc under")
+class EnvrcBytecodeBlock(unittest.TestCase):
+    """.envrc's bytecode cache default, run under bash behind the Python block it follows and in a folder that
+    stands for the checkout: what a child process sees, with and without pyenv and with a setting already made."""
+
+    def run_block(self, pyenv=False, **env):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "a checkout"  # the path may hold a space
+            (root / "bin").mkdir()
+            repo.mkdir()
+            if pyenv:
+                python = root / "home/.pyenv/versions/3.13.4/bin/python3"
+                python.parent.mkdir(parents=True)
+                for program in (root / "bin/pyenv", python):
+                    program.write_text("#!/bin/sh\n")
+                    program.chmod(0o755)
+            script = root / "block.sh"
+            script.write_text('PATH_add() { PATH="$1:$PATH"; }\n' + envrc_python_block() + envrc_bytecode_block() + "env\n")
+            result = subprocess.run(["bash", str(script)], cwd=repo, capture_output=True, text=True, timeout=30,
+                                    env={"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root / "home"), **env})
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            seen = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+            self.assertEqual("PYENV_VERSION" in seen, pyenv)
+            return seen.get("PYTHONPYCACHEPREFIX"), seen.get("PYTHONDONTWRITEBYTECODE"), str(repo / ".pycache")
+
+    def test_defaults_to_the_checkouts_own_folder(self):
+        for pyenv in (True, False):
+            with self.subTest(pyenv=pyenv):
+                prefix, no_write, default = self.run_block(pyenv)
+                self.assertEqual((prefix, no_write), (default, None))
+
+    def test_keeps_a_prefix_already_set(self):
+        # An empty one counts: Python then writes beside the source, as with no prefix.
+        for mine in ("/elsewhere/cache", ""):
+            with self.subTest(mine=mine):
+                self.assertEqual(self.run_block(PYTHONPYCACHEPREFIX=mine)[0], mine)
+
+    def test_keeps_a_no_write_setting(self):
+        prefix, no_write, default = self.run_block(PYTHONDONTWRITEBYTECODE="1")
+        self.assertEqual((prefix, no_write), (default, "1"))
+
+    def test_local_overrides_come_after_it(self):
+        envrc = code_lines(read(".envrc"))
+        self.assertLess(envrc.index(code_lines(envrc_bytecode_block())[0]), envrc.index("dotenv_if_exists .env.local"))
+
+    def test_git_ignores_the_folder_at_the_root(self):
+        self.assertTrue("/.pycache/" in read(".gitignore").splitlines(), "/.pycache/ must be in .gitignore")
+
+    def test_guide_template_mirrors_envrc(self):
+        guide = section(read("docs/guides/dev-environment-setup.md"), "# Python bytecode cache", "# Node via nvm")
+        self.assertEqual(code_lines(guide), code_lines(envrc_bytecode_block()),
+                         "dev-environment-setup.md's .envrc template must carry .envrc's bytecode cache default")
 
 
 class ValidateSetupNode(unittest.TestCase):

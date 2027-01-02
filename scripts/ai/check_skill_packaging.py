@@ -10,6 +10,9 @@ installed user on the cached copy until it changes, and with none the commit is 
 A symlink or missing file inside a skill is refused here too, as the zip build would, and so is
 anything at a skill's root other than SKILL.md, README.md and the folders in SKILL_FOLDERS, a
 skill folder with no SKILL.md, and a file directly under `skills/` other than its README.md.
+A plugin install copies the whole repository, so a tracked file anywhere in it that is Python
+bytecode (`.pyc`) or in a `__pycache__` folder is refused, by the zip build's own rule. An ignored
+local cache is not tracked and is no finding.
 
 Exit codes: 0 no problems, 1 problems printed, 2 tool error.
 Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -92,6 +95,19 @@ def layout_problems(root: Path) -> list:
     return sorted(found)
 
 
+def bytecode_problems(root: Path) -> list:
+    """One line per tracked file, anywhere in the repository, that is Python bytecode or in its cache."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        listed = subprocess.run(["git", "-C", str(root), "ls-files", "--cached", "-z"], capture_output=True,
+                                text=True, errors="backslashreplace", env=env, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return [f"cannot list the tracked files with git: {exc}"]
+    reasons = {rel: zipper.bytecode_reason(rel) for rel in listed.split("\0")}
+    return [f"{rel} {reason}; a plugin install would copy it, so remove it from git"
+            for rel, reason in sorted(reasons.items()) if reason]
+
+
 def check(root: Path) -> list:
     """Return one line per problem; an empty list means the manifests are consistent."""
     root = Path(root)
@@ -160,6 +176,7 @@ def check(root: Path) -> list:
         problems += layout_problems(root)
     except ValueError as exc:  # a link or gap, or a tree git cannot list: fix that first
         problems.append(f"{SKILLS_PATH}: {exc}")
+    problems += bytecode_problems(root)
 
     sh = load(root, SKILLS_SH_FILE, problems)
     if sh is not None and sh != SKILLS_SH:

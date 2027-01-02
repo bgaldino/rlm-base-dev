@@ -45,6 +45,7 @@
 **/venv
 **/node_modules
 **/__pycache__
+.pycache
 **/*.pyc
 **/*.pyo
 .pytest_cache
