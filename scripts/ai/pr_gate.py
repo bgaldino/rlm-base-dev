@@ -1350,10 +1350,10 @@ CHECKS = [
     ),
     dict(
         name="docgen_suite",
-        # A pytest-style suite directly under tests/ (the harness directories below hold ~30
-        # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
-        # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
-        # (before that, a direct run exited 0 having run nothing).
+        # Two pytest-style suites, one directly under tests/ and one in tests/metadata/ (the harness
+        # directories below hold ~30 more). Their tests are methods of `class Test…` bodies, so they
+        # are invoked through pytest; each `__main__` hands its file to pytest.main, so running a
+        # file directly with `python` works too (before that, a direct run exited 0 having run nothing).
         # test_docgen_template_tokens.py compares the shipped templates with their data mappers.
         cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/metadata/test_docgen_template_tokens.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command

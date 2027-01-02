@@ -4,7 +4,7 @@
 robot/rlm-base/resources/SalesforceAPI.py gets its instance URL and Bearer token
 from ``scripts/sf_token.py`` (``org_auth``). The helper's own rules (the ``00D``
 token check, the ``show-access-token`` fallback, and the no-leak rules) are
-pinned in ``tests/test_sf_token.py``. These cases pin only what the library adds:
+pinned in ``tests/script_tools/test_sf_token.py``. These cases pin only what the library adds:
 it imports the helper from ``scripts/``, needs ORG_ALIAS, passes its timeout,
 turns ``SfTokenError`` into the ``AssertionError`` Robot reports, and never puts
 the token in a log record or an exception message.
