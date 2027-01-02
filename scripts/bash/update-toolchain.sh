@@ -33,12 +33,14 @@
 #      Python patch bump, or when it isn't built on pyenv's Python, with its
 #      other packages carried over, then
 #      pr_gate.py's requirements reinstalled); a $RLM_GATE_PYTHON override is
-#      probed only. A gate interpreter left unusable fails the script after step 9
+#      probed only. A gate interpreter left unusable fails the script after step 9,
+#      and so does a <main checkout>/.venv that is a link: it's named and left alone
 #   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
 #      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
 #      Python patch can be uninstalled; a rebuilt .venv-ui gets its browser again,
-#      and when that fails it is only a warning: step 9 decides. A venv that is a
-#      link, here or in step 7, is named and left alone. The main checkout
+#      and when that fails it is only a warning: step 9 decides. One that is a link
+#      of any kind, or a TUI venv under a linked .harness, is named and left alone.
+#      The main checkout
 #      gets a .venv-ui (Playwright, a required part of setup) when it has none, unless
 #      $RLM_SETUP_UI_PYTHON names another interpreter; when it can't be created, the
 #      script fails after step 9
@@ -723,21 +725,25 @@ venv_base() {
   home="$(venv_home "$1")"
   if [ -n "$home" ]; then (cd "$home" 2>/dev/null && pwd -P) || true; fi
 }
+# Nothing is rebuilt through a link: `venv --clear` empties the folder it leads to.
+# True, after saying so, when the venv $1 is a link of any kind, also one that leads
+# nowhere or to a file, which `-d` doesn't tell from a missing venv; so callers ask this
+# first. A linked .harness leads the TUI venv inside it elsewhere too. bin/python is a
+# link in every venv, and that one is fine.
+linked_venv() {
+  local venv="$1" label="$2" link="$1" said
+  case "$venv" in */.harness/tui-venv) [ ! -L "${venv%/*}" ] || link="${venv%/*}" ;; esac
+  [ -L "$link" ] || return 1
+  said="$label: $link is a link to $(readlink "$link"), so nothing there was rebuilt or installed"
+  # The gate needs its environment; the last step judges the others.
+  if [ "$label" = "Gate interpreter" ]; then fail_later "$said"; else notice_later "$said"; fi
+}
 # VENV_REBUILT says whether the last call rebuilt it. Returns 1 when the caller is to
 # leave it alone: it's a link, or it's in use and due a rebuild.
 refresh_venv() {
-  local venv="$1" label="$2" version home keep lost="" req rebuild=1 link="$1" said
+  local venv="$1" label="$2" version home keep lost="" req rebuild=1
   VENV_REBUILT=0
-  # Nothing is rebuilt through a link: `venv --clear` empties the folder it leads to.
-  # A linked .harness leads the TUI venv inside it elsewhere too. bin/python is a link
-  # in every venv, and that one is fine.
-  case "$venv" in */.harness/tui-venv) [ ! -L "${venv%/*}" ] || link="${venv%/*}" ;; esac
-  if [ -L "$link" ]; then
-    said="$label: $link is a link to $(readlink "$link"), so nothing there was rebuilt or installed"
-    # The gate needs its environment; the last step judges the others.
-    if [ "$label" = "Gate interpreter" ]; then fail_later "$said"; else notice_later "$said"; fi
-    return 1
-  fi
+  if linked_venv "$venv" "$label"; then return 1; fi
   version="$("$venv/bin/python" -c 'import platform; print(platform.python_version())' 2>/dev/null || true)"
   home="$(venv_home "$venv")"
   if [ "$version" = "$PY_TARGET" ] && [ "$(venv_base "$venv")" = "$PY_TARGET_BASE" ]; then
@@ -813,9 +819,11 @@ if [ -n "${RLM_GATE_PYTHON:-}" ]; then
   gate_python >/dev/null || GATE_FAILED="\$RLM_GATE_PYTHON ($RLM_GATE_PYTHON) can't run every pr_gate.py check"
 elif ! GATE_VENV="$(gate_python --default-venv)"; then
   warn "Gate interpreter: $REPO_ROOT is not a git checkout — skipping"
+elif linked_venv "$GATE_VENV" "Gate interpreter"; then
+  : # recorded as a failed step
 elif [ -d "$GATE_VENV" ]; then
   if ! refresh_venv "$GATE_VENV" "Gate interpreter"; then
-    : # a link, or in use and due a rebuild: left untouched, and the failure is already recorded
+    : # in use and due a rebuild: left untouched, and the failure is already recorded
   elif venv_in_use "$GATE_VENV"; then
     # Current, but a gate run is using it: `pip install --upgrade` could replace a
     # package under that run, so its requirements wait for the next run.
@@ -870,11 +878,15 @@ fi
 TUI_SEEN=0
 UI_SEEN=0
 while IFS= read -r wt <&4; do
-  if [ -d "$wt/.harness/tui-venv" ]; then
+  if linked_venv "$wt/.harness/tui-venv" "TUI venv"; then
+    :
+  elif [ -d "$wt/.harness/tui-venv" ]; then
     TUI_SEEN=$((TUI_SEEN + 1))
     refresh_venv "$wt/.harness/tui-venv" "TUI venv" || true  # in use: recorded, left
   fi
-  if [ -d "$wt/.venv-ui" ]; then
+  if linked_venv "$wt/.venv-ui" "Browser setup venv"; then
+    :
+  elif [ -d "$wt/.venv-ui" ]; then
     UI_SEEN=$((UI_SEEN + 1))
     refresh_venv "$wt/.venv-ui" "Browser setup venv" || true
     if [ "$VENV_REBUILT" -eq 1 ]; then
