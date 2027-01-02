@@ -13,7 +13,7 @@ Plans in the validator's skipped folders (local extractions, backups) are left o
 The approval alerts also need each template they name to be in the plan's own EmailTemplate.csv,
 which `create_approval_email_templates` creates the templates from.
 
-Run: `python tests/test_sfdmu_lookup_links.py` (offline, no org).
+Run: `python tests/sfdmu/test_sfdmu_lookup_links.py` (offline, no org).
 """
 import csv
 import json
@@ -23,7 +23,7 @@ import sys
 import tempfile
 import unittest
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 PLANS = REPO / "datasets" / "sfdmu"
 sys.path.insert(0, str(REPO / "scripts"))
 from validate_sfdmu_v5_datasets import _is_skippable_export  # noqa: E402

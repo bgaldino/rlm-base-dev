@@ -25,19 +25,22 @@
   org-record (orgValues) marking from either side carries over.
 - main: no snapshot for the active release exits 2; a clean snapshot exits 0, a finding 1.
 
-Run: `python tests/test_audit_data_plans.py` (offline, no org).
+Run: `python tests/sfdmu/test_audit_data_plans.py` (offline, no org).
 """
 from __future__ import annotations
 
 import csv
 import importlib.util
 import json
+import os
 import pathlib
 import sys
 import tempfile
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 spec = importlib.util.spec_from_file_location("audit_data_plans", REPO / "scripts" / "audit_data_plans.py")
 A = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(A)
@@ -1253,7 +1256,7 @@ def test_load_tasks_ignore_only_the_triaged_fields():
     for plan, obj, kind, field in A.KNOWN_FINDINGS:
         if kind == "unknown-field" and plan not in not_needed:
             triaged.setdefault(plan, []).append(f"{obj}.{field}")
-    # A custom field can also be missing only until a later step deploys it: tests/test_load_order.py.
+    # A custom field can also be missing only until a later step deploys it: tests/sfdmu/test_load_order.py.
     later = {plan: [f for f in fields if f not in triaged.get(plan, []) and f.endswith("__c")]
              for plan, fields in allowed.items()}
     check("each load task allows the fields triaged for its plan, and no other standard field",

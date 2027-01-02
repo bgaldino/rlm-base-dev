@@ -41,7 +41,7 @@ from typing import Dict, List, Optional, Set, Tuple
 # Put this file's own directory on the path so the sibling module resolves however
 # this file is loaded: run directly (dir is sys.path[0] already), imported by the AI
 # scripts (they insert scripts/ themselves), or exec'd from a spec loader by a test
-# (tests/test_sfdmu_csv_expectation.py — which does neither).
+# (tests/sfdmu/test_sfdmu_csv_expectation.py — which does neither).
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
@@ -121,7 +121,7 @@ class ValidationResult:
         `CSV file not found` Criticals that way, and no choice of config-dedup key can prevent it —
         the two declarations genuinely differ, while the *finding* does not depend on how.
 
-        That matters beyond tidiness: the High count is pinned by `tests/test_sfdmu_csv_expectation.py`
+        That matters beyond tidiness: the High count is pinned by `tests/sfdmu/test_sfdmu_csv_expectation.py`
         and quoted in several documents, so a count that scales with pass multiplicity stops counting
         defects. Deduping here makes every future per-declaration loop safe by construction instead of
         correct by inspection.
@@ -141,7 +141,7 @@ class SFDMUValidator:
     # Objects whose live `deleteOldData` is documented, one per declaration that still deletes.
     # Empty since mfg-aaf, the last plan that deleted, moved to Upsert (2026-12-25).
     # A delete that is not listed gets an Info finding only, and this validator still exits 0.
-    # What fails is tests/test_sfdmu_csv_expectation.py, on any plan that deletes.
+    # What fails is tests/sfdmu/test_sfdmu_csv_expectation.py, on any plan that deletes.
     DELETE_OLD_DATA_OBJECTS: Set[str] = set()
 
     # Objects declared `excluded` in some plan (re-checked 2026-11-05, todo 216).
@@ -214,7 +214,7 @@ class SFDMUValidator:
     # single field fires again); and by the exact duplicate SIGNATURE, the full frozenset of
     # (duplicated value, count) pairs, so a wholesale swap that keeps a bare count unchanged still
     # fires. Take the signature from the live CSV, and delete the entry when its fix lands. The
-    # scoping is pinned in tests/test_sfdmu_csv_expectation.py against a fixture entry.
+    # scoping is pinned in tests/sfdmu/test_sfdmu_csv_expectation.py against a fixture entry.
     _KNOWN_NONUNIQUE_SINGLE_FIELD_KEY_PATHS: dict = {}
 
     # SFDMU 5.8.0's CSV reader imports these tokens as null, not a literal string, matched
@@ -891,7 +891,7 @@ class SFDMUValidator:
         correct header there still matters — but no shipped plan has that shape (flat `objects`
         plus `objectset_source/`: zero, and no `object-set-1/` exists anywhere in the tree), so real
         `--fix-all` output is byte-identical either way and nothing would have caught a mistake here.
-        Pinned by the fix-mode cases in `tests/test_sfdmu_csv_expectation.py`, which are the repo's
+        Pinned by the fix-mode cases in `tests/sfdmu/test_sfdmu_csv_expectation.py`, which are the repo's
         only fix-mode coverage.
 
         Implementation lives in `sfdmu_export.normalize_object_sets` (extracted for reuse, pack 191).
@@ -1321,7 +1321,7 @@ class SFDMUValidator:
         had the file checked against pass 1's `query` and `externalId`. A pass-2 composite key needing
         a `$$A$B` column in that same file was then never asked for, and a CSV carrying only pass 1's
         single column passed. Verified by the `MERGED CONFIG` cases in
-        `tests/test_sfdmu_csv_expectation.py`.
+        `tests/sfdmu/test_sfdmu_csv_expectation.py`.
 
         A plan reads a writable pass's records from `objectset_source/object-set-N/<Object>.csv`
         when that file exists AND the plan's top-level `useSeparatedCSVFiles` is `true`, and from
@@ -1470,7 +1470,7 @@ class SFDMUValidator:
         at 252 High overall. So this normalizer, not the reading-pass scoping below it, is what
         holds that back — the two were conflated in earlier notes quoting 241 and 258, neither of
         which reproduces. Deliberately not spelled as "N High to 252 High": the baseline number
-        belongs to `tests/test_sfdmu_csv_expectation.py`'s pinned sites, which is what a reader
+        belongs to `tests/sfdmu/test_sfdmu_csv_expectation.py`'s pinned sites, which is what a reader
         should update when it changes; restating it bare here, next to "High", would read as a
         second live claim that sweep neither discovers (this file is not one of its roots) nor
         keeps in sync — the exact drift its pinning exists to prevent, one document over.

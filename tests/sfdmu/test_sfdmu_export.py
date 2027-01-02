@@ -11,15 +11,18 @@ module rather than to whichever caller happened to notice.
 Also asserts the validator's staticmethods still delegate here, so the extraction
 stays a pure refactor: the two must not drift back apart.
 
-Run: `python tests/test_sfdmu_export.py` (offline, no org).
+Run: `python tests/sfdmu/test_sfdmu_export.py` (offline, no org).
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import sys
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import sfdmu_export as se  # noqa: E402
 

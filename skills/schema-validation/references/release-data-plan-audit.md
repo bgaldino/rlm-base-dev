@@ -13,7 +13,7 @@ declarations against `sobject describe`.
 - **A plan change:** nothing to do. `pr_gate`'s `data_plan_audit` check runs the audit against the
   committed snapshot whenever `datasets/sfdmu/` changes.
 - **Bumping `salesforce_release_active`:** the same PR must add `<release>-plan-describe.json`. Without
-  it the audit exits 2, so `pr_gate` (and `tests/test_audit_data_plans.py`) fail on that PR and on
+  it the audit exits 2, so `pr_gate` (and `tests/sfdmu/test_audit_data_plans.py`) fail on that PR and on
   every data-plan PR after it.
 - **A suspected platform change mid-release:** audit live against a fresh build and compare with the
   committed snapshot's result.

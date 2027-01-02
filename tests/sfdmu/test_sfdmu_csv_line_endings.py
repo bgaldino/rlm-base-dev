@@ -4,20 +4,22 @@
 SFDMU 5.8.0 read 12 of 14 rows from a CSV with mixed line endings and exited 0, so a mixed file must
 fail the validator (High). A last line with no line ending still loaded, so it is only Info and must not.
 
-Run: `python tests/test_sfdmu_csv_line_endings.py` (offline, no org).
+Run: `python tests/sfdmu/test_sfdmu_csv_line_endings.py` (offline, no org).
 """
 import contextlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from _harness import Harness  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 harness = Harness("sfdmu csv line endings")
 check = harness.equal
 

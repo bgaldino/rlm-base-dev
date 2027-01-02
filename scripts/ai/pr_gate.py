@@ -705,7 +705,7 @@ CHECKS = [
     ),
     dict(
         name="sfdmu_csv_expectation",
-        cmd=["python", "tests/test_sfdmu_csv_expectation.py"],
+        cmd=["python", "tests/sfdmu/test_sfdmu_csv_expectation.py"],
         # Gating for its own reason, independent of `sfdmu_datasets` below: this suite is about
         # whether the validator still asks for a root CSV where one is owed. It runs on synthetic
         # fixtures, so it is green on a clean tree and can gate regardless of what the live
@@ -740,21 +740,21 @@ CHECKS = [
         # primitives to the module (pack 191) — a parser-only edit changes the validator behavior
         # this suite asserts (root-CSV expectation, live baseline) without touching the validator.
         triggers=["scripts/validate_sfdmu_v5_datasets.py", "scripts/sfdmu_export.py",
-                  "tests/test_sfdmu_csv_expectation.py", "tests/_harness.py",
+                  "tests/sfdmu/test_sfdmu_csv_expectation.py", "tests/_harness.py",
                   "tests/test_pr_gate.py", "datasets/sfdmu/",
                   "AGENTS.md", "scripts/ai/", "docs/features/", "skills/"],
         deps=[], gating=True,
     ),
     dict(
         name="sfdmu_export_parser",
-        cmd=["python", "tests/test_sfdmu_export.py"],
+        cmd=["python", "tests/sfdmu/test_sfdmu_export.py"],
         # The shared, dependency-free export.json parsing primitives (pack 191) and the
         # validator delegators that must not drift back apart from them. Hermetic — synthetic
         # inputs only, green on a clean tree — so it gates for its own reason. Triggers are
         # exactly the files the suite reads: the module, the validator (its delegation
         # assertions), and the suite itself.
         triggers=["tests/_harness.py", "scripts/sfdmu_export.py", "scripts/validate_sfdmu_v5_datasets.py",
-                  "tests/test_sfdmu_export.py"],
+                  "tests/sfdmu/test_sfdmu_export.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -917,7 +917,7 @@ CHECKS = [
     ),
     dict(
         name="sfdmu_id_lookup_wiring",
-        cmd=["python", "tests/test_sfdmu_id_lookup_wiring.py"],
+        cmd=["python", "tests/sfdmu/test_sfdmu_id_lookup_wiring.py"],
         # LoadSFDMUData's parent-Id lookup step (todo 298): the sf CLI org is never the access
         # token, and every load runs in a temp copy that leaves the tracked plan untouched. Also
         # DeleteSFDMUData's named-sobjects teardown of the all-Upsert qb-pricing plan.
@@ -930,7 +930,7 @@ CHECKS = [
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   # A field the org lacks fails the load: the cases load the shipped transaction types.
                   "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes/",
-                  "tests/test_sfdmu_id_lookup_wiring.py"],
+                  "tests/sfdmu/test_sfdmu_id_lookup_wiring.py"],
         deps=["cumulusci"], gating=True,
     ),
     dict(
@@ -1227,8 +1227,8 @@ CHECKS = [
              "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
              "tests/test_flag_rules.py",
-             "tests/test_load_order.py",
-             "tests/test_audit_data_plans.py",
+             "tests/sfdmu/test_load_order.py",
+             "tests/sfdmu/test_audit_data_plans.py",
              "tests/build_stamp/test_build_stamp.py",
              "tests/build_stamp/test_stamp_doc_examples.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
@@ -1272,7 +1272,7 @@ CHECKS = [
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
                   # test_load_order.py compares the custom fields every plan fills with those deployed before it.
-                  "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/test_load_order.py",
+                  "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/sfdmu/test_load_order.py",
                   # test_flag_rules.py also compares the guided selling answers with the product values and the index fields.
                   "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
                   # It also checks that this script names every manufacturing document template.
@@ -1282,7 +1282,7 @@ CHECKS = [
                   # newest schema snapshots that looks for.
                   "scripts/audit_data_plans.py", "scripts/ai/check_sfdmu_layering.py",
                   "scripts/sfdmu_id_lookups.py", "scripts/sf_rest.py",
-                  "scripts/erd/schema_diff/", "tests/test_audit_data_plans.py",
+                  "scripts/erd/schema_diff/", "tests/sfdmu/test_audit_data_plans.py",
                   # The build stamp reads a v1 record's feature flags through PyYAML. Its suite also
                   # scans every module of the package; the second one compares the page's examples
                   # with the fixtures. The stamp records the API version of sfdx-project.json, and
@@ -1558,7 +1558,7 @@ STDLIB_SUITES = [
     "tests/test_check_skill_size.py",
     "tests/test_check_skill_staleness.py",
     "tests/test_check_sfdmu_layering.py",
-    "tests/test_sfdmu_lookup_links.py",
+    "tests/sfdmu/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
@@ -1580,8 +1580,8 @@ STDLIB_SUITES = [
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
-    "tests/test_currency_prices.py",
-    "tests/test_currency_refresh.py",
+    "tests/sfdmu/test_currency_prices.py",
+    "tests/sfdmu/test_currency_refresh.py",
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
@@ -1604,7 +1604,7 @@ STDLIB_SUITES = [
     "tests/test_org_truth.py",
     "tests/test_output_root.py",
     "tests/test_patch_liable_summary_dpe.py",
-    "tests/test_post_process_extraction.py",
+    "tests/sfdmu/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
     "tests/test_propose_skill_doors.py",
@@ -1625,9 +1625,9 @@ STDLIB_SUITES = [
     "tests/test_search_index_readiness.py",
     "tests/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
-    "tests/test_sfdmu_id_lookups.py",
-    "tests/test_sfdmu_csv_line_endings.py",
-    "tests/test_sfdmu_conditional_steps.py",
+    "tests/sfdmu/test_sfdmu_id_lookups.py",
+    "tests/sfdmu/test_sfdmu_csv_line_endings.py",
+    "tests/sfdmu/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
     "tests/test_snapshot_attribution.py",
     "tests/test_snapshot_dev_guide.py",

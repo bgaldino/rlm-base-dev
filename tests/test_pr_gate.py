@@ -4342,7 +4342,7 @@ for _rel in ("tools/helper.pyc", "root.pyc", "docs/a/__pycache__/marker.txt", "_
 for _rel in ("docs/a/__pycache__old/marker", "docs/a.pyc.md"):
     check(f"the look-alike {_rel} does not select skill_packaging", not pr_gate.selects(_sp, [_rel]), _rel)
 
-# tests/test_sfdmu_csv_expectation.py walks the whole of `skills/`. The enumeration below cannot see
+# tests/sfdmu/test_sfdmu_csv_expectation.py walks the whole of `skills/`. The enumeration below cannot see
 # that read: named_paths() keeps a slash-free name only when it is a root-level file, and `skills` is
 # a folder. So the selection is asserted here, with a path no narrower trigger would match.
 _sce = check_named("sfdmu_csv_expectation")

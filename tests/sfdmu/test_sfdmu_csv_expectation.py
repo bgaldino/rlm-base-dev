@@ -16,7 +16,7 @@ is also how a check quietly stops working, and the two gates are only correct wh
 stays conditional on its own reason. These cases pin that: an Upsert object with no CSV
 *anywhere* must still fail Critical, including when some *other* object has a per-pass file.
 
-Run: `python tests/test_sfdmu_csv_expectation.py` (offline, no org).
+Run: `python tests/sfdmu/test_sfdmu_csv_expectation.py` (offline, no org).
 """
 from __future__ import annotations
 
@@ -31,8 +31,10 @@ import subprocess
 import sys
 import tempfile
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 VALIDATOR = REPO / "scripts" / "validate_sfdmu_v5_datasets.py"
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 
 def load_validator():

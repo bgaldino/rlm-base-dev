@@ -8,19 +8,22 @@ byte-for-byte as tracked. A stale step on the org is reported. A plan that alrea
 (a round-trip extract) loads when the credential is missing, but fails when the credential exists,
 so a renamed step cannot turn the guard into a no-op. The mfg-dro plan is run for its two steps.
 
-Run: `python tests/test_sfdmu_conditional_steps.py` (offline, no org).
+Run: `python tests/sfdmu/test_sfdmu_conditional_steps.py` (offline, no org).
 """
 from __future__ import annotations
 
 import csv
 import json
+import os
 import pathlib
 import shutil
 import sys
 import tempfile
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import sfdmu_conditional_steps as cs  # noqa: E402
 

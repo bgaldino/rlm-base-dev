@@ -6,18 +6,21 @@ then checks what `apply_lookups` writes: the parent's Readonly CSV, the children
 column (root and per-pass), the Active-over-Draft tie-break, and that a missing or tied
 key fails rather than loading a child against the wrong parent.
 
-Run: `python tests/test_sfdmu_id_lookups.py` (offline, no org).
+Run: `python tests/sfdmu/test_sfdmu_id_lookups.py` (offline, no org).
 """
 from __future__ import annotations
 
 import csv
 import json
+import os
 import pathlib
 import sys
 import tempfile
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import sfdmu_id_lookups as il  # noqa: E402
 

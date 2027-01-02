@@ -472,7 +472,7 @@ python scripts/audit_data_plans.py audit                                  # comm
 python scripts/audit_data_plans.py snapshot --target-org <sf_alias> --out <path>
 ```
 
-Verified by `tests/test_audit_data_plans.py`.
+Verified by `tests/sfdmu/test_audit_data_plans.py`.
 
 ### `check_sfdmu_layering.py`
 
@@ -716,7 +716,7 @@ AGENTS.md text.
 | 1 post_ux | `unpackaged/post_ux/` equals a fresh `ux_tool.py assemble` of `templates/`, except the manifest's `assembled_at`. A hand edit fails, and so does a template change committed without its regenerated output. | `post_ux_generated` (needs PyYAML; selected by `templates/`, `unpackaged/post_ux/`, `scripts/ux/`, `cumulusci.yml`) |
 | 2 profiles | No `layoutAssignments` or `applicationVisibilities` in a `force-app/` profile. | `do_not_rules` (always runs) |
 | 3 objects | No `actionOverrides` in a `force-app/` object file. | `do_not_rules` |
-| 4 SFDMU | No object entry with `Insert` and `deleteOldData: true` unless its (plan, object) pair is in `APPROVED_INSERT_DELETE`. After the user approves one explicitly, add the pair there with the reason, so the approval is on the record. `tests/test_sfdmu_csv_expectation.py` reads the same list and refuses `deleteOldData` on any operation. | `do_not_rules` |
+| 4 SFDMU | No object entry with `Insert` and `deleteOldData: true` unless its (plan, object) pair is in `APPROVED_INSERT_DELETE`. After the user approves one explicitly, add the pair there with the reason, so the approval is on the record. `tests/sfdmu/test_sfdmu_csv_expectation.py` reads the same list and refuses `deleteOldData` on any operation. | `do_not_rules` |
 | 5 access token | No `.py` or `.sh` line (comments aside) naming an access token together with a target org. `tests/` is not scanned. | `do_not_rules` |
 | 6 flexipages | No `<type>EmailTemplatePage</type>` under `templates/flexipages/`. | `do_not_rules` |
 | 7 network email | No email in an `rlm.network-meta.xml` but the placeholder `rlm-network-sender@example.com`. | `do_not_rules` |
@@ -976,7 +976,7 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 251 cases. Two mechanisms make that
+`tests/sfdmu/test_sfdmu_csv_expectation.py` pins both directions in 251 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in

@@ -6,24 +6,26 @@ A shape's rates and its converted amounts are separate files, and nothing in a l
 the other, so a rate changed on its own leaves every price in that currency wrong. Each amount is checked
 against the USD row with the same key: USD amount x rate, rounded to the nearest 0.50 (whole yen).
 
-Run from the repo root: python tests/test_currency_prices.py (no org, no dependencies).
+Run from the repo root: python tests/sfdmu/test_currency_prices.py (no org, no dependencies).
 """
 import contextlib
 import csv
 import importlib.util
 import io
+import os
 import shutil
 import sys
 import tempfile
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from _harness import Harness  # noqa: E402
 
 harness = Harness("currency prices")
 check = harness.equal
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 SFDMU = REPO / "datasets/sfdmu"
 MFG = SFDMU / "mfg/en-US/mfg-pricing"
 PLANS = {"qb": SFDMU / "qb/en-US/qb-pricing", "q3": SFDMU / "q3/en-US/q3-pricing", "mfg": MFG}

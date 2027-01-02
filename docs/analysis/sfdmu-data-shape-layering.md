@@ -163,7 +163,7 @@ once a task loads it.
 
 **Currency types:**
 
-- **`ConversionRate`: q3 and mfg use qb's rates.** q3 carries qb's rates for the six currencies both load (AUD, CAD, CHF, EUR, GBP, JPY), and its prices in them were regenerated as the USD price × qb's rate, rounded as qb rounds (nearest 0.50, whole yen). q3's other four (AED, BRL, INR, SEK) are q3's own. mfg carries qb's rates for the same six, and the 24 prices it has in them were regenerated the same way. `tests/test_currency_prices.py` fails if a price and its rate part.
+- **`ConversionRate`: q3 and mfg use qb's rates.** q3 carries qb's rates for the six currencies both load (AUD, CAD, CHF, EUR, GBP, JPY), and its prices in them were regenerated as the USD price × qb's rate, rounded as qb rounds (nearest 0.50, whole yen). q3's other four (AED, BRL, INR, SEK) are q3's own. mfg carries qb's rates for the same six, and the 24 prices it has in them were regenerated the same way. `tests/sfdmu/test_currency_prices.py` fails if a price and its rate part.
 - **qb/ja's rates are on a JPY base.** JPY is the corporate currency and USD is 0.00663.
   qb/ja assumes a JPY-corporate org. Its rates are wrong on a USD-corporate org, and the other
   shapes' rates are wrong on a JPY-corporate one.

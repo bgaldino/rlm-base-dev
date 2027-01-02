@@ -1,6 +1,6 @@
 """Each data load of a build runs after the deploys that add the custom fields its plan fills.
 
-    python tests/test_load_order.py
+    python tests/sfdmu/test_load_order.py
 
 SFDMU leaves out a field the org does not have yet, and the load task then fails unless it lists the
 field in `ignore_dropped_fields`. This finds such a field without an org: it walks prepare_rlm_org for
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 sys.path[:0] = [str(REPO), str(REPO / "scripts")]
 
 import sfdmu_export  # noqa: E402

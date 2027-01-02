@@ -17,10 +17,11 @@ not. This suite pins the `isinstance(query, str)` guards and proves:
 The same crash class reaches `get_key_columns` via a non-string `externalId` (another
 hand-editable export.json field, which hits `.split(";")`); that guard is pinned here too.
 
-Offline, no org: `python tests/test_post_process_extraction.py`.
+Offline, no org: `python tests/sfdmu/test_post_process_extraction.py`.
 """
 import importlib.util
 import json
+import os
 import shutil
 import contextlib
 import io
@@ -30,8 +31,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = ROOT / "scripts" / "post_process_extraction.py"
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -392,7 +395,7 @@ def test_differently_keyed_object_keeps_plan_schema(m):
     model, and qb-rates' four-part headers would drop it, so IS001's two entries (One Time 9.99,
     none 3) came out with the same key and a reload duplicated one. Objects keyed the same way
     still take the reference schema."""
-    repo = Path(__file__).resolve().parent.parent
+    repo = Path(__file__).resolve().parent.parent.parent
     q3 = repo / "datasets/sfdmu/q3/en-US/q3-rates"
     qb = repo / "datasets/sfdmu/qb/en-US/qb-rates"
     with tempfile.TemporaryDirectory() as td:

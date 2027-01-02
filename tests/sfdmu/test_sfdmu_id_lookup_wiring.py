@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Task wiring for parent Id lookups in `tasks/rlm_sfdmu.py` (todo 298), offline.
 
-`tests/test_sfdmu_id_lookups.py` covers the lookup module. This one covers what the module
+`tests/sfdmu/test_sfdmu_id_lookups.py` covers the lookup module. This one covers what the module
 can't: which org the `sf` CLI is pointed at (never the access token); that Ids resolve in a temp
 copy without the SFDMU runtime dirs; that a whole `_run_task` (SFDMU stubbed) of a lookups plan
 leaves the tracked plan byte-for-byte unchanged on success, a bad option and a failed lookup; and
@@ -16,7 +16,7 @@ no Insert objects (todo 298). And its record counts: a failed count query is ret
 missing after one load is reported as unavailable, never read as 0 (todo 554).
 
 Needs CumulusCI (the task module imports it):
-    ~/.local/pipx/venvs/cumulusci/bin/python tests/test_sfdmu_id_lookup_wiring.py
+    ~/.local/pipx/venvs/cumulusci/bin/python tests/sfdmu/test_sfdmu_id_lookup_wiring.py
 """
 from __future__ import annotations
 
@@ -30,8 +30,10 @@ import sys
 import tempfile
 import time
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 # Import the repo's tasks package before cumulusci: importing cumulusci.core.config first
 # leaves an empty namespace module at sys.modules["tasks"], which hides tasks/rlm_sfdmu.py.

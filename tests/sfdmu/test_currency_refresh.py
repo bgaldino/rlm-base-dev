@@ -2,10 +2,10 @@
 """`update_currency_rates_csv` refreshes the qb, q3 and mfg rate files and every converted amount together.
 
 Run on copies of the plans, with the exchange rate service replaced. That an amount follows its rate is
-tests/test_currency_prices.py (prices, costs, adjustments) and tests/test_qb_multicurrency_data.py (usage
+tests/sfdmu/test_currency_prices.py (prices, costs, adjustments) and tests/test_qb_multicurrency_data.py (usage
 rates); this suite runs both on the refreshed copies.
 
-Run from the repo root: python tests/test_currency_refresh.py (no org, no network).
+Run from the repo root: python tests/sfdmu/test_currency_refresh.py (no org, no network).
 """
 import csv
 import os
@@ -18,8 +18,9 @@ import types
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "tests"))
+REPO = Path(__file__).resolve().parents[2]
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 sys.path.insert(0, str(REPO))
 from _harness import Harness  # noqa: E402
 
@@ -162,7 +163,7 @@ with tempfile.TemporaryDirectory() as tmp:
         check(f"{name}: only amounts change", {h for h in touched if not MONEY.search(h)}, set())
     old, now = rows(DATA / MFG / "PricebookEntry.csv"), rows(data / MFG / "PricebookEntry.csv")
     check("mfg: its 24 converted prices change", sum(a != b for a, b in zip(old, now)), 24)
-    check("prices, costs and adjustments follow the new rates", suite(data, "test_currency_prices"), [])
+    check("prices, costs and adjustments follow the new rates", suite(data, "sfdmu/test_currency_prices"), [])
     check("usage rates follow the new rates", suite(data, "test_qb_multicurrency_data"), [])
     restore()
 
@@ -175,10 +176,10 @@ with tempfile.TemporaryDirectory() as tmp:
     restore()
     rate_file = data / QB / "CurrencyType.csv"
     rate_file.write_text(rate_file.read_text(encoding="utf-8").replace(committed["EUR"], "0.9"), encoding="utf-8")
-    check("a rate changed alone fails the price suite", f"qb: {FOLLOWS}" in suite(data, "test_currency_prices"), True)
+    check("a rate changed alone fails the price suite", f"qb: {FOLLOWS}" in suite(data, "sfdmu/test_currency_prices"), True)
     check("fetch false carries it to the other sets", run(data, fetch="false"), (None, 0))
     check("q3 and mfg have it", (rates(data, Q3)["EUR"], rates(data, MFG)["EUR"]), ("0.9", "0.9"))
-    check("and every price follows", suite(data, "test_currency_prices"), [])
+    check("and every price follows", suite(data, "sfdmu/test_currency_prices"), [])
     restore()
 
     print("One wrong price fails")
@@ -188,7 +189,7 @@ with tempfile.TemporaryDirectory() as tmp:
     amount = next(r["UnitPrice"] for r in rows(prices) if line.startswith(r[next(iter(r))] + ","))
     prices.write_text(text.replace(line, line.replace(f",{amount}", f",{amount}1")), encoding="utf-8")
     check("the edit changed one price", sum(a != b for a, b in zip(rows(DATA / MFG / "PricebookEntry.csv"), rows(prices))), 1)
-    check("the price suite fails on it", f"mfg: {FOLLOWS}" in suite(data, "test_currency_prices"), True)
+    check("the price suite fails on it", f"mfg: {FOLLOWS}" in suite(data, "sfdmu/test_currency_prices"), True)
     restore()
 
     print("The row count per file")
@@ -203,8 +204,8 @@ with tempfile.TemporaryDirectory() as tmp:
     text = prices.read_text(encoding="utf-8")
     line = next(x for x in text.splitlines() if "ACERT001" in x and ",USD," in x and x.endswith(",2000"))
     prices.write_text(text.replace(line, line[:-4] + "3000"), encoding="utf-8")
-    check("the price suite fails on the rows that did not follow", f"q3: {FOLLOWS}" in suite(data, "test_currency_prices"), True)
-    check("fetch false recalculates them", (run(data, fetch="false"), suite(data, "test_currency_prices")), ((None, 0), []))
+    check("the price suite fails on the rows that did not follow", f"q3: {FOLLOWS}" in suite(data, "sfdmu/test_currency_prices"), True)
+    check("fetch false recalculates them", (run(data, fetch="false"), suite(data, "sfdmu/test_currency_prices")), ((None, 0), []))
     check("in all ten currencies", sum(a != b for a, b in zip(rows(DATA / Q3 / "PricebookEntry.csv"), rows(prices))), 11)
     restore()
 
