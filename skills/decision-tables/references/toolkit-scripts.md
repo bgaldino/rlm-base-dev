@@ -156,7 +156,7 @@ lifecycle and dependency errors.
 After a change to a script, from the root of a clone:
 
 ```bash
-python tests/test_decision_tables_client.py
-python tests/test_decision_tables_toolkit.py
+python tests/skills/decision-tables/test_decision_tables_client.py
+python tests/skills/decision-tables/test_decision_tables_toolkit.py
 python scripts/ai/check_script_contract.py
 ```

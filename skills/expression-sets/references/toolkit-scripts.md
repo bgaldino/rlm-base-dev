@@ -104,14 +104,14 @@ exploration and updates on a **disposable clone**, never a shipped procedure
 | `_engine.py` | `LifecycleCore`, the one deactivate → mutate → recover state machine, shared with the CCI task: the `ProcedurePlanDefinitionVersion` cascade (with rollback), version-state transitions and polling, `ResourceInitializationType` alignment, failure recovery with the health report, and delete-with-rollback. Stdlib-only; an adapter supplies I/O, logging, the error class and the dry-run style. A failed PATCH leaves the version **DEACTIVATED** and re-raises (never reactivated over a half-mutated definition). |
 | `_lifecycle.py` | `LifecycleEngine`, the toolkit's adapter over `_engine.LifecycleCore`: every call on the `Transport` seam, `LifecycleError`, the transport's dry-run, plus the Connect GET/PATCH/POST/DELETE. Drives both the Connect and the Tooling-`Metadata` (relabel, `set_step_formula`) mutations. |
 
-**Tests (in the repository):** `tests/test_expression_sets_toolkit.py` — offline unit tests (no org,
+**Tests (in the repository):** `tests/skills/expression-sets/test_expression_sets_toolkit.py` — offline unit tests (no org,
 no `sf`, no pytest) for `_graph` / `_payload` / `_overlay` / `_tooling` (incl. the
 label-preservation trio `capture_labels` / `relabel_version` /
 `restore_labels_after_clobber`, `labels_from_metadata_xml`, and `overlay_labels`) /
 `export_expression_set_overlay` + shipped-fixture validator parity, `_guards`
 (the multi-version import rule over a version-chain table) and
 `set_step_formula`. Run:
-`python tests/test_expression_sets_toolkit.py`.
+`python tests/skills/expression-sets/test_expression_sets_toolkit.py`.
 
 ## Quick start — export → trace → slice → apply-to-clone
 

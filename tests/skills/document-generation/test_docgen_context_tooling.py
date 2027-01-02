@@ -5,7 +5,7 @@ Covers ``skills/context-service/scripts/link_transformation.py`` and the
 Context Service behavior of ``docgen_template_manage.py`` of the document-generation skill: file-link repair,
 ``update --reactivate`` and create-time validation. No org is touched.
 
-    python tests/test_docgen_context_tooling.py
+    python tests/skills/document-generation/test_docgen_context_tooling.py
 """
 import contextlib
 import io
@@ -17,12 +17,14 @@ import types
 from pathlib import Path
 from unittest import mock
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "context-service", "scripts"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "document-generation", "scripts"))
 import requests  # noqa: E402
 
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 from _harness import Harness  # noqa: E402
 
 import link_transformation as link  # noqa: E402

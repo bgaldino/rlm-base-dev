@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Offline tests for the data-processing-engine skill's scripts. The sf CLI is faked; no org is touched.
 
-    python tests/test_dpe_scripts.py
+    python tests/skills/data-processing-engine/test_dpe_scripts.py
 """
 import contextlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,9 +14,11 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL = REPO_ROOT / "skills" / "data-processing-engine"
-sys.path[:0] = [str(SKILL / "scripts"), str(SKILL / "scripts" / "_shared"), str(REPO_ROOT / "tests")]
+sys.path[:0] = [str(SKILL / "scripts"), str(SKILL / "scripts" / "_shared")]
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 from _harness import Harness  # noqa: E402
 
 import deploy_dpe  # noqa: E402

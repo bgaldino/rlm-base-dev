@@ -2,7 +2,7 @@
 """Offline unit tests for the decision-tables skill's scripts and their package.
 
 No org, no ``sf`` CLI, no pytest — a plain ``check()`` runner matching the style
-of ``tests/test_expression_sets_toolkit.py``. Exercises the package's pure logic:
+of ``tests/skills/expression-sets/test_expression_sets_toolkit.py``. Exercises the package's pure logic:
 
 - ``_schema`` — enum catalogs, key prefixes, and canonical-spec validation.
 - ``_resolve`` — the Tooling SOQL query builders (via a fake transport that
@@ -16,19 +16,20 @@ of ``tests/test_expression_sets_toolkit.py``. Exercises the package's pure logic
 These are independent of the CCI tasks' suites — this file tests
 ``skills/decision-tables/scripts/`` only.
 
-Run:  python tests/test_decision_tables_toolkit.py
+Run:  python tests/skills/decision-tables/test_decision_tables_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
 """
 
 import io
 import json
+import os
 import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from urllib.parse import unquote
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO_ROOT / "skills" / "decision-tables" / "scripts"), str(REPO_ROOT)]
 from decision_tables import _client  # noqa: E402
 from decision_tables import _payload  # noqa: E402
@@ -58,7 +59,9 @@ import decision_tables._lifecycle as _lifecycle  # noqa: E402
 import diff_decision_tables as diff_cli  # noqa: E402
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("decision tables toolkit")
 check = harness.check

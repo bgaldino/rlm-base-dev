@@ -22,7 +22,7 @@
 - audit_fields: every READ key reaches the normalized view (each is mutated and the view must
   change), a filled key PCM starts returning is reported by level, and capture then exits 3.
 
-Run: `python tests/test_sfdmu_product_view.py` (offline, no org).
+Run: `python tests/skills/sfdmu-data-plans/test_sfdmu_product_view.py` (offline, no org).
 """
 from __future__ import annotations
 
@@ -36,14 +36,16 @@ import pathlib
 import sys
 from unittest import mock
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO))
 spec = importlib.util.spec_from_file_location("sfdmu_product_view", REPO / "skills/sfdmu-data-plans/scripts/sfdmu_product_view.py")
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("sfdmu product view")
 check = harness.equal
