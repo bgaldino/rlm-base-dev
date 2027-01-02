@@ -172,11 +172,12 @@ on the org until it expires or is revoked there (the user's or the app's OAuth c
 [inferred]
 
 `logout` exits 0 and prints "forgot" when it removed the entry, or "nothing to forget" when none was
-stored. When the Keychain delete fails, or the token file cannot be read or is not a JSON map, it exits 1
-with a `FAIL` line and leaves the file as it was. `login` and `token` never write such a file: they read it
-as empty and open the browser, and a refresh token they would cache ends in a `FAIL` line and exit 1
+stored. When the Keychain delete fails, or the token file cannot be read, is not a JSON map, is a symbolic
+link or cannot be examined, it exits 1 with one `FAIL` line and leaves the file, or the link, as it was.
+`login` and `token` never write such a file: they read it as empty, print a sign-in link and wait, and a
+refresh token they would cache ends in one `FAIL` line and exit 1
 [Repo: skills/mcp-integration/scripts/mcp_auth.py]. The "forgot" line is still not the check, and `status`
-is none either, because it reports `NOT CACHED` on any Keychain error or an unreadable file. In PKCE mode, run one
+is none either: a Keychain lookup or file read that fails never shows a cached sign-in. In PKCE mode, run one
 check before `logout` and again after it, in the same shell, with the `account=` value that
 `mcp_auth.py status --instance <address>` prints. On macOS the check is
 `security find-generic-password -s rlm-mcp -a '<account>'`, and its result is its exit status. Elsewhere it is
