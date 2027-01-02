@@ -160,7 +160,7 @@ the TUI falls back to the first shape in the list.
 - Command Palette (`Ctrl+P`): run `Set Default Org` to persist the highlighted/current org shape to `settings.local.json`
 - Command Palette writes user overrides to `settings.local.json` (keeps repo defaults clean)
 - Use **Exit** or Ctrl+X to exit the application. Escape goes back on setup and wizard screens; on the home screen it exits the application. The isolated review screen only goes back after its check or submission has finished.
-- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` before the step has ended and the org is kept. If the build fails while the question is open, nothing is deleted until you choose; `Back` lets the automatic cleanup run. The terminal says so whenever it could not confirm that the org was deleted, for the last build started in the window. Closing waits for a check and delete that have started, with no limit beyond the commands' own: about two minutes at worst. Don't end the wait with `kill -9`: the step would run on alone
+- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` before the check of that delete has started and the org can be left, with the warning. That includes the moment in which a build that has ended still tidies up. Once the check has started, closing waits for it. If the build fails while the question is open, nothing is deleted until you choose; `Back` lets the automatic cleanup run. If it succeeds or is cancelled meanwhile, `Delete Org and Exit` sends one checked delete when the window has not handled that result yet. When it has, it sends nothing, and the terminal gives the recorded id, to compare with `sf org display`, or says that none was recorded. The terminal warns whenever it could not confirm that the org was deleted, for the last build started in the window. The wait for a check and delete has no limit beyond the commands' own: about two minutes at worst. Don't end the wait with `kill -9`: the step would run on alone
 - `Stop Build` and quitting both say when a step did not stop in time and was killed, and name the process and anything a data load left behind
 
 ## Local build notes
@@ -181,6 +181,7 @@ the TUI falls back to the first shape in the list.
   - The delete itself goes by alias, as in the harness. If the alias is given to another org between the check and the delete command, or during the signup before the id is read, that other org is the one named. The check narrows that window and does not close it.
   - If the id cannot be read after the signup, the TUI goes on with the build, where the harness stops. A later cleanup then deletes nothing and says so.
   - Stopping a build during the signup gives no warning that an org may remain.
+  - After a delete that could not start or timed out, the terminal does not give the reason.
 - Output screen behavior:
   - `Total Elapsed` freezes on success/failure/cancel
   - active step duration updates live in the table

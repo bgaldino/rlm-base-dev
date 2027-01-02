@@ -64,8 +64,9 @@ def main() -> int:
                             "whether the alias still names it.",
                             file=sys.stderr,
                         )
-                elif app.org_kept and app.created_org_id:
-                    print(f"Kept scratch org '{app.org_kept}', as you chose.", file=sys.stderr)
+                elif app.org_kept and app.org_created_in_run:
+                    no_id = "" if app.created_org_id else " No Organization.Id was recorded for it."
+                    print(f"Kept scratch org '{app.org_kept}', as you chose.{no_id}", file=sys.stderr)
                 sys.stderr.flush()
         return app.return_code or 0  # Textual has shown the error of a crash, and not raised it
     except Exception:  # pragma: no cover - defensive startup diagnostics

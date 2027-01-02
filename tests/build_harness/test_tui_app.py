@@ -1011,15 +1011,16 @@ def test_only_the_org_this_build_signed_up_is_deleted(monkeypatch, capsys, path,
 _CHECKED_DELETE = [["sf", "org"], [sys.executable, "-c"], ["cci", "org"]]
 
 
-@pytest.mark.parametrize("choice, cleanup, sent", [
-    ("keep-exit-button", True, []),
-    ("delete-exit-button", True, _CHECKED_DELETE),
-    ("delete-exit-button", False, _CHECKED_DELETE),
-    ("back-button", True, _CHECKED_DELETE),
-    ("ctrl+q", True, _CHECKED_DELETE),
+@pytest.mark.parametrize("choice, cleanup, org_id, sent", [
+    ("keep-exit-button", True, _ORG_ID, []),
+    ("keep-exit-button", True, "", []),  # the signup gave no readable id
+    ("delete-exit-button", True, _ORG_ID, _CHECKED_DELETE),
+    ("delete-exit-button", False, _ORG_ID, _CHECKED_DELETE),
+    ("back-button", True, _ORG_ID, _CHECKED_DELETE),
+    ("ctrl+q", True, _ORG_ID, _CHECKED_DELETE),
 ])
 def test_the_choice_on_the_exit_screen_decides_about_a_build_that_fails_meanwhile(
-    monkeypatch, capsys, choice, cleanup, sent
+    monkeypatch, capsys, choice, cleanup, org_id, sent
 ) -> None:
     """Nothing is read or deleted while the question is open. Without a choice the cleanup then runs as usual."""
     commands: list[list[str]] = []
@@ -1032,7 +1033,7 @@ def test_the_choice_on_the_exit_screen_decides_about_a_build_that_fails_meanwhil
         async def scenario() -> None:
             async with manager.run_test(size=(140, 50)) as pilot:
                 manager.delete_org_on_failure = cleanup
-                _building(manager, cleanup_seconds=0, created_org=True)
+                _building(manager, cleanup_seconds=0, created_org=True, org_id=org_id)
                 del manager._delete_scratch_org  # the real one
                 manager.action_safe_exit()
                 await _until(lambda: isinstance(manager.screen, app.ExitConfirmScreen) and manager.screen.is_mounted,
@@ -1060,6 +1061,7 @@ def test_the_choice_on_the_exit_screen_decides_about_a_build_that_fails_meanwhil
     assert commands == sent
     printed = capsys.readouterr().err
     assert ("Kept scratch org 'demo', as you chose." in printed) == (choice == "keep-exit-button")
+    assert ("No Organization.Id was recorded for it." in printed) == (not org_id)
     assert "Could not confirm" not in printed
 
 
