@@ -103,9 +103,12 @@ is gone after a reset.
 ## Implementation in this repo
 
 `unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls` —
-`startPreprocess` (reprice, whose graph carries the exclude-billing treatment of the active, Default-selection
-`RLM Large Deal Policy` for lines with none or with that treatment already; with no such treatment, or more than
-one, the graph is the header alone, and for more than one the result carries a `notice` the LWC shows. Returns
+`startPreprocess` (reprice, whose graph carries the exclude-billing treatment for lines with none or with that
+treatment already. The treatment is matched by keys, among those the user can read: named `RLM Large Deal -
+Exclude from Billing`, Active, Exclude From Billing `Yes`, under an Active, Default-selection policy named
+`RLM Large Deal Policy`; a hidden seed treatment can give way to a visible one under another policy with those
+keys. With no match, or more than one, the graph is the header alone, and for more than one the result carries
+a `notice` the LWC shows until the next accepted start or click. Returns
 phase, `access_refused` when the user lacks the access the reprice needs (edit on the order; read on Billing
 Treatments and their Name, Status and Exclude From Billing fields, and on the order products' Billing Treatment,
 checked before the lookup, so even when no treatment exists; edit on that field when lines are sent), and the

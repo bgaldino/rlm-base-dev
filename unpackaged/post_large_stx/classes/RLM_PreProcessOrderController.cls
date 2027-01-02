@@ -605,9 +605,12 @@ public with sharing class RLM_PreProcessOrderController {
     /**
      * Cached lookup of the seed Exclude-from-Billing treatment. Name isn't a unique
      * key, so also require ExcludeFromBilling = 'Yes': a billable same-named treatment
-     * is never sent. And scope it to the seed's policy as seedLargeDealBillingTreatment.apex
-     * keys it (RLM Large Deal Policy, Default selection), and as the seed leaves it
-     * (Active): a same-named treatment under any other policy is not used. The treatment
+     * is never sent. And require the treatment to be Active under a policy keyed as
+     * seedLargeDealBillingTreatment.apex keys it (named RLM Large Deal Policy, Default
+     * selection) and Active, as the seed leaves it. Only treatments the user can read
+     * count, and the match is by these keys, not by the seed's record: when the seed's
+     * treatment is hidden or inactive, a visible one under another policy with the same
+     * keys is used. The treatment
      * is sent for the lines repriceRecords selects, whatever their product's billing
      * policy. When more than one treatment passes these filters (say, two active policies
      * of that name), none is used and excludeTreatmentAmbiguous is set, so no line is
