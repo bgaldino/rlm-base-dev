@@ -59,7 +59,7 @@ USAGE
       use_instance(address)                # the org the person named for this run
       access = get_access_token()          # silent if cached; else prints OPEN_THIS_URL and waits
 """
-import argparse, base64, contextlib, hashlib, http.server, json, os, re, secrets, shlex, socket, subprocess
+import argparse, base64, contextlib, errno, hashlib, http.server, json, os, re, secrets, shlex, socket, subprocess
 import stat, sys, tempfile, threading, time
 from pathlib import Path
 try:
@@ -324,17 +324,23 @@ def _read_file_store(p, strict=False):
     """The token file as a map; {} when it is absent. A file that cannot be read or is not a JSON
     map reads as {} for a lookup, but raises StoreError when `strict`: a caller about to replace the
     file must not replace other accounts' entries with an empty map. Only a path that is not there
-    reads as absent: one that cannot be examined is a failure. A link is refused, not followed:
-    replacing it would leave the credential in the file it points at."""
+    reads as absent: one that cannot be opened is a failure. A link is refused, not followed:
+    replacing it would leave the credential in the file it points at. The open itself refuses it
+    (O_NOFOLLOW), so there is no check before the open for the path to change after; a platform
+    without O_NOFOLLOW checks first."""
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
     try:
-        if stat.S_ISLNK(os.lstat(p).st_mode):
-            data, problem = None, "it is a symbolic link"
-        else:
-            with open(p) as f:
-                data = json.load(f)
-            problem = None if isinstance(data, dict) else "it is not a JSON map"
+        if not nofollow and stat.S_ISLNK(os.lstat(p).st_mode):
+            raise OSError(errno.ELOOP, "a symbolic link")
+        with os.fdopen(os.open(p, os.O_RDONLY | nofollow)) as f:
+            data = json.load(f)
+        problem = None if isinstance(data, dict) else "it is not a JSON map"
     except FileNotFoundError:
         return {}
+    except OSError as e:
+        data = None
+        link = e.errno in (errno.ELOOP, errno.EMLINK)   # how O_NOFOLLOW refuses a link (EMLINK: FreeBSD)
+        problem = "it is a symbolic link" if link else "%s: %s" % (type(e).__name__, e)
     except Exception as e:
         data, problem = None, "%s: %s" % (type(e).__name__, e)
     if problem is None:

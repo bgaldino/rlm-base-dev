@@ -1100,17 +1100,34 @@ def test_mcp_auth_logout(tmp):
         os.remove(fp)
     ra._browser_login = real_login
 
-    # A path that cannot be examined is a failure, not "nothing to forget".
-    Path(fp).write_text(both)
+    # A file that becomes a link after any check and before the open is refused by the open itself:
+    # here every check of the path reports the regular file the link points at.
+    target = os.path.join(tmp, "elsewhere.json")
+    Path(target).write_text(both)
+    os.symlink(target, fp)
     real_lstat = os.lstat
 
-    def lstat_refused(p, *a, **k):
+    def lstat_says_regular(p, *a, **k):
+        return real_lstat(target if os.fspath(p) == fp else p, *a, **k)
+    with mock.patch.object(ra.os, "lstat", lstat_says_regular):
+        rv, out, err = _run_main(ra, "logout", "--instance", A)
+    check("mcp_auth.py logout with a token file that turns into a link before the open: the exact FAIL line, "
+          "exit 1, link and target untouched",
+          rv == 1 and out == "" and err == logout_fail(link_refused) and os.path.islink(fp)
+          and Path(target).read_text() == both, f"{rv} {out!r} {err!r}")
+    os.remove(fp)
+
+    # A path that cannot be opened is a failure, not "nothing to forget".
+    Path(fp).write_text(both)
+    real_open = os.open
+
+    def open_refused(p, *a, **k):
         if os.fspath(p) == fp:
             raise PermissionError(13, "Permission denied", fp)
-        return real_lstat(p, *a, **k)
-    with mock.patch.object(ra.os, "lstat", lstat_refused):
+        return real_open(p, *a, **k)
+    with mock.patch.object(ra.os, "open", open_refused):
         rv, out, err = _run_main(ra, "logout", "--instance", A)
-    check("mcp_auth.py logout when the token file cannot be examined: the exact FAIL line, exit 1",
+    check("mcp_auth.py logout when the token file cannot be opened: the exact FAIL line, exit 1",
           rv == 1 and out == "" and Path(fp).read_text() == both
           and err == logout_fail(refused % f"PermissionError: [Errno 13] Permission denied: {fp!r}"),
           f"{rv} {out!r} {err!r}")
