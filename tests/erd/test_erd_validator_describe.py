@@ -9,7 +9,7 @@ with their ERD and org values in the report and in --verbose output. The orphan 
 schema extractor share the same describe (scripts/erd/sf_describe.py) and refuse to write on an
 errored one.
 
-    python tests/test_erd_validator_describe.py
+    python tests/erd/test_erd_validator_describe.py
 """
 
 import contextlib
@@ -21,8 +21,10 @@ import sys
 from types import SimpleNamespace
 from unittest import mock
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO, "scripts", "erd"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import sf_describe  # noqa: E402
 import validate_erd_against_org as v  # noqa: E402

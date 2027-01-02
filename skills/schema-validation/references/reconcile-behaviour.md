@@ -18,7 +18,7 @@ assuming:
   master-detail into Lookup [Repo: scripts/erd/erd_reconcile.py]. That a master-detail
   field is never nillable is the rule the code relies on [inferred]. `description` is not reconciled. The
   offline form is `--snapshot scripts/erd/schema_diff/264-schema.json --patch`;
-  `tests/test_erd_field_gate.py` fails when any covered field disagrees with the
+  `tests/erd/test_erd_field_gate.py` fails when any covered field disagrees with the
   snapshot. The 9 ERD objects the snapshot lacks are listed in
   `264-uncovered-objects.txt`; their PDF-derived metadata cannot be adjudicated
   offline (a describe from an org where they exist settles it). The committed snapshot is one

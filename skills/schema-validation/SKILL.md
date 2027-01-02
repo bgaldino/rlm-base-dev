@@ -55,10 +55,10 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 | `scripts/erd/cleanup_orphan_erd_fields.py` | Classify orphans (pdf_artifact / documented / documented_rel) and optionally remove | `docs/erds/orphan-candidates*.md` |
 | `scripts/erd/cleanup_erd_data.py` | Fix data-quality issues in ERD (typos, wrong types, missing domainShort) | In-place patch |
 | `scripts/erd/erd_reconcile.py` | The one place that decides what an org (live or snapshot) says about a field the ERD already has; `normalize` fixes spelling only (no org). Used by `validate_erd_against_org.py` for both the report and `--patch` | `docs/erds/data/*.json` |
-| `scripts/erd/sf_describe.py` | The one `sf sobject describe` the ERD scripts share: returns the describe, `None` only for the platform's not-found answer, and raises `DescribeError` after retries for any other failure. `validate_erd_against_org.py`, `cleanup_orphan_erd_fields.py` and `extract_schema.py` exit 1 and write nothing on an errored describe; tested by `tests/test_erd_validator_describe.py` (pr_gate `erd_validator_describe`) | none |
+| `scripts/erd/sf_describe.py` | The one `sf sobject describe` the ERD scripts share: returns the describe, `None` only for the platform's not-found answer, and raises `DescribeError` after retries for any other failure. `validate_erd_against_org.py`, `cleanup_orphan_erd_fields.py` and `extract_schema.py` exit 1 and write nothing on an errored describe; tested by `tests/erd/test_erd_validator_describe.py` (pr_gate `erd_validator_describe`) | none |
 | `scripts/erd/erd_schema.py`, `docs/erds/schema/*.json` | JSON Schemas for the shards, `_meta` and `relationships`; `erd_shards.py check` enforces them (field `type` vocabulary, flag spelling, relationship types) | none |
 | `scripts/erd/build_mermaid.py` | Generates the ten `docs/erds/*.mermaid` files from `erd-data.json`; `--check` fails on stale output | `docs/erds/*.mermaid` |
-| `tests/test_erd_field_gate.py` | Offline gate (pr_gate `erd_field_gate`): fields against the snapshot, schemas, Mermaid, viewer payload, each with a negative control | none |
+| `tests/erd/test_erd_field_gate.py` | Offline gate (pr_gate `erd_field_gate`): fields against the snapshot, schemas, Mermaid, viewer payload, each with a negative control | none |
 | `scripts/erd/erd_shards.py` | `docs/erds/data/` holds per-domain shards (objects plus a provenance stamp), `relationships.json` and `_meta.json`; `erd-data.json` is their composition and stays committed so `query_erd.py` and `build_erds.py` read it unchanged. `check` fails when they disagree, or when a stamp lacks a key or names another release or API version than `metadata`. Every ERD writer (`--patch`, `--add-objects`, the cleanup scripts) calls its `save()`; after a hand edit run `split`. The Contracts extension stays a separate file: it has its own metadata, is merged at load time and is verified from its own snapshot | `docs/erds/data/*.json` |
 | `scripts/erd/build_erds.py` | Regenerate interactive HTML from `erd-data.json` | `docs/erds/revenue-cloud-erd.html` |
 | `scripts/erd/orphan_batch_helper.py` | Batch workflow helper (prepare/apply/validate cycles) | Multiple |
@@ -107,7 +107,7 @@ count sweep. In order:
 Then sweep old figures from the **four** docs that restate them (`docs/erds/README.md`,
 `skills/revenue-cloud-data-model/SKILL.md`, `scripts/ai/README.md` and this file; both skills' `references/` too,
 not dated history like `verification-history.md`): grep the outgoing numbers, then run
-`python tests/test_erd_doc_counts.py`, which gates part of it. **A domain's object count and a diagram's entity count
+`python tests/erd/test_erd_doc_counts.py`, which gates part of it. **A domain's object count and a diagram's entity count
 are different numbers**; never read one off the other.
 
 Read [`reconcile-behaviour.md`](references/reconcile-behaviour.md) before any `--patch` run, or when a describe errors
@@ -183,7 +183,7 @@ files in the repo, never the org.
   (no `--patch`) reports fields and relationships missing from the ERD as 0, objects with gaps 0
   and casing differences 0. The remaining "ERD fields not in org" are the documented feature-gated
   baseline in `docs/erds/validation-report.md`: compare, do not zero them.
-- `python tests/test_erd_field_gate.py` and `python tests/test_erd_doc_counts.py` pass.
+- `python tests/erd/test_erd_field_gate.py` and `python tests/erd/test_erd_doc_counts.py` pass.
 - After any `--patch` or `--apply`, `git diff --stat docs/erds/` shows only the files you meant to
   change, and the candidates report was read before `--apply --safe-only`.
 - A field removal is backed by the platform's schema definitions (Workflow B) or step 4b's test, not by absence alone.

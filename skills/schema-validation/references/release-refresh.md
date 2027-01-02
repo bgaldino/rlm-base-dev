@@ -80,7 +80,7 @@ python scripts/erd/validate_erd_against_org.py --org <sf username> \
 # 4a''. Offline repair/gate with no org (reconciles existing fields from the snapshot):
 #     python scripts/erd/validate_erd_against_org.py --snapshot scripts/erd/schema_diff/264-schema.json --patch \
 #       --uncovered-file scripts/erd/schema_diff/264-uncovered-objects.txt
-#     python tests/test_erd_field_gate.py
+#     python tests/erd/test_erd_field_gate.py
 
 # 4b. Removals: --patch will NOT do these. The diff's `removed` list holds CANDIDATES:
 #     a field whose feature the target build has off is in it beside the retired ones.
@@ -181,7 +181,7 @@ two and `skills/schema-validation/SKILL.md` and **missed `scripts/ai/README.md`*
 printing 264 figures while its own README described 262 — so sweep by grepping the
 outgoing numbers, not by walking a list from memory.
 
-**Then run `python tests/test_erd_doc_counts.py`, which now gates part of that sweep.**
+**Then run `python tests/erd/test_erd_doc_counts.py`, which now gates part of that sweep.**
 It pins the headline triple *and* the per-domain counts — the Domain Overview table in
 `revenue-cloud-data-model/SKILL.md` and every `references/domains/*.md` headline — to
 `erd-data.json`, plus `erd-data.json` against its own `stats` block so a stale
