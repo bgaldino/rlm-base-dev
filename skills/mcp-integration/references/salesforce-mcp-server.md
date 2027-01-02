@@ -3,8 +3,7 @@
 Sub-file of [SKILL.md](../SKILL.md). The GA hosted server `platform/headless` (264.15 and
 later): how an org gets the Headless Toolkit that it needs, how a client authenticates
 through a registered agent, and what that means for the repo's `RLM_McpClient` and server
-lists. The build does not activate this server or register an agent yet; see *What this
-means for the repo*.
+lists. The build does not register an agent; see *What this means for the repo*.
 
 Standard tag for the spike measurements below: [Measured: 2026-12-18, 264, `ent-r0` scratch
 org (USA1000) unless another org is named]. Permission probes across pods: [Measured:
@@ -70,7 +69,8 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   `HeadlessToolkitAccess`, `ManageAgenticIdentity` and `ViewAgentObservability`, is
   tied to the Salesforce user licence, and is assigned to nobody by default; Setup assigns it to
   the admin who turns on the Claude card. [Platform behaviour, traced] [Measured: 0 assignments on every org
-  probed]
+  probed] With `mcp` on and `tso` off, `prepare_mcp` step 6 assigns it to the build user, the CCI
+  org's default user (`org_config.username`). [Repo: cumulusci.yml] A rerun read it back held: see the `headless-360` item below.
 - **The app is `/lwr/application/eah-app`**, the AppMenuItem's `StartUrl`.
   `/lightning/app/standard__HeadlessToolkit` shows "This app doesn't have any navigation
   items". An `AppMenuItem` query returns no row for a user without
@@ -125,10 +125,12 @@ Re-check any tool name written into a prompt, a connector config or a skill once
    registration arrives, and which field links it to the managed ECA]
 4. **Activate the server.** Setup's Activate writes a Tooling `McpServerAccess` row
    `DeveloperName=platform_headless`, `MasterLabel=headless`, `Active=true`, `McpServerId`
-   null: the shape `configure_mcp_servers` writes for a hosted server. [Measured] It is not in
-   `PLATFORM_HOSTED` yet [Repo: tasks/rlm_mcp.py], so it shows as `UNMANAGED` in
-   `configure_mcp_servers -o operation list` and must be activated again after a rebuild
-   (SKILL.md Quick Rule 9). The detail page showed "This server no
+   null: the shape `configure_mcp_servers` writes for a hosted server. [Measured] It is in
+   `SALESFORCE_MCP_SERVER` [Repo: tasks/rlm_mcp.py], which `prepare_mcp` activates with
+   `tso` off (its rerun read-back: *What this means for the repo*). A TSO deliberately gets none of these rows nor `HeadlessToolkitManage`, and no flow
+   runs on an org spun from it: run `cci task run configure_salesforce_mcp_server` and assign
+   `HeadlessToolkitManage` by hand, which the spin may lack (item 4 of *How an org gets the
+   Headless Toolkit*; SKILL.md Quick Rule 9). The detail page showed "This server no
    longer accepts requests" before and after activation, yet the server answered.
    [Measured] The page shows that banner when the server is end-of-life, when activation
    is blocked on an active server, **or** when a GA server runs in an org without Flex
@@ -154,11 +156,26 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   Salesforce MCP Server, which needs a registered agent [Public docs: hosted MCP servers]. On an org
   created on 264.15 or later, the `RLM_McpClient` deploy is refused and rolls back:
   `ExtlClntAppOauthSettings RLM_McpClient_oauth`: "You can't add the MCP OAuth scope to
-  this external client app." [Measured: 2026-12-18, `ent-r0` scratch org] So
-  `deploy_post_mcp`, and a build with the `mcp` flag on, fail on such orgs. [Repo: cumulusci.yml, no `ignore_failure` on the step]
-- **`headless-360` in `PLATFORM_HOSTED` retires 2027-03-08.** Its replacement is
-  `platform_headless`. Adding it changes what `-o platform_servers True` activates, so it is
-  a separate change with a live check.
+  this external client app." [Measured: 2026-12-18, `ent-r0` scratch org] In the same deploy
+  `RLM_McpClient_glbloauth` and `RLM_McpClient_oauthPlcy` can fail for want of the refused OAuth
+  settings. CCI logs the refusal and any of those failures as one `[Failed]` error message
+  [Measured: 2027-01-01, 264.15, scratch]; when nothing else failed, `deploy_post_mcp` then logs a
+  warning and succeeds. Any other deploy failure fails the task, and the flow with it. [Repo: tasks/rlm_mcp.py] `prepare_mcp` step 6
+  passes `force__HeadlessToolkitManage`: it logs a warning when the org has no `HeadlessToolkitManage`
+  set in the `force` namespace, and assigns only that set by its Id (an un-namespaced or other
+  package's set of that Name never); any other assignment failure fails the step. The running user
+  and that set are the shipped options; a `user_alias` or `api_names` override retargets the
+  assignment and its read-back, and the passing line names the alias (or "running user") and the
+  set it compared. [Repo: tasks/rlm_mcp.py]
+- **`headless-360` in `PLATFORM_HOSTED` retires 2027-03-08.** Its replacement,
+  `platform_headless`, is in `SALESFORCE_MCP_SERVER` (`-o salesforce_mcp_server True`), so
+  `-o platform_servers True` activates `sobject-all` and `headless-360` only. On a rerun of
+  `configure_salesforce_mcp_server` all three rows read back Active with no server link, and the
+  `prepare_mcp` step 6 assignment read back held [Measured: 2027-01-01, 264.15 scratch org]: that
+  shows stored rows and an existing assignment, not their first creation.
+  On an org that does not register these names (a 264 patch before 264.15), the create is
+  read as a custom server ("McpServerId is required"); for these three rows only, the task
+  reports that as NOT OFFERED and skips it, so the build goes on. [Repo: tasks/rlm_mcp.py] [inferred]
 - **The Revenue Cloud hosted servers check product licences.** `revenue-cloud` needs
   Revenue Cloud quoting and either the Revenue Cloud MCP pilot permission or Slack for
   Revenue, and targets production orgs; `revenue-configurator` needs the configurator
@@ -179,14 +196,15 @@ Re-check any tool name written into a prompt, a connector config or a skill once
 ## Validation Checks
 
 ```bash
-# Does the org have the Toolkit? One row, and the field exists.
-sf data query -q "SELECT Id, Name FROM PermissionSet WHERE Name = 'HeadlessToolkitManage'" \
+# Does the org have the Toolkit? One row (the platform's set is namespace force; another
+# package's set of that Name is not it, and step 6 skips it), and the field exists.
+sf data query -q "SELECT Id, Name, NamespacePrefix FROM PermissionSet WHERE Name = 'HeadlessToolkitManage' AND NamespacePrefix = 'force'" \
   --target-org <sf_alias_or_username>
 sf sobject describe --sobject PermissionSet --target-org <sf_alias_or_username> --json \
   | jq -e '.result.fields[] | select(.name == "PermissionsHeadlessToolkitAccess") | .name'
 
-# Who has it
-sf data query -q "SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'HeadlessToolkitManage'" \
+# Who has it (the platform's set is namespace force; another package's set of that Name is not it)
+sf data query -q "SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'HeadlessToolkitManage' AND PermissionSet.NamespacePrefix = 'force'" \
   --target-org <sf_alias_or_username>
 
 # The app (no row without HeadlessToolkitAccess; a template-built org can return none even

@@ -497,6 +497,14 @@ class ShippedFiles(unittest.TestCase):
         unknown = {t for t in used if ac._task_kind(t, self.cci["tasks"]) is None}
         self.assertEqual(unknown, set())
 
+    def test_a_set_assigned_only_where_the_org_has_it_is_when_available_in_the_catalog(self):
+        optional = {n for f in self.cci["flows"].values() for s in (f.get("steps") or {}).values()
+                    if isinstance(s, dict) and s.get("task") == "assign_permission_sets_if_present"
+                    for n in (s.get("options") or {}).get("api_names") or []}
+        self.assertTrue(optional)
+        for name in optional:
+            self.assertEqual(self.catalog["permission_set"].get(name, {}).get("tier"), "when_available", name)
+
     def test_the_ent_baseline_is_well_formed_and_names_nothing_a_step_or_the_catalog_covers(self):
         baseline = json.loads((REPO / "config" / "access_baselines" / "ent.json").read_text())
         self.assertEqual(baseline["version"], 1)

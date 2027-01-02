@@ -556,7 +556,7 @@ tasks:
 | `rlm_enable_change_data_capture.py` | `EnableChangeDataCapture` | Select Quote and Order for Change Data Capture |
 | `rlm_create_persona_user.py` | `CreatePersonaUser` | Create a persona user |
 | `rlm_fix_scratch_identity.py` | `FixScratchOrgIdentity` | Repair `isScratch` in the local SF CLI auth file for Enterprise-Edition scratch orgs |
-| `rlm_mcp.py` | `ConfigureMcpServers` | Activate hosted MCP servers and build the custom sales-transactions server |
+| `rlm_mcp.py` | `ConfigureMcpServers`, `ConfigureSalesforceMcpServer` | Activate hosted MCP servers and build the custom sales-transactions server; the second is bound to the Salesforce MCP Server rows |
 | `rlm_sharing.py` | `SetOrgWideDefaultsSharingOnly`, `AssertSObjectOWDs` | Set the sharing-only org-wide defaults, and assert sObject OWDs |
 | `rlm_validate_keys.py` | `ValidateSourceDataKeys` | Pre-extraction check of a plan's externalId key fields |
 | `rlm_set_scratch_org_password.py` | `SetScratchOrgPassword` | Give the scratch org user a new random password and check that it changed |

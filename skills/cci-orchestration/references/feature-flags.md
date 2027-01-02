@@ -43,7 +43,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `guidedselling` | `True` | 8 flow step(s) |
 | `index_and_search` | `False` | 3 flow step(s) |
 | `large_stx` | `False` | 7 flow step(s) |
-| `mcp` | `False` | 4 flow step(s) |
+| `mcp` | `False` | 6 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
 | `mfg` | `False` | 30 flow step(s) |
 | `mfg_aaf` | `False` | 7 flow step(s) |
@@ -71,7 +71,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 18 flow step(s) |
+| `tso` | `False` | 20 flow step(s) |
 | `utils` | `True` | 5 flow step(s) |
 | `ux` | `True` | 3 flow step(s) |
 
@@ -318,6 +318,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_mcp` step 2 → `deploy_post_mcp_custom`
 - `prepare_mcp` step 3 → `assign_permission_sets`
 - `prepare_mcp` step 4 → `configure_mcp_servers`
+- `prepare_mcp` step 5 → `configure_salesforce_mcp_server`
+- `prepare_mcp` step 6 → `assign_permission_sets_if_present`
 
 ### `mcp_custom_server` (default: `True`)
 
@@ -664,6 +666,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_tso` step 1 → `assign_org_access`
 - `prepare_tso` step 3 → `deploy_post_tso`
 - `prepare_tso` step 4 → `assign_org_access`
+- `prepare_mcp` step 5 → `configure_salesforce_mcp_server`
+- `prepare_mcp` step 6 → `assign_permission_sets_if_present`
 - `prepare_billing` step 11 → `enable_timeline`
 - `prepare_promotions` step 1 → `check_default_pricing_procedure`
 - `prepare_promotions` step 2 → `deploy_promotions_settings`

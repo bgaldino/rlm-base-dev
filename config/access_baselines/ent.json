@@ -244,7 +244,6 @@
    "force__EventBusRelayC2CPermSet",
    "force__FweO2EngineC2CPermSet",
    "force__GroupMembershipPsl",
-   "force__HeadlessToolkitManage",
    "force__HighScaleFlowC2CPermSet",
    "force__HyperionCASCPermSet",
    "force__IdentityWasmRefAppC2CPermSet",
