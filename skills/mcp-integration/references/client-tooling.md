@@ -154,6 +154,47 @@ in `refresh-tokens.json`). The ECA's refresh-token policy is a 365-day `Specific
 `isSecretRequiredForRefreshToken=false` the refresh grant sends no `client_secret` (PKCE,
 key only).
 
+**The stored sign-in and what `logout` does.** With `SF_AUTH_MODE` unset, `mcp_auth.py` signs in with PKCE and
+keeps the refresh token, the last access token and its expiry in the macOS login Keychain (service `rlm-mcp`)
+and elsewhere in a `0600` `refresh-tokens.json` under `RLM_MCP_AUTH_DIR` (default `~/.config/rlm-mcp`;
+`mcp_org.py env` sets it per org). `SF_AUTH_MODE=client_credentials` mints tokens from the key and secret and
+reuses one only inside the running process, so `logout` has nothing to delete; the secret stays on disk. To
+stop this workstation minting tokens, remove that org's secret from every entry for the org in the profile
+file (`~/.rlm_mcp_orgs.json`, or `RLM_MCP_PROFILES`) and from each `.mcp.json` that holds it, unset `SF_CSEC`
+in any shell that exported it, and quit any agent or proxy started with it; other entries belong to other
+orgs. Rotating the secret or turning off the app's client credentials flow on the org cuts off every client
+that uses that secret or that flow, and there is no read-back for it here: report it as "unverified: human
+must read back". [inferred] The 365-day policy above is `RLM_McpClient`'s
+[Repo: unpackaged/post_mcp/extlClntAppOauthPolicies/RLM_McpClient_oauthPlcy.ecaOauthPlcy]; a registered
+agent's ECA sets its own [Open: a registered agent's refresh-token lifetime]. `logout` deletes the local copy
+only and sends nothing to the org [Repo: skills/mcp-integration/scripts/mcp_auth.py], so the token stays valid
+on the org until it expires or is revoked there (the user's or the app's OAuth connections in Setup).
+[inferred]
+
+On macOS `logout` prints "forgot" even when the delete fails, so that line is not the check; `status` is none
+either, because it reports `NOT CACHED` on any Keychain error or an unreadable file. In PKCE mode, run one
+check before `logout` and again after it, in the same shell, with the `account=` value that
+`mcp_auth.py status --instance <address>` prints. On macOS the check is
+`security find-generic-password -s rlm-mcp -a '<account>'`, and its result is its exit status. Elsewhere it is
+`jq --arg a '<account>' 'has($a)' <dir>/refresh-tokens.json`, `<dir>` being that shell's `RLM_MCP_AUTH_DIR`,
+and its result is the word it prints (`jq` exits 0 on `false` as well). Before, it must find the entry
+(`security` exit 0, `jq` `true`); any other result is inconclusive, so stop there. After, `security` exit 44
+or `jq` `false` means the entry is gone; `security` exit 0 or `jq` `true` that it is still there; any other
+result that the check could not tell. The check covers the one account it names. To cut off a workstation,
+revoke it on the org as well; there is no read-back for that revoke here, so report it as "unverified: human
+must read back".
+
+**Registered agents.** The scripts read the consumer key of the ECA named by `RLM_MCP_ECA` from the
+org's global OAuth settings; they do not look up an Agent ID. A registered agent's Agent ID is its
+managed ECA's consumer key
+([registering an agent](salesforce-mcp-server.md#registering-an-agent-and-connecting-a-client)), but
+`SF_CID=<Agent ID>` alone is not a known path: `mcp_auth.py` asks for the `api` scope as well, and
+`mcp_org.py`'s default server list does not include `platform/headless`. [Repo:
+skills/mcp-integration/scripts/mcp_auth.py, mcp_org.py] `mcp_org.py env` also sets `SF_CID` to
+that ECA's key (`RLM_McpClient` by default), over one set by hand. [Open: `mcp_auth.py login` with `SF_CID=<Agent ID>`, or
+`RLM_MCP_ECA=AiAgent_<Name>`, against the Salesforce MCP Server] Connect a registered agent with the
+client's own OAuth (Claude Code `--client-id <Agent ID>`).
+
 ## Prerequisites
 
 The org must already have the surface — set `mcp: true` in `cumulusci.yml`, then `cci flow run
