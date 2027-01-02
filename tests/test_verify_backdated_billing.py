@@ -711,5 +711,8 @@ for dry in ((), ("--dry-run",)):
     result = without_sf(*ARGS, *dry)
     expect(f"a missing sf is one line and exit 2 {' '.join(dry)}", (one_line_about_sf(result), result[1]),
            (True, result[1]))
+    result = without_sf(*ARGS, *dry, sf_mode=0o644)
+    expect(f"an sf that is not executable is one line and exit 2 {' '.join(dry)}",
+           (one_line_about_sf(result), result[1]), (True, result[1]))
 
 sys.exit(harness.finish())

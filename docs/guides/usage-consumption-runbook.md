@@ -183,7 +183,8 @@ re-running it every interval would keep the chain busy and never let it settle.
 > exit code is the completion signal, not its final line of output:
 >
 > The table is for a real run whose arguments parsed. A refused argument exits `2` before any job is checked, and a dry
-> run's exit `0` means only that the plan printed.
+> run's exit `0` means only that the plan printed. An `sf` CLI that cannot be started also exits `2`, with one line on
+> standard error and no stall report.
 >
 > | Exit | Meaning |
 > |------|---------|
