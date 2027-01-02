@@ -177,7 +177,8 @@ public reference; the pricing server is described from traced source. `McpServer
   Developer Edition orgs. Two of its tools change the org: one syncs pricing data and one maps tables onto a recipe.
   [Platform behaviour, traced] After either call, read back with pricing-setup's *Recipe mapping and
   sync* bullet under [Org read-back](../../pricing-setup/SKILL.md#org-read-back); whether those reads
-  run through `dispatch_readonly` is open. [Open: which other `pricing-ngp` tools write, and their read-back]
+  run through `dispatch_readonly` is open. With neither that nor the `sf` CLI, report the write as
+  "unverified: human must read back". [Open: whether any other `pricing-ngp` tool writes]
 - [Open: `tools/list` on `sobject-reads` and `pricing-ngp`, whether a registered agent's token
   reaches them, and their endpoint paths; only `platform/headless` was called]
 
