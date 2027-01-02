@@ -12,24 +12,18 @@ their rules in the other sub-files. Tag meanings and org kinds are defined in [`
   bullet) [Measured: 2026-11-26, 264, ent-sb0 harness build]. The `orderBy` string is
   `property[:direction]`; direction defaults to ascending and a bad direction is skipped
   [Platform behaviour, traced].
-- **Sort rules** (admin-defined product-list sort options) are not available in 264
-  [Platform behaviour, traced in part] (basis and measured checks:
-  [`search-index.md`](../../product-catalog-loading/references/search-index.md#sorting-results-sort-rules-and-orderby)).
-  On the org tested there was no Sort Settings tab on Index and Search Configuration
-  [Measured: 2026-11-26, 264, ent-sb0 harness build], the sort-rule API returned `FORBIDDEN`
-  [Measured: 2026-11-26, 264, ent-sb0 harness build], and Browse Catalogs offered only a name
-  ascending or descending toggle [Measured: 2026-11-26, 264, ent-sb0 harness build]. Where sort rules are
-  available, the validator accepts a Product2-based rule on a custom field [Platform behaviour, traced]. The
-  product-list request takes `sortRuleIds` (only the first id is honored) and `includeSortRules`
-  [Platform behaviour, traced].
-  Neither check below can run on 264. Where the Sort Settings tab sits is [Open: on an org where sort rules
-  are available, open Index and Search Configuration and confirm the Sort Settings tab]. Everything else about
-  sort rules, including whether a rule can be the default on load and whether a rule applies per category, is
-  [Open: on an org where sort rules are available, create a rule on a numeric custom field, refresh the index,
-  open Browse Catalogs and compare the sort dropdown with and without a category
-  selected]. On 264, use `orderBy` in a custom browse screen, or the name toggle.
-  The refusal a caller sees and a measured `orderBy` example:
+- **Sort rules** (admin-defined product-list sort options): whether an org has them, what a caller sees when it
+  does not, and the measured `orderBy` request are in
   [`search-index.md`](../../product-catalog-loading/references/search-index.md#sorting-results-sort-rules-and-orderby).
+  Where sort rules are available, the validator accepts a Product2-based rule on a custom field
+  [Platform behaviour, traced]. The product-list request takes `sortRuleIds` (only the first id is honored)
+  and `includeSortRules` [Platform behaviour, traced]. Both checks below need an org where sort rules are
+  available. Where the Sort Settings tab sits is [Open: on an org where sort rules are available, open Index
+  and Search Configuration and confirm the Sort Settings tab]. Everything else about sort rules, including
+  whether a rule can be the default on load and whether a rule applies per category, is
+  [Open: on an org where sort rules are available, create a rule on a numeric custom field, refresh the index,
+  open Browse Catalogs and compare the sort dropdown with and without a category selected]. Until then,
+  use `orderBy` in a custom browse screen, or the name toggle.
 
 ## 2. The `language` parameter of the PCM Connect APIs
 
