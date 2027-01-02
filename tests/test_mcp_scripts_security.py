@@ -1110,7 +1110,8 @@ def test_mcp_auth_logout(tmp):
 
     # A token file that is a link is refused by logout, login and token, whatever the link points at:
     # a readable file, a missing one, or one in a folder that cannot be searched.
-    both = json.dumps({acct: "RT", other: "RTB"})
+    # Compared as bytes, with a CRLF in the file: a text read turns it into LF and would hide a change.
+    both = (json.dumps({acct: "RT", other: "RTB"}) + "\r\n").encode()
     locked = os.path.join(tmp, "locked")
     os.mkdir(locked)
     real_login = ra._browser_login
@@ -1123,7 +1124,7 @@ def test_mcp_auth_logout(tmp):
         if unsearchable and hasattr(os, "geteuid") and os.geteuid() == 0:
             continue
         if what != "a missing file":
-            Path(target).write_text(both)
+            Path(target).write_bytes(both)
         os.remove(fp) if os.path.lexists(fp) else None
         os.symlink(target, fp)
         for cmd in ("logout", "login", "token"):
@@ -1133,7 +1134,7 @@ def test_mcp_auth_logout(tmp):
                 rv, out, err = _run_main(ra, cmd, "--instance", A)
             finally:
                 os.chmod(locked, 0o700)
-            kept = Path(target).read_text() if os.path.exists(target) else None
+            kept = Path(target).read_bytes() if os.path.exists(target) else None
             still = os.path.islink(fp) and os.readlink(fp) == target
             want_kept = None if what == "a missing file" else both
             if cmd == "logout":
@@ -1150,7 +1151,7 @@ def test_mcp_auth_logout(tmp):
     # A file that becomes a link after any check and before the open is refused by the open itself:
     # here every check of the path reports the regular file the link points at.
     target = os.path.join(tmp, "elsewhere.json")
-    Path(target).write_text(both)
+    Path(target).write_bytes(both)
     os.symlink(target, fp)
     real_lstat = os.lstat
 
@@ -1161,11 +1162,11 @@ def test_mcp_auth_logout(tmp):
     check("mcp_auth.py logout with a token file that turns into a link before the open: the exact FAIL line, "
           "exit 1, link and target untouched",
           rv == 1 and out == "" and err == logout_fail(link_refused) and os.path.islink(fp)
-          and Path(target).read_text() == both, f"{rv} {out!r} {err!r}")
+          and Path(target).read_bytes() == both, f"{rv} {out!r} {err!r}")
     os.remove(fp)
 
     # A path that cannot be opened is a failure, not "nothing to forget".
-    Path(fp).write_text(both)
+    Path(fp).write_bytes(both)
     real_open = os.open
 
     def open_refused(p, *a, **k):
@@ -1175,12 +1176,12 @@ def test_mcp_auth_logout(tmp):
     with mock.patch.object(ra.os, "open", open_refused):
         rv, out, err = _run_main(ra, "logout", "--instance", A)
     check("mcp_auth.py logout when the token file cannot be opened: the exact FAIL line, exit 1",
-          rv == 1 and out == "" and Path(fp).read_text() == both
+          rv == 1 and out == "" and Path(fp).read_bytes() == both
           and err == logout_fail(refused % "PermissionError"),
           f"{rv} {out!r} {err!r}")
 
     # A write or lock error on the file is one FAIL line with the class name, and the file is as it was.
-    Path(fp).write_text(both)
+    Path(fp).write_bytes(both)
 
     def disk_full(*a, **k):
         raise OSError(28, "No space left on device " + MARK)
@@ -1188,14 +1189,14 @@ def test_mcp_auth_logout(tmp):
         rv, out, err = _run_main(ra, "logout", "--instance", A)
     check("mcp_auth.py logout when the token file cannot be written: the exact FAIL line, exit 1, "
           "file untouched",
-          rv == 1 and out == "" and Path(fp).read_text() == both
+          rv == 1 and out == "" and Path(fp).read_bytes() == both
           and err == logout_fail("the token file change failed (OSError); the file was left as it was"),
           f"{rv} {out!r} {err!r}")
     if ra.fcntl is not None:
         with mock.patch.object(ra.fcntl, "flock", disk_full):
             rv, out, err = _run_main(ra, "logout", "--instance", A)
         check("mcp_auth.py logout when a lock cannot be taken: the exact FAIL line, exit 1, file untouched",
-              rv == 1 and out == "" and Path(fp).read_text() == both
+              rv == 1 and out == "" and Path(fp).read_bytes() == both
               and err == logout_fail("taking the lock failed (OSError); nothing was changed"),
               f"{rv} {out!r} {err!r}")
         # An error while a lock is released does not undo the outcome: logout still says it forgot.
@@ -1210,14 +1211,14 @@ def test_mcp_auth_logout(tmp):
             real_close(fd)
             raise OSError(5, "Input/output error " + MARK)
         for what, target, fake in (("an unlock", ra.fcntl, unlock_fails), ("a close", os, close_fails)):
-            Path(fp).write_text(both)
+            Path(fp).write_bytes(both)
             with mock.patch.object(target, "flock" if target is ra.fcntl else "close", fake):
                 rv, out, err = _run_main(ra, "logout", "--instance", A)
             check(f"mcp_auth.py logout when {what} of the lock fails afterwards: says it forgot, exit 0",
                   rv == 0 and out == f"forgot cached refresh token for {acct}\n" and err == f"org: {A}\n"
                   and json.loads(Path(fp).read_text()) == {other: "RTB"}, f"{rv} {out!r} {err!r}")
 
-    Path(fp).write_text(both)
+    Path(fp).write_bytes(both)
     rv, out, err = _run_main(ra, "logout", "--instance", A)
     left = json.loads(Path(fp).read_text())
     check("mcp_auth.py logout with a readable file: forgets that account only, exit 0",
