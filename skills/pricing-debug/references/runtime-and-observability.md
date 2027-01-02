@@ -379,12 +379,21 @@ in scientific notation; stored trailing zeros are returned at full precision.
 2026-11-26, 264, ent-sb0 harness build]:
 
 - `Pricebook` and `CurrencyIsoCode` on the header and on every line. Without them `ListPrice` is empty and `NetUnitPrice` is 0.
+- `ProductSellingModel` on every line. A Term Annual line (entry `UnitPrice` 3,240) with `Product`,
+  `PricebookEntry`, price book and currency but no selling model priced `ListPrice` empty and `NetUnitPrice` 0,
+  and the action reported no failure; with the model, `ListPrice` 3,240. A line with the model and no
+  `PricebookEntry` priced 3,240 too [Measured: 2027-01-01, 264, Enterprise scratch org].
 - End date = start + term - 1 day. A full-year end date counts one term too many (a term count of 2 for a 1-year term).
 - Date-times, not bare dates; `PeriodBoundary` Anniversary; a per-line `SalesTransactionItemSource`; a root `SalesTransaction` with a `SalesTransactionItem` array and no `id` keys.
 
 `python3 skills/expression-sets/scripts/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
 fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`,
 `NetTotalPrice` and `PricingTermCount` [Repo: `skills/expression-sets/scripts/run_headless_pricing.py`]. `--print-request` shows the body.
+A line without `ProductSellingModel` takes its `PricebookEntry`'s model, or, with no entry, the one model
+of the `Product`'s active entries in the line's price book and currency. A product with several (QB
+Additional API has Evergreen Monthly, Term Annual and Term Monthly), none, or a line with neither field
+exits 2 with an `Error:` line naming the line; set `ProductSellingModel` or `PricebookEntry` on it
+[Measured: 2027-01-01, 264, Enterprise scratch org].
 It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
 them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
 

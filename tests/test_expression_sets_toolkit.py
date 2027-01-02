@@ -3344,7 +3344,7 @@ def test_headless_response_failures():
     RESPONSE = [resp(isSuccess=False)]
     with tempfile.TemporaryDirectory() as td:
         req = Path(td) / "r.json"
-        req.write_text(json.dumps({"lines": [{"Product": "p"}]}))
+        req.write_text(json.dumps({"lines": [{"Product": "p", "ProductSellingModel": "m"}]}))
         undo = _patch_cli(hp, Transport=_T,
                           resolve_context_ids=lambda t, *ids: ("cd", "cm"))
         try:
@@ -3496,6 +3496,119 @@ def test_headless_context_id_overrides():
           hp.resolve_context_ids(t, "cd1") == ("cd1", "cmFound")
           and "'cd1'" in t.queries[-1] and len(t.queries) == 1)
     check("neither given: both looked up", hp.resolve_context_ids(_T()) == ("cdFound", "cmFound"))
+
+
+def test_headless_fills_selling_model():
+    """A line without ProductSellingModel prices to 0 with no failure, so the helper
+    fills it from the org, or stops with exit 2 when it finds none or several."""
+    print("test_headless_fills_selling_model")
+    import io
+    import contextlib
+    import run_headless_pricing as hp
+    from expression_sets._client import ExpressionSetClientError
+
+    def sid(prefix, tag):  # a synthetic 18-character id with a real key prefix
+        return f"{prefix}SYN{tag:0>9}AAA"
+
+    pb, pb2 = sid("01s", "BOOK1"), sid("01s", "BOOK2")
+    prod_a, prod_b, prod_c = sid("01t", "PRODA"), sid("01t", "PRODB"), sid("01t", "PRODC")
+    annual, monthly, evergreen = sid("0jP", "TERMANN"), sid("0jP", "TERMMON"), sid("0jP", "EVERGRN")
+    check("synthetic ids are 18 characters", all(len(i) == 18 for i in (pb, prod_a, annual)))
+
+    def entry(tag, product, book, currency, model, name=None):
+        row = {"Id": sid("01u", tag), "Product2Id": product, "Pricebook2Id": book,
+               "CurrencyIsoCode": currency, "ProductSellingModelId": model}
+        if name:
+            row["ProductSellingModel"] = {"Name": name}
+        return row
+
+    # Product A: one model in pb and USD (others in EUR and in pb2); product B: two; C: none.
+    entries = [
+        entry("PBEA1", prod_a, pb, "USD", annual, "Term Annual"),
+        entry("PBEA2", prod_a, pb, "EUR", evergreen, "Evergreen Monthly"),
+        entry("PBEA3", prod_a, pb2, "USD", monthly, "Term Monthly"),
+        entry("PBEB1", prod_b, pb, "USD", annual, "Term Annual"),
+        entry("PBEB2", prod_b, pb, "USD", monthly, "Term Monthly"),
+        entry("PBECNOPSM", prod_c, pb, "USD", None),
+    ]
+
+    class _T:
+        multi_currency = True
+
+        def __init__(self, *a, **k):
+            pass
+
+        def soql(self, q):
+            if "FROM ContextDefinition " in q:
+                return [{"Id": "cd1"}]
+            if "FROM ContextMapping" in q:
+                return [{"Id": "cm1", "Title": "QuoteEntitiesMapping"}]
+            if "CurrencyIsoCode" in q and not self.multi_currency:
+                raise ExpressionSetClientError(
+                    "INVALID_FIELD: No such column 'CurrencyIsoCode' on entity 'PricebookEntry'.",
+                    error_codes=["INVALID_FIELD"])
+            rows = entries if self.multi_currency else [
+                {k: v for k, v in e.items() if k != "CurrencyIsoCode"}
+                for e in entries if e["CurrencyIsoCode"] == "USD"]
+            if "FROM PricebookEntry WHERE Id IN" in q:  # SOQL matches a 15- or 18-character id
+                return [e for e in rows if f"'{e['Id'][:15]}" in q]
+            if "FROM PricebookEntry" in q:
+                return [e for e in rows if f"'{e['Product2Id']}'" in q
+                        and e["ProductSellingModelId"]]
+            raise AssertionError(q)
+
+    class _Single(_T):
+        multi_currency = False
+
+    def run(lines, transport=_T):
+        with tempfile.TemporaryDirectory() as td:
+            req = Path(td) / "r.json"
+            req.write_text(json.dumps({"lines": lines}))
+            out, err = io.StringIO(), io.StringIO()
+            undo = _patch_cli(hp, Transport=transport)
+            try:
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req),
+                                  "--pricebook", pb, "--print-request"])
+            finally:
+                undo()
+        sent = None
+        if rc == 0:
+            sent = json.loads(json.loads(out.getvalue())["inputs"][0]["pricingData"])
+            sent = [x.get("ProductSellingModel")
+                    for x in sent["SalesTransaction"]["SalesTransactionItem"]]
+        return rc, sent, err.getvalue()
+
+    kept = sid("0jP", "KEPT")
+    rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEB2")},
+                         {"PricebookEntry": sid("01u", "PBEB2")[:15]},
+                         {"Product": prod_a},
+                         {"Product": prod_b, "ProductSellingModel": kept}])
+    check("the model comes from the line's entry (15 or 18 characters), else the product's one "
+          "entry in the line's book and currency; a model on the line is kept",
+          rc == 0 and sent == [monthly, monthly, annual, kept], (rc, sent, err))
+    rc, sent, err = run([{"Product": prod_a}, {"PricebookEntry": sid("01u", "PBEB2")}], _Single)
+    check("a single-currency org (no PricebookEntry.CurrencyIsoCode): the product's one model "
+          "in the book is found without the currency",
+          rc == 0 and sent == [annual, monthly] and not err, (rc, sent, err))
+    rc, sent, err = run([{"Product": sid("01t", "NONE")}], _Single)
+    check("a single-currency org: the no-entry message names the book, not a currency it did not use",
+          rc == 2 and f"in price book {pb}; set" in err, (rc, err))
+    for name, line, words in (
+            ("a product with two models", {"Product": prod_b},
+             ("2 selling models", "Term Annual", "Term Monthly")),
+            ("a product with no entry in the book and currency", {"Product": sid("01t", "NONE")},
+             ("no active PricebookEntry",)),
+            ("an entry with no model", {"PricebookEntry": sid("01u", "PBECNOPSM")},
+             ("has no ProductSellingModel",)),
+            ("an entry the org does not have", {"PricebookEntry": sid("01u", "MISSING")},
+             ("no PricebookEntry",)),
+            ("a line with neither entry nor product", {"Quantity": 1}, ("no ProductSellingModel",))):
+        rc, sent, err = run([line])
+        lines = err.strip().splitlines()
+        check(f"{name}: exit 2 with one Error line naming the cause",
+              rc == 2 and len(lines) == 1 and lines[0].startswith("Error: Line 1:")
+              and all(w in lines[0] for w in words), (rc, err))
 
 
 def test_overlay_group_emptied_precheck():
@@ -3975,6 +4088,7 @@ def main():
                test_headless_pricing_inputs, test_headless_response_failures,
                test_headless_bad_request_shapes,
                test_headless_context_id_overrides,
+               test_headless_fills_selling_model,
                test_overlay_group_emptied_precheck,
                test_preview_log_prefix, test_import_labels_block,
                test_submit_wait_split, test_command_contract):
