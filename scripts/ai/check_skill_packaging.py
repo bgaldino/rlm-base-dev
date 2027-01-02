@@ -13,6 +13,8 @@ skill folder with no SKILL.md, and a file directly under `skills/` other than it
 A plugin install copies the whole repository, so a tracked file anywhere in it that is Python
 bytecode (`.pyc`) or in a `__pycache__` folder is refused, by the zip build's own rule. An ignored
 local cache is not tracked and is no finding.
+A `--root` that is not the top of its own repository is refused, and nothing else is checked; one
+whose top git cannot name is a problem too.
 
 Exit codes: 0 no problems, 1 problems printed, 2 tool error.
 Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -108,10 +110,28 @@ def bytecode_problems(root: Path) -> list:
             for rel, reason in sorted(reasons.items()) if reason]
 
 
+def root_problems(root: Path) -> tuple:
+    """One line when root is a folder inside some other repository, whose index the listings
+    would borrow, or when git cannot say which folder the top is. Also returns True for the first
+    case, where the other checks would read the wrong repository."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    probe = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                           capture_output=True, env=env)
+    # Bytes, less git's one newline: a folder name may end in a space or hold a carriage return.
+    top = os.fsdecode(probe.stdout).removesuffix("\n")
+    if probe.returncode or not top:
+        return [f"{root}: cannot find the top of the repository with git"], False
+    if Path(top).resolve() != root.resolve():
+        return [f"{root}: not the top of its repository, which is {top}; give that as --root"], True
+    return [], False
+
+
 def check(root: Path) -> list:
     """Return one line per problem; an empty list means the manifests are consistent."""
     root = Path(root)
-    problems: list = []
+    problems, elsewhere = root_problems(root)
+    if elsewhere:  # every later listing would be of that repository
+        return problems
     plugins = {}
     for rel in PLUGIN_FILES:
         data = load(root, rel, problems)

@@ -308,6 +308,115 @@ def test_ignored_local_cache_is_allowed():
         check("the local cache is left as it was", cache.read_text() == "local\n")
 
 
+def committed(root, *args):
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                   check=True, env=ENV, capture_output=True)
+
+
+def test_root_must_be_the_top_of_its_repository():
+    """A folder inside some other repository would be listed from that repository's index."""
+    with TemporaryDirectory() as parent, TemporaryDirectory() as other:
+        subprocess.run(["git", "init", "-q", parent], check=True, env=ENV)
+        inner = Path(parent, "inner")
+        Path(inner, ".git").mkdir(parents=True)  # keeps build() from running git init here
+        build(inner)
+        Path(inner, ".git").rmdir()
+        check("fixture: the folder has no git metadata of its own", not Path(inner, ".git").exists())
+        found, run = csp.check(inner), cli(str(inner))
+        check("a folder inside another repository is the one problem",
+              len(found) == 1 and "not the top of its repository" in found[0], found)
+        check("the CLI exits 1 and says why",
+              run.returncode == 1 and "not the top of its repository" in run.stdout, run.stdout + run.stderr)
+        # A caller's GIT_WORK_TREE would name the folder as the top.
+        subprocess.run(["git", "init", "-q", other], check=True, env=ENV)
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(Path(other, ".git")), "GIT_WORK_TREE": str(inner)}):
+            found = csp.check(inner)
+        check("an inherited Git environment does not make it a top",
+              len(found) == 1 and "not the top of its repository" in found[0], found)
+
+
+def nested(folder):
+    """A good tree in `folder` that has no git metadata, so its listings are the parent's."""
+    Path(folder, ".git").mkdir(parents=True)  # keeps build() from running git init here
+    build(folder)
+    Path(folder, ".git").rmdir()
+    return folder
+
+
+def refused(found):
+    return len(found) == 1 and "not the top of its repository" in found[0]
+
+
+def test_a_top_whose_name_ends_in_white_space():
+    for name in ("repo ", "repo\t", "re\rpo"):
+        with TemporaryDirectory() as holder:
+            root = Path(holder, name)
+            build(root)
+            found, run = csp.check(root), cli(str(root))
+            check(f"a checkout named {name!r} is its own top", found == [] and run.returncode == 0,
+                  (found, run.stdout + run.stderr))
+
+
+def test_a_sibling_link_does_not_stand_in_for_the_top():
+    with TemporaryDirectory() as holder:
+        parent = Path(holder, "repo ")
+        subprocess.run(["git", "init", "-q", str(parent)], check=True, env=ENV)
+        inner = nested(Path(parent, "copy"))
+        os.symlink(inner, Path(holder, "repo"))  # what trimming the top's name would name
+        found, run = csp.check(inner), cli(str(inner))
+        check("the nested copy is still refused", refused(found) and run.returncode == 1,
+              (found, run.stdout + run.stderr))
+
+
+def test_a_top_level_probe_that_fails_never_passes():
+    run = subprocess.run
+    for label, status, answer in (("fails", 128, b""), ("fails but answers", 128, None), ("answers nothing", 0, b"")):
+        with TemporaryDirectory() as parent:
+            subprocess.run(["git", "init", "-q", parent], check=True, env=ENV)
+            inner = nested(Path(parent, "inner"))
+            said = os.fsencode(inner.resolve()) + b"\n" if answer is None else answer
+
+            def probe(cmd, *args, **kwargs):
+                if "--show-toplevel" in cmd:
+                    out = os.fsdecode(said) if kwargs.get("text") else said
+                    return subprocess.CompletedProcess(cmd, status, out, out[:0])
+                return run(cmd, *args, **kwargs)
+            with mock.patch.object(subprocess, "run", probe), mock.patch("sys.stdout"):
+                found, code = csp.check(inner), csp.main(["--root", str(inner)])
+            check(f"a probe that {label} is a problem and exit 1",
+                  code == 1 and any("cannot find the top of the repository" in p for p in found), (code, found))
+
+
+def test_a_folder_name_cannot_pass_for_a_different_top():
+    run = subprocess.run
+
+    def probe(cmd, *args, **kwargs):
+        if "--show-toplevel" in cmd:
+            return subprocess.CompletedProcess(cmd, 128, b"", b"")
+        return run(cmd, *args, **kwargs)
+    for name in ("ordinary", "not the top"):
+        with TemporaryDirectory() as holder:
+            root = Path(holder, name)
+            build(root, lambda f: f.update({"skills.sh.json": "{nope"}))
+            with mock.patch.object(subprocess, "run", probe):
+                found = csp.check(root)
+            check(f"with a failed probe, a folder named {name!r} still gets its other problems",
+                  any("skills.sh.json: not valid JSON" in p for p in found), found)
+
+
+def test_a_linked_worktree_is_a_top():
+    with TemporaryDirectory() as main_tree, TemporaryDirectory() as holder:
+        staged(main_tree)
+        committed(main_tree, "commit", "-q", "-m", "tree")
+        linked = Path(holder, "linked")
+        committed(main_tree, "worktree", "add", "-q", str(linked))
+        check("fixture: .git is a file in a linked worktree", Path(linked, ".git").is_file())
+        found, run = csp.check(linked), cli(str(linked))
+        check("a linked worktree has no problems", found == [] and run.returncode == 0,
+              (found, run.stdout + run.stderr))
+
+
 def test_type_confused_values_never_raise():
     for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
         for key in ("name", "version", "skills"):
