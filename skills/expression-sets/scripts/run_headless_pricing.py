@@ -47,6 +47,7 @@ could not be checked for those lines.
 
 import argparse
 import json
+import re
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -171,6 +172,22 @@ def _in_list(ids: List[str]) -> str:
     return ", ".join(f"'{soql_literal(i)}'" for i in sorted(set(ids)))
 
 
+def _missing_columns(exc: ExpressionSetClientError) -> List[str]:
+    """The columns an ``INVALID_FIELD`` reply names as missing ("No such column 'X' on entity ...").
+
+    Only the reply's messages are read: the error text and the messages echo the query, so a field
+    it selects is in them whichever column the org refused.
+    """
+    try:
+        rows = json.loads(exc.body or "")
+    except (TypeError, ValueError):
+        return []
+    rows = rows if isinstance(rows, list) else [rows]
+    return [m.group(1) for r in rows
+            if isinstance(r, dict) and r.get("errorCode") == "INVALID_FIELD"
+            for m in [re.search(r"No such column '([^']+)'", str(r.get("message") or ""))] if m]
+
+
 def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> List[str]:
     """Set ``ProductSellingModel`` on each line that lacks it, from the org; returns the
     lines it could not fill (empty list = every line has one).
@@ -202,7 +219,7 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
             entries = transport.soql(query.format(", CurrencyIsoCode"))
         except ExpressionSetClientError as exc:
             # A single-currency org has no CurrencyIsoCode field: every entry is in its one currency.
-            if not (exc.has_error_code("INVALID_FIELD") and "CurrencyIsoCode" in f"{exc} {exc.body}"):
+            if "CurrencyIsoCode" not in _missing_columns(exc):
                 raise
             multi_currency = False
             entries = transport.soql(query.format(""))

@@ -3508,7 +3508,20 @@ def test_headless_fills_selling_model():
     import io
     import contextlib
     import run_headless_pricing as hp
+    import sf_rest
+    from urllib.parse import quote
     from expression_sets._client import ExpressionSetClientError
+
+    def invalid_field(q, column):
+        """The error the client raises for a refused column: the formatter's text with the
+        request path, and the org's reply, whose message echoes the query too."""
+        body = json.dumps([{"errorCode": "INVALID_FIELD", "message": (
+            f"\n{q}\n^\nERROR at Row:1:Column:40\nNo such column '{column}' on entity "
+            "'PricebookEntry'. If you are attempting to use a custom field, be sure to append "
+            "the '__c' after the custom field name.")}])
+        return ExpressionSetClientError(
+            sf_rest.failure_text("GET", f"query?q={quote(q)}", "x", ["INVALID_FIELD"], body, False),
+            error_codes=["INVALID_FIELD"], body=body, returncode=1)
 
     def sid(prefix, tag):  # a synthetic 18-character id with a real key prefix
         return f"{prefix}SYN{tag:0>9}AAA"
@@ -3537,19 +3550,22 @@ def test_headless_fills_selling_model():
 
     class _T:
         multi_currency = True
+        refused = None  # a column the org refuses
 
         def __init__(self, *a, **k):
-            pass
+            self.queries = []
+            made.append(self)
 
         def soql(self, q):
             if "FROM ContextDefinition " in q:
                 return [{"Id": "cd1"}]
             if "FROM ContextMapping" in q:
                 return [{"Id": "cm1", "Title": "QuoteEntitiesMapping"}]
+            self.queries.append(q)
+            if self.refused and self.refused in q:
+                raise invalid_field(q, self.refused)
             if "CurrencyIsoCode" in q and not self.multi_currency:
-                raise ExpressionSetClientError(
-                    "INVALID_FIELD: No such column 'CurrencyIsoCode' on entity 'PricebookEntry'.",
-                    error_codes=["INVALID_FIELD"])
+                raise invalid_field(q, "CurrencyIsoCode")
             rows = entries if self.multi_currency else [
                 {k: v for k, v in e.items() if k != "CurrencyIsoCode"}
                 for e in entries if e["CurrencyIsoCode"] == "USD"]
@@ -3562,6 +3578,11 @@ def test_headless_fills_selling_model():
 
     class _Single(_T):
         multi_currency = False
+
+    class _Unrelated(_T):  # a refused column that is not CurrencyIsoCode
+        refused = "ProductSellingModel.Name"
+
+    made = []
 
     def run(lines, transport=_T):
         with tempfile.TemporaryDirectory() as td:
@@ -3597,6 +3618,13 @@ def test_headless_fills_selling_model():
     rc, sent, err = run([{"Product": sid("01t", "NONE")}], _Single)
     check("a single-currency org: the no-entry message names the book, not a currency it did not use",
           rc == 2 and f"in price book {pb}; set" in err, (rc, err))
+    del made[:]
+    rc, sent, err = run([{"Product": prod_a}], _Unrelated)
+    product_queries = [q for q in made[0].queries if "Product2Id IN" in q]
+    check("an INVALID_FIELD naming another column (the echoed query names CurrencyIsoCode too): "
+          "one product query, no retry without the currency, and it fails",
+          rc == 1 and len(product_queries) == 1 and "CurrencyIsoCode" in product_queries[0]
+          and "No such column 'ProductSellingModel.Name'" in err, (rc, made[0].queries, err))
     for name, line, words in (
             ("a product with two models", {"Product": prod_b},
              ("2 selling models", "Term Annual", "Term Monthly")),
