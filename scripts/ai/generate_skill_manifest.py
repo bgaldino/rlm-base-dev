@@ -1752,17 +1752,16 @@ def _replace_needs(text: str, region_lines: list[str]) -> str:
 
 
 def _foundations_repo_url(text: str) -> str:
-    """The `repo_url` directly under the manifest's top-level `foundations:` section, or ""."""
-    lines = text.splitlines()
-    if "foundations:" not in lines:
-        return ""
-    for line in lines[lines.index("foundations:") + 1:]:
-        if line and not line[0].isspace() and not line.startswith("#"):
-            break  # the next top-level section
-        found = re.match(r"  repo_url:[ \t]*(\S+)", line)
-        if found:
-            return found.group(1).strip("'\"")
-    return ""
+    """The `repo_url` directly under the manifest's top-level `foundations:` section, or "".
+
+    Raises ValueError for a manifest that cannot be parsed.
+    """
+    # Imported here: skill_manifest.py loads this file for its audit.
+    from skill_manifest import parse_manifest_text
+
+    section = parse_manifest_text(text).get("foundations")
+    url = section.get("repo_url") if isinstance(section, dict) else None
+    return url.strip() if isinstance(url, str) else ""
 
 
 def render_indexes(root: Path) -> IndexResult:
@@ -1793,11 +1792,16 @@ def render_indexes(root: Path) -> IndexResult:
             result.problems.append(f"{rel}: {exc}")
             result.files[rel] = (current, current)
     repo_url = ""
+    unparsed = ""
     try:
         repo_url = _foundations_repo_url((root / MANIFEST).read_text(encoding="utf-8"))
     except OSError:
         pass
-    if not repo_url:
+    except ValueError as exc:
+        unparsed = _one_line(str(exc))
+    if unparsed:
+        result.problems.append(f"{MANIFEST}: cannot parse ({unparsed})")
+    elif not repo_url:
         result.problems.append(f"{MANIFEST}: has no `repo_url`, which the Needs lines link to")
     for skill in skills:
         rel = f"{SKILLS_DIR}/{skill.id}/SKILL.md"

@@ -1673,6 +1673,71 @@ def test_repo_url_is_the_foundations_one():
           gen._foundations_repo_url("foundations:\n  name: x\npmos:\n  repo_url: u\n") == "")
 
 
+@contextmanager
+def parser_backend(module):
+    """Both manifest parsers: PyYAML (`module`), or the stdlib fallback (None)."""
+    kept = skill_manifest.yaml
+    skill_manifest.yaml = module
+    try:
+        yield
+    finally:
+        skill_manifest.yaml = kept
+
+
+def test_repo_url_uses_manifest_parser():
+    url = "https://example.test/a/b"
+    cases = (
+        ("a quoted key", f'foundations:\n  "repo_url": "{url}"\n', url),
+        ("a quoted value", f"foundations:\n  repo_url: '{url}'\n", url),
+        ("an inline comment", f"foundations:\n  repo_url: {url}  # the link\n", url),
+        ("a trailing slash is kept", f"foundations:\n  repo_url: {url}/\n", url + "/"),
+        ("surrounding space inside quotes", f'foundations:\n  repo_url: " {url} "\n', url),
+        ("a comment in place of the value", "foundations:\n  repo_url: # absent\n", ""),
+        ("only another section has one", f"foundations:\n  name: x\npmos:\n  repo_url: {url}\n", ""),
+        ("only a nested key", f"foundations:\n  nested:\n    repo_url: {url}\n", ""),
+        ("only an environment variable", "foundations:\n  repo_url_env: RLM_TEST_URL\n", ""),
+    )
+    for label, text, want in cases:
+        got = []
+        # The installed parser (PyYAML, where it is) and the stdlib fallback.
+        for module in (skill_manifest.yaml, None):
+            with parser_backend(module):
+                got.append(gen._foundations_repo_url(text))
+        check(f"repo_url, both parsers: {label}", got == [want, want], repr(got))
+
+
+def test_repo_url_failure_writes_nothing():
+    good = f"  repo_url: {REPO_URL}\n"
+    assert INDEX_MANIFEST.count(good) == 1
+    lines = (("blank", '  repo_url: ""\n'), ("comment only", "  repo_url: # absent\n"),
+             ("null", "  repo_url: null\n"), ("an integer", "  repo_url: 5\n"), ("a list", "  repo_url: [a]\n"))
+    cases = [(label, INDEX_MANIFEST.replace(good, line), "has no `repo_url`", "kept") for label, line in lines]
+    block = INDEX_MANIFEST + "\nlater:\n  note: |\n    x\n"
+    cases.append(("a block scalar, stdlib fallback", block, "cannot parse", None))
+    # PyYAML takes a block scalar; what it refuses is a syntax error.
+    refused = INDEX_MANIFEST + "\nlater:\n  note: [\n" if skill_manifest.yaml is not None else block
+    cases.append(("text the installed parser refuses", refused, "cannot parse", "kept"))
+    for label, manifest, said, backend in cases:
+        with TemporaryDirectory() as root, parser_backend(None if backend is None else skill_manifest.yaml):
+            needs_tree(root, "# S\n")
+            index_write(root, ".claude/skill-manifest.yml", manifest)
+            before = every_file(root)
+            for mode in ([], ["--check"]):
+                code, out = index_run(*mode, "--root", root)
+                problems = [line for line in out.splitlines() if "repo_url" in line or "cannot parse" in line]
+                check(f"repo_url {label} {mode}: exit 1, one manifest problem, every file as it was",
+                      code == 1 and len(problems) == 1 and said in problems[0]
+                      and changed_files(before, every_file(root)) == [], (code, out))
+    result = None
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n")
+        index_write(root, ".claude/skill-manifest.yml", "foundations:\n- x\n")
+        result = gen.render_indexes(Path(root))
+    check("a foundations section that is not a mapping declares no repo_url",
+          any("has no `repo_url`" in p for p in result.problems)
+          and all(old == new for old, new in result.files.values()), result.problems)
+
+
 def test_needs_markers_inside_a_fence_are_not_the_region():
     example = f"```\n{gen.NEEDS_BEGIN}\nSTALE-EXAMPLE\n{gen.NEEDS_END}\n```\n"
     with TemporaryDirectory() as root:
@@ -2686,6 +2751,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=594)
+    harness = Harness("generate_skill_manifest", expected=618)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

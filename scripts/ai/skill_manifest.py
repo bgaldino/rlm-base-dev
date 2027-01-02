@@ -580,6 +580,22 @@ def find_manifest(start: Path | None = None) -> Path:
     )
 
 
+def parse_manifest_text(text: str) -> dict[str, Any]:
+    """The manifest's text as a mapping: no file, environment or clone is looked at.
+
+    PyYAML when it is installed, the stdlib fallback otherwise; text one of them refuses
+    is not retried with the other. A root that is not a mapping is an empty one. Raises
+    ValueError for text that cannot be parsed.
+    """
+    try:
+        data = _load_manifest_minimal(text) if yaml is None else yaml.safe_load(text)
+    except Exception as exc:
+        # Any parse failure, an over-nested manifest or an unsupported block scalar
+        # included, becomes one kind of error rather than a raw traceback.
+        raise ValueError(str(exc)) from exc
+    return data if isinstance(data, dict) else {}
+
+
 def load_manifest(path: Path | None = None) -> dict[str, Any]:
     """Load and lightly normalize the manifest. Discovers repo locations."""
     manifest_path = path or find_manifest()
@@ -591,20 +607,10 @@ def load_manifest(path: Path | None = None) -> dict[str, Any]:
         raise SystemExit(f"skill_manifest.py: cannot read {manifest_path}: {exc}")
     if yaml is None:
         print(PY_YAML_HELP, file=sys.stderr)
-        try:
-            data = _load_manifest_minimal(manifest_text)
-        except Exception as exc:
-            # Mirror the PyYAML branch: any fallback parse failure (e.g. an
-            # over-nested manifest, or an unsupported block scalar) becomes a
-            # clean diagnostic rather than a raw traceback.
-            raise SystemExit(f"skill_manifest.py: cannot parse {manifest_path}: {exc}")
-    else:
-        try:
-            data: dict[str, Any] = yaml.safe_load(manifest_text) or {}
-        except yaml.YAMLError as exc:
-            raise SystemExit(f"skill_manifest.py: cannot parse {manifest_path}: {exc}")
-        if not isinstance(data, dict):
-            data = {}
+    try:
+        data = parse_manifest_text(manifest_text)
+    except ValueError as exc:
+        raise SystemExit(f"skill_manifest.py: cannot parse {manifest_path}: {exc}")
 
     # Stash where we found it so callers can debug
     data["_manifest_path"] = str(manifest_path)
