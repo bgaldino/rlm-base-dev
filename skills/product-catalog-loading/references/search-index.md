@@ -125,7 +125,7 @@ the first GET below on yours before you plan on sort rules. Sort one response wi
   `includeSortRules=false`; that GET returned the full list [S].
 - **Use `orderBy` instead** (syntax and the custom-field case:
   [`verified-behavior.md`](../../product-catalog-modeling/references/verified-behavior.md#1-searching-and-sorting-products-through-the-api)).
-  This sort probe sends `POST /services/data/v68.0/connect/cpq/products/search` with this body, putting
+  To check the sort, send `POST /services/data/v68.0/connect/cpq/products/search` with this body, putting
   your `ProductCatalog` Id in `catalogId` and your own search term in `searchTerm`:
 
   ```json
@@ -154,6 +154,6 @@ the first GET below on yours before you plan on sort rules. Sort one response wi
 
   `orderBy` orders the one response it is sent with. It does not turn sort rules on, change the refused GET,
   or give Browse Catalogs admin-defined sort options or a default sort [inferred]. The probe turns off
-  qualification and pricing and sends no context, so it only checks the sort: don't call it from a screen
-  reps use. To show reps another order, add `orderBy` to the contextual search that screen already sends,
-  keeping its qualification, pricing and filters [inferred].
+  qualification and pricing and sends no context, so it checks the sort only, not what a rep would see:
+  don't call it from a screen reps use. To show reps another order on a custom screen, add `orderBy` to the
+  contextual search it already sends, keeping its qualification, pricing and filters [inferred].
