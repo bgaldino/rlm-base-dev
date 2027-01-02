@@ -57,6 +57,7 @@ flow ordering and feature-flag conditions.
 | [Decision Table Examples](references/decision-table-examples.md) | Comprehensive examples for Decision Table management tasks |
 | [Decision Table API Reference](references/decision-table-api-reference.md) | Programmatic management of Decision Table definitions and data |
 | [Expression Set API Reference](references/expression-set-connect-api-reference.md) | Setup and administration of Expression Sets and pricing procedures |
+| [Refreshing or Rebuilding a Template Org](references/template-refresh-or-rebuild.md) | Steps for updating a released template's source org, and the worked scoring example |
 | [Revenue Cloud Permissions](references/revenue-cloud-permissions.md) | Permission set licenses, groups, feature flags, and assignment order |
 | [Task Examples](references/task-examples.md) | Examples for Flow and Expression Set management tasks |
 | [Context Service Utility](references/context-service-utility.md) | Context Service utility usage and plan examples |
