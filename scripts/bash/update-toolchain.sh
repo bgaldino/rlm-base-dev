@@ -33,15 +33,20 @@
 #      Python patch bump, or when it isn't built on pyenv's Python, with its
 #      other packages carried over, then
 #      pr_gate.py's requirements reinstalled); a $RLM_GATE_PYTHON override is
-#      probed only. A gate interpreter left unusable fails the script after step 9
+#      probed only, and then <main checkout>/.venv isn't looked at. A gate
+#      interpreter left unusable fails the script after step 9, and so does a
+#      <main checkout>/.venv that is a link: it's named and left alone
 #   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
 #      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
 #      Python patch can be uninstalled; a rebuilt .venv-ui gets its browser again,
-#      and when that fails it is only a warning: step 9 decides. The main checkout
+#      and when that fails it is only a warning: step 9 decides. One that is a link
+#      of any kind, or a TUI venv under a linked .harness, is named and left alone.
+#      The main checkout
 #      gets a .venv-ui (Playwright, a required part of setup) when it has none, unless
 #      $RLM_SETUP_UI_PYTHON names another interpreter; when it can't be created, the
 #      script fails after step 9
-#   9. cci task run validate_setup
+#   9. cci task run validate_setup, in the checkout this script is in, wherever
+#      it was started from
 #
 # A step that fails without stopping the run is listed again at the end, and
 # the script exits nonzero rather than printing "Done".
@@ -721,10 +726,25 @@ venv_base() {
   home="$(venv_home "$1")"
   if [ -n "$home" ]; then (cd "$home" 2>/dev/null && pwd -P) || true; fi
 }
-# VENV_REBUILT says whether the last call rebuilt it.
+# Nothing is rebuilt through a link: `venv --clear` empties the folder it leads to.
+# True, after saying so, when the venv $1 is a link of any kind, also one that leads
+# nowhere or to a file, which `-d` doesn't tell from a missing venv; so callers ask this
+# first. A linked .harness leads the TUI venv inside it elsewhere too. bin/python is a
+# link in every venv, and that one is fine.
+linked_venv() {
+  local venv="$1" label="$2" link="$1" said
+  case "$venv" in */.harness/tui-venv) [ ! -L "${venv%/*}" ] || link="${venv%/*}" ;; esac
+  [ -L "$link" ] || return 1
+  said="$label: $link is a link to $(readlink "$link"), so nothing there was rebuilt or installed"
+  # The gate needs its environment; the last step judges the others.
+  if [ "$label" = "Gate interpreter" ]; then fail_later "$said"; else notice_later "$said"; fi
+}
+# VENV_REBUILT says whether the last call rebuilt it. Returns 1 when the caller is to
+# leave it alone: it's a link, or it's in use and due a rebuild.
 refresh_venv() {
   local venv="$1" label="$2" version home keep lost="" req rebuild=1
   VENV_REBUILT=0
+  if linked_venv "$venv" "$label"; then return 1; fi
   version="$("$venv/bin/python" -c 'import platform; print(platform.python_version())' 2>/dev/null || true)"
   home="$(venv_home "$venv")"
   if [ "$version" = "$PY_TARGET" ] && [ "$(venv_base "$venv")" = "$PY_TARGET_BASE" ]; then
@@ -800,6 +820,8 @@ if [ -n "${RLM_GATE_PYTHON:-}" ]; then
   gate_python >/dev/null || GATE_FAILED="\$RLM_GATE_PYTHON ($RLM_GATE_PYTHON) can't run every pr_gate.py check"
 elif ! GATE_VENV="$(gate_python --default-venv)"; then
   warn "Gate interpreter: $REPO_ROOT is not a git checkout — skipping"
+elif linked_venv "$GATE_VENV" "Gate interpreter"; then
+  : # recorded as a failed step
 elif [ -d "$GATE_VENV" ]; then
   if ! refresh_venv "$GATE_VENV" "Gate interpreter"; then
     : # in use and due a rebuild: left untouched, and the failure is already recorded
@@ -856,12 +878,17 @@ fi
 # requirements file. Step 9 fails when the environment that this checkout uses doesn't work.
 TUI_SEEN=0
 UI_SEEN=0
+UI_LINKED=$'\n'  # the checkouts whose .venv-ui is a link, one to a line
 while IFS= read -r wt <&4; do
-  if [ -d "$wt/.harness/tui-venv" ]; then
+  if linked_venv "$wt/.harness/tui-venv" "TUI venv"; then
+    :
+  elif [ -d "$wt/.harness/tui-venv" ]; then
     TUI_SEEN=$((TUI_SEEN + 1))
     refresh_venv "$wt/.harness/tui-venv" "TUI venv" || true  # in use: recorded, left
   fi
-  if [ -d "$wt/.venv-ui" ]; then
+  if linked_venv "$wt/.venv-ui" "Browser setup venv"; then
+    UI_LINKED+="$wt"$'\n'
+  elif [ -d "$wt/.venv-ui" ]; then
     UI_SEEN=$((UI_SEEN + 1))
     refresh_venv "$wt/.venv-ui" "Browser setup venv" || true
     if [ "$VENV_REBUILT" -eq 1 ]; then
@@ -886,6 +913,8 @@ elif ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --
   # Not this checkout instead: in a linked worktree, one here would hide the main checkout's.
   # Only a warning, since nothing was tried: validate_setup, next, fails when there is none to use.
   warn "Browser setup venv: Git didn't say which is the main checkout, so none is created. If it has no .venv-ui, run there: cci task run validate_setup -o auto_fix_ui true"
+elif [[ "$UI_LINKED" == *$'\n'"$ui_home"$'\n'* ]]; then
+  : # a link, named above: not a missing one, whatever it leads to. Step 9 judges it.
 elif [ ! -d "$ui_home/.venv-ui" ]; then
   log "Browser setup venv: creating $ui_home/.venv-ui with Playwright and its browser (this can take a few minutes)"
   if ui_said="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$ui_home")"; then
@@ -895,7 +924,7 @@ elif [ ! -d "$ui_home/.venv-ui" ]; then
     fail_later "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, and this command needs it unset. To try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
   fi
 fi
-log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"
+log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, links not counted, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"
 
 # Other pipx apps are the owner's, so only name the ones on a superseded patch of
 # this line: they break when that patch is uninstalled. An app kept on another
@@ -939,7 +968,8 @@ done
 
 # ── 9. Verify ───────────────────────────────────────────────────────────────
 log "Running validate_setup"
-cci task run validate_setup || fail_later "validate_setup failed (output above)"
+# cci takes its project from the folder it is run in.
+(cd "$REPO_ROOT" && cci task run validate_setup) || fail_later "validate_setup failed (output above)"
 
 [ -z "$GATE_FAILED" ] || STEP_FAILED+=("Gate interpreter: $GATE_FAILED, so the local gate (scripts/ai/pr_gate.py) can't run all its checks")
 finish_run

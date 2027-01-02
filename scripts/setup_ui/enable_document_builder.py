@@ -9,7 +9,8 @@ what ``sf org open -o`` takes: a username or an ``sf`` alias. For a scratch org 
 ``--scratch-org``; without it the script stops if Salesforce asks for a new password.
 
 A control that is already on is not clicked. Success means every control read "on" again after a
-reload of its page. Exit 0 on success, 1 on failure, 3 when ``--check`` finds something to install.
+reload of its page. Exit 0 on success, 1 on failure, 3 when ``--check`` finds something to install,
+4 when it finds that the browser ``CHROME_BINARY`` names does not start.
 """
 import argparse
 import sys

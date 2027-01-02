@@ -540,7 +540,7 @@ def _main_runner():
     lifecycle = FakeLifecycle(Poll(["02iA"], "converged"))
     output = []
 
-    def run(answers, only, dry=True, poll=None):
+    def run(answers, only, dry=True, poll=None, org="o"):
         auth = types.SimpleNamespace(SfRestClient=types.SimpleNamespace(from_alias=lambda org: FakeClient(answers)))
         lifecycle.poll = poll or Poll(["02iA"], "converged")
         out = io.StringIO()
@@ -549,7 +549,7 @@ def _main_runner():
         try:
             with _fake_modules(discovery=discovery, auth=auth, models=models, lifecycle=lifecycle), \
                     redirect_stdout(out):
-                code = fx.main(["--org", "o", "--only", only] + (["--dry-run"] if dry else []))
+                code = fx.main(["--org", org, "--only", only] + (["--dry-run"] if dry else []))
         finally:
             fx.build_fixture = real
         output[:] = [out.getvalue()]
@@ -578,6 +578,32 @@ def test_dry_run_counts_unfinished_and_resolves_the_ramp():
     check("and names the posted invoice", "INV-2" in output[0] and "Posted" in output[0], output[0])
     equal("the dry run sends no draft request", lifecycle.generated, [])
     equal("and builds nothing", built, [])
+
+
+def test_the_plan_does_not_print_the_callers_org():
+    """The ``would run:`` line gets pasted, so it holds the placeholder and not the alias or username."""
+    run, output, *_ = _main_runner()
+    org = "jane.doe@example.com"
+    run([], "lab6-ramp", org=org)
+    lines = [line for line in output[0].splitlines() if "would run:" in line]
+    command = fx.ramp_command("python", "<sf_alias_or_username>", dt.date.today())[1:]
+    equal("the plan suggests the ramp command with the placeholder", lines, ["   would run: " + " ".join(command)])
+    check("and the org is nowhere in the plan", org not in output[0], output[0])
+    import io
+    from contextlib import redirect_stdout
+    # The command the write run really starts gets the caller's org.
+    started = []
+    real_run, real_precheck = fx.subprocess.run, fx.precheck
+    fx.subprocess.run = lambda cmd, cwd=None: started.append(cmd) or type("R", (), {"returncode": 0})()
+    fx.precheck = lambda client, fixture, account: (None, None)
+    try:
+        with redirect_stdout(io.StringIO()):
+            fx.build_fixture(None, None, None, fx.FIXTURES_BY_KEY["lab6-ramp"], org)
+    finally:
+        fx.subprocess.run, fx.precheck = real_run, real_precheck
+    # Read from the argv itself: comparing with ramp_command would pass whatever that puts there.
+    equal("the real build is started for the caller's org",
+          [cmd[cmd.index("--target-org") + 1] for cmd in started], [org])
 
 
 def test_post_build_timeout_names_the_missing_products():

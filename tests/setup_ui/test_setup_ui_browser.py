@@ -11,6 +11,7 @@ the Setup domain, and two Setup pages whose switches have the names and nesting 
 Offline tests of the same code are in tests/setup_ui/test_setup_ui.py.
 """
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -136,6 +137,14 @@ class FakeOrg:
             html = PAGE.format(body=body, sid=SID, org=json.dumps({**self.page, "on": self.on, "prompt": self.prompt}))
             self.prompt = False
         return route.fulfill(status=200, content_type="text/html", body=html)
+
+
+def setUpModule():
+    # The suite drives the browser that is in .venv-ui; one that the workstation names would replace it.
+    env = mock.patch.dict(os.environ)
+    env.start()
+    unittest.addModuleCleanup(env.stop)
+    os.environ.pop("CHROME_BINARY", None)
 
 
 class SetupUiBrowserTest(unittest.TestCase):
@@ -285,7 +294,7 @@ class SetupUiBrowserTest(unittest.TestCase):
         browser.chmod(0o755)
         with mock.patch.dict("os.environ", {"CHROME_BINARY": str(browser)}), mock.patch("builtins.print") as printed, \
                 mock.patch.object(setup_page, "LAUNCH_SECONDS", 2):
-            self.assertEqual(setup_page.check_installed(), 1)
+            self.assertEqual(setup_page.check_installed(), 4)
         line, = printed.call_args.args
         self.assertIn("named by CHROME_BINARY did not start", line)
         self.assertNotIn("\n", line)
