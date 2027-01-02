@@ -707,4 +707,9 @@ for value in ("2026-02-30", "2026-13-01", "abc"):
            (2, ["verify_backdated_billing.py: error: --effective must be a calendar date as YYYY-MM-DD, "
                 f"got '{value}'"], False))
 
+for dry in ((), ("--dry-run",)):
+    result = without_sf(*ARGS, *dry)
+    expect(f"a missing sf is one line and exit 2 {' '.join(dry)}", (one_line_about_sf(result), result[1]),
+           (True, result[1]))
+
 sys.exit(harness.finish())

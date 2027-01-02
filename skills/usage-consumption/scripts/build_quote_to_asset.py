@@ -122,7 +122,7 @@ Exit codes:
     0  every account reached an asset; with the default verification (no --skip-usage-verify), an account counts
        only if its asset has usage buckets. A dry run's 0 means only that the plan printed
     1  at least one account failed, in a dry run too: a step or a read failed, or an sf CLI call timed out
-    2  a refused argument
+    2  a refused argument, or an sf CLI that cannot be started (one line on stderr)
 """
 import argparse
 import datetime as dt
@@ -222,7 +222,14 @@ class OrgArgumentParser(argparse.ArgumentParser):
 # ----------------------------------------------------------------------
 def _run(args, timeout=300):
     env = {**os.environ, "SF_TEMP_SHOW_SECRETS": "true"}
-    p = subprocess.run(args, capture_output=True, text=True, env=env, timeout=timeout)
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, env=env, timeout=timeout)
+    except OSError as exc:  # every sf call here and in verify_backdated_billing.py comes through this function
+        if exc.filename != "sf":
+            raise
+        print(f"ERROR: cannot start the sf CLI (sf): {exc.strerror}. Check that it is installed and on PATH.",
+              file=sys.stderr)
+        sys.exit(2)
     return p.returncode, p.stdout, p.stderr
 
 

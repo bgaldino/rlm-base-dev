@@ -16,7 +16,10 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PATH = os.path.join(_HERE, "..", "skills", "usage-consumption", "scripts", "build_quote_to_asset.py")
@@ -420,5 +423,46 @@ code, _, seen = org_option("--target", "x")
 expect("a short form of --target-org is refused", (code, seen), (2, []))
 code, _, seen = org_option("--target-org", "x", "--dry")
 expect("a short form of another option is refused", (code, seen), (2, []))
+
+# sf cannot be started
+def without_sf(*argv, sf_mode=None):
+    """(exit code, stderr) of the real script on a PATH that holds no sf it can start."""
+    with tempfile.TemporaryDirectory() as path:
+        if sf_mode is not None:
+            Path(path, "sf").write_text("", encoding="utf-8")
+            Path(path, "sf").chmod(sf_mode)
+        done = subprocess.run([sys.executable, str(_PATH), *argv], cwd=path, capture_output=True, text=True,
+                              env={**os.environ, "PATH": path, "PYTHONDONTWRITEBYTECODE": "1"})
+    return done.returncode, done.stderr
+
+
+def one_line_about_sf(result):
+    """True when the run ended 2 with one line on stderr that names the sf CLI, and no traceback."""
+    code, err = result
+    return code == 2 and err.count("\n") == 1 and "sf CLI" in err and "Traceback" not in err
+
+
+for dry in ((), ("--dry-run",)):
+    result = without_sf("--target-org", "x", "--accounts", "A", *dry)
+    expect(f"a missing sf is one line and exit 2 {' '.join(dry)}", (one_line_about_sf(result), result[1]),
+           (True, result[1]))
+
+
+def raised_by_run(filename):
+    """What _run raises when starting the process fails for the file `filename`."""
+    def fail(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", filename)
+    real_run, bq.subprocess.run = bq.subprocess.run, fail
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            bq._run(["sf", "data"])
+    except BaseException as exc:  # noqa: B036 - SystemExit is the case under test
+        return type(exc)
+    finally:
+        bq.subprocess.run = real_run
+
+
+expect("only sf itself is reported that way: another missing file is raised as before",
+       raised_by_run("/tmp/other"), FileNotFoundError)
 
 sys.exit(harness.finish())

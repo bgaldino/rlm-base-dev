@@ -116,9 +116,21 @@ def soql_str(value):
     return soql_quote(value)
 
 
+def run_sf(command, **options):
+    """subprocess.run for every sf call here. An sf that cannot be started ends the command: one line, exit 2."""
+    try:
+        return subprocess.run(command, **options)
+    except OSError as exc:
+        if exc.filename != "sf":
+            raise
+        print(f"ERROR: cannot start the sf CLI (sf): {exc.strerror}. Check that it is installed and on PATH.",
+              file=sys.stderr)
+        sys.exit(2)  # also out of usage_tools_problems, which counts an OSError as one read it could not make
+
+
 def sf_rows(org, soql):
     """Run SOQL and return (records, None), or ([], why) when the read failed."""
-    proc = subprocess.run(
+    proc = run_sf(
         ["sf", "data", "query", "-q", soql, "--target-org", org, "--json"],
         capture_output=True, text=True,
         # Scratch orgs need this with CCI 4.10 + newer sf CLI, else INVALID_AUTH_HEADER.
@@ -150,7 +162,7 @@ class ApexRunError(RuntimeError):
 
 
 def sf_apex(org, path):
-    proc = subprocess.run(
+    proc = run_sf(
         ["sf", "apex", "run", "--file", path, "--target-org", org],
         capture_output=True, text=True,
         env={**os.environ, "SF_TEMP_SHOW_SECRETS": "true"})
@@ -627,7 +639,7 @@ def cmd_orchestrate(args):
     # Before anything is sent: without the class START_ORCH does not compile, and the
     # error names an unknown type, not what is missing or where it comes from.
     problems = usage_tools_problems(
-        org, env={**os.environ, "SF_TEMP_SHOW_SECRETS": "true"})
+        org, env={**os.environ, "SF_TEMP_SHOW_SECRETS": "true"}, run=run_sf)
     if problems:
         for problem in problems:
             print(f"  {problem}")
