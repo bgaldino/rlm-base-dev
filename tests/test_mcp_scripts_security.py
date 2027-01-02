@@ -1057,6 +1057,26 @@ def test_mcp_auth_logout(tmp):
     check("a failed delete of a dead refresh token warns with the exit code only",
           f"  WARNING: could not remove it: {KC_DEL % 'security exit 1'}\n" in errout and MARK not in errout,
           f"{rv} {errout!r}")
+    # login through a refresh that rotates the refresh token: the success line only when the read-back
+    # finds the new token, not the old one the rotation made dead.
+    old, new = json.dumps({"refresh_token": "RT0"}), json.dumps({"refresh_token": "RT-" + MARK})
+    ra._refresh = lambda *a: ({"access_token": "AT-" + MARK, "refresh_token": "RT-" + MARK,
+                               "expires_in": 3600}, False)
+    for finds, what, good in (([old, old, old], "finds the old token", False),
+                              ([old, old, new, new], "finds the new token", True)):
+        fake, _ = keychain({"find-generic-password": [(0, f, "") for f in finds],
+                            "add-generic-password": (0, "", "")})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "login", "--instance", A)
+        want = ((could_not % "login")
+                + "reading it back did not find it; the credential may or may not be stored")
+        check(f"mcp_auth.py login after a rotating refresh whose read-back {what}: "
+              + ("LOGIN OK, exit 0" if good else "one exact FAIL line, exit 1, no success line"),
+              (rv == 0 and "LOGIN OK" in out and "FAIL" not in errout) if good else
+              (rv == 1 and errout.splitlines().count(want) == 1 and "LOGIN OK" not in out
+               and "cached auth" not in out + errout),
+              f"{rv} {out!r} {errout!r}")
+    ra._refresh = real_refresh
     ra._browser_login = real_login
 
     ra._is_macos = lambda: False            # file backend, in the temporary directory only

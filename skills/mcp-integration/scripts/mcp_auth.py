@@ -262,6 +262,16 @@ def _read_back_failed(e):
     return StoreUnknown(f"reading it back failed: {e}; the credential may or may not be stored")
 
 
+def _confirm_stored(acct, rt):
+    """Read the stored refresh token back after a write; StoreUnknown unless it is rt."""
+    try:
+        kept = _store_get(acct).get("refresh_token")
+    except StoreError as e:
+        raise _read_back_failed(e) from None
+    if kept != rt:
+        raise StoreUnknown("reading it back did not find it; the credential may or may not be stored")
+
+
 def _security_failed(sub, code):
     """StoreError for a `security` exit other than success: the exit code only, never its output."""
     what, after = _SECURITY[sub]
@@ -575,7 +585,7 @@ def _persist(acct, blob, tok):
     _store_set(acct, blob)
 
 
-def get_access_token(interactive=True, force=False):
+def get_access_token(interactive=True, force=False, confirm=False):
     """Return a valid access token.
 
     SF_AUTH_MODE=client_credentials short-circuits everything below: mint from key+secret,
@@ -591,6 +601,8 @@ def get_access_token(interactive=True, force=False):
 
     `force` discards the cached access token and mints a new one — used by the proxy when the
     gateway answers 401 mid-session (token aged out), so a long session self-heals.
+    `confirm` reads a rotated refresh token back after step 2 (StoreUnknown unless it is stored), as
+    step 3 always does; `login` sets it before it reports the credential cached.
     """
     inst = _inst(); cid, csec = _cid_csec()
     if CLIENT_CREDENTIALS:
@@ -625,6 +637,8 @@ def get_access_token(interactive=True, force=False):
                 tok, dead = _refresh(inst, cid, csec, rt)
                 if tok and tok.get("access_token"):
                     _persist(acct, blob, tok)
+                    if confirm and tok.get("refresh_token"):   # the rotated token, not the dead one
+                        _confirm_stored(acct, tok["refresh_token"])
                     return tok["access_token"]
                 if dead:
                     sys.stderr.write("  cached refresh token is invalid (revoked/expired) — re-authenticating\n")
@@ -660,12 +674,7 @@ def get_access_token(interactive=True, force=False):
         raise SystemExit(1)
     if tok.get("refresh_token"):
         _persist(acct, {}, tok)
-        try:                                   # the success line only after the read-back
-            kept = _store_get(acct).get("refresh_token")
-        except StoreError as e:
-            raise _read_back_failed(e) from None
-        if kept != tok["refresh_token"]:
-            raise StoreUnknown("reading it back did not find it; the credential may or may not be stored")
+        _confirm_stored(acct, tok["refresh_token"])   # the success line only after the read-back
         print(f"  cached auth for {acct} ({'Keychain' if _is_macos() else _file_path()})", flush=True)
     else:
         sys.stderr.write("  WARNING: no refresh_token in response — check ECA refresh-token "
@@ -691,7 +700,7 @@ def main(argv):
         return 0
     if cmd == "login":
         try:
-            get_access_token(interactive=True)
+            get_access_token(interactive=True, confirm=True)
             try:
                 cached = _store_get(_account(_inst(), _cid_csec()[0])).get("refresh_token")
             except StoreError as e:
