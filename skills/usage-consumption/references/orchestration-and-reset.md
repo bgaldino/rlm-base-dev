@@ -81,7 +81,7 @@ period dates can be edited.
 
 ## Preview with `orchestrate --dry-run`
 
-`python scripts/qb_usage.py orchestrate --target-org <alias> --dry-run` starts nothing. It makes the same check for
+`python3 "<skill_dir>/scripts/qb_usage.py" orchestrate --target-org <alias> --dry-run` starts nothing. It makes the same check for
 the Apex class and the flow (exit `3` if one is not found), reads the count of pending journals, prints it and exits
 `0`. With `--passes` of 1 or more it also prints the `--passes`, `--interval`, `--max-wait` and `--quiet-window` a
 real run would use.
@@ -109,7 +109,7 @@ The command polls the rating jobs itself, so exit `0` already covers them (the j
 `1` as "check again", not as a failed run, unless it comes with a traceback, usually naming
 `ApexRunError`: then a count of the journals or the jobs, or an Apex run, failed. (A read that only
 describes what the org shows prints "could not read" and does not change the exit code.) Contract is stated at the top of
-`scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
+`<skill_dir>/scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
 (`RLM_UsageOrchestrationController`, deployed with the optional tools in `unpackaged/post_utils`,
 so an org built with `utils` off lacks it) and for the flow `RLM_OrchestrateUsageManagement`. If a
 read does not find one (it is not there, or the running user cannot see it), the command names it,
@@ -187,6 +187,19 @@ worth knowing:
   `RLM_AccountUtilities` it deliberately runs *before* the savepoint: inside it, one
   later exception would roll back every usage row removed and the reset could never
   converge across reruns.
+
+## Which reset to use
+
+- **Clearing usage but keeping the assets** — only for a period **still open** (none settles yet):
+  `clearUsageData.apex` alone. It preserves `AssetRateCardEntry` by default —
+  those rows are created with the asset and are **not** recreated for an existing
+  one, so deleting them strands a rate-less asset. Set
+  `DELETE_ASSET_RATE_CARD_ENTRIES = true` only when reloading `qb-rates` or when
+  the assets are going away too.
+- **Re-testing the SAME period**: a usage clear is **not enough**.
+  Reset the account and rebuild the asset ([why](#why-a-usage-clear-is-not-enough)).
+- **Rebuilding assets from scratch**: `clearUsageData.apex` is **not enough** — it does **not** delete `Asset` records.
+  Use the full per-account reset (`RLM_AccountUtilities`, or Account Utilities in the org) first.
 
 ## Why a usage clear is not enough
 

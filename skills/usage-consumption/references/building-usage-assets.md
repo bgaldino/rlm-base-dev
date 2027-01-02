@@ -7,10 +7,10 @@ Usage rating can only run against assets holding entitlement buckets ("wallets")
 the interesting cases are **backdated** — purchased early enough that a billing period
 has actually ended. Producing that by hand takes minutes per account and is easy to
 get subtly wrong (a line starting today, a quote in the running user's currency
-instead of the account's). `scripts/build_quote_to_asset.py` produces it reproducibly.
+instead of the account's). `<skill_dir>/scripts/build_quote_to_asset.py` produces it reproducibly.
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <sf-alias> \
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <sf-alias> \
     --accounts "Infinitech,Kingsbridge Digital" \
     --sku QB-DB --start 2026-06-01 --end 2027-05-31
 ```
@@ -97,8 +97,8 @@ A commitment and its anchor are sold as **separate quotes**, assetized
 independently, then tied together through `UsageCmtAssetRelatedObj`:
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" --sku QB-DB-TOKEN
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" \
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> --accounts "<acct>" --sku QB-DB-TOKEN
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> --accounts "<acct>" \
     --sku QB-CMT-TKN-TIER --link-commitment QB-DB-TOKEN
 ```
 
@@ -124,7 +124,7 @@ stand alone — activation fails with *"the usage product is missing a binding
 instance"*. Bind it to an anchor asset that already exists on the account:
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" \
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> --accounts "<acct>" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
 
@@ -153,7 +153,7 @@ An anchor that is itself bound to the account can't be the pack's target: Place 
     the `Order` before setting `Status = Activated` (Billing isn't gating for these new-sale
     orders; in one measured run, amend/cancel/renew orders on 264 also needed the billing address
     and a bill-to contact, see `rlm-business-apis/references/backdated-asset-lifecycle.md`). The txn harness does
-    this (`skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py`). `scripts/build_quote_to_asset.py` has no
+    this (`skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py`). `<skill_dir>/scripts/build_quote_to_asset.py` has no
     address step; whether its path needs one hasn't been verified, given the Infinitech example
     shown above. If activation stops with this message, check the account's
     address first, then the order's Shipping fields.
