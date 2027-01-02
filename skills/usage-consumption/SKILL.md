@@ -163,7 +163,7 @@ For a real run whose arguments parsed (a refused one exits `2` before any job ch
 |---|---|
 | `0` | Journals aggregated **and** rating jobs finished — safe to verify a period past its wait |
 | `1` | Not ready: journals pending, rating jobs still running, or no pass ran |
-| `2` | Stalled, no job running: runs paused, a job failed, or (usually) the period closed before the usage was recorded |
+| `2` | Stalled, no job running: runs paused, a job failed, or (usually) the period closed before the usage was recorded. Or `sf` cannot be started |
 | `3` | Nothing started: the class or flow it calls was not found; the output names which |
 
 Treat exit `1` as "check again", not as a failed run, unless a traceback comes with it. A rating step that starts more than `--quiet-window` (default 60 seconds) after
