@@ -172,6 +172,10 @@ def _in_list(ids: List[str]) -> str:
     return ", ".join(f"'{soql_literal(i)}'" for i in sorted(set(ids)))
 
 
+def _is_id(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?", value) is not None
+
+
 def _missing_columns(exc: ExpressionSetClientError) -> List[str]:
     """The columns an ``INVALID_FIELD`` reply names as missing ("No such column 'X' on entity ...").
 
@@ -231,6 +235,12 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
     lines = pricing_data["SalesTransaction"]["SalesTransactionItem"]
     todo = [(n, line) for n, line in enumerate(lines, start=1)
             if not line.get("ProductSellingModel")]
+    bad_ids = [f"Line {n}: {key} {json.dumps(line[key])} is not a record id (15 or 18 letters "
+               f"and digits); set {key} to the record's id."
+               for n, line in todo for key in ("PricebookEntry", "Product", "Pricebook")
+               if line.get(key) and not _is_id(line[key])]
+    if bad_ids:  # before any query: a value goes into SOQL or is compared by its first 15 characters
+        return bad_ids
     pbe_ids = [str(line["PricebookEntry"]) for _, line in todo if line.get("PricebookEntry")]
     product_ids = [str(line["Product"]) for _, line in todo
                    if not line.get("PricebookEntry") and line.get("Product")]
@@ -244,19 +254,10 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
             by_pbe[str(r.get("Id"))[:15]] = r
     entries: List[Dict[str, Any]] = []
     if product_ids:
-        query = ("SELECT Product2Id, Pricebook2Id{}, ProductSellingModelId, "
-                 "ProductSellingModel.Name FROM PricebookEntry WHERE IsActive = true AND "
-                 f"ProductSellingModelId != null AND Product2Id IN ({_in_list(product_ids)})")
-        found = None
-        if multi_currency:  # the entry query has not shown a single-currency org
-            try:
-                found = transport.soql(query.format(", CurrencyIsoCode"))
-            except ExpressionSetClientError as exc:
-                # A single-currency org has no CurrencyIsoCode field: every entry is in its one currency.
-                if "CurrencyIsoCode" not in _missing_columns(exc):
-                    raise
-                multi_currency = False
-        entries = transport.soql(query.format("")) if found is None else found
+        entries, multi_currency = _select_entries(
+            transport, ["Product2Id", "Pricebook2Id", "ProductSellingModelId", "ProductSellingModel.Name"],
+            f"IsActive = true AND ProductSellingModelId != null AND Product2Id IN ({_in_list(product_ids)})",
+            with_currency=multi_currency)  # False once the entry query found a single-currency org
     problems: List[str] = []
     fix = "set ProductSellingModel (or PricebookEntry) on the line"
     for n, line in todo:

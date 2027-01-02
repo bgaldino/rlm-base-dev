@@ -3627,6 +3627,20 @@ def test_headless_fills_selling_model():
           "one product query, no retry without the currency, and it fails",
           rc == 1 and len(product_queries) == 1 and "CurrencyIsoCode" in product_queries[0]
           and "No such column 'ProductSellingModel.Name'" in err, (rc, made[0].queries, err))
+    del made[:]
+    bad = [{"Product": "{ProductId}"}, {"Product": {"Id": prod_a}}, {"PricebookEntry": "01u}"},
+           {"Product": prod_a, "Pricebook": pb[:15] + "extra"}, {"Product": prod_a + "\n"}]
+    try:
+        rc, sent, err = run(bad)
+    except Exception as exc:  # noqa: BLE001 - the failure this check is for
+        rc, err = f"raised {exc!r}", ""
+    errs = err.strip().splitlines()
+    check("an id that is not 15 or 18 letters and digits (a placeholder, an object, a brace, extra "
+          "text after a book id, a line break) stops with exit 2 and its line, before any query",
+          rc == 2 and made and not made[0].queries and len(errs) == 5
+          and all(e.startswith(f"Error: Line {n}: ") and "is not a record id" in e
+                  for n, e in enumerate(errs, start=1))
+          and "Line 4: Pricebook" in errs[3], (rc, err, made and made[0].queries))
     rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEDOFF")},
                          {"PricebookEntry": sid("01u", "PBEA1"), "Product": prod_b},
                          {"PricebookEntry": sid("01u", "PBEA3")},
@@ -3940,7 +3954,7 @@ def test_command_contract():
         "delete_expression_set": (by_set, "deletes"),
         "import_expression_set": (["--input-file", "DEFINITION"], "deletes"),
     }
-    files = {"REQUEST": {"header": {}, "lines": [{"Product": "01t"}]}, "OVERLAY": {"removeSteps": ["A"]},
+    files = {"REQUEST": {"header": {}, "lines": [{"Product": "01tSYN000000000AAA"}]}, "OVERLAY": {"removeSteps": ["A"]},
              "DEFINITION": {"apiName": "S", "name": "S", "usageType": "DefaultPricing", "versions": [
                  {"apiName": "S_V1", "rank": 1, "versionNumber": 1, "steps": []}]}}
     folder = Path(_client.__file__).parents[1]
