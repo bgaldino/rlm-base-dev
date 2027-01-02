@@ -510,6 +510,7 @@ python tests/doc_snapshot/test_snapshot_dev_guide.py    # stdlib only
 python tests/doc_snapshot/test_snapshot_site_guide.py   # stdlib only; fixtures in tests/fixtures/doc_snapshot_site/
 python tests/doc_snapshot/test_snapshot_guard.py        # needs PyYAML; fixtures in tests/fixtures/doc_snapshot_guard/
 python tests/doc_snapshot/test_doc_snapshot_presets.py  # needs PyYAML
+python tests/doc_snapshot/test_snapshot_attribution.py  # stdlib only
 ```
 
-All five run offline without a browser. `scripts/ai/pr_gate.py` runs them.
+All six run offline without a browser. `scripts/ai/pr_gate.py` runs them.
