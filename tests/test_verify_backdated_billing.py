@@ -22,8 +22,11 @@ import importlib.util
 import io
 import os
 import shlex
+import subprocess
 import sys
+import tempfile
 import types
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PATH = os.path.join(_HERE, "..", "skills", "usage-consumption", "scripts", "verify_backdated_billing.py")
@@ -676,5 +679,40 @@ for omitted, words in (("--asset and --order", ()), ("--order", ("--asset", ASSE
            (code == 2, "is blank" in err.getvalue(), read, writes), (False, False, ["Account"], []))
 expect("an account that is not found stops a dry run as it stops a real run",
        (lambda got: (got[0], got[3]))(dry_run("--scenario", "cancel", rows=[])), (1, []))
+
+# A date that is not on the calendar is refused like the other argument errors, not with a traceback.
+def without_sf(*argv, sf_mode=None):
+    """(exit code, stderr) of the real script on a PATH that holds no sf it can start."""
+    with tempfile.TemporaryDirectory() as path:
+        if sf_mode is not None:
+            Path(path, "sf").write_text("", encoding="utf-8")
+            Path(path, "sf").chmod(sf_mode)
+        done = subprocess.run([sys.executable, str(_PATH), *argv], cwd=path, capture_output=True, text=True,
+                              env={**os.environ, "PATH": path, "PYTHONDONTWRITEBYTECODE": "1"})
+    return done.returncode, done.stderr
+
+
+def one_line_about_sf(result):
+    """True when the run ended 2 with one line on stderr that names the sf CLI, and no traceback."""
+    code, err = result
+    return code == 2 and err.count("\n") == 1 and "sf CLI" in err and "Traceback" not in err
+
+
+ARGS = ("--target-org", "x", "--account", "A", "--scenario", "cancel")
+for value in ("2026-02-30", "2026-13-01", "abc"):
+    code, err = without_sf(*ARGS, "--effective", value)  # refused before any sf call
+    errors = [l for l in err.splitlines() if "error:" in l]
+    expect(f"an --effective of {value} is refused with one message and exit 2",
+           (code, errors, "Traceback" in err),
+           (2, ["verify_backdated_billing.py: error: --effective must be a calendar date as YYYY-MM-DD, "
+                f"got '{value}'"], False))
+
+for dry in ((), ("--dry-run",)):
+    result = without_sf(*ARGS, *dry)
+    expect(f"a missing sf is one line and exit 2 {' '.join(dry)}", (one_line_about_sf(result), result[1]),
+           (True, result[1]))
+    result = without_sf(*ARGS, *dry, sf_mode=0o644)
+    expect(f"an sf that is not executable is one line and exit 2 {' '.join(dry)}",
+           (one_line_about_sf(result), result[1]), (True, result[1]))
 
 sys.exit(harness.finish())

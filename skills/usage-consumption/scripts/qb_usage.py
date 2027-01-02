@@ -64,9 +64,10 @@ rather than being reported as success. Python then exits 1 too, with a traceback
 describes what the org shows (the lists of jobs and paused runs, the subscriber) does not
 end the command: it prints "could not read ..." and does not change the exit code.
 
-``audit`` returns 1 when it counts a problem and 0 when it counts none; ``report`` returns 0. In both, a query that
-fails prints "query failed: ..." and is read as no rows, so read the output and not the code alone. A refused
-argument is 2 in all three.
+``audit`` returns 1 when it counts a problem and 0 when it counts none. ``report`` returns 0, or 1 when a query
+failed: it prints what it could read and then how many failed. In both, a query that fails prints
+"query failed: ..." and is read as no rows, so for ``audit`` read the output and not the code alone. A refused
+argument is 2 in all three, and so is an ``sf`` CLI that cannot be started (one line on stderr).
 """
 import argparse
 import datetime
@@ -106,7 +107,7 @@ QB_USAGE_SKUS = [
 # sf CLI plumbing
 # ----------------------------------------------------------------------
 def soql_str(value):
-    """Quote a value as a SOQL string literal (scripts/soql_literal.py's rule).
+    """Quote a value as a SOQL string literal (_shared/soql_literal.py's rule).
 
     Account names legitimately contain apostrophes (O'Brien). Unescaped, the query
     fails, sf_query returns [], and the report shows "no buckets" instead of an
@@ -115,9 +116,21 @@ def soql_str(value):
     return soql_quote(value)
 
 
+def run_sf(command, **options):
+    """subprocess.run for every sf call here. An sf that cannot be started ends the command: one line, exit 2."""
+    try:
+        return subprocess.run(command, **options)
+    except OSError as exc:
+        if exc.filename != "sf":
+            raise
+        print(f"ERROR: cannot start the sf CLI (sf): {exc.strerror}. Check that it is installed and on PATH.",
+              file=sys.stderr)
+        sys.exit(2)  # also out of usage_tools_problems, which counts an OSError as one read it could not make
+
+
 def sf_rows(org, soql):
     """Run SOQL and return (records, None), or ([], why) when the read failed."""
-    proc = subprocess.run(
+    proc = run_sf(
         ["sf", "data", "query", "-q", soql, "--target-org", org, "--json"],
         capture_output=True, text=True,
         # Scratch orgs need this with CCI 4.10 + newer sf CLI, else INVALID_AUTH_HEADER.
@@ -131,10 +144,14 @@ def sf_rows(org, soql):
     return data["result"]["records"], None
 
 
+FAILED_QUERIES = []  # the SOQL of each sf_query that failed, which `report` counts for its exit code
+
+
 def sf_query(org, soql):
     """Run SOQL and return records, or [] with a message on failure."""
     rows, error = sf_rows(org, soql)
     if error is not None:
+        FAILED_QUERIES.append(soql)
         print(f"  query failed: {soql[:70]}\n    {error}")
     return rows
 
@@ -145,7 +162,7 @@ class ApexRunError(RuntimeError):
 
 
 def sf_apex(org, path):
-    proc = subprocess.run(
+    proc = run_sf(
         ["sf", "apex", "run", "--file", path, "--target-org", org],
         capture_output=True, text=True,
         env={**os.environ, "SF_TEMP_SHOW_SECRETS": "true"})
@@ -186,6 +203,7 @@ def nested(record, *path):
 # ----------------------------------------------------------------------
 def cmd_audit(args):
     org = args.target_org
+    print(f"org={org}")
     # Scoped to QB_USAGE_SKUS. Unscoped this pulled every usage product in the org,
     # so on a build that also carries q3/mfg data the loop evaluated those against
     # QuantumBit assumptions and could return a nonzero result for unrelated rows.
@@ -397,6 +415,8 @@ def overlaps_day(bucket, day):
 def cmd_report(args):
     org = args.target_org
     accounts = args.accounts or [None]
+    failed_before = len(FAILED_QUERIES)
+    print(f"org={org}")
 
     for acct in accounts:
         where_bucket = ("WHERE TransactionUsageEntitlement.Product.StockKeepingUnit IN "
@@ -506,6 +526,10 @@ def cmd_report(args):
               f"finished,\n    usually their period closed before the usage was recorded, and "
               f"then they NEVER rate.\n    `orchestrate` says whether a job is still running or "
               f"its runs are paused instead.")
+    failed = len(FAILED_QUERIES) - failed_before
+    if failed:
+        print(f"\n{failed} {'query' if failed == 1 else 'queries'} failed, so this report is incomplete.")
+        return 1
     return 0
 
 
@@ -615,7 +639,7 @@ def cmd_orchestrate(args):
     # Before anything is sent: without the class START_ORCH does not compile, and the
     # error names an unknown type, not what is missing or where it comes from.
     problems = usage_tools_problems(
-        org, env={**os.environ, "SF_TEMP_SHOW_SECRETS": "true"})
+        org, env={**os.environ, "SF_TEMP_SHOW_SECRETS": "true"}, run=run_sf)
     if problems:
         for problem in problems:
             print(f"  {problem}")

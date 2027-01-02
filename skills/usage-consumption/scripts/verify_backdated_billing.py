@@ -54,9 +54,9 @@ Org access: writes.
 Exit codes:
     0  the scenario passed; or --prepare-only built and invoiced the asset and printed the next command. A dry run's
        0 means only that the plan printed
-    1  a step, a read or a check failed, in a dry run too. Other input and setup failures also exit 1 today, such as
-       an impossible date, a missing sf CLI or no sign-in
-    2  an argument the parser refuses
+    1  a step, a read or a check failed, in a dry run too, as with no sign-in
+    2  a refused argument, such as a date that is not on the calendar, or an sf CLI that cannot be started (one
+       line on stderr)
 """
 import argparse
 import datetime as dt
@@ -1006,7 +1006,10 @@ def main():
     if args.scenario in SWAPS and not (args.to_sku or args.order or args.prepare_only):
         ap.error(f"--to-sku is required for {args.scenario}")
 
-    effective = dt.date.fromisoformat(args.effective) if args.effective else default_effective(TODAY)
+    try:
+        effective = dt.date.fromisoformat(args.effective) if args.effective else default_effective(TODAY)
+    except ValueError:
+        ap.error(f"--effective must be a calendar date as YYYY-MM-DD, got {args.effective!r}")
     if effective.day != 1:
         ap.error("--effective must be a 1st of the month, so billing periods align")
     if effective >= TODAY:
