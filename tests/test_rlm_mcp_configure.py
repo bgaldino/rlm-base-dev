@@ -1688,6 +1688,41 @@ def test_toolkit_assignment_read_back_passes_when_the_org_kept_it():
                for m in lines), lines
 
 
+def _lines_of(t):
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m),
+                              "error": lambda self, m: lines.append(m)})()
+    return lines
+
+
+def test_toolkit_assignment_passing_line_names_the_running_user_and_the_set():
+    # The line names what it compared: "running user" (or the aliases passed) and the set's API
+    # name, never a user or record id or a username.
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[{"success": True, "id": "0Pa1"}])
+    t = _assign_task(sf)
+    lines = _lines_of(t)
+    t._run_task()
+    passed = [m for m in lines if m.startswith("Read back after assigning:")]
+    assert passed == ["Read back after assigning: 1 user and permission set pair(s) held, for "
+                      "running user and set(s) force__HeadlessToolkitManage"], lines
+    assert not any(s in passed[0] for s in ("005U", "0PS0", "0Pa1", "u@example.com")), passed
+    # An explicit user_alias override is what was compared, so the line names that alias.
+    sf = _SfReturning([{"AssigneeId": "005A", "PermissionSetId": "0PS0"}],
+                      perms=[("HeadlessToolkitManage", "force")], results=[])
+    real_query = sf.query
+    sf.query = lambda soql: ({"totalSize": 1, "records": [{"Id": "005A", "PermissionSetAssignments": {
+        "records": [{"PermissionSetId": "0PS0"}]}}]} if "FROM User" in soql and "Alias IN ('ops')" in soql
+        else real_query(soql))
+    t = _assign_task(sf)
+    t.options["user_alias"] = ["ops"]
+    lines = _lines_of(t)
+    t._run_task()
+    passed = [m for m in lines if m.startswith("Read back after assigning:")]
+    assert passed and passed[0].endswith("for user alias(es) ops and set(s) force__HeadlessToolkitManage"), lines
+    assert "005A" not in passed[0], passed
+
+
 
 # ─── configure_salesforce_mcp_server is bound to the three rows ──────────────
 

@@ -1091,6 +1091,10 @@ class AssignPermissionSetsIfPresent(AssignPermissionSets):
         if missing:
             raise CommandException(
                 "Read back after assigning, not held: " + ", ".join(missing))
+        # Names the target compared, never an id or username: an explicit user_alias or api_names
+        # override retargets both the assignment and this check.
+        aliases = self.options.get("user_alias") or []
+        who = f"user alias(es) {', '.join(aliases)}" if aliases else "running user"
         self.logger.info(
             f"Read back after assigning: {len(users) * len(self._perm_ids)} user and permission set "
-            f"pair(s) held ({', '.join(sorted(self._perm_ids.values()))})")
+            f"pair(s) held, for {who} and set(s) {', '.join(sorted(self._perm_ids.values()))}")
