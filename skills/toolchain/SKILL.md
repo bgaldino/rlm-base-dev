@@ -200,7 +200,7 @@ the procedure and collect one report per machine.
   that fails the final check stays there. Each one that the script rebuilds gets its browser again;
   when that fails, the script only warns, and step 9 (`validate_setup`) decides, by the environment
   that the checkout uses.
-  `python tests/test_setup_ui.py` covers which environment a checkout uses.
+  `python tests/setup_ui/test_setup_ui.py` covers which environment a checkout uses.
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);

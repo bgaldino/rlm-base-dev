@@ -10,7 +10,7 @@ Robot Framework is stubbed in ``sys.modules``; the driver is a fake that answers
 helper's two scripts from a scripted sequence of page states on a fake clock, so no
 browser is started and nothing beyond the stdlib is needed.
 
-Run:  python tests/test_record_action_helper.py
+Run:  python tests/robot_resources/test_record_action_helper.py
 """
 import ast
 import importlib.util
@@ -20,9 +20,11 @@ import sys
 import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SRC = os.path.join(_HERE, "..", "robot", "rlm-base", "resources", "RecordActionHelper.py")
+_SRC = os.path.join(_HERE, "..", "..", "robot", "rlm-base", "resources", "RecordActionHelper.py")
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("record action helper")
 check = harness.check

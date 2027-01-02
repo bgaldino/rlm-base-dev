@@ -15,7 +15,7 @@ lines and SeleniumLibrary's "Opening url" INFO line). Mutation tests copy the ro
 protection off in the copy and require the scanner to find the leak, so a green run cannot mean
 "nothing was ever emitted".
 
-Run:  python tests/test_robot_session_url_logging.py     (needs robotframework and requests)
+Run:  python tests/robot_resources/test_robot_session_url_logging.py     (needs robotframework and requests)
 """
 import ast
 import base64
@@ -40,7 +40,7 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 
 
 def _load(name, path):

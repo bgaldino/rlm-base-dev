@@ -5,9 +5,9 @@ Covers what must hold without a live page: session material never reaches the ou
 file, a missing environment runs the Document Builder Robot suite with a warning (Revenue Insights
 warns and changes nothing), a Playwright failure never runs a suite, and a failure is worded so
 that the build harness does not repeat the step. The same code in a real browser:
-tests/test_setup_ui_browser.py.
+tests/setup_ui/test_setup_ui_browser.py.
 
-Run:  python tests/test_setup_ui.py
+Run:  python tests/setup_ui/test_setup_ui.py
 """
 import contextlib
 import importlib.util
@@ -25,7 +25,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 # Everything the two task modules import by name comes first: importing cumulusci empties the

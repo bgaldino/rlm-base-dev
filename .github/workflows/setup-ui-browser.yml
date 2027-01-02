@@ -15,7 +15,7 @@ on:
       - "scripts/scratch_password.py"
       - "scripts/sf_errors.py"
       - "scripts/ai/check_robot_session_urls.py"
-      - "tests/test_setup_ui_browser.py"
+      - "tests/setup_ui/test_setup_ui_browser.py"
       - ".github/workflows/setup-ui-browser.yml"
   workflow_dispatch:
 
@@ -55,4 +55,4 @@ jobs:
         run: python scripts/setup_ui/enable_document_builder.py --check
 
       - name: Run the browser suite
-        run: python tests/test_setup_ui_browser.py
+        run: python tests/setup_ui/test_setup_ui_browser.py

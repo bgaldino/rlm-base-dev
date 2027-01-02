@@ -1048,13 +1048,13 @@ CHECKS = [
                   # tests/test_run_as_probe.py checks the probe pins its class to this file's
                   # sourceApiVersion.
                   "sfdx-project.json",
-                  # Loaded by path (spec loader) from tests/test_robot_salesforce_api_auth.py,
+                  # Loaded by path (spec loader) from tests/robot_resources/test_robot_salesforce_api_auth.py,
                   # so the import-coverage rule cannot see it; named here so an edit to the
                   # library runs its auth suite. tests/toolchain/test_validate_setup_chrome.py loads the
                   # three Chrome helpers the same way and reads the two browser-open resources
                   # (every Chrome session must get the synthetic shadow fix);
-                  # tests/test_analytics_setup_helper.py loads AnalyticsSetupHelper.py and
-                  # tests/test_record_action_helper.py loads RecordActionHelper.py.
+                  # tests/robot_resources/test_analytics_setup_helper.py loads AnalyticsSetupHelper.py and
+                  # tests/robot_resources/test_record_action_helper.py loads RecordActionHelper.py.
                   "robot/rlm-base/resources/SalesforceAPI.py",
                   "robot/rlm-base/resources/AnalyticsSetupHelper.py",
                   "robot/rlm-base/resources/RecordActionHelper.py",
@@ -1217,8 +1217,8 @@ CHECKS = [
              "tests/test_skill_manifest_audit.py",
              "tests/test_report_org_needs.py",
              "tests/test_prepare_constraints_validation.py",
-             "tests/test_doc_snapshot_presets.py",
-             "tests/test_snapshot_guard.py",
+             "tests/doc_snapshot/test_doc_snapshot_presets.py",
+             "tests/doc_snapshot/test_snapshot_guard.py",
              "tests/test_workflow_policy.py",
              "tests/test_docker_publish.py",
              "tests/test_deploy_with_fragments.py",
@@ -1291,8 +1291,8 @@ CHECKS = [
                   "docs/features/git-commit-stamping.md", "tests/build_stamp/test_stamp_doc_examples.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
-                  "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
-                  "tests/test_snapshot_guard.py", "tests/fixtures/doc_snapshot_guard/",
+                  "scripts/doc_snapshot/", "tests/doc_snapshot/test_doc_snapshot_presets.py",
+                  "tests/doc_snapshot/test_snapshot_guard.py", "tests/fixtures/doc_snapshot_guard/",
                   # The workflow security policy (SHA pins, allowed owners, permissions, no
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
                   ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
@@ -1322,9 +1322,9 @@ CHECKS = [
         # The scratch org password is random and checked, and no setup step fills in the form for it. The
         # checks on the Apex script and on typing report a file, a line and a rule without quoting the line.
         name="scratch_org_password",
-        cmd=["python", "tests/test_scratch_org_password.py"],
+        cmd=["python", "tests/setup_ui/test_scratch_org_password.py"],
         triggers=["scripts/apex/setScratchOrgPassword.apex", "scripts/scratch_password.py", "scripts/setup_ui/",
-                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/test_scratch_org_password.py"],
+                  "robot/", "tasks/", "cumulusci.yml", "tests/_harness.py", "tests/setup_ui/test_scratch_org_password.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
@@ -1341,8 +1341,8 @@ CHECKS = [
         # The real SeleniumLibrary is a dependency so the suite can check its log-level slot
         # table against the installed signatures (it fails, not skips, without it under CI).
         name="robot_session_url_suite",
-        cmd=["python", "tests/test_robot_session_url_logging.py"],
-        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
+        cmd=["python", "tests/robot_resources/test_robot_session_url_logging.py"],
+        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/robot_resources/test_robot_session_url_logging.py",
                   # What SessionUrlGuard.py loads.
                   "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py"],
         # It also loads every setup-suite task module, one of which imports requests.
@@ -1497,10 +1497,10 @@ CHECKS = [
         # template or flag change selects it too; sf is stubbed, so no org is needed. It also
         # checks that the tracked post_ux manifest is one a clean checkout can deploy.
         name="ux_tool_suite",
-        cmd=["python", "-m", "pytest", "-q", "tests/test_ux_tool.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/ux/test_ux_tool.py"],
         triggers=["scripts/ux/", "templates/", "tasks/rlm_ux_assembly.py", "cumulusci.yml",
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
-                  "tests/test_ux_tool.py", "tests/_harness.py", "tests/conftest.py",
+                  "tests/ux/test_ux_tool.py", "tests/_harness.py", "tests/conftest.py",
                   "pyproject.toml", "unpackaged/post_ux/",
                   # the suite checks templates name none of these outside patches gated on their flag
                   "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/",
@@ -1533,11 +1533,11 @@ STDLIB_SUITES = [
     "tests/test_add_product_sentences.py",
     "tests/test_agent_launch_checks.py",
     "tests/test_agents_common.py",
-    "tests/test_analytics_setup_helper.py",
+    "tests/robot_resources/test_analytics_setup_helper.py",
     "tests/test_billing_flow_copies.py",
     "tests/test_billing_ledger_rules.py",
     "tests/test_bsg_modal_dates_source.py",
-    "tests/test_build_billing_ui_module.py",
+    "tests/ux/test_build_billing_ui_module.py",
     "tests/build_stamp/test_build_info_metadata.py",
     "tests/build_stamp/test_rlm_stamp_commit.py",
     "tests/test_build_quote_ramp_args.py",
@@ -1612,27 +1612,27 @@ STDLIB_SUITES = [
     "tests/test_qb_multicurrency_data.py",
     "tests/test_qb_usage_orchestrate.py",
     "tests/test_qb_usage_report.py",
-    "tests/test_record_action_helper.py",
+    "tests/robot_resources/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
     "tests/test_renewal_quotes_access.py",
     "tests/test_rlm_apex_file.py",
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
-    "tests/test_robot_salesforce_api_auth.py",
+    "tests/robot_resources/test_robot_salesforce_api_auth.py",
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
     "tests/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
-    "tests/test_setup_ui.py",
+    "tests/setup_ui/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/sfdmu/test_sfdmu_id_lookups.py",
     "tests/sfdmu/test_sfdmu_csv_line_endings.py",
     "tests/sfdmu/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
-    "tests/test_snapshot_attribution.py",
-    "tests/test_snapshot_dev_guide.py",
-    "tests/test_snapshot_help.py",
-    "tests/test_snapshot_site_guide.py",
+    "tests/doc_snapshot/test_snapshot_attribution.py",
+    "tests/doc_snapshot/test_snapshot_dev_guide.py",
+    "tests/doc_snapshot/test_snapshot_help.py",
+    "tests/doc_snapshot/test_snapshot_site_guide.py",
     "tests/test_sync_skill_copies.py",
     "tests/toolchain/test_toolchain_audit.py",
     "tests/test_ui_check.py",
@@ -1716,7 +1716,7 @@ CLAIMED_SUITES = _claimed_suites()
 # "nothing runs it" and "we decided not to run it" cannot be confused, and so neither can
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
-    "tests/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
+    "tests/setup_ui/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
                                       ".github/workflows/setup-ui-browser.yml runs it",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }

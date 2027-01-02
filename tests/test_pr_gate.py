@@ -394,7 +394,7 @@ check("every exclusion states a reason",
 # only mechanism that puts the decision in front of a reviewer. Laundering one from STDLIB_SUITES
 # into EXCLUDED_SUITES with a plausible-sounding reason was otherwise a green, silent edit.
 check("the set of suites held outside the gate is the reviewed one",
-      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh", "tests/test_setup_ui_browser.py"},
+      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh", "tests/setup_ui/test_setup_ui_browser.py"},
       "edit EXCLUDED_SUITES here and in pr_gate.py together: "
       f"{sorted(pr_gate.EXCLUDED_SUITES)}")
 check("no suite is both claimed and excluded",
@@ -555,6 +555,10 @@ def first_party_imports(suite):
     # harness change skip every check that runs a migrated suite outside the `tests/` triggers.
     here = os.path.dirname(suite)
     found |= {os.path.join(here, m.replace(".", "/") + ".py") for m in named}
+    # A suite in an area folder (tests/<area>/<name>.py) puts tests/ on sys.path itself, so its
+    # `from _harness import Harness` is still tests/_harness.py, one level up from the suite.
+    if here.replace(os.sep, "/").startswith("tests/"):
+        found |= {"tests/" + m.replace(".", "/") + ".py" for m in named}
     # Or under scripts/: the shared helpers are imported by plain name with scripts/ on sys.path
     # (`from sf_errors import x`), the form scripts/ai/check_helper_imports.py asks for.
     found |= {"scripts/" + m.replace(".", "/") + ".py" for m in named}
@@ -579,8 +583,11 @@ check("that rule can see an uncovered import, rather than passing because the tr
       >= {"tasks/rlm_expression_set_connect.py"})
 check("that rule also sees a module beside the suite (`from _harness import Harness` is "
       "tests/_harness.py), so a harness change selects every check that runs a suite importing it",
-      "tests/_harness.py" in first_party_imports("tests/test_manage_flows.py"),
-      sorted(first_party_imports("tests/test_manage_flows.py")))
+      "tests/_harness.py" in first_party_imports("tests/test_manage_flows.py")
+      # and from a suite in an area folder, where the harness is one level up
+      and "tests/_harness.py" in first_party_imports("tests/doc_snapshot/test_snapshot_guard.py"),
+      sorted(first_party_imports("tests/test_manage_flows.py")
+             | first_party_imports("tests/doc_snapshot/test_snapshot_guard.py")))
 check("that rule sees a module a suite loads dynamically: load(\"x\"), import_module and a spec loader",
       first_party_imports("tests/test_soql_option_hardening.py")
       >= {"tasks/rlm_currency.py", "tasks/rlm_test_agents.py", "tasks/rlm_validate_setup.py"}
@@ -4370,7 +4377,7 @@ NOT_INPUTS = {
         # this passed locally and failed in CI until it was declared.
         ".git/config.worktree": "the per-worktree config of the same throwaway repo (todo 237)",
     },
-    "tests/test_setup_ui.py": {
+    "tests/setup_ui/test_setup_ui.py": {
         "robot/rlm-base/tests": "named only to assert the Revenue Insights task never runs a Robot suite",
     },
     "tests/test_build_skills_zip.py": {

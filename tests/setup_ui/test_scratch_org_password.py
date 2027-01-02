@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The build gives each scratch org a random password that nothing logs, returns, keeps or types.
 
-    python tests/test_scratch_org_password.py
+    python tests/setup_ui/test_scratch_org_password.py
 
 No org. The checks on the Apex script, on cumulusci.yml and on typing name a file and a rule, and do
 not quote what is there: a line that breaks a rule can hold a password, and the output of this suite
@@ -20,9 +20,10 @@ import types
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
-sys.path.insert(0, str(REPO / "tests"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 sys.path.append(str(REPO / "scripts"))
 
 from tasks import robot_utils  # noqa: E402  (these two before cumulusci, which hides the folder)

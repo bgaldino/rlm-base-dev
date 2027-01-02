@@ -4,11 +4,11 @@
 Not part of pr_gate.py, whose environment has no Playwright. .github/workflows/setup-ui-browser.yml
 runs it on a pull request that changes what it covers. By hand:
 
-    .venv-ui/bin/python tests/test_setup_ui_browser.py
+    .venv-ui/bin/python tests/setup_ui/test_setup_ui_browser.py
 
 A request handler inside the browser answers for the org's hosts: a sign-in page that moves on to
 the Setup domain, and two Setup pages whose switches have the names and nesting of the real ones.
-Offline tests of the same code are in tests/test_setup_ui.py.
+Offline tests of the same code are in tests/setup_ui/test_setup_ui.py.
 """
 import json
 import sys
@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO / "scripts" / "setup_ui"), str(REPO / "scripts" / "ai")]
 import check_robot_session_urls as scanner  # noqa: E402
 import enable_document_builder as step  # noqa: E402
