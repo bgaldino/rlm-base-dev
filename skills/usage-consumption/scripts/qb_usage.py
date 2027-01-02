@@ -64,9 +64,10 @@ rather than being reported as success. Python then exits 1 too, with a traceback
 describes what the org shows (the lists of jobs and paused runs, the subscriber) does not
 end the command: it prints "could not read ..." and does not change the exit code.
 
-``audit`` returns 1 when it counts a problem and 0 when it counts none; ``report`` returns 0. In both, a query that
-fails prints "query failed: ..." and is read as no rows, so read the output and not the code alone. A refused
-argument is 2 in all three.
+``audit`` returns 1 when it counts a problem and 0 when it counts none. ``report`` returns 0, or 1 when a query
+failed: it prints what it could read and then how many failed. In both, a query that fails prints
+"query failed: ..." and is read as no rows, so for ``audit`` read the output and not the code alone. A refused
+argument is 2 in all three, and so is an ``sf`` CLI that cannot be started (one line on stderr).
 """
 import argparse
 import datetime
@@ -131,10 +132,14 @@ def sf_rows(org, soql):
     return data["result"]["records"], None
 
 
+FAILED_QUERIES = []  # the SOQL of each sf_query that failed, which `report` counts for its exit code
+
+
 def sf_query(org, soql):
     """Run SOQL and return records, or [] with a message on failure."""
     rows, error = sf_rows(org, soql)
     if error is not None:
+        FAILED_QUERIES.append(soql)
         print(f"  query failed: {soql[:70]}\n    {error}")
     return rows
 
@@ -186,6 +191,7 @@ def nested(record, *path):
 # ----------------------------------------------------------------------
 def cmd_audit(args):
     org = args.target_org
+    print(f"org={org}")
     # Scoped to QB_USAGE_SKUS. Unscoped this pulled every usage product in the org,
     # so on a build that also carries q3/mfg data the loop evaluated those against
     # QuantumBit assumptions and could return a nonzero result for unrelated rows.
@@ -397,6 +403,8 @@ def overlaps_day(bucket, day):
 def cmd_report(args):
     org = args.target_org
     accounts = args.accounts or [None]
+    failed_before = len(FAILED_QUERIES)
+    print(f"org={org}")
 
     for acct in accounts:
         where_bucket = ("WHERE TransactionUsageEntitlement.Product.StockKeepingUnit IN "
@@ -506,6 +514,10 @@ def cmd_report(args):
               f"finished,\n    usually their period closed before the usage was recorded, and "
               f"then they NEVER rate.\n    `orchestrate` says whether a job is still running or "
               f"its runs are paused instead.")
+    failed = len(FAILED_QUERIES) - failed_before
+    if failed:
+        print(f"\n{failed} {'query' if failed == 1 else 'queries'} failed, so this report is incomplete.")
+        return 1
     return 0
 
 
