@@ -41,6 +41,7 @@ BROWSERS_VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
 SETUP_COMMAND = "cci task run validate_setup -o auto_fix_ui true"
 _ANY_SCRIPT = "scripts/setup_ui/enable_document_builder.py"  # every script there takes --check
 _NOT_INSTALLED = 3  # the exit code of --check when something has to be installed
+_WRONG_BROWSER = 4  # and when the browser that CHROME_BINARY names does not start
 
 _BORROWED = "in the main checkout's environment"
 _LINKED = ".venv-ui is a link to another folder"
@@ -50,11 +51,12 @@ READY, MISSING, BROKEN = "ready", "missing", "broken"
 
 class Detail(str):
     """What ``check_setup_ui`` says, and which environment it looked at, so that no one reads that
-    from the text: ``borrowed`` is the main checkout's, ``link`` says this checkout's ``.venv-ui`` is one."""
+    from the text: ``borrowed`` is the main checkout's, ``link`` says this checkout's ``.venv-ui`` is one,
+    ``wrong_browser`` that only the browser named by CHROME_BINARY did not start."""
 
-    def __new__(cls, text: str, borrowed: bool = False, link: bool = False) -> "Detail":
+    def __new__(cls, text: str, borrowed: bool = False, link: bool = False, wrong_browser: bool = False) -> "Detail":
         detail = super().__new__(cls, text)
-        detail.borrowed, detail.link = borrowed, link
+        detail.borrowed, detail.link, detail.wrong_browser = borrowed, link, wrong_browser
         return detail
 
 
@@ -131,7 +133,7 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
     # Its own message is the first line it prints; a Python error's is the last line on stderr.
     detail = (result.stdout.strip().splitlines()[:1] or result.stderr.strip().splitlines()[-1:] or ["no output"])[0]
     state = {0: READY, _NOT_INSTALLED: MISSING}.get(result.returncode, BROKEN)
-    return state, Detail(detail + whose, borrowed, link)
+    return state, Detail(detail + whose, borrowed, link, result.returncode == _WRONG_BROWSER)
 
 
 def _is_main_checkouts(repo_root: Path, folder: str) -> bool:
@@ -144,7 +146,7 @@ def _is_main_checkouts(repo_root: Path, folder: str) -> bool:
 
 def wrong_browser(detail: str) -> bool:
     """``--check`` started the browser that CHROME_BINARY names, and only that failed."""
-    return "named by CHROME_BINARY" in detail
+    return getattr(detail, "wrong_browser", False)
 
 
 def is_borrowed(detail: str) -> bool:

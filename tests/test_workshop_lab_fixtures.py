@@ -601,8 +601,9 @@ def test_the_plan_does_not_print_the_callers_org():
             fx.build_fixture(None, None, None, fx.FIXTURES_BY_KEY["lab6-ramp"], org)
     finally:
         fx.subprocess.run, fx.precheck = real_run, real_precheck
-    equal("the real build is started for the caller's org", started,
-          [fx.ramp_command(sys.executable, org, dt.date.today())])
+    # Read from the argv itself: comparing with ramp_command would pass whatever that puts there.
+    equal("the real build is started for the caller's org",
+          [cmd[cmd.index("--target-org") + 1] for cmd in started], [org])
 
 
 def test_post_build_timeout_names_the_missing_products():

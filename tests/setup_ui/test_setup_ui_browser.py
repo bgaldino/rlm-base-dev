@@ -285,7 +285,7 @@ class SetupUiBrowserTest(unittest.TestCase):
         browser.chmod(0o755)
         with mock.patch.dict("os.environ", {"CHROME_BINARY": str(browser)}), mock.patch("builtins.print") as printed, \
                 mock.patch.object(setup_page, "LAUNCH_SECONDS", 2):
-            self.assertEqual(setup_page.check_installed(), 1)
+            self.assertEqual(setup_page.check_installed(), 4)
         line, = printed.call_args.args
         self.assertIn("named by CHROME_BINARY did not start", line)
         self.assertNotIn("\n", line)
