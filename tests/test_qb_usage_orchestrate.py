@@ -21,8 +21,10 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -539,8 +541,8 @@ code, out, _ = run(fake, passes=1)
 check("a run with nothing missing asked once, for the org it was given",
       [c[0] for c in fake.needs_checks] == ["x"] and code == 0, f"{fake.needs_checks} code={code}")
 _, extra, options = fake.needs_checks[0]
-check("for the default flow, with the environment its other reads use",
-      extra == () and set(options) == {"env"}
+check("for the default flow, with the environment its other reads use and the one way this script runs sf",
+      extra == () and set(options) == {"env", "run"} and options["run"] is qb.run_sf
       and options["env"].get("SF_TEMP_SHOW_SECRETS") == "true", f"{extra} {sorted(options)}")
 
 fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE],
@@ -917,5 +919,18 @@ for command in ("audit", "report", "orchestrate"):
     got = first_org_sent(command)
     check(f"{command}'s real handler sends the --target-org value with its first query",
           got == (["given-org"], "FirstQuery"), repr(got))
+
+print("sf cannot be started")
+SCRIPT = REPO / "skills/usage-consumption/scripts/qb_usage.py"
+for dry in ((), ("--dry-run",)):
+    # The check for the Apex class and the flow runs first and counts a read it could not make as neither found
+    # nor missing, so a missing sf has to end the command there.
+    with tempfile.TemporaryDirectory() as empty:
+        done = subprocess.run([sys.executable, str(SCRIPT), "orchestrate", "--target-org", "x", *dry], cwd=empty,
+                              capture_output=True, text=True,
+                              env={**os.environ, "PATH": empty, "PYTHONDONTWRITEBYTECODE": "1"})
+    check(f"orchestrate {' '.join(dry)}: a missing sf is one line and exit 2",
+          done.returncode == 2 and done.stderr.count("\n") == 1 and "sf CLI" in done.stderr
+          and "Traceback" not in done.stderr, f"{done.returncode} {done.stderr[-600:]}")
 
 sys.exit(harness.finish())

@@ -28,7 +28,7 @@
 // not a consumption target: journals uploaded to a commit asset stay Pending
 // forever. Resource codes differ per anchor, so the profile is expressed per SKU.
 //
-// Then: skills/usage-consumption/scripts/qb_usage.py orchestrate, then scripts/apex/validateRatedUsage.apex.
+// Then: the usage-consumption skill's qb_usage.py orchestrate, then validateRatedUsage.apex.
 
 public class UsageConsumeException extends Exception {}
 

@@ -13,7 +13,10 @@ import contextlib
 import datetime
 import importlib.util
 import io
+import os
+import subprocess
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -30,6 +33,8 @@ check = harness.check
 spec = importlib.util.spec_from_file_location("qb_usage", REPO / "skills/usage-consumption/scripts/qb_usage.py")
 qb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qb)
+real_sf_query = qb.sf_query  # the checks below put fakes in its place
+SCRIPT = REPO / "skills/usage-consumption/scripts/qb_usage.py"
 
 
 def bucket(bid, parent, code, start, end, balance, consumed):
@@ -156,6 +161,93 @@ check("and the bound assets looked up", bound.endswith(" AND Account.Name = 'Kin
 _, soql, bound = run_rated(["001A"], ["O'Brien"])
 check("an apostrophe in the account name is escaped in both queries",
       all(q.endswith("Account.Name = 'O\\'Brien'") for q in (soql, bound)), soql + bound)
+
+print("org line and exit code")
+
+
+def run_command(command, fail=(), rows=True):
+    """(exit code, printed lines) with sf_rows faked: a query that reads from a name in `fail` is refused."""
+    def fake_rows(org, soql):
+        if any(f"FROM {name} " in soql for name in fail):
+            return [], "INVALID_SESSION_ID"
+        if "COUNT(Id)" in soql:
+            return [{"c": 0}], None
+        return [dict(b) for b in BUCKETS] if rows and "FROM UsageEntitlementBucket" in soql else [], None
+    real_rows, qb.sf_rows, qb.sf_query = qb.sf_rows, fake_rows, real_sf_query
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            code = command(types.SimpleNamespace(target_org="my-alias", accounts=None, as_of=None))
+    finally:
+        qb.sf_rows = real_rows
+    return code, out.getvalue().splitlines()
+
+
+code, lines = run_command(qb.cmd_report)
+check("report: every query answers with rows, exit 0", code == 0 and any("MONTHLY" in l for l in lines),
+      f"{code} {lines}")
+check("report names the org on its first line", lines[0] == "org=my-alias", str(lines[:3]))
+code, lines = run_command(qb.cmd_report, rows=False)
+check("report: every query answers with no rows, exit 0", code == 0 and not any("failed" in l for l in lines),
+      f"{code} {lines}")
+code, lines = run_command(qb.cmd_report, fail=("UsageRatableSummary",))
+check("report: one failed query, exit 1", code == 1, f"{code} {lines}")
+check("and the last line says how many failed", lines[-1] == "1 query failed, so this report is incomplete.",
+      str(lines[-3:]))
+check("and the rest of the report is still printed",
+      any("MONTHLY" in l for l in lines) and any("rated summaries" in l for l in lines), str(lines))
+code, lines = run_command(qb.cmd_report, fail=("UsageEntitlementBucket", "TransactionJournal"))
+check("two failed queries are counted", code == 1 and lines[-1] == "2 queries failed, so this report is incomplete.",
+      f"{code} {lines[-3:]}")
+code, lines = run_command(qb.cmd_report)
+check("an earlier run's failures are not counted again", code == 0, f"{code} {lines[-3:]}")
+code, lines = run_command(qb.cmd_audit)
+check("audit names the org on its first line", lines[0] == "org=my-alias", str(lines[:3]))
+check("audit's exit is as before: 1 with no usage products", code == 1, str(code))
+
+print("sf cannot be started")
+def without_sf(*argv, sf_mode=None):
+    """(exit code, stderr) of the real script on a PATH that holds no sf it can start."""
+    with tempfile.TemporaryDirectory() as path:
+        if sf_mode is not None:
+            Path(path, "sf").write_text("", encoding="utf-8")
+            Path(path, "sf").chmod(sf_mode)
+        done = subprocess.run([sys.executable, str(SCRIPT), *argv], cwd=path, capture_output=True, text=True,
+                              env={**os.environ, "PATH": path, "PYTHONDONTWRITEBYTECODE": "1"})
+    return done.returncode, done.stderr
+
+
+def one_line_about_sf(result):
+    """True when the run ended 2 with one line on stderr that names the sf CLI, and no traceback."""
+    code, err = result
+    return code == 2 and err.count("\n") == 1 and "sf CLI" in err and "Traceback" not in err
+
+
+check("report: a missing sf is one line and exit 2", one_line_about_sf(without_sf("report", "--target-org", "x")),
+      str(without_sf("report", "--target-org", "x")))
+check("audit: a missing sf is one line and exit 2", one_line_about_sf(without_sf("audit", "--target-org", "x")),
+      str(without_sf("audit", "--target-org", "x")))
+check("an sf that may not be run is the same case",
+      one_line_about_sf(without_sf("report", "--target-org", "x", sf_mode=0o644)),
+      str(without_sf("report", "--target-org", "x", sf_mode=0o644)))
+
+
+def raised_by_sf_rows(filename):
+    """What sf_rows raises when starting the process fails for the file `filename`."""
+    def fail(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", filename)
+    real_run, subprocess.run = subprocess.run, fail
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            qb.sf_rows("o", "SELECT 1")
+    except BaseException as exc:  # noqa: B036 - SystemExit is the case under test
+        return type(exc)
+    finally:
+        subprocess.run = real_run
+
+
+check("only sf itself is reported that way: another missing file is raised as before",
+      raised_by_sf_rows("/tmp/other") is FileNotFoundError, str(raised_by_sf_rows("/tmp/other")))
 
 print("validator size")
 for name in ("validateRatedUsage", "validateMulticurrencyRates"):
