@@ -5,7 +5,7 @@ The detector tells a person which "doors" (knowledge, workstation, build) their 
 opens. It must never raise, never sign in or install, and never print org details, so each
 group injects `run` and `which` and pins one of those promises.
 
-Run: python tests/test_detect_doors.py   (stdlib only; no org, no network, no real subprocess)
+Run: python tests/skills/setup-tiers/test_detect_doors.py   (stdlib only; no org, no network, no real subprocess)
 """
 
 import ast
@@ -22,8 +22,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+HERE = Path(__file__).resolve().parent.parent.parent
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 from _harness import Harness  # noqa: E402
 
 SCRIPT = HERE.parent / "skills" / "setup-tiers" / "scripts" / "detect_doors.py"

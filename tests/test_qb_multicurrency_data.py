@@ -2,7 +2,7 @@
 """Offline invariant tests for the QuantumBit multicurrency usage-rating data.
 
 Self-contained — no pytest required (matches this repo's lightweight test
-convention; see tests/test_context_plan_validator.py). Run from the repo root
+convention; see tests/skills/context-service/test_context_plan_validator.py). Run from the repo root
 with base Python:
 
     python tests/test_qb_multicurrency_data.py

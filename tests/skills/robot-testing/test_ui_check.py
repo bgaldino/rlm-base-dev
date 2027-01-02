@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for skills/robot-testing/scripts/ui_check.py: no browser, org or network.
 
-Run:  python tests/test_ui_check.py
+Run:  python tests/skills/robot-testing/test_ui_check.py
 """
 import contextlib
 import importlib.util
@@ -16,7 +16,7 @@ import warnings
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("ui_check", ROOT / "skills/robot-testing/scripts/ui_check.py")
 ui_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ui_check)

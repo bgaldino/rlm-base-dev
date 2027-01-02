@@ -1,6 +1,6 @@
 """Tests for skills/implementation-planning/scripts/ledger.py (standard library only).
 
-    python tests/test_implementation_planning_ledger.py
+    python tests/skills/implementation-planning/test_implementation_planning_ledger.py
 
 Builds a synthetic plan and blind plan shaped like the template, then checks every
 origin, recording, re-init and the scorecard, and that each refusal can happen.
@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = (Path(__file__).resolve().parent.parent
+SCRIPT = (Path(__file__).resolve().parent.parent.parent.parent
           / "skills/implementation-planning/scripts/ledger.py")
 
 BLIND = """# Example on Revenue Cloud — Build Plan

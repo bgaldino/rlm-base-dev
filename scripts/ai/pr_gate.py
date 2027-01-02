@@ -1045,7 +1045,7 @@ CHECKS = [
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
-                  # tests/test_run_as_probe.py checks the probe pins its class to this file's
+                  # tests/skills/apex-security-hardening/test_run_as_probe.py checks the probe pins its class to this file's
                   # sourceApiVersion.
                   "sfdx-project.json",
                   # Loaded by path (spec loader) from tests/robot_resources/test_robot_salesforce_api_auth.py,
@@ -1102,9 +1102,9 @@ CHECKS = [
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py",
                   "skills/document-generation/scripts/",
-                  # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
+                  # tests/skills/document-generation/test_docgen_context_tooling.py covers the template command and the DPE link.
                   "skills/context-service/scripts/",
-                  "tests/test_docgen_context_tooling.py",
+                  "tests/skills/document-generation/test_docgen_context_tooling.py",
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tasks/rlm_create_persona_user.py",
                   "tasks/rlm_deploy_expression_sets.py",
@@ -1130,7 +1130,7 @@ CHECKS = [
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/rlm_community.py",
                   "skills/expression-sets/scripts/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
-                  # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
+                  # tests/skills/cci-orchestration/test_empty_recycle_bin.py checks this page's object names and refusal codes.
                   "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
@@ -1147,7 +1147,7 @@ CHECKS = [
                   "skills/robot-testing/scripts/", "scripts/session_url.py",
                   "tests/test_approval_email_templates.py",
                   "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
-                  "tests/test_empty_recycle_bin.py",
+                  "tests/skills/cci-orchestration/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
                   "tests/test_rlm_cml_validate.py",
@@ -1350,18 +1350,18 @@ CHECKS = [
     ),
     dict(
         name="docgen_suite",
-        # Two pytest-style suites, one directly under tests/ and one in tests/metadata/ (the harness
+        # Two pytest-style suites, one in tests/skills/document-generation/ and one in tests/metadata/ (the harness
         # directories below hold ~30 more). The first's tests are methods of `class Test…` bodies and
         # the second's are plain pytest functions, so both are invoked through pytest; each `__main__`
         # hands its file to pytest.main, so running a file directly with `python` works too (before
         # that, a direct run exited 0 having run nothing).
         # test_docgen_template_tokens.py compares the shipped templates with their data mappers.
-        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/metadata/test_docgen_template_tokens.py"],
+        cmd=["python", "-m", "pytest", "-q", "tests/skills/document-generation/test_docgen_helpers.py", "tests/metadata/test_docgen_template_tokens.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: the template generate and manage scripts import it for their sf failure text.
         triggers=["skills/document-generation/scripts/",
-                  "tests/test_docgen_helpers.py", "tests/metadata/test_docgen_template_tokens.py",
+                  "tests/skills/document-generation/test_docgen_helpers.py", "tests/metadata/test_docgen_template_tokens.py",
                   "unpackaged/post_docgen/", "unpackaged/post_manufacturing_docgen/", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py", "scripts/sf_token.py"],
         deps=["pytest"], gating=True,
@@ -1560,7 +1560,7 @@ STDLIB_SUITES = [
     "tests/test_check_skill_staleness.py",
     "tests/test_check_sfdmu_layering.py",
     "tests/sfdmu/test_sfdmu_lookup_links.py",
-    "tests/test_sfdmu_product_view.py",
+    "tests/skills/sfdmu-data-plans/test_sfdmu_product_view.py",
     "tests/metadata/test_mfg_billing_names.py",
     "tests/metadata/test_mfg_flow_faults.py",
     "tests/metadata/test_mfg_component_names.py",
@@ -1568,33 +1568,33 @@ STDLIB_SUITES = [
     "tests/test_amend_past_date_confirm.py",
     "tests/test_new_quote_flow.py",
     "tests/test_asset_lifecycle_flows.py",
-    "tests/test_check_classification_attrs.py",
+    "tests/skills/product-catalog-loading/test_check_classification_attrs.py",
     "tests/test_managed_assets_refusal.py",
     "tests/test_claude_hooks.py",
-    "tests/test_cml_tool.py",
+    "tests/skills/constraint-models/test_cml_tool.py",
     "tests/test_commit_signatures.py",
     "tests/test_configure_product_discovery_settings.py",
     "tests/test_configure_revenue_settings_guard.py",
-    "tests/test_context_apply.py",
-    "tests/test_context_delete.py",
-    "tests/test_context_filter_script.py",
-    "tests/test_context_payload.py",
-    "tests/test_context_plan_validator.py",
-    "tests/test_context_runtime.py",
+    "tests/skills/context-service/test_context_apply.py",
+    "tests/skills/context-service/test_context_delete.py",
+    "tests/skills/context-service/test_context_filter_script.py",
+    "tests/skills/context-service/test_context_payload.py",
+    "tests/skills/context-service/test_context_plan_validator.py",
+    "tests/skills/context-service/test_context_runtime.py",
     "tests/sfdmu/test_currency_prices.py",
     "tests/sfdmu/test_currency_refresh.py",
-    "tests/test_decision_tables_client.py",
-    "tests/test_decision_tables_toolkit.py",
+    "tests/skills/decision-tables/test_decision_tables_client.py",
+    "tests/skills/decision-tables/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
-    "tests/test_detect_doors.py",
+    "tests/skills/setup-tiers/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
-    "tests/test_dpe_scripts.py",
-    "tests/test_expression_sets_toolkit.py",
+    "tests/skills/data-processing-engine/test_dpe_scripts.py",
+    "tests/skills/expression-sets/test_expression_sets_toolkit.py",
     "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
-    "tests/test_implementation_planning_ledger.py",
+    "tests/skills/implementation-planning/test_implementation_planning_ledger.py",
     "tests/test_large_stx_favorites.py",
     "tests/test_manage_expression_sets_constraint_activation.py",
     "tests/test_manage_expression_sets_filters.py",
@@ -1602,7 +1602,7 @@ STDLIB_SUITES = [
     "tests/test_mcp_scripts_security.py",
     "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
-    "tests/test_org_truth.py",
+    "tests/skills/implementation-planning/test_org_truth.py",
     "tests/script_tools/test_output_root.py",
     "tests/test_patch_liable_summary_dpe.py",
     "tests/sfdmu/test_post_process_extraction.py",
@@ -1620,7 +1620,7 @@ STDLIB_SUITES = [
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
     "tests/robot_resources/test_robot_salesforce_api_auth.py",
-    "tests/test_run_as_probe.py",
+    "tests/skills/apex-security-hardening/test_run_as_probe.py",
     "tests/script_tools/test_script_soql_literal.py",
     "tests/script_tools/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
@@ -1636,7 +1636,7 @@ STDLIB_SUITES = [
     "tests/doc_snapshot/test_snapshot_site_guide.py",
     "tests/test_sync_skill_copies.py",
     "tests/toolchain/test_toolchain_audit.py",
-    "tests/test_ui_check.py",
+    "tests/skills/robot-testing/test_ui_check.py",
     "tests/toolchain/test_update_toolchain_cci.py",
     "tests/toolchain/test_update_toolchain_node.py",
     "tests/toolchain/test_update_toolchain_setup_ui.py",
@@ -1655,8 +1655,8 @@ STDLIB_SUITES = [
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
     "tests/test_approval_email_templates.py",
-    "tests/test_docgen_context_tooling.py",
-    "tests/test_empty_recycle_bin.py",
+    "tests/skills/document-generation/test_docgen_context_tooling.py",
+    "tests/skills/cci-orchestration/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
     "tests/test_rlm_cml_import_failure.py",
     "tests/test_rlm_cml_validate.py",
