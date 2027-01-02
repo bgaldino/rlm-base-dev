@@ -8,6 +8,7 @@ performs when run as a script.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -65,3 +66,19 @@ def _no_real_cci_flag_verification(monkeypatch):
 
 # The Organization.Id the stubbed `sf org display` reports for every alias.
 STUB_ORG_ID = "00D00000000000ZAAA"
+
+
+@pytest.fixture
+def cumulusci_skips_the_delete() -> list[str]:
+    """A command with which CumulusCI's own code logs that it skips a delete, for an org that is a stand-in.
+
+    In a process of its own: importing CumulusCI empties the path of this repository's `tasks` package.
+    """
+    if importlib.util.find_spec("cumulusci") is None:
+        pytest.skip("needs CumulusCI, for its own text")
+    return [sys.executable, "-c", (
+        "import logging\nfrom types import SimpleNamespace\nfrom cumulusci.cli.logger import init_logger\n"
+        "from cumulusci.core.config.scratch_org_config import ScratchOrgConfig\ninit_logger()\n"
+        "org = SimpleNamespace(created=False, logger=logging.getLogger('cumulusci'))\n"
+        "ScratchOrgConfig.delete_org(org)\n"
+    )]

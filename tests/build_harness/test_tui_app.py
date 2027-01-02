@@ -6,6 +6,7 @@ import asyncio
 import importlib.util
 import os
 import queue
+import shlex
 import signal
 import subprocess
 import sys
@@ -109,7 +110,7 @@ def test_the_run_files_never_hold_the_org_password(tmp_path, monkeypatch) -> Non
 def test_stop_and_exit_deletes_only_orgs_created_in_run(monkeypatch) -> None:
     manager = app.BuildManagerApp()
     manager._active_org_alias = "existing-org"
-    manager._org_created_in_run = False
+    manager.org_created_in_run = False
     deleted_aliases: list[str] = []
     exits: list[bool] = []
     notices: list[str] = []
@@ -191,6 +192,36 @@ def test_a_delete_that_cumulusci_skipped_is_not_reported_as_done(monkeypatch) ->
     _, manager, notices = _delete(monkeypatch, stdout="Skipping org deletion: the scratch org does not exist.")
     assert manager.org_not_deleted == "demo"
     assert len(notices) == 1 and notices[0].startswith("Could not confirm that 'demo' was deleted: CumulusCI has no record")
+
+
+@pytest.mark.parametrize("columns", [22, 27, 80])
+def test_a_skipped_delete_is_recognised_at_any_terminal_width(monkeypatch, cumulusci_skips_the_delete, columns) -> None:
+    """CumulusCI wraps its log lines, also inside a word, at the width it is given."""
+    monkeypatch.setenv("COLUMNS", str(columns))
+    manager = app.BuildManagerApp()
+    monkeypatch.setattr(manager, "notify", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(app.subprocess, "run", lambda _command, **kwargs: (
+        _run_process(cumulusci_skips_the_delete, **kwargs)))
+    manager.org_not_deleted = "demo"
+    manager._delete_scratch_org("demo")
+    assert manager.org_not_deleted == "demo"
+    assert manager.not_deleted_reason.startswith("CumulusCI has no record")
+
+
+@pytest.mark.parametrize("alias", ["demo", "demo blue", "demo #blue"])
+def test_the_suggested_delete_commands_name_the_whole_org(monkeypatch, capsys, alias) -> None:
+    def run(manager: app.BuildManagerApp) -> None:
+        manager.org_not_deleted = alias
+        manager.org_created_in_run = True
+
+    monkeypatch.setattr(app.BuildManagerApp, "run", run)
+    monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
+    entry.main()
+    commands = [line.split(": ", 1)[1] for line in capsys.readouterr().err.splitlines() if line.startswith("If ")]
+    assert [shlex.split(command, comments=True) for command in commands] == [
+        ["cci", "org", "scratch_delete", alias],
+        ["sf", "org", "delete", "scratch", "--target-org", f"rlm-base__{alias}"],
+    ]
 
 
 def _building(
@@ -387,6 +418,7 @@ def test_the_end_of_a_run_counts_though_the_window_has_not_shown_it_yet(monkeypa
                 assert str(banner.render()) == "BUILD FAILED"
         assert deleted == ["demo"]
         assert manager.org_not_deleted == "demo"  # the stand-in for the delete never says that it worked
+        assert manager.org_created_in_run  # so the terminal can say how to delete it
 
     deleted: list[str] = []
     ready = Event()
@@ -803,9 +835,9 @@ def test_what_a_finished_run_left_waiting_does_not_reach_the_next_one() -> None:
         async with manager.run_test():
             _flood(manager, 0.3)
             manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
-            manager.org_not_deleted = "demo"
+            manager.org_not_deleted, manager.org_created_in_run = "demo", True
             manager.start_new_build_flow()
-            assert manager.org_not_deleted == "demo"  # still true for someone who leaves now
+            assert (manager.org_not_deleted, manager.org_created_in_run) == ("demo", True)  # for someone who leaves now
             assert manager._event_queue.empty()
             assert manager._lines_not_shown == 0
 
@@ -830,19 +862,26 @@ def test_the_exit_button_asks_about_the_org_of_the_build_that_runs() -> None:
     assert asyncio.run(scenario()) == "demo"
 
 
-@pytest.mark.parametrize("why", ["quit again", "the build ended first", "the delete failed", "deleted"])
+@pytest.mark.parametrize(
+    "why", ["quit again", "the build ended first", "the delete failed", "never created", "deleted"])
 def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why) -> None:
     ran: list[list[str]] = []
 
     def run(manager: app.BuildManagerApp) -> None:
         async def scenario() -> None:
             async with manager.run_test() as pilot:
-                ran.append(_building(manager, cleanup_seconds=1.5, created_org=True))
+                created_later = why not in ("the build ended first", "never created")
+                ran.append(_building(manager, cleanup_seconds=1.5, created_org=created_later))
                 del manager._delete_scratch_org  # the real one, with its command faked below
                 manager.action_safe_exit()
                 await pilot.pause()
                 if why == "the build ended first":  # while the person was still reading the question
-                    manager._active_org_alias = ""
+                    for kind, payload in (
+                        (runner.RunEventKind.COMMAND_FINISHED, {"phase": "create_org", "step_number": 0, "exit_code": 0}),
+                        (runner.RunEventKind.RUN_SUCCEEDED, {}),
+                    ):
+                        manager._event_queue.put(runner.RunEvent(kind=kind, payload=payload))
+                    manager._drain_events(everything=True)
                 manager.stop_and_exit(delete_org=True)
                 if why == "quit again":
                     await pilot.press("ctrl+q")
@@ -861,6 +900,10 @@ def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why
     printed = capsys.readouterr().err
     assert ("Could not confirm that 'demo' was deleted" in printed) == (why != "deleted")
     assert ("was deleted: Error: no such org" in printed) == (why == "the delete failed")
+    # The name may be another org's: the one that kept this run from creating its own.
+    assert ("was deleted: this run did not create it" in printed) == (why == "never created")
+    assert ("scratch_delete" in printed and "sf org delete" in printed) == (why not in ("never created", "deleted"))
+    assert ("delete" in printed.replace("deleted", "")) == (why not in ("never created", "deleted"))
 
 
 @pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT])

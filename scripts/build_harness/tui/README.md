@@ -160,7 +160,7 @@ the TUI falls back to the first shape in the list.
 - Command Palette (`Ctrl+P`): run `Set Default Org` to persist the highlighted/current org shape to `settings.local.json`
 - Command Palette writes user overrides to `settings.local.json` (keeps repo defaults clean)
 - Use **Exit** or Ctrl+X to exit the application. Escape goes back on setup and wizard screens; on the home screen it exits the application. The isolated review screen only goes back after its check or submission has finished.
-- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` during the wait and the org is kept. The terminal says so whenever it could not confirm that the org was deleted. Don't end the wait with `kill -9`: the step would run on alone
+- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` during the wait and the org is kept. The terminal says so whenever it could not confirm that the org was deleted, for the last build started in the window. Don't end the wait with `kill -9`: the step would run on alone
 - `Stop Build` and quitting both say when a step did not stop in time and was killed, and name the process and anything a data load left behind
 
 ## Local build notes

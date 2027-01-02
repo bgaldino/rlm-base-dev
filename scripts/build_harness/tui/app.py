@@ -28,7 +28,7 @@ from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, He
 
 from scripts.build_harness.harness.config import compose_flags, org_command_root
 from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
-from scripts.build_harness.harness.failure import scratch_delete_outcome
+from scripts.build_harness.harness.failure import scratch_delete_environment, scratch_delete_outcome
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
@@ -873,7 +873,7 @@ class BuildManagerApp(App[None]):
         self._run_logger: Optional[PersistentRunLogger] = None
         self._run_logger_lock = threading.Lock()
         self._active_org_alias: str = ""
-        self._org_created_in_run = False
+        self.org_created_in_run = False  # the last build: kept after its result, for the terminal
         self._exiting = False
         self._exit_org_alias = ""  # the org the exit screen asks about
         self.org_not_deleted = ""  # for the terminal, when the app ends: the last build's org, if it should be gone and is not
@@ -987,7 +987,7 @@ class BuildManagerApp(App[None]):
         self._stop_event.clear()
         self.stop_warning = ""
         self.org_not_deleted = self.not_deleted_reason = ""  # this build may use the name again
-        self._org_created_in_run = False
+        self.org_created_in_run = False
         with self._run_logger_lock:
             self._run_logger = None
 
@@ -1122,7 +1122,7 @@ class BuildManagerApp(App[None]):
 
     def _finish_exit(self, *, delete_org: bool) -> None:
         self._drain_events(everything=True)  # whether this run created the org may only be known now
-        if delete_org and self._active_org_alias and self._org_created_in_run:
+        if delete_org and self._active_org_alias and self.org_created_in_run:
             self._delete_scratch_org(self._active_org_alias)
         elif delete_org and self._active_org_alias:
             self.notify(
@@ -1212,7 +1212,6 @@ class BuildManagerApp(App[None]):
         self._lines_not_shown = 0
         self._output_screen = None
         self._active_org_alias = ""
-        self._org_created_in_run = False
         with self._run_logger_lock:
             self._run_logger = None
         self._run_started_monotonic = None
@@ -1283,7 +1282,7 @@ class BuildManagerApp(App[None]):
                 step_number = int(event.payload.get("step_number", -1))
                 exit_code = int(event.payload.get("exit_code", 1))
                 if phase == "create_org" and step_number == 0 and exit_code == 0:
-                    self._org_created_in_run = True
+                    self.org_created_in_run = True
             if event.kind in RUN_RESULTS:
                 if self._run_finished_monotonic is not None:
                     continue  # the first result counts
@@ -1295,7 +1294,7 @@ class BuildManagerApp(App[None]):
                 }[event.kind]
                 self._finalize_run_logger(status=status, terminal_payload=event.payload)
                 if not self._exiting:  # else the choice made on the exit screen decides about the org
-                    if event.kind == RunEventKind.RUN_FAILED and self._org_created_in_run and self._active_org_alias:
+                    if event.kind == RunEventKind.RUN_FAILED and self.org_created_in_run and self._active_org_alias:
                         alias = self._active_org_alias
                         if self.delete_org_on_failure:
                             self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
@@ -1304,7 +1303,6 @@ class BuildManagerApp(App[None]):
                         else:
                             self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
                     self._active_org_alias = ""
-                    self._org_created_in_run = False
             if output is not None:
                 output.handle_event(event)
 
@@ -1330,6 +1328,7 @@ class BuildManagerApp(App[None]):
         result = self._run_cci_ui_command(
             ["cci", "org", "scratch_delete", alias],
             action_label=f"scratch_delete for {alias}",
+            env=scratch_delete_environment(),
         )
         if result is None:
             return
@@ -1373,12 +1372,14 @@ class BuildManagerApp(App[None]):
         command: List[str],
         *,
         action_label: str,
+        env: Optional[Dict[str, str]] = None,
     ) -> Optional[subprocess.CompletedProcess[str]]:
         try:
             with org_command_root(REPO_ROOT) as project:
                 return subprocess.run(
                     command,
                     cwd=str(project),
+                    env=env,
                     capture_output=True,
                     text=True,
                     timeout=CCI_UI_COMMAND_TIMEOUT_SECONDS,

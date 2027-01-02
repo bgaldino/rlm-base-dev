@@ -1,6 +1,6 @@
 """Failure-signature heuristics shared by the CLI runner and TUI runner.
 
-Three helpers and two pattern lists:
+Four helpers and two pattern lists:
 
 - ``classify_signature(text)`` returns ``"transient"`` / ``"deterministic"`` /
   ``"unknown"`` based on substring matches against the pattern lists. Used by
@@ -14,6 +14,7 @@ Three helpers and two pattern lists:
 
 - ``scratch_delete_outcome(exit_code, lines)`` says whether
   ``cci org scratch_delete`` deleted the org, which its exit code does not.
+  Run the command in ``scratch_delete_environment()``, which keeps its lines whole.
 
 Keeping both implementations in one module guarantees the CLI and TUI agree on
 what counts as a "transient" failure (worth retrying) and what counts as the
@@ -22,7 +23,8 @@ human-readable failure_signature shown in reports and the TUI banner.
 
 from __future__ import annotations
 
-from typing import Iterable, List, Tuple
+import os
+from typing import Dict, Iterable, List, Tuple
 
 # Substrings (lowercased) that strongly suggest a network-/availability-level
 # blip worth one or two retries before giving up.
@@ -108,6 +110,11 @@ def infer_failure_signature(lines: Iterable[str]) -> str:
         if any(token in lowered for token in _SIGNATURE_KEYWORDS):
             return candidate.strip()
     return materialized[-1].strip()
+
+
+def scratch_delete_environment() -> Dict[str, str]:
+    """The environment for ``cci org scratch_delete``: lines wide enough that CumulusCI does not wrap inside a word."""
+    return {**os.environ, "COLUMNS": "200"}
 
 
 def scratch_delete_outcome(exit_code: int, lines: Iterable[str]) -> Tuple[str, str]:

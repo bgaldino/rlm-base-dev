@@ -19,7 +19,11 @@ from scripts.build_harness.harness.config import (
     prepare_scenario_project_root,
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
-from scripts.build_harness.harness.failure import classify_signature, scratch_delete_outcome
+from scripts.build_harness.harness.failure import (
+    classify_signature,
+    scratch_delete_environment,
+    scratch_delete_outcome,
+)
 from scripts.build_harness.harness.io import append_jsonl, load_json, now_utc, write_json
 from scripts.build_harness.harness.org_identity import (
     check_adopted_org,
@@ -987,6 +991,7 @@ def run_single_scenario(
                 log_path,
                 print_prefix=f"[{scenario_id}] ",
                 cwd=project_root,
+                env=scratch_delete_environment(),
                 emit_output=stream_output,
             )
             outcome, reason = scratch_delete_outcome(delete_result["exit_code"], delete_result["tail"])

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import sys
 import traceback
 from contextlib import suppress
@@ -39,15 +40,18 @@ def main() -> int:
                 if app.stop_warning:
                     print(app.stop_warning, file=sys.stderr, flush=True)
                 if app.org_not_deleted:
-                    reason = f": {app.not_deleted_reason}" if app.not_deleted_reason else "."
-                    print(
-                        f"Could not confirm that '{app.org_not_deleted}' was deleted{reason}\n"
-                        f"If the scratch org still exists, delete it with: cci org scratch_delete {app.org_not_deleted}\n"
-                        "If CumulusCI has no record of it: "
-                        f"sf org delete scratch --target-org rlm-base__{app.org_not_deleted}",
-                        file=sys.stderr,
-                        flush=True,
-                    )
+                    alias, reason = app.org_not_deleted, app.not_deleted_reason
+                    if not app.org_created_in_run:  # no commands: the name may be another org's
+                        reason = "this run did not create it."
+                    print(f"Could not confirm that '{alias}' was deleted{f': {reason}' if reason else '.'}", file=sys.stderr)
+                    if app.org_created_in_run:
+                        print(
+                            f"If the scratch org still exists, delete it with: cci org scratch_delete {shlex.quote(alias)}\n"
+                            "If CumulusCI has no record of it: "
+                            f"sf org delete scratch --target-org {shlex.quote(f'rlm-base__{alias}')}",
+                            file=sys.stderr,
+                        )
+                    sys.stderr.flush()
         return app.return_code or 0  # Textual has shown the error of a crash, and not raised it
     except Exception:  # pragma: no cover - defensive startup diagnostics
         traceback.print_exc(file=sys.stderr)
