@@ -103,8 +103,9 @@ pause between passes; the quiet window still waits (`--quiet-window`).
 
 ## Exit codes of the three scripts
 
-What each exit ordinarily means today. All three exit `0` for `--help`. An `sf` CLI that cannot be started (not
-installed, or not runnable) ends each with `2` and one line on standard error. No sign-in does not give `2`, so read
+What each exit ordinarily means today. All three exit `0` for `--help`. An `sf` CLI that is missing or cannot
+be executed ends each with `2` and one line on standard error, at whichever of the script's own `sf` calls meets it. The
+rows below call that "cannot be started"; its two exceptions are the last two lines under *Limits of these codes*. No sign-in does not give `2`, so read
 the output as well as the code. Two limits hold for every row:
 
 - **Exit `1` is also any error the script does not catch,** with a traceback and possibly before its summary prints:
@@ -133,7 +134,7 @@ after a failed read. The `sf` exit status does not decide it: a reply that carri
 |---|---|
 | `0` | No account failed: each one processed reached an asset, with usage buckets unless `--skip-usage-verify`; with `--dry-run`, no plan failed. Also when `--accounts` names no account, as an empty value does (`0/0`) |
 | `1` | At least one account failed, in a dry run too: a step or a read failed (as with no sign-in) or an `sf` call timed out |
-| `2` | A refused argument, before any account is processed. An `sf` CLI that cannot be started, at the first call |
+| `2` | A refused argument, before any account is processed. An `sf` CLI that cannot be started, at whichever call meets it |
 
 In a dry run without `--allow-existing-asset`, an account named twice is planned once and the repeat is not counted:
 the summary line reads `1/2 account(s) planned` and the exit is still `0`. Read the count, not only the code.
