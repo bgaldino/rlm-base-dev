@@ -307,6 +307,7 @@ def _stream(
         with line_queue.mutex:
             waiting = taken_late + list(line_queue.queue)
             line_queue.queue.clear()
+            finished.set()  # what comes from here on is not reported, so the reader need not keep it
         left_out = max(0, len(waiting) - LINES_REPORTED_AFTER_STOP)
         tail.extend(waiting)
         del waiting[:left_out]
@@ -328,6 +329,7 @@ def _stream(
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            errors="replace",  # a byte that is no text must not end the reader: the command would block on a full pipe
             bufsize=1,
             # A process group of its own: a stop then reaches the harness alone, which passes
             # it on once, to everything the command started (see _stop_command).
@@ -408,9 +410,11 @@ def _stream(
     except BaseException as exc:
         if process.poll() is None:
             stop_started.set()
-            _announce_stop()
+            with suppress(BaseException):  # whatever the callback raises now, stop the command and pass on the first error
+                _announce_stop()
         _stop()
-        _report_lines(stop_warning or "", on_line)
+        with suppress(BaseException):
+            _report_lines(stop_warning or "", on_line)
         _add_warning(exc, stop_warning or "")
         raise
     finally:

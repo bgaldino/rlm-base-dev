@@ -913,26 +913,35 @@ def test_a_line_printed_just_before_the_last_ones_are_taken_counts_too(tmp_path,
 
 
 def test_output_after_the_stop_is_redacted_and_let_go(tmp_path, sigint, threads, queues) -> None:
-    """It comes from a process that survives the stop and holds the output open. The password is the last line."""
+    """It comes from a process that survives the stop and holds the output open. The password is the last line.
+
+    More comes while the last lines are reported, and after that: nobody takes it, so it must not be kept."""
     row = _ORG_TABLE.splitlines()[3]
     burst = f"print(*range(4999), {row!r}, sep='\\n', flush=True)"
-    survivor = f"{_WAIT_FOR}print('ready', flush=True); wait_for('stopped'); {burst}; wait_for('returned'); {burst}"
+    bursts = "; ".join(f"wait_for({happened!r}); {burst}" for happened in ("stopped", "reporting", "returned"))
+    survivor = f"{_WAIT_FOR}print('ready', flush=True); {bursts}"
     lines: list[str] = []
+    meanwhile = []  # asserted below: the harness lets no error out of its own lines
 
     def on_line(line: str) -> None:
         lines.append(line)
         if line == "ready":
             (tmp_path / "stopped").touch()
             assert _wait_until(lambda: queues[0].qsize() == 5000)
+        if "left out here" in line:  # the first of the last lines
+            (tmp_path / "reporting").touch()
+            # It counts every line that was ever put. Only the last one may not have been let go yet.
+            meanwhile.append(_wait_until(lambda: queues[0].unfinished_tasks == 10_001) and queues[0].qsize() <= 1)
 
     try:
         result, _seconds = _stop_a_flood(tmp_path, _outlived_by(survivor), on_line, threads=threads)
         waiting = queues[0].qsize()
     finally:
-        (tmp_path / "stopped").touch()
-        (tmp_path / "returned").touch()
+        for happened in ("stopped", "reporting", "returned"):
+            (tmp_path / happened).touch()
     threads["_read_stdout"].join(timeout=_HANG_SECONDS)
     assert not threads["_read_stdout"].is_alive()
+    assert meanwhile == [True]
     assert (waiting, queues[0].qsize()) == (0, 0)
     masked = row.replace(_PASSWORD, "<redacted>")
     assert lines[-1001:] == ["[harness] 4000 lines of output left out here, to end the stop.", *map(str, range(4000, 4999)), masked]
@@ -958,6 +967,31 @@ def test_a_failed_log_lets_go_of_the_output_too(tmp_path, sigint, threads, queue
     threads["_read_stdout"].join(timeout=_HANG_SECONDS)
     assert not threads["_read_stdout"].is_alive()
     assert (waiting, queues[0].qsize()) == (0, 0)
+
+
+def test_a_log_that_fails_again_neither_leaves_the_command_running_nor_hides_the_first_error(tmp_path, monkeypatch, sigint) -> None:
+    """It fails on the harness's own lines too: the one before the stop, and the report after it."""
+    monkeypatch.setattr(execution, "INTERRUPT_GRACE_SECONDS", 0.5)
+    script = f"import os, signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); print(os.getpid(), flush=True); {_IDLE}"
+    pids, own_lines = [], []
+    first = OSError(28, "No space left on device")
+
+    def failing(line: str) -> None:
+        if line.isdigit():
+            pids.append(int(line))
+            raise first
+        own_lines.append(line)
+        raise KeyboardInterrupt
+
+    try:
+        with pytest.raises(BaseException) as raised:
+            run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=failing)
+        assert _gone(pids[0])
+    finally:
+        if not _gone(pids[0]):
+            os.kill(pids[0], signal.SIGKILL)
+    assert raised.value is first
+    assert "Stopping" in own_lines[0] and "DID NOT STOP" in own_lines[1]
 
 
 def test_a_failed_log_waits_for_the_watcher(tmp_path, monkeypatch, load, threads) -> None:
@@ -1044,6 +1078,27 @@ def test_all_output_is_reported_when_nobody_stops_the_command(tmp_path) -> None:
     lines: list[str] = []
     run_command_stream([sys.executable, "-c", "for number in range(50_000): print(number)"], cwd=tmp_path, on_line=lines.append)
     assert lines == [str(number) for number in range(50_000)]
+
+
+def test_output_that_is_not_utf_8_is_reported_and_read_to_its_end(tmp_path, capsys) -> None:
+    """A reader that fails on it reports no more, and a command that prints more than a pipe holds then waits for good.
+
+    The password has such a byte in it too. The alarm ends the command, should nobody read its output."""
+    row = _ORG_TABLE.splitlines()[3]
+    first = b"caf\xe9\n" + row.encode().replace(b"#", b"\xff") + b"\n\n"
+    script = (
+        f"import signal, sys; signal.alarm(30); out = sys.stdout.buffer; out.write({first!r})\n"
+        "for number in range(50_000): out.write(b'%d\\n' % number)\n"
+        "out.flush(); sys.exit(7)"
+    )
+    log = tmp_path / "scenario.log"
+    lines: list[str] = []
+    result = run_command(tmp_path, [sys.executable, "-c", script], log, on_line=lines.append)
+    expected = ["caf\N{REPLACEMENT CHARACTER}", row.replace(_PASSWORD, "<redacted>"), "", *map(str, range(50_000))]
+    assert result["exit_code"] == 7
+    assert lines == expected
+    assert log.read_text(encoding="utf-8").splitlines()[-len(expected):] == expected
+    assert capsys.readouterr().out.splitlines() == expected
 
 
 def test_the_grace_period_is_the_documented_one() -> None:
