@@ -394,7 +394,7 @@ check("every exclusion states a reason",
 # only mechanism that puts the decision in front of a reviewer. Laundering one from STDLIB_SUITES
 # into EXCLUDED_SUITES with a plausible-sounding reason was otherwise a green, silent edit.
 check("the set of suites held outside the gate is the reviewed one",
-      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh", "tests/test_setup_ui_browser.py"},
+      set(pr_gate.EXCLUDED_SUITES) == {"tests/test-update-toolchain-recovery.sh", "tests/setup_ui/test_setup_ui_browser.py"},
       "edit EXCLUDED_SUITES here and in pr_gate.py together: "
       f"{sorted(pr_gate.EXCLUDED_SUITES)}")
 check("no suite is both claimed and excluded",
@@ -4370,7 +4370,7 @@ NOT_INPUTS = {
         # this passed locally and failed in CI until it was declared.
         ".git/config.worktree": "the per-worktree config of the same throwaway repo (todo 237)",
     },
-    "tests/test_setup_ui.py": {
+    "tests/setup_ui/test_setup_ui.py": {
         "robot/rlm-base/tests": "named only to assert the Revenue Insights task never runs a Robot suite",
     },
     "tests/test_build_skills_zip.py": {

@@ -432,4 +432,4 @@ wrong figure or a misleading or empty-looking state on the normal path):
 - Do **not** add `classes/` to `.prettierignore` — it would exempt the 27 hand-authored
   files (including every test) from formatting enforcement.
 - Do **not** treat a re-run of the generator as a maintenance step; its source is absent.
-  Behavior is guarded offline by `tests/test_build_billing_ui_module.py`.
+  Behavior is guarded offline by `tests/ux/test_build_billing_ui_module.py`.

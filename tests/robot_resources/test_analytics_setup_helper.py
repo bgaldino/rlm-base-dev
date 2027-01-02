@@ -15,7 +15,7 @@ Selenium and Robot Framework are stubbed in ``sys.modules`` before the library l
 the driver is a fake that answers the helper's scripts, so no browser is started and
 nothing beyond the stdlib is needed.
 
-Run:  python tests/test_analytics_setup_helper.py
+Run:  python tests/robot_resources/test_analytics_setup_helper.py
 """
 import ast
 import importlib.util
@@ -24,9 +24,11 @@ import sys
 import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SRC = os.path.join(_HERE, "..", "robot", "rlm-base", "resources", "AnalyticsSetupHelper.py")
+_SRC = os.path.join(_HERE, "..", "..", "robot", "rlm-base", "resources", "AnalyticsSetupHelper.py")
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("analytics setup helper")
 check = harness.check

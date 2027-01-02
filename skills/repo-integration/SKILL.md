@@ -150,7 +150,7 @@ Key rules:
 
 ## Validation Checks
 
-- `python -m pytest -q tests/test_ux_tool.py` passes offline after any change under `scripts/ux/`.
+- `python -m pytest -q tests/ux/test_ux_tool.py` passes offline after any change under `scripts/ux/`.
 - `cci task run assemble_and_deploy_ux -o deploy false` then
   `git diff --exit-code unpackaged/post_ux` shows no change unless you edited `templates/`.
 - After `cumulusci.yml` edits, `python scripts/ai/generate_cci_reference.py` leaves no

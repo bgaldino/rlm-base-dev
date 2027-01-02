@@ -13,7 +13,7 @@ the token in a log record or an exception message.
 library loads, and ``org_auth`` or ``subprocess.run`` is replaced with a fake,
 so no org is contacted and nothing beyond the stdlib is needed.
 
-Run:  python tests/test_robot_salesforce_api_auth.py
+Run:  python tests/robot_resources/test_robot_salesforce_api_auth.py
 """
 import importlib.util
 import json
@@ -24,8 +24,8 @@ import sys
 import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SRC = os.path.join(_HERE, "..", "robot", "rlm-base", "resources", "SalesforceAPI.py")
-_SCRIPTS = os.path.realpath(os.path.join(_HERE, "..", "scripts"))
+_SRC = os.path.join(_HERE, "..", "..", "robot", "rlm-base", "resources", "SalesforceAPI.py")
+_SCRIPTS = os.path.realpath(os.path.join(_HERE, "..", "..", "scripts"))
 
 ALIAS = "rlm-base__beta"
 INSTANCE = "https://example.my.salesforce.com"
@@ -64,7 +64,9 @@ _spec.loader.exec_module(m)
 sf_token = sys.modules["sf_token"]
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("robot salesforce api auth")
 check = harness.check

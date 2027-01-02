@@ -21,7 +21,7 @@ This suite imports the module (side-effect-free now that the build lives under
 synthetic source tree with the output dirs redirected to a temp dir — so the run
 never touches the committed module — asserting a second run is byte-identical.
 
-Offline, no org: `python tests/test_build_billing_ui_module.py`.
+Offline, no org: `python tests/ux/test_build_billing_ui_module.py`.
 """
 import importlib.util
 import os
@@ -31,11 +31,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = ROOT / "scripts" / "build_billing_ui_module.py"
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("build billing ui module")
 check = harness.check
