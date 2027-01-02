@@ -1739,6 +1739,16 @@ def test_toolkit_assignment_already_held_is_read_back_on_a_rerun():
     assert sf.posted == [] and err and "not held" in err, (sf.posted, err)
 
 
+def test_toolkit_assignment_failed_read_back_logs_no_passing_line():
+    sf = _Sf(perms=[("HeadlessToolkitManage", "force")], results=[{"success": True, "id": "0Pa1"}],
+             persist=False)
+    t = _assign_task(sf)
+    lines = _lines_of(t)
+    err = _raises(t._run_task)
+    assert err and "not held" in err, err
+    assert not any("pair(s) held" in m for m in lines), lines
+
+
 def test_access_already_active_is_read_back_on_a_rerun():
     # A rerun: all three rows are already active, so nothing is written, but they are read back.
     t = HttpTask(None, access=_sf_rows())
@@ -1762,6 +1772,31 @@ def test_access_already_active_is_read_back_on_a_rerun():
     assert t.posted == [] and len(t.access_queries) == 2, (t.posted, t.access_queries)
     assert t.failed == ["headless: read back after the write, access platform_headless is 0 records"], t.failed
     assert not any("each stored once" in m for m in lines), lines
+
+
+def test_dry_preview_of_an_active_row_logs_no_comparison():
+    t = FakeTask(access=_sf_rows())
+    t.dry_run = True
+    lines = _lines_of(t)
+    t._ensure_hosted(list(rlm_mcp.SALESFORCE_MCP_SERVER))
+    assert len(t.access_queries) == 1, t.access_queries
+    assert not any("read back" in m for m in lines), lines
+    assert t.creates == [] and t.updates == [] and t.failed == [], (t.creates, t.updates, t.failed)
+
+
+def test_fake_org_refuses_an_unmapped_or_nameless_create():
+    # The fake answers a create only for a DeveloperName it was given a reply for; anything else
+    # raises, so a test cannot pass on a reply it never set up.
+    for body in ({"DeveloperName": "unmapped"}, {"MasterLabel": "no name"}):
+        t = HttpTask(None)
+        try:
+            _org(t, lambda: t._tooling_create("McpServerAccess", body, "x"),
+                 post={"platform_headless": _Resp(201, '{"id": "NEW"}')})
+        except KeyError:
+            pass
+        else:
+            raise AssertionError(f"the fake answered a create it had no reply for: {body}")
+        assert t.access == [] and t.created == [], (body, t.access, t.created)
 
 
 
