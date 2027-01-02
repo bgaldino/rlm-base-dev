@@ -1738,6 +1738,39 @@ def test_repo_url_failure_writes_nothing():
           and all(old == new for old, new in result.files.values()), result.problems)
 
 
+def test_repo_url_that_would_break_the_link_writes_nothing():
+    """A value with white space or a control character in it, or a block scalar marker the
+    fallback read as text, would write a broken Needs line that the next check accepts."""
+    url = "https://example.test/org/repo"
+    good = f"  repo_url: {REPO_URL}\n"
+    both = (("installed", skill_manifest.yaml), ("fallback", None))
+    decoded = (("installed", skill_manifest.yaml),) if skill_manifest.yaml is not None else ()
+    cases = [("a space inside", f'  repo_url: "{url}/a b"\n', both),
+             ("a tab inside", f'  repo_url: "{url}/a\tb"\n', both),
+             ("a no-break space inside", f'  repo_url: "{url}/a\u00a0b"\n', both),
+             ("a zero-width space inside", f'  repo_url: "{url}/a\u200bb"\n', both),
+             ("an indented |2- block", f"  repo_url: |2-\n    {url}\n", (("fallback", None),)),
+             ("an indented >2- block", f"  repo_url: >2-\n    {url}\n", (("fallback", None),)),
+             # Only PyYAML decodes an escape or joins the lines of a block.
+             ("an escaped line break", f'  repo_url: "{url}\\ncontinued"\n', decoded),
+             ("an end marker between line breaks", f'  repo_url: "{url}\\n{gen.NEEDS_END}\\nx"\n', decoded),
+             ("a literal block of two lines", f"  repo_url: |\n    {url}\n    continued\n", decoded)]
+    for label, line, parsers in cases:
+        for mode in ([], ["--check"]):
+            wrong = []
+            for name, module in parsers:
+                with TemporaryDirectory() as root, parser_backend(module):
+                    needs_tree(root, "# S\n")
+                    index_write(root, ".claude/skill-manifest.yml", INDEX_MANIFEST.replace(good, line))
+                    before = every_file(root)
+                    code, out = index_run(*mode, "--root", root)
+                    errors = [text for text in out.splitlines() if text.startswith("[ERROR]")]
+                    if not (code == 1 and len(errors) == 1 and "`repo_url` cannot be a link" in errors[0]
+                            and changed_files(before, every_file(root)) == []):
+                        wrong.append((name, code, out))
+            check(f"repo_url with {label} {mode}: exit 1, one error line, every file as it was", not wrong, wrong)
+
+
 def test_needs_markers_inside_a_fence_are_not_the_region():
     example = f"```\n{gen.NEEDS_BEGIN}\nSTALE-EXAMPLE\n{gen.NEEDS_END}\n```\n"
     with TemporaryDirectory() as root:
@@ -2751,6 +2784,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=618)
+    harness = Harness("generate_skill_manifest", expected=636)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

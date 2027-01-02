@@ -1803,6 +1803,12 @@ def render_indexes(root: Path) -> IndexResult:
         result.problems.append(f"{MANIFEST}: cannot parse ({unparsed})")
     elif not repo_url:
         result.problems.append(f"{MANIFEST}: has no `repo_url`, which the Needs lines link to")
+    # A line break splits a Needs line, and the next --check accepts it. `|` or `>` first is a
+    # block scalar marker that the stdlib fallback read as the value.
+    elif repo_url[0] in "|>" or any(c.isspace() or not c.isprintable() for c in repo_url):
+        result.problems.append(f"{MANIFEST}: `repo_url` cannot be a link ({ascii(repo_url)}): it holds "
+                               f"white space or a control character, or is a block scalar marker")
+        repo_url = ""
     for skill in skills:
         rel = f"{SKILLS_DIR}/{skill.id}/SKILL.md"
         if not repo_url:

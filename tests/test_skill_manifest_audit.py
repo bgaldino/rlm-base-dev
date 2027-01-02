@@ -62,7 +62,7 @@ for _var in [v for v in os.environ
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-harness = Harness("skill manifest audit", expected=57)
+harness = Harness("skill manifest audit", expected=58)
 check = harness.check
 
 
@@ -384,7 +384,7 @@ def test_parse_manifest_text_without_discovery():
 
     try:
         skill_manifest._discover_repo = skill_manifest.find_manifest = touched
-        for name, module in (("PyYAML", kept["yaml"]), ("stdlib fallback", None)):
+        for name, module in (("installed parser", kept["yaml"]), ("stdlib fallback", None)):
             skill_manifest.yaml = module
             got = skill_manifest.parse_manifest_text(text)
             check(f"parse_manifest_text, {name}: the mapping, with nothing added", got == want, got)
@@ -399,10 +399,15 @@ def test_manifest_generator_entry_points():
     """Each script loads the other lazily, so both start in a fresh process, from either side."""
     repo = Path(__file__).resolve().parents[1]
     for script in ("generate_skill_manifest.py", "skill_manifest.py"):
-        run = subprocess.run([sys.executable, str(repo / "scripts" / "ai" / script), "--check"],
+        # `python -S` starts the children without site packages too, so they use the same parser.
+        flags = ["-S"] if sys.flags.no_site else []
+        run = subprocess.run([sys.executable, *flags, str(repo / "scripts" / "ai" / script), "--check"],
                              cwd=repo, capture_output=True, text=True, timeout=120)
         check(f"{script} --check starts in a fresh process and passes on this tree",
               run.returncode == 0 and "Traceback" not in run.stderr, run.stdout + run.stderr)
+    # Only the resolver says which parser it used: its notice means the stdlib fallback.
+    check("the child processes use the parser this one does",
+          (skill_manifest.PY_YAML_HELP in run.stderr) == (skill_manifest.yaml is None), run.stderr)
 
 
 test_parse_manifest_text_without_discovery()
