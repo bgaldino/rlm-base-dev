@@ -264,13 +264,18 @@ class Setup(unittest.TestCase):
             t._capture_step_labels = lambda *_: {}
             if real_engine:
                 t._wait_options = lambda: (1, 0)
-                t._cascade_deactivate_procedure_plans = lambda *_, **__: org.writes.append(("PLAN OFF",)) or ["PPV1"]
-                t._cascade_reactivate_procedure_plans = lambda ids, _dry_run: org.writes.append(("PLAN ON", *ids))
+                # A dry run announces each switch and writes none, as the real methods do.
+                t._cascade_deactivate_procedure_plans = (
+                    lambda _esd, dry_run, **__: ["PPV1"] if dry_run else org.writes.append(("PLAN OFF",)) or ["PPV1"])
+                t._cascade_reactivate_procedure_plans = (
+                    lambda ids, dry_run: None if dry_run else org.writes.append(("PLAN ON", *ids)))
             else:
                 t._run_activation_cycle = cycle
             t._verify_overlay = lambda *_: None
 
-        def activate(version_id, active, _dry_run, force=False):
+        def activate(version_id, active, dry_run, force=False):
+            if dry_run:
+                return
             org.switches.append((version_id, active))
             if not active and force and off_error:
                 raise mod.TaskOptionsError(off_error)
@@ -771,6 +776,46 @@ class Setup(unittest.TestCase):
         self.assertNotIn("stays inactive", said)
         self.assertIn(PLAN_CHECK, said)
         self.assertEqual(org.writes, [("DEACTIVATE",)])
+        self.assertFalse(org.active)
+
+    def test_a_dry_run_refused_at_its_fresh_read_says_nothing_was_written(self):
+        """A dry run switches nothing off (measured on 264): a refusal at its fresh read says so, not that the
+        procedure is inactive or how to activate it again."""
+        org = Org([OURS])
+        org.on_read = {4: lambda _steps: setattr(org, "procedure_context", "My_Context")}
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True, dry_run="true")
+        said = str(caught.exception)
+        self.assertRegex(said, "^RLM_DefaultPricingProcedure is on the context definition My_Context.*This was a dry "
+                               "run, so nothing was written: the procedure and its procedure plans are as they were "
+                               "before the run.$")
+        self.assertNotIn("The procedure is inactive", said)
+        self.assertNotIn("activate_expression_set.py", said)
+        self.assertEqual(org.writes, [])
+        self.assertTrue(org.active)
+
+    def test_a_refusal_with_activate_after_false_says_the_plans_stay_off(self):
+        """With activate_after_apply false the engine restores neither the version nor the procedure plans it switched
+        off: the message keeps the command that activates the version and does not say the plans are restored."""
+        org = Org([OURS])
+        org.on_read = {4: lambda _steps: setattr(org, "procedure_context", "My_Context")}
+        log = mock.Mock()
+        with self.assertRaises(Exception) as caught:
+            self.run_task(org, mod.ManagePromotionExecutionStep, real_save=True, real_engine=True,
+                          activate_after_apply="false", health_plan="inactive", logger=log)
+        said = str(caught.exception)
+        self.assertIn("The procedure is inactive, so pricing with it stops until it is active again.", said)
+        self.assertIn("activate_expression_set.py --target-org <sf_alias_or_username>", said)
+        self.assertIn("With activate_after_apply false this run leaves the procedure plans it switched off inactive "
+                      "too: run the restore command printed above for each, or check any whose state was not read.",
+                      said)
+        self.assertNotIn("The run restores the procedure plans", said)
+        self.assertRegex(str(log.mock_calls), r"ProcedurePlanDefinitionVersion PPV1: sf data update record "
+                                              r"--target-org \S+ --sobject ProcedurePlanDefinitionVersion "
+                                              r"--record-id PPV1 --values \\?\"IsActive=true")
+        self.assertIn(("PLAN OFF",), org.writes)
+        self.assertNotIn(("PLAN ON", "PPV1"), org.writes)
+        self.assertNotIn(("ACTIVATE",), org.writes)
         self.assertFalse(org.active)
 
     def test_a_library_context_that_is_not_text_is_not_shown(self):
