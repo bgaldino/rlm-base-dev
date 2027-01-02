@@ -188,6 +188,9 @@ terminal then reaches the harness alone, and `_stop_command` passes it on: one S
   `LINES_REPORTED_AFTER_STOP` waiting lines are reported, with a line that says how many were left out. The TUI has the
   same problem in `_drain_events`, which runs in the thread that handles keys: it works for a moment at a time, and
   shows no output lines while more than `MAX_LINES_BEHIND` events wait. Its log files get every line reported to them.
+  The lines that wait for the log are held in memory with no limit, during a stop as well, so the harness grows while
+  a command, or a process that survives its stop, prints faster than the log takes it. A limit would either hold up the
+  command's own prints, and with them its cleanup, or lose lines.
 - **Every stop ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM, SIGHUP and SIGQUIT into the
   KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
   thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.
