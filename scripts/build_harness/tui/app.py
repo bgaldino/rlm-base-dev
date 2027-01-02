@@ -1018,10 +1018,16 @@ class BuildManagerApp(App[None]):
         has_result = threading.Event()
 
         def _emit(event: RunEvent) -> None:
-            if event.kind in RUN_RESULTS:
-                has_result.set()
             if event.kind == RunEventKind.STOP_WARNING:
                 self.stop_warning = str(event.payload["message"])
+            try:
+                _record(event)
+            finally:  # the window gets the event even if the thread is ended while it logs it
+                self._event_queue.put(event)
+                if event.kind in RUN_RESULTS:
+                    has_result.set()
+
+        def _record(event: RunEvent) -> None:
             logger: Optional[PersistentRunLogger]
             with self._run_logger_lock:
                 logger = self._run_logger
@@ -1042,33 +1048,26 @@ class BuildManagerApp(App[None]):
                     with self._run_logger_lock:
                         if self._run_logger is logger:
                             self._run_logger = None
-            self._event_queue.put(event)
 
         def _runner() -> None:
+            failure = {
+                "message": "Build runner stopped unexpectedly before completion.",
+                "failure_signature": "runner_thread_exited_without_terminal_event",
+            }
             try:
                 run_build(config=config, stop_event=self._stop_event, emit=_emit)
             except Exception as exc:
-                _emit(
-                    RunEvent(
-                        kind=RunEventKind.RUN_FAILED,
-                        payload={
-                            "message": "Build runner crashed with an unexpected exception.",
-                            "failure_signature": str(exc),
-                            "traceback": traceback.format_exc(),
-                        },
-                    )
-                )
+                failure = {
+                    "message": "Build runner crashed with an unexpected exception.",
+                    "failure_signature": str(exc),
+                    "traceback": traceback.format_exc(),
+                }
+                if has_result.is_set():
+                    line = f"[harness] error after the build's result, which stands: {exc!r}"
+                    _emit(RunEvent(kind=RunEventKind.COMMAND_OUTPUT, payload={"line": line}))
             finally:
                 if not has_result.is_set():
-                    _emit(
-                        RunEvent(
-                            kind=RunEventKind.RUN_FAILED,
-                            payload={
-                                "message": "Build runner stopped unexpectedly before completion.",
-                                "failure_signature": "runner_thread_exited_without_terminal_event",
-                            },
-                        )
-                    )
+                    _emit(RunEvent(kind=RunEventKind.RUN_FAILED, payload=failure))
 
         self._runner_thread = threading.Thread(target=_runner, daemon=True)
         self._runner_thread.start()
@@ -1326,13 +1325,14 @@ class BuildManagerApp(App[None]):
 
     def _delete_scratch_org(self, alias: str) -> None:
         result = self._run_cci_ui_command(
-            ["cci", "org", "scratch_delete", alias, "--no-prompt"],
+            ["cci", "org", "scratch_delete", alias],
             action_label=f"scratch_delete for {alias}",
         )
         if result is None:
             return
 
-        if result.returncode == 0:
+        # CumulusCI also exits with 0 when it could not delete the org. It then says how to remove it instead.
+        if result.returncode == 0 and "cci org remove" not in (result.stdout or ""):
             self._exit_org_alias = self.org_not_deleted = ""
             self.notify(f"Deleted scratch org '{alias}'.")
             return

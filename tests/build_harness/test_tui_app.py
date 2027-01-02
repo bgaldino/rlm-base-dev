@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import os
 import queue
 import signal
@@ -121,6 +122,60 @@ def test_stop_and_exit_deletes_only_orgs_created_in_run(monkeypatch) -> None:
     assert deleted_aliases == []
     assert any("Skipping delete" in message for message in notices)
     assert exits == [True]
+
+
+def _delete(monkeypatch, *, returncode: int = 0, stdout: str = "") -> tuple[list[list[str]], app.BuildManagerApp, list[str]]:
+    """Run the app's own delete with a stand-in for its command. Returns the command, the app and its notices."""
+    manager = app.BuildManagerApp()
+    commands: list[list[str]] = []
+    notices: list[str] = []
+
+    def run(command, **_kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, returncode, stdout, "")
+
+    monkeypatch.setattr(app.subprocess, "run", run)
+    monkeypatch.setattr(manager, "notify", lambda message, **_kwargs: notices.append(str(message)))
+    manager.org_not_deleted = "demo"
+    manager._delete_scratch_org("demo")
+    return commands, manager, notices
+
+
+def _cumulusci_delete_command():
+    return pytest.importorskip("cumulusci.cli.org", reason="CumulusCI is not installed here").org_scratch_delete
+
+
+def test_the_delete_command_is_the_one_cumulusci_has(monkeypatch) -> None:
+    commands, manager, notices = _delete(monkeypatch)
+    assert commands == [["cci", "org", "scratch_delete", "demo"]]
+    assert manager.org_not_deleted == ""
+    assert notices == ["Deleted scratch org 'demo'."]
+
+
+def test_cumulusci_accepts_the_delete_command(monkeypatch) -> None:
+    """Parsed by the real command's own parameters. Nothing runs: no keychain and no org."""
+    command = _cumulusci_delete_command()
+    (argv,), _, _ = _delete(monkeypatch)
+    assert command.name == argv[2]
+    assert "demo" in command.make_context(argv[2], argv[3:]).params.values()
+
+
+def test_a_delete_that_cumulusci_could_not_do_is_not_reported_as_done(monkeypatch, capsys) -> None:
+    """It prints the error and exits with 0. Its own code prints it here, for an org that is a stand-in."""
+    class Org:
+        scratch = True
+
+        def delete_org(self) -> None:
+            raise RuntimeError("Failed to delete scratch org")
+
+    class Runtime:
+        class keychain:
+            get_org = staticmethod(lambda _name: Org())
+
+    inspect.unwrap(_cumulusci_delete_command().callback)(Runtime, "demo")
+    _, manager, notices = _delete(monkeypatch, stdout=capsys.readouterr().out)
+    assert manager.org_not_deleted == "demo"
+    assert len(notices) == 1 and notices[0].startswith("scratch_delete failed for 'demo'")
 
 
 def _building(
@@ -457,7 +512,10 @@ def _start_a_build_that_has_failed(manager: app.BuildManagerApp) -> None:
 
 @pytest.mark.parametrize("key", ["ctrl+x", "ctrl+q"])
 def test_a_key_from_before_the_output_screen_still_deletes_the_failed_org(monkeypatch, key) -> None:
-    """The app handles it before the screen has a single widget, and the events then have nowhere to be shown."""
+    """Ctrl+Q runs before the screen has a single widget, so the events have nowhere to be shown.
+
+    Ctrl+X goes to the screen itself, which handles it once it is built.
+    """
     async def scenario() -> None:
         async with manager.run_test(size=(140, 50)) as pilot:
             await pilot.pause()
@@ -556,6 +614,64 @@ def test_a_result_that_comes_as_the_window_finds_nothing_waiting_is_the_only_one
     manager = app.BuildManagerApp()
     manager._event_queue = EndsTheBuildWhenEmpty()
     assert asyncio.run(scenario()) == "BUILD SUCCEEDED"
+
+
+def _run_to_its_result(monkeypatch, manager: app.BuildManagerApp, run_build) -> tuple[list[str], str, str, list[str]]:
+    """Run a stand-in build. Returns the results it queued, the banner, the log and the deleted orgs."""
+    class Recorded(queue.Queue):
+        def put(self, event, *args, **kwargs) -> None:
+            if event.kind in app.RUN_RESULTS:
+                results.append(str(event.kind))
+            super().put(event, *args, **kwargs)
+
+    async def scenario() -> tuple[str, str]:
+        async with manager.run_test(size=(140, 50)):
+            manager.delete_org_on_failure = True
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            output = manager.screen
+            manager._runner_thread.join()  # so that every event waits
+            await _until(lambda: output.is_mounted and not manager.has_events_waiting(), "the events are handled")
+            await _until(lambda: _log_lines(output), "the log shows its lines")
+            return str(output.query_one("#run-banner", Static).render()), "\n".join(_log_lines(output))
+
+    results: list[str] = []
+    deleted: list[str] = []
+    monkeypatch.setattr(app, "run_build", run_build)
+    monkeypatch.setattr(manager, "_delete_scratch_org", deleted.append)
+    manager._event_queue = Recorded()
+    return results, *asyncio.run(scenario()), deleted
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_a_result_still_counts_when_the_thread_is_ended_while_it_logs_it(monkeypatch, tmp_path) -> None:
+    def record_event(_logger, event) -> None:
+        if event.kind == runner.RunEventKind.RUN_FAILED:
+            raise SystemExit
+
+    monkeypatch.setattr(app, "TUI_RUNS_ROOT", tmp_path / "tui-runs")
+    monkeypatch.setattr(app.PersistentRunLogger, "record_event", record_event)
+    results, banner, _, deleted = _run_to_its_result(
+        monkeypatch, app.BuildManagerApp(), _fails_after_creating_the_org)
+    assert results == ["run_failed"]
+    assert banner == "BUILD FAILED"
+    assert deleted == ["demo"]
+
+
+def test_an_error_after_the_result_does_not_change_the_result(monkeypatch, tmp_path) -> None:
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.COMMAND_FINISHED,
+                             payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_SUCCEEDED, payload={}))
+        raise OSError("the workspace is still there")
+
+    monkeypatch.setattr(app, "TUI_RUNS_ROOT", tmp_path / "tui-runs")
+    results, banner, shown, deleted = _run_to_its_result(monkeypatch, app.BuildManagerApp(), run_build)
+    assert results == ["run_succeeded"]
+    assert banner == "BUILD SUCCEEDED"
+    assert "which stands: OSError" in shown
+    assert deleted == []
 
 
 def test_a_build_that_ends_without_a_result_is_shown_as_failed(monkeypatch) -> None:
