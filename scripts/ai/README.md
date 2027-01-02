@@ -1136,7 +1136,7 @@ trusting a green:
   shim `python`, which is precisely the class the shell rules spend two hundred checks refusing.
   Both are pinned to a commit SHA with a `# vX.Y.Z` comment, as the ESAG GitHub Actions Security
   Guide requires, and Dependabot (`.github/dependabot.yml`) proposes updates to the pins. The
-  suite accepts only a full 40-hex SHA here. Repo-wide, `tests/test_workflow_policy.py` (in
+  suite accepts only a full 40-hex SHA here. Repo-wide, `tests/repo/test_workflow_policy.py` (in
   `yaml_offline_suites`, selected by any change under `.github/workflows/` or `.github/actions/`)
   reads the parsed YAML of every workflow and local action and enforces the ESAG guide's rules:
   every `uses` pinned to a full SHA; actions only from allowed owners; least-privilege top-level

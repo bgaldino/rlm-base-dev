@@ -962,7 +962,7 @@ check("the sweep found the installers it is about (so it is not passing on an em
       sorted(_mentions))
 
 # The repo-wide pin rule (every `uses` in every workflow is a full SHA) lives in
-# tests/test_workflow_policy.py, which reads the parsed YAML; it runs in yaml_offline_suites.
+# tests/repo/test_workflow_policy.py, which reads the parsed YAML; it runs in yaml_offline_suites.
 print("\nThe workflow that runs the gate cannot be quietly defanged")
 # The gate is only as real as the job that invokes it, and every way of disabling that job
 # leaves a green PR behind — which is the exact failure #264-58 exists to fix, one level up.
@@ -4404,7 +4404,7 @@ NOT_INPUTS = {
     "tests/test_fix_scratch_identity.py": {
         ".sf/orgs": "runtime org state, gitignored — not a repo input",
     },
-    "tests/test_dockerignore.py": {
+    "tests/repo/test_dockerignore.py": {
         ".gitattributes": "a tracked path .dockerignore may drop, named as a prefix — never read",
     },
     "tests/build_harness/test_tui_runner.py": {
