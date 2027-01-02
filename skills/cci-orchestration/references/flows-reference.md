@@ -580,7 +580,7 @@ Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex 
 
 ### `prepare_mcp`
 
-Stand up the build's org-side MCP surface, which predates the GA Salesforce MCP Server (platform/headless) and does not activate it: deploy the ECA, then (with the mcp_custom_server flag on) the clone invocable and its permission set, assign that permission set to the running user, and activate the servers. Every step is gated on the mcp feature flag. This leaves one manual step per person — the browser OAuth login — which no flow can do for them; see skills/mcp-integration/SKILL.md.
+Stand up the build's org-side MCP surface: deploy the ECA, then (with the mcp_custom_server flag on) the clone invocable and its permission set, assign that permission set to the running user, and activate the servers. With tso off it also activates the Salesforce MCP Server access rows and assigns the platform's HeadlessToolkitManage (force__HeadlessToolkitManage) to the running user. Every step is gated on the mcp feature flag. Where the ECA deployed, each person still runs the browser OAuth login, which no flow can do for them. The Salesforce MCP Server needs an agent registered on the org, which the flow does not do either; see skills/mcp-integration/SKILL.md.
 
 **Steps:**
 
@@ -589,6 +589,9 @@ Stand up the build's org-side MCP surface, which predates the GA Salesforce MCP 
 3. **task** `assign_permission_sets`  `when: project_config.project__custom__mcp and project_config.project__custom__mcp_custom_server`
    - `api_names`: `['RLM_McpSalesTransactions']`
 4. **task** `configure_mcp_servers`  `when: project_config.project__custom__mcp`
+5. **task** `configure_salesforce_mcp_server`  `when: project_config.project__custom__mcp and not project_config.project__custom__tso`
+6. **task** `assign_permission_sets_if_present`  `when: project_config.project__custom__mcp and not project_config.project__custom__tso`
+   - `api_names`: `['force__HeadlessToolkitManage']`
 
 ---
 

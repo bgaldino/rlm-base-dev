@@ -180,8 +180,9 @@ org can do, the session used `setup-tiers` without being told to and gave its an
 
 Checked on 2026-12-22 and 2026-12-23, after the move. The library held 53 skills, and 54 (with
 `setup`) for the two rows that say "during a session". Those two rows are also the only ones that loaded a
-skill in a session, in Claude Code; the others cover installing, updating and listing. From a clone, a skill was loaded in
-Cursor and, on 2027-01-01, in the GitHub Copilot CLI ([verification coverage](#verification-coverage)). For a short time after
+skill in a session, in Claude Code; the others cover installing, updating and listing. From a clone, the Cursor desktop app
+selected `toolchain` on 2026-12-23, the Cursor Agent CLI chose `pricing-debug` on 2026-12-27, and the GitHub Copilot CLI
+returned text from `decision-tables` on 2027-01-01 ([verification coverage](#verification-coverage)). For a short time after
 the move the repository kept a link to `skills/` at the old path, `.cursor/skills`. The two
 `npx skills update` results that compare all 53 skills come from the repository without that link; the plugin,
 `npx skills add` and `--discover` results come from when it was there, except the two "during a session" rows.
@@ -189,7 +190,7 @@ the move the repository kept a link to `skills/` at the old path, `.cursor/skill
 | Route | Result |
 |-------|--------|
 | Plugin, Claude Code `2.1.353` | A fresh install succeeds and its copy holds the 53 skills under `skills/` [Measured: 2026-12-22]. An install of the last commit before the move, updated with `claude plugin marketplace update rlm-base` and then `claude plugin update revenue-cloud-foundations@rlm-base`, moves to the new commit; a new session lists the 53 skills once each, from the new copy [Measured: 2026-12-23, fresh profile, a local copy of the repository as the source] |
-| Plugin, Codex CLI `0.179.0` | The same two results; the update command is `codex plugin marketplace upgrade rlm-base`, and the list was read from the CLI's app server, not a session [Measured: 2026-12-22 and 2026-12-23, fresh Codex home, a local copy of the repository as the source of the update] |
+| Plugin, Codex CLI `0.179.0` | A fresh install held all 53 skills under `skills/` [Measured: 2026-12-22, fresh Codex home]. After `codex plugin marketplace upgrade rlm-base` updated an install from before the move, the CLI's app server listed all 53 once each from the new copy [Measured: 2026-12-23, fresh Codex home, a local copy of the repository as the source of the update]. No session was checked after the upgrade |
 | `npx skills add bgaldino/rlm-base-dev --all -y` | 53 skill folders in the project's `.agents/skills`, and the same 53 in `.claude/skills` [Measured: 2026-12-22, clean container with Node 22]. No second copy in `agent/skills` with installer `1.12.2` [Measured: 2026-12-23] |
 | `npx skills update`, installer `1.12.2`, per project, from an install of the last commit before the move | All 53 end up the same as the repository's; `npx skills list` shows each once, with nothing stale or extra. From an older commit that held 52 skills, the update left 52, and adding `--discover` brought in the missing one [Measured: 2026-12-23, clean containers with Node 22, a local copy of the repository as the source of the first result] |
 | `npx skills update`, installer `1.12.2`, per user, from the same commit | All 53 end up the same as the repository's; `npx skills list -g` shows each once [Measured: 2026-12-23, clean container with Node 22, a local copy of the repository as the source] |

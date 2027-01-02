@@ -107,6 +107,7 @@ GRANTING_CLASSES = {
     "AssignPermissionSetLicenses",
     "AssignPermissionSetGroups",
     "AssignPermissionSetGroupsTolerant",
+    "AssignPermissionSetsIfPresent",
 }
 
 # `| N.M |` or `| N.M.Z |` as the FIRST cell of a table row. Anchored at the row

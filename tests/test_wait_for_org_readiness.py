@@ -824,6 +824,7 @@ class Polling(unittest.TestCase):
             "stamp_git_commit",  # prepare_ux: a history-only stamp, nothing the index reads
             "insert_scratch_data", "sync_pricing_data",
             "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
+            "configure_salesforce_mcp_server", "assign_permission_sets_if_present",  # MCP access rows, one user's set
             "stamp_git_commit", "wait_for_org_readiness"])
         plan = json.loads((REPO / cci["tasks"]["insert_scratch_data"]["options"]["pathtoexportjson"]
                            / "export.json").read_text())
