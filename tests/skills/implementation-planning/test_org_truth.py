@@ -2,7 +2,7 @@
 skills/implementation-planning/scripts/org_truth.py.
 
 The probe must never write to an org and must report an unreadable section as
-unreadable, not as zero. Stdlib only. Run with: python tests/test_org_truth.py
+unreadable, not as zero. Stdlib only. Run with: python tests/skills/implementation-planning/test_org_truth.py
 """
 import contextlib
 import importlib.util
@@ -13,7 +13,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 _spec = importlib.util.spec_from_file_location(
     "_org_truth", REPO / "skills" / "implementation-planning" / "scripts" / "org_truth.py")
 mod = importlib.util.module_from_spec(_spec)

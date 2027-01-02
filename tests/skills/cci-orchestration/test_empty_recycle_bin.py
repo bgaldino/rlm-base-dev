@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for skills/cci-orchestration/scripts/empty_recycle_bin.py.
 
-    python tests/test_empty_recycle_bin.py
+    python tests/skills/cci-orchestration/test_empty_recycle_bin.py
 
 No org needed: the Org client is replaced by a fake, and the SOAP parser is fed
 the response shape the partner API returns (success, per-Id error, and fault).
@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(REPO))
 SCRIPT = REPO / "skills" / "cci-orchestration" / "scripts" / "empty_recycle_bin.py"
 sys.path.insert(0, str(SCRIPT.parent))
@@ -1165,7 +1165,9 @@ def test_task_wrapper_refuses_bad_options_by_name_before_any_request():
         assert calls == [] and warnings == [], (options, calls, warnings)
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 if __name__ == "__main__":
     sys.exit(Harness("empty recycle bin").run_tests(globals()))
