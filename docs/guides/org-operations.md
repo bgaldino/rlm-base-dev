@@ -272,8 +272,8 @@ and [two unused integration provider definitions](whats-new.md#mock-integrations
 
 **When to leave the org alone.** Only when you know both of these: nothing that a build step reads,
 deploys or loads has changed, counting the flags and options the build ran with; and the org is
-still what that completed build produced, with nothing written to it since. If you don't know
-either one, treat it as a change and rebuild. To judge the first, read the whole diff between the
+still what that completed build produced, with nothing written to it since. If either one is
+not known, treat it as a change and rebuild. To judge the first, read the whole diff between the
 commit the org was built from and the target commit, and treat a file you are unsure about as a
 change. When both hold, leave the org alone and don't score.
 
