@@ -14,8 +14,10 @@ Inputs the helper fills in when the request does not carry them:
   Without them ListPrice is empty and NetUnitPrice is 0.
 * ``ProductSellingModel`` on every line, read from the org: the line's
   ``PricebookEntry`` model, else the one model of the ``Product``'s active entries
-  in that price book and currency. Without it the line prices to 0 with an empty
-  ListPrice and no failure. No model, several, or no entry or product is exit 2.
+  in that price book and currency (the book alone in a single-currency org). Without it the line
+  prices to 0 with an empty ListPrice and no failure. No model, several, no entry or product, an id
+  that is not 15 or 18 letters and digits, or an entry that is inactive or names another product,
+  price book or currency than the line is exit 2.
 * ``EndDate`` = ``StartDate`` + term - 1 day for a line with ``SubscriptionTerm``
   and ``SubscriptionTermUnit``. An end date a full year out counts one term too
   many.
@@ -39,7 +41,8 @@ Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 a call failed, t
 or mapping, the action reported a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
 stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and a
 ``lines`` list of objects, a numeric ``SubscriptionTerm``), a line whose selling model cannot be found (none,
-several, or neither a ``PricebookEntry`` nor a ``Product`` on the line), bad arguments, no ``sf`` CLI, or no
+several, or neither a ``PricebookEntry`` nor a ``Product`` on the line) or whose ``PricebookEntry``, ``Product``
+or ``Pricebook`` is no id or whose entry does not fit it, bad arguments, no ``sf`` CLI, or no
 connection or sign-in to the org. ``WARNING:`` lines on stderr (printed whether or not a line failed; exit
 unchanged) mean the waterfall was missing or named fewer lines than were priced, so a failure inside it
 could not be checked for those lines.
@@ -528,8 +531,8 @@ def main(argv=None) -> int:
     try:
         missing = fill_selling_models(t, data)
         if missing:
-            for msg in missing:
-                eprint(f"Error: {msg}")
+            for msg in missing:  # one physical line each: a value from the request or org may hold a line break
+                eprint("Error: " + msg.replace("\r", "\\r").replace("\n", "\\n"))
             return 2
         cd, cm = resolve_context_ids(t, args.context_definition_id, args.context_mapping_id)
         body = build_action_body(args.procedure, cd, cm, data)

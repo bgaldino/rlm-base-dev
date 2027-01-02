@@ -3539,11 +3539,12 @@ def test_headless_fills_selling_model():
             row["ProductSellingModel"] = {"Name": name}
         return row
 
-    # Product A: one model in pb and USD (others in EUR and in pb2); product B: two; C: none.
+    # Product A: one active model in pb and USD (others in EUR, in pb2, inactive); B: two; C: none.
     entries = [
         entry("PBEA1", prod_a, pb, "USD", annual, "Term Annual"),
         entry("PBEA2", prod_a, pb, "EUR", evergreen, "Evergreen Monthly"),
         entry("PBEA3", prod_a, pb2, "USD", monthly, "Term Monthly"),
+        entry("PBEAOFF", prod_a, pb, "USD", evergreen, "Evergreen Monthly", active=False),
         entry("PBEB1", prod_b, pb, "USD", annual, "Term Annual"),
         entry("PBEB2", prod_b, pb, "USD", monthly, "Term Monthly"),
         entry("PBECNOPSM", prod_c, pb, "USD", None),
@@ -3573,9 +3574,10 @@ def test_headless_fills_selling_model():
                 for e in entries if e["CurrencyIsoCode"] == "USD"]
             if "FROM PricebookEntry WHERE Id IN" in q:  # SOQL matches a 15- or 18-character id
                 return [e for e in rows if f"'{e['Id'][:15]}" in q]
-            if "FROM PricebookEntry" in q:
+            if "FROM PricebookEntry" in q:  # the query's own filters, so dropping one shows
                 return [e for e in rows if f"'{e['Product2Id']}'" in q
-                        and e["ProductSellingModelId"]]
+                        and (e["IsActive"] or "IsActive = true" not in q)
+                        and (e["ProductSellingModelId"] or "ProductSellingModelId != null" not in q)]
             raise AssertionError(q)
 
     class _Single(_T):
@@ -3620,6 +3622,11 @@ def test_headless_fills_selling_model():
     rc, sent, err = run([{"Product": sid("01t", "NONE")}], _Single)
     check("a single-currency org: the no-entry message names the book, not a currency it did not use",
           rc == 2 and f"in price book {pb}; set" in err, (rc, err))
+    rc, sent, err = run([{"Product": prod_a, "CurrencyIsoCode": "US\nD"},
+                         {"Product": prod_a, "CurrencyIsoCode": "US\r\nD"}])
+    errs = err.strip().splitlines()
+    check("a line break in an echoed value is escaped: one physical line per diagnostic",
+          rc == 2 and len(errs) == 2 and "US\\nD" in errs[0] and "US\\r\\nD" in errs[1], (rc, err))
     del made[:]
     rc, sent, err = run([{"Product": prod_a}], _Unrelated)
     product_queries = [q for q in made[0].queries if "Product2Id IN" in q]

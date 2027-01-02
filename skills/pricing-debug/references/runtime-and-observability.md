@@ -394,6 +394,9 @@ of the `Product`'s active entries in the line's price book and currency. A produ
 Additional API has Evergreen Monthly, Term Annual and Term Monthly), none, or a line with neither field
 exits 2 with an `Error:` line naming the line; set `ProductSellingModel` or `PricebookEntry` on it
 [Measured: 2027-01-01, 264, Enterprise scratch org].
+So does an id that is not 15 or 18 letters and digits, checked before any query, or a `PricebookEntry`
+that is inactive or names another product, price book or currency than its line
+[Repo: `skills/expression-sets/scripts/run_headless_pricing.py`].
 It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
 them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
 
