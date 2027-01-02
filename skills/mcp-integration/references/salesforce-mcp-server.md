@@ -163,13 +163,16 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   warning and succeeds. Any other deploy failure fails the task, and the flow with it. [Repo: tasks/rlm_mcp.py] `prepare_mcp` step 6
   passes `force__HeadlessToolkitManage`: it logs a warning when the org has no `HeadlessToolkitManage`
   set in the `force` namespace, and assigns only that set by its Id (an un-namespaced or other
-  package's set of that Name never); any other assignment failure fails the step. [Repo: tasks/rlm_mcp.py]
+  package's set of that Name never); any other assignment failure fails the step. The running user
+  and that set are the shipped options; a `user_alias` or `api_names` override retargets the
+  assignment and its read-back, and the passing line names the alias (or "running user") and the
+  set it compared. [Repo: tasks/rlm_mcp.py]
 - **`headless-360` in `PLATFORM_HOSTED` retires 2027-03-08.** Its replacement,
   `platform_headless`, is in `SALESFORCE_MCP_SERVER` (`-o salesforce_mcp_server True`), so
-  `-o platform_servers True` activates `sobject-all` and `headless-360` only. Of the three rows, `platform_sobject_reads` was read
-  back Active [Measured: 2026-12-27 PST, 264.15 scratch org]. [Open: live read-back of
-  `platform_headless` and `industries_pricing_ngp` activated through `configure_salesforce_mcp_server`,
-  and of the `HeadlessToolkitManage` assignment by `prepare_mcp` step 6]
+  `-o platform_servers True` activates `sobject-all` and `headless-360` only. On a rerun of
+  `configure_salesforce_mcp_server` all three rows read back Active with no server link, and the
+  `prepare_mcp` step 6 assignment read back held [Measured: 2027-01-01, 264.15 scratch org]: that
+  shows stored rows and an existing assignment, not their first creation.
   On an org that does not register these names (a 264 patch before 264.15), the create is
   read as a custom server ("McpServerId is required"); for these three rows only, the task
   reports that as NOT OFFERED and skips it, so the build goes on. [Repo: tasks/rlm_mcp.py] [inferred]

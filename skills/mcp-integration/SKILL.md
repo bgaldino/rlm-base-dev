@@ -70,9 +70,10 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
    `sobject-all` and `headless-360` (off by default: `sobject-all` grants
    read/write on every object). `headless-360` (Beta) retires 2027-03-08;
    `-o salesforce_mcp_server True` activates its GA replacement `platform_headless`,
-   `platform_sobject_reads` (read back Active [Measured: 2026-12-27 PST, 264.15 scratch org])
-   and `industries_pricing_ngp`, never `metadata_experts` or `salesforce_api_context`. [Open: read back the other
-   two and step 6 live] On 264 before 264.15, "McpServerId is required" on these rows only is `NOT OFFERED`.
+   `platform_sobject_reads` and `industries_pricing_ngp`, never `metadata_experts` or
+   `salesforce_api_context`. A rerun read all 3 Active and the step 6 assignment held (not first
+   creation) [Measured: 2027-01-01, 264.15, scratch]. On 264 pre-264.15,
+   "McpServerId is required" on these rows only is `NOT OFFERED`.
    [Repo: tasks/rlm_mcp.py] [inferred]
 4. **The clone invocable is one class at API 68.0.** `unpackaged/post_mcp_custom` carries the
    async-capable copy (tracker contract), with no version gate or overlay. It does not compile on
