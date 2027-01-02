@@ -3,7 +3,7 @@
 
 One scenario per run, on one account:
 
-1. Build a backdated asset (``scripts/build_quote_to_asset.py``), or take one
+1. Build a backdated asset (``<skill_dir>/scripts/build_quote_to_asset.py``), or take one
    with ``--asset``.
 2. Invoice it through today and post the invoice, so periods are already billed.
 3. Run the backdated action through the same invocable action (or Connect
@@ -42,12 +42,21 @@ backdated for standard and ramped assets; transfer and swap for standard
 assets only. Use a plain term product (default QB-API-PROD), billed monthly,
 with an effective date on the 1st so periods align.
 
-Run from the repo root, e.g.::
-
-    python scripts/backdated_arc/verify_backdated_billing.py --target-org <sf-alias> \\
+Usage
+-----
+    python3 "<skill_dir>/scripts/verify_backdated_billing.py" --target-org <sf-alias> \\
         --scenario cancel --account "Apex Dynamics"
 
 Add ``--dry-run`` to print the steps of that run and send nothing.
+
+Org access: writes.
+
+Exit codes:
+    0  the scenario passed; or --prepare-only built and invoiced the asset and printed the next command. A dry run's
+       0 means only that the plan printed
+    1  a step, a read or a check failed, in a dry run too. Other input and setup failures also exit 1 today, such as
+       an impossible date, a missing sf CLI or no sign-in
+    2  an argument the parser refuses
 """
 import argparse
 import datetime as dt
@@ -57,16 +66,23 @@ import shlex
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
-from build_quote_to_asset import (  # noqa: E402
-    API, OneOrg, OrgOptionParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
-    parse_args as parse_builder_args,
-)
-from soql_literal import is_record_id  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from build_quote_to_asset import (  # noqa: E402
+        API, OneOrg, OrgArgumentParser, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
+        parse_args as parse_builder_args,
+    )
+    from soql_literal import is_record_id  # noqa: E402
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
 TODAY = dt.date.today()
-BUILDER = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "build_quote_to_asset.py")
+BUILDER = str(HERE / "build_quote_to_asset.py")
 SCENARIOS = ("amend-up", "amend-down", "cancel", "renew-expired", "renew-early", "billing-frequency", "transfer",
              "swap", "upgrade", "downgrade", "rollback")
 SWAPS = ("swap", "upgrade", "downgrade")
@@ -553,7 +569,7 @@ def check(new_scheds, invoices, effective, scale, line_starts=None, ramp_anchors
     for s in new_scheds:
         mine = by_sched.get(s["Id"], [])
         if s.get("UsageResourceId"):
-            # Billed by usage rating (scripts/apex/validateRatedUsage.apex checks that), never by
+            # Billed by usage rating (_shared/validateRatedUsage.apex checks that), never by
             # this run; any line here is unexpected.
             if mine:
                 fails.append(f"usage-resource schedule {s['Id']} got invoice lines in this run")
@@ -907,7 +923,7 @@ def planned_steps(args, effective, start, end, quantity):
 
 
 def main():
-    ap = OrgOptionParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+    ap = OrgArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                          allow_abbrev=False)
     ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--scenario", required=True, choices=SCENARIOS)

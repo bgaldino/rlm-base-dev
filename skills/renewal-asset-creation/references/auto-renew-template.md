@@ -13,6 +13,13 @@ by hand and it was activated (next section), the asset ran one month longer. In 
 formula `DATETIMEVALUE(TEXT(date))` gave null, and with null dates the action renewed for the full term;
 `DATETIMEVALUE(TEXT(date) & " 00:00:00")` worked [Measured: 2026-12-11, 264.15.2, ent-r0 harness build].
 
+## Before you enable auto-renew
+
+**Auto-renew template.** It renews for a full term [Platform behaviour, traced]. In a billing org its renewal order does
+not activate without the account's billing and shipping address and a bill-to contact, and the template's own activation
+step still faulted [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Before enabling
+auto-renew, verify the configured default workflow user and its InitiateRenewal API permission set [Help].
+
 ## Auto-renew template, measured
 
 Scheduled copies of the auto-renew template selected only assets whose quote line

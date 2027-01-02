@@ -60,12 +60,12 @@ requirements are eligible by default [Help: Ramp Deals for Groups Transition];
 `CurrencyIsoCode` on the Quote to the **account currency** — this repo enables
 multicurrency (`config/project-scratch-def.json`), so omitting it lets the quote take
 the running user's currency and mismatch the PBE/billing-treatment currency (the
-proven builder sets it, `scripts/build_quote_to_asset.py`).
+proven builder sets it, `skills/usage-consumption/scripts/build_quote_to_asset.py`).
 A term-defined line with a `BillingFrequency` that differs from its selling model's pricing
 term needs a `BillingTreatmentId` (Active, Change Billing Frequency selected); a matching
 frequency needs none ([billing-setup](../../billing-setup/SKILL.md), item 3). Where one is needed,
 resolve one for the account currency (see [Discovering ids](verify-and-discover.md#discovering-ids));
-this mirrors `scripts/build_quote_to_asset.py`.
+this mirrors `skills/usage-consumption/scripts/build_quote_to_asset.py`.
 
 > **Check the response body after every Place call — a returned Quote id is not
 > success.** `place` reports per-record graph failures in an **`errorResponse`** array
@@ -74,7 +74,7 @@ this mirrors `scripts/build_quote_to_asset.py`.
 > polling it can look settled). Before polling, fail on a top-level `errorCode`, and on
 > a dict response fail if `errorResponse` is non-empty **or** `isSuccess === false`.
 > This applies to the create call here and the `EditGroup` call in step 2; the proven
-> builder does exactly this (`scripts/build_quote_to_asset.py`). (The `clone` call in
+> builder does exactly this (`skills/usage-consumption/scripts/build_quote_to_asset.py`). (The `clone` call in
 > step 3 has its own contract — `success:false` + populated `errors[]` — covered there.)
 
 ### 2. `placeSalesTransaction` (EditGroup) — mark period 1 ramped
@@ -98,7 +98,7 @@ with the qb sample data: its defaults are the sample product `QB-DB` and two sam
 (`--sku`, `--accounts`); it needs an Active billing treatment in the account's currency whose
 name contains the `--billing-timing` value (default `Advance`); and after activation it waits
 for the asset and checks usage buckets, which a product without usage fails unless
-`--skip-usage-verify` is passed [Repo: scripts/build_quote_to_asset.py]. Then read the groups back to capture the parent-schedule id
+`--skip-usage-verify` is passed [Repo: skills/usage-consumption/scripts/build_quote_to_asset.py]. Then read the groups back to capture the parent-schedule id
 (needed for `RampUpliftType` in step 4) and the segment ids.
 
 ```json
@@ -155,7 +155,7 @@ line, in one Place graph, then reprice and poll. This step is what actually yiel
 compound result — the three calls above alone do not. Segments
 reparented to the `RampScheduleGroup` by DML priced as Standard until this PATCH sent
 `RampUpliftType` [Measured: 2026-11-16, 264, scratch]. `build_quote_to_asset.py --ramp-kind
-group` sets neither `RampUpliftType` nor `UnitPriceUplift` [Repo: scripts/build_quote_to_asset.py], so send this step yourself.
+group` sets neither `RampUpliftType` nor `UnitPriceUplift` [Repo: skills/usage-consumption/scripts/build_quote_to_asset.py], so send this step yourself.
 [Open: whether `RampUpliftType` set on the `RampScheduleGroup` POST takes effect; until tested,
 send it in this PATCH] It also needs the fully-configured
 `PriceRevision` engine ([Compound uplift](compound-uplift.md)).

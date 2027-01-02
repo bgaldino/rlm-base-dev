@@ -20,7 +20,8 @@ asset.
 
 Reuse, not reimplementation
 ---------------------------
-Every asset is built by shelling out to the repository's ``scripts/build_quote_to_asset.py``,
+Every asset is built by shelling out to the repository's
+``skills/usage-consumption/scripts/build_quote_to_asset.py``,
 so a real run needs a clone or the full plugin; ``--dry-run`` works from the skill's folder alone. It uses
 the same Place-Sales-Transaction -> createOrdersFromQuote -> activate path a
 seller/admin uses, so ``LifecycleEndDate`` is platform-derived, never hand-set.
@@ -98,7 +99,7 @@ finally:  # a process that imports this file keeps its own setting
 
 # The repository root, three folders up, and the builder in it, which is not part of this skill.
 REPO = HERE.parent.parent.parent
-BUILDER = REPO / "scripts" / "build_quote_to_asset.py"
+BUILDER = REPO / "skills" / "usage-consumption" / "scripts" / "build_quote_to_asset.py"
 
 # (label, first day offset, last day offset) from today.
 WINDOWS = [("<=30", 1, 30), ("30-60", 31, 60), ("60-90", 61, 90), (">90", 91, None)]

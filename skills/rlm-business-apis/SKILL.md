@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
-  version: "2.2.0"
+  version: "2.2.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -101,7 +101,7 @@ procedures) [Measured: 2026-11-12, 264, scratch]:
 
 **Backdated asset changes** (amend, cancel, renew, transfer, swap, upgrade, downgrade with a past
 effective date; rollback's refusal): the invocable inputs, activation prerequisites, UI-flow (`RLM_ARC_Assets`)
-behaviour, invoice/credit-memo verification and the verifier `scripts/backdated_arc/verify_backdated_billing.py` are in
+behaviour, invoice/credit-memo verification and the verifier `skills/usage-consumption/scripts/verify_backdated_billing.py` are in
 [backdated-asset-lifecycle.md](references/backdated-asset-lifecycle.md).
 
 **Place failures and line dates.** When the only line of a Place failed (a validation rule on a quote line, a

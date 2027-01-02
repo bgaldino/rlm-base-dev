@@ -27,7 +27,7 @@ harness = Harness("qb usage report")
 check = harness.check
 
 
-spec = importlib.util.spec_from_file_location("qb_usage", REPO / "scripts/qb_usage.py")
+spec = importlib.util.spec_from_file_location("qb_usage", REPO / "skills/usage-consumption/scripts/qb_usage.py")
 qb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qb)
 

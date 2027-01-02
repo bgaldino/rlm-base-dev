@@ -16,6 +16,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "usage-consumption" / "scripts"))
 
 import sf_errors  # noqa: E402
 from tasks import rlm_sfdmu  # noqa: E402,F401  (tasks import sf_errors)

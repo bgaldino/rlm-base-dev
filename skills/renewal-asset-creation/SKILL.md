@@ -10,7 +10,7 @@ metadata:
   area: transactions
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
-  version: "2.0.1"
+  version: "2.0.2"
   writes_org: "true"
   destructive: "true"
   min_door: "workstation"
@@ -34,7 +34,7 @@ them a multi-year Renewal/Upsell/Downsell **event history** for renewal
 revenue-insights and renewal-quote testing.
 
 `<skill_dir>` is the absolute path of the folder that holds this file. Driver: `<skill_dir>/scripts/`; Apex files:
-`<skill_dir>/assets/`. A real run starts the `scripts/build_quote_to_asset.py` of the repository around this folder
+`<skill_dir>/assets/`. A real run starts the `skills/usage-consumption/scripts/build_quote_to_asset.py` of the repository around this folder
 (above `skills/`, with a `cumulusci.yml`) and does not check whose file it is; `--dry-run` needs only this folder.
 Files, examples, known gaps: [toolkit-scripts.md](references/toolkit-scripts.md).
 
@@ -51,7 +51,7 @@ Files, examples, known gaps: [toolkit-scripts.md](references/toolkit-scripts.md)
    DML*).
 2. **Expiry-bucket spread comes from `build_renewal_buckets.py`.** It computes the
    4 windows from *today*, back-solves `start = end − term + 1 day` (inclusive term),
-   and shells out to `scripts/build_quote_to_asset.py` once
+   and shells out to `skills/usage-consumption/scripts/build_quote_to_asset.py` once
    per asset.
 3. **Accounts must pre-exist.** The builder resolves accounts by name and does not
    create them. Reset an account (no existing asset for the SKU) or rely on the
@@ -173,10 +173,7 @@ sf apex run --file "<your_folder>/augment_asset_lifecycle.apex" --target-org <sf
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
 was refused on one 264 build and accepted on a later one (Renewal stacking, in `asset-lifecycle-changes` → `cancel-swap-and-linking.md`).
 
-**Auto-renew template.** It renews for a full term [Platform behaviour, traced]. In a billing org its renewal order does
-not activate without the account's billing and shipping address and a bill-to contact, and the template's own activation
-step still faulted [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Before enabling
-auto-renew, verify the configured default workflow user and its InitiateRenewal API permission set [Help]. Read [auto-renew-template.md](references/auto-renew-template.md) before you enable, copy
+**Auto-renew template.** Read [auto-renew-template.md](references/auto-renew-template.md) before you enable, copy
 or demo it, and for a one-month extension.
 
 ## Examples

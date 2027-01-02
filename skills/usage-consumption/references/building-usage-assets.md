@@ -7,17 +7,18 @@ Usage rating can only run against assets holding entitlement buckets ("wallets")
 the interesting cases are **backdated** — purchased early enough that a billing period
 has actually ended. Producing that by hand takes minutes per account and is easy to
 get subtly wrong (a line starting today, a quote in the running user's currency
-instead of the account's). `scripts/build_quote_to_asset.py` produces it reproducibly.
+instead of the account's). `<skill_dir>/scripts/build_quote_to_asset.py` produces it reproducibly.
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <sf-alias> \
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <sf-alias> \
     --accounts "Infinitech,Kingsbridge Digital" \
     --sku QB-DB --start 2026-06-01 --end 2027-05-31
 ```
 
 A real run whose arguments parsed exits 0 when every account reaches an asset, 1 otherwise. With the default
 verification (no `--skip-usage-verify`), an account counts only if its asset has usage buckets. A refused argument
-exits 2 before any account is processed, and a dry run's exit 0 means only that the plan printed.
+exits 2 before any account is processed, and a dry run's exit 0 means only that the plan printed. Every exit of the
+three scripts: [Exit codes](orchestration-and-reset.md#exit-codes-of-the-three-scripts).
 
 Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product you use.
 `--sku` and `--with-sku` resolve the product by SKU and fail with "No product with SKU …";
@@ -97,8 +98,8 @@ A commitment and its anchor are sold as **separate quotes**, assetized
 independently, then tied together through `UsageCmtAssetRelatedObj`:
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" --sku QB-DB-TOKEN
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" \
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> --accounts "<acct>" --sku QB-DB-TOKEN
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> --accounts "<acct>" \
     --sku QB-CMT-TKN-TIER --link-commitment QB-DB-TOKEN
 ```
 
@@ -124,7 +125,7 @@ stand alone — activation fails with *"the usage product is missing a binding
 instance"*. Bind it to an anchor asset that already exists on the account:
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "<acct>" \
+python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> --accounts "<acct>" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
 
@@ -153,7 +154,7 @@ An anchor that is itself bound to the account can't be the pack's target: Place 
     the `Order` before setting `Status = Activated` (Billing isn't gating for these new-sale
     orders; in one measured run, amend/cancel/renew orders on 264 also needed the billing address
     and a bill-to contact, see `rlm-business-apis/references/backdated-asset-lifecycle.md`). The txn harness does
-    this (`skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py`). `scripts/build_quote_to_asset.py` has no
+    this (`skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py`). `<skill_dir>/scripts/build_quote_to_asset.py` has no
     address step; whether its path needs one hasn't been verified, given the Infinitech example
     shown above. If activation stops with this message, check the account's
     address first, then the order's Shipping fields.
@@ -198,3 +199,8 @@ An anchor that is itself bound to the account can't be the pack's target: Place 
 - General Quote→Order→**Invoice** demo volume: `skills/txn-data-harness/SKILL.md`
 - REST API reference: `skills/rlm-business-apis/SKILL.md`
 - What to do once the asset exists: [SKILL.md](../SKILL.md) step 2 onward
+
+## Backdated billing check (`verify_backdated_billing.py`)
+
+`<skill_dir>/scripts/verify_backdated_billing.py` builds a backdated asset with this builder, or takes one with `--asset`, and checks
+a change to it through to the invoice. This named variant needs Billing (`billing-license`): it generates and posts invoices.

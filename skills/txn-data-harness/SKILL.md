@@ -111,7 +111,7 @@ metadata:
 ## Workflow
 
 Read [`workflow-and-commands.md`](references/workflow-and-commands.md) before you run, continue or clean up: commands,
-cleanup steps (recipes: `docs/guides/txn-data-harness.md`), files, and `scripts/build_quote_to_asset.py` for backdated
+cleanup steps (recipes: `docs/guides/txn-data-harness.md`), files, and `skills/usage-consumption/scripts/build_quote_to_asset.py` for backdated
 quote-to-asset chains. In order: confirm the `sf` alias, `cli plan`, one smoke `cli run --concurrency 1`, `cli inspect`,
 SOQL by manifest ids, `cli verify` for payments or credits. Scale only after the smoke run verifies cleanly, raising
 `--concurrency` gradually. `cli step` continues a partial run; pass `--account` for older manifests or if ambiguity
@@ -204,7 +204,7 @@ success line and `reached_stage` are not the check.
   when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')`
   returns no rows on two reads about 60 seconds apart with the `BatchJob` count for those two days unchanged (`cli rate` only starts the
   chain, and between steps no job is briefly running; this is the double look in `rating_settled()` in
-  `scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
+  `skills/usage-consumption/scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
   Give it about 30 minutes; rows still listed then are a failure. Any `BatchJob` in `Failed`, `Canceled` or
   `CompletedWithFailures` created after `T0` (UTC, recorded before the run) is a stop: the rating failed. Run
   `SELECT Status, COUNT(Id) FROM TransactionJournal WHERE Id IN (<usage_journal_ids>) GROUP BY Status`

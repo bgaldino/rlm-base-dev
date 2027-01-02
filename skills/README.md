@@ -161,6 +161,7 @@ Read it rather than guessing flags:
 | `skills/decision-tables/scripts/*` | `decision-tables` → `toolkit-scripts.md` |
 | `skills/mcp-integration/scripts/*` | `mcp-integration` → `client-tooling.md` |
 | `skills/txn-data-harness/scripts/*` | `txn-data-harness` |
+| `skills/usage-consumption/scripts/*` | `usage-consumption` |
 | `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |
 | `skills/cci-orchestration/scripts/*` | `cci-orchestration` → `recycle-bin.md` |
 | `skills/apex-security-hardening/scripts/*` | `apex-security-hardening` |
