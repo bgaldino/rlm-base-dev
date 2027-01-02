@@ -396,7 +396,7 @@ These work on an org and belong to the `usage-consumption` skill, which says whe
 | Tool | Purpose |
 |------|---------|
 | `qb_usage.py audit \| report \| orchestrate` | Inspect usage config, report rated results, drive orchestration passes |
-| `scripts/apex/consumeUsageProfile.apex` | Record the declared QB monthly profile against every anchor (`MULTIPLIER`, `USAGE_DATE`, `ONLY_ACCOUNTS`) |
-| `scripts/apex/validateRatedUsage.apex` | Assert `amount = qty × rate` and commitment-drains-before-grant |
-| `scripts/apex/clearUsageData.apex` | Convergent org-wide usage teardown |
+| `consumeUsageProfile.apex` | Record the declared QB monthly profile against every anchor (`MULTIPLIER`, `USAGE_DATE`, `ONLY_ACCOUNTS`) |
+| `validateRatedUsage.apex` | Assert `amount = qty × rate` and commitment-drains-before-grant |
+| `clearUsageData.apex` | Convergent org-wide usage teardown |
 | `cci task run validate_multicurrency_rates` | Design-time + runtime multicurrency rating checks (offline equivalent: `python "<skill_dir>/../../tests/test_qb_multicurrency_data.py"`) |

@@ -103,12 +103,14 @@ pause between passes; the quiet window still waits (`--quiet-window`).
 
 ## Exit codes of the three scripts
 
-What each exit ordinarily means today. All three exit `0` for `--help`. A missing `sf` CLI or no sign-in does not give
-`2`, so read the output as well as the code. Two limits hold for every row:
+What each exit ordinarily means today. All three exit `0` for `--help`. An `sf` CLI that is missing or cannot
+be executed ends each with `2` and one line on standard error, at whichever of the script's own `sf` calls meets it. The
+rows below call that "cannot be started"; its two exceptions are the last two lines under *Limits of these codes*. No sign-in does not give `2`, so read
+the output as well as the code. Two limits hold for every row:
 
 - **Exit `1` is also any error the script does not catch,** with a traceback and possibly before its summary prints:
-  a missing `sf` CLI once a call is attempted, a reply in a shape it does not expect, or a date its arithmetic cannot
-  hold (a year near 9999). The rows name the common cases, not all of them.
+  a reply in a shape it does not expect, or a date its arithmetic cannot hold (a year near 9999). The rows name the
+  common cases, not all of them.
 - **Exit `0` does not prove that every read succeeded or that every name you gave was acted on.** The cases known
   are stated under each table.
 
@@ -116,22 +118,23 @@ What each exit ordinarily means today. All three exit `0` for `--help`. A missin
 
 | Exit | When |
 |---|---|
-| `0` | `audit`: no problem counted. `report`: it ran to the end, even when a query failed. `orchestrate`: the journals aggregated and the rating jobs settled; with `--dry-run`, the plan printed |
-| `1` | A missing `sf` CLI, in all three (a traceback). `audit`: a problem counted, or no usage products read, as with no sign-in. `orchestrate`: not ready or a failed run ([below](#how-orchestrate-decides-it-is-done)), no sign-in, a real run with `--passes` below 1, or a negative `--quiet-window` once the run reaches its quiet wait (a traceback, possibly after orchestration started) |
-| `2` | A refused argument, in all three. `orchestrate`: a real run stalled, with journals pending and no job running |
+| `0` | `audit`: no problem counted. `report`: it ran to the end and no query failed, with rows or with none. `orchestrate`: the journals aggregated and the rating jobs settled; with `--dry-run`, the plan printed |
+| `1` | `audit`: a problem counted, or no usage products read, as with no sign-in. `report`: a query failed, as with no sign-in; it prints what it could read and then how many failed. `orchestrate`: not ready or a failed run ([below](#how-orchestrate-decides-it-is-done)), no sign-in, a real run with `--passes` below 1, or a negative `--quiet-window` once the run reaches its quiet wait (a traceback, possibly after orchestration started) |
+| `2` | A refused argument, or an `sf` CLI that cannot be started, in all three. `orchestrate` also: a real run stalled, with journals pending and no job running. To tell them apart: a stall prints its report on standard output; the missing tool prints one line on standard error, before any org call when `sf` cannot be started from the first call; a refused argument prints the parser's message |
 | `3` | `orchestrate`, a dry run too: the Apex class or the flow was not found, and nothing was started |
 
-In `audit` and `report` a reply that is not JSON, or a JSON object with no result, prints `query failed:` and is read
-as no rows. So `report` exits `0` with no sign-in, and `audit` can exit `0` after a failed read. The `sf` exit status
-does not decide it: a reply that carries rows is taken as read even when `sf` exited non-zero.
+`audit` and `report` print `org=<the --target-org value>` first. In both, a reply that is not JSON, or a JSON object
+with no result, prints `query failed:` and is read as no rows. `report` then ends `1`, and `audit` can still exit `0`
+after a failed read. The `sf` exit status does not decide it: a reply that carries rows is taken as read even when
+`sf` exited non-zero.
 
 **`build_quote_to_asset.py`:**
 
 | Exit | When |
 |---|---|
 | `0` | No account failed: each one processed reached an asset, with usage buckets unless `--skip-usage-verify`; with `--dry-run`, no plan failed. Also when `--accounts` names no account, as an empty value does (`0/0`) |
-| `1` | At least one account failed, in a dry run too: a step or a read failed (as with no sign-in) or an `sf` call timed out. A missing `sf` CLI (a traceback) |
-| `2` | A refused argument, before any account is processed |
+| `1` | At least one account failed, in a dry run too: a step or a read failed (as with no sign-in) or an `sf` call timed out |
+| `2` | A refused argument, before any account is processed. An `sf` CLI that cannot be started, at whichever call meets it |
 
 In a dry run without `--allow-existing-asset`, an account named twice is planned once and the repeat is not counted:
 the summary line reads `1/2 account(s) planned` and the exit is still `0`. Read the count, not only the code.
@@ -141,16 +144,31 @@ the summary line reads `1/2 account(s) planned` and the exit is still `0`. Read 
 | Exit | When |
 |---|---|
 | `0` | The scenario passed (for `rollback`, a refusal whose text contains `period has started` is the pass, a substring test that does not prove why it was refused; a refusal without it fails); `--prepare-only` built and invoiced the asset and printed the next command; or `--dry-run` printed the plan |
-| `1` | A step, a read or a check failed, in a dry run too (as with no sign-in). A missing `sf` CLI, an impossible `--effective` date such as `2026-02-30`, or a timed-out `sf` call (each a traceback; a timeout inside the build it starts is a `FAIL` line instead) |
-| `2` | An argument that the parser or the script's own checks refuse, such as an `--effective` that is not a 1st. In a dry run also arguments for the build that the builder refuses; a real run ends `1` for those |
+| `1` | A step, a read or a check failed, in a dry run too (as with no sign-in). A timed-out `sf` call (a traceback; a timeout inside the build it starts is a `FAIL` line instead) |
+| `2` | An argument that the parser or the script's own checks refuse, such as an `--effective` that is not a 1st or not a calendar date. In a dry run also arguments for the build that the builder refuses; a real run ends `1` for those. An `sf` CLI that cannot be started at one of the verifier's own calls |
 
 One read does not fail it: when the currency read is refused or returns nothing, amounts are compared at two decimal
 places.
 
+Limits of these codes:
+
+- No sign-in ends all three with `1`, not `2`.
+- `orchestrate` keeps `3` for a class or flow it does not find.
+- Without `--ramp-years`, `build_quote_to_asset.py` does not refuse a `--start` or `--end` that is not a calendar date.
+  The value goes on to the org (not run against an org).
+- An empty `--effective` takes the default date.
+- Most refusals print the usage text before the `error:` line.
+- The one-line exit `2` is for an `sf` that is missing or cannot be executed. A host that cannot create a process at
+  all (a process or open-file limit reached) ends in a traceback and `1`.
+- The verifier starts the builder as a process of its own. A builder that ends `2` in a real run, for an argument it
+  refuses or an `sf` it cannot start, is a `FAIL` line on standard output and exit `1` from the verifier.
+
 ## How `orchestrate` decides it is done
 
 The exit codes here are those of a real run whose arguments parsed. A refused argument exits `2` before any job is
-checked, and a dry run's exit `0` means only that the plan printed.
+checked, and a dry run's exit `0` means only that the plan printed. An `sf` that cannot be started from the first call also
+exits `2`, with one line on standard error and no stall report; if it stops working during a run, that line can follow
+output already printed, a stall line included.
 
 The command polls the rating jobs itself, so exit `0` already covers them (the jobs only: a period still inside its wait can stay `InProgress` after an exit `0`); treat exit
 `1` as "check again", not as a failed run, unless it comes with a traceback, usually naming

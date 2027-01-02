@@ -1,5 +1,5 @@
 // Assert the RATED results of a usage run. Part 2 of the consume->rate test:
-// run scripts/apex/consumeUsageProfile.apex (or consumeUsageAllCurrencies.apex)
+// run consumeUsageProfile.apex (or consumeUsageAllCurrencies.apex)
 // first, wait for the orchestration to finish, then run this.
 //
 // Asserts that the journals became rated amounts, the amounts are arithmetically right, and

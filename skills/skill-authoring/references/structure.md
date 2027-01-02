@@ -210,8 +210,9 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
 - A `Completed` tracker row with an empty `Response` object counts as a confirmed persist, and one without a `Response` as not
   confirmed. Whether the platform sends either is not measured.
 - The lint accepts a positional argument named `token`.
-- The three scripts of `usage-consumption` do not end with 2 on a missing `sf` or no sign-in: once they attempt a call they end with 1, and
-  `qb_usage.py report` with 0 on no sign-in. Its `references/orchestration-and-reset.md` has each script's exits.
+- The three scripts of `usage-consumption` end with 1, not 2, on no sign-in. `qb_usage.py orchestrate` also uses 2 for a
+  stall and adds 3 for a class or flow it does not find, and `build_quote_to_asset.py` without `--ramp-years` does not refuse a
+  `--start` or `--end` that is not a calendar date. Its `references/orchestration-and-reset.md` has each script's exits.
 
 The two path lines, the import of a helper (here `sf_token`) that leaves no bytecode, and an action that refuses a second
 or a blank org and names the option it is on (`parser.add_argument("--target-org", action=OneOrg, required=True, ...)`):

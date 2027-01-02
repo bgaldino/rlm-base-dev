@@ -72,7 +72,7 @@ platform-enforced, not a preference.
 fixed order.
 
 **Fix:** use a **convergent loop** (attempt every object each round, stop when a
-round makes no progress) — `scripts/apex/clearUsageData.apex` org-wide, or
+round makes no progress) — the `usage-consumption` skill's `clearUsageData.apex` org-wide, or
 `RLM_AccountUtilities` per account.
 
 ⚠ **A savepoint hides your progress.** If the teardown runs inside a savepoint and
