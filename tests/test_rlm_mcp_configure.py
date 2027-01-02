@@ -378,10 +378,7 @@ def _org(task, fn, post=None, patch=None, persist=True):
 
     def do_post(url, headers=None, json=None):
         task.posted.append(json)
-        if isinstance(post, dict):  # an unmapped access create is a test bug: KeyError
-            reply = post[json["DeveloperName"]] if "DeveloperName" in json else _Resp(201, "{}")
-        else:
-            reply = post
+        reply = post[json["DeveloperName"]] if isinstance(post, dict) else post  # unmapped: KeyError
         if not url.endswith("/sobjects/McpServerAccess/"):  # a definition is not an access row
             return reply
         keep = (persist if isinstance(persist, bool)
