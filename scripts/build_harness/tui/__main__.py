@@ -45,7 +45,7 @@ def main() -> int:
                         file=sys.stderr,
                         flush=True,
                     )
-        return 0
+        return app.return_code or 0  # Textual has shown the error of a crash, and not raised it
     except Exception:  # pragma: no cover - defensive startup diagnostics
         traceback.print_exc(file=sys.stderr)
         return 1

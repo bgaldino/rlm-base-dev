@@ -47,6 +47,7 @@ TUI_RUNS_ROOT = REPO_ROOT / ".harness" / "tui-runs"
 CCI_UI_COMMAND_TIMEOUT_SECONDS = 60
 # With more events than this waiting, output lines are counted, not shown, so that the window keeps up.
 MAX_LINES_BEHIND = 2000
+RUN_RESULTS = {RunEventKind.RUN_SUCCEEDED, RunEventKind.RUN_FAILED, RunEventKind.RUN_CANCELLED}
 STOPPING_MESSAGE = (
     "Stopping the running step so that it can clean up. This ends when it is done, usually within a few "
     f"seconds. A step that has not ended after {INTERRUPT_GRACE_SECONDS:.0f} seconds is killed."
@@ -476,6 +477,8 @@ class OutputScreen(Screen[None]):
         yield Footer()
 
     def on_mount(self) -> None:
+        if self.app.return_code is not None:
+            return  # the app is ending, and Textual has left out the controls that were not built yet
         table = self.query_one("#step-table", DataTable)
         table.cursor_type = "row"
         self._step_column_keys = table.add_columns("step", "target", "status", "duration", "detail")
@@ -569,8 +572,7 @@ class OutputScreen(Screen[None]):
         payload = event.payload
 
         if event.kind == RunEventKind.RUN_STARTED:
-            status.update(f"Running (0/{int(payload.get('total_steps', 0))})")
-            self._set_stop_button_mode(is_running=True)
+            status.update(self.app.status_label_running())
             log.write(
                 f"Build started: shape={self.config.org_shape} alias={self.config.org_alias} days={self.config.days}"
             )
@@ -667,14 +669,12 @@ class OutputScreen(Screen[None]):
                 ),
             )
             self._set_step_status(table, step_number, "skipped", 0.0, "when=false")
-            self.app.update_progress(int(payload.get("completed_steps", 0)))
             status.update(self.app.status_label_running())
             return
 
         if kind == RunEventKind.STEP_SUCCEEDED:
             duration = float(payload.get("duration_seconds", 0.0))
             self._set_step_status(table, step_number, "success", duration, "")
-            self.app.update_progress(int(payload.get("completed_steps", 0)))
             status.update(self.app.status_label_running())
             return
 
@@ -873,7 +873,6 @@ class BuildManagerApp(App[None]):
         self._run_logger_lock = threading.Lock()
         self._active_org_alias: str = ""
         self._org_created_in_run = False
-        self._unexpected_runner_exit_reported = False
         self._exiting = False
         self._exit_org_alias = ""  # the org the exit screen asks about
         self.org_not_deleted = ""  # for the terminal, when the app ends: the last build's org, if it should be gone and is not
@@ -987,7 +986,6 @@ class BuildManagerApp(App[None]):
         self.stop_warning = ""
         self.org_not_deleted = ""  # this build may use the name again
         self._org_created_in_run = False
-        self._unexpected_runner_exit_reported = False
         with self._run_logger_lock:
             self._run_logger = None
 
@@ -1017,7 +1015,11 @@ class BuildManagerApp(App[None]):
         self.push_screen(output)
         self._active_org_alias = config.org_alias
 
+        has_result = threading.Event()
+
         def _emit(event: RunEvent) -> None:
+            if event.kind in RUN_RESULTS:
+                has_result.set()
             if event.kind == RunEventKind.STOP_WARNING:
                 self.stop_warning = str(event.payload["message"])
             logger: Optional[PersistentRunLogger]
@@ -1056,6 +1058,17 @@ class BuildManagerApp(App[None]):
                         },
                     )
                 )
+            finally:
+                if not has_result.is_set():
+                    _emit(
+                        RunEvent(
+                            kind=RunEventKind.RUN_FAILED,
+                            payload={
+                                "message": "Build runner stopped unexpectedly before completion.",
+                                "failure_signature": "runner_thread_exited_without_terminal_event",
+                            },
+                        )
+                    )
 
         self._runner_thread = threading.Thread(target=_runner, daemon=True)
         self._runner_thread.start()
@@ -1074,14 +1087,17 @@ class BuildManagerApp(App[None]):
         return not self._event_queue.empty()
 
     def stop_run_and_wait(self) -> None:
-        """Stop a build that is still running and wait for its step to clean up. For use after the app ended."""
-        if not self.is_run_active():
-            return
-        self.request_stop()
+        """For use after the app ended: stop a build that is still running and wait for its step to clean up.
+
+        Then handle what the window had not: a failed build may still have its org to delete.
+        """
         with interrupts_held():
-            with suppress(OSError):  # the terminal may be gone
-                print(STOPPING_MESSAGE, file=sys.stderr, flush=True)
-            self._runner_thread.join()
+            if self.is_run_active():
+                self.request_stop()
+                with suppress(OSError):  # the terminal may be gone
+                    print(STOPPING_MESSAGE, file=sys.stderr, flush=True)
+                self._runner_thread.join()
+            self._drain_events(everything=True)
 
     def stop_and_exit(self, *, delete_org: bool) -> None:
         """Stop the build, then exit. The app stays responsive while the running step cleans up."""
@@ -1206,16 +1222,14 @@ class BuildManagerApp(App[None]):
         self.flag_overrides = {}
         self.selected_shape = ""
         self.alias = ""
-        self._unexpected_runner_exit_reported = False
 
         # Discard the completed local wizard down to its shape selection.
         while len(self.screen_stack) > 1 and not isinstance(self.screen, (OrgSelectionScreen, RunnerChoiceScreen)):
             self.pop_screen()
 
-    def update_progress(self, completed_steps: int) -> None:
-        self._completed_steps = completed_steps
-
     def status_label_running(self) -> str:
+        if self._stop_event.is_set():  # the events from before the stop may come after it
+            return "Stopping"
         running_numerator = self._completed_steps + len(self._running_step_numbers)
         if self._total_steps > 0:
             running_numerator = min(running_numerator, self._total_steps)
@@ -1227,23 +1241,23 @@ class BuildManagerApp(App[None]):
     def _drain_events(self, *, everything: bool = False) -> None:
         """Handle the events that wait, for a moment only: a step can print faster than the window shows it.
 
-        `everything` handles them all, for when the run is over, and then shows no output lines.
+        `everything` handles them all, for when the run is over and its output screen is being left. It
+        shows none of them: that screen may not be built yet, or be gone.
         """
-        if not everything and self._output_screen is not None and not self._output_screen.is_mounted:
+        output = None if everything else self._output_screen
+        if output is not None and not output.is_mounted:
             return  # it is still building its controls: the events wait, in order, for the next tick
         until = time.monotonic() + 0.1
         while everything or time.monotonic() < until:
             try:
                 event = self._event_queue.get_nowait()
             except queue.Empty:
-                if self._emit_unexpected_runner_exit_event():
-                    continue
                 return
             if event.kind == RunEventKind.COMMAND_OUTPUT and (everything or self._event_queue.qsize() > MAX_LINES_BEHIND):
                 self._lines_not_shown += 1
                 continue
-            if self._lines_not_shown and self._output_screen is not None:
-                self._output_screen.query_one("#log", RichLog).write(
+            if self._lines_not_shown and output is not None:
+                output.query_one("#log", RichLog).write(
                     f"[harness] {self._lines_not_shown} lines of output are not shown here, for this window to keep up."
                 )
             self._lines_not_shown = 0
@@ -1261,13 +1275,15 @@ class BuildManagerApp(App[None]):
                 step_number = int(event.payload.get("step_number", -1))
                 if step_number > 0:
                     self._running_step_numbers.discard(step_number)
+            if event.kind in {RunEventKind.STEP_SKIPPED, RunEventKind.STEP_SUCCEEDED}:
+                self._completed_steps = int(event.payload.get("completed_steps", 0))
             if event.kind == RunEventKind.COMMAND_FINISHED:
                 phase = str(event.payload.get("phase", ""))
                 step_number = int(event.payload.get("step_number", -1))
                 exit_code = int(event.payload.get("exit_code", 1))
                 if phase == "create_org" and step_number == 0 and exit_code == 0:
                     self._org_created_in_run = True
-            if event.kind in {RunEventKind.RUN_SUCCEEDED, RunEventKind.RUN_FAILED, RunEventKind.RUN_CANCELLED}:
+            if event.kind in RUN_RESULTS:
                 if self._run_finished_monotonic is None:
                     self._run_finished_monotonic = time.monotonic()
                 status = {
@@ -1287,28 +1303,8 @@ class BuildManagerApp(App[None]):
                             self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
                     self._active_org_alias = ""
                     self._org_created_in_run = False
-            if self._output_screen is not None:
-                self._output_screen.handle_event(event)
-
-    def _emit_unexpected_runner_exit_event(self) -> bool:
-        if self._unexpected_runner_exit_reported:
-            return False
-        if self._runner_thread is None or self._runner_thread.is_alive():
-            return False
-        if self._run_started_monotonic is None or self._run_finished_monotonic is not None:
-            return False
-
-        self._unexpected_runner_exit_reported = True
-        self._event_queue.put(
-            RunEvent(
-                kind=RunEventKind.RUN_FAILED,
-                payload={
-                    "message": "Build runner stopped unexpectedly before completion.",
-                    "failure_signature": "runner_thread_exited_without_terminal_event",
-                },
-            )
-        )
-        return True
+            if output is not None:
+                output.handle_event(event)
 
     def _finalize_run_logger(self, *, status: str, terminal_payload: Dict[str, object]) -> None:
         with self._run_logger_lock:

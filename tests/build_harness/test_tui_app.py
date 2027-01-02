@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import queue
 import signal
 import subprocess
 import sys
@@ -359,11 +360,15 @@ def test_events_wait_for_the_output_screen_to_build_its_controls(monkeypatch) ->
 
 
 def test_stop_build_counts_though_the_window_has_not_shown_that_the_run_began(monkeypatch) -> None:
+    """And what the build did before the stop, shown after it, does not make it look like it still runs."""
     def run_build(*, config, stop_event, emit) -> int:
         begin.wait(20)
         emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.STEP_STARTED,
+                             payload={"step_number": 1, "target_type": "flow", "target_name": "prepare_core"}))
         began.set()
         stopped.append(stop_event.wait(20))
+        cleaned_up.wait(20)
         emit(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
         return 130
 
@@ -378,11 +383,18 @@ def test_stop_build_counts_though_the_window_has_not_shown_that_the_run_began(mo
             begin.set()
             assert began.wait(20)  # blocks the window too, so the event is certain to wait
             assert manager.has_events_waiting()
-            output.on_button_pressed(Button.Pressed(output.query_one("#stop-button", Button)))
+            button = output.query_one("#stop-button", Button)
+            output.on_button_pressed(Button.Pressed(button))
+            await _until(lambda: not manager.has_events_waiting(), "the window has handled the events")
+            assert output.step_views[1].status == "running"
+            assert str(output.query_one("#run-status", Static).render()) == "Stopping"
+            assert button.disabled
+            cleaned_up.set()
             await _until(lambda: output.query("#run-banner.banner-visible"), "the result is shown")
+            assert not button.disabled
             return str(output.query_one("#run-banner", Static).render())
 
-    begin, began = Event(), Event()
+    begin, began, cleaned_up = Event(), Event(), Event()
     stopped: list[bool] = []
     monkeypatch.setattr(app, "run_build", run_build)
     assert asyncio.run(scenario()) == "BUILD CANCELLED"
@@ -420,6 +432,153 @@ def test_leaving_before_the_output_screen_is_built_still_deletes_the_failed_org(
     manager = app.BuildManagerApp()
     monkeypatch.setattr(manager, "_delete_scratch_org", deleted.append)
     asyncio.run(scenario())
+
+
+def _fails_after_creating_the_org(*, config, stop_event, emit) -> int:
+    emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+    emit(runner.RunEvent(kind=runner.RunEventKind.STEP_SKIPPED, payload={
+        "step_number": 1, "target_type": "flow", "target_name": "prepare_core", "completed_steps": 1}))
+    emit(runner.RunEvent(kind=runner.RunEventKind.COMMAND_FINISHED,
+                         payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+    emit(runner.RunEvent(kind=runner.RunEventKind.RUN_FAILED, payload={}))
+    return 10
+
+
+def _start_a_build_that_has_failed(manager: app.BuildManagerApp) -> None:
+    """Without a pause, so that the output screen is not built and every event waits."""
+    manager.persistent_logging_enabled = False
+    manager.delete_org_on_failure = True
+    manager.selected_shape, manager.alias = "ent", "demo"
+    manager.start_build_and_show_output()
+    manager._runner_thread.join()
+    assert manager._event_queue.qsize() == 4
+    assert not manager.screen.is_mounted
+
+
+@pytest.mark.parametrize("key", ["ctrl+x", "ctrl+q"])
+def test_a_key_from_before_the_output_screen_still_deletes_the_failed_org(monkeypatch, key) -> None:
+    """The app handles it before the screen has a single widget, and the events then have nowhere to be shown."""
+    async def scenario() -> None:
+        async with manager.run_test(size=(140, 50)) as pilot:
+            await pilot.pause()
+            manager.simulate_key(key)
+            _start_a_build_that_has_failed(manager)
+            await _until(lambda: not manager.is_running, "the app ends")
+
+    deleted: list[str] = []
+    monkeypatch.setattr(app, "run_build", _fails_after_creating_the_org)
+    manager = app.BuildManagerApp()
+    monkeypatch.setattr(manager, "_delete_scratch_org", deleted.append)
+    asyncio.run(scenario())
+    assert deleted == ["demo"]
+    assert manager._completed_steps == 1  # for the run's summary file
+
+
+def test_an_exit_while_the_output_screen_is_being_built_is_not_a_crash(monkeypatch) -> None:
+    """Textual builds no more controls once the app is ending, but it still says that the screen is mounted."""
+    async def scenario() -> None:
+        async with manager.run_test(size=(140, 50)):
+            _start_a_build_that_has_failed(manager)
+            output = manager.screen
+            await _until(lambda: output.query("#log"), "the screen is built in part")
+            manager.exit()  # what the app's signal handler calls
+            build.set()
+            await _until(lambda: not manager.is_running, "the app ends")
+
+    build = _hold_back_the_buttons(monkeypatch)
+    monkeypatch.setattr(app, "run_build", _fails_after_creating_the_org)
+    manager = app.BuildManagerApp()
+    asyncio.run(scenario())  # which raises the error of a crash
+    assert manager.return_code == 0
+
+
+@pytest.mark.parametrize("end, code", [("crash", 1), ("kill", 0)])
+def test_what_waits_when_the_app_ends_abruptly_still_counts(monkeypatch, capsys, end, code) -> None:
+    """The failed build's org is deleted, and a crash is not reported as success."""
+    class BrokenRow(app.Horizontal):
+        def on_compose(self) -> None:
+            if self.id == "output-actions" and end == "crash":
+                raise RuntimeError("no buttons today")
+
+    async def scenario(pilot) -> None:
+        _start_a_build_that_has_failed(pilot.app)
+        if end == "kill":
+            pilot.app.exit()  # what the app's signal handler calls
+        await _until(lambda: not pilot.app.is_running, "the app ends")
+
+    deleted: list[str] = []
+    run = app.BuildManagerApp.run
+    monkeypatch.setattr(app, "Horizontal", BrokenRow)
+    monkeypatch.setattr(app, "run_build", _fails_after_creating_the_org)
+    monkeypatch.setattr(app.BuildManagerApp, "run", lambda manager: run(
+        manager, headless=True, size=(140, 50), auto_pilot=scenario))
+    monkeypatch.setattr(app.BuildManagerApp, "_delete_scratch_org", lambda _manager, alias: deleted.append(alias))
+    monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
+    exit_code = entry.main()
+    assert deleted == ["demo"]
+    assert exit_code == code
+    printed = capsys.readouterr().err
+    assert "'demo' was NOT deleted" in printed  # the stand-in for the delete never says that it worked
+
+
+def test_a_result_that_comes_as_the_window_finds_nothing_waiting_is_the_only_one(monkeypatch) -> None:
+    """The build ends between the look at its events and the look at its thread."""
+    class EndsTheBuildWhenEmpty(queue.Queue):
+        def get_nowait(self):
+            try:
+                return super().get_nowait()
+            except queue.Empty:
+                if began.is_set():
+                    end.set()
+                    manager._runner_thread.join()
+                raise
+
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        began.set()
+        end.wait(20)
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_SUCCEEDED, payload={}))
+        return 0
+
+    async def scenario() -> str:
+        async with manager.run_test(size=(140, 50)):
+            manager.persistent_logging_enabled = False
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            await _output_controls(manager)
+            output = manager.screen
+            await _until(lambda: output.query("#run-banner.banner-visible"), "the result is shown")
+            await _until(lambda: not manager.has_events_waiting(), "the window has handled the events")
+            return str(output.query_one("#run-banner", Static).render())
+
+    began, end = Event(), Event()
+    monkeypatch.setattr(app, "run_build", run_build)
+    manager = app.BuildManagerApp()
+    manager._event_queue = EndsTheBuildWhenEmpty()
+    assert asyncio.run(scenario()) == "BUILD SUCCEEDED"
+
+
+def test_a_build_that_ends_without_a_result_is_shown_as_failed(monkeypatch) -> None:
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        return 0
+
+    async def scenario() -> tuple[str, list[str]]:
+        manager = app.BuildManagerApp()
+        async with manager.run_test(size=(140, 50)):
+            manager.persistent_logging_enabled = False
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            await _output_controls(manager)
+            output = manager.screen
+            await _until(lambda: output.query("#run-banner.banner-visible"), "the result is shown")
+            await _until(lambda: len(_log_lines(output)) >= 2, "the log shows both events")
+            return str(output.query_one("#run-banner", Static).render()), _log_lines(output)
+
+    monkeypatch.setattr(app, "run_build", run_build)
+    banner, shown = asyncio.run(scenario())
+    assert banner == "BUILD FAILED"
+    assert "runner_thread_exited_without_terminal_event" in "".join(shown)
 
 
 def test_an_output_screen_that_cannot_be_built_ends_the_app_with_the_error(monkeypatch) -> None:
