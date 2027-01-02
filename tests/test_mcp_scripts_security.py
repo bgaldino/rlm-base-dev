@@ -1065,22 +1065,21 @@ def test_mcp_auth_logout(tmp):
     other = ra._account("https://b.example.com", "KEY")
     refused = ("cannot read the token file %s (%%s); left it unchanged so the other accounts in it are kept. "
                "Repair or move the file, then run this again." % fp)
-    try:
-        json.loads("{not json")
-    except ValueError as e:
-        corrupt = f"{type(e).__name__}: {e}"
-    cases = [("a corrupt token file", "{not json", False, corrupt),
+    # A file that cannot be read is named by the error's class only: its text can quote the file.
+    cases = [("a corrupt token file", "{not json " + MARK, False, "JSONDecodeError"),
+             ("a token file that is not UTF-8", '{"' + MARK + '\xff', False, "UnicodeDecodeError"),
              ("a token file that is not a map", json.dumps([acct, other]), False, "it is not a JSON map")]
     if not (hasattr(os, "geteuid") and os.geteuid() == 0):   # root reads a 000 file
         cases.append(("an unreadable token file", json.dumps({acct: "RT", other: "RTB"}), True,
-                      f"PermissionError: [Errno 13] Permission denied: {fp!r}"))
+                      "PermissionError"))
     for what, body, lock, problem in cases:
-        Path(fp).write_text(body)
+        body = body.encode("latin-1")
+        Path(fp).write_bytes(body)
         os.chmod(fp, 0o000 if lock else 0o600)
         try:
             rv, out, err = _run_main(ra, "logout", "--instance", A)
             os.chmod(fp, 0o600)
-            after_logout = Path(fp).read_text()
+            after_logout = Path(fp).read_bytes()
             os.chmod(fp, 0o000 if lock else 0o600)
             try:
                 ra._raw_set(acct, "RT2")
@@ -1090,11 +1089,11 @@ def test_mcp_auth_logout(tmp):
         finally:
             os.chmod(fp, 0o600)
         check(f"mcp_auth.py logout with {what}: the exact FAIL line, exit 1, file untouched",
-              rv == 1 and out == "" and err == logout_fail(refused % problem) and after_logout == body,
-              f"{rv} {out!r} {err!r} {after_logout!r}")
+              rv == 1 and out == "" and err == logout_fail(refused % problem) and after_logout == body
+              and MARK not in err and "0xff" not in err, f"{rv} {out!r} {err!r} {after_logout!r}")
         check(f"caching a credential over {what}: refused, file untouched",
-              raised == refused % problem and Path(fp).read_text() == body,
-              f"{raised!r} {Path(fp).read_text()!r}")
+              raised == refused % problem and Path(fp).read_bytes() == body,
+              f"{raised!r} {Path(fp).read_bytes()!r}")
 
     # `status` when the cache folder cannot be created: one FAIL line with the class name.
     if not (hasattr(os, "geteuid") and os.geteuid() == 0):
@@ -1177,7 +1176,7 @@ def test_mcp_auth_logout(tmp):
         rv, out, err = _run_main(ra, "logout", "--instance", A)
     check("mcp_auth.py logout when the token file cannot be opened: the exact FAIL line, exit 1",
           rv == 1 and out == "" and Path(fp).read_text() == both
-          and err == logout_fail(refused % f"PermissionError: [Errno 13] Permission denied: {fp!r}"),
+          and err == logout_fail(refused % "PermissionError"),
           f"{rv} {out!r} {err!r}")
 
     # A write or lock error on the file is one FAIL line with the class name, and the file is as it was.

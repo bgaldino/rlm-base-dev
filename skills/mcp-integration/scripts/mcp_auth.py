@@ -344,7 +344,8 @@ def _raw_set(account, value):
 def _read_file_store(p, strict=False):
     """The token file as a map; {} when it is absent. A file that cannot be read or is not a JSON
     map reads as {} for a lookup, but raises StoreError when `strict`: a caller about to replace the
-    file must not replace other accounts' entries with an empty map. Only a path that is not there
+    file must not replace other accounts' entries with an empty map; the error names the failure's class
+    only, since its text can quote the file. Only a path that is not there
     reads as absent: one that cannot be opened is a failure. A link is refused, not followed:
     replacing it would leave the credential in the file it points at. The open itself refuses it
     (O_NOFOLLOW), so there is no check before the open for the path to change after; a platform
@@ -361,9 +362,9 @@ def _read_file_store(p, strict=False):
     except OSError as e:
         data = None
         link = e.errno in (errno.ELOOP, errno.EMLINK)   # how O_NOFOLLOW refuses a link (EMLINK: FreeBSD)
-        problem = "it is a symbolic link" if link else "%s: %s" % (type(e).__name__, e)
+        problem = "it is a symbolic link" if link else type(e).__name__
     except Exception as e:
-        data, problem = None, "%s: %s" % (type(e).__name__, e)
+        data, problem = None, type(e).__name__
     if problem is None:
         return data
     if strict:
