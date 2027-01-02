@@ -26,7 +26,7 @@ block puts only pyenv's `bin` on PATH, with no global init, and Step 4 points to
 
 Each rule is a function over text, with a positive control beside the real-file check, so a
 parser that matches nothing can't pass by finding nothing to compare.
-Stdlib only. Run with: python tests/test_node_line.py
+Stdlib only. Run with: python tests/toolchain/test_node_line.py
 """
 import json
 import logging
@@ -41,7 +41,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from tasks.rlm_validate_setup import FAIL, PASS, WARN, ValidateSetup  # noqa: E402

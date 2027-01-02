@@ -21,7 +21,7 @@ entry is replaced where it stands; one is prepended only when PATH has none, or 
 comes first), and stub `node`, `npm` and `sf` executables. The stub npm, like npm, uses the
 prefix of the first `node` on PATH. No real nvm, node, npm, sf or network. Stdlib only.
 
-Run with: python tests/test_update_toolchain_node.py
+Run with: python tests/toolchain/test_update_toolchain_node.py
 """
 import os
 import re
@@ -32,7 +32,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "bash" / "update-toolchain.sh"
 # /bin/bash first: on macOS it is bash 3.2, where an empty array under `set -u` is an error.
 BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"

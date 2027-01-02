@@ -7,7 +7,7 @@ standalone's unchanged version as "now" (todo 243). This runs the script's own s
 from the file, under bash with `set -euo pipefail`, against stub `npm` and `sf` installs on a
 controlled PATH. No real sf, npm or network. Stdlib only.
 
-Run with: python tests/test_update_toolchain_sf.py
+Run with: python tests/toolchain/test_update_toolchain_sf.py
 """
 import os
 import re
@@ -18,7 +18,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "bash" / "update-toolchain.sh"
 BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"
 #: The only external tools step 4 runs besides npm and sf (printf is a bash builtin). They are

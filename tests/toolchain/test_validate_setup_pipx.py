@@ -6,7 +6,7 @@ selenium<4 and SeleniumLibrary<6, which robot/requirements.txt raises), and a re
 is pinned at its installed version through every later `pipx upgrade`. This asserts the argv the
 two auto-fixes hand to subprocess.run, with subprocess mocked: no pipx, pip or network.
 
-Run with: python tests/test_validate_setup_pipx.py
+Run with: python tests/toolchain/test_validate_setup_pipx.py
 """
 import logging
 import subprocess
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from tasks import rlm_validate_setup  # noqa: E402

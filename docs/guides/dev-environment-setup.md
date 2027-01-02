@@ -60,7 +60,7 @@ ends up with the same layered structure — not the same exact patch versions.
   a major line (Python 3.13 → 3.14, Node 26 → 27) is a deliberate, tested
   change: Python's line is `PY_LINE` in `scripts/bash/update-toolchain.sh`, and
   Node's is `.nvmrc`, which the Dockerfile's `NODE_MAJOR`, CI's setup-node and
-  `package.json`'s `engines` must match (`tests/test_node_line.py` checks it).
+  `package.json`'s `engines` must match (`tests/toolchain/test_node_line.py` checks it).
   Don't float Node on `lts/*`: it would jump a major the day the next one
   becomes LTS, with no test step.
 - **pyenv and nvm are version managers, not version pickers.** Let them
@@ -681,10 +681,10 @@ missing shared venv, a venv Python that won't start, and one that is gone when i
 can't be copied, when it can, and when CumulusCI was installed with pip arguments. It prints `PASS` or `FAIL` for each
 and exits 1 on any failure, keeping the logs.
 It ignores a `uv` on `PATH`, so every case runs on pip-backed venvs.
-`tests/test_update_toolchain_cci.py` covers the same logic offline with a stub pipx, and runs in the gate.
-Steps 3 and 4 together have the same kind of offline suite, `tests/test_update_toolchain_node.py`
+`tests/toolchain/test_update_toolchain_cci.py` covers the same logic offline with a stub pipx, and runs in the gate.
+Steps 3 and 4 together have the same kind of offline suite, `tests/toolchain/test_update_toolchain_node.py`
 (a fake nvm and stub `node`, `npm` and `sf`, with a `node` shim ahead of nvm's on PATH), also run
-by the gate. So do the creation of `.venv-ui` in step 9 and the browser of a rebuilt one: `tests/test_update_toolchain_setup_ui.py`
+by the gate. So do the creation of `.venv-ui` in step 9 and the browser of a rebuilt one: `tests/toolchain/test_update_toolchain_setup_ui.py`
 (the real installer in a throwaway repository, without Playwright or a browser).
 
 **When `DEPS` in `scripts/ai/pr_gate.py` changes** (a check gains a new
@@ -706,7 +706,7 @@ When Python 3.14 stabilizes for CCI, or the next Node major becomes LTS:
    CI's `node-version` in `prepare-rlm-org.yml`, `engines.node` in
    `package.json`, and the lines that tell people which Node to install (both
    setup guides, the toolchain and troubleshooting skills, the `validate_setup`
-   hint). `tests/test_node_line.py` fails the gate until they all agree
+   hint). `tests/toolchain/test_node_line.py` fails the gate until they all agree
 2. Python: edit `_PY_LINE` in `.envrc` (Node needs no `.envrc` change: it
    reads the major from `.nvmrc`)
 3. Run the script. It installs the new line, reinstalls CCI under the new

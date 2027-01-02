@@ -4,7 +4,7 @@ Offline invariants for the Chrome/ChromeDriver override handling shared by the
 Robot helpers (ChromeOptionsHelper, ChromeDebugHelper, WebDriverManager) and
 tasks/rlm_validate_setup.ValidateSetup.
 
-    python tests/test_validate_setup_chrome.py
+    python tests/toolchain/test_validate_setup_chrome.py
 
 No org, browser, CumulusCI, or selenium install required -- fake ``--version``
 executables in a temp directory stand in for Chrome and ChromeDriver, and a
@@ -33,8 +33,10 @@ import tempfile
 import types
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from tasks.rlm_validate_setup import FAIL, PASS, WARN, ValidateSetup  # noqa: E402
 

@@ -806,14 +806,14 @@ CHECKS = [
     ),
     dict(
         name="node_line",
-        cmd=["python", "tests/test_node_line.py"],
+        cmd=["python", "tests/toolchain/test_node_line.py"],
         # Every file that names the Node major line, so bumping any one alone runs the check that
         # they still agree with .nvmrc. Its own check rather than a STDLIB_SUITES entry: a Dockerfile
         # or workflow edit should cost this sub-second suite, not the whole offline bundle.
         # .gitignore: it also checks that the bytecode cache .envrc sets up is ignored.
         triggers=[".nvmrc", ".envrc", ".gitignore", "package.json", "docker/Dockerfile",
                   ".github/workflows/",
-                  "scripts/bash/update-toolchain.sh", "tests/test_node_line.py",
+                  "scripts/bash/update-toolchain.sh", "tests/toolchain/test_node_line.py",
                   # The instructions that name the line, which the suite also compares. Every
                   # guide, since the suite also checks none of them loads nvm a second way or
                   # writes pyenv lines into a shell startup file.
@@ -1036,10 +1036,10 @@ CHECKS = [
                   "robot/rlm-base/tests/setup/configure_revenue_settings.robot",
                   ".agents/", ".claude/", ".cursor/", "skills/", "docs/references/",
                   "AGENTS.md", "CLAUDE.md", "README.md",
-                  # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
+                  # tests/toolchain/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
-                  # tests/test_validate_setup_pipx.py and tests/test_update_toolchain_cci.py
+                  # tests/toolchain/test_validate_setup_pipx.py and tests/toolchain/test_update_toolchain_cci.py
                   # pass it to `pipx runpip`, and the step-5 suite reads its package names.
                   "robot/requirements.txt",
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
@@ -1050,7 +1050,7 @@ CHECKS = [
                   "sfdx-project.json",
                   # Loaded by path (spec loader) from tests/test_robot_salesforce_api_auth.py,
                   # so the import-coverage rule cannot see it; named here so an edit to the
-                  # library runs its auth suite. tests/test_validate_setup_chrome.py loads the
+                  # library runs its auth suite. tests/toolchain/test_validate_setup_chrome.py loads the
                   # three Chrome helpers the same way and reads the two browser-open resources
                   # (every Chrome session must get the synthetic shadow fix);
                   # tests/test_analytics_setup_helper.py loads AnalyticsSetupHelper.py and
@@ -1544,7 +1544,7 @@ STDLIB_SUITES = [
     "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",
     "tests/test_collections_dashboard_access.py",
-    "tests/test_check_node_ca.py",
+    "tests/toolchain/test_check_node_ca.py",
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
     "tests/test_check_mirror_safety.py",
@@ -1634,16 +1634,16 @@ STDLIB_SUITES = [
     "tests/test_snapshot_help.py",
     "tests/test_snapshot_site_guide.py",
     "tests/test_sync_skill_copies.py",
-    "tests/test_toolchain_audit.py",
+    "tests/toolchain/test_toolchain_audit.py",
     "tests/test_ui_check.py",
-    "tests/test_update_toolchain_cci.py",
-    "tests/test_update_toolchain_node.py",
-    "tests/test_update_toolchain_setup_ui.py",
-    "tests/test_update_toolchain_sf.py",
+    "tests/toolchain/test_update_toolchain_cci.py",
+    "tests/toolchain/test_update_toolchain_node.py",
+    "tests/toolchain/test_update_toolchain_setup_ui.py",
+    "tests/toolchain/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
-    "tests/test_validate_setup_chrome.py",
-    "tests/test_validate_setup_pipx.py",
-    "tests/test_validate_setup_sf.py",
+    "tests/toolchain/test_validate_setup_chrome.py",
+    "tests/toolchain/test_validate_setup_pipx.py",
+    "tests/toolchain/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
     "tests/test_verify_org_state.py",
     "tests/test_workshop_lab_fixtures.py",
