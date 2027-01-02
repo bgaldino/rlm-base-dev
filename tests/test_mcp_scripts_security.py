@@ -8,8 +8,10 @@ Covers: secret-bearing files are created 0600 (even over a pre-existing 0644 fil
 no command prints a consumer secret, a repointed alias drops the old org's cached secret,
 a new org id (a refreshed sandbox) re-resolves the cached user id and consumer key,
 refresh is lock-serialised and re-reads the stored token, a transient refresh failure
-keeps the cache and opens no browser, `login` fails when no refresh token was cached, the proxy returns a JSON-RPC
-error (not a doomed tools/call) after a failed upstream initialize or a non-JSON-RPC
+keeps the cache and starts no sign-in, `login` fails when no refresh token was cached,
+`logout`, `login` and `token` exit 1 with one exact FAIL line, naming no command output, when the
+store cannot be read or changed or the token file is a link (left unchanged), `logout` waits for a refresh,
+the proxy returns a JSON-RPC error (not a doomed tools/call) after a failed upstream initialize or a non-JSON-RPC
 upstream answer, reopens an upstream once on a session 404, and picks the response out of an SSE stream; the host probe
 prefers a base that serves the first upstream, falls back to later upstreams, re-mints once on 401, reports a dead token as an auth error (not unreachable hosts), backs
 off after a failure, and a cold-cache upstream that fails contributes no tools; a stale
@@ -32,6 +34,7 @@ MCP = REPO / "skills" / "mcp-integration" / "scripts"
 sys.path.insert(0, str(MCP))
 
 SECRET = "SUPERSECRET-consumer-value-123"
+SUITE_HOME = None   # the temporary HOME main() pins for the whole suite
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -203,18 +206,21 @@ def test_mcp_org(tmp):
         if ro.fcntl is not None:
             import threading, time as _t
             done, started = [], threading.Event()
-            with ro._profiles_lock():
-                data = ro._load_profiles()
-                w = threading.Thread(target=lambda: (
-                    started.set(), ro._update_profiles(lambda p: p.__setitem__("b", {"x": 1})),
-                    done.append(1)))
-                w.start()
-                began = started.wait(5)
-                _t.sleep(0.3)
-                blocked = began and not done
-                data["a"] = {"x": 2}
-                ro._save_profiles(data)
-            w.join(5)
+            w = threading.Thread(target=lambda: (
+                started.set(), ro._update_profiles(lambda p: p.__setitem__("b", {"x": 1})),
+                done.append(1)))
+            try:
+                with ro._profiles_lock():
+                    data = ro._load_profiles()
+                    w.start()
+                    began = started.wait(5)
+                    _t.sleep(0.3)
+                    blocked = began and not done
+                    data["a"] = {"x": 2}
+                    ro._save_profiles(data)
+            finally:
+                if w.ident is not None:
+                    w.join()                # never leave a writer running into the next test
             both = json.load(open(prof))
             check("profile update waits for the profile lock", blocked and done == [1], str(done))
             check("concurrent profile writers keep both aliases",
@@ -423,24 +429,29 @@ def test_mcp_auth(tmp):
           ra._file_path() == os.path.join(tmp, "rel", "auth", "refresh-tokens.json"), ra._file_path())
     ra.REPO_ROOT = real_root
     os.environ["RLM_MCP_AUTH_DIR"] = tmp
-    ra._store_del("nothing")
-    check("token cache stays 0600 after delete rewrite", mode(fp) == 0o600)
+    ra._store_set("gone", {"refresh_token": "RTG"})
+    os.chmod(fp, 0o644)
+    check("delete rewrite removes the account", ra._store_del("gone") is True)
+    check("token cache is 0600 after delete rewrite (replaced a 0644 file)", mode(fp) == 0o600, oct(mode(fp)))
 
     # Every account shares the one file: a writer for B waits while A's read-modify-replace
     # holds the file lock, so neither replaces the file with a copy missing the other.
     if ra.fcntl is not None:
         import threading, time as _t
         done, started = [], threading.Event()
-        with ra._file_lock():
-            data = json.loads(Path(fp).read_text())
-            w = threading.Thread(target=lambda: (started.set(), ra._raw_set("B", "vb"), done.append(1)))
-            w.start()
-            began = started.wait(5)
-            _t.sleep(0.3)                   # the thread is at _raw_set; give it time to finish if unlocked
-            blocked = began and not done
-            data["A"] = "va"
-            ra._write_private(fp, json.dumps(data))
-        w.join(5)
+        w = threading.Thread(target=lambda: (started.set(), ra._raw_set("B", "vb"), done.append(1)))
+        try:
+            with ra._file_lock():
+                data = json.loads(Path(fp).read_text())
+                w.start()
+                began = started.wait(5)
+                _t.sleep(0.3)               # the thread is at _raw_set; give it time to finish if unlocked
+                blocked = began and not done
+                data["A"] = "va"
+                ra._write_private(fp, json.dumps(data))
+        finally:
+            if w.ident is not None:
+                w.join()                    # never leave a writer running into the next test
         both = json.loads(Path(fp).read_text())
         check("file-backend write waits for the file lock", blocked and done == [1], str(done))
         check("concurrent writers for two accounts keep both entries",
@@ -492,14 +503,14 @@ def test_mcp_auth(tmp):
     ra.get_access_token(interactive=False)
     check("refresh uses the re-read rotated token, not the stale one", used == ["RT_rotated"], str(used))
 
-    # A transient refresh failure keeps the cache and exits; it never opens a browser login.
+    # A transient refresh failure keeps the cache and exits; it never starts a sign-in.
     browsed = []
     ra._refresh = lambda *a: (None, False)
     ra._browser_login = lambda *a: browsed.append(1) or {"access_token": "AT"}
     ra._account_lock = real_lock
     ra._store_set(acct, {"refresh_token": "RT0"})
     rv, _, err = capture(ra.get_access_token, True)
-    check("a transient refresh failure (interactive) exits 4, keeps the cache, opens no browser",
+    check("a transient refresh failure (interactive) exits 4, keeps the cache, starts no sign-in",
           rv == 4 and browsed == [] and ra._store_get(acct).get("refresh_token") == "RT0",
           f"{rv} {browsed} {err!r}")
 
@@ -515,8 +526,9 @@ def test_mcp_auth(tmp):
     os.environ["SF_USER_ID"] = "005BBBBBBBBBBBBBBB"
     check("the token cache key differs per user of one org",
           a_key != ra._account("https://a.example.com", "KEY") and a_key.endswith("|005AAAAAAAAAAAAAAA"))
-    stored = []
-    ra._store_set = lambda a, b: stored.append(a)
+    stored, kept = [], {}
+    ra._store_set = lambda a, b: (stored.append(a), kept.update({a: b}))
+    ra._store_get = lambda a: dict(kept.get(a, {}))
     ra._browser_login = lambda *a: {"access_token": "AT", "refresh_token": "RT",
                                     "id": "https://login.example.com/id/00DX/005AAAAAAAAAAAAAAA"}
     rv, _, err = capture(ra.get_access_token, True)
@@ -529,6 +541,7 @@ def test_mcp_auth(tmp):
     rv, _, _ = capture(ra.get_access_token, True)
     check("a browser login as the alias's user is cached under its key",
           rv == "AT" and stored == [ra._account("https://a.example.com", "KEY")], f"{rv} {stored}")
+    kept.clear()
     check("a 15-character id in the token matches the 18-character SF_USER_ID",
           ra._token_user_matches({"id": "https://x/id/00DX/005BBBBBBBBBBBB"}))
     check("a token response without an id fails closed", not ra._token_user_matches({}))
@@ -581,6 +594,23 @@ def test_mcp_auth(tmp):
                                "access_expiry": __import__("time").time() + 3600}
     rv, out, _ = capture(ra.main, ["login", "--instance", A])
     check("login with a cached refresh token reports LOGIN OK", rv == 0 and "LOGIN OK" in out, f"{rv} {out!r}")
+    ra._store_get = lambda a: {"access_token": "AT", "access_expiry": __import__("time").time() + 3600}
+    rv, out, err = capture(ra.main, ["login", "--instance", A])
+    check("login with a valid cached access token but no refresh token: one FAIL line, exit 1, no LOGIN OK",
+          rv == 1 and "LOGIN OK" not in out and sum("FAIL" in l for l in err.splitlines()) == 1
+          and "no refresh token" in err, f"{rv} {out!r} {err!r}")
+    reads = iter(({"refresh_token": "RT"},
+                  {"access_token": "AT2", "access_expiry": __import__("time").time() + 3600}))
+    ra._store_get = lambda a: next(reads)   # another process left a new access token and no refresh token
+    rv, out, err = capture(ra.main, ["login", "--instance", A])
+    check("login whose re-read under the lock holds an access token and no refresh token: "
+          "one FAIL line, exit 1",
+          rv == 1 and "LOGIN OK" not in out and sum("FAIL" in l for l in err.splitlines()) == 1
+          and "no refresh token" in err, f"{rv} {out!r} {err!r}")
+    ra._store_get = lambda a: {"access_token": "AT", "access_expiry": __import__("time").time() + 3600}
+    rv, out, _ = capture(ra.main, ["token", "--instance", A])
+    check("token with a valid cached access token and no refresh token still prints it",
+          rv == 0 and out == "AT\n", f"{rv} {out!r}")
     os.environ.pop("SF_USER_ID")
 
 
@@ -891,12 +921,455 @@ def test_proxy_host_probe():
           rv == 1 and "initialize failed: JSON-RPC error" in out and "notifications" not in out, f"{rv} {out!r}")
 
 
+def _run_main(ra, *argv):
+    """ra.main(argv) with its output. An exception that escapes main() is returned as rv "raised" with
+    its traceback in the error text, so a check on that text sees what a person would see."""
+    import traceback
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            rv = ra.main(list(argv))
+        except SystemExit as e:
+            rv = e.code
+        except Exception:
+            rv = "raised"
+            err.write(traceback.format_exc())
+    return rv, out.getvalue(), err.getvalue()
+
+
+def test_mcp_auth_logout(tmp):
+    """`logout` says it forgot and exits 0 only when the credential is gone; a failed Keychain call, a
+    token file it cannot read, a link or a path it cannot examine is one exact FAIL line and exit 1, and
+    no command's output or argument reaches that line. A stand-in `security` command and a temporary token
+    file only: no real Keychain entry or token file is read or written."""
+    import subprocess as sp
+    import threading
+    import time as _t
+    from unittest import mock
+    A = "https://a.example.com"
+    ra = load("mcp_auth", {"SF_CID": "KEY", "RLM_MCP_AUTH_DIR": tmp}, A)
+    acct = ra._account(A, "KEY")
+    real_run = sp.run
+    MARK = "MARKER-FROM-SECURITY-OUTPUT"
+    check("the suite runs with a temporary HOME",
+          SUITE_HOME is not None and os.path.expanduser("~") == SUITE_HOME, os.path.expanduser("~"))
+
+    def keychain(answers):
+        """A stand-in `security`: answers maps the subcommand to (exit, stdout, stderr) or an exception, or
+        to a list of them, one per call."""
+        calls = []
+
+        def fake(cmd, *a, **k):
+            if not (isinstance(cmd, list) and cmd[:1] == ["security"]):
+                return real_run(cmd, *a, **k)
+            calls.append((cmd, k))
+            got = answers[cmd[1]]
+            if isinstance(got, list):
+                got = got.pop(0)
+            if isinstance(got, BaseException):
+                raise got
+            if k.get("check") and got[0]:           # as subprocess.run does
+                raise sp.CalledProcessError(got[0], cmd, got[1], got[2])
+            return sp.CompletedProcess(cmd, got[0], got[1], got[2])
+        return fake, calls
+
+    def logout_fail(why, who=acct):
+        return f"org: {A}\nFAIL: logout did not forget the credential for {who}: {why}\n"
+
+    def logout_unknown(why):
+        return f"org: {A}\nFAIL: logout could not confirm the credential for {acct} was forgotten: {why}\n"
+    UNKNOWN = "the outcome of %s is unknown (%s); the credential may or may not be stored"
+
+    KC_DEL = "the Keychain delete failed (%s); the credential may still be stored"
+    KC_ADD = "the Keychain add failed (%s); the credential was not cached"
+    ra._is_macos = lambda: True
+    for code, err, want_rv, want_out, want_err, what in (
+            (0, "", 0, f"forgot cached refresh token for {acct}\n", f"org: {A}\n",
+             "a Keychain delete that succeeds: says it forgot, exit 0"),
+            (44, "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.",
+             0, f"no cached refresh token for {acct}; nothing to forget\n", f"org: {A}\n",
+             "no Keychain item to delete: says nothing was cached, exit 0"),
+            (1, f"security: {MARK}", 1, "", logout_fail(KC_DEL % "security exit 1"),
+             "a Keychain delete that fails: the exit code only, exit 1, never says it forgot"),
+            (-9, "", 1, "", logout_unknown(UNKNOWN % ("the Keychain delete", "signal 9")),
+             "a Keychain delete ended by a signal: may or may not be stored, exit 1")):
+        fake, calls = keychain({"delete-generic-password": (code, MARK, err)})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "logout", "--instance", A)
+        ran = [c[0][:2] for c in calls]
+        check(f"mcp_auth.py logout, {what}",
+              rv == want_rv and out == want_out and errout == want_err
+              and ran == [["security", "delete-generic-password"]], f"{rv} {out!r} {errout!r} {ran}")
+
+    # A failure of the `security` command itself: its class, never its text, and never a traceback.
+    bad_bytes = UnicodeDecodeError("utf-8", MARK.encode() + b"\xff", len(MARK), len(MARK) + 1,
+                                   "invalid start byte")
+    # A delete that ran but gave no exit code to read may have removed the item: never "did not forget".
+    for exc, name, what, want in (
+            (FileNotFoundError(2, "No such file or directory: 'security'"), "FileNotFoundError",
+             "a missing security command", logout_fail(KC_DEL % "FileNotFoundError")),
+            (bad_bytes, "UnicodeDecodeError", "security output that cannot be decoded",
+             logout_unknown(UNKNOWN % ("the Keychain delete", "UnicodeDecodeError"))),
+            (sp.TimeoutExpired(["security", MARK], 60), "TimeoutExpired", "a security call that stalls",
+             logout_unknown(UNKNOWN % ("the Keychain delete", "TimeoutExpired")))):
+        fake, _ = keychain({"delete-generic-password": exc})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "logout", "--instance", A)
+        check(f"mcp_auth.py logout with {what}: one exact FAIL line naming {name}, exit 1",
+              rv == 1 and out == "" and errout == want, f"{rv} {out!r} {errout!r}")
+
+    # `status` when the store cannot be read: one FAIL line with the class name, never a traceback.
+    fake, _ = keychain({"find-generic-password": sp.TimeoutExpired(["security", MARK], 60)})
+    with mock.patch.object(ra.subprocess, "run", fake):
+        rv, out, errout = _run_main(ra, "status", "--instance", A)
+    check("mcp_auth.py status when the Keychain lookup times out: one exact FAIL line, exit 1",
+          rv == 1 and out == "" and errout == f"org: {A}\nFAIL: status could not read the credential store: "
+          "the Keychain lookup failed (TimeoutExpired); nothing was read\n", f"{rv} {out!r} {errout!r}")
+
+    # Keychain add: a non-zero exit is one FAIL line with the exit code, never a traceback that shows the
+    # command line (it holds both tokens); every Keychain call is given a timeout.
+    real_login = ra._browser_login
+    ra._browser_login = lambda *a: {"access_token": "AT-" + MARK, "refresh_token": "RT-" + MARK,
+                                    "expires_in": 3600}
+    # A timeout is not a failure to cache: the add may have finished. Only a read-back that finds the
+    # credential after an add that exited 0 earns the success line.
+    could_not = "FAIL: %s could not confirm the credential was cached: "
+    stall = sp.TimeoutExpired(["security", MARK], 60)
+    for add, finds, name, says in (
+            ((1, "", f"security: {MARK}"), [(44, "", "")], "an add that exits 1",
+             "FAIL: %s did not cache the credential: " + KC_ADD % "security exit 1"),
+            ((-9, "", ""), [(44, "", "")], "an add ended by a signal",
+             could_not + UNKNOWN % ("the Keychain add", "signal 9")),
+            (sp.TimeoutExpired(["security", "-w", "RT-" + MARK], 60), [(44, "", "")], "an add that times out",
+             could_not + UNKNOWN % ("the Keychain add", "TimeoutExpired")),
+            ((0, "", ""), [(44, "", ""), stall], "a read-back that times out",
+             could_not + "reading it back failed: the Keychain lookup failed (TimeoutExpired); nothing was "
+                         "read; the credential may or may not be stored"),
+            ((0, "", ""), [(44, "", ""), (44, "", "")], "a read-back that finds nothing",
+             could_not + "reading it back did not find it; the credential may or may not be stored")):
+        for cmd in ("login", "token"):
+            fake, calls = keychain({"find-generic-password": list(finds), "add-generic-password": add})
+            with mock.patch.object(ra.subprocess, "run", fake):
+                rv, out, errout = _run_main(ra, cmd, "--instance", A)
+            want = says % cmd
+            rest = errout.replace(want, "")
+            check(f"mcp_auth.py {cmd} when caching ends in {name}: one exact FAIL line, exit 1, "
+                  "no token shown, no success line",
+                  rv == 1 and errout.splitlines().count(want) == 1 and errout.count("FAIL") == 1
+                  and "cached auth" not in out + errout
+                  and all(w not in rest for w in ("did not", "not cached"))
+                  and MARK not in out + errout and "Traceback" not in errout, f"{rv} {out!r} {errout!r}")
+            untimed = [c[0][1] for c in calls if not (k := c[1].get("timeout")) or k <= 0]
+            check(f"every Keychain call during {cmd} has a timeout", calls and not untimed, f"{untimed}")
+    fake, calls = keychain({"delete-generic-password": (0, "", "")})
+    with mock.patch.object(ra.subprocess, "run", fake):
+        _run_main(ra, "logout", "--instance", A)
+    check("the Keychain delete has a timeout", calls and (calls[0][1].get("timeout") or 0) > 0, str(calls))
+
+    # A dead refresh token whose Keychain delete fails: the warning carries the exit code, not the output.
+    fake, _ = keychain({"find-generic-password": (0, json.dumps({"refresh_token": "RT0"}), ""),
+                        "delete-generic-password": (1, MARK, f"security: {MARK}"),
+                        "add-generic-password": (0, "", "")})
+    real_refresh = ra._refresh
+    ra._refresh = lambda *a: (None, True)
+    with mock.patch.object(ra.subprocess, "run", fake):
+        rv, out, errout = _run_main(ra, "token", "--instance", A)
+    ra._refresh = real_refresh
+    check("a failed delete of a dead refresh token warns with the exit code only",
+          f"  WARNING: could not remove it: {KC_DEL % 'security exit 1'}\n" in errout and MARK not in errout,
+          f"{rv} {errout!r}")
+    # login through a refresh that rotates the refresh token: the success line only when the read-back
+    # finds the new token, not the old one the rotation made dead.
+    old, new = json.dumps({"refresh_token": "RT0"}), json.dumps({"refresh_token": "RT-" + MARK})
+    ra._refresh = lambda *a: ({"access_token": "AT-" + MARK, "refresh_token": "RT-" + MARK,
+                               "expires_in": 3600}, False)
+    for finds, what, good in (([old, old, old], "finds the old token", False),
+                              ([old, old, new, new], "finds the new token", True)):
+        fake, _ = keychain({"find-generic-password": [(0, f, "") for f in finds],
+                            "add-generic-password": (0, "", "")})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "login", "--instance", A)
+        want = ((could_not % "login")
+                + "reading it back did not find it; the credential may or may not be stored")
+        check(f"mcp_auth.py login after a rotating refresh whose read-back {what}: "
+              + ("LOGIN OK, exit 0" if good else "one exact FAIL line, exit 1, no success line"),
+              (rv == 0 and "LOGIN OK" in out and "FAIL" not in errout) if good else
+              (rv == 1 and errout.splitlines().count(want) == 1 and "LOGIN OK" not in out
+               and "cached auth" not in out + errout),
+              f"{rv} {out!r} {errout!r}")
+    # login through a refresh that returns no new refresh token: the kept one is read back.
+    ra._refresh = lambda *a: ({"access_token": "AT-" + MARK, "expires_in": 3600}, False)
+    for third, what, good in (((0, old, ""), "finds the kept token", True),
+                              (stall, "times out", False), ((44, "", ""), "finds nothing", False)):
+        fake, _ = keychain({"find-generic-password": [(0, old, ""), (0, old, ""), third],
+                            "add-generic-password": (0, "", "")})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "login", "--instance", A)
+        check(f"mcp_auth.py login after a refresh with no new refresh token whose read-back {what}: "
+              + ("LOGIN OK, exit 0" if good else "the may-or-may-not FAIL, exit 1, no success line"),
+              (rv == 0 and "LOGIN OK" in out and "FAIL" not in errout) if good else
+              (rv == 1 and errout.count("FAIL") == 1 and "may or may not be stored" in errout
+               and "LOGIN OK" not in out), f"{rv} {out!r} {errout!r}")
+    # login's last word comes from its own write and read-back only: a later lookup that stalls, exits 1
+    # or finds an older entry must not change it. The list's third answer is for any lookup after that.
+    mine = (0, json.dumps({"refresh_token": "RT-" + MARK}), "")
+    for later, what in ((stall, "times out"), ((1, "", ""), "exits 1"), ((0, old, ""), "finds an older entry")):
+        fake, _ = keychain({"find-generic-password": [(44, "", ""), mine, later],
+                            "add-generic-password": (0, "", "")})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "login", "--instance", A)
+        check(f"mcp_auth.py login whose write is confirmed, then a lookup that {what}: LOGIN OK, exit 0",
+              rv == 0 and "cached auth" in out and "LOGIN OK" in out and "FAIL" not in errout
+              and "nothing was cached" not in errout, f"{rv} {out!r} {errout!r}")
+    # A dead refresh token whose delete timed out, then a sign-in with no refresh token: nothing was cached
+    # by this run, whatever the older entry still holds.
+    ra._refresh = lambda *a: (None, True)
+    ra._browser_login = lambda *a: {"access_token": "AT-" + MARK, "expires_in": 3600}
+    fake, _ = keychain({"find-generic-password": [(0, old, "")] * 3,
+                        "delete-generic-password": sp.TimeoutExpired(["security", MARK], 60),
+                        "add-generic-password": (0, "", "")})
+    with mock.patch.object(ra.subprocess, "run", fake):
+        rv, out, errout = _run_main(ra, "login", "--instance", A)
+    want = ("FAIL: login got an access token but no refresh token; nothing was cached by this run. "
+            "Check the ECA's refresh-token policy.")
+    check("mcp_auth.py login after a dead token's delete timed out and a response with no refresh token: "
+          "one exact FAIL line, exit 1, no success line",
+          rv == 1 and errout.splitlines().count(want) == 1 and errout.count("FAIL") == 1
+          and "could not confirm it was removed" in errout and "LOGIN OK" not in out
+          and MARK not in out + errout, f"{rv} {out!r} {errout!r}")
+    ra._refresh = real_refresh
+    ra._browser_login = real_login
+
+    ra._is_macos = lambda: False            # file backend, in the temporary directory only
+    fp = ra._file_path()
+    check("logout test token file is under the temporary directory", fp.startswith(tmp), fp)
+    other = ra._account("https://b.example.com", "KEY")
+    refused = ("cannot read the token file %s (%%s); left it unchanged so the other accounts in it are kept. "
+               "Repair or move the file, then run this again." % fp)
+    # A file that cannot be read is named by the error's class only: its text can quote the file.
+    cases = [("a corrupt token file", "{not json " + MARK, False, "JSONDecodeError"),
+             ("a token file that is not UTF-8", '{"' + MARK + '\xff', False, "UnicodeDecodeError"),
+             ("a token file that is not a map", json.dumps([acct, other]), False, "it is not a JSON map")]
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):   # root reads a 000 file
+        cases.append(("an unreadable token file", json.dumps({acct: "RT", other: "RTB"}), True,
+                      "PermissionError"))
+    for what, body, lock, problem in cases:
+        body = body.encode("latin-1")
+        Path(fp).write_bytes(body)
+        os.chmod(fp, 0o000 if lock else 0o600)
+        try:
+            rv, out, err = _run_main(ra, "logout", "--instance", A)
+            os.chmod(fp, 0o600)
+            after_logout = Path(fp).read_bytes()
+            os.chmod(fp, 0o000 if lock else 0o600)
+            try:
+                ra._raw_set(acct, "RT2")
+                raised = None
+            except ra.StoreError as e:
+                raised = str(e)
+        finally:
+            os.chmod(fp, 0o600)
+        check(f"mcp_auth.py logout with {what}: the exact FAIL line, exit 1, file untouched",
+              rv == 1 and out == "" and err == logout_fail(refused % problem) and after_logout == body
+              and MARK not in err and "0xff" not in err, f"{rv} {out!r} {err!r} {after_logout!r}")
+        check(f"caching a credential over {what}: refused, file untouched",
+              raised == refused % problem and Path(fp).read_bytes() == body,
+              f"{raised!r} {Path(fp).read_bytes()!r}")
+
+    # `status` when the cache folder cannot be created: one FAIL line with the class name.
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        shut = os.path.join(tmp, "shut")
+        os.mkdir(shut, 0o000)
+        try:
+            with mock.patch.dict(os.environ, {"RLM_MCP_AUTH_DIR": os.path.join(shut, "cache")}):
+                rv, out, err = _run_main(ra, "status", "--instance", A)
+        finally:
+            os.chmod(shut, 0o700)
+        check("mcp_auth.py status when the cache folder cannot be created: one exact FAIL line, exit 1",
+              rv == 1 and out == "" and err == f"org: {A}\nFAIL: status could not read the credential store: "
+              "the token file lookup failed (PermissionError); nothing was read\n", f"{rv} {out!r} {err!r}")
+
+    # A token file that is a link is refused by logout, login and token, whatever the link points at:
+    # a readable file, a missing one, or one in a folder that cannot be searched.
+    # Compared as bytes, with a CRLF in the file: a text read turns it into LF and would hide a change.
+    both = (json.dumps({acct: "RT", other: "RTB"}) + "\r\n").encode()
+    locked = os.path.join(tmp, "locked")
+    os.mkdir(locked)
+    real_login = ra._browser_login
+    ra._browser_login = lambda *a: {"access_token": "AT2", "refresh_token": "RT2", "expires_in": 3600}
+    link_refused = refused % "it is a symbolic link"
+    for what, target, unsearchable in (("a readable file", os.path.join(tmp, "elsewhere.json"), False),
+                                       ("a missing file", os.path.join(tmp, "missing.json"), False),
+                                       ("a file in a folder it cannot search", os.path.join(locked, "t.json"),
+                                        True)):
+        if unsearchable and hasattr(os, "geteuid") and os.geteuid() == 0:
+            continue
+        if what != "a missing file":
+            Path(target).write_bytes(both)
+        os.remove(fp) if os.path.lexists(fp) else None
+        os.symlink(target, fp)
+        for cmd in ("logout", "login", "token"):
+            if unsearchable:
+                os.chmod(locked, 0o000)
+            try:
+                rv, out, err = _run_main(ra, cmd, "--instance", A)
+            finally:
+                os.chmod(locked, 0o700)
+            kept = Path(target).read_bytes() if os.path.exists(target) else None
+            still = os.path.islink(fp) and os.readlink(fp) == target
+            want_kept = None if what == "a missing file" else both
+            if cmd == "logout":
+                ok = rv == 1 and out == "" and err == logout_fail(link_refused)
+            else:
+                want = f"FAIL: {cmd} did not cache the credential: {link_refused}"
+                ok = rv == 1 and err.splitlines().count(want) == 1 and err.count("FAIL") == 1
+            check(f"mcp_auth.py {cmd} with a token file that is a link to {what}: the exact FAIL line, exit 1, "
+                  "link and target untouched", ok and still and kept == want_kept,
+                  f"{rv} {out!r} {err!r} {still} {kept!r}")
+        os.remove(fp)
+    ra._browser_login = real_login
+
+    # A file that becomes a link after any check and before the open is refused by the open itself:
+    # here every check of the path reports the regular file the link points at.
+    target = os.path.join(tmp, "elsewhere.json")
+    Path(target).write_bytes(both)
+    os.symlink(target, fp)
+    real_lstat = os.lstat
+
+    def lstat_says_regular(p, *a, **k):
+        return real_lstat(target if os.fspath(p) == fp else p, *a, **k)
+    with mock.patch.object(ra.os, "lstat", lstat_says_regular):
+        rv, out, err = _run_main(ra, "logout", "--instance", A)
+    check("mcp_auth.py logout with a token file that turns into a link before the open: the exact FAIL line, "
+          "exit 1, link and target untouched",
+          rv == 1 and out == "" and err == logout_fail(link_refused) and os.path.islink(fp)
+          and Path(target).read_bytes() == both, f"{rv} {out!r} {err!r}")
+    os.remove(fp)
+
+    # A path that cannot be opened is a failure, not "nothing to forget".
+    Path(fp).write_bytes(both)
+    real_open = os.open
+
+    def open_refused(p, *a, **k):
+        if os.fspath(p) == fp:
+            raise PermissionError(13, "Permission denied", fp)
+        return real_open(p, *a, **k)
+    with mock.patch.object(ra.os, "open", open_refused):
+        rv, out, err = _run_main(ra, "logout", "--instance", A)
+    check("mcp_auth.py logout when the token file cannot be opened: the exact FAIL line, exit 1",
+          rv == 1 and out == "" and Path(fp).read_bytes() == both
+          and err == logout_fail(refused % "PermissionError"),
+          f"{rv} {out!r} {err!r}")
+
+    # A write or lock error on the file is one FAIL line with the class name, and the file is as it was.
+    Path(fp).write_bytes(both)
+
+    def disk_full(*a, **k):
+        raise OSError(28, "No space left on device " + MARK)
+    with mock.patch.object(ra, "_write_private", disk_full):
+        rv, out, err = _run_main(ra, "logout", "--instance", A)
+    check("mcp_auth.py logout when the token file cannot be written: the exact FAIL line, exit 1, "
+          "file untouched",
+          rv == 1 and out == "" and Path(fp).read_bytes() == both
+          and err == logout_fail("the token file change failed (OSError); the file was left as it was"),
+          f"{rv} {out!r} {err!r}")
+    if ra.fcntl is not None:
+        with mock.patch.object(ra.fcntl, "flock", disk_full):
+            rv, out, err = _run_main(ra, "logout", "--instance", A)
+        check("mcp_auth.py logout when a lock cannot be taken: the exact FAIL line, exit 1, file untouched",
+              rv == 1 and out == "" and Path(fp).read_bytes() == both
+              and err == logout_fail("taking the lock failed (OSError); nothing was changed"),
+              f"{rv} {out!r} {err!r}")
+        # An error while a lock is released does not undo the outcome: logout still says it forgot.
+        real_flock, real_close = ra.fcntl.flock, os.close
+
+        def unlock_fails(fd, op):
+            if op == ra.fcntl.LOCK_UN:
+                raise OSError(5, "Input/output error " + MARK)
+            return real_flock(fd, op)
+
+        def close_fails(fd):
+            real_close(fd)
+            raise OSError(5, "Input/output error " + MARK)
+        for what, target, fake in (("an unlock", ra.fcntl, unlock_fails), ("a close", os, close_fails)):
+            Path(fp).write_bytes(both)
+            with mock.patch.object(target, "flock" if target is ra.fcntl else "close", fake):
+                rv, out, err = _run_main(ra, "logout", "--instance", A)
+            check(f"mcp_auth.py logout when {what} of the lock fails afterwards: says it forgot, exit 0",
+                  rv == 0 and out == f"forgot cached refresh token for {acct}\n" and err == f"org: {A}\n"
+                  and json.loads(Path(fp).read_text()) == {other: "RTB"}, f"{rv} {out!r} {err!r}")
+
+    Path(fp).write_bytes(both)
+    rv, out, err = _run_main(ra, "logout", "--instance", A)
+    left = json.loads(Path(fp).read_text())
+    check("mcp_auth.py logout with a readable file: forgets that account only, exit 0",
+          rv == 0 and out == f"forgot cached refresh token for {acct}\n" and left == {other: "RTB"},
+          f"{rv} {out!r} {left}")
+    rv, out, err = _run_main(ra, "logout", "--instance", A)
+    check("mcp_auth.py logout again: says nothing was cached, exit 0, other account kept",
+          rv == 0 and out == f"no cached refresh token for {acct}; nothing to forget\n"
+          and json.loads(Path(fp).read_text()) == {other: "RTB"}, f"{rv} {out!r}")
+
+    # logout waits for a refresh in flight (the same account lock), so the refresh cannot restore what
+    # logout removed.
+    if ra.fcntl is not None:
+        Path(fp).write_text(json.dumps({acct: json.dumps({"refresh_token": "RT0"}), other: "RTB"}))
+        started, go, got, ended = threading.Event(), threading.Event(), {}, {}
+
+        def slow_refresh(*a):
+            started.set()
+            go.wait(5)
+            return {"access_token": "AT-NEW", "refresh_token": "RT-NEW", "expires_in": 3600}, False
+        ra._refresh = slow_refresh
+        quiet = io.StringIO()
+        refresher = threading.Thread(target=lambda: got.update(at=ra.get_access_token(interactive=False)))
+        logouter = threading.Thread(target=lambda: ended.update(r=_run_main(ra, "logout", "--instance", A)))
+        saved_stderr = sys.stderr   # logouter's redirect ends after this one and would restore `quiet`
+        try:
+            with contextlib.redirect_stderr(quiet):
+                refresher.start()
+                began = started.wait(5)
+                logouter.start()
+                _t.sleep(0.3)
+                waited = began and logouter.is_alive()
+                go.set()
+        finally:
+            go.set()
+            for w in (refresher, logouter):
+                if w.ident is not None:
+                    w.join()                # never leave a writer running into the next test
+            sys.stderr = saved_stderr
+            ra._refresh = real_refresh
+        left = json.loads(Path(fp).read_text())
+        rv, out, _ = ended.get("r", (None, "", ""))
+        check("mcp_auth.py logout waits for a refresh in flight and the credential stays forgotten",
+              waited and got.get("at") == "AT-NEW" and rv == 0
+              and out == f"forgot cached refresh token for {acct}\n" and left == {other: "RTB"},
+              f"{waited} {got} {rv} {out!r} {left}")
+
+    def store_refused(**_k):
+        raise ra.StoreError("the token file could not be read")
+    with mock.patch.object(ra, "get_access_token", store_refused):
+        for cmd in ("login", "token"):
+            rv, out, err = _run_main(ra, cmd, "--instance", A)
+            check(f"mcp_auth.py {cmd} when the credential cannot be cached: the exact FAIL line, exit 1",
+                  rv == 1 and out == ""
+                  and err == f"org: {A}\nFAIL: {cmd} did not cache the credential: "
+                             "the token file could not be read\n",
+                  f"{rv} {out!r} {err!r}")
+
+
 def main():
+    global SUITE_HOME
     saved = dict(os.environ)
     umask = os.umask(0o022)
+    home = tempfile.TemporaryDirectory()
+    # Pinned before any test and kept to the end: a path that falls back to the home folder (the token
+    # file, the profiles) resolves here, never to the real one, even from a late thread.
+    SUITE_HOME = os.environ["HOME"] = home.name
     try:
         for fn, wants_tmp in ((test_mcp_org, 1), (test_gateway_bases, 0), (test_write_connector_config, 1),
-                              (test_mcp_auth, 1), (test_proxy, 0), (test_proxy_toollist_cache, 1),
+                              (test_mcp_auth, 1), (test_mcp_auth_logout, 1), (test_proxy, 0), (test_proxy_toollist_cache, 1),
                               (test_proxy_host_probe, 0)):
             with tempfile.TemporaryDirectory() as tmp:
                 try:
@@ -908,6 +1381,7 @@ def main():
         os.umask(umask)
         os.environ.clear()
         os.environ.update(saved)
+        home.cleanup()
     return harness.finish()
 
 

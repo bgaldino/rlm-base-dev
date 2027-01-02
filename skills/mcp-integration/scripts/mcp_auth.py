@@ -5,9 +5,12 @@ Org access: signs in.
 It signs in to the org that --instance names and mints tokens for it; `token` prints one. It reads and writes none of the
 org's records.
 
-Exit 0 when done; 1 when `status` finds no cached sign-in or the browser sign-in failed; 2 for wrong options, missing
-settings or settings of another org; 4 when the refresh failed and the cached sign-in was kept; 5 when the org refused
-client_credentials.
+Exit 0 when done; 1 when `status` finds no cached sign-in or cannot read the store, the browser sign-in
+failed, `login` got no refresh token (that run cached nothing), or `logout`, `login` or `token` could not
+change the credential store or could not confirm a change (a timeout, a `security` call ended by a
+signal, or a read-back that failed after a write: the FAIL line then says the credential may or may not
+be stored); 2 for wrong options, missing settings or settings of another org; 4 when the refresh failed
+and the cached sign-in was kept; 5 when the org refused client_credentials.
 
 WHY THIS EXISTS
   The SF MCP gateway rejects the `sf` CLI's own session token (401 "Invalid token" —
@@ -59,7 +62,7 @@ USAGE
       access = get_access_token()          # silent if cached; else prints OPEN_THIS_URL and waits
 """
 import argparse, base64, contextlib, hashlib, http.server, json, os, re, secrets, shlex, socket, subprocess
-import sys, tempfile, threading, time
+import errno, stat, sys, tempfile, threading, time
 from pathlib import Path
 try:
     import fcntl                      # POSIX only; the lock degrades to a no-op elsewhere
@@ -211,21 +214,98 @@ def _write_private(path, text):
         raise
 
 
+class StoreError(Exception):
+    """The credential store could not be read or changed; the message says what that left."""
+
+
+class StoreUnknown(StoreError):
+    """A change whose outcome is not known (a timeout, a signal, or a read-back that failed after a write):
+    the credential may or may not be stored."""
+
+
+KEYCHAIN_NOT_FOUND = 44   # security(1) exit for errSecItemNotFound (-25300)
+KEYCHAIN_TIMEOUT = 60     # seconds for one `security` call; long enough to answer a Keychain prompt
+
+
+@contextlib.contextmanager
+def _store_errors(what, after):
+    """Turn a failure of the store itself (a missing `security` command, output that cannot be decoded,
+    a timeout, a lock, read or write error) into StoreError naming the error's class only: the text of
+    such an error can hold the command line, and the Keychain add's command line holds the tokens."""
+    try:
+        yield
+    except (OSError, UnicodeError, subprocess.SubprocessError) as e:
+        raise StoreError(f"{what} failed ({type(e).__name__}); {after}") from None
+
+
+# Per `security` subcommand: how a failure names it, and what a failure leaves.
+_SECURITY = {"find-generic-password": ("the Keychain lookup", "nothing was read"),
+             "add-generic-password": ("the Keychain add", "the credential was not cached"),
+             "delete-generic-password": ("the Keychain delete", "the credential may still be stored")}
+
+
+def _security(*args):
+    """Run one `security` subcommand, with a timeout; StoreError when it cannot run. StoreUnknown when an
+    add or delete ran and gave no exit code to read (a timeout, or output that cannot be decoded)."""
+    what, after = _SECURITY[args[0]]
+    with _store_errors(what, after):
+        try:
+            return subprocess.run(["security", *args], capture_output=True, text=True, timeout=KEYCHAIN_TIMEOUT)
+        except (UnicodeError, subprocess.SubprocessError) as e:
+            if args[0] == "find-generic-password":
+                raise
+            raise StoreUnknown(f"the outcome of {what} is unknown ({type(e).__name__}); "
+                               "the credential may or may not be stored") from None
+
+
+def _read_back_failed(e):
+    """StoreUnknown for a read-back that failed after a write."""
+    return StoreUnknown(f"reading it back failed: {e}; the credential may or may not be stored")
+
+
+def _confirm_stored(acct, rt):
+    """Read the stored refresh token back after a write; StoreUnknown unless it is rt."""
+    try:
+        kept = _store_get(acct).get("refresh_token")
+    except StoreError as e:
+        raise _read_back_failed(e) from None
+    if kept != rt:
+        raise StoreUnknown("reading it back did not find it; the credential may or may not be stored")
+
+
+def _security_failed(sub, code):
+    """StoreError for a `security` exit other than success: the exit code only, never its output.
+    StoreUnknown for an add or delete ended by a signal (a negative code): it may have finished."""
+    what, after = _SECURITY[sub]
+    if code < 0 and sub != "find-generic-password":
+        return StoreUnknown(f"the outcome of {what} is unknown (signal {-code}); "
+                            "the credential may or may not be stored")
+    return StoreError(f"{what} failed (security exit {code}); {after}")
+
+
 @contextlib.contextmanager
 def _flock(name):
-    """Exclusive flock on <cache dir>/<name>; a no-op where fcntl is unavailable."""
+    """Exclusive flock on <cache dir>/<name>; a no-op where fcntl is unavailable. StoreError when the
+    lock cannot be taken."""
     if fcntl is None:
         yield
         return
-    d = os.path.dirname(_file_path())             # also creates the 0700 cache dir
-    fd = os.open(os.path.join(d, name), os.O_RDWR | os.O_CREAT, 0o600)
+    with _store_errors("taking the lock", "nothing was changed"):
+        d = os.path.dirname(_file_path())             # also creates the 0700 cache dir
+        fd = os.open(os.path.join(d, name), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        except BaseException:
+            os.close(fd)
+            raise
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
-        try:
+        # An error while releasing is dropped: the outcome already reached stands, and closing the fd
+        # releases the lock in any case.
+        with contextlib.suppress(OSError):
             fcntl.flock(fd, fcntl.LOCK_UN)
-        finally:
+        with contextlib.suppress(OSError):
             os.close(fd)
 
 
@@ -254,35 +334,58 @@ def _account_lock(account):
 
 def _raw_get(account):
     if _is_macos():
-        r = subprocess.run(["security", "find-generic-password", "-s", SERVICE,
-                            "-a", account, "-w"], capture_output=True, text=True)
+        r = _security("find-generic-password", "-s", SERVICE, "-a", account, "-w")
         return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
-    return _read_file_store(_file_path()).get(account)
+    with _store_errors("the token file lookup", "nothing was read"):
+        return _read_file_store(_file_path()).get(account)
 
 
 def _raw_set(account, value):
     if _is_macos():
-        # -U updates if present; label + service + account identify the item.
-        subprocess.run(["security", "add-generic-password", "-U", "-s", SERVICE,
-                        "-a", account, "-l", f"{SERVICE} auth", "-w", value],
-                       capture_output=True, text=True, check=True)
+        # -U updates if present; label + service + account identify the item. Known limitation: the
+        # value (both tokens) is on this command line. Its exit code only is reported, never the line.
+        r = _security("add-generic-password", "-U", "-s", SERVICE, "-a", account, "-l", f"{SERVICE} auth",
+                      "-w", value)
+        if r.returncode != 0:
+            raise _security_failed("add-generic-password", r.returncode)
         return
-    with _file_lock():
+    with _file_lock(), _store_errors("the token file change", "the file was left as it was"):
         p = _file_path()
-        data = _read_file_store(p)
+        data = _read_file_store(p, strict=True)
         data[account] = value
         _write_private(p, json.dumps(data))
 
 
-def _read_file_store(p):
-    if not os.path.exists(p):
-        return {}
+def _read_file_store(p, strict=False):
+    """The token file as a map; {} when it is absent. A file that cannot be read or is not a JSON
+    map reads as {} for a lookup, but raises StoreError when `strict`: a caller about to replace the
+    file must not replace other accounts' entries with an empty map; the error names the failure's class
+    only, since its text can quote the file. Only a path that is not there
+    reads as absent: one that cannot be opened is a failure. A link is refused, not followed:
+    replacing it would leave the credential in the file it points at. The open itself refuses it
+    (O_NOFOLLOW), so there is no check before the open for the path to change after; a platform
+    without O_NOFOLLOW checks first."""
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
     try:
-        with open(p) as f:
+        if not nofollow and stat.S_ISLNK(os.lstat(p).st_mode):
+            raise OSError(errno.ELOOP, "a symbolic link")
+        with os.fdopen(os.open(p, os.O_RDONLY | nofollow)) as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except Exception:
+        problem = None if isinstance(data, dict) else "it is not a JSON map"
+    except FileNotFoundError:
         return {}
+    except OSError as e:
+        data = None
+        link = e.errno in (errno.ELOOP, errno.EMLINK)   # how O_NOFOLLOW refuses a link (EMLINK: FreeBSD)
+        problem = "it is a symbolic link" if link else type(e).__name__
+    except Exception as e:
+        data, problem = None, type(e).__name__
+    if problem is None:
+        return data
+    if strict:
+        raise StoreError(f"cannot read the token file {p} ({problem}); left it unchanged so the "
+                         "other accounts in it are kept. Repair or move the file, then run this again.")
+    return {}
 
 
 def _store_get(account):
@@ -306,16 +409,24 @@ def _store_set(account, blob):
 
 
 def _store_del(account):
+    """Remove the account's stored credential. True if one was removed, False if none was stored;
+    StoreError if the store could not be changed (the credential may still be stored); StoreUnknown
+    if the outcome is not known."""
     if _is_macos():
-        subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", account],
-                       capture_output=True, text=True)
-        return
-    with _file_lock():
+        r = _security("delete-generic-password", "-s", SERVICE, "-a", account)
+        if r.returncode == 0:
+            return True
+        if r.returncode == KEYCHAIN_NOT_FOUND:
+            return False
+        raise _security_failed("delete-generic-password", r.returncode)
+    with _file_lock(), _store_errors("the token file change", "the file was left as it was"):
         p = _file_path()
-        if os.path.exists(p):
-            data = _read_file_store(p)
-            data.pop(account, None)
-            _write_private(p, json.dumps(data))
+        data = _read_file_store(p, strict=True)
+        if account not in data:
+            return False
+        del data[account]
+        _write_private(p, json.dumps(data))
+        return True
 
 
 # ---- OAuth ------------------------------------------------------------------
@@ -479,7 +590,17 @@ def _persist(acct, blob, tok):
     _store_set(acct, blob)
 
 
-def get_access_token(interactive=True, force=False):
+def _cached(at, blob, confirm, inst):
+    """A cached access token; under `confirm`, exit 1 when the same blob holds no refresh token."""
+    if confirm and not blob.get("refresh_token"):
+        sys.stderr.write("FAIL: the cache holds an access token but no refresh token, so nothing outlives "
+                         f"it. Run `mcp_auth.py logout --instance {inst}`, then `login` again; if it recurs, "
+                         "check the ECA's refresh-token policy.\n")
+        raise SystemExit(1)
+    return at
+
+
+def get_access_token(interactive=True, force=False, confirm=False):
     """Return a valid access token.
 
     SF_AUTH_MODE=client_credentials short-circuits everything below: mint from key+secret,
@@ -495,6 +616,10 @@ def get_access_token(interactive=True, force=False):
 
     `force` discards the cached access token and mints a new one — used by the proxy when the
     gateway answers 401 mid-session (token aged out), so a long session self-heals.
+    `confirm` reads the refresh token back after step 2 (StoreUnknown unless it is stored), as step 3
+    always does, and makes a step 3 response, or a cached access token, with no refresh token exit 1.
+    `login` sets it: where this run writes, its result comes from that write and read-back alone, never
+    a later lookup.
     """
     inst = _inst(); cid, csec = _cid_csec()
     if CLIENT_CREDENTIALS:
@@ -513,7 +638,7 @@ def get_access_token(interactive=True, force=False):
     at = blob.get("access_token")
     exp = blob.get("access_expiry")
     if at and exp and time.time() < (exp - 120):
-        return at
+        return _cached(at, blob, confirm, inst)
 
     # 2) refresh with the cached refresh token (rotates it — persist the new one). Serialised
     #    across processes; the blob is RE-READ under the lock because another process may
@@ -523,16 +648,23 @@ def get_access_token(interactive=True, force=False):
             blob = _store_get(acct)
             at, exp = blob.get("access_token"), blob.get("access_expiry")
             if at and exp and time.time() < (exp - 120) and at != stale:
-                return at                      # someone else already refreshed
+                return _cached(at, blob, confirm, inst)   # someone else already refreshed
             rt = blob.get("refresh_token")
             if rt:
                 tok, dead = _refresh(inst, cid, csec, rt)
                 if tok and tok.get("access_token"):
                     _persist(acct, blob, tok)
+                    if confirm:   # the rotated token (not the dead one), or the kept one if none came
+                        _confirm_stored(acct, blob["refresh_token"])
                     return tok["access_token"]
                 if dead:
                     sys.stderr.write("  cached refresh token is invalid (revoked/expired) — re-authenticating\n")
-                    _store_del(acct)
+                    try:
+                        _store_del(acct)
+                    except StoreError as e:   # the browser login below replaces it
+                        said = ("could not confirm it was removed" if isinstance(e, StoreUnknown)
+                                else "could not remove it")
+                        sys.stderr.write(f"  WARNING: {said}: {e}\n")
                 else:
                     # Interactive too: the refresh token is not known to be dead, so a blip
                     # must not cost a browser login (or replace a working credential).
@@ -559,7 +691,13 @@ def get_access_token(interactive=True, force=False):
         raise SystemExit(1)
     if tok.get("refresh_token"):
         _persist(acct, {}, tok)
+        _confirm_stored(acct, tok["refresh_token"])   # the success line only after the read-back
         print(f"  cached auth for {acct} ({'Keychain' if _is_macos() else _file_path()})", flush=True)
+    elif confirm:
+        # From this response alone: an older entry (a dead token whose delete timed out) is not this run's.
+        sys.stderr.write("FAIL: login got an access token but no refresh token; nothing was cached by "
+                         "this run. Check the ECA's refresh-token policy.\n")
+        raise SystemExit(1)
     else:
         sys.stderr.write("  WARNING: no refresh_token in response — check ECA refresh-token "
                          "policy; runs will stay interactive.\n")
@@ -583,16 +721,25 @@ def main(argv):
               f"Verify instead with:  mcp_auth.py status --instance {_inst()}")
         return 0
     if cmd == "login":
-        get_access_token(interactive=True)
-        if not _store_get(_account(_inst(), _cid_csec()[0])).get("refresh_token"):
-            # The token response had no refresh token, so nothing outlives this process.
-            sys.stderr.write("FAIL: login got an access token but no refresh token, so nothing "
-                             "was cached. Check the ECA's refresh-token policy.\n")
+        try:
+            get_access_token(interactive=True, confirm=True)
+        except StoreUnknown as e:
+            sys.stderr.write(f"FAIL: login could not confirm the credential was cached: {e}\n")
+            return 1
+        except StoreError as e:
+            sys.stderr.write(f"FAIL: login did not cache the credential: {e}\n")
             return 1
         print("LOGIN OK — refresh token cached. Future runs are non-interactive.")
         return 0
     if cmd == "token":
-        print(get_access_token(interactive=True))
+        try:
+            print(get_access_token(interactive=True))
+        except StoreUnknown as e:
+            sys.stderr.write(f"FAIL: token could not confirm the credential was cached: {e}\n")
+            return 1
+        except StoreError as e:
+            sys.stderr.write(f"FAIL: token did not cache the credential: {e}\n")
+            return 1
         return 0
     if cmd == "status" and CLIENT_CREDENTIALS:
         inst = _inst(); cid, csec = _cid_csec()
@@ -604,7 +751,11 @@ def main(argv):
         return 0
     if cmd == "status":
         inst = _inst(); cid, _ = _cid_csec(); acct = _account(inst, cid)
-        blob = _store_get(acct)
+        try:
+            blob = _store_get(acct)
+        except StoreError as e:
+            sys.stderr.write(f"FAIL: status could not read the credential store: {e}\n")
+            return 1
         loc = "Keychain" if _is_macos() else _file_path()
         has_rt = bool(blob.get("refresh_token"))
         at, exp = blob.get("access_token"), blob.get("access_expiry")
@@ -616,8 +767,17 @@ def main(argv):
               f"access_token={at_state}  account={acct}  store={loc}")
         return 0 if has_rt else 1
     inst = _inst(); cid, _ = _cid_csec(); acct = _account(inst, cid)   # logout
-    _store_del(acct)
-    print(f"forgot cached refresh token for {acct}")
+    try:
+        with _account_lock(acct):   # the lock a refresh holds, so one in flight cannot restore the entry
+            removed = _store_del(acct)
+    except StoreUnknown as e:
+        sys.stderr.write(f"FAIL: logout could not confirm the credential for {acct} was forgotten: {e}\n")
+        return 1
+    except StoreError as e:
+        sys.stderr.write(f"FAIL: logout did not forget the credential for {acct}: {e}\n")
+        return 1
+    print(f"forgot cached refresh token for {acct}" if removed
+          else f"no cached refresh token for {acct}; nothing to forget")
     return 0
 
 
