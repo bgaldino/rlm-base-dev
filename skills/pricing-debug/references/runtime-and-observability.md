@@ -389,14 +389,20 @@ in scientific notation; stored trailing zeros are returned at full precision.
 `python3 skills/expression-sets/scripts/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
 fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`,
 `NetTotalPrice` and `PricingTermCount` [Repo: `skills/expression-sets/scripts/run_headless_pricing.py`]. `--print-request` shows the body.
+A line's price book and currency are its own, else the header's when it is a non-empty string, else
+`--pricebook` and `--currency`.
 A line without `ProductSellingModel` takes its `PricebookEntry`'s model, or, with no entry, the one model
-of the `Product`'s active entries in the line's price book and currency. A product with several (QB
+of the `Product`'s active entries in the line's price book and currency (the book alone in a
+single-currency org, which has no entry currency). A product with several (QB
 Additional API has Evergreen Monthly, Term Annual and Term Monthly), none, or a line with neither field
 exits 2 with an `Error:` line naming the line; set `ProductSellingModel` or `PricebookEntry` on it
 [Measured: 2027-01-01, 264, Enterprise scratch org].
-On a line without a selling model, so does an id that is not 15 or 18 letters and digits (checked before
-any query), or a `PricebookEntry` that is inactive or names another product, price book or currency than
-its line
+Only on a line without a selling model, so does a line with no price book anywhere, a `PricebookEntry`,
+`Product` or `Pricebook` that is present but not 15 or 18 letters and digits, or a `CurrencyIsoCode`
+present but not a non-empty string (checked before any query; a null value counts as present), or a
+`PricebookEntry` that is inactive or names another product, price book or currency (not the currency in a
+single-currency org) than its line. A line that carries a model is sent as given; a nested
+`SalesTransactionItem` is not filled; the model's own status is not checked
 [Repo: `skills/expression-sets/scripts/run_headless_pricing.py`].
 It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
 them otherwise, pass `--context-definition-id` and `--context-mapping-id`.

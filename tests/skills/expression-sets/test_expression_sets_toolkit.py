@@ -3536,7 +3536,7 @@ def test_headless_fills_selling_model():
         row = {"Id": sid("01u", tag), "Product2Id": product, "Pricebook2Id": book,
                "CurrencyIsoCode": currency, "ProductSellingModelId": model, "IsActive": active}
         if name:
-            row["ProductSellingModel"] = {"Name": name}
+            row["ProductSellingModel"] = {"Id": model, "Name": name}
         return row
 
     # Product A: one active model in pb and USD (others in EUR, in pb2, inactive); B: two; C: none.
@@ -3573,10 +3573,20 @@ def test_headless_fills_selling_model():
                 {k: v for k, v in e.items() if k != "CurrencyIsoCode"}
                 for e in entries if e["CurrencyIsoCode"] == "USD"]
             # Only the selected columns come back, as from the org, so a column dropped from a SELECT shows.
-            cols = {c.strip().split(".")[0] for c in q.split("SELECT ", 1)[1].split(" FROM ", 1)[0].split(",")}
+            cols = [c.strip() for c in q.split("SELECT ", 1)[1].split(" FROM ", 1)[0].split(",")]
 
-            def project(found):
-                return [{k: v for k, v in e.items() if k in cols} for e in found]
+            def project(found):  # a relationship path returns only its field inside the relationship
+                out = []
+                for e in found:
+                    row = {}
+                    for c in cols:
+                        rel, _, field = c.partition(".")
+                        if field and isinstance(e.get(rel), dict):
+                            row.setdefault(rel, {})[field] = e[rel].get(field)
+                        elif not field and c in e:
+                            row[c] = e[c]
+                    out.append(row)
+                return out
             if "FROM PricebookEntry WHERE Id IN" in q:  # SOQL matches a 15- or 18-character id
                 return project([e for e in rows if f"'{e['Id'][:15]}" in q])
             if "FROM PricebookEntry" in q:  # the query's own filters, so dropping one shows
@@ -3593,25 +3603,30 @@ def test_headless_fills_selling_model():
 
     made = []
 
-    def run(lines, transport=_T):
+    def run(lines, transport=_T, header=None, args=("--pricebook", pb), items=False):
         with tempfile.TemporaryDirectory() as td:
             req = Path(td) / "r.json"
-            req.write_text(json.dumps({"lines": lines}))
+            req.write_text(json.dumps({"lines": lines} if header is None
+                                      else {"header": header, "lines": lines}))
             out, err = io.StringIO(), io.StringIO()
             undo = _patch_cli(hp, Transport=transport)
             try:
                 with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
                     rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req),
-                                  "--pricebook", pb, "--print-request"])
+                                  *args, "--print-request"])
             finally:
                 undo()
         sent = None
         if rc == 0:
             sent = json.loads(json.loads(out.getvalue())["inputs"][0]["pricingData"])
-            sent = [x.get("ProductSellingModel")
+            sent = [x if items else x.get("ProductSellingModel")
                     for x in sent["SalesTransaction"]["SalesTransactionItem"]]
         return rc, sent, err.getvalue()
 
+    one = _T().soql(f"SELECT Id, ProductSellingModel.Name FROM PricebookEntry WHERE Id IN "
+                    f"('{sid('01u', 'PBEA1')}')")
+    check("the fake returns exactly the selected columns, a relationship path only its field",
+          one == [{"Id": sid("01u", "PBEA1"), "ProductSellingModel": {"Name": "Term Annual"}}], one)
     kept = sid("0jP", "KEPT")
     rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEB2")},
                          {"PricebookEntry": sid("01u", "PBEB2")[:15]},
@@ -3632,6 +3647,12 @@ def test_headless_fills_selling_model():
     errs = err.strip().splitlines()
     check("a line break in an echoed value is escaped: one physical line per diagnostic",
           rc == 2 and len(errs) == 2 and "US\\nD" in errs[0] and "US\\r\\nD" in errs[1], (rc, err))
+    rc, sent, err = run([{"Product": prod_a, "CurrencyIsoCode": f"US{c}D"}
+                         for c in ("\u2028", "\u2029", "\x85", "\x0b")])
+    errs = err.strip().splitlines()
+    check("a Unicode line or paragraph separator, NEL or vertical tab in an echoed value is escaped too",
+          rc == 2 and len(errs) == 4 and all(e.startswith(f"Error: Line {n}: ")
+                                             for n, e in enumerate(errs, start=1)), (rc, err))
     del made[:]
     rc, sent, err = run([{"Product": prod_a}], _Unrelated)
     product_queries = [q for q in made[0].queries if "Product2Id IN" in q]
@@ -3639,6 +3660,55 @@ def test_headless_fills_selling_model():
           "one product query, no retry without the currency, and it fails",
           rc == 1 and len(product_queries) == 1 and "CurrencyIsoCode" in product_queries[0]
           and "No such column 'ProductSellingModel.Name'" in err, (rc, made[0].queries, err))
+    check("a query failure prints as one line", len(err.strip().splitlines()) == 1, err)
+    del made[:]
+    empty = (None, "", False, 0, [], {})
+    bad = ([{"PricebookEntry": sid("01u", "PBEA1"), "Product": prod_a, "Pricebook": pb, key: v}
+            for key in ("PricebookEntry", "Product", "Pricebook") for v in empty]
+           + [{"Product": prod_a, "CurrencyIsoCode": v} for v in empty])
+    rc, sent, err = run(bad)
+    errs = err.strip().splitlines()
+    keys = [k for k in ("PricebookEntry", "Product", "Pricebook", "CurrencyIsoCode") for _ in empty]
+    check("a key on the line that is null, empty, false, 0, [] or {} is refused with exit 2, its line "
+          "and key, before any query; only an omitted key is left out",
+          rc == 2 and made and not made[0].queries and len(errs) == len(bad)
+          and all(e.startswith(f"Error: Line {n}: {k} ") for n, (k, e) in enumerate(zip(keys, errs), 1)),
+          (rc, err, made and made[0].queries))
+    rc, sent, err = run([{"Product": prod_a}, {"Product": prod_a, "CurrencyIsoCode": "USD"}],
+                        header={"CurrencyIsoCode": "EUR"})
+    check("a line without its own currency takes the header's: its model is the one in that currency",
+          rc == 0 and sent == [evergreen, annual], (rc, sent, err))
+    rc, sent, err = run([{"Product": prod_a}, {"Product": prod_a, "Pricebook": pb}],
+                        header={"Pricebook": pb2}, items=True)
+    check("a line without its own price book takes the header's over --pricebook, and is sent with it",
+          rc == 0 and [x["ProductSellingModel"] for x in sent] == [monthly, annual]
+          and [x["Pricebook"] for x in sent] == [pb2, pb], (rc, sent, err))
+    rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA1")}], header={"Pricebook": pb2}, args=())
+    check("an explicit entry is compared with the header's price book",
+          rc == 2 and f"Pricebook2Id is {pb}, the line's Pricebook {pb2}" in err, (rc, err))
+    rc, sent, err = run([{"Product": prod_a, "Pricebook": pb}], header={"Pricebook": ""}, args=())
+    check("a header price book that is empty does not refuse a line with its own",
+          rc == 0 and sent == [annual], (rc, sent, err))
+    for value in (None, ""):
+        rc, sent, err = run([{"Product": prod_a, "ProductSellingModel": kept}, {"Product": prod_a}],
+                            header={"Pricebook": value, "CurrencyIsoCode": value},
+                            args=("--pricebook", pb2), items=True)
+        check(f"a header price book and currency of {value!r}: the lines take --pricebook and --currency",
+              rc == 0 and [x["Pricebook"] for x in sent] == [pb2, pb2]
+              and [x["CurrencyIsoCode"] for x in sent] == ["USD", "USD"]
+              and sent[1]["ProductSellingModel"] == monthly, (rc, sent, err))
+    del made[:]
+    rc, sent, err = run([{"Product": prod_a}], header={"Pricebook": ""}, args=())
+    check("a header price book that is empty and no --pricebook: the line has no price book, exit 2",
+          rc == 2 and "no price book" in err and made and not made[0].queries, (rc, err))
+    del made[:]
+    rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA1")}, {"Product": prod_a},
+                         {"Product": prod_a, "ProductSellingModel": kept}], args=())
+    errs = err.strip().splitlines()
+    check("no price book on the line, the header or --pricebook: each line needing a lookup stops "
+          "with exit 2 before any query",
+          rc == 2 and len(errs) == 2 and all("price book" in e for e in errs)
+          and made and not made[0].queries, (rc, err, made and made[0].queries))
     del made[:]
     bad = [{"Product": "{ProductId}"}, {"Product": {"Id": prod_a}}, {"PricebookEntry": "01u}"},
            {"Product": prod_a, "Pricebook": pb[:15] + "extra"}, {"Product": prod_a + "\n"}]
@@ -3966,7 +4036,8 @@ def test_command_contract():
         "delete_expression_set": (by_set, "deletes"),
         "import_expression_set": (["--input-file", "DEFINITION"], "deletes"),
     }
-    files = {"REQUEST": {"header": {}, "lines": [{"Product": "01tSYN000000000AAA"}]}, "OVERLAY": {"removeSteps": ["A"]},
+    files = {"REQUEST": {"header": {"Pricebook": "01sSYN000000000AAA"},
+                         "lines": [{"Product": "01tSYN000000000AAA"}]}, "OVERLAY": {"removeSteps": ["A"]},
              "DEFINITION": {"apiName": "S", "name": "S", "usageType": "DefaultPricing", "versions": [
                  {"apiName": "S_V1", "rank": 1, "versionNumber": 1, "steps": []}]}}
     folder = Path(_client.__file__).parents[1]

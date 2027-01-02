@@ -10,14 +10,19 @@ procedures. Each procedure needs an active version.
 
 Inputs the helper fills in when the request does not carry them:
 
-* ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line.
-  Without them ListPrice is empty and NetUnitPrice is 0.
-* ``ProductSellingModel`` on every line, read from the org: the line's
+* ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line: a line's own value, else
+  the header's when it is a non-empty string, else ``--pricebook`` / ``--currency``. Without them
+  ListPrice is empty and NetUnitPrice is 0.
+* ``ProductSellingModel`` on a line without one, read from the org: the line's
   ``PricebookEntry`` model, else the one model of the ``Product``'s active entries
-  in that price book and currency (the book alone in a single-currency org). Without it the line
-  prices to 0 with an empty ListPrice and no failure. No model, several, no entry or product, an id
-  that is not 15 or 18 letters and digits, or an entry that is inactive or names another product,
-  price book or currency than the line is exit 2.
+  in the line's price book and currency (the book alone in a single-currency org). Without it the line
+  prices to 0 with an empty ListPrice and no failure. These checks run only on such a line, each exit
+  2: no model, several, no entry or product, no price book, a ``PricebookEntry``, ``Product`` or
+  ``Pricebook`` that is present but not 15 or 18 letters and digits, a ``CurrencyIsoCode`` that is
+  present but not a non-empty string, or an entry that is inactive or names another product, price
+  book or currency (no currency in a single-currency org) than the line. A line that carries a model
+  is sent as given, a nested ``SalesTransactionItem`` is not filled, and whether the model itself is
+  active is not checked.
 * ``EndDate`` = ``StartDate`` + term - 1 day for a line with ``SubscriptionTerm``
   and ``SubscriptionTermUnit``. An end date a full year out counts one term too
   many.
@@ -40,12 +45,13 @@ Org access: reads.
 Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 a call failed, the org has no such context definition
 or mapping, the action reported a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
 stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and a
-``lines`` list of objects, a numeric ``SubscriptionTerm``), a line whose selling model cannot be found (none,
-several, or neither a ``PricebookEntry`` nor a ``Product`` on the line) or whose ``PricebookEntry``, ``Product``
-or ``Pricebook`` is no id or whose entry does not fit it, bad arguments, no ``sf`` CLI, or no
-connection or sign-in to the org. ``WARNING:`` lines on stderr (printed whether or not a line failed; exit
-unchanged) mean the waterfall was missing or named fewer lines than were priced, so a failure inside it
-could not be checked for those lines.
+``lines`` list of objects, a numeric ``SubscriptionTerm``), a line without a selling model whose model cannot
+be found (none, several, no price book, or neither a ``PricebookEntry`` nor a ``Product`` on the line), whose
+``PricebookEntry``, ``Product``, ``Pricebook`` or ``CurrencyIsoCode`` is present but no id or currency,
+or whose entry does not fit its effective book and currency, bad arguments, no ``sf`` CLI, or no connection
+or sign-in to the org. ``WARNING:`` lines on stderr (printed whether or not a line failed; exit unchanged)
+mean the waterfall was missing or named fewer lines than were priced, so a failure inside it could not be
+checked for those lines.
 """
 
 import argparse
@@ -140,9 +146,13 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
     lines: List[Dict[str, Any]] = []
     for n, raw in enumerate(lines_in, start=1):
         line = dict(raw)
-        line.setdefault("CurrencyIsoCode", currency)
-        if pricebook:
-            line.setdefault("Pricebook", pricebook)
+        # A key the line omits: the header's when it is a non-empty string, else the option.
+        for key, option in (("CurrencyIsoCode", currency), ("Pricebook", pricebook)):
+            value = header.get(key)
+            if isinstance(value, str) and value:
+                line.setdefault(key, value)
+            elif option:
+                line.setdefault(key, option)
         line.setdefault("StartDate", start_date)
         if (not line.get("EndDate") and line.get("SubscriptionTerm")
                 and line.get("SubscriptionTermUnit")):
@@ -177,6 +187,15 @@ def _in_list(ids: List[str]) -> str:
 
 def _is_id(value: Any) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?", value) is not None
+
+
+# Every character str.splitlines breaks at, written as its escape: a diagnostic stays one line.
+_LINE_BREAKS = {ord(c): c.encode("unicode_escape").decode("ascii")
+                for c in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"}
+
+
+def _one_line(text: str) -> str:
+    return text.translate(_LINE_BREAKS)
 
 
 def _missing_columns(exc: ExpressionSetClientError) -> List[str]:
@@ -216,9 +235,9 @@ def _entry_conflicts(row: Dict[str, Any], line: Dict[str, Any], with_currency: b
     price book or currency than the line names."""
     found = [] if row.get("IsActive") else ["it is inactive"]
     for field, key in (("Product2Id", "Product"), ("Pricebook2Id", "Pricebook")):
-        if line.get(key) and str(row.get(field))[:15] != str(line[key])[:15]:
+        if key in line and str(row.get(field))[:15] != line[key][:15]:
             found.append(f"its {field} is {row.get(field)}, the line's {key} {line[key]}")
-    if with_currency and line.get("CurrencyIsoCode") and row.get("CurrencyIsoCode") != line["CurrencyIsoCode"]:
+    if with_currency and "CurrencyIsoCode" in line and row.get("CurrencyIsoCode") != line["CurrencyIsoCode"]:
         found.append(f"its CurrencyIsoCode is {row.get('CurrencyIsoCode')}, the line's "
                      f"{line['CurrencyIsoCode']}")
     return found
@@ -231,22 +250,35 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
     A line without it prices to 0 with an empty ListPrice and no failure. The model
     comes from the line's ``PricebookEntry``; a line without one takes the single
     selling model of the ``Product``'s active entries in the line's price book and
-    currency. No model, several, or neither field on the line is reported, not guessed, and
-    so is an entry that is inactive or names another product, price book or currency than
-    the line. Whether the selling model itself is active is not checked.
+    currency (its own, else the header's, as ``build_pricing_data`` sets them). No model,
+    several, no price book, or neither field on the line is reported, not guessed, and so is a
+    key that is present but invalid, and an entry that is inactive or names another product,
+    price book or currency than the line. Whether the selling model itself is active is not checked.
     """
-    lines = pricing_data["SalesTransaction"]["SalesTransactionItem"]
+    header = pricing_data["SalesTransaction"]
+    lines = header["SalesTransactionItem"]
     todo = [(n, line) for n, line in enumerate(lines, start=1)
             if not line.get("ProductSellingModel")]
-    bad_ids = [f"Line {n}: {key} {json.dumps(line[key])} is not a record id (15 or 18 letters "
-               f"and digits); set {key} to the record's id."
-               for n, line in todo for key in ("PricebookEntry", "Product", "Pricebook")
-               if line.get(key) and not _is_id(line[key])]
-    if bad_ids:  # before any query: a value goes into SOQL or is compared by its first 15 characters
-        return bad_ids
-    pbe_ids = [str(line["PricebookEntry"]) for _, line in todo if line.get("PricebookEntry")]
-    product_ids = [str(line["Product"]) for _, line in todo
-                   if not line.get("PricebookEntry") and line.get("Product")]
+    if not todo:
+        return []
+    # A key that is present is checked, whatever its value; only an omitted key is left out.
+    # Before any query: a value goes into SOQL or is compared by its first 15 characters.
+    bad = [f"{where}: {key} {json.dumps(item[key])} is not a record id (15 or 18 letters and "
+           f"digits); set {key} to the record's id." if key != "CurrencyIsoCode" else
+           f"{where}: CurrencyIsoCode {json.dumps(item[key])} is not a currency code; set it to "
+           "one, such as USD."
+           for where, item in [(f"Line {n}", line) for n, line in todo]
+           for key in ("PricebookEntry", "Product", "Pricebook", "CurrencyIsoCode")
+           if key in item and not (_is_id(item[key]) if key != "CurrencyIsoCode"
+                                   else isinstance(item[key], str) and item[key])]
+    bad += [f"Line {n}: no price book to find its selling model in; set Pricebook on the line or "
+            "the header, or pass --pricebook." for n, line in todo
+            if "Pricebook" not in line and ("PricebookEntry" in line or "Product" in line)]
+    if bad:
+        return bad
+    pbe_ids = [line["PricebookEntry"] for _, line in todo if "PricebookEntry" in line]
+    product_ids = [line["Product"] for _, line in todo
+                   if "PricebookEntry" not in line and "Product" in line]
     by_pbe: Dict[str, Dict[str, Any]] = {}
     multi_currency = True
     if pbe_ids:
@@ -265,7 +297,7 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
     fix = "set ProductSellingModel (or PricebookEntry) on the line"
     for n, line in todo:
         pbe = line.get("PricebookEntry")
-        if pbe:
+        if "PricebookEntry" in line:
             row = by_pbe.get(str(pbe)[:15])
             conflicts = _entry_conflicts(row, line, multi_currency) if row else []
             if not row:
@@ -280,14 +312,14 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
                 line["ProductSellingModel"] = row["ProductSellingModelId"]
             continue
         product = line.get("Product")
-        if not product:
+        if "Product" not in line:
             problems.append(f"Line {n}: no ProductSellingModel, PricebookEntry or Product to find one.")
             continue
-        book = str(line.get("Pricebook") or "")
+        book = line["Pricebook"]
         models: Dict[str, str] = {}
         for r in entries:
-            if (str(r.get("Product2Id"))[:15] == str(product)[:15]
-                    and book and str(r.get("Pricebook2Id"))[:15] == book[:15]
+            if (str(r.get("Product2Id"))[:15] == product[:15]
+                    and str(r.get("Pricebook2Id"))[:15] == book[:15]
                     and (not multi_currency or r.get("CurrencyIsoCode") == line.get("CurrencyIsoCode"))):
                 psm = r.get("ProductSellingModel")
                 models[r["ProductSellingModelId"]] = (
@@ -295,7 +327,7 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
         if len(models) == 1:
             line["ProductSellingModel"] = next(iter(models))
         elif not models:
-            where = f"price book {book}" if book else "no price book (pass --pricebook)"
+            where = f"price book {book}"
             if multi_currency:
                 where += f", {line.get('CurrencyIsoCode')}"
             problems.append(f"Line {n}: Product {product} has no active PricebookEntry with a "
@@ -532,7 +564,7 @@ def main(argv=None) -> int:
         missing = fill_selling_models(t, data)
         if missing:
             for msg in missing:  # one physical line each: a value from the request or org may hold a line break
-                eprint("Error: " + msg.replace("\r", "\\r").replace("\n", "\\n"))
+                eprint("Error: " + _one_line(msg))
             return 2
         cd, cm = resolve_context_ids(t, args.context_definition_id, args.context_mapping_id)
         body = build_action_body(args.procedure, cd, cm, data)
@@ -541,7 +573,7 @@ def main(argv=None) -> int:
             return 0
         response = t.connect("POST", "actions/standard/runSalesforceHeadlessPricing", body)
     except ExpressionSetClientError as exc:
-        eprint(f"FAILED: {exc}")
+        eprint(f"FAILED: {_one_line(str(exc))}")  # the formatted error spans lines
         return exit_code(exc)
     problems = response_problems(response)
     if args.json:
