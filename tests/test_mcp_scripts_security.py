@@ -8,8 +8,9 @@ Covers: secret-bearing files are created 0600 (even over a pre-existing 0644 fil
 no command prints a consumer secret, a repointed alias drops the old org's cached secret,
 a new org id (a refreshed sandbox) re-resolves the cached user id and consumer key,
 refresh is lock-serialised and re-reads the stored token, a transient refresh failure
-keeps the cache and opens no browser, `login` fails when no refresh token was cached, the proxy returns a JSON-RPC
-error (not a doomed tools/call) after a failed upstream initialize or a non-JSON-RPC
+keeps the cache and opens no browser, `login` fails when no refresh token was cached,
+`logout` exits 1 on a failed Keychain delete or a token file it cannot read (left unchanged),
+the proxy returns a JSON-RPC error (not a doomed tools/call) after a failed upstream initialize or a non-JSON-RPC
 upstream answer, reopens an upstream once on a session 404, and picks the response out of an SSE stream; the host probe
 prefers a base that serves the first upstream, falls back to later upstreams, re-mints once on 401, reports a dead token as an auth error (not unreachable hosts), backs
 off after a failure, and a cold-cache upstream that fails contributes no tools; a stale
@@ -423,8 +424,10 @@ def test_mcp_auth(tmp):
           ra._file_path() == os.path.join(tmp, "rel", "auth", "refresh-tokens.json"), ra._file_path())
     ra.REPO_ROOT = real_root
     os.environ["RLM_MCP_AUTH_DIR"] = tmp
-    ra._store_del("nothing")
-    check("token cache stays 0600 after delete rewrite", mode(fp) == 0o600)
+    ra._store_set("gone", {"refresh_token": "RTG"})
+    os.chmod(fp, 0o644)
+    check("delete rewrite removes the account", ra._store_del("gone") is True)
+    check("token cache is 0600 after delete rewrite (replaced a 0644 file)", mode(fp) == 0o600, oct(mode(fp)))
 
     # Every account shares the one file: a writer for B waits while A's read-modify-replace
     # holds the file lock, so neither replaces the file with a copy missing the other.
@@ -891,12 +894,96 @@ def test_proxy_host_probe():
           rv == 1 and "initialize failed: JSON-RPC error" in out and "notifications" not in out, f"{rv} {out!r}")
 
 
+def test_mcp_auth_logout(tmp):
+    """`logout` says it forgot and exits 0 only when the credential is gone; a failed Keychain delete
+    or a token file it cannot read is reported with a non-zero exit. A stand-in `security` command and a
+    temporary token file only: no real Keychain entry or token file is read or written."""
+    import subprocess as sp
+    from unittest import mock
+    A = "https://a.example.com"
+    ra = load("mcp_auth", {"SF_CID": "KEY", "RLM_MCP_AUTH_DIR": tmp}, A)
+    acct = ra._account(A, "KEY")
+    real_run = sp.run
+
+    def keychain(code, err=""):
+        calls = []
+
+        def fake(cmd, *a, **k):
+            if not (isinstance(cmd, list) and cmd[:1] == ["security"]):
+                return real_run(cmd, *a, **k)
+            calls.append(cmd)
+            return sp.CompletedProcess(cmd, code, "", err)
+        return fake, calls
+
+    ra._is_macos = lambda: True
+    for code, err, want_rv, says, what in (
+            (0, "", 0, "forgot cached refresh token", "a Keychain delete that succeeds: says it forgot, exit 0"),
+            (44, "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.",
+             0, "no cached refresh token", "no Keychain item to delete: says nothing was cached, exit 0"),
+            (1, "security: SecKeychainItemDelete: User interaction is not allowed.", 1, None,
+             "a Keychain delete that fails: names the failure, exit 1, never says it forgot")):
+        fake, calls = keychain(code, err)
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = capture(ra.main, ["logout", "--instance", A])
+        ran = [c[:2] for c in calls]
+        ok = rv == want_rv and ran == [["security", "delete-generic-password"]]
+        if says:
+            ok = ok and says in out and acct in out
+        else:
+            ok = ok and "forgot" not in out and "User interaction is not allowed" in errout and acct in errout
+        check(f"mcp_auth.py logout, {what}", ok, f"{rv} {out!r} {errout!r} {ran}")
+
+    ra._is_macos = lambda: False            # file backend, in the temporary directory only
+    fp = ra._file_path()
+    check("logout test token file is under the temporary directory", fp.startswith(tmp), fp)
+    other = ra._account("https://b.example.com", "KEY")
+    for what, body, lock in (("a corrupt token file", "{not json", False),
+                             ("a token file that is not a map", json.dumps([acct, other]), False),
+                             ("an unreadable token file", json.dumps({acct: "RT", other: "RTB"}), True)):
+        if lock and hasattr(os, "geteuid") and os.geteuid() == 0:
+            continue                        # root reads a 000 file
+        Path(fp).write_text(body)
+        os.chmod(fp, 0o000 if lock else 0o600)
+        try:
+            rv, out, err = capture(ra.main, ["logout", "--instance", A])
+            try:
+                ra._raw_set(acct, "RT2")
+                raised = None
+            except ra.StoreError as e:
+                raised = str(e)
+        finally:
+            os.chmod(fp, 0o600)
+        check(f"mcp_auth.py logout with {what}: exit 1, says the file was left as it was, file untouched",
+              rv == 1 and "forgot" not in out and fp in err and "unchanged" in err and Path(fp).read_text() == body,
+              f"{rv} {out!r} {err!r} {Path(fp).read_text()!r}")
+        check(f"caching a credential over {what}: refused, file untouched",
+              raised and fp in raised and Path(fp).read_text() == body, f"{raised!r} {Path(fp).read_text()!r}")
+    Path(fp).write_text(json.dumps({acct: "RT", other: "RTB"}))
+    rv, out, err = capture(ra.main, ["logout", "--instance", A])
+    left = json.loads(Path(fp).read_text())
+    check("mcp_auth.py logout with a readable file: forgets that account only, exit 0",
+          rv == 0 and "forgot" in out and left == {other: "RTB"}, f"{rv} {out!r} {left}")
+    rv, out, err = capture(ra.main, ["logout", "--instance", A])
+    check("mcp_auth.py logout again: says nothing was cached, exit 0, other account kept",
+          rv == 0 and "no cached refresh token" in out and json.loads(Path(fp).read_text()) == {other: "RTB"},
+          f"{rv} {out!r}")
+
+    def refused(**_k):
+        raise ra.StoreError("cannot read the token file; left it unchanged")
+    with mock.patch.object(ra, "get_access_token", refused):
+        for cmd in ("login", "token"):
+            rv, out, err = capture(ra.main, [cmd, "--instance", A])
+            check(f"mcp_auth.py {cmd} when the credential cannot be cached: one FAIL line, exit 1, no traceback",
+                  rv == 1 and err.count("FAIL:") == 1 and "Traceback" not in err and out == "",
+                  f"{rv} {out!r} {err!r}")
+
+
 def main():
     saved = dict(os.environ)
     umask = os.umask(0o022)
     try:
         for fn, wants_tmp in ((test_mcp_org, 1), (test_gateway_bases, 0), (test_write_connector_config, 1),
-                              (test_mcp_auth, 1), (test_proxy, 0), (test_proxy_toollist_cache, 1),
+                              (test_mcp_auth, 1), (test_mcp_auth_logout, 1), (test_proxy, 0), (test_proxy_toollist_cache, 1),
                               (test_proxy_host_probe, 0)):
             with tempfile.TemporaryDirectory() as tmp:
                 try:

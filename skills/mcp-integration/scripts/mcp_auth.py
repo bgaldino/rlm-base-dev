@@ -5,7 +5,8 @@ Org access: signs in.
 It signs in to the org that --instance names and mints tokens for it; `token` prints one. It reads and writes none of the
 org's records.
 
-Exit 0 when done; 1 when `status` finds no cached sign-in or the browser sign-in failed; 2 for wrong options, missing
+Exit 0 when done; 1 when `status` finds no cached sign-in, the browser sign-in failed, or `logout`, `login` or
+`token` could not change the credential store (the store is left as it was); 2 for wrong options, missing
 settings or settings of another org; 4 when the refresh failed and the cached sign-in was kept; 5 when the org refused
 client_credentials.
 
@@ -260,6 +261,13 @@ def _raw_get(account):
     return _read_file_store(_file_path()).get(account)
 
 
+class StoreError(Exception):
+    """The credential store could not be read or changed; nothing was written."""
+
+
+KEYCHAIN_NOT_FOUND = 44   # security(1) exit for errSecItemNotFound (-25300)
+
+
 def _raw_set(account, value):
     if _is_macos():
         # -U updates if present; label + service + account identify the item.
@@ -269,20 +277,29 @@ def _raw_set(account, value):
         return
     with _file_lock():
         p = _file_path()
-        data = _read_file_store(p)
+        data = _read_file_store(p, strict=True)
         data[account] = value
         _write_private(p, json.dumps(data))
 
 
-def _read_file_store(p):
+def _read_file_store(p, strict=False):
+    """The token file as a map; {} when it is absent. A file that cannot be read or is not a JSON
+    map reads as {} for a lookup, but raises StoreError when `strict`: a caller about to replace the
+    file must not replace other accounts' entries with an empty map."""
     if not os.path.exists(p):
         return {}
     try:
         with open(p) as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+        problem = None if isinstance(data, dict) else "it is not a JSON map"
+    except Exception as e:
+        data, problem = None, "%s: %s" % (type(e).__name__, e)
+    if problem is None:
+        return data
+    if strict:
+        raise StoreError(f"cannot read the token file {p} ({problem}); left it unchanged so the "
+                         "other accounts in it are kept. Repair or move the file, then run this again.")
+    return {}
 
 
 def _store_get(account):
@@ -306,16 +323,26 @@ def _store_set(account, blob):
 
 
 def _store_del(account):
+    """Remove the account's stored credential. True if one was removed, False if none was stored;
+    StoreError if the store could not be changed (the credential may still be stored)."""
     if _is_macos():
-        subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", account],
-                       capture_output=True, text=True)
-        return
+        r = subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", account],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            return True
+        if r.returncode == KEYCHAIN_NOT_FOUND:
+            return False
+        why = (r.stderr or r.stdout or "").strip().splitlines()
+        raise StoreError(f"the Keychain delete failed (security exit {r.returncode}"
+                         f"{': ' + why[-1] if why else ''}); the credential may still be stored")
     with _file_lock():
         p = _file_path()
-        if os.path.exists(p):
-            data = _read_file_store(p)
-            data.pop(account, None)
-            _write_private(p, json.dumps(data))
+        data = _read_file_store(p, strict=True)
+        if account not in data:
+            return False
+        del data[account]
+        _write_private(p, json.dumps(data))
+        return True
 
 
 # ---- OAuth ------------------------------------------------------------------
@@ -532,7 +559,10 @@ def get_access_token(interactive=True, force=False):
                     return tok["access_token"]
                 if dead:
                     sys.stderr.write("  cached refresh token is invalid (revoked/expired) — re-authenticating\n")
-                    _store_del(acct)
+                    try:
+                        _store_del(acct)
+                    except StoreError as e:   # the browser login below replaces it
+                        sys.stderr.write(f"  WARNING: could not remove it: {e}\n")
                 else:
                     # Interactive too: the refresh token is not known to be dead, so a blip
                     # must not cost a browser login (or replace a working credential).
@@ -583,7 +613,11 @@ def main(argv):
               f"Verify instead with:  mcp_auth.py status --instance {_inst()}")
         return 0
     if cmd == "login":
-        get_access_token(interactive=True)
+        try:
+            get_access_token(interactive=True)
+        except StoreError as e:
+            sys.stderr.write(f"FAIL: login did not cache the credential: {e}\n")
+            return 1
         if not _store_get(_account(_inst(), _cid_csec()[0])).get("refresh_token"):
             # The token response had no refresh token, so nothing outlives this process.
             sys.stderr.write("FAIL: login got an access token but no refresh token, so nothing "
@@ -592,7 +626,11 @@ def main(argv):
         print("LOGIN OK — refresh token cached. Future runs are non-interactive.")
         return 0
     if cmd == "token":
-        print(get_access_token(interactive=True))
+        try:
+            print(get_access_token(interactive=True))
+        except StoreError as e:
+            sys.stderr.write(f"FAIL: token did not cache the credential: {e}\n")
+            return 1
         return 0
     if cmd == "status" and CLIENT_CREDENTIALS:
         inst = _inst(); cid, csec = _cid_csec()
@@ -616,8 +654,13 @@ def main(argv):
               f"access_token={at_state}  account={acct}  store={loc}")
         return 0 if has_rt else 1
     inst = _inst(); cid, _ = _cid_csec(); acct = _account(inst, cid)   # logout
-    _store_del(acct)
-    print(f"forgot cached refresh token for {acct}")
+    try:
+        removed = _store_del(acct)
+    except StoreError as e:
+        sys.stderr.write(f"FAIL: logout did not forget the credential for {acct}: {e}\n")
+        return 1
+    print(f"forgot cached refresh token for {acct}" if removed
+          else f"no cached refresh token for {acct}; nothing to forget")
     return 0
 
 
