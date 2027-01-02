@@ -65,7 +65,8 @@ python scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinite
 ```
 
 This runs the real lifecycle — Opportunity → Quote → Order → Activation → Asset — and
-exits non-zero if any account fails to reach an asset with usage buckets.
+exits non-zero if any account fails to reach an asset with usage buckets. That is for a real run whose arguments parsed: a
+refused argument exits `2` before any account is processed, and a dry run's exit `0` means only that the plan printed.
 
 **Selling a commitment takes a second run plus a link.** A commitment is a separate
 sale from its anchor, and it does nothing at all until the two assets are joined:
@@ -145,7 +146,7 @@ Open `scripts/apex/consumeUsageProfile.apex` and set the three values at the top
 
 | Setting | Meaning |
 |---------|---------|
-| `USAGE_DATE` | Must fall in a billing period that ended **more than three days ago**. A period stays open for a wait after its end, 3 days by default ([Help](../salesforce/264/help/articles/ind.um_usage_orchestration_flow_stages.htm.md)), so one that ended later may not settle yet |
+| `USAGE_DATE` | Must fall in a billing period that ended **more than three days ago**. A period stays open for a wait after its end, 3 days by default ([Help](../salesforce/264/help/articles/ind.um_usage_orchestration_flow_stages.htm.md)), so one that ended later may not settle yet. To show a grant or commitment being used, pick a day in the asset's **first** billing period: on 264 a backdated asset had monthly buckets for that period only, and usage booked into the next month rated at full overage ([detail](../../skills/usage-consumption/references/building-usage-assets.md)) |
 | `MULTIPLIER` | `1` for baseline scenarios; `3` to drive commitment exhaustion and overage |
 | `ONLY_ACCOUNTS` | Empty = every anchor asset; otherwise a set of account names |
 
@@ -181,10 +182,13 @@ re-running it every interval would keep the chain busy and never let it settle.
 > Processing Engine batch jobs. The command already knows this and polls for them, so its
 > exit code is the completion signal, not its final line of output:
 >
+> The table is for a real run whose arguments parsed. A refused argument exits `2` before any job is checked, and a dry
+> run's exit `0` means only that the plan printed.
+>
 > | Exit | Meaning |
 > |------|---------|
 > | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 for a period past its wait. A period that ended less than about three days ago can still be `InProgress`, and step 4's validator fails on one that holds usage |
-> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, aggregation finished while rating jobs are still running, or new journals arrived while they ran |
+> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, aggregation finished while rating jobs are still running, new journals arrived while they ran, or no pass ran (`--passes` below 1) |
 > | `2` | **Stalled:** journals pending, none moving, and no job running. Usually they are stranded behind a period that closed before the usage was recorded (see the ⛔ below). The output says if it found orchestration runs paused or a failed job instead ([what to do](#when-orchestrate-reports-a-stall)) |
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
@@ -363,7 +367,8 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 
 > ⚠ **`clearUsageData.apex` drains the usage graph — it does NOT delete assets,**
 > and by default it preserves their `AssetRateCardEntry` rows too, so the assets keep
-> their rates and can be re-used for another usage period. (Those rows are created
+> their rates and can take usage again in a period no run has closed (see the table below).
+> (Those rows are created
 > with the asset and are **not** recreated for an existing one, so deleting them
 > would leave a rate-less asset that can never rate again.)
 >

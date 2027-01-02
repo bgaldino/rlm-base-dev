@@ -78,6 +78,9 @@
                     <lightning-icon icon-name="standard:entitlement" size="x-small"></lightning-icon>
                     <h3 class="slds-text-title_caps slds-m-left_x-small">Usage Grants</h3>
                 </div>
+                <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_x-small">
+                    Balances are for this asset only, not the total of a wallet it shares with other assets.
+                </p>
 
                 <template for:each={grantsByResource} for:item="resource">
                     <div key={resource.resourceId} class="slds-m-bottom_x-small">

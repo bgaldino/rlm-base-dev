@@ -505,18 +505,22 @@ CHECKS = [
         # agents, commands), the skill tree in skills/ must have no symlinks or gaps,
         # and none of the other paths a plugin install discovers by itself may exist at the
         # repository root. So the manifests, the tree and every one of those root paths select
-        # it. The root paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does
+        # it. So do a `.pyc` and a file in a `__pycache__` folder, wherever they are, which it
+        # refuses when git tracks them, and the zip builder, whose rules it applies.
+        # The root paths mirror AUTO_DISCOVERED in check_skill_packaging.py (this module does
         # not import the checker; tests/test_pr_gate.py fails when the two lists drift). Triggers
         # match by prefix: `commands/` is the root folder only (not `.claude/commands/`,
         # `scripts/bin/`, `docs/SKILL.md`), and `exact` catches a bare file where a folder is
         # expected.
-        triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
+        triggers=["scripts/ai/check_skill_packaging.py", "scripts/ai/build_skills_zip.py",
+                  ".claude-plugin/plugin.json",
                   ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
                   "skills.sh.json", "skills/",
                   "commands/", "agents/", "hooks/hooks.json", ".mcp.json",
                   ".lsp.json", "output-styles/", "workflows/", "themes/",
                   "monitors/monitors.json", "bin/", "SKILL.md"],
         exact=["skills", "commands", "agents", "output-styles", "workflows", "themes", "bin"],
+        suffixes=[".pyc"], segments=["__pycache__"],
         deps=[], gating=True,
     ),
     dict(
@@ -806,7 +810,9 @@ CHECKS = [
         # Every file that names the Node major line, so bumping any one alone runs the check that
         # they still agree with .nvmrc. Its own check rather than a STDLIB_SUITES entry: a Dockerfile
         # or workflow edit should cost this sub-second suite, not the whole offline bundle.
-        triggers=[".nvmrc", ".envrc", "package.json", "docker/Dockerfile", ".github/workflows/",
+        # .gitignore: it also checks that the bytecode cache .envrc sets up is ignored.
+        triggers=[".nvmrc", ".envrc", ".gitignore", "package.json", "docker/Dockerfile",
+                  ".github/workflows/",
                   "scripts/bash/update-toolchain.sh", "tests/test_node_line.py",
                   # The instructions that name the line, which the suite also compares. Every
                   # guide, since the suite also checks none of them loads nvm a second way or
@@ -1223,8 +1229,8 @@ CHECKS = [
              "tests/test_flag_rules.py",
              "tests/test_load_order.py",
              "tests/test_audit_data_plans.py",
-             "tests/test_build_stamp.py",
-             "tests/test_stamp_doc_examples.py"],  # run in sequence
+             "tests/build_stamp/test_build_stamp.py",
+             "tests/build_stamp/test_stamp_doc_examples.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1281,8 +1287,8 @@ CHECKS = [
                   # scans every module of the package; the second one compares the page's examples
                   # with the fixtures. The stamp records the API version of sfdx-project.json, and
                   # both import the package through scripts/__init__.py.
-                  "scripts/__init__.py", "scripts/build_stamp/", "tests/fixtures/build_stamp/", "tests/test_build_stamp.py", "sfdx-project.json",
-                  "docs/features/git-commit-stamping.md", "tests/test_stamp_doc_examples.py",
+                  "scripts/__init__.py", "scripts/build_stamp/", "tests/fixtures/build_stamp/", "tests/build_stamp/test_build_stamp.py", "sfdx-project.json",
+                  "docs/features/git-commit-stamping.md", "tests/build_stamp/test_stamp_doc_examples.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
@@ -1532,8 +1538,8 @@ STDLIB_SUITES = [
     "tests/test_billing_ledger_rules.py",
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
-    "tests/test_build_info_metadata.py",
-    "tests/test_rlm_stamp_commit.py",
+    "tests/build_stamp/test_build_info_metadata.py",
+    "tests/build_stamp/test_rlm_stamp_commit.py",
     "tests/test_build_quote_ramp_args.py",
     "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",

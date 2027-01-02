@@ -20,7 +20,9 @@ import time
 from typing import Dict, List
 
 # Import before CumulusCI: see tasks/soql_utils.py usage elsewhere (cumulusci replaces the tasks package path).
-from tasks.soql_utils import network_reason, option_text, positive_int, project_api_version, soql_quote, url_path
+from tasks.soql_utils import (
+    network_reason, option_text, positive_int, project_api_version, soql_quote, url_path, without_org,
+)
 
 try:
     import requests
@@ -81,7 +83,7 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
                     f"{method.upper()} {url_path(url)} failed on attempt {attempt}/{attempts} "
-                    f"({network_reason(exc, url, self.org_config.username)}); retrying"
+                    f"({network_reason(exc, url, self.org_config)}); retrying"
                 )
                 time.sleep(2 * attempt)
 
@@ -94,7 +96,8 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
             params={"q": f"SELECT DeveloperName, Status FROM DecisionTable WHERE DeveloperName IN ({names})"},
         )
         if not resp.ok:
-            raise CommandException(f"DecisionTable query failed: {resp.status_code} {resp.text}")
+            raise CommandException(
+                f"DecisionTable query failed: {resp.status_code} {without_org(resp.text, self.org_config)}")
         return {r["DeveloperName"]: r.get("Status") for r in resp.json().get("records", [])}
 
     def _run_task(self):
@@ -128,13 +131,14 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
             # Never resent: the handler may have taken the request. The poll below decides.
             dropped = exc
             # No org identifier: the log is kept.
-            reason = network_reason(exc, self.org_config.instance_url, self.org_config.username)
+            reason = network_reason(exc, self.org_config.instance_url, self.org_config)
             self.logger.warning(
                 f"PUT {CONFIG_PATH} got no answer ({reason}); not resending, checking whether the tables appear"
             )
         else:
             if not resp.ok:
-                raise CommandException(f"PUT {CONFIG_PATH} failed ({resp.status_code}): {resp.text}")
+                raise CommandException(
+                    f"PUT {CONFIG_PATH} failed ({resp.status_code}): {without_org(resp.text, self.org_config)}")
         created = [n for n, _ in missing]
         deadline = time.time() + wait
         while True:
