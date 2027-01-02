@@ -11,8 +11,8 @@ procedures. Each procedure needs an active version.
 Inputs the helper fills in when the request does not carry them:
 
 * ``Pricebook`` and ``CurrencyIsoCode`` on the header AND on every line: a line's own value, else
-  the header's when it is a non-empty string, else ``--pricebook`` / ``--currency``. Without them
-  ListPrice is empty and NetUnitPrice is 0.
+  the header's when it is a non-empty string, else ``--pricebook`` / ``--currency``; the header keeps
+  its own only when it is a non-empty string. Without them ListPrice is empty and NetUnitPrice is 0.
 * ``ProductSellingModel`` on a line without one, read from the org: the line's
   ``PricebookEntry`` model, else the one model of the ``Product``'s active entries
   in the line's price book and currency (the book alone in a single-currency org). Without it the line
@@ -139,9 +139,10 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
     if not isinstance(lines_in, list) or not all(isinstance(x, dict) for x in lines_in):
         raise ExpressionSetClientError('"lines" must be a list of JSON objects.')
     header = dict(header)
-    header.setdefault("CurrencyIsoCode", currency)
-    if pricebook:
-        header.setdefault("Pricebook", pricebook)
+    for key, option in (("CurrencyIsoCode", currency), ("Pricebook", pricebook)):
+        value = header.get(key)  # a null or empty header value prices the lines at 0: the option instead
+        if option and not (isinstance(value, str) and value):
+            header[key] = option
     header["businessObjectType"] = "Quote"
     lines: List[Dict[str, Any]] = []
     for n, raw in enumerate(lines_in, start=1):

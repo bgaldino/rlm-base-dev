@@ -3629,8 +3629,9 @@ def test_headless_fills_selling_model():
         sent = None
         if rc == 0:
             sent = json.loads(json.loads(out.getvalue())["inputs"][0]["pricingData"])
-            sent = [x if items else x.get("ProductSellingModel")
-                    for x in sent["SalesTransaction"]["SalesTransactionItem"]]
+            sent = (sent["SalesTransaction"] if items is None else
+                    [x if items else x.get("ProductSellingModel")
+                     for x in sent["SalesTransaction"]["SalesTransactionItem"]])
         return rc, sent, err.getvalue()
 
     one = _T().soql(f"SELECT Id, ProductSellingModel.Name FROM PricebookEntry WHERE Id IN "
@@ -3707,6 +3708,11 @@ def test_headless_fills_selling_model():
               rc == 0 and [x["Pricebook"] for x in sent] == [pb2, pb2]
               and [x["CurrencyIsoCode"] for x in sent] == ["USD", "USD"]
               and sent[1]["ProductSellingModel"] == monthly, (rc, sent, err))
+        _, body, _ = run([{"Product": prod_a, "ProductSellingModel": kept}],
+                         header={"Pricebook": value, "CurrencyIsoCode": value}, args=("--pricebook", pb2),
+                         items=None)
+        check(f"a header price book and currency of {value!r} are sent as --pricebook and --currency",
+              body and body["Pricebook"] == pb2 and body["CurrencyIsoCode"] == "USD", body)
     del made[:]
     rc, sent, err = run([{"Product": prod_a}], header={"Pricebook": ""}, args=())
     check("a header price book that is empty and no --pricebook: the line has no price book, exit 2",

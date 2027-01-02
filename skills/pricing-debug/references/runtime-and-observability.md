@@ -390,7 +390,7 @@ in scientific notation; stored trailing zeros are returned at full precision.
 fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`,
 `NetTotalPrice` and `PricingTermCount` [Repo: `skills/expression-sets/scripts/run_headless_pricing.py`]. `--print-request` shows the body.
 A line's price book and currency are its own, else the header's when it is a non-empty string, else
-`--pricebook` and `--currency`.
+`--pricebook` and `--currency`; a header value that is null or empty is replaced by the option too.
 A line without `ProductSellingModel` takes its `PricebookEntry`'s model, or, with no entry, the one model
 of the `Product`'s active entries in the line's price book and currency (the book alone in a
 single-currency org, which has no entry currency). A product with several (QB
