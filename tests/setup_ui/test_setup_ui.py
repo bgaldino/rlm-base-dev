@@ -1350,7 +1350,7 @@ class ValidateSetupTest(unittest.TestCase):
                 self.installer.assert_not_called()
 
     def test_the_harness_preflight_does_not_require_it_while_the_robot_fallback_is_there(self):
-        # The flow step is in tests/test_enable_revenue_insights.py, which can read YAML. When the Document
+        # The flow step is in tests/cci_tasks/test_enable_revenue_insights.py, which can read YAML. When the Document
         # Builder task loses its Robot suite, both calls lose the option and both tests go.
         self.assertTrue((REPO / wrapper.ROBOT_SUITE).is_file(), "no Robot fallback: a build can require Playwright now")
         preflight = (REPO / "scripts/build_harness/harness/scenario_runner.py").read_text(encoding="utf-8")

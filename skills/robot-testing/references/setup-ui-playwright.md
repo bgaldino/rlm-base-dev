@@ -113,7 +113,7 @@ A Robot run in the same folder pattern has `engine: robot` with the reason Playw
 
 ## Checks
 
-- `python tests/setup_ui/test_setup_ui.py`: no browser, no org; part of the gate. `python tests/test_enable_revenue_insights.py`
+- `python tests/setup_ui/test_setup_ui.py`: no browser, no org; part of the gate. `python tests/cci_tasks/test_enable_revenue_insights.py`
   checks where `enable_revenue_insights` runs in the build, the `tso` skip included; also in the gate.
 - `.venv-ui/bin/python tests/setup_ui/test_setup_ui_browser.py`: a real browser against a faked org (about 7 minutes; the first run on a GitHub runner
   took 422 seconds [Measured: 2026-12-28]). It isn't in the gate.

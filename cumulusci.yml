@@ -6136,7 +6136,7 @@ flows:
         when: project_config.project__custom__qb
       3:
         # Unconditional, like every other refresh_dt_default_pricing step: the
-        # default-pricing list carries no flag (tests/test_decision_table_tasks.py).
+        # default-pricing list carries no flag (tests/cci_tasks/test_decision_table_tasks.py).
         task: refresh_dt_default_pricing
       4:
         # The practice product lands after the build's index rebuild (step 27.5), so it is

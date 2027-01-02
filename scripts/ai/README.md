@@ -1015,7 +1015,7 @@ exclusion is a written decision rather than an oversight. A directory claim cove
 added under `tests/build_harness/` stays unlisted until someone runs it or records why not.
 
 Three pytest-style suites under `tests/` had no `__main__` (`skills/document-generation/test_docgen_helpers.py`,
-`metadata/test_billing_portal_config.py`, `test_create_invoice_schedulers.py`). Run as
+`metadata/test_billing_portal_config.py`, `cci_tasks/test_create_invoice_schedulers.py`). Run as
 `python tests/<path>`, they used to exit **0 having run nothing**, because nothing at module
 level calls their tests. Each now ends with a `__main__` that
 hands the file to `pytest.main`, so a direct run runs them (and fails with `ImportError` where

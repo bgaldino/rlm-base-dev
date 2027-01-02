@@ -15,7 +15,7 @@ requires_python = ">=3.11"
 # suite additionally requires `requests` and `PyYAML`
 # (`pip install requests PyYAML`).
 # (Or use .harness/tui-venv/bin/python — see docs/guides/build-harness.md § Tests.)
-# The suites in tests/*.py (e.g. tests/test_fix_scratch_identity.py) and in the
+# The suites in tests/*.py (e.g. tests/test_doc_build_steps.py) and in the
 # area folders under tests/ (tests/build_stamp/, for example; every folder there
 # except the two in testpaths below) follow this repo's lightweight
 # self-contained convention: most use the shared aggregator in tests/_harness.py
