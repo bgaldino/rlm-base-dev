@@ -315,7 +315,7 @@ behind**, and seed rows under **Data**:
 | Change | Left behind | Order | Data | Reach | Settings | Result |
 |---|---|---|---|---|---|---|
 | `1000a3e35`, removes the custom Ramp Builder | 2 | 2 | 2 | 2 | 0 | 8: **rebuild** |
-| `c911962ad`, only its new type and fields in `force-app/main/default/objects/RLM_Build_Info__mdt/` | 0 | 0 | 0 | 0 | 0 | 0: **candidate for a rehearsal** |
+| `c911962ad`, adds the build stamp: a new type with its fields and layout, and a build step that writes one record of it | 0 | 0 | 1 | 0 | 0 | 1: **candidate for a rehearsal** |
 | `8b99e2e65`, adds a guide and its index link | – | – | – | – | – | Not scored: **leave alone** |
 
 The Ramp Builder scores assume a source org built with the old default flags
@@ -328,6 +328,10 @@ The Ramp Builder scores assume a source org built with the old default flags
 - **Data, 2.** Quotes and orders can hold values in the five retired fields.
 - **Reach, 2.** The trigger fires on every quote line insert and update.
 - **Settings, 0.** It drops a feature flag, `ramps`, and changes no org setting.
+
+The build stamp scores 1 for **Data** because its build step adds a record
+[Repo: `c911962ad`, `tasks/rlm_stamp_commit.py`]. Nothing is dropped, its parts deploy together, and
+nobody meets the new type without looking for it.
 
 **Proposed convention for removals.** A pull request that removes a deployed feature also ships
 its cleanup for orgs that already have it: an optional step, never part of a default build, that
