@@ -110,26 +110,27 @@ def bytecode_problems(root: Path) -> list:
             for rel, reason in sorted(reasons.items()) if reason]
 
 
-def root_problems(root: Path) -> list:
+def root_problems(root: Path) -> tuple:
     """One line when root is a folder inside some other repository, whose index the listings
-    would borrow, or when git cannot say which folder the top is."""
+    would borrow, or when git cannot say which folder the top is. Also returns True for the first
+    case, where the other checks would read the wrong repository."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     probe = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
                            capture_output=True, env=env)
     # Bytes, less git's one newline: a folder name may end in a space or hold a carriage return.
     top = os.fsdecode(probe.stdout).removesuffix("\n")
     if probe.returncode or not top:
-        return [f"{root}: cannot find the top of the repository with git"]
+        return [f"{root}: cannot find the top of the repository with git"], False
     if Path(top).resolve() != root.resolve():
-        return [f"{root}: not the top of its repository, which is {top}; give that as --root"]
-    return []
+        return [f"{root}: not the top of its repository, which is {top}; give that as --root"], True
+    return [], False
 
 
 def check(root: Path) -> list:
     """Return one line per problem; an empty list means the manifests are consistent."""
     root = Path(root)
-    problems: list = root_problems(root)
-    if any("not the top" in p for p in problems):  # every later listing would be of that repository
+    problems, elsewhere = root_problems(root)
+    if elsewhere:  # every later listing would be of that repository
         return problems
     plugins = {}
     for rel in PLUGIN_FILES:

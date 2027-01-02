@@ -388,6 +388,23 @@ def test_a_top_level_probe_that_fails_never_passes():
                   code == 1 and any("cannot find the top of the repository" in p for p in found), (code, found))
 
 
+def test_a_folder_name_cannot_pass_for_a_different_top():
+    run = subprocess.run
+
+    def probe(cmd, *args, **kwargs):
+        if "--show-toplevel" in cmd:
+            return subprocess.CompletedProcess(cmd, 128, b"", b"")
+        return run(cmd, *args, **kwargs)
+    for name in ("ordinary", "not the top"):
+        with TemporaryDirectory() as holder:
+            root = Path(holder, name)
+            build(root, lambda f: f.update({"skills.sh.json": "{nope"}))
+            with mock.patch.object(subprocess, "run", probe):
+                found = csp.check(root)
+            check(f"with a failed probe, a folder named {name!r} still gets its other problems",
+                  any("skills.sh.json: not valid JSON" in p for p in found), found)
+
+
 def test_a_linked_worktree_is_a_top():
     with TemporaryDirectory() as main_tree, TemporaryDirectory() as holder:
         staged(main_tree)
