@@ -941,9 +941,9 @@ class UnreadableAddressTest(LogCase):
                     module = load(module_name)
                     task = make_task(getattr(module, class_name))
                     patches = [mock.patch.object(module.time, "sleep")] if hasattr(module, "time") else []
-                    if drop:
-                        patches.append(mock.patch.object(module.requests, "request",
-                                                         side_effect=module.requests.ConnectionError(dropped)))
+                    sent = mock.Mock(side_effect=module.requests.ConnectionError(dropped) if drop
+                                     else module.requests.request)
+                    patches.append(mock.patch.object(module.requests, "request", sent))
                     with contextlib.ExitStack() as stack:
                         for patch in patches:
                             stack.enter_context(patch)
@@ -954,6 +954,9 @@ class UnreadableAddressTest(LogCase):
                     self.assertIn("GET ", str(raised.exception))
                     self.assertIn(" failed: ", str(raised.exception))
                     self.assertNotIn(HOST, shown)
+                    # Only a dropped connection is tried again; an address requests refuses is not.
+                    retried = drop and module_name == "rlm_refresh_decision_table"
+                    self.assertEqual(module.CONNECTION_ATTEMPTS if retried else 1, sent.call_count)
 
     def test_an_error_in_the_request_itself_is_not_a_refusal(self):
         for module_name, class_name, _ in self.HELPERS:
