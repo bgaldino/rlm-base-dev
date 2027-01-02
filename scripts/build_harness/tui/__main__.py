@@ -43,17 +43,30 @@ def main() -> int:
                     alias, reason = app.org_not_deleted, app.not_deleted_reason
                     if not app.org_created_in_run:
                         reason = "this run did not create it."
-                    elif not app.created_org_id:
-                        reason = reason or "its Organization.Id was not recorded at signup."
                     print(f"Could not confirm that '{alias}' was deleted{f': {reason}' if reason else '.'}", file=sys.stderr)
-                    if app.org_created_in_run and app.created_org_id:  # else the name may be another org's
+                    sf_alias = shlex.quote(app.created_sf_alias)
+                    if app.delete_check_matched:
                         print(
                             f"If the scratch org still exists, delete it with: cci org scratch_delete {shlex.quote(alias)}\n"
                             "If CumulusCI has no record of it: "
-                            f"sf org delete scratch --target-org {shlex.quote(f'rlm-base__{alias}')}",
+                            f"sf org delete scratch --target-org {sf_alias}",
                             file=sys.stderr,
                         )
-                    sys.stderr.flush()
+                    elif app.created_org_id:  # the name may be another org's by now
+                        print(
+                            f"The scratch org may still exist. Its Organization.Id is {app.created_org_id}. Before you "
+                            f"delete anything, check that the alias still names that id: sf org display --target-org {sf_alias}",
+                            file=sys.stderr,
+                        )
+                    elif app.org_created_in_run:
+                        print(
+                            "The scratch org may still exist. No Organization.Id was recorded, so nothing tells "
+                            "whether the alias still names it.",
+                            file=sys.stderr,
+                        )
+                elif app.org_kept and app.created_org_id:
+                    print(f"Kept scratch org '{app.org_kept}', as you chose.", file=sys.stderr)
+                sys.stderr.flush()
         return app.return_code or 0  # Textual has shown the error of a crash, and not raised it
     except Exception:  # pragma: no cover - defensive startup diagnostics
         traceback.print_exc(file=sys.stderr)

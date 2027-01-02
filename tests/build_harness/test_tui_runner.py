@@ -528,5 +528,6 @@ def test_the_id_of_the_org_that_was_signed_up_is_reported(tmp_path, monkeypatch,
     monkeypatch.setattr(runner, "_run_command", _run_command)
     events: List[RunEvent] = []
     runner.run_build(config=_build_config(overrides={}), stop_event=Event(), emit=_emit_collector(events))
-    assert [event.payload["org_id"] for event in events if "org_id" in event.payload] == [recorded]
+    assert [(event.payload["org_id"], event.payload["sf_alias"]) for event in events if "org_id" in event.payload] == [
+        (recorded, "a-project__ent-tui-a3f9")]
     assert asked == ([] if printed.startswith("org_id") else ["a-project__ent-tui-a3f9"])

@@ -26,6 +26,7 @@ from scripts.build_harness.tui.state import BuildConfig
 
 
 _ORG_ID, _OTHER_ID = "00D000000000001AAA", "00D000000000002AAA"
+_SIGNUP = {"step_number": 0, "org_id": _ORG_ID, "sf_alias": "a-project__demo"}  # what a build reports after the signup
 
 
 def _answers(command: list[str], *, named: str = _ORG_ID, registered: str = _ORG_ID) -> subprocess.CompletedProcess[str]:
@@ -232,20 +233,22 @@ def test_a_skipped_delete_is_recognised_at_any_terminal_width(monkeypatch, cumul
     assert manager.not_deleted_reason.startswith("CumulusCI has no record")
 
 
+@pytest.mark.parametrize("matched", [True, False])
 @pytest.mark.parametrize("alias", ["demo", "demo blue", "demo #blue"])
-def test_the_suggested_delete_commands_name_the_whole_org(monkeypatch, capsys, alias) -> None:
+def test_the_suggested_delete_commands_name_the_whole_org(monkeypatch, capsys, alias, matched) -> None:
     def run(manager: app.BuildManagerApp) -> None:
         manager.org_not_deleted = alias
-        manager.org_created_in_run, manager.created_org_id = True, _ORG_ID
+        manager.org_created_in_run, manager.delete_check_matched = True, matched
+        manager.created_org_id, manager.created_sf_alias = _ORG_ID, f"a-project__{alias}"
 
     monkeypatch.setattr(app.BuildManagerApp, "run", run)
     monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
     entry.main()
-    commands = [line.split(": ", 1)[1] for line in capsys.readouterr().err.splitlines() if line.startswith("If ")]
-    assert [shlex.split(command, comments=True) for command in commands] == [
+    commands = [line.split(": ", 1)[1] for line in capsys.readouterr().err.splitlines()[1:]]
+    assert [shlex.split(command, comments=True) for command in commands] == ([
         ["cci", "org", "scratch_delete", alias],
-        ["sf", "org", "delete", "scratch", "--target-org", f"rlm-base__{alias}"],
-    ]
+        ["sf", "org", "delete", "scratch", "--target-org", f"a-project__{alias}"],
+    ] if matched else [["sf", "org", "display", "--target-org", f"a-project__{alias}"]])
 
 
 def _building(
@@ -263,7 +266,7 @@ def _building(
                 kind=runner.RunEventKind.COMMAND_FINISHED,
                 payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
             manager._event_queue.put(runner.RunEvent(
-                kind=runner.RunEventKind.STEP_SUCCEEDED, payload={"step_number": 0, "org_id": org_id}))
+                kind=runner.RunEventKind.STEP_SUCCEEDED, payload={**_SIGNUP, "org_id": org_id}))
         manager.stop_warning = warning
         manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_FAILED, payload={}))
         happened.append("step cleaned up")
@@ -894,7 +897,7 @@ def test_the_exit_button_asks_about_the_org_of_the_build_that_runs() -> None:
 
 
 @pytest.mark.parametrize(
-    "why", ["quit again", "the build ended first", "the delete failed", "never created", "deleted"])
+    "why", ["quit again", "the build ended first", "the delete failed", "the delete timed out", "never created", "deleted"])
 def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why) -> None:
     ran: list[list[str]] = []
 
@@ -909,7 +912,7 @@ def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why
                 if why == "the build ended first":  # while the person was still reading the question
                     for kind, payload in (
                         (runner.RunEventKind.COMMAND_FINISHED, {"phase": "create_org", "step_number": 0, "exit_code": 0}),
-                        (runner.RunEventKind.STEP_SUCCEEDED, {"step_number": 0, "org_id": _ORG_ID}),
+                        (runner.RunEventKind.STEP_SUCCEEDED, _SIGNUP),
                         (runner.RunEventKind.RUN_SUCCEEDED, {}),
                     ):
                         manager._event_queue.put(runner.RunEvent(kind=kind, payload=payload))
@@ -926,6 +929,7 @@ def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why
     monkeypatch.setattr(app.BuildManagerApp, "run", run)
     _stand_in_for_commands(monkeypatch, lambda command, **_kwargs: _answers(command))
     monkeypatch.setattr(app.BuildManagerApp, "_run_cci_ui_command", lambda _manager, command, **_kwargs: (
+        None if why == "the delete timed out" else
         subprocess.CompletedProcess(command, 1 if why == "the delete failed" else 0, "", "Error: no such org")))
     monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
     assert entry.main() == 0
@@ -935,8 +939,10 @@ def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why
     assert ("was deleted: Error: no such org" in printed) == (why == "the delete failed")
     # The name may be another org's: the one that kept this run from creating its own.
     assert ("was deleted: this run did not create it" in printed) == (why == "never created")
-    assert ("scratch_delete" in printed and "sf org delete" in printed) == (why not in ("never created", "deleted"))
-    assert ("delete" in printed.replace("deleted", "")) == (why not in ("never created", "deleted"))
+    checked = why in ("the delete failed", "the delete timed out")
+    assert ("scratch_delete" in printed) == ("sf org delete" in printed) == checked
+    unchecked = why in ("quit again", "the build ended first")  # so nothing says which org the alias names now
+    assert (f"Its Organization.Id is {_ORG_ID}." in printed) == ("sf org display" in printed) == unchecked
 
 
 _NOW = {  # what the alias names when the delete is due, and what is said when no delete is sent
@@ -958,6 +964,8 @@ def test_only_the_org_this_build_signed_up_is_deleted(monkeypatch, capsys, path,
 
     def command_result(command, **_kwargs):
         on_the_windows_thread.append(current_thread() is main_thread())
+        if command[:3] == ["sf", "org", "display"]:
+            assert command[4] == "a-project__demo"  # as at signup, whatever the project file says now
         time.sleep(0.1)  # longer than a program that does not wait for it
         if command[:3] == ["cci", "org", "scratch_delete"]:
             deletes.append(command)
@@ -996,14 +1004,111 @@ def test_only_the_org_this_build_signed_up_is_deleted(monkeypatch, capsys, path,
     assert not any(on_the_windows_thread)
     assert ("Could not confirm that 'demo' was deleted: Scratch deletion skipped: " in printed) == bool(why_not)
     assert why_not in printed
+    assert (f"Its Organization.Id is {_ORG_ID}." in printed) == (bool(why_not) and now != "no id recorded")
     assert "delete it with" not in printed and "sf org delete" not in printed
+
+
+_CHECKED_DELETE = [["sf", "org"], [sys.executable, "-c"], ["cci", "org"]]
+
+
+@pytest.mark.parametrize("choice, cleanup, sent", [
+    ("keep-exit-button", True, []),
+    ("delete-exit-button", True, _CHECKED_DELETE),
+    ("delete-exit-button", False, _CHECKED_DELETE),
+    ("back-button", True, _CHECKED_DELETE),
+    ("ctrl+q", True, _CHECKED_DELETE),
+])
+def test_the_choice_on_the_exit_screen_decides_about_a_build_that_fails_meanwhile(
+    monkeypatch, capsys, choice, cleanup, sent
+) -> None:
+    """Nothing is read or deleted while the question is open. Without a choice the cleanup then runs as usual."""
+    commands: list[list[str]] = []
+
+    def command_result(command, **_kwargs):
+        commands.append(command[:2])
+        return subprocess.CompletedProcess(command, 0, "", "") if command[0] == "cci" else _answers(command)
+
+    def run(manager: app.BuildManagerApp) -> None:
+        async def scenario() -> None:
+            async with manager.run_test(size=(140, 50)) as pilot:
+                manager.delete_org_on_failure = cleanup
+                _building(manager, cleanup_seconds=0, created_org=True)
+                del manager._delete_scratch_org  # the real one
+                manager.action_safe_exit()
+                await _until(lambda: isinstance(manager.screen, app.ExitConfirmScreen) and manager.screen.is_mounted,
+                             "the question is shown")
+                manager._stop_event.set()  # the build ends by itself
+                await _until(lambda: not manager.is_building() and not manager.is_run_active()
+                             and not manager.has_events_waiting(), "the failure is handled")
+                assert commands == []
+                if choice == "ctrl+q":
+                    await manager.action_quit()
+                else:
+                    await pilot.click(f"#{choice}")
+                if choice == "back-button":
+                    await _until(lambda: len(commands) == 3, "the cleanup runs")
+                    manager.action_safe_exit()
+                await _until(lambda: not manager.is_running, "the app ends")
+
+        asyncio.run(scenario())
+
+    monkeypatch.setattr(org_identity, "cci_python", lambda: sys.executable)
+    _stand_in_for_commands(monkeypatch, command_result)
+    monkeypatch.setattr(app.BuildManagerApp, "run", run)
+    monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
+    assert entry.main() == 0
+    assert commands == sent
+    printed = capsys.readouterr().err
+    assert ("Kept scratch org 'demo', as you chose." in printed) == (choice == "keep-exit-button")
+    assert "Could not confirm" not in printed
+
+
+def test_a_build_does_not_use_the_org_id_of_the_build_before(monkeypatch) -> None:
+    """Its signup fails after the alias is registered, so it has no id of its own."""
+    def run_build(*, config, stop_event, emit) -> int:
+        builds.append(config.org_alias)
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.COMMAND_FINISHED,
+                             payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+        if len(builds) == 1:
+            emit(runner.RunEvent(kind=runner.RunEventKind.STEP_SUCCEEDED, payload={
+                **_SIGNUP, "target_type": "org", "target_name": "materialize"}))
+            emit(runner.RunEvent(kind=runner.RunEventKind.RUN_SUCCEEDED, payload={}))
+            return 0
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_FAILED, payload={}))
+        return 9
+
+    async def scenario() -> None:
+        async with manager.run_test(size=(140, 50)):
+            manager.persistent_logging_enabled = False
+            manager.delete_org_on_failure = True
+            for number in (1, 2):
+                manager.selected_shape, manager.alias = "ent", "demo"
+                manager.start_build_and_show_output()
+                await _output_controls(manager)
+                await _until(lambda: len(builds) == number and not manager.is_building() and not manager.is_run_active()
+                             and not manager.has_events_waiting(), "the build's result is handled")
+                if number == 1:
+                    assert manager.created_org_id == _ORG_ID
+                    manager.start_new_build_flow()
+
+    builds: list[str] = []
+    commands: list[list[str]] = []
+    _stand_in_for_commands(monkeypatch, lambda command, **_kwargs: commands.append(command) or _answers(command))
+    monkeypatch.setattr(app, "run_build", run_build)
+    manager = app.BuildManagerApp()
+    asyncio.run(scenario())
+    manager.stop_run_and_wait()
+    assert builds == ["demo", "demo"]
+    assert commands == []
+    assert "no Organization.Id was recorded" in manager.not_deleted_reason
 
 
 def test_nothing_overtakes_a_delete_that_runs(monkeypatch, capsys) -> None:
     """No new build may take the alias meanwhile, and the program ends after the delete, knowing how it went."""
     def run_build(*, config, stop_event, emit) -> int:
         _fails_after_creating_the_org(config=config, stop_event=stop_event, emit=lambda event: (
-            emit(runner.RunEvent(kind=runner.RunEventKind.STEP_SUCCEEDED, payload={"step_number": 0, "org_id": _ORG_ID}))
+            emit(runner.RunEvent(kind=runner.RunEventKind.STEP_SUCCEEDED, payload=_SIGNUP))
             if event.kind == runner.RunEventKind.RUN_FAILED else None, emit(event)))
         return 10
 

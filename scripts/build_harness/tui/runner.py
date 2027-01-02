@@ -251,14 +251,15 @@ def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
             )
             return int(materialize_result["exit_code"])
         # As in the harness: what CumulusCI printed for the org it just created is taken first.
-        org_id = created_org_id(materialize_lines) or display_org_id(
-            ROOT, sf_alias_for(project_name(base_cci), config.org_alias))
+        sf_alias = sf_alias_for(project_name(base_cci), config.org_alias)
+        org_id = created_org_id(materialize_lines) or display_org_id(ROOT, sf_alias)
         emit(
             RunEvent(
                 kind=RunEventKind.STEP_SUCCEEDED,
                 payload={
                     **materialize_step_payload,
                     "org_id": org_id or "",
+                    "sf_alias": sf_alias,
                     "duration_seconds": materialize_result["duration_seconds"],
                 },
             )

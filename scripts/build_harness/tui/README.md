@@ -160,7 +160,7 @@ the TUI falls back to the first shape in the list.
 - Command Palette (`Ctrl+P`): run `Set Default Org` to persist the highlighted/current org shape to `settings.local.json`
 - Command Palette writes user overrides to `settings.local.json` (keeps repo defaults clean)
 - Use **Exit** or Ctrl+X to exit the application. Escape goes back on setup and wizard screens; on the home screen it exits the application. The isolated review screen only goes back after its check or submission has finished.
-- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` before the step has ended and the org is kept. The terminal says so whenever it could not confirm that the org was deleted, for the last build started in the window. Closing waits for a delete that has started. Don't end the wait with `kill -9`: the step would run on alone
+- Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` before the step has ended and the org is kept. If the build fails while the question is open, nothing is deleted until you choose; `Back` lets the automatic cleanup run. The terminal says so whenever it could not confirm that the org was deleted, for the last build started in the window. Closing waits for a check and delete that have started, with no limit beyond the commands' own: about two minutes at worst. Don't end the wait with `kill -9`: the step would run on alone
 - `Stop Build` and quitting both say when a step did not stop in time and was killed, and name the process and anything a data load left behind
 
 ## Local build notes
@@ -175,7 +175,12 @@ the TUI falls back to the first shape in the list.
 - Flag groups and inline descriptions are sourced dynamically from `project.custom` comments/order in `cumulusci.yml`.
 - Step 2 pre-fills a valid, low-collision alias using `<shape>-tui-<4char>`.
 - If a run fails after scratch org creation, the TUI deletes that org by default (only if it was created in the current run). Set `delete_org_on_failure` to `false` in `settings.local.json` to preserve the org for inspection.
-- The TUI deletes only the org that this build signed up, also for `Delete Org and Exit`. It records the org's id at signup and, right before the delete, compares it with the id that the alias names now, for the Salesforce CLI and for CumulusCI. If no id was recorded (a stop during the signup, for example), an id cannot be read or they differ, it sends no delete: it prints `Could not confirm that '<alias>' was deleted: Scratch deletion skipped: ...` with the reason, and the terminal suggests no delete command, because the name may be another org's. Check the org with `sf org display --target-org rlm-base__<alias>`
+- Before each delete, also for `Delete Org and Exit`, the TUI checks that the alias still names the org that this build signed up. It records the org's id and its Salesforce CLI alias after the signup, and compares that id with the one the alias names now, for the Salesforce CLI and for CumulusCI. If no id was recorded, an id cannot be read or they differ, it sends no delete and prints `Could not confirm that '<alias>' was deleted: Scratch deletion skipped: ...` with the reason.
+- The terminal suggests delete commands only when that check matched and the delete then failed or timed out. Otherwise it gives the recorded id, to compare with `sf org display` before you delete anything: the alias may name another org by now.
+- Limits of that check:
+  - The delete itself goes by alias, as in the harness. If the alias is given to another org between the check and the delete command, or during the signup before the id is read, that other org is the one named. The check narrows that window and does not close it.
+  - If the id cannot be read after the signup, the TUI goes on with the build, where the harness stops. A later cleanup then deletes nothing and says so.
+  - Stopping a build during the signup gives no warning that an org may remain.
 - Output screen behavior:
   - `Total Elapsed` freezes on success/failure/cancel
   - active step duration updates live in the table

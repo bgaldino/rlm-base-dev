@@ -27,8 +27,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Checkbox, Collapsible, DataTable, Footer, Header, Input, Label, RichLog, Static
 
-from scripts.build_harness.harness.config import CCI_FILE, compose_flags, load_cci, org_command_root, project_name
-from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held, sf_alias_for
+from scripts.build_harness.harness.config import compose_flags, org_command_root
+from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
 from scripts.build_harness.harness.failure import scratch_delete_environment, scratch_delete_outcome
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.harness.scenario_runner import scratch_delete_blocked
@@ -812,6 +812,7 @@ class ExitConfirmScreen(Screen[None]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "back-button":
             self.app.pop_screen()
+            self.app.clean_up_failed_build()  # if it failed while the question was open
             return
         if event.button.id == "leave-button":
             self.app.exit()
@@ -880,10 +881,12 @@ class BuildManagerApp(App[None]):
         self._run_logger_lock = threading.Lock()
         self._active_org_alias: str = ""
         self.org_created_in_run = False  # the last build: kept after its result, for the terminal
-        self.created_org_id = ""  # of that org; "" too once the alias could not be confirmed to name it
+        self.created_org_id = self.created_sf_alias = ""  # of that org, as they were at signup
+        self.delete_check_matched = False  # whether the alias still named that org when its delete was due
         self._exiting = False
         self._exit_org_alias = ""  # the org the exit screen asks about
         self.org_not_deleted = ""  # for the terminal, when the app ends: the last build's org, if it should be gone and is not
+        self.org_kept = ""  # for the terminal too: the org that the person chose to keep
         self.not_deleted_reason = ""  # what CumulusCI said about it, if it was asked
         self.stop_warning = ""  # what the last stop left behind; "" when it was clean
 
@@ -995,7 +998,8 @@ class BuildManagerApp(App[None]):
         self.stop_warning = ""
         self.org_not_deleted = self.not_deleted_reason = ""  # this build may use the name again
         self.org_created_in_run = False
-        self.created_org_id = ""
+        self.created_org_id = self.created_sf_alias = ""
+        self.delete_check_matched = False
         with self._run_logger_lock:
             self._run_logger = None
 
@@ -1105,7 +1109,8 @@ class BuildManagerApp(App[None]):
             if building:
                 self.request_stop()
             self._join_runner_thread(STOPPING_MESSAGE if building else CLEANUP_MESSAGE)
-            self._drain_events(everything=True)  # may start the delete
+            self._drain_events(everything=True)
+            self.clean_up_failed_build()  # if it failed while the exit screen was open, and no choice was made
             self._join_runner_thread(CLEANUP_MESSAGE)
             self._drain_events(everything=True)
 
@@ -1122,6 +1127,7 @@ class BuildManagerApp(App[None]):
         self._exiting = True
         # Not _active_org_alias: it is cleared if the run ends while the exit screen is open.
         self.org_not_deleted = self._exit_org_alias if delete_org else ""
+        self.org_kept = "" if delete_org else self._exit_org_alias
         self.request_stop()
         self._after_runner_thread(partial(self._finish_exit, delete_org=delete_org))
 
@@ -1307,6 +1313,7 @@ class BuildManagerApp(App[None]):
                     self.org_created_in_run = True
             if event.kind == RunEventKind.STEP_SUCCEEDED and "org_id" in event.payload:
                 self.created_org_id = str(event.payload["org_id"])
+                self.created_sf_alias = str(event.payload["sf_alias"])
             if event.kind == RunEventKind.ORG_DELETE_FINISHED:
                 self._handle_delete_finished(**event.payload)
             if event.kind in RUN_RESULTS:
@@ -1319,15 +1326,9 @@ class BuildManagerApp(App[None]):
                     RunEventKind.RUN_CANCELLED: "cancelled",
                 }[event.kind]
                 self._finalize_run_logger(status=status, terminal_payload=event.payload)
-                if not self._exiting:  # else the choice made on the exit screen decides about the org
-                    if event.kind == RunEventKind.RUN_FAILED and self.org_created_in_run and self._active_org_alias:
-                        alias = self._active_org_alias
-                        if self.delete_org_on_failure:
-                            self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
-                            self.org_not_deleted = alias  # the notice of a failed delete is gone in seconds
-                            self._start_delete(alias)
-                        else:
-                            self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
+                if event.kind == RunEventKind.RUN_FAILED and self.org_created_in_run:
+                    self.clean_up_failed_build()
+                elif not self._exiting:
                     self._active_org_alias = ""
             if output is not None:
                 output.handle_event(event)
@@ -1350,6 +1351,23 @@ class BuildManagerApp(App[None]):
         except Exception as exc:
             self.notify(f"Failed to finalize persistent run log: {exc}", severity="warning")
 
+    def clean_up_failed_build(self) -> None:
+        """Delete the org of a build that failed, or say that it is kept. Once: the alias is cleared with it.
+
+        Not while the exit screen is open, nor after a choice there: that choice decides about the org.
+        """
+        alias = self._active_org_alias
+        asking = self.is_running and any(isinstance(screen, ExitConfirmScreen) for screen in self.screen_stack)
+        if not alias or self._run_finished_monotonic is None or asking or self._exiting:
+            return
+        self._active_org_alias = ""
+        if self.delete_org_on_failure:
+            self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
+            self.org_not_deleted = alias  # the notice of a failed delete is gone in seconds
+            self._start_delete(alias)
+        else:
+            self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
+
     def _start_delete(self, alias: str) -> None:
         """Delete the build's org once its thread has ended. It can take minutes, and the window stays usable."""
         build = self._runner_thread
@@ -1363,11 +1381,10 @@ class BuildManagerApp(App[None]):
         self._runner_thread.start()
 
     def _delete_scratch_org(self, alias: str) -> None:
-        """For the runner thread. How it went comes as an event, and none comes if the command gave no answer."""
+        """For the runner thread. How it went comes as an event."""
         try:
             with org_command_root(REPO_ROOT) as project:
-                sf_alias = sf_alias_for(project_name(load_cci(CCI_FILE)), alias)
-                blocked = scratch_delete_blocked(project, project, alias, sf_alias, self.created_org_id)
+                blocked = scratch_delete_blocked(project, project, alias, self.created_sf_alias, self.created_org_id)
         except Exception as exc:
             blocked = f"Scratch deletion skipped: {exc}"
         if blocked is not None:
@@ -1378,7 +1395,8 @@ class BuildManagerApp(App[None]):
             action_label=f"scratch_delete for {alias}",
             env=scratch_delete_environment(),
         )
-        if result is None:
+        if result is None:  # which has been said
+            self._put_delete_finished(alias, "unanswered", "")
             return
 
         printed = f"{result.stdout or ''}\n{result.stderr or ''}".splitlines()
@@ -1390,11 +1408,12 @@ class BuildManagerApp(App[None]):
 
     def _handle_delete_finished(self, *, alias: str, outcome: str, reason: str) -> None:
         self.not_deleted_reason = reason
-        if outcome == "blocked":
-            self.created_org_id = ""
+        self.delete_check_matched = outcome != "blocked"
         if outcome == "deleted":
             self._exit_org_alias = self.org_not_deleted = ""
             self.notify(f"Deleted scratch org '{alias}'.")
+            return
+        if outcome == "unanswered":
             return
         self.notify(
             f"Could not confirm that '{alias}' was deleted: {reason}", severity="warning", markup=False
