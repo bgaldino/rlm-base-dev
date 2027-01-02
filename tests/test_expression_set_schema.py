@@ -3383,12 +3383,14 @@ def test_the_check_is_silent_and_leaves_its_folder_alone():
                     f"import expression_sets.{first}\nfrom expression_sets._schema import *\n"
                     "sys.dont_write_bytecode = False\n"
                     "o = {'addSteps': [{'name': 'G', 'stepType': 'ListGroup'}]}\n"
-                    "print(validate_overlay(o).passed, validate_overlay_against_definition(o, {'versions': [{'steps': []}]}).passed)")
-            env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+                    "print(validate_overlay(o).passed, validate_overlay_against_definition(o, {'versions': [{'steps': []}]}).passed)\n"
+                    "print(sys.pycache_prefix, sys.dont_write_bytecode)")
+            # A prefix from this shell would send a late import's bytecode elsewhere, and the check below would see no folder.
+            env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
             done = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(tmp, "scripts"), env=env, capture_output=True, text=True)
             left = [d for d, _, _ in os.walk(tmp) if d.endswith("__pycache__")]
             check(f"{first} imported first: both checks run, and no module is imported late",
-                  done.stdout == "True False\n" and not left, (done.stdout, done.stderr[-300:], left))
+                  done.stdout == "True False\nNone False\n" and not left, (done.stdout, done.stderr[-300:], left))
 
 
 def test_apply_refuses_overlays_the_org_would_reject():

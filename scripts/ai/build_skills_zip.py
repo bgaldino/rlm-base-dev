@@ -16,6 +16,11 @@ stops a local build, on purpose, even though it would not ship: it would be comm
 file git lists that is missing from disk, or replaced by a folder, stops it too, since the zip
 would silently leave it out. Nothing is written when the build stops.
 
+A tracked file that would ship and is Python bytecode, by its name (`.pyc`) or because it is in a
+`__pycache__` folder, stops the build. The rule reads the path only. An ignored local cache is not
+tracked, so it does not ship and is no problem. check_skill_packaging.py applies the same rule to
+every tracked file of the repository, which is what a plugin install copies.
+
 The archive also carries the repository's `LICENSE.txt` (and `NOTICE`, if the repository has
 one) at its root, beside the skill folders, because Apache-2.0 section 4(a) requires giving every
 recipient a copy. A missing, untracked or symlinked license file stops the build.
@@ -44,6 +49,14 @@ _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 _STAMP = (1980, 1, 1, 0, 0, 0)
 LICENSE_FILE = "LICENSE.txt"
 NOTICE_FILE = "NOTICE"
+
+
+def bytecode_reason(rel: str):
+    """Why `rel`, a path as git lists it, is Python bytecode or part of its cache; None when it is neither."""
+    *folders, name = rel.split("/")
+    if "__pycache__" in folders:
+        return "is in a __pycache__ folder"
+    return "is Python bytecode (.pyc)" if name.endswith(".pyc") else None
 
 
 def refuse_links_and_gaps(root: Path) -> None:
@@ -178,6 +191,10 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
     prefix = gen.SKILLS_DIR + "/"
     files = sorted(rel for rel in listed
                    if rel.startswith(prefix) and rel[len(prefix):].split("/")[0] in ids)
+    for rel in files:
+        reason = bytecode_reason(rel)
+        if reason:
+            raise ValueError(f"{rel} {reason}; the zip holds none, so remove it from git")
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f"rlm-base-skills-{version}.zip"
     fd, tmp = tempfile.mkstemp(dir=out_dir, suffix=".tmp")
