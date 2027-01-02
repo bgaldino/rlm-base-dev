@@ -567,7 +567,7 @@ private class RLM_AI_AddProductToQuoteServiceTest {
     }
 
     // The agent's instructions decide whether to retry from these sentences, and the Flow's fault
-    // path returns its own copy of the uncertain one (tests/test_add_product_sentences.py checks
+    // path returns its own copy of the uncertain one (tests/metadata/test_add_product_sentences.py checks
     // the Flow and the agent against the class), so the exact text is pinned here.
     @isTest
     static void theFailureSentencesAreFixed() {

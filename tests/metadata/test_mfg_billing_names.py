@@ -11,20 +11,22 @@ The second part pins what makes those three plans safe to load twice: no Insert 
 CSV key for every row that is the declared one and occurs once, and a parent written before the child
 that names it (checked where the lookup has the parent object's own name).
 
-Run from the repo root: python tests/test_mfg_billing_names.py (no org, no dependencies).
+Run from the repo root: python tests/metadata/test_mfg_billing_names.py (no org, no dependencies).
 """
 import csv
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from _harness import Harness  # noqa: E402
 
 harness = Harness("mfg billing names")
 check = harness.equal
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 MFG = REPO / "datasets/sfdmu/mfg/en-US"
 # The plan that owns each object the queries read. mfg-billing only looks LegalEntity up; mfg-tax loads first.
 OWNER = {"BillingTreatment": "mfg-billing", "GeneralLedgerAccount": "mfg-billing",

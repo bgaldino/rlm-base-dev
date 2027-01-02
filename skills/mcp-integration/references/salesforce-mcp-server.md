@@ -111,6 +111,13 @@ Re-check any tool name written into a prompt, a connector config or a skill once
      cannot take a standard or managed-package permission set, so use a custom one.
      [Platform notice, not measured]
    - **Scoped access**, optional.
+   - **For Claude Code on your own machine**, pick "On a user's local machine" and give its callback
+     as the one redirect URL: `http://localhost:8080/callback`, to match `--callback-port 8080`
+     in item 5. [inferred] [Open: whether a registered agent accepts
+     `http://localhost:*/callback`, as `RLM_McpClient`'s list does] This skill's scripts are not a
+     measured client of a registered agent (client-tooling.md, *Registered agents*). For the
+     permission set, leave the field blank to let each user authorize the agent at sign-in. Use
+     the placeholder `<Agent ID>`, not the real ID, in anything you commit or share.
 2. **What registration creates:** a managed ECA `AiAgent_<Name>` (`DistributionState`
    `Managed`), a user of type `AiAgentUser` with no profile, and an `AiAgent` record. The
    Agent ID it shows is the ECA's consumer key. [Measured]
@@ -144,10 +151,44 @@ Re-check any tool name written into a prompt, a connector config or a skill once
    - `/.well-known/oauth-protected-resource/<path>` on `api.salesforce.com` names the org's
      My Domain as authorization server, with scopes `mcp_api` and `refresh_token`. [Measured]
    - Claude Code: `claude mcp add --transport http --client-id <Agent ID> --callback-port 8080 <name> <url>`,
-     then `claude mcp login`. The server exposes `discover`, `describe`, `dispatch`,
+     then `claude mcp login`. The server exposed `discover`, `describe`, `dispatch`,
      `dispatch_readonly` and `display_widget`. A `dispatch_readonly` SOQL count matched
-     `sf`. [Measured] How to use the tools for reads and writes once connected, and what
-     was measured through them: [mcp-door.md](mcp-door.md).
+     `sf`. [Measured] The public reference lists a sixth, `salesforce_home`, which this 264.15 org
+     did not list. [Public docs: hosted MCP servers reference, read 2027-01-01] How to use the tools for reads and writes once
+     connected, and what was measured through them: [mcp-door.md](mcp-door.md).
+
+## What the activated servers expose
+
+Only `platform_headless` was listed by a client (item 5 above); the other tool names come from the
+public reference; the pricing server is described from traced source. `McpServerToolDefinition` held only the custom server's tools
+[Measured: 2027-01-01, 264.15, scratch], so hosted tools cannot be listed from Tooling. [inferred]
+
+- **`platform_headless` (`headless`)**: a client listed `discover`, `describe`, `dispatch`,
+  `dispatch_readonly` and `display_widget` (item 5, a 264.15 org); the public reference adds
+  `salesforce_home`, which that org did not list [Open: whether a later patch lists it]. `dispatch` is the only write path (read-back: [mcp-door.md](mcp-door.md)); on the app's Governance tab
+  an admin can turn `dispatch` off and choose "Don't require consent" or "Require consent every 15 minutes"
+  (when consent is required, reads need it too). A `dispatch_readonly` call that attempts DML gets
+  `INVALID_OPERATION`. [Public docs: hosted MCP servers reference, read 2027-01-01]
+- **`platform_sobject_reads` (`sobject-reads` [inferred])**: read-only: `getObjectSchema`, `soqlQuery`, `find`,
+  `getUserInfo`, `listRecentSobjectRecords`, `getRelatedRecords`. [Public docs: SObject Reads
+  reference, read 2027-01-01]
+- **`industries_pricing_ngp` (`pricing-ngp` [inferred])**: Salesforce Pricing tools such as the price waterfall
+  and pricing recipes; it needs Salesforce Pricing and targets sandbox, scratch and Developer Edition orgs. At
+  least two of its tools change the org: one syncs pricing data and one maps tables onto a recipe.
+  [Platform behaviour, traced] After a mapping call, query `PricingRecipeTableMapping` for the recipe as
+  pricing-wiring's *Recipe table mappings* bullet under
+  [Org read-back](../../pricing-wiring/SKILL.md#org-read-back) does: exactly one row per intended mapping, on
+  the intended recipe, with the intended `PricingComponentType` and the `LookupTableId` of the intended table,
+  and no second row for the same recipe and table. After a sync, a table the call named passes when the later of
+  `LastSyncDate` and `LastIncrementalSyncDate` is after the call and `RefreshStatus` is `Completed`, as
+  pricing-setup's *Recipe mapping and sync* bullet under
+  [Org read-back](../../pricing-setup/SKILL.md#org-read-back) says; when the call names no table, report the
+  sync as "unverified: human must read back", since another refresh can move a stamp. Whether those reads run
+  through `dispatch_readonly` is open. With neither that nor the `sf` CLI, report the write as "unverified:
+  human must read back". [Open: which tables a `pricing-ngp` sync refreshes, and whether any other of its tools
+  writes]
+- [Open: `tools/list` on `sobject-reads` and `pricing-ngp`, whether a registered agent's token
+  reaches them, and their endpoint paths; only `platform/headless` was called]
 
 ## What this means for the repo
 
@@ -180,9 +221,10 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   Revenue Cloud quoting and either the Revenue Cloud MCP pilot permission or Slack for
   Revenue, and targets production orgs; `revenue-configurator` needs the configurator
   and the pilot permission, and targets sandboxes; `revenue-cloud-billing` needs
-  invoicing and the pilot permission, and targets internal orgs only. A separate pricing server, with Salesforce Pricing tools such as the price waterfall
-  and pricing recipes, needs Salesforce Pricing and targets sandbox, scratch and Developer
-  Edition orgs. [Platform behaviour, traced]
+  invoicing and the pilot permission, and targets internal orgs only. The pricing server is
+  `industries_pricing_ngp` (above): it needs Salesforce Pricing and targets sandbox, scratch and Developer
+  Edition orgs.
+  [Platform behaviour, traced]
 - **The hosted `revenue-cloud` server (Revenue Cloud MCP pilot) is being withdrawn.**
   Revenue Cloud tools are on the Salesforce MCP Server [Platform roadmap, not measured];
   sales transactions were found there, with the gaps in *Access, billing and Revenue
@@ -214,7 +256,7 @@ sf data query -q "SELECT Name, StartUrl, IsAccessible FROM AppMenuItem WHERE Nam
   --target-org <sf_alias_or_username>
 
 # Server activation
-sf data query --use-tooling-api -q "SELECT DeveloperName, MasterLabel, Active FROM McpServerAccess WHERE DeveloperName = 'platform_headless'" \
+sf data query --use-tooling-api -q "SELECT DeveloperName, MasterLabel, Active, McpServerId FROM McpServerAccess WHERE DeveloperName IN ('platform_headless', 'platform_sobject_reads', 'industries_pricing_ngp')" \
   --target-org <sf_alias_or_username>
 ```
 
@@ -224,8 +266,9 @@ Check a TSO before capturing a template from it: the first query must return a r
 
 - **Permission set assignment** (`sf org assign permset --name HeadlessToolkitManage`):
   synchronous. The assignment query lists every user you assigned.
-- **Activation in Setup**: synchronous. The `McpServerAccess` query returns
-  `platform_headless` with `Active = true`.
+- **Activation (in Setup, or by `prepare_mcp` or `configure_salesforce_mcp_server`)**: synchronous. The `McpServerAccess` query returns
+  exactly one row per server you activated, matched on `DeveloperName`, with `Active = true` and
+  `McpServerId` null; a second row for a name is a failure.
 - **Agent registration** (in the app; there is no API route): synchronous.
   `sf data query -q "SELECT DeveloperName, DistributionState FROM ExternalClientApplication WHERE DeveloperName LIKE 'AiAgent_%'" --target-org <sf_alias_or_username>`
   (standard API) returns one row per registered agent, `DistributionState` `Managed`. That the client signs in and lists tools is

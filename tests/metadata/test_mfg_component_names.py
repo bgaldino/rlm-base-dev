@@ -1,6 +1,6 @@
 """In the manufacturing and Badger bundles and templates, every metadata component's name starts with RLM_MFG_, or the reason is here.
 
-    python tests/test_mfg_component_names.py
+    python tests/metadata/test_mfg_component_names.py
 
 Reads the *-meta.xml files of the bundles under unpackaged/ that match BUNDLES, and of the folders under templates/
 that match TEMPLATES. No org needed.
@@ -16,7 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 UNPACKAGED = REPO / "unpackaged"
 BUNDLES = ("post_manufacturing*", "post_mfg*", "post_badger*")
 TEMPLATES = tuple(f"templates/{kind}/{feature}" for feature in ("mfg*", "badger*", "manufacturing*")

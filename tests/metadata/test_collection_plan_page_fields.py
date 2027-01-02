@@ -4,13 +4,13 @@ The page template lists its fields as `Record.<Field>` items. Each one must be g
 RLM_CollectionsUI on its own (it ships with the collections flag, and RLM_BillingUI only with
 billing_ui, so a grant there does not count), or sit on the allowlist below with its reason.
 Stdlib only. Run with:
-python tests/test_collection_plan_page_fields.py
+python tests/metadata/test_collection_plan_page_fields.py
 """
 import os
 import re
 import unittest
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 PAGE = os.path.join(ROOT, "templates", "flexipages", "standalone", "collections",
                     "RLM_Collection_Plan_Record_Page.flexipage-meta.xml")
 OWNERS = [

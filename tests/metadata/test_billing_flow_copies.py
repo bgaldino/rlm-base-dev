@@ -5,17 +5,20 @@ The Invoice "Apply Payment" flows ship in two bundles that can each be deployed 
 deploys last wins, so a fix made in one copy and not the others silently reverts. This fails
 when the copies drift.
 
-    python tests/test_billing_flow_copies.py
+    python tests/metadata/test_billing_flow_copies.py
 
 Stdlib only.
 """
+import os
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 BUNDLES = ("post_billing", "post_collections")
 FLOWS = ("RLM_Apply_Payments_on_Invoice", "RLM_Apply_Payment_To_Invoice_Lines")
 
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("billing flow copies")
