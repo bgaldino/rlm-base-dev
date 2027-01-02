@@ -1,6 +1,6 @@
 // Prepare for Activation: an access refusal from startPreprocess stops at once with its own
 // message; a reprice that does not settle is still retried, then reported as not settled; a
-// notice from startPreprocess is shown while the run carries on.
+// notice from startPreprocess is shown while the run carries on, until the next accepted start or click.
 import { createElement } from "lwc";
 import RlmPreProcessOrderAction from "c/rlmPreProcessOrderAction";
 import getOrderInfo from "@salesforce/apex/RLM_PreProcessOrderController.getOrderInfo";
@@ -163,6 +163,59 @@ describe("c-rlm-pre-process-order-action", () => {
     expect(notice).not.toBeNull();
     expect(notice.textContent.trim()).toBe(NOTICE);
     expect(messageText(el)).not.toContain("Pricing did not settle");
+  });
+
+  it("drops the notice when a retried start answers without one", async () => {
+    const NOTICE = "More than one treatment matched: stand-in reason.";
+    startPreprocess
+      .mockResolvedValueOnce(
+        JSON.stringify({ success: true, isLargeDeal: true, phase: "repricing", notice: NOTICE }),
+      )
+      .mockResolvedValue(JSON.stringify({ success: true, isLargeDeal: true, phase: "repricing" }));
+    getPricingStatus
+      .mockResolvedValueOnce(
+        JSON.stringify({ success: true, phase: "pricing_failed", calculationStatus: "Failed" }),
+      )
+      .mockResolvedValue(
+        JSON.stringify({ success: true, phase: "pricing_in_progress", calculationStatus: "Saving" }),
+      );
+    const el = await mountLargeDraft();
+    await clickPrepare(el);
+    expect(el.shadowRoot.querySelector('[data-id="notice"]')).not.toBeNull();
+    // First poll fails the pricing; the retry starts after one backoff interval.
+    jest.advanceTimersByTime(2500);
+    await flush();
+    jest.advanceTimersByTime(2500);
+    await flush();
+
+    expect(startPreprocess).toHaveBeenCalledTimes(2);
+    expect(el.shadowRoot.querySelector('[data-id="notice"]')).toBeNull();
+  });
+
+  it("clears the notice on a new click, even when that start is refused", async () => {
+    const NOTICE = "More than one treatment matched: stand-in reason.";
+    startPreprocess
+      .mockResolvedValueOnce(
+        JSON.stringify({ success: true, isLargeDeal: true, phase: "repricing", notice: NOTICE }),
+      )
+      .mockResolvedValue(
+        JSON.stringify({ success: false, phase: "access_refused", errorMessage: REFUSAL }),
+      );
+    getPricingStatus.mockResolvedValue(
+      JSON.stringify({ success: true, phase: "pricing_investigate", calculationStatus: "Stuck" }),
+    );
+    const el = await mountLargeDraft();
+    await clickPrepare(el);
+    jest.advanceTimersByTime(2500);
+    await flush();
+    expect(el.shadowRoot.querySelector('[data-id="notice"]')).not.toBeNull();
+    expect(prepareButton(el).disabled).toBe(false);
+
+    await clickPrepare(el);
+
+    expect(startPreprocess).toHaveBeenCalledTimes(2);
+    expect(messageText(el)).toContain("You need edit access to this order");
+    expect(el.shadowRoot.querySelector('[data-id="notice"]')).toBeNull();
   });
 
   it("still retries a reprice that does not settle, then reports it", async () => {

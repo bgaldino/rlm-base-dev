@@ -162,9 +162,8 @@ export default class RlmPreProcessOrderAction extends LightningElement {
         this.handleRepriceFailure(res.errorMessage || "Reprice failed to start.");
         return;
       }
-      if (res.notice) {
-        this.notice = res.notice;
-      }
+      // Each accepted start replaces the notice: a retry that finds one match clears an earlier warning.
+      this.notice = res.notice || undefined;
       if (res.phase === "ready_to_enqueue") {
         // Standard order: no pricing wait needed.
         await this.enqueueAndPoll();
