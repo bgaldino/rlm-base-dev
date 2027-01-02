@@ -3376,6 +3376,16 @@ def test_headless_response_failures():
             check("plain: the failure goes to stderr, the line results to stdout",
                   rc == 1 and "FAILED: price waterfall" in err.getvalue()
                   and "FAILED" not in out.getvalue() and "line 1:" in out.getvalue())
+            undo_problems = _patch_cli(hp, response_problems=lambda r: ["org says\nsecond line"])
+            err = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            finally:
+                undo_problems()
+            failed = [x for x in err.getvalue().splitlines() if "org says" in x or "second line" in x]
+            check("a reported failure with a line break prints as one FAILED line",
+                  rc == 1 and failed == ["FAILED: org says\\nsecond line"], err.getvalue())
             full = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
                 line, PriceWaterFall=[{"value": ok_wf.replace("LINE_2", "LINE_1")}])}}]
             RESPONSE[0] = full

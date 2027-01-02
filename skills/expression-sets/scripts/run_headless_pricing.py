@@ -551,7 +551,7 @@ def main(argv=None) -> int:
     try:
         request = json.loads(Path(args.request).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        eprint(f"Error: could not read the request file: {exc}")
+        eprint("Error: could not read the request file: " + _one_line(str(exc)))
         return 2
     try:
         data = build_pricing_data(request, pricebook=args.pricebook,
@@ -579,7 +579,7 @@ def main(argv=None) -> int:
     if args.json:
         print(json.dumps(response, indent=2))
     for msg in problems:
-        eprint(f"FAILED: {msg}")
+        eprint("FAILED: " + _one_line(msg))  # the org's message may hold a line break
     for msg in waterfall_warnings(response):
         eprint(f"WARNING: {msg}")
     if not args.json:
