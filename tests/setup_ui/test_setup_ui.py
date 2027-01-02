@@ -184,6 +184,12 @@ class SessionTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
+    def setUp(self):
+        env = mock.patch.dict(os.environ)  # a browser that the workstation names changes the exit code
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CHROME_BINARY", None)
+
     def test_the_reason_a_browser_does_not_start_is_on_the_first_line(self):
         # As Playwright words it: a new line and a box before the reason. The task shows one line.
         reason = "BrowserType.launch: \n╔═══╗\n║ Host system is missing dependencies ║\n║ sudo x install-deps ║\n╚═══╝"
@@ -355,7 +361,7 @@ class TaskTest(unittest.TestCase):
                 self.assertEqual(run_step.call_args.kwargs, {"scratch_org": named})
 
     def test_a_borrowed_environment_without_its_browser_is_told_where_to_run_the_fix(self):
-        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        said = utils.Detail(f"no browser ({utils._BORROWED}, /main/.venv-ui)", borrowed=True)
         with mock.patch.object(wrapper, "check_setup_ui", return_value=(utils.MISSING, said)):
             self.assertIsNone(self.run_task())
         self.assertEqual(self.engines(), ["robot"])
@@ -398,11 +404,11 @@ class TaskTest(unittest.TestCase):
     def test_broken_named_browser_is_not_sent_to_the_clones_command_alone(self):
         self.install()
         os.environ["CHROME_BINARY"] = "/chrome"  # auto_fix_ui installs no browser then
-        self.assertIn("CHROME_BINARY", str(self.run_task(check=1, says=self.WRONG_BROWSER)))
+        self.assertIn("CHROME_BINARY", str(self.run_task(check=4, says=self.WRONG_BROWSER)))
         # Something else is broken: that browser is fine, and the command repairs the rest.
         self.assertNotIn("CHROME_BINARY", str(self.run_task(check=1)))
         os.environ[utils.PYTHON_VARIABLE] = sys.executable  # an environment that the command leaves alone
-        error = str(self.run_task(check=1, says=self.WRONG_BROWSER))
+        error = str(self.run_task(check=4, says=self.WRONG_BROWSER))
         self.assertIn("Set CHROME_BINARY", error)
         self.assertNotIn(utils.SETUP_COMMAND, error)
 
@@ -817,7 +823,7 @@ class RevenueInsightsTaskTest(unittest.TestCase):
         self.assertIn("the target org", self.logs)
 
     def test_a_borrowed_environment_without_its_browser_is_told_where_to_run_the_fix(self):
-        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        said = utils.Detail(f"no browser ({utils._BORROWED}, /main/.venv-ui)", borrowed=True)
         with mock.patch.object(insights_task, "check_setup_ui", return_value=(utils.MISSING, said)):
             self.assertIsNone(self.run_task())
         self.assertEqual(self.runs(), [])
@@ -1019,6 +1025,97 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(os.readlink(link), str(self.tmp / "removed"))
         self.assertFalse((self.tmp / "removed").exists())
 
+    def test_a_link_to_another_folder_is_named_as_that_and_not_as_the_main_checkouts(self):
+        self.install(self.tmp / "elsewhere", "echo old pin; exit 3")
+        self.install(self.main)
+        target = self.tmp / "elsewhere" / ".venv-ui"
+        for checkout in (self.linked, self.clone):
+            shutil.rmtree(checkout / ".venv-ui", ignore_errors=True)
+            (checkout / ".venv-ui").symlink_to(target)
+            state, detail = utils.check_setup_ui(checkout)
+            self.assertEqual((state, detail), (utils.MISSING, f"old pin (.venv-ui is a link to another folder, {target})"))
+            self.assertFalse(utils.is_borrowed(detail))
+            with mock.patch.object(utils, "_run_install") as install, self.assertRaisesRegex(RuntimeError, "Remove the link"):
+                utils.install_setup_ui(checkout)
+            install.assert_not_called()
+            self.assertEqual(os.readlink(checkout / ".venv-ui"), str(target))
+
+    def test_the_main_checkouts_own_link_to_another_folder_is_named_as_that(self):
+        self.install(self.tmp / "elsewhere")
+        (self.main / ".venv-ui").symlink_to(self.tmp / "elsewhere" / ".venv-ui")
+        said = (utils.READY, f"ok (.venv-ui is a link to another folder, {self.tmp}/elsewhere/.venv-ui)")
+        self.assertEqual(utils.check_setup_ui(self.main), said)
+        # For a linked worktree that is the main checkout's environment, reached either way.
+        borrowed = (utils.READY, f"ok ({utils._BORROWED}, {self.tmp}/elsewhere/.venv-ui)")
+        self.assertEqual(utils.check_setup_ui(self.linked), borrowed)
+        (self.linked / ".venv-ui").symlink_to(self.main / ".venv-ui")
+        self.assertEqual(utils.check_setup_ui(self.linked), borrowed)
+
+    def test_what_to_do_about_a_link_to_another_folder_is_to_remove_it(self):
+        self.install(self.tmp / "elsewhere", "echo no; exit 3")
+        (self.main / ".venv-ui").symlink_to(self.tmp / "elsewhere" / ".venv-ui")
+        state, detail = utils.check_setup_ui(self.main)
+        for how in (utils.how_to_set_up(state, detail), utils.how_to_set_up(utils.BROKEN, detail)):
+            self.assertIn("Remove the link .venv-ui at the root of this checkout", how)
+            self.assertIn("python3 -m tasks.setup_ui_utils", how)
+            self.assertNotIn(utils.SETUP_COMMAND, how)
+        wrong = utils.how_to_set_up(utils.BROKEN, utils.Detail(detail, link=True, wrong_browser=True))
+        self.assertNotIn(utils.SETUP_COMMAND, wrong)
+
+    def assert_says_to_remove_the_link(self, state, detail):
+        how = utils.how_to_set_up(state, detail)
+        self.assertIn("Remove the link .venv-ui at the root of this checkout", how)
+        self.assertNotIn(utils.SETUP_COMMAND, how)
+
+    def test_a_link_to_a_folder_with_no_interpreter_is_reported_as_that(self):
+        self.install(self.main)
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        for checkout in (self.linked, self.clone):
+            (checkout / ".venv-ui").symlink_to(empty)
+            state, detail = utils.check_setup_ui(checkout)
+            self.assertEqual((state, detail), (utils.MISSING, f".venv-ui is a link to {empty}, with no interpreter in it"))
+            self.assertFalse(utils.is_borrowed(detail))
+            self.assert_says_to_remove_the_link(state, detail)
+
+    def test_a_link_that_leads_nowhere_is_reported_as_that(self):
+        link = self.clone / ".venv-ui"
+        for target in (self.tmp / "removed", link):  # dangling, and a link to itself
+            if link.is_symlink():
+                link.unlink()
+            link.symlink_to(target)
+            state, detail = utils.check_setup_ui(self.clone)
+            self.assertEqual((state, detail), (utils.MISSING, ".venv-ui is a link that leads nowhere"))
+            self.assert_says_to_remove_the_link(state, detail)
+
+    def test_behind_a_link_that_leads_nowhere_the_main_checkouts_is_used_and_named(self):
+        self.install(self.main, "echo no; exit 3")
+        (self.linked / ".venv-ui").symlink_to(self.tmp / "removed")
+        state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual((state, detail), (utils.MISSING, f"no ({utils._BORROWED}, {self.main}/.venv-ui)"))
+        self.assertIn("at its root: remove the link .venv-ui, then run python3", utils.how_to_set_up(state, detail))
+
+    def test_a_worktrees_own_environment_is_offered_after_removing_its_link(self):
+        self.install(self.main, "echo no; exit 3")
+        _, without = utils.check_setup_ui(self.linked)
+        self.assertNotIn("remove the link", utils.how_to_set_up(utils.MISSING, without))
+        (self.linked / ".venv-ui").symlink_to(self.main / ".venv-ui")
+        state, detail = utils.check_setup_ui(self.linked)
+        how = utils.how_to_set_up(state, detail)
+        self.assertIn(f"in the main checkout: {utils.SETUP_COMMAND}", how)
+        self.assertIn("at its root: remove the link .venv-ui, then run python3", how)
+
+    def test_the_main_checkouts_is_still_borrowed_when_git_stops_answering(self):
+        self.install(self.main)
+        with mock.patch.object(utils, "environment_checkout", side_effect=[self.main, None, None]):
+            state, detail = utils.check_setup_ui(self.linked)
+        self.assertEqual((state, detail), (utils.READY, f"ok ({utils._BORROWED}, {self.main}/.venv-ui)"))
+
+    def test_an_error_text_does_not_decide_the_advice(self):
+        self.install(self.clone, f"echo '{utils._LINKED}'; exit 1")
+        state, detail = utils.check_setup_ui(self.clone)
+        self.assertEqual(utils.how_to_set_up(state, detail), f"Repair it with: {utils.SETUP_COMMAND}")
+
     def test_the_variable_comes_before_both(self):
         self.install(self.main)
         with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: "/not/there"}):
@@ -1182,18 +1279,41 @@ class ValidateSetupTest(unittest.TestCase):
                     self.assertEqual(failed["detail"], said + (f"\n  {utils.how_to_set_up(state)}" if required else ""))
 
     def test_a_wrong_chrome_binary_does_not_cost_a_working_environment(self):
-        self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")] * 2, True,
-                   env={"CHROME_BINARY": "/x"})
+        wrong = utils.Detail("no start", wrong_browser=True)
+        self.check([(utils.BROKEN, wrong)] * 2, True, env={"CHROME_BINARY": "/x"})
         self.installer.assert_called_once_with(REPO, start_over=False)
         self.check([(utils.BROKEN, "FileNotFoundError: playwright/driver/node")] * 2, True, env={"CHROME_BINARY": "/x"})
         self.installer.assert_called_once_with(REPO, start_over=True)
-        # With the words that the script uses, and with the advice for that case.
-        said = self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")], env={"CHROME_BINARY": "/x"})
+        said = self.check([(utils.BROKEN, wrong)], env={"CHROME_BINARY": "/x"})
         self.assertIn("Set CHROME_BINARY", said["detail"])
-        self.assertIn('" named by CHROME_BINARY"', (REPO / "scripts/setup_ui/setup_page.py").read_text(encoding="utf-8"))
+
+    def test_the_check_says_by_its_exit_code_that_the_named_browser_did_not_start(self):
+        failed = setup_page.StepFailed("the browser did not start", "why")
+        for named, code in (("/x", utils._WRONG_BROWSER), ("", 1)):
+            with mock.patch.object(setup_page, "open_browser", side_effect=failed), mock.patch.dict(os.environ, {"CHROME_BINARY": named}), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(setup_page.check_installed(), code)
+        for code, wrong in ((utils._WRONG_BROWSER, True), (1, False)):
+            answer = subprocess.CompletedProcess([], code, "said", "")
+            with mock.patch.object(utils.subprocess, "run", return_value=answer), \
+                    mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: sys.executable}):
+                state, detail = utils.check_setup_ui(REPO)
+            self.assertEqual((state, utils.wrong_browser(detail)), (utils.BROKEN, wrong))
+
+    def test_a_folder_name_does_not_make_it_a_wrong_browser(self):
+        with tempfile.TemporaryDirectory() as root:
+            target = Path(root) / "named by CHROME_BINARY"
+            target.mkdir()
+            (Path(root) / ".venv-ui").symlink_to(target)
+            with mock.patch.dict(os.environ, {"CHROME_BINARY": ""}):
+                os.environ.pop(utils.PYTHON_VARIABLE, None)
+                state, detail = utils.check_setup_ui(Path(root))
+                how = utils.how_to_set_up(state, detail)
+        self.assertIn("Remove the link", how)
+        self.assertNotIn("CHROME_BINARY to a browser", how)
 
     def test_the_main_checkouts_environment_is_left_alone_and_named(self):
-        said = f"no browser ({utils._BORROWED}, /main/.venv-ui)"
+        said = utils.Detail(f"no browser ({utils._BORROWED}, /main/.venv-ui)", borrowed=True)
         for state in (utils.MISSING, utils.BROKEN):
             for auto_fix, required, status in ((True, True, validate.FAIL), (False, True, validate.FAIL),
                                                (True, False, validate.FAIL), (False, False, validate.WARN)):
