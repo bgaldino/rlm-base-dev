@@ -6,6 +6,7 @@
 A CumulusCI org name can be a username, an email address, and a build log is kept.
 Every subprocess and HTTP request is stubbed; no org is needed.
 """
+import contextlib
 import importlib
 import json
 import logging
@@ -562,8 +563,8 @@ class NetworkReasonTest(LogCase):
             task._run_task()
         logged = "\n".join(record.getMessage() for record in captured.records)
         self.assert_names_no_org(logged)
-        self.assertIn("Exception refreshing Decision Table 'A_Table': "
-                      "ConnectionError: refused for <username> at <instance>", logged)
+        self.assertIn("Exception refreshing Decision Table 'A_Table': POST /services/data/v68.0/actions/standard/"
+                      "refreshDecisionTable failed: ConnectionError: refused for <username> at <instance>", logged)
 
     def test_a_dropped_put_is_logged_without_either(self):
         module = load("rlm_enable_dro_fallout_jeopardy")
@@ -929,6 +930,33 @@ class UnreadableAddressTest(LogCase):
                     task._make_request("get", "https://[bad/things")
                 request.assert_not_called()
                 self.assertEqual("GET <malformed address> failed: the address cannot be read", str(raised.exception))
+
+    def test_an_address_requests_refuses_or_cannot_reach_is_raised_without_the_host(self):
+        dropped = f"HTTPSConnectionPool(host='{HOST}', port=443): refused"
+        failures = ((f"{INSTANCE}:abc/services/data", False), (f"//{HOST}/services/data", False),
+                    (RestCallTest.URL, True))
+        for module_name, class_name, kind in self.HELPERS:
+            for url, drop in failures:
+                with self.subTest(module_name, url=url):
+                    module = load(module_name)
+                    task = make_task(getattr(module, class_name))
+                    patches = [mock.patch.object(module.time, "sleep")] if hasattr(module, "time") else []
+                    sent = mock.Mock(side_effect=module.requests.ConnectionError(dropped) if drop
+                                     else module.requests.request)
+                    patches.append(mock.patch.object(module.requests, "request", sent))
+                    with contextlib.ExitStack() as stack:
+                        for patch in patches:
+                            stack.enter_context(patch)
+                        raised = self.assertRaises(getattr(module, kind))
+                        with raised:
+                            task._make_request("get", url)
+                    shown = "".join(traceback.format_exception(raised.exception))
+                    self.assertIn("GET ", str(raised.exception))
+                    self.assertIn(" failed: ", str(raised.exception))
+                    self.assertNotIn(HOST, shown)
+                    # Only a dropped connection is tried again; an address requests refuses is not.
+                    retried = drop and module_name == "rlm_refresh_decision_table"
+                    self.assertEqual(module.CONNECTION_ATTEMPTS if retried else 1, sent.call_count)
 
     def test_an_error_in_the_request_itself_is_not_a_refusal(self):
         for module_name, class_name, _ in self.HELPERS:

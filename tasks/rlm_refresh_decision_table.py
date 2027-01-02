@@ -145,6 +145,10 @@ class RefreshDecisionTable(SFDXBaseTask):
             # One table's exception must not abandon the tables after it.
             try:
                 queued = self._refresh_decision_table(name, is_incremental)
+            except CommandException as exc:
+                # The request's own error: its text is already without the org (`_make_request`).
+                self.logger.error(f"Exception refreshing Decision Table '{name}': {exc}")
+                queued = False
             except Exception as exc:
                 # No org identifier: an exception's text can hold the instance address or the username.
                 reason = network_reason(exc, self.instance_url, self.org_config)
@@ -261,13 +265,16 @@ class RefreshDecisionTable(SFDXBaseTask):
             try:
                 response = requests.request(method, url, timeout=120, **kwargs)
                 break
-            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
-                if attempt == CONNECTION_ATTEMPTS:
-                    raise
+            except requests.RequestException as exc:
+                reason = network_reason(exc, url, self.org_config)
+                retry = isinstance(exc, (requests.exceptions.ConnectionError, requests.exceptions.Timeout))
+                if not retry or attempt == CONNECTION_ATTEMPTS:
+                    # from None: the raw error's text names the host, and a traceback is kept in the log too.
+                    raise CommandException(f"{method.upper()} {url_path(url)} failed: {reason}") from None
                 # No org identifier: the host is the org's instance address, and the log is kept.
                 self.logger.warning(
                     f"{method.upper()} {url_path(url)} failed on attempt {attempt}/{CONNECTION_ATTEMPTS} "
-                    f"({network_reason(exc, url, self.org_config)}); retrying"
+                    f"({reason}); retrying"
                 )
                 time.sleep(2 * attempt)
         if response.ok:

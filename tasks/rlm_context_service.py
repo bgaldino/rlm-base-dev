@@ -676,7 +676,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             response = requests.request(method, url, **kwargs)
         except requests.RequestException as error:
             reason = network_reason(error, url, getattr(self, "org_config", None))
-            raise ContextRequestRefused(f"{method.upper()} {path} failed: {reason}") from error
+            # from None: the chained error's text names the host, and a traceback is kept in the log too.
+            raise ContextRequestRefused(f"{method.upper()} {path} failed: {reason}") from None
         body = None
         if response.ok:
             try:
