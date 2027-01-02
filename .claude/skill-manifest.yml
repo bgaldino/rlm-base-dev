@@ -407,7 +407,7 @@ foundations:
       org_needs: "none"
       purpose: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): concept mapping, repo-vs-live knowledge sources, golden tests, build order, acceptance chain, phases, sessions, skill gaps, prediction ledger"
       consumed_by_pmos: []
-      provenance: routes to this repo's domain skills and the 264 Help snapshot; its measured claims are the owning skills' measurements, cited there; scripts/ledger.py is covered by tests/test_implementation_planning_ledger.py
+      provenance: routes to this repo's domain skills and the 264 Help snapshot; its measured claims are the owning skills' measurements, cited there; scripts/ledger.py is covered by tests/skills/implementation-planning/test_implementation_planning_ledger.py
       sub_skills:
         - skills/implementation-planning/assets/plan-template.md
         - skills/implementation-planning/references/concept-map.md

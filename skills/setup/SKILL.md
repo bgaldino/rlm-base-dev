@@ -319,6 +319,6 @@ Before you say it is done:
 - No shell file was changed by you, nothing was written to the org, and no username, id, URL or
   credential is in your reply.
 
-After editing this skill, in a clone: `python scripts/ai/skill_manifest.py --check`,
-`python scripts/ai/check_skill_packaging.py` and `python tests/test_detect_doors.py`, and run any changed
-install command in a clean container, never on your own workstation.
+After an edit here, in a clone: `python scripts/ai/skill_manifest.py --check`,
+`python scripts/ai/check_skill_packaging.py` and `python tests/skills/setup-tiers/test_detect_doors.py`; run a changed
+install command in a clean container, never on your workstation.

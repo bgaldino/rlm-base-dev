@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Offline test for skills/constraint-models/scripts/cml_tool.py (no org, no sf CLI).
 
-Run:  python tests/test_cml_tool.py
+Run:  python tests/skills/constraint-models/test_cml_tool.py
 """
 
 import functools
+import os
 import sys
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "constraint-models"
+SKILL = Path(__file__).resolve().parents[3] / "skills" / "constraint-models"
 sys.path.insert(0, str(SKILL / "scripts"))
 import cml_tool  # noqa: E402
 
@@ -696,7 +697,9 @@ def test_one_org_is_named():
         assert (rc, sent) == (2, []) and text in err, (argv, rc, err)
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+from _harness import Harness  # noqa: E402
 
 
 if __name__ == "__main__":

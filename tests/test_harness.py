@@ -8,6 +8,7 @@ Run directly: `python tests/test_harness.py`.
 """
 import ast
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=101)
+harness = Harness("shared harness mechanism", expected=103)
 check = harness.check
 
 
@@ -363,14 +364,14 @@ def test_a_suite_without_a_harness_is_guarded():
 
 
 # --- New suites use the shared harness (todo 568) -------------------------------------------------
-# Every suite in tests/ and in its area folders either imports `Harness`, or hands itself to a test framework in its
+# Every suite in tests/ and in its area folders, at any depth, either imports `Harness`, or hands itself to a test framework in its
 # `__main__` (`pytest.main`, or `unittest.main` for a unittest TestCase suite). A suite that does
 # none of these keeps its own accounting, which is how the hand-rolled copies drifted. Every suite
 # that predated the rule has migrated, so there is no exemption list: a suite outside these models
 # fails here.
 
-# Folders under tests/ the guard does not walk, each with its reason. Any other folder directly under
-# tests/ is walked, so a new area folder is guarded without an edit here.
+# Folders directly under tests/ the guard does not walk, each with its reason. Every other folder is walked
+# at every depth, so a new area folder, or a folder inside one, is guarded without an edit here.
 UNGUARDED_FOLDERS = {
     "build_harness": "pytest collects the folder as a whole",
     "txn_data_harness": "pytest collects the folder as a whole",
@@ -398,25 +399,45 @@ def suite_model(path):
 
 
 def guarded_suites(root):
-    """The suites the guard reads, as paths under `root`: each test_*.py in `root` and in every folder directly
-    under it that UNGUARDED_FOLDERS does not name. One level only: a suite further down is not read here."""
-    folders = [""] + [d for d in os.listdir(root)
-                      if d not in UNGUARDED_FOLDERS and os.path.isdir(os.path.join(root, d))]
-    return sorted(os.path.join(d, n) for d in folders for n in os.listdir(os.path.join(root, d))
-                  if n.startswith("test_") and n.endswith(".py"))
+    """The suites the guard reads, as paths under `root`: each test_*.py in `root` and at any depth under it,
+    except in a folder directly under `root` that UNGUARDED_FOLDERS names (with everything inside it).
+    A folder that cannot be listed raises: a guard that skipped it would pass without reading its suites."""
+    def refuse(error):
+        raise error
+
+    found, at_root = [], True
+    for folder, subfolders, names in os.walk(root, onerror=refuse):
+        if at_root:
+            subfolders[:] = [d for d in subfolders if d not in UNGUARDED_FOLDERS]
+            at_root = False
+        found += [os.path.relpath(os.path.join(folder, n), root)
+                  for n in names if n.startswith("test_") and n.endswith(".py")]
+    return sorted(found)
 
 
 def test_the_guard_reads_area_folders():
     with tempfile.TemporaryDirectory() as tmp:
         for rel in ("test_root.py", "area/test_in_area.py", "area/helper.py", "area/deeper/test_deeper.py",
-                    "build_harness/test_collected.py", "fixtures/test_data.py"):
+                    "area/fixtures/test_named_like_unguarded.py", "build_harness/test_collected.py",
+                    "build_harness/isolated/test_collected_deeper.py", "fixtures/test_data.py"):
             path = os.path.join(tmp, *rel.split("/"))
             os.makedirs(os.path.dirname(path), exist_ok=True)
             open(path, "w").close()
         got = guarded_suites(tmp)
-    check("the guard reads test_*.py in tests/ and in a folder directly under it, and not in an unguarded folder, "
-          "a deeper one, or a file of another name",
-          got == sorted(["test_root.py", os.path.join("area", "test_in_area.py")]), repr(got))
+        got_from_path = guarded_suites(pathlib.Path(tmp))
+        try:
+            unlisted = guarded_suites(os.path.join(tmp, "no_such_folder"))
+        except OSError:
+            unlisted = "raised"
+    want = sorted(["test_root.py", os.path.join("area", "test_in_area.py"),
+                   os.path.join("area", "deeper", "test_deeper.py"),
+                   os.path.join("area", "fixtures", "test_named_like_unguarded.py")])
+    check("the guard reads test_*.py in tests/ and at any depth in its folders (a folder inside an area folder is "
+          "read whatever its name), and not a file of another name or anything under an unguarded folder",
+          got == want, repr(got))
+    check("the guard reads the same suites when its root is a pathlib.Path", got_from_path == want, repr(got_from_path))
+    check("a folder the guard cannot list raises, so the guard cannot pass without reading it",
+          unlisted == "raised", repr(unlisted))
 
 
 def test_new_suites_use_the_shared_harness():

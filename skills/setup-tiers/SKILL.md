@@ -232,8 +232,8 @@ Python.
 
 ## Validation Checks
 
-Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector with injected
-tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
+Offline: `python tests/skills/setup-tiers/test_detect_doors.py` (in a clone) covers the detector with injected
+tools, starting no real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
 search (only the current folder's checkout opens build, so a plugin's files above the script never hide a clone around it and the script's own clone, from a folder in no repository, an unrelated repository, a worktree, a folder too deep or unreadable, or a `.git` folder, gives only the `cd <clone>` step; another project's clone without the repository marker does not count), a git worktree, including one nested under a main clone (harness available, not yet verified live; direct CCI unavailable), a plain subfolder of a clone (still a clone), entries without a `username` not counted as orgs, a plugin folder versus a

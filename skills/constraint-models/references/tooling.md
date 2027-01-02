@@ -125,7 +125,7 @@ model does; a test model without it did not activate
 
 ## Status
 
-The unit test (`tests/test_cml_tool.py`) covers size arithmetic, the push call order
+The unit test (`tests/skills/constraint-models/test_cml_tool.py`) covers size arithmetic, the push call order
 against a fake transport, a read-back that comes back escaped, the `.previous` backup (made
 for an active version, left alone for an inactive one, and holding the old text in a full
 `cmd_push` run), and spec validation.

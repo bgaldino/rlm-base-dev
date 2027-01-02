@@ -211,7 +211,7 @@ refresh must not take the contract with it.
 
 ## Validation Checks
 
-- `python tests/test_decision_tables_toolkit.py` passes offline.
+- `python tests/skills/decision-tables/test_decision_tables_toolkit.py` passes offline.
 - `cci task run check_decision_table_freshness --org <cci_alias>` reports every table with a
   verdict, and the count matches the `DecisionTable` row count in the org.
 - Each name added to a `dt_*_decision_tables` list resolves in an org built with its flag on.
