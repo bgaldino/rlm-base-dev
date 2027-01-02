@@ -253,108 +253,79 @@ until an admin has run the rules once; see the
 For whoever maintains the **source org** that a Trialforce template is captured from. An org
 spun from that template is a separate org: for one of those, use the section above.
 
-When the repository moves on after a release, you can **refresh** the source org (deploy the
-changes onto it) or **rebuild** it. The repository's own
-[template instructions](../../orgs/tfid/README.md#the-tsotrue-build-cycle-input--output) describe
-only the rebuild, and the refresh steps linked below have not been tried on a template. So a
-rebuild is the default, and this section says when a refresh is worth considering. The points and
-cut-offs are judgment, not measurements.
+When changes made after a release need to reach the template, **rebuild the source org**: build a
+new one and capture a new template from it. That is the default, and the only route the
+[template instructions](../../orgs/tfid/README.md#the-tsotrue-build-cycle-input--output) describe.
+Follow them.
 
-What matters most is what the repository has removed. A build never deletes a component because
-the repository dropped it
+The other route, a **refresh**, would deploy the changes onto the existing source org. Nobody has
+rehearsed one end to end, so there are no steps for it here. They will be written once one has
+been rehearsed. Until then the score below only picks candidates for that rehearsal. It is never
+an instruction to refresh a released source org.
+
+**Why removals matter most.** A build never deletes a component because the repository dropped it
 [Repo: [git-commit-stamping.md](../features/git-commit-stamping.md#v1-compatibility-and-what-the-change-cost)],
-so it stays in a refreshed org. No step here finds and removes such leftovers today. Only
+so a refreshed org would keep it. No general cleanup step exists today. There are manual
+instructions for particular parts, such as
 [retired Apex classes](../../skills/troubleshooting/references/data-and-deploy-errors.md#deleted-apex-classes-still-on-an-already-built-org)
-have instructions, and those are manual.
+and [two unused integration provider definitions](whats-new.md#mock-integrations-on-an-older-org).
 
-#### Step 1: check the starting point
+**When to leave the org alone.** Read the whole diff between the commit the org was built from and
+the target commit. If nothing that a build step reads, deploys or loads changed, leave the org
+alone and don't score. If you are unsure about a file, treat it as a change. If you can't tell
+which commit the org was built from, rebuild.
 
-```bash
-python -m scripts.build_stamp read --target-org <sf_alias_or_username> --record all --json
-```
-
-Read the JSON, not the table: the table leaves out the state at the start of the build
-[Repo: `scripts/build_stamp/__main__.py`]. Take the `Latest` record. **Rebuild, without listing or
-scoring anything, unless all of these hold:**
-
-- `run.flow` is `prepare_rlm_org`, and no newer record names another `git.commit`.
-- `git.start_commit` is there and equals `git.commit`. If they differ, early steps ran other code,
-  and neither commit describes the org.
-- `git.dirty` and `git.dirty_at_start` are both `false`.
-- `flags.tso` is `true`, and `truncated` doesn't list `flags`.
-- `org.release` is the Salesforce release the target commit is for.
-- The build's own report says it succeeded. The stamp can't show that: it is written before the
-  last step [Repo: `cumulusci.yml`, `prepare_rlm_org`].
-
-After a refresh, `Latest` reads `template_refresh` and has no `git.start_commit`. Accept it only with
-the [record kept from that refresh](../references/template-refresh-or-rebuild.md#refresh-the-source-org).
-
-#### Step 2: list what changed
-
-Score the whole range once, not commit by commit:
-
-```bash
-git diff --no-renames --name-status <stamped_commit> <target_commit> -- . ':!*.md' ':!unpackaged/post_ux' \
-  $(sed -n 's|^\([^#].*\)/$|:!\1|p' config/isolated-build-excludes.txt)
-```
-
-It hides only what never reaches an org: Markdown, `unpackaged/post_ux/` (generated again by each
-build) and the folders in
-[`config/isolated-build-excludes.txt`](../../config/isolated-build-excludes.txt), which isolated
-builds run without. Everything else prints, `skills/` and `scripts/` included, because build tasks
-run code from both.
-
-- **It prints nothing:** leave the org alone, and don't score.
-- **It prints anything:** score it, even if you think the change writes nothing. A needless score
-  of 0 costs little, and a missed change costs a wrong template.
-- **It is too long to read through:** rebuild. The score keeps only the worst change for each
-  question, so it doesn't show many small ones adding up.
-
-`D` marks a dropped path. `--no-renames` lists a rename as one path dropped and one added, because
-the old component can stay in the org. Look inside changed files too, for an entry dropped from a permission
-set, `config/access_catalog.yml` or a data plan.
-
-#### Step 3: score it
-
-**First, a setting that can't be turned off.** If the target needs one off and the source org has
-it on, don't score: a refresh can't reach the target. Rebuild, after checking that the org you
-build from has it off. Example: Timeline
-([Help](../salesforce/264/help/articles/ind.collections_enable_timeline.htm.md)).
-
-Otherwise give each question the highest score that any listed change earns. If you can't tell,
-take the higher.
+**Score the change.** Score the whole diff once. Give each question the highest score that any
+change earns, and if you can't tell, take the higher.
 
 | Question | 0 | 1 | 2 |
 |---|---|---|---|
 | **Left behind:** what would stay that the repository dropped? | Nothing. *A new field* | Parts that don't run, can't be opened and give nobody access. *A class nothing calls* | Anything that runs, can be opened or gives access. *A trigger, an active flow, a permission set someone still holds* |
 | **Order:** what must happen around the deploy, counting removal of the dropped parts? | Nothing; parts that deploy together don't count. *A new type with its fields* | One active thing is switched off and on again. *A structural change to an Active decision table* | Parts that refer to each other are changed or removed in turn. *A field that a context mapping reads* |
-| **Data:** what happens to records? Assume they exist unless you queried and found none | Nothing | Rows are added, or seed rows get their new values. *An `Upsert` of a corrected price* | Values are deleted or stranded, or a dropped or re-keyed seed row stays as an extra. *Values in a retired field* |
+| **Data:** what happens to records? Assume they exist unless you queried and found none | Nothing. *A new page* | Rows are added, or seed rows get their new values. *An `Upsert` of a corrected price* | Values are lost or stranded, or a dropped or re-keyed seed row stays as an extra. *Values in a retired field* |
 | **Reach:** who meets the change without choosing to? | Nobody yet. *A type nothing uses* | Users of one optional feature or page. *The Collections page* | Anyone who signs in, or saves or prices a quote or order. *A quote line trigger* |
-| **Settings:** does it change an org setting? | No. A feature flag is not an org setting | Yes, and it can be changed back. *A toggle the build turns off and on* | Yes, and it can't be turned off again, or you can't tell. *Turning on Timeline* |
+| **Settings:** does it change an org setting? | No; a feature flag is not an org setting. *A new flag* | Yes, and it can be changed back. *A toggle the build turns off and on* | Yes, and it can't be turned off again, or you can't tell. *Turning on Timeline* |
+
+**Read the result.** The points and the cut-off are judgment, not measurements.
 
 | Result | Recommendation |
 |---|---|
-| 2 for **Left behind** or **Data** | Rebuild, whatever the total |
+| 2 for **Left behind**: something still runs, opens or gives access | Rebuild, whatever the total |
+| 2 for **Data**: values can't be restored, or extra rows stay | Rebuild, whatever the total |
+| The target needs a setting off that can't be turned off, such as Timeline ([Help](../salesforce/264/help/articles/ind.collections_enable_timeline.htm.md)) | Rebuild, from an org that has it off |
 | Any other total of 5 or more | Rebuild |
-| Any other total of 0 to 4 | Refresh, if you can rehearse it |
+| Any other total of 0 to 4 | Candidate for a refresh rehearsal; until one has been done, rebuild |
 
-**Look in the org too.** A list of files doesn't show these. Score what you find under **Left
-behind**, or under **Data** for seed rows:
+**Look in the org too.** The diff doesn't show what the org still holds. Score these under **Left
+behind**, and seed rows under **Data**:
 
-| Look for | How |
+| Look for | Where |
 |---|---|
 | A retired flow with an Active version | `cci task run manage_flows --org <cci-alias> -o status Active` |
-| A scheduled job for a retired flow | The `CronTrigger` query in [the harness read-back](../../skills/build-harness/SKILL.md#org-read-back) |
-| Users who still hold dropped access; assignment steps only add [Repo: `tasks/access_catalog.py`] | Query `PermissionSetAssignment` for each dropped name |
-| Seed rows the plan no longer has | Query the object for the dropped keys |
-| A published site the change touches | Open it; its sender address can't change once it exists ([PRM Network email](#prm-network-email)) |
+| A scheduled job for a retired flow | `CronTrigger`, by job name. A flow can be Active with no job, so check both [Repo: `cumulusci.yml`, `deploy_scheduled_flows`] |
+| Users who still hold a dropped permission set or group | `PermissionSetAssignment`, by `PermissionSetId` or `PermissionSetGroupId`. Look at what each group still contains as well |
+| Users who still hold a dropped permission set **license** | `PermissionSetLicenseAssign`, a different object [Repo: `tasks/rlm_access_assign.py`, `tasks/rlm_access_report.py`] |
+| Seed rows the data plan no longer has | The object itself, by the dropped keys |
+| A published site the change touches | Whether it is still published, and who can reach it. Its sender address can't change once it exists ([PRM Network email](#prm-network-email)) |
 
-**Then carry it out.**
-[Refreshing or rebuilding a template org](../references/template-refresh-or-rebuild.md) has the
-steps for each route. Its
-[worked example](../references/template-refresh-or-rebuild.md#worked-example) scores three real
-changes: removing the Ramp Builder scores 8 (rebuild), a new metadata type scores 0 (refresh), and
-a new guide isn't scored (leave alone).
+**Worked example.** Three real changes, each scored alone:
+
+| Change | Left behind | Order | Data | Reach | Settings | Result |
+|---|---|---|---|---|---|---|
+| `1000a3e35`, removes the custom Ramp Builder | 2 | 2 | 2 | 2 | 0 | 8: **rebuild** |
+| `c911962ad`, only its new type and fields in `force-app/main/default/objects/RLM_Build_Info__mdt/` | 0 | 0 | 0 | 0 | 0 | 0: **candidate for a rehearsal** |
+| `8b99e2e65`, adds a guide and its index link | – | – | – | – | – | Not scored: **leave alone** |
+
+The Ramp Builder scores assume a source org built with the old default flags
+[Repo: `1000a3e35^`, `unpackaged/post_ramp_builder/` and `datasets/context_plans/RampMode/`]:
+
+- **Left behind, 2.** The quote line trigger keeps running. It sets Discount and Unit Price Uplift
+  to 0 on every line added without a group. This alone means rebuild.
+- **Order, 2.** Context mappings and a permission set refer to the retired fields, and the trigger
+  calls the retired classes.
+- **Data, 2.** Quotes and orders can hold values in the five retired fields.
+- **Reach, 2.** The trigger fires on every quote line insert and update.
+- **Settings, 0.** It drops a feature flag, `ramps`, and changes no org setting.
 
 **Proposed convention for removals.** A pull request that removes a deployed feature also ships
 its cleanup for orgs that already have it: an optional step, never part of a default build, that
