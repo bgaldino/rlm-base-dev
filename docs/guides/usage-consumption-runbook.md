@@ -61,7 +61,7 @@ Usage can only be rated against an asset that carries entitlements, and the peri
 you record into must have **ended more than three days ago**. So the asset has to start in the past.
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinitech" --sku QB-DB-TOKEN
+python skills/usage-consumption/scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinitech" --sku QB-DB-TOKEN
 ```
 
 This runs the real lifecycle — Opportunity → Quote → Order → Activation → Asset — and
@@ -72,7 +72,7 @@ refused argument exits `2` before any account is processed, and a dry run's exit
 sale from its anchor, and it does nothing at all until the two assets are joined:
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinitech" \
+python skills/usage-consumption/scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinitech" \
     --sku QB-CMT-TKN-FLAT --link-commitment QB-DB-TOKEN
 ```
 
@@ -119,7 +119,7 @@ consumption quietly drains the anchor's grant at the anchor's undiscounted rate.
 **A Pack product needs a binding target.** Bind it to the anchor it adds allowance to:
 
 ```bash
-python scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinitech" \
+python skills/usage-consumption/scripts/build_quote_to_asset.py --target-org <alias> --accounts "Infinitech" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
 
@@ -168,7 +168,7 @@ The standard profile is 5,000 CPU minutes + 50 TB storage = 25,500 tokens per mo
 ## Step 3 — Orchestrate
 
 ```bash
-python scripts/qb_usage.py orchestrate --target-org <alias>
+python skills/usage-consumption/scripts/qb_usage.py orchestrate --target-org <alias>
 ```
 
 Rating is asynchronous and multi-stage, so this loops until no journal is pending and
@@ -199,7 +199,7 @@ re-running it every interval would keep the chain busy and never let it settle.
 > traceback, usually naming `ApexRunError`, also exits `1`. A count of the journals or the
 > jobs, or an Apex run, failed (a lost connection, an expired login), so read that error first.
 > Other reads that fail print "could not read" or, before the first pass, "could not check".
-> They do not change the exit code. The contract is stated at the top of `scripts/qb_usage.py`.
+> They do not change the exit code. The contract is stated at the top of `skills/usage-consumption/scripts/qb_usage.py`.
 >
 > The jobs it waits on are `Create_Liable_Summary_v4`, `Create_Usage_Summary_v4`, and
 > `Create Ratable Summary For …`. **Those names are `_v4` on 264 — the `_v3` names are not
@@ -265,7 +265,7 @@ If a run has exited `1`, read its last lines before you run it again, because ev
 - **"rating still in flight":** the journals are done. Do not run it again. Wait until the `BatchJob` query above
   returns no rows on two looks a minute apart, then go to step 4, if the period is past its wait.
 - **"gave up waiting" or "still ... pending after ... passes":** wait for the same two looks, then run
-  `python scripts/qb_usage.py report --target-org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4, if the period is past its wait. If some are, run
+  `python skills/usage-consumption/scripts/qb_usage.py report --target-org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4, if the period is past its wait. If some are, run
   `orchestrate` again with `--passes 12 --max-wait 1800`: with the longer limit a real stall can exit `2`
   [Open: run it on an org with such a stall; tried with simulated job times only].
 - **"arrived while they ran":** run it again. Those journals came too late for that run. But a run
@@ -300,7 +300,7 @@ see these rows. The reads were run as an administrator only.
 ## Step 4 — Verify
 
 ```bash
-python scripts/qb_usage.py report --target-org <alias> --accounts "Infinitech"
+python skills/usage-consumption/scripts/qb_usage.py report --target-org <alias> --accounts "Infinitech"
 sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <alias>
 ```
 

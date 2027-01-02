@@ -122,7 +122,7 @@ SKUs.
 sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Name, CurrencyIsoCode FROM Account WHERE Name = '<name>'"
 # PricebookEntry — a ramp needs BOTH Product2Id and this. Match the SKU on
-# Product2.StockKeepingUnit (the repo's SKU field, per scripts/build_quote_to_asset.py
+# Product2.StockKeepingUnit (the repo's SKU field, per skills/usage-consumption/scripts/build_quote_to_asset.py
 # and skills/txn-data-harness/scripts/txn_data_harness/discovery.py — NOT ProductCode). Filter to the ACCOUNT
 # currency and require BOTH the entry and the product active (IsActive = true AND
 # Product2.IsActive = true), and read the selling model: a product can expose several

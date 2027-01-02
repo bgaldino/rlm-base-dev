@@ -107,18 +107,22 @@ poll requires a genuinely NEW asset id rather than accepting the old one.
 
 Usage
 -----
-    python scripts/build_quote_to_asset.py --target-org rlm-base__pr308
-    python scripts/build_quote_to_asset.py --target-org <alias> \
+    python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org rlm-base__pr308
+    python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> \
         --accounts "Infinitech,Kingsbridge Digital" \
         --sku QB-DB --start 2026-06-01 --end 2027-05-31
-    python scripts/build_quote_to_asset.py --target-org <alias> \
+    python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <alias> \
         --accounts "Infinitech" --dry-run
 
 ``--dry-run`` prints the writes a real run would make, in order, and sends none.
 
-A real run exits 0 when every account reaches an asset, 1 otherwise. With the default verification (no
---skip-usage-verify), an account counts only if its asset has usage buckets. A refused argument exits 2; a dry run's
-exit 0 means only that the plan printed.
+Org access: writes.
+
+Exit codes:
+    0  every account reached an asset; with the default verification (no --skip-usage-verify), an account counts
+       only if its asset has usage buckets. A dry run's 0 means only that the plan printed
+    1  at least one account failed, in a dry run too: a step or a read failed, or an sf CLI call timed out
+    2  a refused argument
 """
 import argparse
 import datetime as dt
@@ -132,9 +136,15 @@ import time
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sf_errors import sf_error_text  # noqa: E402
-from soql_literal import soql_quote, soql_text  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from sf_errors import sf_error_text  # noqa: E402
+    from soql_literal import soql_quote, soql_text  # noqa: E402
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
 DEFAULT_ACCOUNTS = "Infinitech,Kingsbridge Digital"
 DEFAULT_SKU = "QB-DB"
@@ -189,7 +199,7 @@ class OneOrg(argparse.Action):
         setattr(namespace, self.dest, value)
 
 
-class OrgOptionParser(argparse.ArgumentParser):
+class OrgArgumentParser(argparse.ArgumentParser):
     """The error for the old `--org` is one line that names the new option."""
 
     def __init__(self, **options):
@@ -1257,7 +1267,7 @@ def build_one(org, account, args):
 
 
 def parse_args(argv=None, prog=None):
-    ap = OrgOptionParser(prog=prog, description=__doc__,
+    ap = OrgArgumentParser(prog=prog, description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", default=DEFAULT_ACCOUNTS,

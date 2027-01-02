@@ -13,7 +13,7 @@ polish. Treat "the numbers look right" as unverified.
 |-------|---------|---------------|---------|
 | Offline invariants | `python tests/test_qb_multicurrency_data.py` | No | Design-time data that the platform will reject or that rates wrongly |
 | Live design + runtime | `cci task run validate_multicurrency_rates --org <cci-alias>` | Yes | Same design-time checks against the org, plus asset/entitlement shape. Runtime checks self-skip when no assets exist |
-| Rated results | `sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <sf-alias>` | Yes, with rated usage | `TotalAmount = OverageQuantity × NetUnitRate` (0.01 tolerance), rating actually settled, and commitment-drains-before-grant |
+| Rated results | `sf apex run --file "<skill_dir>/scripts/_shared/validateRatedUsage.apex" --target-org <sf-alias>` | Yes, with rated usage | `TotalAmount = OverageQuantity × NetUnitRate` (0.01 tolerance), rating actually settled, and commitment-drains-before-grant |
 
 Plus the plan-level checks that apply to any dataset change:
 
@@ -90,8 +90,8 @@ evidence — build assets first. Assets bound to an account, contract or custom 
 compared, and the log prints a `NOT CHECKED` line with the count.
 
 ```bash
-python scripts/qb_usage.py audit  --target-org <sf-alias>   # design-time: products, policies, rates
-python scripts/qb_usage.py report --target-org <sf-alias>   # runtime: buckets, drawdown, rating
+python3 "<skill_dir>/scripts/qb_usage.py" audit  --target-org <sf-alias>   # design-time: products, policies, rates
+python3 "<skill_dir>/scripts/qb_usage.py" report --target-org <sf-alias>   # runtime: buckets, drawdown, rating
 ```
 
 `validateRatedUsage.apex` is the assertion pass — run it after orchestration settles.

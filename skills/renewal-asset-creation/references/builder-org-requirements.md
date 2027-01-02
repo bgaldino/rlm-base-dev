@@ -3,8 +3,8 @@
 Sub-file of [SKILL.md](../SKILL.md), steps 2 and 3. Read it before the first build on an org this repository did
 not build, and when `build_renewal_buckets.py` stops before it creates anything.
 
-`build_renewal_buckets.py` runs `scripts/build_quote_to_asset.py` once per asset, so the org has to hold what
-that script reads [Repo: skills/renewal-asset-creation/scripts/build_renewal_buckets.py, scripts/build_quote_to_asset.py]:
+`build_renewal_buckets.py` runs `skills/usage-consumption/scripts/build_quote_to_asset.py` once per asset, so the org has to hold what
+that script reads [Repo: skills/renewal-asset-creation/scripts/build_renewal_buckets.py, skills/usage-consumption/scripts/build_quote_to_asset.py]:
 
 - **The product and the accounts are yours to name.** `--skus` defaults to the sample product `QB-DB`;
   `--accounts` and `--selling-model` have no usable default. No sample record is required once you pass them.

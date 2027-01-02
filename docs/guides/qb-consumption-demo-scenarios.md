@@ -55,7 +55,7 @@ and is not a result you can trust.
 
 Rating is asynchronous: one run starts the whole chain of jobs, but it returns long before they
 have summarised the journals and rated them. Wait for the jobs, and start another run only if journals
-are still `Pending` when none is running. `python scripts/qb_usage.py orchestrate --target-org <alias>` waits for them. In a loop of
+are still `Pending` when none is running. `python skills/usage-consumption/scripts/qb_usage.py orchestrate --target-org <alias>` waits for them. In a loop of
 your own, a pending count that does not fall is not the end: the journals clear only when a job
 that takes minutes is nearly done, so also check that no `BatchJob` is running
 ([how long it waits](usage-consumption-runbook.md#how-long-it-waits)).
@@ -301,7 +301,7 @@ moment: each asset alone rates 5,000 min @ 0.005 = 25.00, so two separate wallet
 Sharing the wallet pools the volume too, and here the higher tier costs **10.00 more**.
 
 ```bash
-python3 scripts/build_quote_to_asset.py --target-org <alias> --accounts "<account>" --sku QB-DB \
+python3 skills/usage-consumption/scripts/build_quote_to_asset.py --target-org <alias> --accounts "<account>" --sku QB-DB \
     --start <first day of a month that ended more than three days ago> --end <day before the first anniversary> --binding-target account
 ```
 
@@ -340,8 +340,8 @@ binding target types.
 ## Driving it
 
 ```bash
-python3 scripts/build_quote_to_asset.py --target-org <alias> --accounts "<account>" --sku QB-DB-TOKEN
-python3 scripts/build_quote_to_asset.py --target-org <alias> --accounts "<account>" \
+python3 skills/usage-consumption/scripts/build_quote_to_asset.py --target-org <alias> --accounts "<account>" --sku QB-DB-TOKEN
+python3 skills/usage-consumption/scripts/build_quote_to_asset.py --target-org <alias> --accounts "<account>" \
     --sku QB-CMT-TKN-FLAT --link-commitment QB-DB-TOKEN
 ```
 
