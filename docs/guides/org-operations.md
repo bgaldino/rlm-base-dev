@@ -23,6 +23,7 @@ a deployment.
 
 - [Connect an org you were given](#connect-an-org-you-were-given)
 - [Quick start](#quick-start)
+- [Refresh or rebuild a released template org](#refresh-or-rebuild-a-released-template-org)
 - [Build harness and TUI](#build-harness-and-tui)
 - [Task examples](#using-custom-tasks)
 - [Common workflows](#common-workflows)
@@ -246,6 +247,98 @@ step 3. A non-admin's first quote with configuration rules can fail on a cold co
 until an admin has run the rules once; see the
 [troubleshooting skill](../../skills/troubleshooting/SKILL.md) entry
 "A non-admin's quote fails: Something went wrong while running configuration rules".
+
+### Refresh or rebuild a released template org
+
+For whoever maintains the **source org** that a Trialforce template is captured from. An org
+spun from that template is a separate org: for one of those, use the section above.
+
+When the repository moves on after a template is released, you can **refresh** the source org
+(deploy the changes onto it) or **rebuild** it (build a new one and capture that). The difference
+that matters most is what the repository has removed. A build never deletes a component because
+the repository dropped it, so a component retired since the last build stays in a refreshed org
+([example](../features/git-commit-stamping.md#v1-compatibility-and-what-the-change-cost)). Nothing
+in the repository finds and clears such leftovers for you. The scoring below is a recommendation
+to make the choice consistent: its points and limits are judgment, not measurements. A rebuild is
+always an acceptable answer, whatever the score.
+
+**1. List what changed.** This needs a clone with Python, and the Salesforce CLI to read which commit
+built the org from its [build stamp](../features/git-commit-stamping.md#the-script). Score the
+whole range once, not commit by commit:
+
+```bash
+python -m scripts.build_stamp read --target-org <sf_alias_or_username>
+git diff --no-renames --name-status <stamped_commit> <target_commit> -- force-app unpackaged templates \
+  datasets config scripts/apex cumulusci.yml tasks robot ':!unpackaged/post_ux' ':!*.md'
+```
+
+`D` is a path the repository dropped. `--no-renames` matters: a renamed component leaves its old
+name in the org. Ignore a listed file whose change does not alter what a build writes to an org,
+such as a comment or a log message. Then:
+
+- **Nothing left on the list:** leave the org alone. There is nothing to refresh.
+- **The list can't be trusted:** rebuild. That is the case when the org has no stamp, when the
+  stamp names a commit you don't have or says the tree was dirty, or when the org is on a
+  different Salesforce release from the one the target commit is for.
+- **Otherwise:** score it.
+
+**2. Score it.** Give each question the highest row that fits any change on the list. If you
+hesitate between two scores, take the higher.
+
+| Question | 0 | 1 | 2 |
+|---|---|---|---|
+| **Left behind:** what stays in the org that the repository no longer has? | Nothing | Only parts that do nothing by themselves, such as a class nothing calls | Something that still runs or that users can still open, such as a trigger, an active flow or a button |
+| **Order:** can the change go on top of what is there? | Yes | Something active must be switched off and on around it, such as an Active decision table whose structure changes | Parts that refer to each other must be changed or removed in a set order |
+| **Data:** what happens to records already in the org? | Nothing | Records are added, or seeded ones updated in place (`Upsert`) | Records or field values are deleted or replaced (`deleteOldData: true`), or are left in a retired field |
+| **Reach:** who notices if it goes wrong? | Nobody, until someone uses the new part | Users of one optional feature or page | Anyone who signs in, or who saves or prices a quote or order |
+| **Settings:** does it change an org setting? | No | Yes, and it can be changed back | Yes, and it can't be turned off again |
+
+**3. Read the result.**
+
+| Score | Recommendation |
+|---|---|
+| A 2 for **Left behind** or **Data**, whatever the total | Rebuild |
+| 5 to 10 in total | Rebuild |
+| 0 to 4 in total | Refresh |
+
+- **To refresh,** run the tasks and flows that own the changed paths, not the full build. Do it
+  first on a disposable org spun from the same template, and [read the result
+  back](#verify-your-org). If you can't rehearse it, rebuild. Parts that scored 1 for **Left
+  behind** stay in the org. Once the source org has every change on the list, stamp it
+  (`cci task run stamp_git_commit --org <cci-alias>`) so the next score starts from the right
+  commit.
+- **To rebuild,** build a new org with the harness's [`cdo-template` profile](build-harness.md#profiles)
+  and verify it the same way. Check that the template the new org starts from doesn't already
+  carry the retired parts.
+- **Either way,** capture the template again afterwards, and expect orgs already spun from the old
+  one to stay as they are.
+
+**Worked example.** Three real changes, each scored alone with the same paths
+(`git show --no-renames --name-status --format= <commit> -- <paths>`):
+
+| Change | Left behind | Order | Data | Reach | Settings | Total | Recommendation |
+|---|---|---|---|---|---|---|---|
+| `1000a3e35`, removes the custom Ramp Builder | 2 | 2 | 2 | 2 | 0 | **8** | **Rebuild** |
+| `c911962ad`, only its new build-stamp type and fields (`force-app/main/default/objects/RLM_Build_Info__mdt/`) | 0 | 0 | 0 | 0 | 0 | **0** | **Refresh** |
+| `8b99e2e65`, adds a guide and its index link | – | – | – | – | – | **Not scored** | **Leave alone:** the list is empty |
+
+Why the Ramp Builder removal scores 8. It deletes 67 files, and 66 of them are on the list:
+
+- **Left behind, 2.** The trigger on quote lines stays and keeps running. It sets Discount and
+  Unit Price Uplift to 0 on every line that is added without a group. The active screen flow and
+  its quick action stay too.
+- **Order, 2.** Context mappings and a permission set point at the retired fields, and the trigger
+  calls the retired classes, so they can't be removed in just any order.
+- **Data, 2.** Quotes and orders made with the feature can hold values in its five custom fields.
+- **Reach, 2.** The trigger runs whenever a quote line is saved.
+- **Settings, 0.** It changes no org setting. It does drop the `ramps` feature flag, but what a
+  dropped flag leaves in the org is already counted under **Left behind**.
+
+**Proposed convention for removals.** A pull request that removes a deployed feature also ships
+its cleanup for orgs that already have it: an optional step, never part of a default build, that
+removes the parts in dependency order, does nothing when they are already gone, and was rehearsed
+on a disposable org. Until a removal has one, its description lists the parts left behind, the
+order to remove them in, the data they hold and the score above.
 
 ### Verify your org
 
