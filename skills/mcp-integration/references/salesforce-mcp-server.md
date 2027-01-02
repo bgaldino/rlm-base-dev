@@ -172,45 +172,14 @@ public reference and traced source. `McpServerToolDefinition` held only the cust
 - **`platform_sobject_reads` (`sobject-reads` [inferred])**: read-only: `getObjectSchema`, `soqlQuery`, `find`,
   `getUserInfo`, `listRecentSobjectRecords`, `getRelatedRecords`. [Public docs: SObject Reads
   reference, read 2027-01-01]
-- **`industries_pricing_ngp` (`pricing-ngp` [inferred])**: Salesforce Pricing, targeted at sandbox, scratch
-  and Developer Edition orgs; access requires Salesforce Pricing. [Platform behaviour, traced] Reads:
-  `get_price_waterfall` (the persisted waterfall), `get_pricing_recipe`, `get_api_execution_logs`,
-  `get_pricing_execution_line_item_details`, `get_pricing_process_execution`. Pricing calls:
-  `salesforce_headless_pricing` (creates and hydrates a context instance and prices it in one request)
-  and `salesforce_pricing` (prices an existing context instance). Two tools change the org:
-  [Platform behaviour, traced]
-  - `sync_pricing_data` refreshes the data in the pricing lookup tables, the same job as the
-    repo's `sync_pricing_data` task [inferred] and the Pricing Data Sync Connect resource, which
-    syncs the default recipe's tables or those of a given `pricingRecipeId`. [Dev guide:
-    connect-resources-pricing-data-sync] [Repo: tasks/rlm_sync_pricing_data.py] What a sync covers:
-    pricing-setup → [Sync pricing data](../../pricing-setup/references/import-export-and-bulk-data.md#sync-pricing-data).
-    Read back both tools with pricing-setup's *Recipe mapping and sync* read-back; a Fresh result
-    from `check_decision_table_freshness` alone does not show that a sync ran. [inferred]
-  - `create_pricing_recipe` maps lookup tables (each with a pricing component type) and a procedure
-    onto an **existing** recipe, through the Pricing Recipe Mapping resource; it does not create the
-    recipe. It needs the pricing admin user permission. [Platform behaviour, traced] [Dev guide:
-    connect-resources-price-recipe-mapping] Its read-back is above; what it does to a type
-    that is already mapped is not measured [Open: `create_pricing_recipe` for a mapped type]. A mapping made this way is not in
-    `datasets/tooling/PricingRecipeTableMappings/`, so a rebuilt org likely does not have it. [inferred]
-- [Open: running the Tooling read-backs above through `dispatch_readonly`]
+- **`industries_pricing_ngp` (`pricing-ngp` [inferred])**: Salesforce Pricing tools such as the
+  price waterfall and pricing recipes; it needs Salesforce Pricing and targets sandbox, scratch and
+  Developer Edition orgs. Some of its tools change the org, such as syncing pricing data and mapping
+  tables onto a recipe. [Platform behaviour, traced] After any such call, read back with
+  pricing-setup's *Recipe mapping and sync* read-back.
+- [Open: running pricing-setup's Tooling read-backs through `dispatch_readonly`]
 - [Open: `tools/list` on `sobject-reads` and `pricing-ngp`, whether a registered agent's token
   reaches them, and their endpoint paths; only `platform/headless` was called]
-
-### Never activated: `metadata_experts` and `salesforce_api_context`
-
-The task drops any DeveloperName containing either (`NEVER_ACTIVATED`); the bullets use the
-servers' labels [inferred]. [Repo:
-tasks/rlm_mcp.py] The repo records no reason; the one below is [inferred] from what each serves.
-
-- **`metadata-experts`** (production-targeted, with its own org opt-in) has one tool that runs a
-  metadata type's own invocable actions for `CustomApplication`, `CustomTab`, `FlexiPage` and
-  Experience sites (LWR, React), to generate supported metadata. [Platform behaviour, traced] With an
-  admin's token it can change apps, tabs, pages and sites with that admin's reach. [Open: which of
-  its actions write] A change made through it is not in the repo's sources, so a rebuild does not
-  carry it unless it is captured (UX drift: repo-integration). [inferred]
-- **`salesforce-api-context`** (declared Preview) has six read tools that describe Data, Tooling and
-  metadata types and their fields. [Platform behaviour, traced] It is an authoring aid, not an org
-  surface, and the build has no use for a Preview server. No task in this repo activates either.
 
 ## What this means for the repo
 
