@@ -1286,6 +1286,7 @@ foundations:
         - skills/mcp-integration/references/verification-status.md
         - skills/mcp-integration/references/client-tooling.md
       related_skills:
+        - pricing-setup
         - product-catalog-modeling
       tooling:
         - tasks/rlm_mcp.py
