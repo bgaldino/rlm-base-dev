@@ -759,7 +759,7 @@ CHECKS = [
     ),
     dict(
         name="repo_paths_shared",
-        cmd=["python", "tests/test_repo_paths.py"],
+        cmd=["python", "tests/script_tools/test_repo_paths.py"],
         # The shared git-tracking helpers (scripts/repo_paths.py, pack 167 — one copy of
         # "which of these paths does git track", now used by both the plan-README gate and
         # diff_schemas.py's --impact report) plus the diff_schemas object-name parsing fix
@@ -769,7 +769,7 @@ CHECKS = [
         # diff_schemas caller it loads, the sfdmu_export parser diff_schemas delegates to,
         # and the suite itself. This is also the only check that runs on a diff_schemas edit.
         triggers=["tests/_harness.py", "scripts/repo_paths.py", "scripts/erd/schema_diff/diff_schemas.py",
-                  "scripts/sfdmu_export.py", "tests/test_repo_paths.py"],
+                  "scripts/sfdmu_export.py", "tests/script_tools/test_repo_paths.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -1134,14 +1134,14 @@ CHECKS = [
                   "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
-                  # branches tests/test_sf_cli.py imports and exercises: the template scripts' sites in
+                  # branches tests/script_tools/test_sf_cli.py imports and exercises: the template scripts' sites in
                   # skills/document-generation/scripts/ (3), the MCP skill's mcp_org.py, robot-testing's ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
                   # harness_suites (tests/build_harness/test_execution.py), and
                   # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
-                  "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
+                  "scripts/sf_errors.py", "tests/script_tools/test_sf_cli.py", "scripts/qb_usage.py",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
                   "skills/robot-testing/scripts/", "scripts/session_url.py",
@@ -1215,7 +1215,7 @@ CHECKS = [
              "tests/test_enable_dro_fallout_jeopardy.py",
              "tests/test_enable_revenue_insights.py",
              "tests/test_skill_manifest_audit.py",
-             "tests/test_report_org_needs.py",
+             "tests/script_tools/test_report_org_needs.py",
              "tests/test_prepare_constraints_validation.py",
              "tests/doc_snapshot/test_doc_snapshot_presets.py",
              "tests/doc_snapshot/test_snapshot_guard.py",
@@ -1255,7 +1255,7 @@ CHECKS = [
                   # test_report_org_needs.py reads the registry (config/, below), every skill's metadata
                   # and cumulusci.yml, through the generator and the org reader.
                   "scripts/report_org_needs.py", "scripts/ai/generate_skill_manifest.py",
-                  "scripts/verify_org_state.py", "skills/", "tests/test_report_org_needs.py",
+                  "scripts/verify_org_state.py", "skills/", "tests/script_tools/test_report_org_needs.py",
                   # Those two import these when they start.
                   "scripts/_output_root.py", "scripts/soql_literal.py", "scripts/ai/analyze_agent_tooling.py",
                   "tests/test_prepare_constraints_validation.py",
@@ -1602,7 +1602,7 @@ STDLIB_SUITES = [
     "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
     "tests/test_org_truth.py",
-    "tests/test_output_root.py",
+    "tests/script_tools/test_output_root.py",
     "tests/test_patch_liable_summary_dpe.py",
     "tests/sfdmu/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
@@ -1620,15 +1620,15 @@ STDLIB_SUITES = [
     "tests/test_rlm_enable_change_data_capture.py",
     "tests/robot_resources/test_robot_salesforce_api_auth.py",
     "tests/test_run_as_probe.py",
-    "tests/test_script_soql_literal.py",
-    "tests/test_sf_rest.py",
+    "tests/script_tools/test_script_soql_literal.py",
+    "tests/script_tools/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
     "tests/setup_ui/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/sfdmu/test_sfdmu_id_lookups.py",
     "tests/sfdmu/test_sfdmu_csv_line_endings.py",
     "tests/sfdmu/test_sfdmu_conditional_steps.py",
-    "tests/test_sf_token.py",
+    "tests/script_tools/test_sf_token.py",
     "tests/doc_snapshot/test_snapshot_attribution.py",
     "tests/doc_snapshot/test_snapshot_dev_guide.py",
     "tests/doc_snapshot/test_snapshot_help.py",
@@ -1645,7 +1645,7 @@ STDLIB_SUITES = [
     "tests/toolchain/test_validate_setup_pipx.py",
     "tests/toolchain/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
-    "tests/test_verify_org_state.py",
+    "tests/script_tools/test_verify_org_state.py",
     "tests/test_workshop_lab_fixtures.py",
 ]
 
@@ -1663,7 +1663,7 @@ REQUESTS_SUITES = [
     "tests/test_project_api_version.py",
     "tests/test_repair_pricing_schedules_toggle.py",
     "tests/test_rlm_mcp_configure.py",
-    "tests/test_sf_cli.py",
+    "tests/script_tools/test_sf_cli.py",
     "tests/test_soql_option_hardening.py",
     "tests/test_task_log_identifiers.py",
 ]

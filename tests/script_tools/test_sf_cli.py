@@ -4,18 +4,21 @@ check_sites and check_more_sites drive every changed call site except
 scripts/build_harness/harness/execution.py probe_org (tests/build_harness/test_execution.py
 covers it) and the sync_appmenu/sf_token sites, which check_sites drives with clean JSON.
 
-Offline: `subprocess.run` is stubbed, no org, no CLI. Run: python tests/test_sf_cli.py
+Offline: `subprocess.run` is stubbed, no org, no CLI. Run: python tests/script_tools/test_sf_cli.py
 """
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import sf_errors  # noqa: E402
 from tasks import rlm_sfdmu  # noqa: E402,F401  (tasks import sf_errors)

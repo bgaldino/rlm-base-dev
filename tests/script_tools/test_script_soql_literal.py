@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Standalone scripts escape SOQL literals by one rule, and refuse a value that is not a record Id (todo 502).
 
-    python tests/test_script_soql_literal.py   (no org, stdlib only)
+    python tests/script_tools/test_script_soql_literal.py   (no org, stdlib only)
 
 scripts/soql_literal.py carries tasks/soql_utils.py's `soql_quote` rule for scripts that do not import
 `tasks/`: backslash, quote, newline and carriage return. Every escaper todo 502 changed must turn a
@@ -15,9 +15,11 @@ import os
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from soql_literal import is_record_id, soql_quote, soql_text  # noqa: E402
 from tasks.soql_utils import soql_quote as task_soql_quote  # noqa: E402
@@ -69,7 +71,7 @@ check("build_quote_to_asset.soql_str", bq.soql_str(NASTY) == LIT, bq.soql_str(NA
 check("build_quote_to_asset.esc (Apex literals)", f"'{bq.esc(NASTY)}'" == LIT, bq.esc(NASTY))
 cca = load("check_classification_attrs", "skills/product-catalog-loading/scripts/check_classification_attrs.py")
 check("check_classification_attrs.soql_literal", cca.soql_literal(NASTY) == LIT, cca.soql_literal(NASTY))
-sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "skills" / skill / "scripts")
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "skills" / skill / "scripts")
                 for skill in ("context-service", "decision-tables", "expression-sets")]
 for module in ("context_service._client", "decision_tables._client",
                "expression_sets._engine", "expression_sets._client"):

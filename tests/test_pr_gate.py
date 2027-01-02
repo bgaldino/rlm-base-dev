@@ -4417,7 +4417,7 @@ NOT_INPUTS = {
     "tests/test_check_plan_readme_discovery.py": {
         ".gitignore": "a file written inside a throwaway synthetic repo, not read from this one",
     },
-    "tests/test_repo_paths.py": {
+    "tests/script_tools/test_repo_paths.py": {
         ".gitignore": "a file written inside a throwaway synthetic repo, not read from this one",
     },
 }
