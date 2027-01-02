@@ -44,7 +44,7 @@ python3 -m http.server 8000
 is organized around relationships, so it may draw fewer entities than its domain holds,
 all of them, or one from another domain. For object counts see the Domain Overview table
 in `skills/revenue-cloud-data-model/SKILL.md`. Both are gated by
-`tests/test_erd_doc_counts.py`.
+`tests/erd/test_erd_doc_counts.py`.
 
 | Domain | File | Entities | Purpose |
 |--------|------|---------|---------|

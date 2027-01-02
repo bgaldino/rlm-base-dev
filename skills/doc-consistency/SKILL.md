@@ -124,7 +124,7 @@ git diff skills/cci-orchestration/               # should show only intended cha
 python scripts/validate_sfdmu_v5_datasets.py             # plan v5 compliance — should PASS (0 Critical, 0 High) on a clean tree
 python scripts/ai/check_plan_readme_consistency.py --strict  # plan README ↔ export.json/CSVs — should PASS (0 errors, 0 warnings)
 python tests/test_doc_build_steps.py                     # doc `N.M | <flow>` step numbers ↔ cumulusci.yml
-python tests/test_erd_doc_counts.py                      # ERD object/field/domain counts in docs ↔ erd-data.json
+python tests/erd/test_erd_doc_counts.py                      # ERD object/field/domain counts in docs ↔ erd-data.json
 ```
 
 `test_erd_doc_counts.py` covers the same shape of drift one level down: the headline ERD
