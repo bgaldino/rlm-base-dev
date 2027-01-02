@@ -4,7 +4,7 @@ Covers preset loading/validation, option precedence (release < preset < CLI),
 that every shipped preset builds a valid snapshotter, the bootstrap block
 (round-trips through the loader), and argparse wiring for each subcommand.
 
-Run:  python3 tests/test_doc_snapshot_presets.py   (needs PyYAML)
+Run:  python3 tests/doc_snapshot/test_doc_snapshot_presets.py   (needs PyYAML)
 """
 
 import contextlib
@@ -15,7 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from scripts.doc_snapshot import cli, presets  # noqa: E402
 from scripts.doc_snapshot._core import OptionsError, as_bool, read_manifest, yaml_escape  # noqa: E402
@@ -23,7 +23,9 @@ from scripts.doc_snapshot.dev_guide import DevGuideSnapshot  # noqa: E402
 from scripts.doc_snapshot.help_portal import HelpSnapshot  # noqa: E402
 
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("doc snapshot presets")
 check = harness.check
