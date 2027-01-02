@@ -609,7 +609,8 @@ def run_step(steps, org, folder, clock=time.monotonic, browser=open_browser, scr
 
 
 def check_installed():
-    """Exit code for ``--check``: 0 when the browser starts, 3 when something must be installed, else 1."""
+    """Exit code for ``--check``: 0 when the browser starts, 3 when something must be installed, 4 when the
+    browser that ``CHROME_BINARY`` names does not start, else 1."""
     try:
         with open_browser() as browser:
             print(f"Playwright {pinned_version()}, browser {browser.version}")
@@ -619,4 +620,4 @@ def check_installed():
         return 3
     except StepFailed as exc:
         print(f"{exc}: {exc.detail}" if exc.detail else exc)
-        return 1
+        return 4 if os.environ.get("CHROME_BINARY") else 1
