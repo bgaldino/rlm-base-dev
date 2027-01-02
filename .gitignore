@@ -46,6 +46,8 @@ $RECYCLE.BIN/
 
 # Python Salesforce Functions
 **/__pycache__/
+# Python's bytecode cache: .envrc points PYTHONPYCACHEPREFIX here
+/.pycache/
 **/.venv
 **/.venv-ui
 **/.venv-ui.old
