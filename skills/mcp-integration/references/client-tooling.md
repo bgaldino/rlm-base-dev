@@ -154,17 +154,32 @@ in `refresh-tokens.json`). The ECA's refresh-token policy is a 365-day `Specific
 `isSecretRequiredForRefreshToken=false` the refresh grant sends no `client_secret` (PKCE,
 key only).
 
-**The stored sign-in and what `logout` does.** In the default PKCE mode (`SF_AUTH_MODE=client_credentials`
-caches nothing), `mcp_auth.py` keeps the refresh token, the last access token and its expiry
-in the macOS login Keychain (service `rlm-mcp`) and elsewhere in a
-`0600` `refresh-tokens.json` under `RLM_MCP_AUTH_DIR` (default `~/.config/rlm-mcp`; `mcp_org.py env`
-sets it per org). The 365-day policy above is `RLM_McpClient`'s [Repo:
+**The stored sign-in and what `logout` does.** With `SF_AUTH_MODE` unset, `mcp_auth.py` signs in with PKCE
+and keeps the refresh token, the last access token and its expiry in the macOS login Keychain (service
+`rlm-mcp`) and elsewhere in a `0600` `refresh-tokens.json` under `RLM_MCP_AUTH_DIR` (default
+`~/.config/rlm-mcp`; `mcp_org.py env` sets it per org). `SF_AUTH_MODE=client_credentials` mints tokens
+from the key and secret and reuses one only inside the running process, so `logout` has nothing to delete;
+the secret itself stays in `~/.rlm_mcp_orgs.json` and `.mcp.json`, and keeps minting tokens. To cut off
+such a workstation, delete both files and rotate the consumer secret or turn off the app's client
+credentials flow. [inferred] The 365-day policy above is `RLM_McpClient`'s [Repo:
 unpackaged/post_mcp/extlClntAppOauthPolicies/RLM_McpClient_oauthPlcy.ecaOauthPlcy]; a registered
 agent's ECA sets its own [Open: a registered agent's refresh-token lifetime]. `logout` deletes
 the local copy only and sends nothing to the org [Repo:
 skills/mcp-integration/scripts/mcp_auth.py], so the token stays valid on the org until it expires
-or is revoked there (the user's or the app's OAuth connections in Setup). [inferred] To cut off a
-workstation, revoke it on the org as well.
+or is revoked there (the user's or the app's OAuth connections in Setup). [inferred]
+
+On macOS `logout` prints "forgot" even when the delete fails, so that line is not the check; `status` is
+none either, because it reports `NOT CACHED` on any Keychain error or an unreadable file. In PKCE mode,
+run one check before `logout` and again after it, in the same shell, with the `account=` value that
+`mcp_auth.py status --instance <address>` prints. On macOS:
+`security find-generic-password -s rlm-mcp -a '<account>'`. Elsewhere:
+`jq --arg a '<account>' 'has($a)' <dir>/refresh-tokens.json`, `<dir>` being that shell's `RLM_MCP_AUTH_DIR`.
+Before, it must find the entry (exit 0, or `true`); otherwise that shell names another account, and the
+check after proves nothing. After, exit 44 or `false` means the entry is gone; exit 0 or `true` that it
+is still there; any other result that the check did not run. This proves that one account is gone; a
+sign-in stored under another account (another consumer key or `SF_USER_ID`) stays. To cut off a
+workstation, revoke it on the org as well; there is no read-back for that revoke here, so report it as
+"unverified: human must read back".
 
 **Registered agents.** The scripts read the consumer key of the ECA named by `RLM_MCP_ECA` from the
 org's global OAuth settings; they do not look up an Agent ID. A registered agent's Agent ID is its

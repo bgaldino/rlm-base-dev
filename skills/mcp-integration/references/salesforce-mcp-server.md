@@ -172,13 +172,21 @@ public reference; the pricing server is described from traced source. `McpServer
 - **`platform_sobject_reads` (`sobject-reads` [inferred])**: read-only: `getObjectSchema`, `soqlQuery`, `find`,
   `getUserInfo`, `listRecentSobjectRecords`, `getRelatedRecords`. [Public docs: SObject Reads
   reference, read 2027-01-01]
-- **`industries_pricing_ngp` (`pricing-ngp` [inferred])**: Salesforce Pricing tools such as the
-  price waterfall and pricing recipes; it needs Salesforce Pricing and targets sandbox, scratch and
-  Developer Edition orgs. Two of its tools change the org: one syncs pricing data and one maps tables onto a recipe.
-  [Platform behaviour, traced] After either call, read back with pricing-setup's *Recipe mapping and
-  sync* bullet under [Org read-back](../../pricing-setup/SKILL.md#org-read-back); whether those reads
-  run through `dispatch_readonly` is open. With neither that nor the `sf` CLI, report the write as
-  "unverified: human must read back". [Open: whether any other `pricing-ngp` tool writes]
+- **`industries_pricing_ngp` (`pricing-ngp` [inferred])**: Salesforce Pricing tools such as the price waterfall
+  and pricing recipes; it needs Salesforce Pricing and targets sandbox, scratch and Developer Edition orgs. At
+  least two of its tools change the org: one syncs pricing data and one maps tables onto a recipe.
+  [Platform behaviour, traced] After a mapping call, query `PricingRecipeTableMapping` for the recipe as
+  pricing-wiring's *Recipe table mappings* bullet under
+  [Org read-back](../../pricing-wiring/SKILL.md#org-read-back) does: exactly one row per intended mapping, on
+  the intended recipe, with the intended `PricingComponentType` and the `LookupTableId` of the intended table,
+  and no second row for the same recipe and table. After a sync, a table the call named passes when the later of
+  `LastSyncDate` and `LastIncrementalSyncDate` is after the call and `RefreshStatus` is `Completed`, as
+  pricing-setup's *Recipe mapping and sync* bullet under
+  [Org read-back](../../pricing-setup/SKILL.md#org-read-back) says; when the call names no table, report the
+  sync as "unverified: human must read back", since another refresh can move a stamp. Whether those reads run
+  through `dispatch_readonly` is open. With neither that nor the `sf` CLI, report the write as "unverified:
+  human must read back". [Open: which tables a `pricing-ngp` sync refreshes, and whether any other of its tools
+  writes]
 - [Open: `tools/list` on `sobject-reads` and `pricing-ngp`, whether a registered agent's token
   reaches them, and their endpoint paths; only `platform/headless` was called]
 
@@ -259,7 +267,8 @@ Check a TSO before capturing a template from it: the first query must return a r
 - **Permission set assignment** (`sf org assign permset --name HeadlessToolkitManage`):
   synchronous. The assignment query lists every user you assigned.
 - **Activation (in Setup, or by `prepare_mcp` or `configure_salesforce_mcp_server`)**: synchronous. The `McpServerAccess` query returns
-  each row you activated with `Active = true` and `McpServerId` null.
+  exactly one row per server you activated, matched on `DeveloperName`, with `Active = true` and
+  `McpServerId` null; a second row for a name is a failure.
 - **Agent registration** (in the app; there is no API route): synchronous.
   `sf data query -q "SELECT DeveloperName, DistributionState FROM ExternalClientApplication WHERE DeveloperName LIKE 'AiAgent_%'" --target-org <sf_alias_or_username>`
   (standard API) returns one row per registered agent, `DistributionState` `Managed`. That the client signs in and lists tools is
