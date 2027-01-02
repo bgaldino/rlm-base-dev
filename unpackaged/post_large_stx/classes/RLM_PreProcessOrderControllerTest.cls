@@ -383,6 +383,7 @@ private class RLM_PreProcessOrderControllerTest {
         Assert.areEqual(1, c.graphs.size(), 'One reprice is sent');
         Assert.areEqual(1, c.graphs[0].size(), 'The header alone');
         Assert.areEqual('refHeader', c.graphs[0][0].referenceId, 'The one record is the header');
+        assertLinesUntreated(o.Id, 2);
     }
 
     @isTest
@@ -398,6 +399,16 @@ private class RLM_PreProcessOrderControllerTest {
         Test.stopTest();
         Assert.isNull(resolved, 'A treatment under a Draft policy is not picked');
         Assert.areEqual(1, nodes.size(), 'No seed treatment: the header alone');
+        assertLinesUntreated(o.Id, 1);
+    }
+
+    // Re-reads the order's lines after the call: none was given a billing treatment.
+    private static void assertLinesUntreated(Id orderId, Integer expected) {
+        List<OrderItem> lines = [SELECT BillingTreatmentId FROM OrderItem WHERE OrderId = :orderId];
+        Assert.areEqual(expected, lines.size(), 'The order keeps its lines');
+        for (OrderItem oi : lines) {
+            Assert.isNull(oi.BillingTreatmentId, 'No line was given a treatment');
+        }
     }
 
     @isTest
