@@ -2,7 +2,7 @@
 
 Sub-file of `skills/doc-consistency/SKILL.md`. Read it when you are **writing or
 hardening a check over hand-copied figures**, or when a sweep of yours has just been
-reported closed. For the ERD refresh procedure itself — where `tests/test_erd_doc_counts.py`
+reported closed. For the ERD refresh procedure itself — where `tests/erd/test_erd_doc_counts.py`
 runs, and what `--patch` will and will not repair — `skills/schema-validation/SKILL.md`
 is canonical; this file does not restate it.
 

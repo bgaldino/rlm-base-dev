@@ -658,31 +658,31 @@ CHECKS = [
     ),
     dict(
         name="erd_doc_counts",
-        cmd=["python", "tests/test_erd_doc_counts.py"],
+        cmd=["python", "tests/erd/test_erd_doc_counts.py"],
         # Files the suite reads: doc citations, ERD data/diagrams and both domain maps.
         # doc-consistency/ was here and the suite never reads it — over-selection is matrix
         # drift in a matrix whose job is preventing drift.
         triggers=["tests/_harness.py", "docs/erds/", "skills/revenue-cloud-data-model/",
                   "skills/schema-validation/",
-                  "scripts/ai/README.md", "tests/test_erd_doc_counts.py",
+                  "scripts/ai/README.md", "tests/erd/test_erd_doc_counts.py",
                   "scripts/erd/", ".claude/skill-manifest.yml"],
         deps=[], gating=True,
     ),
     dict(
         name="erd_field_gate",
-        cmd=["python", "tests/test_erd_field_gate.py"],
+        cmd=["python", "tests/erd/test_erd_field_gate.py"],
         # Offline: ERD field metadata against the committed describe snapshot, the shard JSON
         # Schemas, the generated Mermaid files and the viewer payload check.
-        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_field_gate.py"],
+        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/erd/test_erd_field_gate.py"],
         deps=[], gating=True,
     ),
     dict(
         name="query_erd",
-        cmd=["python", "tests/test_query_erd.py"],
+        cmd=["python", "tests/erd/test_query_erd.py"],
         # Offline: the data model lookup on small fixtures, and on the real data from its source and
         # from the skill's copy. Its own check, because the offline suites must not run on docs/erds/:
         # tests/test_pr_gate.py runs the gate on a path in there.
-        triggers=["tests/_harness.py", "tests/test_query_erd.py", "scripts/ai/query_erd.py", "docs/erds/",
+        triggers=["tests/_harness.py", "tests/erd/test_query_erd.py", "scripts/ai/query_erd.py", "docs/erds/",
                   "skills/revenue-cloud-data-model/scripts/"],
         deps=[], gating=True,
     ),
@@ -696,11 +696,11 @@ CHECKS = [
     ),
     dict(
         name="erd_validator_describe",
-        cmd=["python", "tests/test_erd_validator_describe.py"],
+        cmd=["python", "tests/erd/test_erd_validator_describe.py"],
         # Offline (subprocess mocked): not found vs errored describes, retries, --patch refused
         # and exit 1 on an errored object, gatedBy reads as expected absent, per-field drift listed.
         # Reads erd-data.json (the AssetTag gate, Product2 fields), so docs/erds/ is an input.
-        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_validator_describe.py"],
+        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/erd/test_erd_validator_describe.py"],
         deps=[], gating=True,
     ),
     dict(

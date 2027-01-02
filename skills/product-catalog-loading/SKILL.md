@@ -69,7 +69,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
   `AttributeCategoryAttribute` links first. See
   [adding attributes](references/editing-in-an-org.md#adding-attributes-to-an-existing-product).
 - **DO NOT** send a partial list to `PUT /connect/pcm/index/configurations`: entries left out are removed
-  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+  [Measured: 2026-12-18, 264.15.6, ent-r1 harness build].
 - **DO NOT** use `check_search_index_readiness` or `check_org_readiness` as the wait for a rebuild. Both count any build
   since the org was created, so an org that already had one passes at once.
 - **DO NOT** start a second rebuild to hurry the first: starting one cancels any rebuild in progress
@@ -87,7 +87,7 @@ and org kind proves: [source-tags.md](../product-catalog-modeling/references/sou
 | Turn a decided model into a PCM plan and load it | Yes | [plan-loading.md](references/plan-loading.md), then `sfdmu-data-plans` for mechanics. |
 | Explain a value, parent or lookup a PCM load left wrong or blank | Yes | [PCM load facts](references/plan-loading.md#pcm-load-facts-264). |
 | Give attributes to a product, move a picklist default, set up variation parents or category disqualification, change an image in an org | Yes | [editing-in-an-org.md](references/editing-in-an-org.md). |
-| Make a field searchable or filterable, rebuild the index, set up guided selection | Yes | [search-index.md](references/search-index.md). |
+| Make a field searchable or filterable, rebuild the index, set up guided selection, sort results | Yes | [search-index.md](references/search-index.md). |
 | Change how reps browse, or which qualification procedure runs | Yes | [browsing-setup.md](references/browsing-setup.md). |
 | Copy a product | Yes | [deep-clone.md](references/deep-clone.md). |
 | Copy a quote | No | `quote-negotiation-rounds`. |
@@ -144,7 +144,7 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   picklist default, replacing an attribute assignment, setting up a classification-based dynamic group, variation parents or category
   disqualification, or changing a product image or its host.
 - [`search-index.md`](references/search-index.md): read when changing what search matches or filters, choosing Full or Partial,
-  waiting for a rebuild, restoring a configuration, or setting up guided selection.
+  waiting for a rebuild, restoring a configuration, sorting results, or setting up guided selection.
 - [`browsing-setup.md`](references/browsing-setup.md): read when changing the browse flow, Product Discovery Settings or the
   qualification procedure, or listing products elsewhere.
 - [`deep-clone.md`](references/deep-clone.md): read when copying products: the API and its limits, what can be customized, and how
@@ -160,8 +160,8 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
 - "Child lookups load blank in my new PCM plan." → [facts (b)–(d)](references/plan-loading.md#pcm-load-facts-264), then
   `sfdmu-data-plans`.
 - "Make a custom Product2 field filterable." → GET the index configuration, PUT the whole list with the new entry (a facet needs a
-  non-null `facetDisplayRank` [Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]), GET and compare,
-  Full rebuild, wait, search. Filterable types: picklist (single or multi) and Boolean
+  non-null `facetDisplayRank` [Measured: 2026-12-15 to 2026-12-16, 264.15.x, ent-r1 harness build]), GET and
+  compare, Full rebuild, wait, search. Filterable types: picklist (single or multi) and Boolean
   [Help: `ind.product_catalog_faceted_search`].
 - "Copy this bundle ten times." → ten deep clone calls, each logged and read back; codes and dates updated later.
 

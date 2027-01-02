@@ -1,8 +1,10 @@
 # The Catalog Search Index
 
-> Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when changing what search finds or filters on, deciding between a Full and a Partial
-> rebuild, waiting for a rebuild, or setting up guided selection. Source tags follow [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
-> `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`. Moved from `product-catalog-modeling` unchanged.
+> Sub-file of [`SKILL.md`](../SKILL.md). Release 264. Read when changing what search finds or filters on,
+> deciding between a Full and a Partial rebuild, waiting for a rebuild, sorting results, or setting up guided
+> selection. Source tags follow
+> [`source-tags.md`](../../product-catalog-modeling/references/source-tags.md); `[M]` =
+> `[Measured: 2026-12-15 to 2026-12-16, 264.15.x, ent-r1 harness build]`.
 > How reps browse, and which products they may see: [`discovery-and-clone.md`](../../product-catalog-modeling/references/discovery-and-clone.md).
 
 ## Indexed search and guided selection
@@ -22,7 +24,8 @@
   search also needed **Use Indexed Data for Product Listing and Search** on:
   [`stle-measured-behaviour.md`](../../transaction-line-editor/references/stle-measured-behaviour.md).
 - `PUT /connect/pcm/index/configurations` replaces the whole list. A PUT of 3 of the 4 configured entries
-  left 3 on the next GET; PUT of the original body restored the 4, identical to the first GET [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+  left 3 on the next GET; PUT of the original body restored the 4, identical to the first GET
+  [Measured: 2026-12-18, 264.15.6, ent-r1 harness build].
   GET first, then PUT the full intended list: append an entry to add one, and omit it to remove one. Read
   back with a second GET and compare it with the full list you intended (entry count and every entry), then
   run a Full rebuild (`rebuild_search_index`, see *Full or Partial rebuild* below) so the index reflects the
@@ -93,3 +96,64 @@
   [Measured: 2026-12-25, 264, one Enterprise scratch org, one language].
 - The Product Discovery default component-group window may not use the PCM index for code or SKU
   search (Browse Catalogs does). `[Open: check on the target org]`
+
+## Sorting results: sort rules and `orderBy`
+
+`[S]` = `[Measured: 2027-01-01, 264, scratch]`: one 264 scratch org, the two index-configuration GETs, a
+settings and object check, and three product searches, all below. Sort rules (admin-defined sort options
+for product lists) were refused on that org [S]. Expect the same refusal on a 264 org [inferred], and run
+the first GET below on yours before you plan on sort rules. Sort one response with `orderBy`.
+
+- `GET /connect/pcm/index/configurations?includeSortRules=true` returned HTTP 403 with `statusCode`
+  `FORBIDDEN` and, in `errors[0]`, `errorCode` `PCM_RUNTIME_040092`, `messageTitle` "Sort rules not
+  enabled", `messageDetail` "Sort rules feature is not enabled for this org. Contact your Salesforce
+  admin."; the top-level `indexConfigurations` list was empty. The same GET with `includeSortRules=false`
+  returned the org's 4 configurations [S].
+- None of the four settings retrieved (Product Catalog Management, Product Discovery, Product, Revenue
+  Management) has a sort-rule field, and no sObject or Tooling sObject name contains "sort" [S].
+  An earlier 264 org showed the same: no Sort Settings tab on Index and Search Configuration, a `FORBIDDEN`
+  sort-rule call, and only a name ascending or descending toggle in Browse Catalogs
+  [Measured: 2026-11-26, 264, ent-sb0 harness build].
+- The check behind the refusal reads a platform switch, not an org setting, permission or metadata, and a
+  PUT that carries a non-empty `sortRules` list meets the same check; an empty or absent list skips it
+  [Platform behaviour, traced]. Whether any 264 org has the switch on was not checked. The message's advice
+  to contact an admin is not expected to help [inferred].
+- **A client that gets the refusal must not write from that response.** The refused GET lists no
+  configurations [S]. A PUT of that empty `indexConfigurations` list was not tested. The sort-rule check would
+  not stop it (an empty or absent `sortRules` list skips it, above), so expect it to clear every
+  configuration, since a PUT replaces the whole list [inferred]. To read before a PUT, send
+  `includeSortRules=false`; that GET returned the full list [S].
+- **Use `orderBy` instead** (syntax and the custom-field case:
+  [`verified-behavior.md`](../../product-catalog-modeling/references/verified-behavior.md#1-searching-and-sorting-products-through-the-api)).
+  To check the sort, send `POST /services/data/v68.0/connect/cpq/products/search` with this body, putting
+  your `ProductCatalog` Id in `catalogId` and your own search term in `searchTerm`:
+
+  ```json
+  {"catalogId": "<ProductCatalog Id>", "searchTerm": "Quantum", "limit": 8,
+   "enablePricing": false, "enableQualification": false, "orderBy": ["ProductCode:asc"]}
+  ```
+
+  With no `orderBy`, `["ProductCode:asc"]` and `["ProductCode:desc"]`, it returned these product codes in
+  order [S]:
+
+  | No `orderBy` | `ProductCode:asc` | `ProductCode:desc` |
+  |---|---|---|
+  | QB-BDL-CRTL | QB-BDL-CRTL | TEST-SUB |
+  | QB-CS | QB-BDL-ENTR | QB-TRN-FUND |
+  | QB-COMPLETE | QB-BDL-STND | QB-TRN-ESSNTLS |
+  | QB-DB | QB-CMT-TKN-BND | QB-QTY-CMT |
+  | QB-MTY-CMT | QB-CMT-TKN-EACH | QB-MTY-CMT |
+  | QB-QTY-CMT | QB-CMT-TKN-FLAT | QB-GEN-AI-LIC |
+  | QB-DB-TOKEN | QB-CMT-TKN-TIER | QB-DB-TOKEN |
+  | QB-CMT-TKN-BND | QB-COMPLETE | QB-DB |
+
+  `total` was 8, equal to `limit`, in all three responses, though the three pages hold 17 distinct
+  products [S]: `total` counted the page, not the matches [inferred], so don't use it to decide whether to
+  page. Both sorted pages hold products the unsorted page does not [S], so the sort was applied before
+  `limit`, over more than the unsorted first page [inferred].
+
+  `orderBy` orders the one response it is sent with. It does not turn sort rules on, change the refused GET,
+  or give Browse Catalogs admin-defined sort options or a default sort [inferred]. The probe turns off
+  qualification and pricing and sends no context, so it checks the sort only, not what a rep would see:
+  don't call it from a screen reps use. To show reps another order on a custom screen, add `orderBy` to the
+  contextual search it already sends, keeping its qualification, pricing and filters [inferred].

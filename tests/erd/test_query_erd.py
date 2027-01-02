@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The data model lookup, scripts/ai/query_erd.py: where it finds its data, what it answers, how it exits.
 
-    python tests/test_query_erd.py
+    python tests/erd/test_query_erd.py
 
 Each case runs the tool as a person does, on two small data files, in a folder shaped like the repository or in one
 that holds only the tool and its data, as in the skill's folder. Two cases run on the real data.
@@ -10,6 +10,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -17,8 +18,9 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tests"))
+REPO = Path(__file__).resolve().parent.parent.parent
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from _harness import Harness  # noqa: E402
 

@@ -30,14 +30,14 @@ data-model and ERD reference pages; this CLI describes the combined viewer model
 
 The core Revenue Cloud counts remain documented in the reference files below; this file describes the combined viewer model:
 
-| File | Carries | Gated by `tests/test_erd_doc_counts.py` |
+| File | Carries | Gated by `tests/erd/test_erd_doc_counts.py` |
 |---|---|---|
 | `scripts/ai/README.md` (this file) | combined viewer objects, fields, relationships, and reference fields | the combined triple and reference-field total, yes |
 | `docs/erds/README.md` | objects, fields, relationships | yes, prose **and** the Statistics bullets |
 | `skills/revenue-cloud-data-model/SKILL.md` | objects, fields, relationships | yes |
 | `skills/schema-validation/SKILL.md` | objects, fields, relationships | yes |
 
-`python tests/test_erd_doc_counts.py` checks the base citations in the three core
+`python tests/erd/test_erd_doc_counts.py` checks the base citations in the three core
 reference pages and checks this file's combined viewer total against both JSON sources.
 Reference-field totals and the org-describe pair remain separate figures from the
 viewer totals; do not substitute one for another.

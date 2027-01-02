@@ -184,7 +184,7 @@ org on the PRs that touch them:
   or only an older snapshot has (unless the block names that release).
 - `tests/test_doc_build_steps.py`: flow-step citations.
 - `check_release_refs.py` (every tracked file, rules included): branches named by release number.
-- `tests/test_erd_doc_counts.py` (revenue-cloud-data-model and schema-validation only): the ERD object
+- `tests/erd/test_erd_doc_counts.py` (revenue-cloud-data-model and schema-validation only): the ERD object
   counts those skills quote, against `erd-data.json`.
 
 A rule (`.cursor/rules/*.mdc`) quotes its lines from a skill page or `AGENTS.md`, and `check_rule_quotes.py` fails when one no

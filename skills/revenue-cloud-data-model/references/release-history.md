@@ -104,6 +104,6 @@ Internal-only (not committed; intentionally git-ignored):
 
 ## The per-domain counts
 
-`python "<skill_dir>/../../tests/test_erd_doc_counts.py"` enforces the Domain Overview counts in `SKILL.md`, with the
+`python "<skill_dir>/../../tests/erd/test_erd_doc_counts.py"` enforces the Domain Overview counts in `SKILL.md`, with the
 rule for making them, and the count in every `references/domains/*.md`. These numbers had drifted to describe
 nothing measurable before it existed, so refresh the data and rerun rather than editing a cell.
