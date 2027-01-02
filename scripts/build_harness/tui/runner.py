@@ -22,8 +22,10 @@ from scripts.build_harness.harness.config import (
     load_default_flags,
     load_prepare_steps,
     prepare_scenario_project_root,
+    project_name,
 )
-from scripts.build_harness.harness.execution import run_command_stream, verify_project_flags
+from scripts.build_harness.harness.execution import run_command_stream, sf_alias_for, verify_project_flags
+from scripts.build_harness.harness.org_identity import created_org_id, display_org_id
 from scripts.build_harness.tui.state import BuildConfig, OrgShape, RunEvent, RunEventKind
 from tasks import flag_rules
 
@@ -201,10 +203,17 @@ def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
             "total_steps": total_steps,
         }
         emit(RunEvent(kind=RunEventKind.STEP_STARTED, payload=materialize_step_payload))
+        materialize_lines: List[str] = []
+
+        def _emit_and_keep(event: RunEvent) -> None:
+            if event.kind == RunEventKind.COMMAND_OUTPUT:
+                materialize_lines.append(str(event.payload["line"]))
+            emit(event)
+
         materialize_result = _run_command(
             ["cci", "org", "info", config.org_alias],
             stop_event=stop_event,
-            emit=emit,
+            emit=_emit_and_keep,
             phase="materialize_org",
             step_number=0,
             step_label=f"org_info:{config.org_alias}",
@@ -241,11 +250,15 @@ def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
                 )
             )
             return int(materialize_result["exit_code"])
+        # As in the harness: what CumulusCI printed for the org it just created is taken first.
+        org_id = created_org_id(materialize_lines) or display_org_id(
+            ROOT, sf_alias_for(project_name(base_cci), config.org_alias))
         emit(
             RunEvent(
                 kind=RunEventKind.STEP_SUCCEEDED,
                 payload={
                     **materialize_step_payload,
+                    "org_id": org_id or "",
                     "duration_seconds": materialize_result["duration_seconds"],
                 },
             )

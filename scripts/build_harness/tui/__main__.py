@@ -41,10 +41,12 @@ def main() -> int:
                     print(app.stop_warning, file=sys.stderr, flush=True)
                 if app.org_not_deleted:
                     alias, reason = app.org_not_deleted, app.not_deleted_reason
-                    if not app.org_created_in_run:  # no commands: the name may be another org's
+                    if not app.org_created_in_run:
                         reason = "this run did not create it."
+                    elif not app.created_org_id:
+                        reason = reason or "its Organization.Id was not recorded at signup."
                     print(f"Could not confirm that '{alias}' was deleted{f': {reason}' if reason else '.'}", file=sys.stderr)
-                    if app.org_created_in_run:
+                    if app.org_created_in_run and app.created_org_id:  # else the name may be another org's
                         print(
                             f"If the scratch org still exists, delete it with: cci org scratch_delete {shlex.quote(alias)}\n"
                             "If CumulusCI has no record of it: "

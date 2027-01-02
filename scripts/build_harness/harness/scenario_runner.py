@@ -17,6 +17,7 @@ from scripts.build_harness.harness.config import (
     compose_flags,
     evaluate_when,
     prepare_scenario_project_root,
+    project_name,
 )
 from scripts.build_harness.harness.execution import probe_org, run_command, sf_alias_for, verify_project_flags
 from scripts.build_harness.harness.failure import (
@@ -239,6 +240,23 @@ def _org_identity_block(org_alias: str, recorded: List[Any], observed: Optional[
     return None
 
 
+def scratch_delete_blocked(
+    root: Path, project_root: Path, org_alias: str, sf_alias: str, org_id: Optional[str]
+) -> Optional[str]:
+    """Why `cci org scratch_delete <org_alias>` must not be sent, or None when the alias still names `org_id`.
+
+    A step can run long enough for the org to expire and the alias to be reused. Both tools ask this
+    right before each deletion. It is never skipped: with no recorded id no deletion is sent."""
+    if not org_id:
+        return f"Scratch deletion skipped: no Organization.Id was recorded for `{org_alias}` at signup."
+    current_id = display_org_id(root, sf_alias)
+    if not matching_org_ids(org_id, current_id):
+        return (f"Scratch deletion skipped: alias `{org_alias}` names Organization.Id "
+                f"`{current_id or 'unavailable'}`, not `{org_id}` this build signed up.")
+    error, _inconclusive = check_cci_binding(project_root, org_alias, org_id)
+    return f"Scratch deletion skipped: {error}" if error is not None else None
+
+
 def run_single_scenario(
     root: Path,
     scenario: Dict[str, Any],
@@ -298,7 +316,7 @@ def run_single_scenario(
     )
     org_alias = existing_alias or alias_for_scenario(scenario, run_dir.name)
     org_shape = scenario["org_shape"]
-    project_name = str((base_cci.get("project") or {}).get("name") or "rlm-base")
+    sf_alias = sf_alias_for(project_name(base_cci), org_alias)
     days = int(scenario.get("days", 1))
 
     write_json(
@@ -308,7 +326,7 @@ def run_single_scenario(
             "org_shape": org_shape,
             "snapshot": snapshot,
             "org_alias": org_alias,
-            "sf_alias": sf_alias_for(project_name, org_alias),
+            "sf_alias": sf_alias,
             "days": days,
             "flag_overrides": scenario.get("flag_overrides", {}),
             "effective_flags": flags,
@@ -541,7 +559,6 @@ def run_single_scenario(
                     failure_phase="org_adoption", failure_signature="Expected a 15- or 18-character Salesforce Organization.Id beginning with 00D.",
                     failure_class="deterministic", retry_count=0, can_resume=False,
                 )
-            sf_alias = sf_alias_for(project_name, org_alias)
             signature, inconclusive = check_adopted_org(project_root, org_alias, sf_alias, adopt_scratch_id)
             if signature:
                 # A probe that could not run proves nothing about the org: on resume keep it resumable.
@@ -691,7 +708,7 @@ def run_single_scenario(
             # later one, since the alias may have been pointed at another org in between.
             org_id = created_org_id(materialize_lines)
             if org_id is None:
-                org_id = display_org_id(root, sf_alias_for(project_name, org_alias))
+                org_id = display_org_id(root, sf_alias)
             marker = scenario_dir / "signup-complete.json.tmp"
             write_json(marker, {"run_id": run_dir.name, "scenario_id": scenario_id, "org_alias": org_alias,
                                 **({"org_id": org_id} if org_id else {})})
@@ -718,7 +735,7 @@ def run_single_scenario(
                     failure_class="unknown", retry_count=0, can_resume=False,
                 )
         elif is_resume and adopt_scratch_id is None:
-            probe = probe_org(root, sf_alias_for(project_name, org_alias))
+            probe = probe_org(root, sf_alias)
             if probe["state"] != "present":
                 cleanup_workspace = False
                 if probe["state"] == "missing":
@@ -963,20 +980,7 @@ def run_single_scenario(
         deleted_org = False
         delete_blocked = None
         if scenario_status == "success" and not keep_orgs and adopt_scratch_id is None:
-            # A step can run long enough for the org to expire and the alias to be reused.
-            # The guard is never skipped: with no recorded id no deletion is sent.
-            current_id = display_org_id(root, sf_alias_for(project_name, org_alias)) if org_id else None
-            binding = binding_failure() if org_id and matching_org_ids(org_id, current_id) else None
-            if org_id is None:
-                delete_blocked = (f"Scratch deletion skipped: no Organization.Id was recorded for "
-                                  f"`{org_alias}` at signup.")
-            elif not matching_org_ids(org_id, current_id):
-                delete_blocked = (
-                    f"Scratch deletion skipped: alias `{org_alias}` names Organization.Id "
-                    f"`{current_id or 'unavailable'}`, not `{org_id}` this build signed up."
-                )
-            elif binding is not None:
-                delete_blocked = f"Scratch deletion skipped: {binding[0]}"
+            delete_blocked = scratch_delete_blocked(root, project_root, org_alias, sf_alias, org_id)
             if delete_blocked is not None:
                 record_event({
                     "phase": "cleanup", "step_number": 999, "target_type": "org",
@@ -1027,7 +1031,7 @@ def run_single_scenario(
         can_resume = (
             scenario_status == "failed"
             # Only `missing` matters here, and the authenticated query never gives it.
-            and probe_org(root, sf_alias_for(project_name, org_alias), authenticate=False)["state"] != "missing"
+            and probe_org(root, sf_alias, authenticate=False)["state"] != "missing"
         )
         policy = summarize_policy(
             status=scenario_status,

@@ -61,6 +61,7 @@ def _no_real_cci_flag_verification(monkeypatch):
     # No real `sf org display` or CumulusCI keychain read either: signup records this id and
     # every task finds CumulusCI's registration bound to it. Identity tests patch these themselves.
     monkeypatch.setattr(scenario_runner, "display_org_id", lambda *_a, **_k: STUB_ORG_ID)
+    monkeypatch.setattr(runner, "display_org_id", lambda *_a, **_k: STUB_ORG_ID)
     monkeypatch.setattr(scenario_runner, "check_cci_binding", lambda *_a, **_k: (None, False))
 
 

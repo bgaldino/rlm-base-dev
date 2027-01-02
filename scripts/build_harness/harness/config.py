@@ -56,6 +56,11 @@ def load_cci(cci_file: Path) -> Dict[str, Any]:
     return data
 
 
+def project_name(cci: Dict[str, Any]) -> str:
+    """The CumulusCI project's name, which starts the Salesforce CLI alias of its scratch orgs."""
+    return str((cci.get("project") or {}).get("name") or "rlm-base")
+
+
 def load_default_flags(cci: Dict[str, Any]) -> Dict[str, Any]:
     custom = cci.get("project", {}).get("custom", {})
     if not isinstance(custom, dict):
