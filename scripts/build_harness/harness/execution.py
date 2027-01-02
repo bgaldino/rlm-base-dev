@@ -405,18 +405,20 @@ def _stream(
         _drain()
         if stop_ended.is_set():
             _report_end()
-        finished.set()
-        line_queue.queue.clear()
-        watcher.join()
     except BaseException as exc:
         if process.poll() is None:
             stop_started.set()
             _announce_stop()
         _stop()
-        finished.set()
         _report_lines(stop_warning or "", on_line)
         _add_warning(exc, stop_warning or "")
         raise
+    finally:
+        # What survives a stop may hold the output open, and the reader with it, for as long as it likes.
+        finished.set()
+        line_queue.queue.clear()
+        if watcher.is_alive():  # not when it could not be started
+            watcher.join()
     _report_lines(stop_warning or "", on_line)
 
     exit_code = process.returncode if process.returncode is not None else -signal.SIGKILL

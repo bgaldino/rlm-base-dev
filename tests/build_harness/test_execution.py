@@ -154,8 +154,12 @@ def _gone(pid: int) -> bool:
     return True
 
 
-def _wait_until(happened, seconds: float = 30) -> bool:
-    """Whether it happened; the limit only keeps a broken harness from hanging the test."""
+# It only keeps a broken harness from hanging a test, so it is far longer than the 37 seconds a stop may take.
+_HANG_SECONDS = 120
+
+
+def _wait_until(happened, seconds: float = _HANG_SECONDS) -> bool:
+    """Whether it happened in time."""
     deadline = time.monotonic() + seconds
     while not happened() and time.monotonic() < deadline:
         time.sleep(0.02)
@@ -174,6 +178,25 @@ def threads(monkeypatch):
 
     monkeypatch.setattr(execution, "Thread", Recorded)
     return started
+
+
+@pytest.fixture
+def queues(monkeypatch):
+    """The queues that the harness made for the command's output. Each counts the lines taken from it one by one."""
+    made: list[execution.Queue] = []
+
+    class Kept(execution.Queue):
+        def __init__(self) -> None:
+            super().__init__()
+            self.taken = 0
+            made.append(self)
+
+        def get_nowait(self) -> str:
+            self.taken += 1
+            return super().get_nowait()
+
+    monkeypatch.setattr(execution, "Queue", Kept)
+    return made
 
 
 @pytest.fixture
@@ -205,7 +228,7 @@ def _kills(group_signals, group: int) -> list[bool]:
 def _stop_and_wait(stop_event: Event, threads) -> None:
     """From on_line: no further line is reported before the harness has dealt with the stop."""
     stop_event.set()
-    threads["_watch_for_stop"].join(timeout=30)
+    threads["_watch_for_stop"].join(timeout=_HANG_SECONDS)
     assert not threads["_watch_for_stop"].is_alive()
 
 
@@ -295,7 +318,7 @@ def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, load, sig
             run_command_stream(_cleaning_until(command, sent), cwd=tmp_path, on_line=closed)
         finally:
             over.set()
-            assert all(in_time), "the step heard no stop in 30 seconds, so the interrupt did not come just after it"
+            assert all(in_time), "the step heard no stop, so the interrupt did not come just after it"
     assert plan.read_text(encoding="utf-8") == "clean"
     assert heard() == 1
 
@@ -428,7 +451,7 @@ def test_a_signal_to_the_harness_alone_is_passed_on(tmp_path, load, stop, sigint
     assert process.stdout.readline() == "ready\n"
     assert plan.read_text(encoding="utf-8") == "token"
     process.send_signal(getattr(signal, "SIG" + stop))
-    _, errors = process.communicate(timeout=30)
+    _, errors = process.communicate(timeout=_HANG_SECONDS)
     assert "KeyboardInterrupt" in errors
     assert plan.read_text(encoding="utf-8") == "clean"
     assert heard() == 1
@@ -683,6 +706,22 @@ def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, m
     assert _wait_until(lambda: _gone(pids[0]), 10)
 
 
+def _outlived_by(survivor: str) -> str:
+    """A command that starts this one in a session of its own: it survives the stop, and holds the output open."""
+    return (
+        "import subprocess, sys, time\ntry:\n"
+        f"    subprocess.Popen([sys.executable, '-c', {survivor!r}], start_new_session=True); {_IDLE}\n"
+        "except KeyboardInterrupt: pass  # a traceback would count as output too"
+    )
+
+
+# For such a survivor: it waits until the test made the file.
+_WAIT_FOR = (
+    "import os, time\ndef wait_for(happened):\n"
+    f"    for _ in range({_HANG_SECONDS * 50}): os.path.exists(happened) or time.sleep(0.02)\n"
+)
+
+
 # It ends by itself, so that a test fails when the stop does not work, instead of hanging.
 _FLOOD = "import time; end = time.monotonic() + 20\nwhile time.monotonic() < end: print('x' * 60, flush=True)"
 
@@ -783,32 +822,27 @@ def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path, threads)
 
 
 @pytest.mark.parametrize("limit", [0, execution.LINES_REPORTED_AFTER_STOP])
-def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, sigint, threads, limit) -> None:
-    """A process in a session of its own survives the stop and prints on, far faster than its lines are taken.
+def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, monkeypatch, sigint, threads, queues, limit) -> None:
+    """A process in a session of its own survives the stop and prints on, faster than a busy machine takes its lines.
 
-    They cost a moment each here, as on a busy machine: the stop must not last longer the more of them wait."""
+    So they are not taken one by one: the stop would last longer the more of them wait. The takes are counted, not
+    the seconds, which depend on the machine."""
     monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", limit)
-    slow_until = time.monotonic() + 20  # so that a stop that takes them one by one fails, instead of hanging
-
-    class SlowToTake(execution.Queue):
-        def get_nowait(self) -> str:
-            if time.monotonic() < slow_until:
-                time.sleep(0.001)
-            return super().get_nowait()
-
-    monkeypatch.setattr(execution, "Queue", SlowToTake)
+    returned = tmp_path / "returned"
     numbers = (
-        "import time; end = time.monotonic() + 20; number = 0\n"
-        "while time.monotonic() < end: print(number, flush=True); number += 1"
-    )
-    script = (
-        "import subprocess, sys, time\ntry:\n"
-        f"    subprocess.Popen([sys.executable, '-c', {numbers!r}], start_new_session=True); {_IDLE}\n"
-        "except KeyboardInterrupt: pass  # a traceback would count as output too"
+        "import os, time; end = time.monotonic() + 20; number = 0\n"
+        "while time.monotonic() < end and not os.path.exists('returned'): print(number, flush=True); number += 1"
     )
     lines: list[str] = []
-    result, seconds = _stop_a_flood(tmp_path, script, lines.append, threads=threads)
-    assert seconds < 15
+    try:
+        result, _seconds = _stop_a_flood(
+            tmp_path, _outlived_by(numbers), lines.append, once=lambda: queues[0].qsize() > limit, threads=threads
+        )
+    finally:
+        returned.touch()
+    threads["_read_stdout"].join(timeout=_HANG_SECONDS)
+    assert not threads["_read_stdout"].is_alive()  # so that process is gone
+    assert queues[0].taken < 10
     printed = int(result["tail"][-1]) + 1  # when the harness left
     left_out = _number_left_out(lines)
     assert left_out > 0
@@ -831,7 +865,7 @@ def test_a_line_taken_while_the_stop_ends_counts_as_waiting(tmp_path, monkeypatc
         def get_nowait(self) -> str:
             takes.append(None)
             if len(takes) == 2:
-                threads["_read_stdout"].join(timeout=30)  # all of the output waits
+                threads["_read_stdout"].join(timeout=_HANG_SECONDS)  # all of the output waits
                 _stop_and_wait(stop_event, threads)
             return super().get_nowait()
 
@@ -846,28 +880,43 @@ def test_a_line_taken_while_the_stop_ends_counts_as_waiting(tmp_path, monkeypatc
     ]
 
 
-def test_output_after_the_stop_is_redacted_and_let_go(tmp_path, monkeypatch, sigint, threads) -> None:
-    """It comes from a process that survives the stop and holds the output open. The password is the last line."""
-    queues: list[execution.Queue] = []
+@pytest.mark.parametrize("limit", [0, execution.LINES_REPORTED_AFTER_STOP])
+def test_a_line_printed_just_before_the_last_ones_are_taken_counts_too(tmp_path, monkeypatch, threads, limit) -> None:
+    """Were the lines counted before the queue is locked, one that comes in between would be one over the limit."""
+    monkeypatch.setattr(execution, "LINES_REPORTED_AFTER_STOP", limit)
 
-    class Kept(execution.Queue):
+    class OneMoreBeforeTheLock(execution.Queue):
+        """Its own lock, as the harness sees it: a line gets in while the harness waits for it."""
         def __init__(self) -> None:
             super().__init__()
-            queues.append(self)
+            self._lock, self.mutex = self.mutex, self
 
-    monkeypatch.setattr(execution, "Queue", Kept)
+        def __enter__(self) -> None:
+            self.put("4000")
+            self._lock.acquire()
+
+        def __exit__(self, *_exc) -> None:
+            self._lock.release()
+
+        def qsize(self) -> int:  # reading the size is not what is meant, and takes the lock as well
+            return len(self.queue)
+
+    monkeypatch.setattr(execution, "Queue", OneMoreBeforeTheLock)
+    lines: list[str] = []
+    script = "for number in range(4000): print(number)"
+    _stop_a_flood(tmp_path, script, lines.append, once=lambda: not threads["_read_stdout"].is_alive(), threads=threads)
+    assert [line for line in lines if "Stopping" not in line] == [
+        "0",
+        f"[harness] {4000 - limit} lines of output left out here, to end the stop.",
+        *map(str, range(4001 - limit, 4001)),
+    ]
+
+
+def test_output_after_the_stop_is_redacted_and_let_go(tmp_path, sigint, threads, queues) -> None:
+    """It comes from a process that survives the stop and holds the output open. The password is the last line."""
     row = _ORG_TABLE.splitlines()[3]
-    survivor = (
-        "import os, time\ndef burst_once(happened):\n"
-        "    for _ in range(1500): os.path.exists(happened) or time.sleep(0.02)\n"
-        f"    print(*range(4999), {row!r}, sep='\\n', flush=True)\n"
-        "print('ready', flush=True); burst_once('stopped'); burst_once('returned')"
-    )
-    script = (
-        "import subprocess, sys, time\ntry:\n"
-        f"    subprocess.Popen([sys.executable, '-c', {survivor!r}], start_new_session=True); {_IDLE}\n"
-        "except KeyboardInterrupt: pass"
-    )
+    burst = f"print(*range(4999), {row!r}, sep='\\n', flush=True)"
+    survivor = f"{_WAIT_FOR}print('ready', flush=True); wait_for('stopped'); {burst}; wait_for('returned'); {burst}"
     lines: list[str] = []
 
     def on_line(line: str) -> None:
@@ -876,16 +925,84 @@ def test_output_after_the_stop_is_redacted_and_let_go(tmp_path, monkeypatch, sig
             (tmp_path / "stopped").touch()
             assert _wait_until(lambda: queues[0].qsize() == 5000)
 
-    result, _seconds = _stop_a_flood(tmp_path, script, on_line, threads=threads)
-    waiting = queues[0].qsize()
-    (tmp_path / "returned").touch()
-    threads["_read_stdout"].join(timeout=30)
+    try:
+        result, _seconds = _stop_a_flood(tmp_path, _outlived_by(survivor), on_line, threads=threads)
+        waiting = queues[0].qsize()
+    finally:
+        (tmp_path / "stopped").touch()
+        (tmp_path / "returned").touch()
+    threads["_read_stdout"].join(timeout=_HANG_SECONDS)
     assert not threads["_read_stdout"].is_alive()
     assert (waiting, queues[0].qsize()) == (0, 0)
     masked = row.replace(_PASSWORD, "<redacted>")
     assert lines[-1001:] == ["[harness] 4000 lines of output left out here, to end the stop.", *map(str, range(4000, 4999)), masked]
     assert result["tail"][-2:] == ["4998", masked]
     assert result["failure_signature"] == masked.strip()
+
+
+def test_a_failed_log_lets_go_of_the_output_too(tmp_path, sigint, threads, queues) -> None:
+    """The caller may live on for long, and so may what survives the stop and holds the output open."""
+    burst = "print(*range(5000), sep='\\n', flush=True)"
+    survivor = f"{_WAIT_FOR}print('ready', flush=True); {burst}; wait_for('returned'); {burst}"
+
+    def full(line: str) -> None:
+        assert _wait_until(lambda: queues[0].qsize() == 5000)
+        raise OSError(28, "No space left on device")
+
+    try:
+        with pytest.raises(OSError, match="No space left"):
+            run_command_stream([sys.executable, "-c", _outlived_by(survivor)], cwd=tmp_path, on_line=full)
+        waiting = queues[0].qsize()
+    finally:
+        (tmp_path / "returned").touch()
+    threads["_read_stdout"].join(timeout=_HANG_SECONDS)
+    assert not threads["_read_stdout"].is_alive()
+    assert (waiting, queues[0].qsize()) == (0, 0)
+
+
+def test_a_failed_log_waits_for_the_watcher(tmp_path, monkeypatch, load, threads) -> None:
+    """The watcher asks the caller whether to stop, and must not ask any more once the caller has the error.
+
+    It is in the middle of that question here until a moment after the stop."""
+    command, _plan, _heard = load
+    asked, stopped = Event(), Event()
+    stop_and_report = execution._stop_and_report
+
+    def noted(*args) -> str:
+        try:
+            return stop_and_report(*args)
+        finally:
+            stopped.set()
+
+    def slow_answer() -> bool:
+        asked.set()
+        stopped.wait(_HANG_SECONDS)
+        time.sleep(0.3)
+        return False
+
+    def closed(line: str) -> None:
+        assert asked.wait(_HANG_SECONDS)
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(execution, "_stop_and_report", noted)
+    with pytest.raises(OSError, match="Input/output error"):
+        run_command_stream(command, cwd=tmp_path, stop_event=SimpleNamespace(is_set=slow_answer), on_line=closed)
+    assert not threads["_watch_for_stop"].is_alive()
+
+
+def test_a_thread_that_cannot_start_is_the_error_the_caller_gets(tmp_path, monkeypatch, sigint, group_signals) -> None:
+    """And not one about waiting for the watcher, which never ran."""
+    running = tmp_path / "running"
+
+    class CannotStart(Thread):
+        def start(self) -> None:
+            assert _wait_until(running.exists)
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(execution, "Thread", CannotStart)
+    with pytest.raises(RuntimeError, match="can't start new thread"):
+        run_command_stream([sys.executable, "-c", f"import time; open({str(running)!r}, 'w').close(); {_IDLE}"], cwd=tmp_path)
+    assert group_signals[0].number == signal.SIGINT  # the command was stopped all the same
 
 
 def test_the_end_of_the_output_is_read_after_a_stop_during_a_slow_line(tmp_path, monkeypatch, sigint, threads) -> None:
@@ -895,7 +1012,7 @@ def test_the_end_of_the_output_is_read_after_a_stop_during_a_slow_line(tmp_path,
     class ReadsLate(execution._OrgPasswordRedactor):
         def __call__(self, line: str) -> str:
             if line == "cleaned up":
-                logged.wait(30)
+                logged.wait(_HANG_SECONDS)
                 time.sleep(0.3)
             return super().__call__(line)
 
@@ -970,7 +1087,7 @@ def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp
     with output.open("w") as stdout:
         process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
                                    stdout=stdout, stderr=subprocess.DEVNULL)
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + _HANG_SECONDS
     # "ready" comes from inside the block that cleans up.
     while not (log.exists() and "ready" in log.read_text(encoding="utf-8").splitlines()) and time.monotonic() < deadline:
         time.sleep(0.05)
@@ -983,7 +1100,7 @@ def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp
             break
         time.sleep(0.05)
     line_seen.touch()
-    process.wait(timeout=30)
+    process.wait(timeout=_HANG_SECONDS)
     assert seen == [True, True]
     assert still_cleaning
 
