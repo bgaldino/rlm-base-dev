@@ -3043,7 +3043,7 @@ tasks:
 
   seed_large_deal_billing_treatment:
     group: Revenue Lifecycle Management
-    description: "Seed the large-deal Exclude-from-Billing policy + treatment (Default selection, no legal entity, no items). The large_stx Prepare-for-Activation flow stamps this treatment onto large-deal order items so billing-treatment resolution becomes a no-op and bypasses the non-bulk-safe legal-entity resolver. Idempotent."
+    description: "Seed the large-deal Exclude-from-Billing policy + treatment (Default selection, no legal entity, no items). The large_stx Prepare-for-Activation action sends this treatment inside its reprice for large-deal order items that have none, for the reprice's save to write, so preprocessing sets no other treatment on them (inferred: it is expected to skip the legal-entity lookup reported as unreliable at high line counts, not measured here); every line kept it through activation [Measured: 2027-01-01, 264, scratch, harness build without the LargeTransactionPilot feature, 10 and 1,001 lines]. Idempotent."
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/seedLargeDealBillingTreatment.apex
