@@ -688,10 +688,10 @@ CHECKS = [
     ),
     dict(
         name="postman_collection",
-        cmd=["python", "tests/test_validate_collection.py"],
+        cmd=["python", "tests/repo/test_validate_collection.py"],
         # Offline: validator rules on small fixture collections, and the checked-in collection
         # with no errors or warnings. Coverage is read from the API viewer, so it is an input.
-        triggers=["postman/", "docs/api/index.html", "tests/test_validate_collection.py"],
+        triggers=["postman/", "docs/api/index.html", "tests/repo/test_validate_collection.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -828,14 +828,14 @@ CHECKS = [
     ),
     dict(
         name="dockerignore",
-        cmd=["python", "tests/test_dockerignore.py"],
+        cmd=["python", "tests/repo/test_dockerignore.py"],
         # A locally built image copies the working tree, so a git-ignored folder missing from
         # .dockerignore is baked into it (todo 357). The suite compares the two ignore files and
         # checks that every tracked file still reaches the build context, so a file force-added
         # anywhere .dockerignore excludes (most of it at any depth) is an input too. A trigger
         # list mirroring those patterns would drift from them, so like agent_tooling it always
         # runs; it takes about three seconds.
-        triggers=[".dockerignore", ".gitignore", "tests/test_dockerignore.py"], always=True,
+        triggers=[".dockerignore", ".gitignore", "tests/repo/test_dockerignore.py"], always=True,
         deps=[], gating=True,
     ),
     dict(
@@ -1219,8 +1219,8 @@ CHECKS = [
              "tests/test_prepare_constraints_validation.py",
              "tests/doc_snapshot/test_doc_snapshot_presets.py",
              "tests/doc_snapshot/test_snapshot_guard.py",
-             "tests/test_workflow_policy.py",
-             "tests/test_docker_publish.py",
+             "tests/repo/test_workflow_policy.py",
+             "tests/repo/test_docker_publish.py",
              "tests/test_deploy_with_fragments.py",
              "tests/test_external_credentials.py",
              "tests/test_access_catalog.py",
@@ -1295,12 +1295,12 @@ CHECKS = [
                   "tests/doc_snapshot/test_snapshot_guard.py", "tests/fixtures/doc_snapshot_guard/",
                   # The workflow security policy (SHA pins, allowed owners, permissions, no
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
-                  ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
+                  ".github/workflows/", ".github/actions/", "tests/repo/test_workflow_policy.py",
                   # It also checks the paths that start the browser suite's workflow: these must exist there.
                   "scripts/setup_ui/", "scripts/session_url.py", "scripts/scratch_password.py", "scripts/sf_errors.py",
                   "scripts/ai/check_robot_session_urls.py",
                   # docker-publish's :latest rule runs the workflow's own coordinates script.
-                  "tests/test_docker_publish.py",
+                  "tests/repo/test_docker_publish.py",
                   # quote_est_tax: the partner permission set and the setting must deploy with
                   # the flag off and on, and no other settings file (unpackaged/pre, a scratch
                   # def) may set enableQuoteEstimatedTaxCPQ behind the flag's back.
