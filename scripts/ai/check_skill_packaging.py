@@ -13,6 +13,7 @@ skill folder with no SKILL.md, and a file directly under `skills/` other than it
 A plugin install copies the whole repository, so a tracked file anywhere in it that is Python
 bytecode (`.pyc`) or in a `__pycache__` folder is refused, by the zip build's own rule. An ignored
 local cache is not tracked and is no finding.
+A `--root` that is not the top of its own repository is refused, and nothing else is checked.
 
 Exit codes: 0 no problems, 1 problems printed, 2 tool error.
 Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -108,10 +109,23 @@ def bytecode_problems(root: Path) -> list:
             for rel, reason in sorted(reasons.items()) if reason]
 
 
+def root_problems(root: Path) -> list:
+    """One line when root is a folder inside some other repository, whose index the listings
+    would borrow. A tree git cannot read at all is reported by the listings."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True, env=env).stdout.strip()
+    if top and Path(top).resolve() != root.resolve():
+        return [f"{root}: not the top of its repository, which is {top}; give that as --root"]
+    return []
+
+
 def check(root: Path) -> list:
     """Return one line per problem; an empty list means the manifests are consistent."""
     root = Path(root)
-    problems: list = []
+    problems: list = root_problems(root)
+    if problems:  # every later listing would be of the other repository
+        return problems
     plugins = {}
     for rel in PLUGIN_FILES:
         data = load(root, rel, problems)

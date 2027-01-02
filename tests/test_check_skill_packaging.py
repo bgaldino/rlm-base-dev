@@ -308,6 +308,46 @@ def test_ignored_local_cache_is_allowed():
         check("the local cache is left as it was", cache.read_text() == "local\n")
 
 
+def committed(root, *args):
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                   check=True, env=ENV, capture_output=True)
+
+
+def test_root_must_be_the_top_of_its_repository():
+    """A folder inside some other repository would be listed from that repository's index."""
+    with TemporaryDirectory() as parent, TemporaryDirectory() as other:
+        subprocess.run(["git", "init", "-q", parent], check=True, env=ENV)
+        inner = Path(parent, "inner")
+        Path(inner, ".git").mkdir(parents=True)  # keeps build() from running git init here
+        build(inner)
+        Path(inner, ".git").rmdir()
+        check("fixture: the folder has no git metadata of its own", not Path(inner, ".git").exists())
+        found, run = csp.check(inner), cli(str(inner))
+        check("a folder inside another repository is the one problem",
+              len(found) == 1 and "not the top of its repository" in found[0], found)
+        check("the CLI exits 1 and says why",
+              run.returncode == 1 and "not the top of its repository" in run.stdout, run.stdout + run.stderr)
+        # A caller's GIT_WORK_TREE would name the folder as the top.
+        subprocess.run(["git", "init", "-q", other], check=True, env=ENV)
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(Path(other, ".git")), "GIT_WORK_TREE": str(inner)}):
+            found = csp.check(inner)
+        check("an inherited Git environment does not make it a top",
+              len(found) == 1 and "not the top of its repository" in found[0], found)
+
+
+def test_a_linked_worktree_is_a_top():
+    with TemporaryDirectory() as main_tree, TemporaryDirectory() as holder:
+        staged(main_tree)
+        committed(main_tree, "commit", "-q", "-m", "tree")
+        linked = Path(holder, "linked")
+        committed(main_tree, "worktree", "add", "-q", str(linked))
+        check("fixture: .git is a file in a linked worktree", Path(linked, ".git").is_file())
+        found, run = csp.check(linked), cli(str(linked))
+        check("a linked worktree has no problems", found == [] and run.returncode == 0,
+              (found, run.stdout + run.stderr))
+
+
 def test_type_confused_values_never_raise():
     for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
         for key in ("name", "version", "skills"):

@@ -545,7 +545,8 @@ from disk or replaced by a folder in the skill tree. At a skill's root it allows
 folders `references/`, `scripts/`, `assets/`, `examples/` and `tests/`; directly under `skills/`, only its `README.md` and
 folders with a `SKILL.md`. Anywhere in the repository, which a plugin install copies whole, it refuses a tracked
 `.pyc` file and a tracked file in a `__pycache__` folder, by the zip builder's rule; an ignored local cache is no finding.
-Exit 1 names each problem.
+A `--root` that is not the top of its own repository (a folder inside another one) is refused
+before anything else is checked. Exit 1 names each problem.
 
 ```bash
 python scripts/ai/check_skill_packaging.py [--root <repo>]
