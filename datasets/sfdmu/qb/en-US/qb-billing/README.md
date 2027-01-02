@@ -462,12 +462,20 @@ sends that treatment inside the reprice it starts: one order-item record per
 large-deal order item that has no `BillingTreatmentId` (or already has this one),
 so the reprice's own save writes it, and preprocessing
 (`preProcessSalesTransaction`) sets no other treatment on those lines [inferred]. A
-line with another treatment is not sent; whether the reprice's save keeps it is not
-measured [Open: a large order with one line on a billable treatment, read after the
-action]. Standard orders
+line with another treatment is not sent. On a large order of 10 lines, 5 of which had
+been given the products' billing-policy default treatment by a record update before
+the action, those 5 carried it when read after the reprice, after preprocessing and
+after activation; the other 5 got the exclude treatment, and the order's totals did not
+change [Measured: 2027-01-01, 264, scratch, 10 lines at quantity 1, a custom list-price
+pricing procedure]. That treatment is also the products' billing-policy default, so the
+run does not show whether the reprice's save kept it or resolved it again from the
+policy [Open: a large order with lines on a billable treatment
+outside the products' billing policy, read after the reprice]. The 5 lines got no
+billing schedules either: on 264 billing refuses the whole large order, so the run does
+not show whether a billable line on a large order would get them otherwise. Standard orders
 (`IsLargeDeal = false`) are not repriced and get no treatment from the action. After
-preprocessing and after activation, every line of a large order carried the exclude
-treatment (the platform refuses billing schedules for a large order on 264 anyway, see
+preprocessing and after activation, every line of a large order that had no treatment
+of its own carried the exclude treatment (the platform refuses billing schedules for a large order on 264 anyway, see
 below); a standard order kept its own
 treatment and got its schedules [Measured: 2027-01-01, 264, scratch, harness build
 without the `LargeTransactionPilot` feature, 10 lines at quantity 1 through the action's Apex]. (An order gets this far only with a
@@ -476,7 +484,8 @@ activated without the action go through preprocessing's own treatment
 resolution [inferred]: follow the guidance above
 for them.
 
-- The treatment sent inside the reprice request stayed on every line after the
+- The treatment sent inside the reprice request stayed on every line (none had a
+  treatment of its own) after the
   reprice, preprocessing and activation [Measured: 2026-12-24, REST form of
   the request, one-time products at quantity 1: two large orders of 10 lines on 264,
   a build without the `LargeTransactionPilot` feature, and one order of 1,001 lines
@@ -493,7 +502,7 @@ for them.
   order used 5 [Measured: 2027-01-01, 264, scratch, harness build without the
   `LargeTransactionPilot` feature]. 1,001 lines is the largest order measured [Open: an
   order of several thousand lines, where the reprice may cap the request's size].
-- Written apart from the reprice, the treatment does not stay: written before it, the
+- Written apart from the reprice, the exclude treatment does not stay: written before it, the
   reprice's save clears it and preprocessing sets the ordinary treatment; written
   after pricing, it sets the order's `ValidationResult` to `TransactionIncomplete`,
   and preprocessing and activation are refused [Measured: 2026-12-24, 264, one scratch
