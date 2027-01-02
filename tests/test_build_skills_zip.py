@@ -363,6 +363,53 @@ def test_a_non_utf8_file_name_is_a_clean_refusal():
               and len(run.stderr.strip().splitlines()) == 1, run.stderr)
 
 
+def force_add(root, rel):
+    """Write `rel`, which the throwaway repo ignores, and make git track it all the same."""
+    ignore = Path(root, ".git", "ignore-list.txt")
+    ignore.write_text("node_modules/\n__pycache__/\n*.pyc\n", encoding="utf-8")
+    write(root, rel)
+    subprocess.run(["git", "-C", root, "add", "-f", "--", rel], check=True, env=ENV)
+    listed = subprocess.run(["git", "-C", root, "ls-files", "--", rel], check=True, env=ENV,
+                            capture_output=True, text=True).stdout
+    check(f"fixture: git tracks {rel}", listed == rel + "\n", listed)
+
+
+def test_tracked_nested_cache_refused_before_output():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        rel = "skills/alpha/scripts/lib/__pycache__/marker.txt"  # not bytecode: the folder decides
+        force_add(root, rel)
+        refused("a tracked file in a nested cache folder", root, out, f"{rel} is in a __pycache__ folder")
+
+
+def test_tracked_standalone_pyc_refused_before_output():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        rel = "skills/alpha/scripts/helper.pyc"
+        force_add(root, rel)
+        refused("a tracked .pyc outside any cache folder", root, out, f"{rel} is Python bytecode")
+        script = os.path.join(HERE, "..", "scripts", "ai", "build_skills_zip.py")
+        run = subprocess.run([sys.executable, script, "--out", str(Path(out, "dist")), "--version", "2.0.0",
+                              "--root", root], capture_output=True, text=True)
+        check("the CLI exits 1, names the .pyc and writes nothing",
+              run.returncode == 1 and rel in run.stderr and not Path(out, "dist").exists(), run.stdout + run.stderr)
+
+
+def test_ignored_local_cache_is_absent_from_zip():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        for rel in ("skills/alpha/x.pyc.md", "skills/alpha/__pycache__old/x.md"):
+            force_add(root, rel)  # look-alikes: neither is bytecode or in a cache folder
+        cache = Path(root, "skills/alpha/scripts/lib/__pycache__/helper.pyc")
+        write(root, cache.relative_to(root), "local\n")
+        with zipfile.ZipFile(bsz.build(Path(root), Path(out), "1.0.0")) as zf:
+            names = zf.namelist()
+        check("an ignored local cache stays out of the zip, and the rest ships",
+              not any("__pycache__/" in n or n.endswith(".pyc") for n in names)
+              and {"alpha/SKILL.md", "alpha/scripts/x.py", "alpha/x.pyc.md", "alpha/__pycache__old/x.md"} <= set(names), names)
+        check("the local cache is left as it was", cache.read_text() == "local\n")
+
+
 def test_cli():
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
@@ -377,6 +424,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=92)
+    harness = Harness("build_skills_zip", expected=103)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

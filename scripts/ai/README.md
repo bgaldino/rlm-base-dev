@@ -543,7 +543,9 @@ builder's own refusal, a symlink (on disk, or tracked by git as mode `120000` ev
 file checked out is a plain one), a submodule entry (`160000`), or a listed file that is missing
 from disk or replaced by a folder in the skill tree. At a skill's root it allows only `SKILL.md`, `README.md` and the
 folders `references/`, `scripts/`, `assets/`, `examples/` and `tests/`; directly under `skills/`, only its `README.md` and
-folders with a `SKILL.md`. Exit 1 names each problem.
+folders with a `SKILL.md`. Anywhere in the repository, which a plugin install copies whole, it refuses a tracked
+`.pyc` file and a tracked file in a `__pycache__` folder, by the zip builder's rule; an ignored local cache is no finding.
+Exit 1 names each problem.
 
 ```bash
 python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -560,7 +562,8 @@ taken from git-tracked files only, with the executable bit taken from git's
 recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
 the same bytes for the same Python and zlib. A symlink (on disk, in any folder on the way down from the repository root, or tracked by git as mode `120000`), a submodule entry (`160000`), or a
 listed file that is missing or replaced by a folder (the zip would silently leave it out) stops the build and nothing is written; that includes an untracked, non-ignored one, which would not ship but is
-refused on purpose.
+refused on purpose. A tracked `.pyc` file, or a tracked file in a `__pycache__` folder, among the files that would
+ship stops it too; an ignored local cache does not.
 
 ```bash
 python scripts/ai/build_skills_zip.py --out <dir> --version <version>
@@ -1197,7 +1200,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (1029 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1036 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
