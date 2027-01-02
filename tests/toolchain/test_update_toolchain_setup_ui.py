@@ -145,6 +145,14 @@ class UpdateToolchainSetupUi(unittest.TestCase):
         self.assertIn("browser setup venv: 1 found", out)
         self.assertNotIn("WARN", out)
 
+    def test_none_is_created_over_a_link_to_nothing(self):
+        """With real Git: the path it lists and the one the installer names for the main checkout are the same."""
+        (self.repo / ".venv-ui").symlink_to(self.tmp / "removed")
+        out = self.run_step()
+        self.assertNotIn("creating", out)
+        self.assertIn("browser setup venv: 0 found, links not counted,", out)
+        self.assertEqual(os.readlink(self.repo / ".venv-ui"), str(self.tmp / "removed"))
+
     def test_none_is_created_when_the_variable_names_another_interpreter(self):
         out = self.run_step(**{utils.PYTHON_VARIABLE: "/other/.venv-ui/bin/python"})
         self.assertFalse((self.repo / ".venv-ui").exists())
@@ -416,7 +424,8 @@ class NothingIsRebuiltThroughALink(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.python = self.script(self.tmp / "python", f'echo "$*" >> "{self.tmp / "built"}"')
+        self.python = self.script(self.tmp / "python", f'echo "$*" >> "{self.tmp / "built"}"\n'
+                                                        '[ "$3" != --where ] || pwd')
 
     def script(self, path, body):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -441,8 +450,9 @@ class NothingIsRebuiltThroughALink(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return proc.stdout.splitlines()
 
-    def run_block(self, block, checkout):
-        """Run step 7 or 8 for one checkout: Git and the gate resolver are stand-ins that name it."""
+    def run_block(self, block, checkout, create=False):
+        """Run step 7 or 8 for one checkout: Git and the gate resolver are stand-ins that name it. With
+        ``create``, step 8 may also create the checkout's missing ``.venv-ui``."""
         text = ("set -euo pipefail\n"
                 f'REPO_ROOT={shlex.quote(str(checkout))}\nPY_TARGET=3.13.99\nPY_TARGET_BASE=/nowhere\nPY_TARGET_BIN="{self.python}"\n'
                 + "".join(f'{name}() {{ printf "{name.upper()} %s\\n" "$*"; }}\n'
@@ -450,8 +460,9 @@ class NothingIsRebuiltThroughALink(unittest.TestCase):
                 + f'gate_python() {{ [ "${{1:-}}" != --default-venv ] || echo {shlex.quote(str(checkout / ".venv"))}; }}\n'
                 + f'git() {{ echo {shlex.quote(f"worktree {checkout}")}; }}\n'
                 + rebuild_functions() + block + "echo WENT ON\n")
-        env = {k: v for k, v in os.environ.items() if k != "RLM_GATE_PYTHON"}
-        env[utils.PYTHON_VARIABLE] = "/named"  # step 8 then creates none
+        env = {k: v for k, v in os.environ.items() if k not in ("RLM_GATE_PYTHON", utils.PYTHON_VARIABLE)}
+        if not create:
+            env[utils.PYTHON_VARIABLE] = "/named"
         proc = subprocess.run([BASH, "-c", text], cwd=self.tmp, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertTrue(proc.stdout.endswith("WENT ON\n"), proc.stdout)
@@ -488,6 +499,27 @@ class NothingIsRebuiltThroughALink(unittest.TestCase):
                         self.assertEqual(target.read_text(), "the only one")
                     self.assertFalse((self.tmp / "probed").exists())
                     self.assertFalse((self.tmp / "built").exists())
+
+    def test_a_linked_main_browser_venv_is_not_taken_for_a_missing_one(self):
+        for kind in ("a folder", "nothing", "itself", "a file"):
+            with self.subTest(leads_to=kind):
+                checkout, target = self.tmp / f"checkout {kind}", self.tmp / f"elsewhere {kind}"
+                checkout.mkdir()
+                link = checkout / ".venv-ui"
+                if kind == "a folder":
+                    self.environment(target)
+                elif kind == "a file":
+                    target.write_text("the only one")
+                elif kind == "itself":
+                    target = link
+                link.symlink_to(target)
+                (self.tmp / "built").unlink(missing_ok=True)
+                out = self.run_block(step8(), checkout, create=True)
+                said = [line for line in out if line.split()[0] in ("WARN", "FAIL_LATER", "NOTICE_LATER")]
+                self.assertEqual(said, [f"NOTICE_LATER Browser setup venv: {link} is a link to {target}, "
+                                        "so nothing there was rebuilt or installed"], out)
+                self.assertNotIn("creating", "\n".join(out))
+                self.assertEqual((self.tmp / "built").read_text(), "-m tasks.setup_ui_utils --where\n")
 
     def test_refresh_venv_refuses_a_link_by_itself(self):
         target = self.environment(self.tmp / "elsewhere")

@@ -626,8 +626,8 @@ The script handles:
    gives an existing one the gate venv's treatment: rebuilt on pyenv's current patch, its packages carried over.
    `./tui-cci` reinstalls its own requirements on its next run if any are missing.
    A venv (TUI, browser setup or gate) that is a link, or a TUI venv under a linked `.harness`,
-   is named and left alone, so nothing is cleared through the link. For the gate venv the run
-   then ends nonzero.
+   is named and left alone, so nothing is cleared through the link. For the default gate venv
+   (no `$RLM_GATE_PYTHON`) the run then ends nonzero.
    A venv (TUI, browser setup or gate) that a process is running from, such as a `./tui-cci`
    session open in another worktree or a gate run, isn't changed at all, neither
    rebuilt nor (for the gate venv) given its `pr_gate.py` requirements. It's named,

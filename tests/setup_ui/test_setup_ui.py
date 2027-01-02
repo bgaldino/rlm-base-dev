@@ -184,6 +184,12 @@ class SessionTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
+    def setUp(self):
+        env = mock.patch.dict(os.environ)  # a browser that the workstation names changes the exit code
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CHROME_BINARY", None)
+
     def test_the_reason_a_browser_does_not_start_is_on_the_first_line(self):
         # As Playwright words it: a new line and a box before the reason. The task shows one line.
         reason = "BrowserType.launch: \n╔═══╗\n║ Host system is missing dependencies ║\n║ sudo x install-deps ║\n╚═══╝"

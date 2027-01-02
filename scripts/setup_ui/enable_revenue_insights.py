@@ -11,7 +11,8 @@ Normally run by ``cci task run enable_revenue_insights --org <cci_alias>``. ``--
 One switch and nothing else: the Data Cloud switch beside it (``revInsightsDataCloudEnabled``) is never
 clicked or changed; on a failure, the diagnostics may record the state of the inputs on the page, that one
 included. A switch that is already on is not clicked. Success means it read "on" again after a
-reload of the page. Exit 0 on success, 1 on failure, 3 when ``--check`` finds something to install.
+reload of the page. Exit 0 on success, 1 on failure, 3 when ``--check`` finds something to install,
+4 when it finds that the browser ``CHROME_BINARY`` names does not start.
 """
 import argparse
 import sys

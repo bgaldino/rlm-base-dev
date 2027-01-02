@@ -33,8 +33,9 @@
 #      Python patch bump, or when it isn't built on pyenv's Python, with its
 #      other packages carried over, then
 #      pr_gate.py's requirements reinstalled); a $RLM_GATE_PYTHON override is
-#      probed only. A gate interpreter left unusable fails the script after step 9,
-#      and so does a <main checkout>/.venv that is a link: it's named and left alone
+#      probed only, and then <main checkout>/.venv isn't looked at. A gate
+#      interpreter left unusable fails the script after step 9, and so does a
+#      <main checkout>/.venv that is a link: it's named and left alone
 #   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
 #      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
 #      Python patch can be uninstalled; a rebuilt .venv-ui gets its browser again,
@@ -877,6 +878,7 @@ fi
 # requirements file. Step 9 fails when the environment that this checkout uses doesn't work.
 TUI_SEEN=0
 UI_SEEN=0
+UI_LINKED=$'\n'  # the checkouts whose .venv-ui is a link, one to a line
 while IFS= read -r wt <&4; do
   if linked_venv "$wt/.harness/tui-venv" "TUI venv"; then
     :
@@ -885,7 +887,7 @@ while IFS= read -r wt <&4; do
     refresh_venv "$wt/.harness/tui-venv" "TUI venv" || true  # in use: recorded, left
   fi
   if linked_venv "$wt/.venv-ui" "Browser setup venv"; then
-    :
+    UI_LINKED+="$wt"$'\n'
   elif [ -d "$wt/.venv-ui" ]; then
     UI_SEEN=$((UI_SEEN + 1))
     refresh_venv "$wt/.venv-ui" "Browser setup venv" || true
@@ -911,6 +913,8 @@ elif ! ui_home="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils --
   # Not this checkout instead: in a linked worktree, one here would hide the main checkout's.
   # Only a warning, since nothing was tried: validate_setup, next, fails when there is none to use.
   warn "Browser setup venv: Git didn't say which is the main checkout, so none is created. If it has no .venv-ui, run there: cci task run validate_setup -o auto_fix_ui true"
+elif [[ "$UI_LINKED" == *$'\n'"$ui_home"$'\n'* ]]; then
+  : # a link, named above: not a missing one, whatever it leads to. Step 9 judges it.
 elif [ ! -d "$ui_home/.venv-ui" ]; then
   log "Browser setup venv: creating $ui_home/.venv-ui with Playwright and its browser (this can take a few minutes)"
   if ui_said="$(cd "$REPO_ROOT" && "$PY_TARGET_BIN" -m tasks.setup_ui_utils "$ui_home")"; then
@@ -920,7 +924,7 @@ elif [ ! -d "$ui_home/.venv-ui" ]; then
     fail_later "Browser setup venv: $ui_home/.venv-ui isn't ready (${ui_said:-no reason given}). When RLM_SETUP_UI_PYTHON is set, the Document Builder and Revenue Insights steps use that interpreter instead, and this command needs it unset. To try again, in $ui_home: cci task run validate_setup -o auto_fix_ui true"
   fi
 fi
-log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"
+log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, links not counted, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"
 
 # Other pipx apps are the owner's, so only name the ones on a superseded patch of
 # this line: they break when that patch is uninstalled. An app kept on another
