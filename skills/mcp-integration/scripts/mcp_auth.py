@@ -6,10 +6,11 @@ It signs in to the org that --instance names and mints tokens for it; `token` pr
 org's records.
 
 Exit 0 when done; 1 when `status` finds no cached sign-in or cannot read the store, the browser sign-in
-failed, or `logout`, `login` or `token` could not change the credential store or could not confirm a change
-(a timeout, or a read-back that failed after a write: the FAIL line then says the credential may or may not
-be stored); 2 for wrong options, missing settings or settings of another org; 4 when the refresh failed and
-the cached sign-in was kept; 5 when the org refused client_credentials.
+failed, `login` got no refresh token (that run cached nothing), or `logout`, `login` or `token` could not
+change the credential store or could not confirm a change (a timeout, or a read-back that failed after a
+write: the FAIL line then says the credential may or may not be stored); 2 for wrong options, missing
+settings or settings of another org; 4 when the refresh failed and the cached sign-in was kept; 5 when the
+org refused client_credentials.
 
 WHY THIS EXISTS
   The SF MCP gateway rejects the `sf` CLI's own session token (401 "Invalid token" —
@@ -601,8 +602,9 @@ def get_access_token(interactive=True, force=False, confirm=False):
 
     `force` discards the cached access token and mints a new one — used by the proxy when the
     gateway answers 401 mid-session (token aged out), so a long session self-heals.
-    `confirm` reads a rotated refresh token back after step 2 (StoreUnknown unless it is stored), as
-    step 3 always does; `login` sets it before it reports the credential cached.
+    `confirm` reads the refresh token back after step 2 (StoreUnknown unless it is stored), as step 3
+    always does, and makes a step 3 response with no refresh token exit 1. `login` sets it: where this run
+    writes, its result comes from that write and read-back alone, never a later lookup.
     """
     inst = _inst(); cid, csec = _cid_csec()
     if CLIENT_CREDENTIALS:
@@ -676,6 +678,11 @@ def get_access_token(interactive=True, force=False, confirm=False):
         _persist(acct, {}, tok)
         _confirm_stored(acct, tok["refresh_token"])   # the success line only after the read-back
         print(f"  cached auth for {acct} ({'Keychain' if _is_macos() else _file_path()})", flush=True)
+    elif confirm:
+        # From this response alone: an older entry (a dead token whose delete timed out) is not this run's.
+        sys.stderr.write("FAIL: login got an access token but no refresh token; nothing was cached by "
+                         "this run. Check the ECA's refresh-token policy.\n")
+        raise SystemExit(1)
     else:
         sys.stderr.write("  WARNING: no refresh_token in response — check ECA refresh-token "
                          "policy; runs will stay interactive.\n")
@@ -701,20 +708,11 @@ def main(argv):
     if cmd == "login":
         try:
             get_access_token(interactive=True, confirm=True)
-            try:
-                cached = _store_get(_account(_inst(), _cid_csec()[0])).get("refresh_token")
-            except StoreError as e:
-                raise _read_back_failed(e) from None
         except StoreUnknown as e:
             sys.stderr.write(f"FAIL: login could not confirm the credential was cached: {e}\n")
             return 1
         except StoreError as e:
             sys.stderr.write(f"FAIL: login did not cache the credential: {e}\n")
-            return 1
-        if not cached:
-            # The token response had no refresh token, so nothing outlives this process.
-            sys.stderr.write("FAIL: login got an access token but no refresh token, so nothing "
-                             "was cached. Check the ECA's refresh-token policy.\n")
             return 1
         print("LOGIN OK — refresh token cached. Future runs are non-interactive.")
         return 0

@@ -1076,6 +1076,33 @@ def test_mcp_auth_logout(tmp):
               (rv == 1 and errout.splitlines().count(want) == 1 and "LOGIN OK" not in out
                and "cached auth" not in out + errout),
               f"{rv} {out!r} {errout!r}")
+    # login's last word comes from its own write and read-back only: a later lookup that stalls, exits 1
+    # or finds an older entry must not change it. The list's third answer is for any lookup after that.
+    mine = (0, json.dumps({"refresh_token": "RT-" + MARK}), "")
+    for later, what in ((stall, "times out"), ((1, "", ""), "exits 1"), ((0, old, ""), "finds an older entry")):
+        fake, _ = keychain({"find-generic-password": [(44, "", ""), mine, later],
+                            "add-generic-password": (0, "", "")})
+        with mock.patch.object(ra.subprocess, "run", fake):
+            rv, out, errout = _run_main(ra, "login", "--instance", A)
+        check(f"mcp_auth.py login whose write is confirmed, then a lookup that {what}: LOGIN OK, exit 0",
+              rv == 0 and "cached auth" in out and "LOGIN OK" in out and "FAIL" not in errout
+              and "nothing was cached" not in errout, f"{rv} {out!r} {errout!r}")
+    # A dead refresh token whose delete timed out, then a sign-in with no refresh token: nothing was cached
+    # by this run, whatever the older entry still holds.
+    ra._refresh = lambda *a: (None, True)
+    ra._browser_login = lambda *a: {"access_token": "AT-" + MARK, "expires_in": 3600}
+    fake, _ = keychain({"find-generic-password": [(0, old, "")] * 3,
+                        "delete-generic-password": sp.TimeoutExpired(["security", MARK], 60),
+                        "add-generic-password": (0, "", "")})
+    with mock.patch.object(ra.subprocess, "run", fake):
+        rv, out, errout = _run_main(ra, "login", "--instance", A)
+    want = ("FAIL: login got an access token but no refresh token; nothing was cached by this run. "
+            "Check the ECA's refresh-token policy.")
+    check("mcp_auth.py login after a dead token's delete timed out and a response with no refresh token: "
+          "one exact FAIL line, exit 1, no success line",
+          rv == 1 and errout.splitlines().count(want) == 1 and errout.count("FAIL") == 1
+          and "could not confirm it was removed" in errout and "LOGIN OK" not in out
+          and MARK not in out + errout, f"{rv} {out!r} {errout!r}")
     ra._refresh = real_refresh
     ra._browser_login = real_login
 
@@ -1296,14 +1323,6 @@ def test_mcp_auth_logout(tmp):
                   and err == f"org: {A}\nFAIL: {cmd} did not cache the credential: "
                              "the token file could not be read\n",
                   f"{rv} {out!r} {err!r}")
-    with mock.patch.object(ra, "get_access_token", lambda **_k: "AT"), \
-            mock.patch.object(ra, "_store_get", lambda *_a, **_k: store_refused()):
-        rv, out, err = _run_main(ra, "login", "--instance", A)
-    check("mcp_auth.py login when the read-back of the cached credential fails: the exact FAIL line, exit 1",
-          rv == 1 and out == ""
-          and err == f"org: {A}\nFAIL: login could not confirm the credential was cached: reading it back "
-                     "failed: the token file could not be read; the credential may or may not be stored\n",
-          f"{rv} {out!r} {err!r}")
 
 
 def main():
