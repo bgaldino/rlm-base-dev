@@ -14,6 +14,7 @@ rlm-base-dev/
 ├── skills/                     # The skills library: one folder per skill (the one copy; edit here)
 │   ├── README.md               # Skill catalog and router
 │   ├── setup-tiers/            # Finds out what a setup can run; ships its own detector script
+│   ├── usage-consumption/      # Metered demos; its scripts/ hold the usage audit, asset builder and billing check
 │   └── ...                     # One folder per skill, each with a SKILL.md
 ├── .agents/skills/             # Links into skills/ for Codex and compatible clients
 ├── .claude/skills/             # Links into skills/ for Claude Code
@@ -160,8 +161,6 @@ rlm-base-dev/
 │   ├── post_process_extraction.py # Add $$ composite key columns after SFDMU extract
 │   ├── expand_currency_pricing_data.py # Regenerate per-currency pricing rows (qb, q3, mfg)
 │   ├── expand_currency_rates_data.py   # Regenerate per-currency qb-rates rows
-│   ├── build_quote_to_asset.py    # Build a backdated Quote -> Order -> Asset chain for usage rating
-│   ├── qb_usage.py                # Audit / report / orchestrate the usage-rating pipeline
 │   └── validate_sfdmu_v5_datasets.py # Validate/fix SFDMU v5 compliance
 ├── docs/                       # Documentation
 │   ├── index.md                # Documentation entry point
