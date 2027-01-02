@@ -234,7 +234,7 @@ def ramp_command(python: str, org: str, today: dt.date) -> list[str]:
     start = ramp_start(today)
     years = len(RAMP_QUANTITIES)
     return [
-        python, str(REPO_ROOT / "scripts" / "build_quote_to_asset.py"),
+        python, str(REPO_ROOT / "skills" / "usage-consumption" / "scripts" / "build_quote_to_asset.py"),
         "--target-org", org, "--accounts", ACCOUNT, "--sku", RAMP_SKU,
         "--selling-model", "Term Annual",
         "--start", start.isoformat(), "--end", ramp_end(start, years).isoformat(),

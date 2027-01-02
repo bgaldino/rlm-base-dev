@@ -324,29 +324,22 @@ period amount of 44,033.42.
 
 ## Verifier script
 
-`scripts/backdated_arc/verify_backdated_billing.py` runs one scenario end to end on one account
+`skills/usage-consumption/scripts/verify_backdated_billing.py` runs one scenario end to end on one account
 (build, invoice, change, activate, invoice, check), and prints `PASS`/`FAIL` with the reason.
 It assumes the qb sample catalog: left out, `--sku` is the product `QB-API-PROD` and
 `--selling-model` is `Term Annual`, and the upgrade example below names `QB-API-MGMT`. On a
 catalog of your own pass `--sku`, `--to-sku` and `--selling-model`:
 
-```bash
-# API path
-python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --target-org <sf-alias> --scenario cancel --account "<acct>"
-python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --target-org <sf-alias> --scenario transfer \
-    --account "<from>" --target-account "<to>"
-python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --target-org <sf-alias> --scenario upgrade \
-    --account "<acct>" --to-sku QB-API-MGMT
-# UI path: prepare, make the change in the Managed Asset viewer, then continue from its order(s).
-# --prepare-only is not a dry run: it builds the asset, then creates and posts an invoice.
-python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --target-org <sf-alias> --scenario amend-up \
-    --account "<acct>" --prepare-only
-python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --target-org <sf-alias> --scenario amend-up \
-    --account "<acct>" --asset <assetId> --effective <same date> --order <orderId>
-# a UI transfer passes both orders, source first
-python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --target-org <sf-alias> --scenario transfer \
-    --account "<from>" --asset <assetId> --effective <same date> --order <sourceOrderId> --order <targetOrderId>
-```
+Run it from the `usage-consumption` skill, each time with `--target-org <sf-alias>`:
+
+- API path: `--scenario cancel --account "<acct>"`; `--scenario transfer --account "<from>" --target-account "<to>"`;
+  `--scenario upgrade --account "<acct>" --to-sku QB-API-MGMT`.
+- UI path: prepare, make the change in the Managed Asset viewer, then continue from its order(s). Prepare with
+  `--scenario amend-up --account "<acct>" --prepare-only`. `--prepare-only` is not a dry run: it builds the asset, then
+  creates and posts an invoice. Continue with
+  `--scenario amend-up --account "<acct>" --asset <assetId> --effective <same date> --order <orderId>`.
+- A UI transfer passes both orders, source first:
+  `--scenario transfer --account "<from>" --asset <assetId> --effective <same date> --order <sourceOrderId> --order <targetOrderId>`.
 
 Pass the same `--effective` to both steps: its default moves with the calendar month. The
 prepare step prints the full continue command. In UI mode the orders must match the scenario:

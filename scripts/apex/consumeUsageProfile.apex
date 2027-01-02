@@ -28,7 +28,7 @@
 // not a consumption target: journals uploaded to a commit asset stay Pending
 // forever. Resource codes differ per anchor, so the profile is expressed per SKU.
 //
-// Then: scripts/qb_usage.py orchestrate, then scripts/apex/validateRatedUsage.apex.
+// Then: skills/usage-consumption/scripts/qb_usage.py orchestrate, then scripts/apex/validateRatedUsage.apex.
 
 public class UsageConsumeException extends Exception {}
 
@@ -67,7 +67,7 @@ if (anchors.isEmpty()) {
     // error instead of this message.
     throw new UsageConsumeException(
         'No anchor asset exists for ' + profile.keySet() + '. Build one first with '
-        + 'scripts/build_quote_to_asset.py.');
+        + 'the usage-consumption skill\'s build_quote_to_asset.py.');
 }
 
 Integer uploaded = 0;
@@ -130,7 +130,7 @@ if (!ONLY_ACCOUNTS.isEmpty()) {
             'ONLY_ACCOUNTS names ' + unmatched + ' but no anchor asset exists for '
             + 'them (checked ' + anchors.size() + ' anchor asset(s) for '
             + profile.keySet() + '). Check the spelling, or build the anchor first '
-            + 'with scripts/build_quote_to_asset.py -- otherwise this run silently '
+            + 'with the usage-consumption skill\'s build_quote_to_asset.py -- otherwise this run silently '
             + 'records nothing for those accounts.');
     }
 }

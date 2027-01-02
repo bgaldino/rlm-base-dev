@@ -7,7 +7,7 @@ Standalone `sf`-CLI toolkit (no CCI) for producing renewal-ready Revenue Cloud
 is the file-level reference.
 
 The core Quote → Order → Activation flow is **not** reimplemented here: it is
-`scripts/build_quote_to_asset.py`. A real run starts the file of that name in the repository the skill folder sits in
+`skills/usage-consumption/scripts/build_quote_to_asset.py`. A real run starts the file of that name in the repository the skill folder sits in
 (the folder above `skills/` that holds a `cumulusci.yml`) and does not check whose file that is.
 This skill adds the two things that script
 does not do — spreading assets across the four renewal expiry windows, and
@@ -17,7 +17,7 @@ layering a Renewal/Upsell/Downsell event history onto assets that already exist.
 
 | File | What it does | Runs |
 |------|--------------|------|
-| `<skill_dir>/scripts/build_renewal_buckets.py` | Computes the 4 expiry windows (≤30 / 30-60 / 60-90 / >90 days) from today, back-solves a start date per asset, and shells out to the repository's `scripts/build_quote_to_asset.py` once per asset. Single-SKU or product-mix; distributes across pre-existing accounts. `--dry-run` prints the plan and touches nothing. | `python3` |
+| `<skill_dir>/scripts/build_renewal_buckets.py` | Computes the 4 expiry windows (≤30 / 30-60 / 60-90 / >90 days) from today, back-solves a start date per asset, and shells out to the repository's `skills/usage-consumption/scripts/build_quote_to_asset.py` once per asset. Single-SKU or product-mix; distributes across pre-existing accounts. `--dry-run` prints the plan and touches nothing. | `python3` |
 | `<skill_dir>/assets/augment_asset_lifecycle.apex` | **Additive, post-run, pristine-only.** Layers contiguous Renewal/Upsell/Downsell `AssetAction` + `AssetActionSource` + `AssetStatePeriod` records onto assets a run already created, reusing each asset's REAL PricebookEntry / ProductSellingModel / pricing / `PeriodBoundary` and deriving amounts from the Initial-Sale **action** (booked, post-discount — never the list `UnitPrice`; prorated to the term left after the event) and MRR from the Initial-Sale **state period** (not per-term `UnitPrice`). Only touches assets with exactly one Initial-Sale action + one state period; assets that already carry history are skipped. `DELTAS` are absolute unit changes. Never creates or reprices assets. Target via `ASSET_IDS` (smoke) or `ACCOUNT_NAME_LIKE` (full set) — both empty by default, so it no-ops until you set one. | `sf apex run` |
 | `<skill_dir>/assets/reset_augment.apex` | Undo an augment run on `ASSET_IDS`. Deletes **only** records carrying augment's provenance marker (`AssetActionSource.ExternalReference` / `AssetStatePeriod.SegmentName` = `RLM_AUGMENT_LIFECYCLE`) — never by the generic `Type='Change'`. **Preflighted:** before any DML it verifies the surviving (unmarked) records are exactly one action + one state period; an asset that gained REAL renewal/amendment history after augment is **refused entirely** (no delete, no restore, logged), since the restore would otherwise overlap/clobber it. Eligible assets have their surviving Initial-Sale period restored to the full window. A second augment run is a no-op (the pristine guard skips already-augmented assets, not layering a duplicate series), so reset first to rebuild the series. | `sf apex run` |
 

@@ -52,7 +52,7 @@ Map<Id, Asset> qbAssets = new Map<Id, Asset>([
 if (qbAssets.isEmpty()) {
     throw new RatedUsageValidationException(
         'No QuantumBit usage assets exist -- build them with '
-        + 'scripts/build_quote_to_asset.py before validating rated usage.');
+        + 'the usage-consumption skill\'s build_quote_to_asset.py first.');
 }
 Set<Id> qbAssetIds = qbAssets.keySet();
 
@@ -89,7 +89,7 @@ if (journals.isEmpty()) {
     throw new RatedUsageValidationException(
         'No TransactionJournal records against QuantumBit usage assets between '
         + String.valueOf(USAGE_PERIOD_START) + ' and ' + String.valueOf(USAGE_PERIOD_END)
-        + ' -- run scripts/apex/consumeUsageProfile.apex first, or correct '
+        + ' -- run consumeUsageProfile.apex first, or correct '
         + 'USAGE_PERIOD_START/END to the period it recorded into.');
 }
 
