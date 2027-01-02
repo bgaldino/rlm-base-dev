@@ -23,7 +23,7 @@ feature, the rest what it needs, and a feature that's on without them is logged 
 warning. With every one on, the text is spliced in, indented to the marker's column, and
 the result must parse as XML (or as JSON, for a ``.json`` file). Otherwise the bundle deploys unchanged, but the markers are
 still checked, so a lost marker fails the deploy either way. A step that deploy_when
-skips deploys and checks nothing; the offline suite (tests/test_deploy_with_fragments.py)
+skips deploys and checks nothing; the offline suite (tests/cci_tasks/test_deploy_with_fragments.py)
 checks every marker on each gate run. The splice happens in the deploy zip; repo files
 are never modified.
 

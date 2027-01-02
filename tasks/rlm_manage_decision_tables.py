@@ -127,7 +127,7 @@ def _list_verdict(gates: List[Dict], verdicts: List[Optional[bool]]) -> tuple:
 
 def queued_guidance(is_incremental):
     """What to check once a queued refresh completes. Kept identical to the copy in
-    rlm_refresh_decision_table.py; tests/test_decision_table_tasks.py holds them together."""
+    rlm_refresh_decision_table.py; tests/cci_tasks/test_decision_table_tasks.py holds them together."""
     # Why: skills/decision-tables/references/build-refresh-tasks.md → The CCI refresh tasks → Queued is not refreshed.
     # False requests no incremental; it is not a request for a full refresh.
     requested = ("an incremental request does not fix the type that runs" if is_incremental

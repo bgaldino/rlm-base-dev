@@ -48,7 +48,7 @@ last refresh in Setup.
 With `refresh_flow` it waits on the decision tables this flow refreshes (the default-pricing
 ones) and on an index build that finished after this flow's rebuild request
 [Repo: `tasks/rlm_wait_for_org_readiness.py`, `refresh_flow`; offline test in
-`tests/test_wait_for_org_readiness.py`]. Without it, the task waits on every table
+`tests/cci_tasks/test_wait_for_org_readiness.py`]. Without it, the task waits on every table
 `refresh_all_decision_tables` refreshes, and on an org spun from the template whose tables have
 not been rebuilt there (before its post-spin refresh or Block 0) it fails on those tables after
 about five minutes, although its `Search index:` log lines show the rebuild completing

@@ -272,7 +272,7 @@ check("a cumulusci.yml change selects the CCI reference drift check",
 sel = selected_names(["docs/erds/erd-data.json"])
 check("an ERD data change selects the ERD count check", "erd_doc_counts" in sel, sel)
 check("and the lookup that reads the data", "query_erd" in sel, sel)
-# tests/test_external_credentials.py (yaml_offline_suites) scans every file under force-app/,
+# tests/cci_tasks/test_external_credentials.py (yaml_offline_suites) scans every file under force-app/,
 # templates/ and unpackaged/ for a committed 12-digit parameterValue (todo 481). Each probe sits
 # outside the narrower subtrees the check also lists, so trimming one of those three roots fails here.
 for _probe in ("force-app/main/default/namedCredentials/X.namedCredential-meta.xml",
@@ -520,7 +520,7 @@ def first_party_imports(suite):
     counted and an aliased one still is.
 
     Dynamic loads count too (todo 488): `importlib.import_module("tasks.x")`, a suite's own
-    `load("x")` helper (tests/test_soql_option_hardening.py loads `tasks/x.py` that way), and
+    `load("x")` helper (tests/cci_tasks/test_soql_option_hardening.py loads `tasks/x.py` that way), and
     `spec_from_file_location(name, REPO / "tasks" / "x.py")`. Without them a suite that loads its
     task modules dynamically had triggers no rule protected.
     """
@@ -583,15 +583,15 @@ check("that rule can see an uncovered import, rather than passing because the tr
       >= {"tasks/rlm_expression_set_connect.py"})
 check("that rule also sees a module beside the suite (`from _harness import Harness` is "
       "tests/_harness.py), so a harness change selects every check that runs a suite importing it",
-      "tests/_harness.py" in first_party_imports("tests/test_manage_flows.py")
+      "tests/_harness.py" in first_party_imports("tests/test_doc_build_steps.py")
       # and from a suite in an area folder, where the harness is one level up
       and "tests/_harness.py" in first_party_imports("tests/doc_snapshot/test_snapshot_guard.py"),
-      sorted(first_party_imports("tests/test_manage_flows.py")
+      sorted(first_party_imports("tests/test_doc_build_steps.py")
              | first_party_imports("tests/doc_snapshot/test_snapshot_guard.py")))
 check("that rule sees a module a suite loads dynamically: load(\"x\"), import_module and a spec loader",
-      first_party_imports("tests/test_soql_option_hardening.py")
+      first_party_imports("tests/cci_tasks/test_soql_option_hardening.py")
       >= {"tasks/rlm_currency.py", "tasks/rlm_test_agents.py", "tasks/rlm_validate_setup.py"}
-      and "tasks/rlm_deploy_with_fragments.py" in first_party_imports("tests/test_deploy_with_fragments.py"))
+      and "tasks/rlm_deploy_with_fragments.py" in first_party_imports("tests/cci_tasks/test_deploy_with_fragments.py"))
 # Each dynamic-load branch, on a synthetic suite outside the repo (first_party_imports joins an
 # absolute path to REPO as itself), so a branch cannot pass on the strength of another one.
 with tempfile.TemporaryDirectory() as _synth_dir:
@@ -4401,7 +4401,7 @@ NOT_INPUTS = {
         ".git/config": "a path inside the fixture clone of the private tree, never this repo's",
         ".git/hooks": "a path inside the fixture clone of the private tree, never this repo's",
     },
-    "tests/test_fix_scratch_identity.py": {
+    "tests/cci_tasks/test_fix_scratch_identity.py": {
         ".sf/orgs": "runtime org state, gitignored — not a repo input",
     },
     "tests/repo/test_dockerignore.py": {

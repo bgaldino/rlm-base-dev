@@ -202,7 +202,7 @@ empty list, because "no names" would purge every object, or keep none.
 
 Don't hand-roll a boolean parse (`str(v).lower() == "true"` misreads `" true "` and
 `["true"]`), and don't write an offline `process_bool_arg` fallback: `option_flag`
-needs no CumulusCI and matches its vocabulary (`tests/test_soql_option_hardening.py`
+needs no CumulusCI and matches its vocabulary (`tests/cci_tasks/test_soql_option_hardening.py`
 checks it against the installed CumulusCI). In a Robot task wrapper, changing how an
 option is parsed is a behavioral change and needs a live run (AGENTS.md rule 9).
 
@@ -355,7 +355,7 @@ api_version = project_api_version(self.project_config, TaskOptionsError)
 ```
 
 Import it above the CumulusCI imports (`from tasks.soql_utils import project_api_version`):
-importing CumulusCI empties the repo's `tasks` package path. `tests/test_project_api_version.py`
+importing CumulusCI empties the repo's `tasks` package path. `tests/cci_tasks/test_project_api_version.py`
 fails on any other read of `project__package__api_version` in `tasks/`.
 
 ---

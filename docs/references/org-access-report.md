@@ -59,7 +59,7 @@ flow steps that assign it.
 | `implied` | The user holds it although no step names it, because another assignment brings it. Kept out of the "offered but not named" list. |
 | `ignored` | Known and deliberately not assigned. Kept out of the same list. The `reason` says why. |
 
-A name a step assigns that the catalog does not list is required. `tests/test_access_catalog.py`
+A name a step assigns that the catalog does not list is required. `tests/cci_tasks/test_access_catalog.py`
 fails when a `when_available` name is assigned by no step, or when a step assigns a name the catalog
 calls `implied` or `ignored`. A set whose step is under an on-demand flow (`promotions_permission_sets`,
 assigned by `prepare_promotions`) is not part of the default report: those of its names the org has show as offered
@@ -114,7 +114,7 @@ The permission sets this repository deploys keep their own `assign_permission_se
 `api_names` lists in `cumulusci.yml`: each is deployed by the step before it, so it does not vary by org.
 `RLM_Guided_Selling_Seller` is the exception below.
 A set in the catalog cannot hold a name the catalog calls `implied` or `ignored`, and
-`tests/test_access_catalog.py` fails when a step names a set the catalog lacks or a set is named by no step.
+`tests/cci_tasks/test_access_catalog.py` fails when a step names a set the catalog lacks or a set is named by no step.
 
 Both tasks read `config/access_catalog.yml` and take no option for another file, so the report always
 states what the steps assign.

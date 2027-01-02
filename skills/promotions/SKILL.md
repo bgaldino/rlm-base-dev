@@ -183,7 +183,7 @@ Example 3 — a line stays skipped.
 
 ## Validation Checks
 
-- `python tests/test_promotions_task.py` and `python tests/test_promotions_setup.py` pass (offline).
+- `python tests/test_promotions_task.py` and `python tests/cci_tasks/test_promotions_setup.py` pass (offline).
 - No other flow runs it: `FlowWiringTests` in `tests/test_promotions_task.py` fails if another flow reaches a
   promotions flow or task, whatever its flags, or if a shipped file has the pricing step or a default library.
 - Every `[Open:` item is listed by `rg -n '\[Open:' skills/promotions`.
