@@ -1,8 +1,9 @@
 # Orchestration Timing, Exit Codes and the Convergent Reset
 
 Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
-your own ends too early, when a commitment rate or an overage amount looks wrong, when a
-usage clear did not let you re-test a period, or before changing either reset. Goes with [SKILL.md](../SKILL.md).
+your own ends too early, when you need what an exit of one of the three scripts means, when a commitment rate or an
+overage amount looks wrong, when a usage clear did not let you re-test a period, or before changing either reset.
+Goes with [SKILL.md](../SKILL.md).
 
 ## When a period closes
 
@@ -99,6 +100,39 @@ The script refuses, with exit `2` and before any org call: an option name that i
 subcommands; `--target-org` given more than once, blank, or with a control character; and `orchestrate --interval`
 below 0. Such an exit `2` prints an `error:` line and is not a stall. A real run with `--interval 0` polls without a
 pause between passes; the quiet window still waits (`--quiet-window`).
+
+## Exit codes of the three scripts
+
+What each script does today. All three exit `0` for `--help`. A missing `sf` CLI or no sign-in does not give `2`, so
+read the output as well as the code.
+
+**`qb_usage.py`** (`audit`, `report`, `orchestrate`):
+
+| Exit | When |
+|---|---|
+| `0` | `audit`: no problem counted. `report`: it ran to the end, even when a query failed. `orchestrate`: the journals aggregated and the rating jobs settled; with `--dry-run`, the plan printed |
+| `1` | A missing `sf` CLI, in all three (a traceback). `audit`: a problem counted, or no usage products read, as with no sign-in. `orchestrate`: not ready or a failed run ([below](#how-orchestrate-decides-it-is-done)), no sign-in, a real run with `--passes` below 1, or a negative `--quiet-window` (a traceback, possibly after orchestration started) |
+| `2` | A refused argument, in all three. `orchestrate`: a real run stalled, with journals pending and no job running |
+| `3` | `orchestrate`, a dry run too: the Apex class or the flow was not found, and nothing was started |
+
+In `audit` and `report` a failed query prints `query failed:` and is read as no rows. So `report` exits `0` with no
+sign-in, and `audit` can exit `0` after a failed read.
+
+**`build_quote_to_asset.py`:**
+
+| Exit | When |
+|---|---|
+| `0` | Every account reached an asset, with usage buckets unless `--skip-usage-verify`; with `--dry-run`, every plan printed. Also when `--accounts` names no account, as an empty value does (`0/0`) |
+| `1` | At least one account failed, in a dry run too: a step or a read failed (as with no sign-in) or an `sf` call timed out. A missing `sf` CLI (a traceback) |
+| `2` | A refused argument, before any account is processed |
+
+**`verify_backdated_billing.py`:**
+
+| Exit | When |
+|---|---|
+| `0` | The scenario passed (for `rollback`, the refusal is the pass); `--prepare-only` built and invoiced the asset and printed the next command; or `--dry-run` printed the plan |
+| `1` | A step, a read or a check failed, in a dry run too (as with no sign-in). A missing `sf` CLI, an impossible `--effective` date such as `2026-02-30`, or a timed-out `sf` call (each a traceback) |
+| `2` | An argument that the parser or the script's own checks refuse, such as an `--effective` that is not a 1st. In a dry run also arguments for the build that the builder refuses; a real run ends `1` for those |
 
 ## How `orchestrate` decides it is done
 

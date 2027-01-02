@@ -17,7 +17,8 @@ python3 "<skill_dir>/scripts/build_quote_to_asset.py" --target-org <sf-alias> \
 
 A real run whose arguments parsed exits 0 when every account reaches an asset, 1 otherwise. With the default
 verification (no `--skip-usage-verify`), an account counts only if its asset has usage buckets. A refused argument
-exits 2 before any account is processed, and a dry run's exit 0 means only that the plan printed.
+exits 2 before any account is processed, and a dry run's exit 0 means only that the plan printed. Every exit of the
+three scripts: [Exit codes](orchestration-and-reset.md#exit-codes-of-the-three-scripts).
 
 Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product you use.
 `--sku` and `--with-sku` resolve the product by SKU and fail with "No product with SKU …";
