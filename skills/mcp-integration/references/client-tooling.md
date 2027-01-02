@@ -154,6 +154,28 @@ in `refresh-tokens.json`). The ECA's refresh-token policy is a 365-day `Specific
 `isSecretRequiredForRefreshToken=false` the refresh grant sends no `client_secret` (PKCE,
 key only).
 
+**The stored sign-in and what `logout` does.** In the default PKCE mode (`SF_AUTH_MODE=client_credentials`
+caches nothing), `mcp_auth.py` keeps the refresh token, the last access token and its expiry
+in the macOS login Keychain (service `rlm-mcp`) and elsewhere in a
+`0600` `refresh-tokens.json` under `RLM_MCP_AUTH_DIR` (default `~/.config/rlm-mcp`; `mcp_org.py env`
+sets it per org). The 365-day policy above is `RLM_McpClient`'s [Repo:
+unpackaged/post_mcp/extlClntAppOauthPolicies/RLM_McpClient_oauthPlcy.ecaOauthPlcy]; a registered
+agent's ECA sets its own [Open: a registered agent's refresh-token lifetime]. `logout` deletes
+the local copy only and sends nothing to the org [Repo:
+skills/mcp-integration/scripts/mcp_auth.py], so the token stays valid on the org until it expires
+or is revoked there (the user's or the app's OAuth connections in Setup). [inferred] To cut off a
+workstation, revoke it on the org as well.
+
+**Registered agents.** The scripts read the consumer key of the ECA named by `RLM_MCP_ECA` from the
+org's global OAuth settings; they do not look up an Agent ID. A registered agent's Agent ID is its
+managed ECA's consumer key
+([registering an agent](salesforce-mcp-server.md#registering-an-agent-and-connecting-a-client)), but
+`SF_CID=<Agent ID>` alone is not a known path: `mcp_auth.py` asks for the `api` scope as well, and
+`mcp_org.py`'s default server list does not include `platform/headless`. [Repo:
+skills/mcp-integration/scripts/mcp_auth.py, mcp_org.py] [Open: `mcp_auth.py login` with
+`SF_CID=<Agent ID>` against the Salesforce MCP Server] Connect a registered agent with the
+client's own OAuth (Claude Code `--client-id <Agent ID>`).
+
 ## Prerequisites
 
 The org must already have the surface — set `mcp: true` in `cumulusci.yml`, then `cci flow run

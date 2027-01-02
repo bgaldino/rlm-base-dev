@@ -111,6 +111,13 @@ Re-check any tool name written into a prompt, a connector config or a skill once
      cannot take a standard or managed-package permission set, so use a custom one.
      [Platform notice, not measured]
    - **Scoped access**, optional.
+   - **For Claude Code on your own machine**, pick "On a user's local machine" and give its callback
+     as the one redirect URL, exactly: `http://localhost:<port>/callback` for the port in
+     `--callback-port` (item 5) [inferred, from the RLM_McpClient callback list]. One URL per
+     agent, so register one agent per callback. [inferred] This skill's scripts are not a
+     measured client of a registered agent (client-tooling.md, *Registered agents*). For the
+     permission set, leave the field blank to let each user authorize the agent at sign-in. Use
+     the placeholder `<Agent ID>`, not the real ID, in anything you commit or share.
 2. **What registration creates:** a managed ECA `AiAgent_<Name>` (`DistributionState`
    `Managed`), a user of type `AiAgentUser` with no profile, and an `AiAgent` record. The
    Agent ID it shows is the ECA's consumer key. [Measured]
@@ -144,10 +151,64 @@ Re-check any tool name written into a prompt, a connector config or a skill once
    - `/.well-known/oauth-protected-resource/<path>` on `api.salesforce.com` names the org's
      My Domain as authorization server, with scopes `mcp_api` and `refresh_token`. [Measured]
    - Claude Code: `claude mcp add --transport http --client-id <Agent ID> --callback-port 8080 <name> <url>`,
-     then `claude mcp login`. The server exposes `discover`, `describe`, `dispatch`,
+     then `claude mcp login`. The server exposed `discover`, `describe`, `dispatch`,
      `dispatch_readonly` and `display_widget`. A `dispatch_readonly` SOQL count matched
-     `sf`. [Measured] How to use the tools for reads and writes once connected, and what
-     was measured through them: [mcp-door.md](mcp-door.md).
+     `sf`. [Measured] The public reference lists a sixth, `salesforce_home`. [Public docs: hosted
+     MCP servers reference, read 2027-01-01] How to use the tools for reads and writes once
+     connected, and what was measured through them: [mcp-door.md](mcp-door.md).
+
+## What the activated servers expose
+
+Tool names below come from the public reference and traced source, not from a `tools/list` on an
+org: hosted tools are not Tooling records (`McpServerToolDefinition` held only the custom server's
+tools) [Measured: 2027-01-01, 264.15, scratch, Tooling `McpServerToolDefinition`].
+[Open: `tools/list` on each of the three with a signed-in client]
+
+- **`platform_headless` (`headless`)**: `discover`, `describe`, `dispatch`, `dispatch_readonly`,
+  `display_widget`, `salesforce_home`. `dispatch` is the only write path; on the app's Governance tab
+  an admin can turn it off and choose "Don't require consent" or "Require consent every 15 minutes"
+  (when consent is required, reads need it too). A `dispatch_readonly` call that attempts DML gets
+  `INVALID_OPERATION`. [Public docs: hosted MCP servers reference, read 2027-01-01]
+- **`platform_sobject_reads` (`sobject-reads` [inferred])**: read-only: `getObjectSchema`, `soqlQuery`, `find`,
+  `getUserInfo`, `listRecentSobjectRecords`, `getRelatedRecords`. [Public docs: SObject Reads
+  reference, read 2027-01-01]
+- **`industries_pricing_ngp` (`pricing-ngp` [inferred])**: Salesforce Pricing, targeted at sandbox, scratch
+  and Developer Edition orgs; access requires Salesforce Pricing. [Platform behaviour, traced] Reads:
+  `get_price_waterfall` (the persisted waterfall), `get_pricing_recipe`, `get_api_execution_logs`,
+  `get_pricing_execution_line_item_details`, `get_pricing_process_execution`. Pricing calls:
+  `salesforce_headless_pricing` (creates and hydrates a context instance and prices it in one request)
+  and `salesforce_pricing` (prices an existing context instance). Two tools change the org:
+  [Platform behaviour, traced]
+  - `sync_pricing_data` refreshes the data in the pricing lookup tables, the same job as the
+    repo's `sync_pricing_data` task [inferred] and the Pricing Data Sync Connect resource, which
+    syncs the default recipe's tables or those of a given `pricingRecipeId`. [Repo:
+    docs/salesforce/264/dev-guide/articles/connect-resources-pricing-data-sync.md,
+    tasks/rlm_sync_pricing_data.py] Read back with
+    `cci task run check_decision_table_freshness --org <cci_alias>`; the refresh may finish after
+    the call returns, so re-run it until every table is Fresh (decision-tables skill). [inferred]
+  - `create_pricing_recipe` maps lookup tables (each with a pricing component type) and a procedure
+    onto an **existing** recipe, through the Pricing Recipe Mapping resource; it does not create the
+    recipe. It needs the pricing admin user permission. [Platform behaviour, traced] [Repo:
+    docs/salesforce/264/dev-guide/articles/connect-resources-price-recipe-mapping.md] Read back
+    with the `PricingRecipeTableMapping` query in pricing-setup. A mapping made this way is not in
+    `datasets/tooling/PricingRecipeTableMappings/`, so a rebuilt org likely does not have it. [inferred]
+- [Open: whether a registered agent's token reaches `sobject-reads` and `pricing-ngp`, and their
+  endpoint paths; only `platform/headless` was called]
+
+### Never activated: `metadata_experts` and `salesforce_api_context`
+
+The task drops any DeveloperName containing either (`NEVER_ACTIVATED`). [Repo:
+tasks/rlm_mcp.py] The repo records no reason; the one below is [inferred] from what each serves.
+
+- **`metadata-experts`** (production-targeted, with its own org opt-in) has one tool that runs a
+  metadata type's own invocable actions for `CustomApplication`, `CustomTab`, `FlexiPage` and
+  Experience sites (LWR, React), to generate supported metadata. [Platform behaviour, traced] With an
+  admin's token it can change apps, tabs, pages and sites with that admin's reach. [Open: which of
+  its actions write] This repo builds those from `templates/` into `unpackaged/post_ux/`, so a
+  change made through it is drift that the next `assemble_and_deploy_ux` or rebuild overwrites.
+- **`salesforce-api-context`** (declared Preview) has six read tools that describe Data, Tooling and
+  metadata types and their fields. [Platform behaviour, traced] It is an authoring aid, not an org
+  surface, and the build has no use for a Preview server. No task in this repo activates either.
 
 ## What this means for the repo
 
@@ -180,9 +241,10 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   Revenue Cloud quoting and either the Revenue Cloud MCP pilot permission or Slack for
   Revenue, and targets production orgs; `revenue-configurator` needs the configurator
   and the pilot permission, and targets sandboxes; `revenue-cloud-billing` needs
-  invoicing and the pilot permission, and targets internal orgs only. A separate pricing server, with Salesforce Pricing tools such as the price waterfall
-  and pricing recipes, needs Salesforce Pricing and targets sandbox, scratch and Developer
-  Edition orgs. [Platform behaviour, traced]
+  invoicing and the pilot permission, and targets internal orgs only. The pricing server is
+  `industries_pricing_ngp` (above): it needs Salesforce Pricing and targets sandbox, scratch and Developer
+  Edition orgs.
+  [Platform behaviour, traced]
 - **The hosted `revenue-cloud` server (Revenue Cloud MCP pilot) is being withdrawn.**
   Revenue Cloud tools are on the Salesforce MCP Server [Platform roadmap, not measured];
   sales transactions were found there, with the gaps in *Access, billing and Revenue
@@ -214,7 +276,7 @@ sf data query -q "SELECT Name, StartUrl, IsAccessible FROM AppMenuItem WHERE Nam
   --target-org <sf_alias_or_username>
 
 # Server activation
-sf data query --use-tooling-api -q "SELECT DeveloperName, MasterLabel, Active FROM McpServerAccess WHERE DeveloperName = 'platform_headless'" \
+sf data query --use-tooling-api -q "SELECT DeveloperName, MasterLabel, Active, McpServerId FROM McpServerAccess WHERE DeveloperName IN ('platform_headless', 'platform_sobject_reads', 'industries_pricing_ngp')" \
   --target-org <sf_alias_or_username>
 ```
 
@@ -224,8 +286,8 @@ Check a TSO before capturing a template from it: the first query must return a r
 
 - **Permission set assignment** (`sf org assign permset --name HeadlessToolkitManage`):
   synchronous. The assignment query lists every user you assigned.
-- **Activation in Setup**: synchronous. The `McpServerAccess` query returns
-  `platform_headless` with `Active = true`.
+- **Activation in Setup or by `prepare_mcp`**: synchronous. The `McpServerAccess` query returns
+  each row you activated with `Active = true` and `McpServerId` null.
 - **Agent registration** (in the app; there is no API route): synchronous.
   `sf data query -q "SELECT DeveloperName, DistributionState FROM ExternalClientApplication WHERE DeveloperName LIKE 'AiAgent_%'" --target-org <sf_alias_or_username>`
   (standard API) returns one row per registered agent, `DistributionState` `Managed`. That the client signs in and lists tools is
