@@ -403,8 +403,8 @@ def _listed_files(root: Path, under: str = SKILLS_DIR) -> set[str] | None:
             capture_output=True, text=True, env=env, check=True).stdout
     except (OSError, subprocess.CalledProcessError):
         return None
-    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-                         capture_output=True, text=True, env=env).stdout.strip()
+    top = os.fsdecode(subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                                     capture_output=True, env=env).stdout).removesuffix("\n")
     if not top or Path(top).resolve() != root.resolve():
         return None  # root is inside some other repository, not its own work tree
     return {rel for rel in out.split("\0") if rel and _is_file(root / rel)}
