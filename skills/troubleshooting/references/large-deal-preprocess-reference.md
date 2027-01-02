@@ -108,7 +108,8 @@ treatment already. The treatment is matched by keys, among those the user can re
 Exclude from Billing`, Active, Exclude From Billing `Yes`, under an Active, Default-selection policy named
 `RLM Large Deal Policy`; a hidden seed treatment can give way to another visible one with those keys, under any
 policy so keyed. With no match, or more than one, the graph is the header alone, and for more than one the
-result carries a `notice` the LWC shows until the next accepted start or click. Returns
+result carries a `notice` the LWC shows until the next accepted start or Prepare for Activation
+click. Returns
 phase, `access_refused` when the user lacks the access the reprice needs (edit on the order; read on Billing
 Treatments and their Name, Status and Exclude From Billing fields, and on the order products' Billing Treatment,
 checked before the lookup, so even when no treatment exists; edit on that field when lines are sent), and the

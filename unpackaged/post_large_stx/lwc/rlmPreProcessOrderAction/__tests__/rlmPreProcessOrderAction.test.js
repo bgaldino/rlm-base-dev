@@ -1,6 +1,7 @@
 // Prepare for Activation: an access refusal from startPreprocess stops at once with its own
 // message; a reprice that does not settle is still retried, then reported as not settled; a
-// notice from startPreprocess is shown while the run carries on, until the next accepted start or click.
+// notice from startPreprocess is shown while the run carries on, until the next accepted start or
+// Prepare for Activation click.
 import { createElement } from "lwc";
 import RlmPreProcessOrderAction from "c/rlmPreProcessOrderAction";
 import getOrderInfo from "@salesforce/apex/RLM_PreProcessOrderController.getOrderInfo";

@@ -44,7 +44,9 @@ export default class RlmPreProcessOrderAction extends LightningElement {
   @track message;
   @track messageVariant = "info"; // info | success | error
   @track progressText;
-  // From startPreprocess: why no order product was sent the exclude treatment. Shown until the next accepted start or click.
+  // From startPreprocess: why no order product was sent the exclude treatment.
+  // Shown until the next accepted start or Prepare for Activation click;
+  // Activate Order and auto-activate leave it.
   @track notice;
 
   _requestId;
