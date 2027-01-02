@@ -417,7 +417,8 @@ public with sharing class RLM_PreProcessOrderController {
             return;
         }
         // The reprice save runs with full access, so check here what `update as user`
-        // used to enforce; nothing is sent when the check fails.
+        // used to enforce; nothing is sent when the check fails. Index 0 is the header;
+        // every later record is a line PATCH.
         assertCanEditOrder(orderId, records.size() > 1);
         String error = placer.place('PrepareForActivationReprice', records);
         if (error != null) {
@@ -462,7 +463,8 @@ public with sharing class RLM_PreProcessOrderController {
     @TestVisible
     private static RepricePlacer placer = new RepricePlacer();
 
-    // Call only after assertCanEditOrder: the save it starts runs with full access.
+    // Call only after assertCanEditOrder: the save it starts runs with full access. It is
+    // public so the test can replace it; org Apex could call the executor directly anyway.
     public virtual inherited sharing class RepricePlacer {
         // Returns null on success, otherwise the error text.
         public virtual String place(String graphId, List<RevSalesTrxn.RecordWithReferenceRequest> records) {
