@@ -54,8 +54,9 @@ Org access: writes.
 Exit codes:
     0  the scenario passed; or --prepare-only built and invoiced the asset and printed the next command. A dry run's
        0 means only that the plan printed
-    1  a step, a read or a check failed, in a dry run too
-    2  a refused argument
+    1  a step, a read or a check failed, in a dry run too. Other input and setup failures also exit 1 today, such as
+       an impossible date, a missing sf CLI or no sign-in
+    2  an argument the parser refuses
 """
 import argparse
 import datetime as dt

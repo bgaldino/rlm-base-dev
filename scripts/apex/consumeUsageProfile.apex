@@ -67,7 +67,7 @@ if (anchors.isEmpty()) {
     // error instead of this message.
     throw new UsageConsumeException(
         'No anchor asset exists for ' + profile.keySet() + '. Build one first with '
-        + 'skills/usage-consumption/scripts/build_quote_to_asset.py.');
+        + 'the usage-consumption skill\'s build_quote_to_asset.py.');
 }
 
 Integer uploaded = 0;
@@ -130,7 +130,7 @@ if (!ONLY_ACCOUNTS.isEmpty()) {
             'ONLY_ACCOUNTS names ' + unmatched + ' but no anchor asset exists for '
             + 'them (checked ' + anchors.size() + ' anchor asset(s) for '
             + profile.keySet() + '). Check the spelling, or build the anchor first '
-            + 'with skills/usage-consumption/scripts/build_quote_to_asset.py -- otherwise this run silently '
+            + 'with the usage-consumption skill\'s build_quote_to_asset.py -- otherwise this run silently '
             + 'records nothing for those accounts.');
     }
 }
