@@ -643,7 +643,8 @@ The script handles:
    browser is used). When that fails, the script warns, and names that environment and the
    command that tries again (it can't repair a worktree at a revision without
    `scripts/setup_ui/requirements.txt`). Step 10 then decides: the run ends nonzero when the environment that this
-   checkout uses doesn't work, and not for another worktree's.
+   checkout uses doesn't work, and not for another worktree's. "This checkout" is the one the
+   script is in, wherever you start it from.
    When the main checkout has no `.venv-ui` but a `.venv-ui.old`, left by a repair that was
    stopped, the script creates nothing and names both: rename it back, or remove it. Setup requires
    `.venv-ui`, so an install that fails (a blocked download, for example), or a new
@@ -655,7 +656,9 @@ The script handles:
    how to repair it. If Git doesn't say which checkout
    is the main one, the script creates none and warns; step 10 fails if this checkout has none to use
 10. `cci task run validate_setup` — verifies every check still passes,
-   including the "Gate interpreter" warning check
+   including the "Gate interpreter" warning check. It runs in the checkout the script is in,
+   and [CumulusCI does not run from a linked worktree](local-installation.md#playwright-for-the-browser-setup-steps),
+   so run the script from a clone
 
 A step that fails without stopping the run (the sf update, nvm's `default` left
 on the old Node because `sf` doesn't run under the new one, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI

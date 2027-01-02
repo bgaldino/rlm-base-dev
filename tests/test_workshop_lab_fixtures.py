@@ -589,6 +589,20 @@ def test_the_plan_does_not_print_the_callers_org():
     command = fx.ramp_command("python", "<sf_alias_or_username>", dt.date.today())[1:]
     equal("the plan suggests the ramp command with the placeholder", lines, ["   would run: " + " ".join(command)])
     check("and the org is nowhere in the plan", org not in output[0], output[0])
+    import io
+    from contextlib import redirect_stdout
+    # The command the write run really starts gets the caller's org.
+    started = []
+    real_run, real_precheck = fx.subprocess.run, fx.precheck
+    fx.subprocess.run = lambda cmd, cwd=None: started.append(cmd) or type("R", (), {"returncode": 0})()
+    fx.precheck = lambda client, fixture, account: (None, None)
+    try:
+        with redirect_stdout(io.StringIO()):
+            fx.build_fixture(None, None, None, fx.FIXTURES_BY_KEY["lab6-ramp"], org)
+    finally:
+        fx.subprocess.run, fx.precheck = real_run, real_precheck
+    equal("the real build is started for the caller's org", started,
+          [fx.ramp_command(sys.executable, org, dt.date.today())])
 
 
 def test_post_build_timeout_names_the_missing_products():
