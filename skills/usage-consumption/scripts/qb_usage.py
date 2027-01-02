@@ -18,7 +18,7 @@ access token is handled here.
     python3 "<skill_dir>/scripts/qb_usage.py" orchestrate --target-org rlm-base__pr308
     python3 "<skill_dir>/scripts/qb_usage.py" orchestrate --target-org <alias> --dry-run    (starts nothing)
 
-The companion Apex lives in scripts/apex/:
+The companion Apex is in the _shared/ folder beside this script:
     consumeUsageProfile.apex  record usage        (run BEFORE orchestrating)
     validateRatedUsage.apex   assert the results  (run AFTER)
     clearUsageData.apex       clear usage only    (org-wide unless ACCOUNT_NAME is set;
@@ -56,7 +56,7 @@ means only that the plan printed):
        RLM_UsageOrchestrationController, or the RLM_OrchestrateUsageManagement
        flow: not there, or not visible to the running user); nothing was
        started. Checked by two reads before any Apex is sent
-       (scripts/usage_tools_check.py). A read that fails, or a flow with no active
+       (_shared/usage_tools_check.py). A read that fails, or a flow with no active
        version, is reported and does not stop the command
 A failed Apex run, or a failed count of the journals or the jobs, raises ApexRunError
 rather than being reported as success. Python then exits 1 too, with a traceback and no

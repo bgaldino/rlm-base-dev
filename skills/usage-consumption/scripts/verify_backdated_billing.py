@@ -569,7 +569,7 @@ def check(new_scheds, invoices, effective, scale, line_starts=None, ramp_anchors
     for s in new_scheds:
         mine = by_sched.get(s["Id"], [])
         if s.get("UsageResourceId"):
-            # Billed by usage rating (scripts/apex/validateRatedUsage.apex checks that), never by
+            # Billed by usage rating (_shared/validateRatedUsage.apex checks that), never by
             # this run; any line here is unexpected.
             if mine:
                 fails.append(f"usage-resource schedule {s['Id']} got invoice lines in this run")
