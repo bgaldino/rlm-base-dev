@@ -188,6 +188,35 @@ def _missing_columns(exc: ExpressionSetClientError) -> List[str]:
             for m in [re.search(r"No such column '([^']+)'", str(r.get("message") or ""))] if m]
 
 
+def _select_entries(transport: Transport, columns: List[str], where: str,
+                    with_currency: bool = True) -> "tuple[List[Dict[str, Any]], bool]":
+    """``PricebookEntry`` rows with ``columns``, plus ``CurrencyIsoCode`` where the org has it;
+    returns the rows and whether it has it. A single-currency org has no such field: every
+    entry is in its one currency."""
+    def query(cols: List[str]) -> str:
+        return "SELECT " + ", ".join(cols) + " FROM PricebookEntry WHERE " + where
+    if with_currency:
+        try:
+            return transport.soql(query(columns + ["CurrencyIsoCode"])), True
+        except ExpressionSetClientError as exc:
+            if "CurrencyIsoCode" not in _missing_columns(exc):
+                raise
+    return transport.soql(query(columns)), False
+
+
+def _entry_conflicts(row: Dict[str, Any], line: Dict[str, Any], with_currency: bool) -> List[str]:
+    """How a line's own ``PricebookEntry`` disagrees with the line: inactive, or another product,
+    price book or currency than the line names."""
+    found = [] if row.get("IsActive") else ["it is inactive"]
+    for field, key in (("Product2Id", "Product"), ("Pricebook2Id", "Pricebook")):
+        if line.get(key) and str(row.get(field))[:15] != str(line[key])[:15]:
+            found.append(f"its {field} is {row.get(field)}, the line's {key} {line[key]}")
+    if with_currency and line.get("CurrencyIsoCode") and row.get("CurrencyIsoCode") != line["CurrencyIsoCode"]:
+        found.append(f"its CurrencyIsoCode is {row.get('CurrencyIsoCode')}, the line's "
+                     f"{line['CurrencyIsoCode']}")
+    return found
+
+
 def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> List[str]:
     """Set ``ProductSellingModel`` on each line that lacks it, from the org; returns the
     lines it could not fill (empty list = every line has one).
@@ -195,7 +224,9 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
     A line without it prices to 0 with an empty ListPrice and no failure. The model
     comes from the line's ``PricebookEntry``; a line without one takes the single
     selling model of the ``Product``'s active entries in the line's price book and
-    currency. No model, several, or neither field on the line is reported, not guessed.
+    currency. No model, several, or neither field on the line is reported, not guessed, and
+    so is an entry that is inactive or names another product, price book or currency than
+    the line. Whether the selling model itself is active is not checked.
     """
     lines = pricing_data["SalesTransaction"]["SalesTransactionItem"]
     todo = [(n, line) for n, line in enumerate(lines, start=1)
@@ -204,33 +235,41 @@ def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> L
     product_ids = [str(line["Product"]) for _, line in todo
                    if not line.get("PricebookEntry") and line.get("Product")]
     by_pbe: Dict[str, Dict[str, Any]] = {}
+    multi_currency = True
     if pbe_ids:
-        for r in transport.soql(
-                "SELECT Id, ProductSellingModelId FROM PricebookEntry "
-                f"WHERE Id IN ({_in_list(pbe_ids)})"):
+        rows, multi_currency = _select_entries(
+            transport, ["Id", "ProductSellingModelId", "Product2Id", "Pricebook2Id", "IsActive"],
+            f"Id IN ({_in_list(pbe_ids)})")
+        for r in rows:
             by_pbe[str(r.get("Id"))[:15]] = r
     entries: List[Dict[str, Any]] = []
-    multi_currency = True
     if product_ids:
         query = ("SELECT Product2Id, Pricebook2Id{}, ProductSellingModelId, "
                  "ProductSellingModel.Name FROM PricebookEntry WHERE IsActive = true AND "
                  f"ProductSellingModelId != null AND Product2Id IN ({_in_list(product_ids)})")
-        try:
-            entries = transport.soql(query.format(", CurrencyIsoCode"))
-        except ExpressionSetClientError as exc:
-            # A single-currency org has no CurrencyIsoCode field: every entry is in its one currency.
-            if "CurrencyIsoCode" not in _missing_columns(exc):
-                raise
-            multi_currency = False
-            entries = transport.soql(query.format(""))
+        found = None
+        if multi_currency:  # the entry query has not shown a single-currency org
+            try:
+                found = transport.soql(query.format(", CurrencyIsoCode"))
+            except ExpressionSetClientError as exc:
+                # A single-currency org has no CurrencyIsoCode field: every entry is in its one currency.
+                if "CurrencyIsoCode" not in _missing_columns(exc):
+                    raise
+                multi_currency = False
+        entries = transport.soql(query.format("")) if found is None else found
     problems: List[str] = []
     fix = "set ProductSellingModel (or PricebookEntry) on the line"
     for n, line in todo:
         pbe = line.get("PricebookEntry")
         if pbe:
             row = by_pbe.get(str(pbe)[:15])
+            conflicts = _entry_conflicts(row, line, multi_currency) if row else []
             if not row:
                 problems.append(f"Line {n}: no PricebookEntry {pbe} in the org; {fix}.")
+            elif conflicts:
+                problems.append(f"Line {n}: PricebookEntry {pbe} does not fit the line: "
+                                f"{'; '.join(conflicts)}; use an active entry for the line's "
+                                "product, price book and currency, or set ProductSellingModel.")
             elif not row.get("ProductSellingModelId"):
                 problems.append(f"Line {n}: PricebookEntry {pbe} has no ProductSellingModel; {fix}.")
             else:

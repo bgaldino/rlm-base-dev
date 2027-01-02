@@ -3528,12 +3528,13 @@ def test_headless_fills_selling_model():
 
     pb, pb2 = sid("01s", "BOOK1"), sid("01s", "BOOK2")
     prod_a, prod_b, prod_c = sid("01t", "PRODA"), sid("01t", "PRODB"), sid("01t", "PRODC")
+    prod_d = sid("01t", "PRODD")
     annual, monthly, evergreen = sid("0jP", "TERMANN"), sid("0jP", "TERMMON"), sid("0jP", "EVERGRN")
     check("synthetic ids are 18 characters", all(len(i) == 18 for i in (pb, prod_a, annual)))
 
-    def entry(tag, product, book, currency, model, name=None):
+    def entry(tag, product, book, currency, model, name=None, active=True):
         row = {"Id": sid("01u", tag), "Product2Id": product, "Pricebook2Id": book,
-               "CurrencyIsoCode": currency, "ProductSellingModelId": model}
+               "CurrencyIsoCode": currency, "ProductSellingModelId": model, "IsActive": active}
         if name:
             row["ProductSellingModel"] = {"Name": name}
         return row
@@ -3546,6 +3547,7 @@ def test_headless_fills_selling_model():
         entry("PBEB1", prod_b, pb, "USD", annual, "Term Annual"),
         entry("PBEB2", prod_b, pb, "USD", monthly, "Term Monthly"),
         entry("PBECNOPSM", prod_c, pb, "USD", None),
+        entry("PBEDOFF", prod_d, pb, "USD", annual, "Term Annual", active=False),
     ]
 
     class _T:
@@ -3625,6 +3627,23 @@ def test_headless_fills_selling_model():
           "one product query, no retry without the currency, and it fails",
           rc == 1 and len(product_queries) == 1 and "CurrencyIsoCode" in product_queries[0]
           and "No such column 'ProductSellingModel.Name'" in err, (rc, made[0].queries, err))
+    rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEDOFF")},
+                         {"PricebookEntry": sid("01u", "PBEA1"), "Product": prod_b},
+                         {"PricebookEntry": sid("01u", "PBEA3")},
+                         {"PricebookEntry": sid("01u", "PBEA2")},
+                         {"PricebookEntry": sid("01u", "PBEA1"), "Product": prod_a[:15]}])
+    errs = err.strip().splitlines()
+    check("an entry that is inactive or names another product, price book or currency than the line "
+          "stops with exit 2 and one Error line per line; a matching entry passes",
+          rc == 2 and len(errs) == 4
+          and all(e.startswith(f"Error: Line {n}: PricebookEntry ") for n, e in zip((1, 2, 3, 4), errs))
+          and "inactive" in errs[0] and f"Product2Id is {prod_a}, the line's Product {prod_b}" in errs[1]
+          and f"Pricebook2Id is {pb2}, the line's Pricebook {pb}" in errs[2]
+          and "CurrencyIsoCode is EUR, the line's USD" in errs[3], (rc, err))
+    rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA3")}], _Single)
+    check("a single-currency org: an entry in another price book stops too",
+          rc == 2 and err.startswith("Error: Line 1:") and "Pricebook2Id" in err
+          and "CurrencyIsoCode" not in err, (rc, err))
     for name, line, words in (
             ("a product with two models", {"Product": prod_b},
              ("2 selling models", "Term Annual", "Term Monthly")),
