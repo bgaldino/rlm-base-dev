@@ -36,7 +36,7 @@ whether it's a step's action or a job's reusable workflow, and its value must be
 
 Anything else, including a non-string value, is unpinned.
 
-Run: python tests/test_workflow_policy.py
+Run: python tests/repo/test_workflow_policy.py
 """
 import os
 import re
@@ -45,7 +45,7 @@ import sys
 
 import yaml
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WORKFLOWS = os.path.join(REPO, ".github", "workflows")
 FULL_SHA_USE = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 DIGEST = re.compile(r"docker://[^@\s]+@sha256:[0-9a-f]{64}")
@@ -89,7 +89,9 @@ FUNCTIONS = {"format", "contains", "startsWith", "endsWith", "join", "toJSON", "
              "hashFiles", "success", "always", "cancelled", "failure", "true", "false", "null",
              "NaN", "Infinity"}
 
-from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+# tests/ itself, for the shared harness (_harness.py).
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from _harness import Harness  # noqa: E402
 
 harness = Harness("workflow policy")
 check = harness.check
