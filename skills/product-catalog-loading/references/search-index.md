@@ -99,7 +99,7 @@
 
 ## Sorting results: sort rules and `orderBy`
 
-`[S]` = `[Measured: 2027-01-01, 264, harness build]`: one 264 scratch org, the two index-configuration GETs, a
+`[S]` = `[Measured: 2027-01-01, 264, scratch]`: one 264 scratch org, the two index-configuration GETs, a
 settings and object check, and three product searches, all below. Sort rules (admin-defined sort options
 for product lists) were refused on that org [S]. Expect the same refusal on a 264 org [inferred], and run
 the first GET below on yours before you plan on sort rules. Sort one response with `orderBy`.
