@@ -112,9 +112,9 @@ Re-check any tool name written into a prompt, a connector config or a skill once
      [Platform notice, not measured]
    - **Scoped access**, optional.
    - **For Claude Code on your own machine**, pick "On a user's local machine" and give its callback
-     as the one redirect URL, exactly: `http://localhost:<port>/callback` for the port in
-     `--callback-port` (item 5) [inferred, from the RLM_McpClient callback list]. One URL per
-     agent, so register one agent per callback. [inferred] This skill's scripts are not a
+     as the one redirect URL: `http://localhost:8080/callback`, to match `--callback-port 8080`
+     in item 5. [inferred] [Open: whether a registered agent accepts
+     `http://localhost:*/callback`, as `RLM_McpClient`'s list does] This skill's scripts are not a
      measured client of a registered agent (client-tooling.md, *Registered agents*). For the
      permission set, leave the field blank to let each user authorize the agent at sign-in. Use
      the placeholder `<Agent ID>`, not the real ID, in anything you commit or share.
@@ -159,13 +159,13 @@ Re-check any tool name written into a prompt, a connector config or a skill once
 
 ## What the activated servers expose
 
-Tool names below come from the public reference and traced source, not from a `tools/list` on an
-org: hosted tools are not Tooling records (`McpServerToolDefinition` held only the custom server's
-tools) [Measured: 2027-01-01, 264.15, scratch, Tooling `McpServerToolDefinition`].
-[Open: `tools/list` on each of the three with a signed-in client]
+Only `platform_headless` was listed by a client (item 5 above); the other tool names come from the
+public reference and traced source. `McpServerToolDefinition` held only the custom server's tools
+[Measured: 2027-01-01, 264.15, scratch], so hosted tools cannot be listed from Tooling. [inferred]
 
-- **`platform_headless` (`headless`)**: `discover`, `describe`, `dispatch`, `dispatch_readonly`,
-  `display_widget`, `salesforce_home`. `dispatch` is the only write path; on the app's Governance tab
+- **`platform_headless` (`headless`)**: a client listed `discover`, `describe`, `dispatch`,
+  `dispatch_readonly` and `display_widget` (item 5); the public reference adds `salesforce_home`
+  [Open: whether `salesforce_home` is listed on a 264.15 org]. `dispatch` is the only write path; on the app's Governance tab
   an admin can turn it off and choose "Don't require consent" or "Require consent every 15 minutes"
   (when consent is required, reads need it too). A `dispatch_readonly` call that attempts DML gets
   `INVALID_OPERATION`. [Public docs: hosted MCP servers reference, read 2027-01-01]
@@ -181,23 +181,24 @@ tools) [Measured: 2027-01-01, 264.15, scratch, Tooling `McpServerToolDefinition`
   [Platform behaviour, traced]
   - `sync_pricing_data` refreshes the data in the pricing lookup tables, the same job as the
     repo's `sync_pricing_data` task [inferred] and the Pricing Data Sync Connect resource, which
-    syncs the default recipe's tables or those of a given `pricingRecipeId`. [Repo:
-    docs/salesforce/264/dev-guide/articles/connect-resources-pricing-data-sync.md,
-    tasks/rlm_sync_pricing_data.py] Read back with
-    `cci task run check_decision_table_freshness --org <cci_alias>`; the refresh may finish after
-    the call returns, so re-run it until every table is Fresh (decision-tables skill). [inferred]
+    syncs the default recipe's tables or those of a given `pricingRecipeId`. [Dev guide:
+    connect-resources-pricing-data-sync] [Repo: tasks/rlm_sync_pricing_data.py] Read back with the
+    decision-tables skill's *Org read-back*: each table's later sync stamp must pass the time of the
+    call and `RefreshStatus` read `Completed`. A Fresh result from `check_decision_table_freshness`
+    alone does not show that the call ran: the tables may have been Fresh before it. [inferred]
   - `create_pricing_recipe` maps lookup tables (each with a pricing component type) and a procedure
     onto an **existing** recipe, through the Pricing Recipe Mapping resource; it does not create the
-    recipe. It needs the pricing admin user permission. [Platform behaviour, traced] [Repo:
-    docs/salesforce/264/dev-guide/articles/connect-resources-price-recipe-mapping.md] Read back
+    recipe. It needs the pricing admin user permission. [Platform behaviour, traced] [Dev guide:
+    connect-resources-price-recipe-mapping] Read back
     with the `PricingRecipeTableMapping` query in pricing-setup. A mapping made this way is not in
     `datasets/tooling/PricingRecipeTableMappings/`, so a rebuilt org likely does not have it. [inferred]
-- [Open: whether a registered agent's token reaches `sobject-reads` and `pricing-ngp`, and their
-  endpoint paths; only `platform/headless` was called]
+- [Open: `tools/list` on `sobject-reads` and `pricing-ngp`, whether a registered agent's token
+  reaches them, and their endpoint paths; only `platform/headless` was called]
 
 ### Never activated: `metadata_experts` and `salesforce_api_context`
 
-The task drops any DeveloperName containing either (`NEVER_ACTIVATED`). [Repo:
+These are the servers' DeveloperNames; the bullets use their labels. The task drops any
+DeveloperName containing either (`NEVER_ACTIVATED`). [Repo:
 tasks/rlm_mcp.py] The repo records no reason; the one below is [inferred] from what each serves.
 
 - **`metadata-experts`** (production-targeted, with its own org opt-in) has one tool that runs a
@@ -205,7 +206,8 @@ tasks/rlm_mcp.py] The repo records no reason; the one below is [inferred] from w
   Experience sites (LWR, React), to generate supported metadata. [Platform behaviour, traced] With an
   admin's token it can change apps, tabs, pages and sites with that admin's reach. [Open: which of
   its actions write] This repo builds those from `templates/` into `unpackaged/post_ux/`, so a
-  change made through it is drift that the next `assemble_and_deploy_ux` or rebuild overwrites.
+  change made through it to a component in `templates/` is drift that the next
+  `assemble_and_deploy_ux` or rebuild overwrites, and a new component is never captured.
 - **`salesforce-api-context`** (declared Preview) has six read tools that describe Data, Tooling and
   metadata types and their fields. [Platform behaviour, traced] It is an authoring aid, not an org
   surface, and the build has no use for a Preview server. No task in this repo activates either.

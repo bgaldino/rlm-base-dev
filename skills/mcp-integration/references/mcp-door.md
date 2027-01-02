@@ -7,7 +7,7 @@ reach a prepared org through it. Setup, authentication and what the server finds
 four tools in the numbered list below once connected; `display_widget` and `salesforce_home`
 are not covered.
 
-Tags: each claim carries a `[Measured: ...]` or `[Public docs: ...]` tag; nothing here is
+Tags: each measured or documented claim carries a `[Measured: ...]` or `[Public docs: ...]` tag; nothing here is
 measured beyond that.
 
 ## The tools
@@ -85,7 +85,7 @@ before creating anything; do not create test or probe records otherwise.
   `{"action":"createRecord-createRecord","inputs":{"objectApiName":"<Object>","recordData":{...}}}`.
   One Account was created (HTTP 200) and a separate query read back one row. [Measured:
   2026-12-19, release 264, one scratch org, one client] The public reference calls `writeMode`
-  (`direct` or `checked`) advisory only, so it is not a safety net; whether `dispatch` asks for
+  (`direct` or `checked`) advisory only, so it is not a safety net; whether a call asks for
   consent is the Headless Toolkit's Governance tab setting, not the call's. [Public docs: hosted MCP
   servers reference, read 2027-01-01]
 - **Update and delete.** Not measured. `discover` for "delete a single record" returned no
