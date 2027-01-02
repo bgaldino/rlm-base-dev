@@ -441,16 +441,16 @@ Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`)
 ## Large-deal billing — known limitation with `LegalEntity` treatment selection
 
 `BillingPolicy.BillingTreatmentSelection = LegalEntity` (used by
-"Billing Policy - Advance" and other region-keyed policies here) does **not**
-resolve reliably for large-deal orders (`IsLargeDeal = true`) at high line counts
-during preprocess (`preProcessSalesTransaction` / `resolveBillingTreatments`). A
-`Default`-selection billing policy resolves the same order cleanly because it
-reads `DefaultBillingTreatmentId` directly.
+"Billing Policy - Advance" and other region-keyed policies here) is reported
+**not** to resolve reliably for large-deal orders (`IsLargeDeal = true`) at high
+line counts during preprocess (`preProcessSalesTransaction`) [Open: not measured
+here]. A `Default`-selection billing policy reads `DefaultBillingTreatmentId`
+directly, so it is expected to resolve the same order [inferred].
 
 **Guidance for large-deal demos/tests:** assign products to a `Default`-selection
 billing policy (a large-deal order targets a single legal entity anyway).
 
-**Attempted workaround (large_stx builds): the treatment does not stay.** When
+**Automated workaround (large_stx builds).** When
 `large_stx` + `billing` are on, `prepare_large_stx` runs
 `seed_large_deal_billing_treatment`
 (`scripts/apex/seedLargeDealBillingTreatment.apex`), which seeds a
@@ -458,29 +458,46 @@ billing policy (a large-deal order targets a single legal entity anyway).
 treatment **`RLM Large Deal - Exclude from Billing`** (no legal entity, no
 treatment items — nonbillable treatments can't have items). At activation, the
 "Prepare for Activation" action (`RLM_PreProcessOrderController.startPreprocess`)
-writes that treatment onto every large-deal order item that has no
-`BillingTreatmentId`, but the reprice that the same action starts clears it when
-it saves, and preprocessing (`preProcessSalesTransaction`) then sets the ordinary
-billing treatment. (An order gets this far only with a pricing procedure that can
-price a large deal; the shipped default can't.) So the exclusion is not in force on
-those orders today, and billing-treatment resolution still runs: follow the guidance
-above. The action has not been fixed. Standard orders (`IsLargeDeal = false`) are
-untouched. [Measured: 2026-12-24, 264, 10 lines at quantity 1: every line had the
-ordinary treatment after preprocessing on two scratch builds, with and without the
-`LargeTransactionPilot` feature; the clearing itself was watched only on the build
-without it]
+sends that treatment inside the reprice it starts: one order-item record per
+large-deal order item that has no `BillingTreatmentId` (or already has this one),
+so the reprice's own save writes it, and preprocessing
+(`preProcessSalesTransaction`) sets no other treatment on those lines [inferred]. A
+line with another treatment is not sent; whether the reprice's save keeps it is not
+measured [Open: a large order with one line on a billable treatment, read after the
+action]. Standard orders
+(`IsLargeDeal = false`) are not repriced and get no treatment from the action. After
+preprocessing and after activation, every line of a large order carried the exclude
+treatment (the platform refuses billing schedules for a large order on 264 anyway, see
+below); a standard order kept its own
+treatment and got its schedules [Measured: 2027-01-01, 264, scratch, harness build
+without the `LargeTransactionPilot` feature, 10 lines at quantity 1 through the action's Apex]. (An order gets this far only with a
+pricing procedure that can price a large deal; the shipped default can't.) Orders
+activated without the action go through preprocessing's own treatment
+resolution [inferred]: follow the guidance above
+for them.
 
+- The treatment sent inside the reprice request stayed on every line after the
+  reprice, preprocessing and activation [Measured: 2026-12-24, REST form of
+  the request, one-time products at quantity 1: two large orders of 10 lines on 264,
+  a build without the `LargeTransactionPilot` feature, and one order of 1,001 lines
+  on 264 with it]. Those runs used a custom pricing procedure, not the shipped
+  default: a pricing setting, a List Price element, and assignments that copy the
+  list price into `NetUnitPrice` and `TotalLineAmount`.
+- Through the action's own Apex, with a custom pricing procedure of the same kind, a
+  1,001-line order got one reprice; its graph took about 112 KB of heap and under
+  40 ms of CPU to build, and `startPreprocess` used about 260 ms of CPU, 4 queries
+  and no DML. All 1,001 lines carried the exclude treatment after preprocessing and
+  after activation [Measured: 2027-01-01, 264, scratch, harness build without the
+  `LargeTransactionPilot` feature]. 1,001 lines is the largest order measured [Open: an
+  order of several thousand lines, where the reprice may cap the request's size].
+- Written apart from the reprice, the treatment does not stay: written before it, the
+  reprice's save clears it and preprocessing sets the ordinary treatment; written
+  after pricing, it sets the order's `ValidationResult` to `TransactionIncomplete`,
+  and preprocessing and activation are refused [Measured: 2026-12-24, 264, one scratch
+  build without the `LargeTransactionPilot` feature, 10 lines at quantity 1].
 - On 264 the platform refuses `createBillingSchedulesFromBillingTransaction` for a
   large order anyway: "We can't process billing for such large transactions."
-  [Measured: 2026-12-24, 264, the same two scratch builds]
-- When the treatment is sent inside the reprice request itself, which the action
-  doesn't do, it was still on every line after the reprice, preprocessing and
-  activation [Measured: 2026-12-24, 264, REST only, one-time products at quantity 1:
-  two orders of 10 lines on the build without the feature and, in a separate run that
-  is not part of the build guide's 10-line comparison, one order of 1,001 lines on the
-  build with it]. Both runs used a custom pricing procedure, not the shipped default: a
-  pricing setting, a List Price element, and assignments that copy the list price into
-  `NetUnitPrice` and `TotalLineAmount`.
+  [Measured: 2026-12-24 and 2027-01-01, 264, scratch builds, 10 lines at quantity 1]
 
 What else works and fails for large deals is in the
 [build guide](../../../../../docs/guides/prepare-rlm-org-build-guide.md) (Large

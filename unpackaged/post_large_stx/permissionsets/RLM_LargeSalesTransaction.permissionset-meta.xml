@@ -221,7 +221,8 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
-        <!-- Stamped onto large-deal order items so billing-treatment resolution no-ops. -->
+        <!-- Prepare for Activation sends the Exclude-from-Billing treatment on
+             large-deal order items inside its reprice; the reprice's save writes it. -->
         <editable>true</editable>
         <field>OrderItem.BillingTreatmentId</field>
         <readable>true</readable>
