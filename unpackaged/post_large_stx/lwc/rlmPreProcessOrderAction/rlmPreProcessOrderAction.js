@@ -13,6 +13,10 @@ const PRICING_POLL_CAP = 60; // ~2.5 minutes per reprice leg
 const MAX_REPRICE_ATTEMPTS = 2; // re-reprices after the first kick (3 total)
 const STABLE_POLLS_REQUIRED = 3; // committed must hold this many consecutive polls
 const BACKOFF_TICKS = [1, 2, 4]; // poll intervals to wait before each re-reprice (~2.5/5/10s)
+// startPreprocess returns this phase when the user lacks the edit access the reprice needs.
+// A retry cannot grant it, so the action stops at once instead of retrying.
+const ACCESS_REFUSED_PHASE = "access_refused";
+const SERVER_ERROR_PREFIX = "Preprocess error: ";
 
 export default class RlmPreProcessOrderAction extends LightningElement {
   _recordId;
@@ -147,6 +151,10 @@ export default class RlmPreProcessOrderAction extends LightningElement {
     try {
       const res = JSON.parse(await startPreprocess({ orderId: this.recordId }));
       if (!res.success) {
+        if (res.phase === ACCESS_REFUSED_PHASE) {
+          this.handleAccessRefused(res.errorMessage);
+          return;
+        }
         // Synchronous reprice reject counts as a failed attempt (bounded retry).
         this.handleRepriceFailure(res.errorMessage || "Reprice failed to start.");
         return;
@@ -161,6 +169,22 @@ export default class RlmPreProcessOrderAction extends LightningElement {
     } catch (e) {
       this.handleRepriceFailure(this.errText(e));
     }
+  }
+
+  // The user lacks edit access: nothing was sent, and a retry would be refused the same way.
+  handleAccessRefused(msg) {
+    this.clearPolling();
+    this._stableCommittedPolls = 0;
+    this.running = false;
+    this.progressText = undefined;
+    let reason = msg || "You need edit access to this order to prepare it for activation.";
+    if (reason.startsWith(SERVER_ERROR_PREFIX)) {
+      reason = reason.substring(SERVER_ERROR_PREFIX.length);
+    }
+    this.setMessage(
+      "This order was not prepared: " + reason + " Ask an administrator for that access, then try again.",
+      "error",
+    );
   }
 
   // Bounded re-reprice with backoff; gives up after MAX_REPRICE_ATTEMPTS.
