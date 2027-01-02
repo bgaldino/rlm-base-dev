@@ -10,8 +10,9 @@ Checked offline, against the repository's own cumulusci.yml:
 - unknown flags, with KNOWN_UNDECLARED (issue #331);
 - constant folding and parent/child implication.
 
-Moved out of test_decision_table_tasks.py (todo 568, from 085/086). It walks every flow and
-every flag, which has nothing to do with decision tables. Expressions are evaluated in CumulusCI's
+Moved out of the suite that is now tests/cci_tasks/test_decision_table_tasks.py (todo 568, from
+085/086). It walks every flow and every flag, which has nothing to do with decision tables.
+Expressions are evaluated in CumulusCI's
 own Jinja2 engine when it is importable, with an eval fallback otherwise.
 
     python tests/metadata/test_cumulusci_when_guards.py
