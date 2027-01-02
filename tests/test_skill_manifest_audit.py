@@ -62,7 +62,7 @@ for _var in [v for v in os.environ
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-harness = Harness("skill manifest audit", expected=51)
+harness = Harness("skill manifest audit", expected=58)
 check = harness.check
 
 
@@ -372,5 +372,45 @@ with TemporaryDirectory() as root:
     for label, (skills, pmos_skills, conds, reason) in refusals.items():
         ok, out = fields(root, skills, pmos_skills, conds)
         check(f"refused: {label}", ok is False and "[ERROR]" in out and reason in out, out)
+
+def test_parse_manifest_text_without_discovery():
+    """The generator reads the manifest through this: no clone discovery, no annotations, both parsers."""
+    text = 'foundations:\n  "repo_url": "https://example.test/a/b"  # quoted\n  name: x\n'
+    want = {"foundations": {"repo_url": "https://example.test/a/b", "name": "x"}}
+    kept = {name: getattr(skill_manifest, name) for name in ("_discover_repo", "find_manifest", "yaml")}
+
+    def touched(*args, **kwargs):
+        raise AssertionError("discovery was touched")
+
+    try:
+        skill_manifest._discover_repo = skill_manifest.find_manifest = touched
+        for name, module in (("installed parser", kept["yaml"]), ("stdlib fallback", None)):
+            skill_manifest.yaml = module
+            got = skill_manifest.parse_manifest_text(text)
+            check(f"parse_manifest_text, {name}: the mapping, with nothing added", got == want, got)
+            check(f"parse_manifest_text, {name}: a non-mapping root is empty",
+                  skill_manifest.parse_manifest_text("- a\n") == {})
+    finally:
+        for name, value in kept.items():
+            setattr(skill_manifest, name, value)
+
+
+def test_manifest_generator_entry_points():
+    """Each script loads the other lazily, so both start in a fresh process, from either side."""
+    repo = Path(__file__).resolve().parents[1]
+    for script in ("generate_skill_manifest.py", "skill_manifest.py"):
+        # `python -S` starts the children without site packages too, so they use the same parser.
+        flags = ["-S"] if sys.flags.no_site else []
+        run = subprocess.run([sys.executable, *flags, str(repo / "scripts" / "ai" / script), "--check"],
+                             cwd=repo, capture_output=True, text=True, timeout=120)
+        check(f"{script} --check starts in a fresh process and passes on this tree",
+              run.returncode == 0 and "Traceback" not in run.stderr, run.stdout + run.stderr)
+    # Only the resolver says which parser it used: its notice means the stdlib fallback.
+    check("the child processes use the parser this one does",
+          (skill_manifest.PY_YAML_HELP in run.stderr) == (skill_manifest.yaml is None), run.stderr)
+
+
+test_parse_manifest_text_without_discovery()
+test_manifest_generator_entry_points()
 
 sys.exit(harness.finish())

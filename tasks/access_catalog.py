@@ -25,6 +25,7 @@ ASSIGN_CLASSES = {
     "AssignPermissionSetGroups": "group",
     "AssignPermissionSetGroupsTolerant": "group",
     "GrantGuidedSellingAccess": "permission_set",   # its license and public group are not in its api_names
+    "AssignPermissionSetsIfPresent": "permission_set",   # skips, with a warning, a set the org lacks
 }
 
 # The one of them that gives its sets and a license together or not at all.

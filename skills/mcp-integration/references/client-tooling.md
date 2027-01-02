@@ -65,7 +65,8 @@ The custom `RLMSalesTransactions` server is a stopgap, so it is optional at both
 hosted `revenue-cloud` server it pairs with is a pilot being withdrawn in favour of the
 Salesforce MCP Server, which needs a registered agent rather than this ECA (see
 [salesforce-mcp-server.md](salesforce-mcp-server.md)). On the org, set the
-`mcp_custom_server` flag to `false` (only the ECA and hosted activations are built). On
+`mcp_custom_server` flag to `false` (it skips only the custom bundle, its permission set
+assignment and the custom server configuration). On
 the workstation, export `RLM_MCP_CUSTOM_SERVER=0` before running
 `write_connector_config.py` or the proxy. With one server and PKCE, `.mcp.json` is an HTTP entry
 pointing the client straight at that server with the ECA consumer key and callback port

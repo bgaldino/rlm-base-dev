@@ -7,9 +7,9 @@ This document describes the Permission Set Licenses (PSLs), Permission Set Group
 The platform's licenses, permission sets and groups below are named in the `sets` of
 [`config/access_catalog.yml`](../../config/access_catalog.yml), one set per assignment step, and assigned by
 `assign_org_access` by what the org has: a name the catalog lists as `when_available` is skipped on an org that
-lacks it, and any other missing name fails the step. Two exceptions name platform sets in their own steps: the sales rep's
-guided selling access, and `OmniStudioAdmin` and `ProductCatalogManagementAdministrator`
-(`prepare_guidedselling` step 1). The permission sets this repository deploys are still the
+lacks it, and any other missing name fails the step. Three exceptions name platform sets in their own steps: the sales rep's
+guided selling access, `OmniStudioAdmin` and `ProductCatalogManagementAdministrator`
+(`prepare_guidedselling` step 1), and `force__HeadlessToolkitManage` (`prepare_mcp` step 6). The permission sets this repository deploys are still the
 `api_names` of their own steps in `cumulusci.yml`. To check a built org against both, and to see what an org
 offers that neither names, run `report_org_access`: see [Org Access Report](org-access-report.md).
 
@@ -471,6 +471,7 @@ The following table shows the sequence of all permission-related steps across th
 | 30.13 | `prepare_manufacturing` > `deploy_post_manufacturing_aaf_permissions` | Deploy the `RLM_MFG_AAF` set | `mfg_aaf` |
 | 30.14 | `prepare_manufacturing` > `assign_permission_sets` | `RLM_MFG_AAF` (running user) — the forecast facts and their three custom fields. Writing the facts also takes the license in `RLM_MFG_scratch` | `mfg_aaf` |
 | 36.3 | `prepare_mcp` > `assign_permission_sets` | `RLM_McpSalesTransactions` (running user) — class access to `RLM_CloneSalesTransaction` only, so a non-admin user authorized on the MCP server can call the CLASSIC-bound clone tool. Every other MCP user needs it assigned separately (`sf org assign permset --on-behalf-of`) | `mcp` + `mcp_custom_server` |
+| 36.6 | `prepare_mcp` > `assign_permission_sets_if_present` | `force__HeadlessToolkitManage` (running user) — the platform's set (namespace `force`) to manage the Headless Toolkit for the Salesforce MCP Server; not on a Trialforce source org; an org without the set logs a warning | `mcp`, not `tso` |
 
 ---
 
@@ -765,6 +766,7 @@ longer be needed for the batch create; nothing watches for this.
 | `prm` + `prm_pricing` | -- | -- | `RLM_PRM_Pricing` |
 | `large_stx` | -- | -- | `RLM_LargeSalesTransaction` |
 | `mcp` + `mcp_custom_server` | -- | -- | `RLM_McpSalesTransactions` |
+| `mcp`, not `tso` | -- | -- | `force__HeadlessToolkitManage` |
 | `mfg_guidedselling` | -- | -- | `RLM_MFG_Guided_Selling` |
 | `mfg_core` | -- | `RLM_MFG_scratch` | -- |
 | `mfg_aaf` | -- | -- | `RLM_MFG_AAF` |
