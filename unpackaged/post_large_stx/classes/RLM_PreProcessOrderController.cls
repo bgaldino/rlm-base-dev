@@ -609,8 +609,8 @@ public with sharing class RLM_PreProcessOrderController {
      * seedLargeDealBillingTreatment.apex keys it (named RLM Large Deal Policy, Default
      * selection) and Active, as the seed leaves it. Only treatments the user can read
      * count, and the match is by these keys, not by the seed's record: when the seed's
-     * treatment is hidden or inactive, a visible one under another policy with the same
-     * keys is used. The treatment
+     * treatment is hidden or inactive, another visible one with the same keys, under any
+     * policy so keyed, is used. The treatment
      * is sent for the lines repriceRecords selects, whatever their product's billing
      * policy. When more than one treatment passes these filters (say, two active policies
      * of that name), none is used and excludeTreatmentAmbiguous is set, so no line is
