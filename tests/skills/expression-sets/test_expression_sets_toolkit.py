@@ -3697,9 +3697,10 @@ def test_headless_fills_selling_model():
     check("a line without its own price book takes the header's over --pricebook, and is sent with it",
           rc == 0 and [x["ProductSellingModel"] for x in sent] == [monthly, annual]
           and [x["Pricebook"] for x in sent] == [pb2, pb], (rc, sent, err))
-    rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA1")}], header={"Pricebook": pb2}, args=())
-    check("an explicit entry is compared with the header's price book",
-          rc == 2 and f"Pricebook2Id is {pb}, the line's Pricebook {pb2}" in err, (rc, err))
+    for args in ((), ("--pricebook", pb)):
+        rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA1")}], header={"Pricebook": pb2}, args=args)
+        check(f"an explicit entry is compared with the header's price book, not --pricebook {args}",
+              rc == 2 and f"Pricebook2Id is {pb}, the line's Pricebook {pb2}" in err, (rc, err))
     for value in (None, ""):
         del made[:]
         rc, sent, err = run([{"Product": prod_a, "Pricebook": pb}, {"Product": prod_a, "ProductSellingModel": kept,
