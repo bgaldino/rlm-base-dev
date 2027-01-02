@@ -149,17 +149,18 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         value = header.get(key)  # a null or empty header value prices the lines at 0: the option instead
         if option and not (isinstance(value, str) and value):
             header[key] = option
+    # Before any query: without both the lines price at 0.
+    for key, flag in (("Pricebook", "--pricebook"), ("CurrencyIsoCode", "--currency")):
+        value = header.get(key)
+        if not (isinstance(value, str) and value):
+            raise ExpressionSetClientError(
+                f"The header has no {key}: set {key} on the header or pass {flag}.")
     header["businessObjectType"] = "Quote"
     lines: List[Dict[str, Any]] = []
     for n, raw in enumerate(lines_in, start=1):
         line = dict(raw)
-        # A key the line omits: the header's when it is a non-empty string, else the option.
-        for key, option in (("CurrencyIsoCode", currency), ("Pricebook", pricebook)):
-            value = header.get(key)
-            if isinstance(value, str) and value:
-                line.setdefault(key, value)
-            elif option:
-                line.setdefault(key, option)
+        for key in ("CurrencyIsoCode", "Pricebook"):  # a key the line omits: the header's
+            line.setdefault(key, header[key])
         line.setdefault("StartDate", start_date)
         if (not line.get("EndDate") and line.get("SubscriptionTerm")
                 and line.get("SubscriptionTermUnit")):
@@ -184,12 +185,6 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         line.setdefault("PeriodBoundary", "Anniversary")
         line["businessObjectType"] = "QuoteLineItem"
         lines.append(line)
-    # Checked after the lines, before any query: without both the lines price at 0.
-    for key, flag in (("Pricebook", "--pricebook"), ("CurrencyIsoCode", "--currency")):
-        value = header.get(key)
-        if not (isinstance(value, str) and value):
-            raise ExpressionSetClientError(
-                f"The header has no {key}: set {key} on the header or pass {flag}.")
     header["SalesTransactionItem"] = lines
     return {"SalesTransaction": header}
 
