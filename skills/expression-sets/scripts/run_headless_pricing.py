@@ -253,7 +253,8 @@ def _entry_conflicts(row: Dict[str, Any], line: Dict[str, Any], with_currency: b
 
 def fill_selling_models(transport: Transport, pricing_data: Dict[str, Any]) -> List[str]:
     """Set ``ProductSellingModel`` on each line that lacks it, from the org; returns the
-    lines it could not fill (empty list = every line has one).
+    lines it could not fill (empty list = every line has one). ``pricing_data`` is what
+    ``build_pricing_data`` returns: every line carries a ``Pricebook`` and ``CurrencyIsoCode``.
 
     A line without it prices to 0 with an empty ListPrice and no failure. The model
     comes from the line's ``PricebookEntry``; a line without one takes the single
@@ -540,7 +541,8 @@ def main(argv=None) -> int:
     p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias/username.")
     p.add_argument("--procedure", required=True, help="Pricing procedure API name.")
     p.add_argument("--request", required=True, help="JSON file: {header, lines}.")
-    p.add_argument("--pricebook", help="Pricebook2 Id for the header and every line.")
+    p.add_argument("--pricebook",
+                   help="Pricebook2 Id for a header without one (a line without one takes the header's).")
     p.add_argument("--currency", default="USD", help="CurrencyIsoCode (default USD).")
     p.add_argument("--start-date", default=date.today().isoformat(),
                    help="Default line StartDate (default: today, local date; use the org's date if it differs).")

@@ -3721,7 +3721,7 @@ def test_headless_fills_selling_model():
         rc, sent, err = run([{"PricebookEntry": sid("01u", "PBEA1")}], header={"Pricebook": pb2}, args=args)
         check(f"an explicit entry is compared with the header's price book, not --pricebook {args}",
               rc == 2 and f"Pricebook2Id is {pb}, the line's Pricebook {pb2}" in err, (rc, err))
-    for value in (None, ""):
+    for value in (None, "", 5, {}):
         del made[:]
         rc, sent, err = run([{"Product": prod_a, "Pricebook": pb},
                              {"Product": prod_a, "ProductSellingModel": kept, "Pricebook": pb}],
@@ -3739,7 +3739,7 @@ def test_headless_fills_selling_model():
               rc == 2 and err.strip().splitlines() == [
                   f"Error: {flag} is empty; pass a value or leave {flag} out."]
               and made == [], (rc, err, [t.queries for t in made]))
-    for value in (None, ""):
+    for value in (None, "", 5, {}):
         rc, sent, err = run([{"Product": prod_a, "ProductSellingModel": kept}, {"Product": prod_a}],
                             header={"Pricebook": value, "CurrencyIsoCode": value},
                             args=("--pricebook", pb2), items=True)

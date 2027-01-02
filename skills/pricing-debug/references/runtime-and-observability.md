@@ -398,9 +398,9 @@ single-currency org, which has no entry currency). A product with several (QB
 Additional API has Evergreen Monthly, Term Annual and Term Monthly), none, or a line with neither field
 exits 2 with an `Error:` line naming the line; set `ProductSellingModel` or `PricebookEntry` on it
 [Measured: 2027-01-01, 264, Enterprise scratch org].
-Only on a line without a selling model, so does a `PricebookEntry`,
-`Product` or `Pricebook` that is present but not 15 or 18 letters and digits, or a `CurrencyIsoCode`
-present but not a non-empty string (checked before any query; a null value counts as present), or a
+Only on a line without a selling model, so does a `PricebookEntry`, `Product` or `Pricebook` that is present
+but not 15 or 18 letters and digits, or a `CurrencyIsoCode` present but not a non-empty string (checked
+before any query; a null value counts as present), or a
 `PricebookEntry` that is inactive or names another product, price book or currency (not the currency in a
 single-currency org) than its line. A line that carries a model is sent as given; a nested
 `SalesTransactionItem` is not filled; the model's own status is not checked
