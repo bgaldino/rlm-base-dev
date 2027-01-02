@@ -34,7 +34,8 @@ BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"
 INSTALLER = ("tasks/setup_ui_utils.py", "scripts/ai/gate_python.py", "scripts/__init__.py", "scripts/build_harness/__init__.py",
              "scripts/build_harness/harness/__init__.py", "scripts/build_harness/harness/failure.py")
 # What a run may not inherit from the shell that starts this test.
-UNSET = ("CHROME_BINARY", utils.PYTHON_VARIABLE, "PIP_REQUIRE_VIRTUALENV", "PYTHONPATH", "PYTHONHOME")
+UNSET = ("CHROME_BINARY", utils.PYTHON_VARIABLE, "PIP_REQUIRE_VIRTUALENV", "PYTHONPATH", "PYTHONHOME",
+         "PYTHONPYCACHEPREFIX")  # its environments' bytecode stays in their own folders, which the cleanup removes
 
 
 def step8():
